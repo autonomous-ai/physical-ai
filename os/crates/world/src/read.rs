@@ -12,7 +12,7 @@ use pai_msgs::{
     LightShow, LightSign, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
     RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
     SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
+    TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -71,6 +71,8 @@ pub enum Input {
     Posture,
     /// Brain v3: `controls/touch`.
     Touch,
+    /// `controls/touch_ended`, once for each contact: it goes to `happened` alone (contract 0.572).
+    TouchEnded,
     /// Brain v3: `air/state`.
     Air,
     /// Brain v3: `hearing/turn`.
@@ -158,7 +160,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 66] = [
+    pub const ALL: [Input; 67] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -174,6 +176,8 @@ impl Input {
         Input::Desk,
         Input::StoodUp,
         Input::Pat,
+        // Behind what says that it was a pat.
+        Input::TouchEnded,
         Input::VoiceState,
         Input::Line,
         Input::Played,
@@ -294,6 +298,7 @@ impl Input {
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
+            Input::TouchEnded => (TouchEnded::TOPIC, TouchEnded::TYPE),
             Input::Air => (AirState::TOPIC, AirState::TYPE),
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
@@ -458,6 +463,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Touch => message.parse::<TouchEvent>().map(|v| {
             world.signals.touch(&v, at);
             world.touch(&v, at);
+        }),
+        Input::TouchEnded => message.parse::<TouchEnded>().map(|v| {
+            if v.check().is_ok() {
+                world.touch_ended(&v, at);
+            }
         }),
         Input::Press => message
             .parse::<ControlGesture>()

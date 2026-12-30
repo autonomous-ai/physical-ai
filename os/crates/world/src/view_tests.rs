@@ -11298,3 +11298,74 @@ fn in_a_full_list_what_is_of_the_moment_gives_way_first() {
     // The newest of every kind is always there.
     assert_eq!(list.entries.last().unwrap().n, list.n);
 }
+
+/// A hand on the lamp is one entry, once it is off: what it was, from when till when (contract 0.572). While it lies there the list says
+/// nothing of it, and `world/events` and `touch` say it at once as before.
+#[test]
+fn a_contact_is_one_entry_once_it_is_over() {
+    let ended = |gesture: TouchGesture, contact: u64, (began, over): (u64, u64)| {
+        json!({"stamp": {"clock_id": "controls", "at_us": over + 150 * MS, "sequence": contact}, "session_id": "s1",
+            "reader_session_id": "r1", "enabled": true, "source": "head", "name": "head", "contact_id": contact,
+            "gesture": gesture, "began_us": began, "ended_us": over})
+    };
+    let touches = |run: &mut Replay| -> Vec<pai_msgs::Happened> {
+        let list = run.world.happened();
+        list.check().unwrap();
+        (list.entries.into_iter())
+            .filter(|one| one.kind == WorldEventKind::Touch)
+            .collect()
+    };
+    let mut run = Replay::new();
+    run.world.view(T0 - S, false);
+    for (after, gesture) in [
+        (0, TouchGesture::Touch),
+        (1, TouchGesture::Stroke),
+        (3, TouchGesture::Hold),
+    ] {
+        let at = T0 + after * S;
+        run.feed(Input::Touch, "controls", at, touch_event(gesture, true));
+        assert!(run.kinds().contains(&WorldEventKind::Touch), "told at once");
+        assert_eq!(run.world.view(at, false).touch.unwrap().kind, gesture);
+        assert!(touches(&mut run).is_empty(), "it isn't over");
+    }
+    let over = T0 + 8 * S;
+    let mut end = ended(TouchGesture::Hold, 1, (T0, over));
+    run.feed(Input::TouchEnded, "controls", over + 150 * MS, end.clone());
+    assert!(
+        !run.kinds().contains(&WorldEventKind::Touch),
+        "no second touch"
+    );
+    let told = touches(&mut run);
+    assert_eq!(told.len(), 1);
+    assert_eq!((told[0].since_us, told[0].at_us), (T0, over));
+    assert_eq!(
+        serde_json::to_value(told[0].touched).unwrap(),
+        json!({"source": "head", "gesture": "hold"})
+    );
+
+    // A pat says so, also when another contact came in between, and only of its own; and an input that was lost says that.
+    let pet = |contact: u64| {
+        json!({"stamp": {"clock_id": "controls", "at_us": T0 + 11 * S, "sequence": 1}, "session_id": "s1", "reader_session_id": "r1",
+            "enabled": true, "contact_id": contact, "began_us": T0 + 10 * S, "petted_us": T0 + 11 * S, "observed_us": T0 + 11 * S,
+            "swaps": 4, "swaps_per_second": 4.0, "resting": false, "ended": false})
+    };
+    run.feed(Input::Pat, "controls", T0 + 11 * S, pet(2));
+    let mut button = touch_event(TouchGesture::Tap, true);
+    (button["source"], button["contact_id"]) = (json!("primary"), json!(9));
+    run.feed(Input::Touch, "controls", T0 + 12 * S, button);
+    let pat = ended(TouchGesture::Stroke, 2, (T0 + 10 * S, T0 + 13 * S));
+    run.feed(Input::TouchEnded, "controls", T0 + 14 * S, pat);
+    end = ended(TouchGesture::Touch, 3, (T0 + 15 * S, T0 + 16 * S));
+    end["lost"] = json!(true);
+    run.feed(Input::TouchEnded, "controls", T0 + 17 * S, end.clone());
+    let told = touches(&mut run);
+    let how: Vec<_> = (told.iter())
+        .map(|one| one.touched.map(|it| (it.patted, it.lost)).unwrap())
+        .collect();
+    assert_eq!(how, [(false, false), (true, false), (false, true)]);
+
+    // With the touch switched off nobody touched it.
+    (end["enabled"], end["contact_id"]) = (json!(false), json!(4));
+    run.feed(Input::TouchEnded, "controls", T0 + 18 * S, end);
+    assert_eq!(touches(&mut run).len(), 3);
+}

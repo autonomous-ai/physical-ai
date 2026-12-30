@@ -124,6 +124,7 @@ impl Sense {
                         unlike: Vec::new(),
                         rights: None,
                         turned: None,
+                        touched: None,
                     });
                 }
                 RoomPresence::TOPIC => {
