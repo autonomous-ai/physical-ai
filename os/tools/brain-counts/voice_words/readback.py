@@ -11,6 +11,7 @@ import unicodedata
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import lamp_list
 import lamp_listen
 import lamp_pair
 import lamp_run
@@ -22,14 +23,25 @@ LANGS = ("en", "vi", "ja", "zh", "ko", "fr", "da", "es")
 BLOCKS = {lang: ("languages.tsv", lang, "usual", lang) for lang in LANGS}
 BLOCKS["names"] = ("names.tsv", "nn", "elevenlabs", "en")
 
+PHONON = {"ph-short": ("short",), "ph-long": ("long",),
+          "ph-mixed": ("German", "Vietnamese")}
+for block in PHONON:
+    BLOCKS[block] = ("lines.tsv", block, "phonon", "en")
+BLOCKS["ph-names"] = ("names.tsv", "nn", "phonon", "en")
+
 
 def prompts(block):
     name, prefix, _, _ = BLOCKS[block]
     items = []
-    for line in (HERE / name).read_text(encoding="utf-8").splitlines():
-        key, text = line.split("\t")
-        if key.startswith(prefix):
-            items.append(dict(id=key, text=text))
+    if block in PHONON:
+        for case in lamp_list.cases("core"):
+            if case["kind"] in PHONON[block]:
+                items.append(dict(id=f"{prefix}{len(items)+1:02}", text=case["text"]))
+    else:
+        for line in (HERE / name).read_text(encoding="utf-8").splitlines():
+            key, text = line.split("\t")
+            if key.startswith(prefix):
+                items.append(dict(id=key, text=text))
     if ([p["id"] for p in items] != [f"{prefix}{n:02}" for n in range(1, 11)]
             or len({p["text"].strip() for p in items if p["text"].strip()}) != 10):
         raise ValueError("Each list needs ten distinct prompts in order")
@@ -118,6 +130,8 @@ def check(args):
         on_time += errors == 0 and first <= 1000 and gap < 5
         print(key, "first_ms", first, "gap_ms", round(gap, 2), "units", len(target),
               "edits", errors if errors is not None else "?", "review" if errors != 0 else "match")
+    if voice == "phonon":
+        print("Check the selected local voice, journal, saved lines and listener marks separately.")
     print("measured", measured, "/10  exact", matched, "/10  exact within 1s and gap <5ms",
           on_time, "/10  diagnostic only")
 

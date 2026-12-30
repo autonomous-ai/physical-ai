@@ -23,6 +23,31 @@ class Readback(unittest.TestCase):
         self.assertEqual(rb.tokens("我 们。", "zh"), ["我", "们"])
         self.assertNotEqual(rb.tokens("まだ", "ja"), rb.tokens("まで", "ja"))
 
+    def test_four_phonon_groups(self):
+        groups = [b for b, spec in rb.BLOCKS.items() if spec[2] == "phonon"]
+        self.assertEqual(set(groups), {"ph-short", "ph-long", "ph-names", "ph-mixed"})
+        self.assertEqual(rb.prompts("ph-names"), rb.prompts("names"))
+        self.assertEqual(len({p["text"] for b in groups for p in rb.prompts(b)}), 40)
+        mixed = rb.prompts("ph-mixed")
+        self.assertIn("Frühstück", mixed[0]["text"])
+        self.assertIn("xin chào", mixed[5]["text"])
+        self.assertNotEqual(rb.digest(mixed), rb.digest(list(reversed(mixed))))
+
+    def test_no_clip_no_credit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "test"
+            rows, bus = fixture(root, "fixture", end="dropped")
+            items = rb.prompts("ph-short")
+            (root / "run.json").write_text(json.dumps(dict(block="ph-short", lamp="fixture",
+                                            build="testing", prompts=rb.digest(items))))
+            rows[0]["id"] = items[0]["id"]
+            (root / "plays.jsonl").write_text(json.dumps(rows[0]))
+            args = SimpleNamespace(folder=root, bus=bus, listen=False)
+            with patch.object(rb, "read") as read, redirect_stdout(StringIO()) as out:
+                rb.check(args)
+            read.assert_not_called()
+            self.assertIn("measured 0 /10", out.getvalue())
+
     def test_names(self):
         items = rb.prompts("names")
         self.assertEqual(len({len(p["text"]) for p in items}), 10)

@@ -44,3 +44,30 @@ python3 -B -I readback.py check "$OUT" "$BUS" --listen --compare
 ```
 
 D3 uses the service clock. Add connect, answer and first audio as in Sounds’ `took.py`. Count requests within 200 ms, including exactly 200. A mixed, retried or incomplete block cannot establish ten cleanly attributable measurements. Keep failures and missing IDs in the report. Do not rerun them. Verify the capture covers the right slot before counting. Report playback and pronunciation separately. A number spoken with the same value or a name spelled differently but pronounced correctly is fine. A wrong person, time, amount or unit is a miss.
+
+## Phonon on the test lamp
+
+For the four [D22 kinds](https://github.com/autonomous-ai/physical-ai/issues/13122#issuecomment-8187461709) use ten per kind, one build, one lamp, one local voice. Allow about ten minutes of playback plus setup and restoration. **Pipeline only, once, under the lock.** If the approved paired D22 run is already scheduled, keep that run and its original IDs for the paired comparison. Do not replace those clips with this shorter list or count the same play twice.
+
+| BLOCK | Content | Earlier comparison |
+|---|---|---|
+| ph-short | Ten short replies | D22 core 01–10 |
+| ph-long | Ten longer sentences | D22 core 13–22 |
+| ph-names | A name and a number in each | Same ten as ElevenLabs names, same order |
+| ph-mixed | English sentences containing five German and five Vietnamese phrases | D22 core 57–61 and 69–73 |
+
+Phonon on this build supports English. Keep the language on English and mark **ph-mixed as mixed speech**. This cannot establish fluency in German or Vietnamese. Have a speaker of each language judge its five phrases. A correct English transcription alone cannot certify them.
+
+1. Follow the [D22 preflight](LAMP.md). Never select Phonon on a lamp with a personal voice saved. Check that Phonon is ready. Keep the original settings for restoration. Have a private native capture of the same three topics and the speech journal for each block. Use separate output directories under a fresh ROOT. Stop on any refusal.
+2. For each BLOCK in the table, run the play command once. Finish its capture before the next one. Restore and verify the original settings after the last block or an early exit.
+3. Use that block’s BUS file and listen on the recording Mac. Check the selected provider throughout. Exclude fallback and stock cached lines, since neither a quiet journal nor a good transcript proves a local render. Mark uncertain cases open. The [D22 scoring rules](LAMP.md) apply to each line, including the audible gap check.
+
+```sh
+python3 -B -I readback.py play "$BLOCK" "$LAMP" "$ROOT/$BLOCK" --lamp "$LABEL" --build "$BUILD"
+```
+
+```sh
+python3 -B -I readback.py check "$ROOT/$BLOCK" "$BUS" --listen --compare
+```
+
+Use the optional blind model read from above for a second opinion. Report the number correct out of ten in each block along with open and missed IDs. Keep ph-names results distinct from the ElevenLabs block even though the prompt IDs match.
