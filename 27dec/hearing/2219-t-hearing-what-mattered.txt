@@ -1,0 +1,137 @@
+980382a446, what_mattered.py, nine lists, whose-40 as it ended at 21:22
+
+
+## t1230n-asks-12
+12 requests, 34 words that matter; 1 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| asks-06 | light: nowhere; dimmer: nowhere | yes | nova | yes |
+
+read first and then whole: 1 requests; words that matter gained by the second reading 1, lost by it 0
+
+## t1230n-asks-21
+21 requests, 66 words that matter; 7 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| asks-15 | right: nowhere | yes | nova | yes |
+| asks-17 | cosy: nowhere | yes | nova | yes |
+| asks-18 | 2: before; 4: before | yes | nova | yes |
+| asks-24 | nod: nowhere | yes | nova | yes |
+| asks-25 | yawn: nowhere | yes | nova | yes |
+| asks-27 | word: nowhere | yes | nova | yes |
+| asks-33 | itself: nowhere | yes | nova | yes |
+
+read first and then whole: 2 requests; words that matter gained by the second reading 0, lost by it 0
+
+## t1230s-among-30
+30 requests, 85 words that matter; 10 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| among-04 | early: nowhere | yes | nova | no |
+| among-05 | rhythm: nowhere | yes | nova | yes |
+| among-08 | emerald: nowhere | yes | nova | yes |
+| among-09 | mona: nowhere; lisa: nowhere | yes | nova | no |
+| among-12 | bees: before | yes | nova | yes |
+| among-15 | after: nowhere | yes | nova | yes |
+| among-17 | called: nowhere | yes | nova | yes |
+| among-18 | ninety: before | yes | nova | yes |
+| among-19 | sun: nowhere | yes | nova | yes |
+| among-23 | centimetres: nowhere; metre: nowhere | yes | nova | yes |
+
+read first and then whole: 11 requests; words that matter gained by the second reading 1, lost by it 4
+
+## t1230u-loud12-many
+12 requests, 35 words that matter; 5 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| loud12-many-02 | many: later, 1.1 s; minutes: later, 1.1 s; 20: later, 1.1 s; 5: later, 1.1 s; hours: later, 1.1 s | yes | nova | yes |
+| loud12-many-04 | bees: nowhere | yes | nova | yes |
+| loud12-many-07 | eggs: nowhere | yes | nova | yes |
+| loud12-many-10 | hanoi: nowhere | yes | nova | yes |
+| loud12-many-12 | moon: nowhere | yes | nova | yes |
+
+read first and then whole: 2 requests; words that matter gained by the second reading 2, lost by it 0
+
+## t1230y-loud12-many
+12 requests, 35 words that matter; 4 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| loud12-many-04 | bees: nowhere | yes | nova | yes |
+| loud12-many-06 | legs: nowhere | yes | nova | yes |
+| loud12-many-07 | cook: nowhere; eggs: nowhere; spinach: nowhere | yes | nova | yes |
+| loud12-many-10 | hanoi: nowhere | yes | nova | yes |
+
+read first and then whole: 8 requests; words that matter gained by the second reading 2, lost by it 0
+
+## t1230y2-loud12-many
+12 requests, 35 words that matter; 3 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| loud12-many-04 | bees: nowhere | yes | nova | yes |
+| loud12-many-07 | eggs: nowhere | yes | nova | yes |
+| loud12-many-10 | hanoi: nowhere | yes | nova | yes |
+
+read first and then whole: 4 requests; words that matter gained by the second reading 1, lost by it 0
+
+## t1230n-greets20
+20 requests, 60 words that matter; 8 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| about-01 | hall: nowhere | yes | nova | no |
+| greets-03 | morning: nowhere | no | parakeet | no |
+| greets-04 | morning: before; legs: before | yes | nova | yes |
+| about-04 | sundays: nowhere | yes | nova | no |
+| about-05 | bulb: nowhere; desk: nowhere | no | parakeet | no |
+| about-06 | on: before | yes | nova | no |
+| about-07 | on: nowhere | yes | nova | no |
+| about-08 | cant: nowhere | yes | nova | no |
+
+read first and then whole: 11 requests; words that matter gained by the second reading 0, lost by it 3
+
+## t1230n-yes-and-behind
+26 requests, 119 words that matter; 10 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| yes-01 | up: nowhere | yes | nova | yes |
+| yes-04 | bread: nowhere | yes | nova | yes |
+| yes-05 | dim: before | yes | nova | yes |
+| yes-06 | aunt: nowhere | yes | nova | yes |
+| behind-02 | light: nowhere | yes | nova | yes |
+| behind-04 | eggs: nowhere | yes | nova | yes |
+| behind-08 | light: before | yes | nova | yes |
+| behind-09 | sleep: nowhere | yes | nova | yes |
+| behind-12 | owls: nowhere | yes | nova | yes |
+| end-2 | light: nowhere | yes | nova | yes |
+
+read first and then whole: 2 requests; words that matter gained by the second reading 0, lost by it 1
+
+## t1230n-whose-40
+20 requests, 51 words that matter; 1 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| answer-07 | tired: before | yes | nova | yes |
+
+read first and then whole: 7 requests; words that matter gained by the second reading 1, lost by it 1
+
+## all together
+61 words missing in 49 of 165 requests
+
+| where the right word was | words |
+|---|---:|
+| nowhere, though the better reader heard it whole | 43 |
+| before | 10 |
+| later, within 2 s | 5 |
+| nowhere, and the quick reader alone heard it | 3 |
+
+the later ones came 1.1 s behind the beginning of the answer in the middle, the longest 1.1
+
+**the reader and the room: no wait helps**
