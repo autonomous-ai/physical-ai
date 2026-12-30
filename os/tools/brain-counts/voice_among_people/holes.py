@@ -70,7 +70,7 @@ def holes(told):
                 following = next((body for body in mine if body["from"] == sample), None)
                 sizes = [len(body["words"].split()) if body else None for body in (before, following)]
                 came = [told_at for told_at, body in pieces[part["of"]] if body["from"] == begin and body.get("to") is not None and body["to"] > sample]
-                out.append({"at": at, "clock": datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M:%S"), "gap": gap / V.S, "kind": one["kind"], "into": (sample - parts[0]["from"]) / RATE,
+                out.append({"at": at, "of": part["of"], "sample": sample, "clock": datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M:%S"), "gap": gap / V.S, "kind": one["kind"], "into": (sample - parts[0]["from"]) / RATE,
                             "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came),
                             "ended": before["words"].rstrip().endswith(SENTENCE_ENDS) if before else None,
                             "offset": before["at"] if before else None, "new": begin == sample or bool(before), "sizes": sizes, "lines": lines_at(turns, settled, at)})
