@@ -5873,6 +5873,75 @@ async fn every_act_of_a_round_is_asked() {
     assert_eq!(model.asked().len(), 1);
 }
 
+/// These calls as a stream brings them.
+fn streamed(calls: &[(&str, Value)]) -> Turn {
+    let mut read = model::Calls::default();
+    for (at, (name, args)) in calls.iter().enumerate() {
+        let function = json!({"name": name, "arguments": args.to_string()});
+        let fragment = json!({"index": at, "id": format!("c{at}"), "function": function});
+        read.read(&json!({"choices": [{"delta": {"tool_calls": [fragment]}}]}).to_string());
+    }
+    let Some(model::Piece::Calls(calls)) = read.take() else {
+        panic!("no calls");
+    };
+    Turn {
+        calls,
+        ..Turn::says(&[])
+    }
+}
+
+/// What the model was told of each call of the round before this ask, in their order.
+fn told_of_calls(asked: &model::Asked) -> Vec<Value> {
+    let calls = (asked.messages.iter())
+        .rfind(|message| message["tool_calls"].is_array())
+        .expect("no calls told back");
+    let of = |id: &Value| {
+        let mut told = asked.messages.iter();
+        let told = told.find(|message| message["role"] == "tool" && message["tool_call_id"] == *id);
+        let told = told.expect("a call without an answer")["content"].as_str();
+        serde_json::from_str(told.unwrap()).unwrap()
+    };
+    let calls = calls["tool_calls"].as_array().unwrap();
+    calls.iter().map(|call| of(&call["id"])).collect()
+}
+
+/// "Cancel all my timers and reminders", with ten standing: the ninth and the tenth were dropped without a word, and the
+/// lamp said that all were gone (the test lamp, 30 Dec). Each is told as not done, and the next round does them.
+#[tokio::test]
+async fn a_call_past_the_most_of_one_answer_is_told_as_not_done() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let cancel = |ids: std::ops::Range<u64>| {
+        let calls: Vec<_> = ids
+            .map(|id| ("cancel_reminder", json!({"id": id})))
+            .collect();
+        streamed(&calls)
+    };
+    let (mind, model, _, stage) = acting(
+        vec![cancel(38..48), cancel(46..48), Turn::says(&["All gone."])],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-35", "cancel all my reminders")).await;
+    assert_eq!(out.concat().trim(), "All gone.");
+    let asked = model.asked();
+    let told = told_of_calls(&asked[1]);
+    assert_eq!(told.len(), 10);
+    for (at, told) in told.iter().enumerate() {
+        assert_eq!(told["why"] == "too_many_at_once", at >= 8, "{at}: {told}");
+        assert_eq!(told["ok"] == false, at >= 8, "{at}: {told}");
+    }
+    // Every one is asked, and none twice.
+    let mut ids: Vec<_> = (stage.asked().iter())
+        .map(|request| request.2["action"]["args"]["id"].as_u64())
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, (38..48).map(Some).collect::<Vec<_>>());
+}
+
 /// One that never stops calling is ended, and whoever asked is told that there is no answer.
 #[tokio::test]
 async fn a_model_that_never_stops_calling_is_ended() {
@@ -31602,6 +31671,39 @@ async fn a_failed_save_holds_the_same_wish_in_the_background_too() {
     let asked = stage.asked();
     assert_eq!(asked.len(), 2);
     assert_eq!(asked[1].2, json!(TakeBack::of(None, 1)));
+}
+
+/// So does a save that was one call too many for its answer: the wish it was to replace stays, in the background too.
+#[tokio::test]
+async fn a_save_past_the_most_of_one_answer_holds_the_removal_too() {
+    use pai_msgs::memory_asked::TakeBack;
+    let texts: Vec<_> = (0..8).map(|n| format!("The box {n} is blue.")).collect();
+    let mut calls: Vec<_> = (texts.iter())
+        .map(|text| ("remember", json!({"text": text})))
+        .collect();
+    calls.push((
+        acts::FROM_NOW_ON,
+        json!({"text":"Talk quietly.","number":1}),
+    ));
+    calls.push((acts::NOT_ANY_MORE, json!({"number":1})));
+    let (mind, model, _, stage) = remembering(
+        vec![streamed(&calls), Turn::says(&["Let me check."])],
+        Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true,"id":9})))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1}))),
+    );
+    hear_with_both_wishes_ended(&mind, "Keep all that, speak quietly and end the other one.").await;
+    let told = told_of_calls(&model.asked()[1]);
+    assert_eq!(told.len(), 10);
+    assert_eq!(told[8]["why"], "too_many_at_once");
+    assert_eq!(told[9]["why"], "earlier_save_failed");
+    let asked = stage.asked();
+    let taken_back: Vec<_> = (asked.iter())
+        .filter(|request| request.0 == acts::MEMORY_FORGET.name)
+        .map(|request| request.2.clone())
+        .collect();
+    assert_eq!(asked.len(), 9);
+    assert_eq!(taken_back, [json!(TakeBack::of(None, 1))]);
 }
 
 /// The same answer may include other work. Only a removal written without seeing
