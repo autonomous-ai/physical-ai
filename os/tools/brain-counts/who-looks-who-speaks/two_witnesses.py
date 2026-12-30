@@ -12,7 +12,9 @@ Of each line of a second and more with a face beside it at the end, whose voice 
 - **a yes**: their lips fitted it (-0.75 and more).
 Three ways a name could be held back: **any no** · **more noes than yeses** · **a no and never a yes**.
 
-**Bars, from before any run,** for each way by itself: of the surely wrong names at least half held back, and of all other names at most 1 in 10; twenty at least of either, and of the surely wrong ones those without a known voice count as not held back.
+**Bars, from before any run,** for each way by itself: of the surely wrong names at least half held back, and of the other names at most 1 in 10 *of those that could be held back at all*: the voice is known, was heard before, and that person's lips
+were read plainly in one of those lines. Twenty at least of either, and of the surely wrong ones those without a known voice count as not held back. Of all other names the share is smaller, and says how new the voices were in a short stretch: a lamp that
+stands there all day has heard each before. So what is lost is also shown for voices with five earlier lines or more: *any no* can only grow with them.
 **The other names may be right or wrong, nobody wrote it down:** so what is lost there is the most it can cost, and a "missed" by the second bar is no proof that right names go.
 **What follows.** A way that holds both, on each stretch that is counted, is worth a question to whoever owns `speaker.rs`, and the same count over two people who sit there; no more. None that does: the voice isn't the witness that is missing, and
 the reading of the lips is where to look. It's a list's loudspeaker: one voice through many lines, so it is found out sooner than a stranger who says one thing."""
@@ -72,12 +74,14 @@ def show(found, wrong):
     for what, so in (("the voice has no number, or a guessed one", lambda how: how is None), ("the voice was never heard before", lambda how: how is not None and not how[2]),
                      ("heard before, and that person's lips never read plainly in it", lambda how: how is not None and how[2] and not how[0] and not how[1])):
         print(f"| {what} | {sum(map(so, bad))} | {sum(map(so, rest))} |")
+    could = [how for how in rest if how and (how[0] or how[1])]
+    often = [how for how in could if how[2] >= 5]
     words = {}
     for way, held in WAYS.items():
-        caught, lost = (sum(how is not None and held(*how[:2]) for how in some) for some in (bad, rest))
-        words[way] = "too few" if min(len(bad), len(rest)) < ENOUGH else "**held**" if 2 * caught >= len(bad) and 10 * lost <= len(rest) else "missed: " + " and ".join(
-            what for what, so in (("holds back too few wrong ones", 2 * caught < len(bad)), ("costs too many others", 10 * lost > len(rest))) if so)
-        print(f"| held back by **{way}** | {caught} | {lost} |")
+        caught, lost, late = (sum(how is not None and held(*how[:2]) for how in some) for some in (bad, could, often))
+        words[way] = "too few" if min(len(bad), len(could)) < ENOUGH else "**held**" if 2 * caught >= len(bad) and 10 * lost <= len(could) else "missed: " + " and ".join(
+            what for what, so in (("holds back too few wrong ones", 2 * caught < len(bad)), ("costs too many others", 10 * lost > len(could))) if so)
+        print(f"| held back by **{way}** | {caught} | {lost} of the {len(could)} that could be; {late} of {len(often)} with five earlier lines or more |")
     print()
     for way, word in words.items():
         print(f"- {way}: {word}")
@@ -107,11 +111,16 @@ def test():
     # An earlier line's voice put right by a later line counts from then on; between -1.75 and -0.75 it's neither.
     found = play([(3, None, -3.0, False), (7, None, 0.5, True), (8, None, -1.0, False), (7, None, 0.5, True, {"of": "l0", "voice": 7, "sure": 99}, {"of": "l2", "voice": 7})])
     assert found == {"l1": (0, 0, 0), "l3": (1, 1, 3)}, found
-    made = lambda caught, of, lost, others: ({**{f"w{n}": (1, 0, 3) if n < caught else (0, 2, 2) for n in range(of)}, **{f"o{n}": (1, 5, 9) if n < lost else None if n % 2 else (0, 0, 0) for n in range(others)}}, {f"w{n}" for n in range(of)})
+    # Of the others, `new` more have a voice that nobody knows or that was never heard before: nothing could hold those back, so they lighten no bar.
+    made = lambda caught, of, lost, others, new=0, how=(1, 5, 9): ({**{f"w{n}": (1, 0, 3) if n < caught else (0, 2, 2) for n in range(of)}, **{f"o{n}": how if n < lost else (0, 3, 3) for n in range(others)},
+                                                                    **{f"n{n}": None if n % 2 else (0, 0, 0) for n in range(new)}}, {f"w{n}" for n in range(of)})
     assert show(*made(10, 20, 5, 50)) == {way: "**held**" for way in WAYS}
     words = show(*made(9, 20, 6, 50))
     assert words == {"any no": "missed: holds back too few wrong ones and costs too many others", "more noes than yeses": "missed: holds back too few wrong ones", "a no and never a yes": "missed: holds back too few wrong ones"}, words
     assert set(show(*made(19, 19, 0, 50)).values()) == {"too few"}
+    # Every name that could be held back is, and all the rest are new voices: that is no 5 in 50.
+    assert set(show(*made(20, 20, 5, 5, 45)).values()) == {"too few"}
+    assert set(show(*made(20, 20, 20, 25, 400, (2, 0, 9))).values()) == {"missed: costs too many others"}
     print("\nthe script's own test: green")
 
 
