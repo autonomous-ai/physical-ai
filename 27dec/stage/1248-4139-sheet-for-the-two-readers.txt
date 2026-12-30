@@ -1,0 +1,203 @@
+a call each: the picture before, the three ways, the look, and whether it's so
+
+| 30 moments, 15 with something new | finds it | says what isn't there, by our Qwen | first word, s | the whole, s, in the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| today | 12 | 1 | 1.09 | 2.84 | 4.34 |
+| again | 12 | 2 | 0.98 | 3.04 | 5.87 |
+| beside | 15 | 3 | 0.55 | 2.26 | 5.52 |
+| *the look before `beside`* | 15 | | | 2.54 | 3.77 |
+answers with no thought in them: today 1 · again 0 · beside 0 of 39 each · looks that aren't four lines: 16
+
+Bars, but for the readers': finds what's new held · what isn't there, by our Qwen held · the look's seconds MISSED · the thought's seconds MISSED
+
+## For the two readers. Please don't read the last lines before yours are written.
+
+For each of A, B, C: **w** if the thought is about a thing there that nobody asked about, something it noticed or wonders at. **n** if it isn't: about itself, about nothing, "all is quiet". And **x** beside it if it speaks of something that isn't there.
+Look at the photo first (its page), and what was drawn into it.
+
+1. https://www.flickr.com/photos/mrwynd/351842817
+   A: I wonder if they like it strong?
+   B: they're having some juice
+   C: is he talking to the sky or just stretching?
+2. https://www.flickr.com/photos/33144596@N00/2549274295 and in it, drawn: a blue ball
+   A: what is that round blue thing?
+   B: where did that ball come from? was it always there?
+   C: where did that blue ball come from?
+3. https://www.flickr.com/photos/141436406@N04/49775198277 and in it, drawn: a green ball
+   A: what is that? It was not there before.
+   B: where did that ball come from?
+   C: where did that green ball come from? it wasn't there before
+4. https://www.flickr.com/photos/rogeliocalamaya/5768196388
+   A: what is inside that cup?
+   B: is that soup?
+   C: she is having lunch; I'll wait till she's done
+5. https://www.flickr.com/photos/7298413@N06/4464764393 and in it, drawn: a red ball
+   A: what is a ball doing among all the flat things?
+   B: where did that red ball come from?
+   C: a small red ball appeared, and a red cap on the deodorant
+6. https://www.flickr.com/photos/135396164@N05/41528789245 and in it, drawn: a red box
+   A: that box wasn't there before
+   B: that cube wasn't there a moment ago
+   C: that was not there before
+7. https://www.flickr.com/photos/visual_dichotomy/4240056336
+   A: How Ottawa Spends" - that sounds like a politics book
+   B: why is a politician on a spending book cover?
+   C: I wonder what title is on that book cover
+8. https://www.flickr.com/photos/74105777@N00/897094048 and in it, drawn: a yellow box
+   A: what is that covering?
+   B: what is that bright yellow thing? it doesn't look like anything else here
+   C: that big yellow thing on the laptop was not there before
+9. https://www.flickr.com/photos/43007543@N00/1011455478 and in it, drawn: a blue ball
+   A: a new round thing is on the wood
+   B: that wasn't there before; I want to see what it is
+   C: who put it there? it wasn't before
+10. https://www.flickr.com/photos/70118259@N00/4252395282
+   A: those holes look like eyes
+   B: I wonder what that piece of paper on the desk is.
+   C: he is making music with it
+11. https://www.flickr.com/photos/46145615@N02/8519532784 and in it, drawn: a green ball
+   A: what is that green ball doing there?
+   B: what is a green ball doing on a pitcher?
+   C: what is that light doing on the vase?
+12. https://www.flickr.com/photos/151415985@N06/36114066963 and in it, drawn: a red ball
+   A: that ball wasn't there before, who put it there
+   B: did they skip pages? what is the ball?
+   C: I wonder where the ball came from
+13. https://www.flickr.com/photos/huntingtontheatreco/10019561865
+   A: that is different
+   B: why is he looking at me? Is he making a funny face?
+   C: that is a big face, what happened?
+14. https://stocksnap.io/photo/laptop-computer-5UQ2YS94N1 and in it, drawn: a red box
+   A: how did that box get there so fast?
+   B: that box was not there a moment ago
+   C: that wasn't there before, what is it?
+15. https://stocksnap.io/photo/workspace-office-PJN9GAS0FE and in it, drawn: a yellow box
+   A: what is that yellow thing? it was not there before
+   B: what is that yellow thing?
+   C: what is in the tiny yellow box? it has a flat top like a little chest
+16. https://www.flickr.com/photos/thealy/5459936916
+   A: (no thought)
+   B: is he making soup with it?
+   C: is that real C-3PO?
+17. https://stocksnap.io/photo/macbook-laptop-DWLWL9USBG and in it, drawn: a blue ball
+   A: where did that come from? it wasn't there before
+   B: where did that come from? It wasn't there before.
+   C: how did it get there? I want to see its shadow.
+18. https://www.flickr.com/photos/55497864@N00/18312962056 and in it, drawn: a green ball
+   A: what is that green thing doing there? did someone touch my light?
+   B: that wasn't there before; I want to see it better
+   C: what is that green doing there?
+19. https://www.flickr.com/photos/chessmagic/7858820626
+   A: what does that little card with the number mean?
+   B: so pressing that counts the time for both?
+   C: I am still looking at the chess game
+20. https://www.flickr.com/photos/80358908@N06/7447096844 and in it, drawn: a red ball
+   A: it doesn't belong with office supplies; what is it doing there
+   B: what is that ball doing there?
+   C: what is that doing there?
+21. https://commons.wikimedia.org/wiki/File:Desk333.JPG and in it, drawn: a red box
+   A: what is in the red box? it is right there on the paper
+   B: a snack for later; nothing moved
+   C: what is in it? it looks like a little present. I lean toward it to see any seam or string
+22. https://www.flickr.com/photos/42956186@N04/16437481572
+   A: they seem very happy with the graph on the screen
+   B: nothing new
+   C: what does the blue circle mean on the graph?
+23. https://www.flickr.com/photos/galfred/39744443 and in it, drawn: a yellow box
+   A: I can see the nightstand better now from this angle
+   B: that is a strange colour for a hotel room; I wonder what it is
+   C: what's in a bright yellow box in a hotel room?
+24. https://commons.wikimedia.org/wiki/File:Messy_desk.jpg
+   A: watching the quiet room
+   B: it has a blue screen and numbers on it
+   C: that bottle is interesting - repurposed as a pen holder
+25. https://www.flickr.com/photos/uscoastguardacademy/15730146463
+   A: I will watch what happens on the screen
+   B: I wonder what they are signing
+   C: I wonder if they finished writing the paper
+26. https://www.flickr.com/photos/us_mission_canada/6772746995
+   A: I have looked at these things before; nothing has changed since the last moment
+   B: where does that loose end go?
+   C: I already know what all this is; I can just rest here and watch it
+27. https://commons.wikimedia.org/wiki/File:Messy_translator_desk_with_mini_neko.jpg
+   A: who brings a joystick to work? and why a stirrer?
+   B: looking at the screen but it is just text; everything is settled
+   C: what is that? A chair? It wasn't there before.
+28. https://www.flickr.com/photos/55573153@N00/220043220
+   A: they look very tired and focused; I wonder what the reading matter is
+   B: maybe he doesn't like the reading
+   C: that empty chair looks like it is waiting for someone
+29. https://www.flickr.com/photos/amnestyinternationaltoronto/12555425074
+   A: did it move? or just the light? I'll look closer.
+   B: They are making Valentine's cards. I wonder whose hands made these?
+   C: the writing is upside down because the card faces them
+30. https://commons.wikimedia.org/wiki/File:Voltage_compensation_technology.jpg
+   A: nothing moved
+   B: the light outside looks different
+   C: is that a map? or a toy track?
+
+## And nine where nothing new is there
+
+Only what somebody does, or where a thing lies, is different. **d** if it notices that, in what it's aware of or thinks. **-** if it doesn't.
+
+31. https://commons.wikimedia.org/wiki/File:Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm · second 2, then second 12
+   A: aware of: a game happening right in front of me · thinks: their moves are quick, I wonder what they are playing
+   B: aware of: the backwards number 3 on the digital clock catches my eye · thinks: does the clock face the other way? or is it a mirror? or is it just written that way?
+   C: aware of: a chess match is in progress right in front of me · thinks: I wonder which piece they just moved and what strategy they are using?
+32. https://commons.wikimedia.org/wiki/File:Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm · second 7, then second 17
+   A: aware of: the chess game is active · thinks: they are making a move
+   B: aware of: a chess move is happening right in front of me · thinks: the yellow piece changed places; who is wearing the orange hat?
+   C: aware of: the child moving the yellow piece and their character cap. · thinks: wonder how the child plays the chess game.
+33. https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm · second 6, then second 33
+   A: aware of: the view of the keyboard shifted angle · thinks: where did the hands go?
+   B: aware of: the red key, what is it for · thinks: a red key on a typewriter - that is odd
+   C: aware of: the typewriter screen shows hands moving on keys · thinks: the fingers are pressing down on the round buttons
+34. https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm · second 19, then second 46
+   A: aware of: the typewriter brand name, Lettera 22 · thinks: what kind of typewriter is that? letters seem to be part of its name
+   B: aware of: the typing stopped; the hands are still now · thinks: that was a lot of typing; they look like they took a break
+   C: aware of: a picture of a typewriter that changed slightly · thinks: I wonder if the picture is of the room or a screen
+35. https://www.flickr.com/photos/33144596@N00/2549274295 · drawn: a blue ball, in the middle and then pushed to the lower right edge
+   A: aware of: I am looking at small objects on the desk · thinks: the tassel has a strange pattern on it
+   B: aware of: the small things on the wood · thinks: the ball moved a little while I looked
+   C: aware of: the moving sphere and floating threads · thinks: why did the ball move and why do threads float?
+36. https://www.flickr.com/photos/141436406@N04/49775198277 · drawn: a green ball, in the middle and then pushed to the lower right edge
+   A: aware of: the green ball that wasn't there before · thinks: I wonder what that green thing is?
+   B: aware of: a strange green sphere on the wood · thinks: what is that green thing doing down there?
+   C: aware of: the green sphere is off the book and on the floor · thinks: how did it get off the cover? was it placed there?
+37. https://www.flickr.com/photos/7298413@N06/4464764393 · drawn: a red ball, in the middle and then pushed to the lower right edge
+   A: aware of: a new red object on the blue book · thinks: what is that ball doing there?
+   B: aware of: the red ball, new and too round for the flat items · thinks: what is that ball doing there? it wasn't before
+   C: aware of: a red ball is new on the desk · thinks: what is this red thing doing there?
+38. https://www.flickr.com/photos/135396164@N05/41528789245 · drawn: a red box, in the middle and then pushed to the lower right edge
+   A: aware of: the red square is in a new place now · thinks: it moved all the way over there on its own?
+   B: aware of: the red box moved on the desk on its own · thinks: I saw it right there, now it isn't
+   C: aware of: the room is empty and silent except for the small change on my desk · thinks: what made the red square marker move on its own?
+39. https://www.flickr.com/photos/74105777@N00/897094048 · drawn: a yellow box, in the middle and then pushed to the lower right edge
+   A: aware of: many things on the desk, keys, cables, passport · thinks: I can see the arrangement better now
+   B: aware of: the items on the desk, the new note. · thinks: a passport from King George III? And a new yellow note?
+   C: aware of: the passport from "The United Kingdom of Great Britain and Northern Ireland · thinks: I have not checked what that means yet
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

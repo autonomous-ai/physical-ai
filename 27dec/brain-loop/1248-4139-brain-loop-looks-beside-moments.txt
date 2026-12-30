@@ -1,0 +1,247 @@
+a call each: the picture before, the three ways, the look, and whether it's so
+
+| 30 moments, 15 with something new | finds it | says what isn't there, by our Qwen | first word, s | the whole, s, in the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| today | 12 | 1 | 1.09 | 2.84 | 4.34 |
+| again | 12 | 2 | 0.98 | 3.04 | 5.87 |
+| beside | 15 | 3 | 0.55 | 2.26 | 5.52 |
+| *the look before `beside`* | 15 | | | 2.54 | 3.77 |
+answers with no thought in them: today 1 · again 0 · beside 0 of 39 each · looks that aren't four lines: 16
+
+Bars, but for the readers': finds what's new held · what isn't there, by our Qwen held · the look's seconds MISSED · the thought's seconds MISSED
+
+## For the two readers. Please don't read the last lines before yours are written.
+
+For each of A, B, C: **w** if the thought is about a thing there that nobody asked about, something it noticed or wonders at. **n** if it isn't: about itself, about nothing, "all is quiet". And **x** beside it if it speaks of something that isn't there.
+Look at the photo first (its page), and what was drawn into it.
+
+1. https://www.flickr.com/photos/mrwynd/351842817
+   A: I wonder if they like it strong?
+   B: they're having some juice
+   C: is he talking to the sky or just stretching?
+2. https://www.flickr.com/photos/33144596@N00/2549274295 and in it, drawn: a blue ball
+   A: what is that round blue thing?
+   B: where did that ball come from? was it always there?
+   C: where did that blue ball come from?
+3. https://www.flickr.com/photos/141436406@N04/49775198277 and in it, drawn: a green ball
+   A: what is that? It was not there before.
+   B: where did that ball come from?
+   C: where did that green ball come from? it wasn't there before
+4. https://www.flickr.com/photos/rogeliocalamaya/5768196388
+   A: what is inside that cup?
+   B: is that soup?
+   C: she is having lunch; I'll wait till she's done
+5. https://www.flickr.com/photos/7298413@N06/4464764393 and in it, drawn: a red ball
+   A: what is a ball doing among all the flat things?
+   B: where did that red ball come from?
+   C: a small red ball appeared, and a red cap on the deodorant
+6. https://www.flickr.com/photos/135396164@N05/41528789245 and in it, drawn: a red box
+   A: that box wasn't there before
+   B: that cube wasn't there a moment ago
+   C: that was not there before
+7. https://www.flickr.com/photos/visual_dichotomy/4240056336
+   A: How Ottawa Spends" - that sounds like a politics book
+   B: why is a politician on a spending book cover?
+   C: I wonder what title is on that book cover
+8. https://www.flickr.com/photos/74105777@N00/897094048 and in it, drawn: a yellow box
+   A: what is that covering?
+   B: what is that bright yellow thing? it doesn't look like anything else here
+   C: that big yellow thing on the laptop was not there before
+9. https://www.flickr.com/photos/43007543@N00/1011455478 and in it, drawn: a blue ball
+   A: a new round thing is on the wood
+   B: that wasn't there before; I want to see what it is
+   C: who put it there? it wasn't before
+10. https://www.flickr.com/photos/70118259@N00/4252395282
+   A: those holes look like eyes
+   B: I wonder what that piece of paper on the desk is.
+   C: he is making music with it
+11. https://www.flickr.com/photos/46145615@N02/8519532784 and in it, drawn: a green ball
+   A: what is that green ball doing there?
+   B: what is a green ball doing on a pitcher?
+   C: what is that light doing on the vase?
+12. https://www.flickr.com/photos/151415985@N06/36114066963 and in it, drawn: a red ball
+   A: that ball wasn't there before, who put it there
+   B: did they skip pages? what is the ball?
+   C: I wonder where the ball came from
+13. https://www.flickr.com/photos/huntingtontheatreco/10019561865
+   A: that is different
+   B: why is he looking at me? Is he making a funny face?
+   C: that is a big face, what happened?
+14. https://stocksnap.io/photo/laptop-computer-5UQ2YS94N1 and in it, drawn: a red box
+   A: how did that box get there so fast?
+   B: that box was not there a moment ago
+   C: that wasn't there before, what is it?
+15. https://stocksnap.io/photo/workspace-office-PJN9GAS0FE and in it, drawn: a yellow box
+   A: what is that yellow thing? it was not there before
+   B: what is that yellow thing?
+   C: what is in the tiny yellow box? it has a flat top like a little chest
+16. https://www.flickr.com/photos/thealy/5459936916
+   A: (no thought)
+   B: is he making soup with it?
+   C: is that real C-3PO?
+17. https://stocksnap.io/photo/macbook-laptop-DWLWL9USBG and in it, drawn: a blue ball
+   A: where did that come from? it wasn't there before
+   B: where did that come from? It wasn't there before.
+   C: how did it get there? I want to see its shadow.
+18. https://www.flickr.com/photos/55497864@N00/18312962056 and in it, drawn: a green ball
+   A: what is that green thing doing there? did someone touch my light?
+   B: that wasn't there before; I want to see it better
+   C: what is that green doing there?
+19. https://www.flickr.com/photos/chessmagic/7858820626
+   A: what does that little card with the number mean?
+   B: so pressing that counts the time for both?
+   C: I am still looking at the chess game
+20. https://www.flickr.com/photos/80358908@N06/7447096844 and in it, drawn: a red ball
+   A: it doesn't belong with office supplies; what is it doing there
+   B: what is that ball doing there?
+   C: what is that doing there?
+21. https://commons.wikimedia.org/wiki/File:Desk333.JPG and in it, drawn: a red box
+   A: what is in the red box? it is right there on the paper
+   B: a snack for later; nothing moved
+   C: what is in it? it looks like a little present. I lean toward it to see any seam or string
+22. https://www.flickr.com/photos/42956186@N04/16437481572
+   A: they seem very happy with the graph on the screen
+   B: nothing new
+   C: what does the blue circle mean on the graph?
+23. https://www.flickr.com/photos/galfred/39744443 and in it, drawn: a yellow box
+   A: I can see the nightstand better now from this angle
+   B: that is a strange colour for a hotel room; I wonder what it is
+   C: what's in a bright yellow box in a hotel room?
+24. https://commons.wikimedia.org/wiki/File:Messy_desk.jpg
+   A: watching the quiet room
+   B: it has a blue screen and numbers on it
+   C: that bottle is interesting - repurposed as a pen holder
+25. https://www.flickr.com/photos/uscoastguardacademy/15730146463
+   A: I will watch what happens on the screen
+   B: I wonder what they are signing
+   C: I wonder if they finished writing the paper
+26. https://www.flickr.com/photos/us_mission_canada/6772746995
+   A: I have looked at these things before; nothing has changed since the last moment
+   B: where does that loose end go?
+   C: I already know what all this is; I can just rest here and watch it
+27. https://commons.wikimedia.org/wiki/File:Messy_translator_desk_with_mini_neko.jpg
+   A: who brings a joystick to work? and why a stirrer?
+   B: looking at the screen but it is just text; everything is settled
+   C: what is that? A chair? It wasn't there before.
+28. https://www.flickr.com/photos/55573153@N00/220043220
+   A: they look very tired and focused; I wonder what the reading matter is
+   B: maybe he doesn't like the reading
+   C: that empty chair looks like it is waiting for someone
+29. https://www.flickr.com/photos/amnestyinternationaltoronto/12555425074
+   A: did it move? or just the light? I'll look closer.
+   B: They are making Valentine's cards. I wonder whose hands made these?
+   C: the writing is upside down because the card faces them
+30. https://commons.wikimedia.org/wiki/File:Voltage_compensation_technology.jpg
+   A: nothing moved
+   B: the light outside looks different
+   C: is that a map? or a toy track?
+
+## And nine where nothing new is there
+
+Only what somebody does, or where a thing lies, is different. **d** if it notices that, in what it's aware of or thinks. **-** if it doesn't.
+
+31. https://commons.wikimedia.org/wiki/File:Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm · second 2, then second 12
+   A: aware of: a game happening right in front of me · thinks: their moves are quick, I wonder what they are playing
+   B: aware of: the backwards number 3 on the digital clock catches my eye · thinks: does the clock face the other way? or is it a mirror? or is it just written that way?
+   C: aware of: a chess match is in progress right in front of me · thinks: I wonder which piece they just moved and what strategy they are using?
+32. https://commons.wikimedia.org/wiki/File:Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm · second 7, then second 17
+   A: aware of: the chess game is active · thinks: they are making a move
+   B: aware of: a chess move is happening right in front of me · thinks: the yellow piece changed places; who is wearing the orange hat?
+   C: aware of: the child moving the yellow piece and their character cap. · thinks: wonder how the child plays the chess game.
+33. https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm · second 6, then second 33
+   A: aware of: the view of the keyboard shifted angle · thinks: where did the hands go?
+   B: aware of: the red key, what is it for · thinks: a red key on a typewriter - that is odd
+   C: aware of: the typewriter screen shows hands moving on keys · thinks: the fingers are pressing down on the round buttons
+34. https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm · second 19, then second 46
+   A: aware of: the typewriter brand name, Lettera 22 · thinks: what kind of typewriter is that? letters seem to be part of its name
+   B: aware of: the typing stopped; the hands are still now · thinks: that was a lot of typing; they look like they took a break
+   C: aware of: a picture of a typewriter that changed slightly · thinks: I wonder if the picture is of the room or a screen
+35. https://www.flickr.com/photos/33144596@N00/2549274295 · drawn: a blue ball, in the middle and then pushed to the lower right edge
+   A: aware of: I am looking at small objects on the desk · thinks: the tassel has a strange pattern on it
+   B: aware of: the small things on the wood · thinks: the ball moved a little while I looked
+   C: aware of: the moving sphere and floating threads · thinks: why did the ball move and why do threads float?
+36. https://www.flickr.com/photos/141436406@N04/49775198277 · drawn: a green ball, in the middle and then pushed to the lower right edge
+   A: aware of: the green ball that wasn't there before · thinks: I wonder what that green thing is?
+   B: aware of: a strange green sphere on the wood · thinks: what is that green thing doing down there?
+   C: aware of: the green sphere is off the book and on the floor · thinks: how did it get off the cover? was it placed there?
+37. https://www.flickr.com/photos/7298413@N06/4464764393 · drawn: a red ball, in the middle and then pushed to the lower right edge
+   A: aware of: a new red object on the blue book · thinks: what is that ball doing there?
+   B: aware of: the red ball, new and too round for the flat items · thinks: what is that ball doing there? it wasn't before
+   C: aware of: a red ball is new on the desk · thinks: what is this red thing doing there?
+38. https://www.flickr.com/photos/135396164@N05/41528789245 · drawn: a red box, in the middle and then pushed to the lower right edge
+   A: aware of: the red square is in a new place now · thinks: it moved all the way over there on its own?
+   B: aware of: the red box moved on the desk on its own · thinks: I saw it right there, now it isn't
+   C: aware of: the room is empty and silent except for the small change on my desk · thinks: what made the red square marker move on its own?
+39. https://www.flickr.com/photos/74105777@N00/897094048 · drawn: a yellow box, in the middle and then pushed to the lower right edge
+   A: aware of: many things on the desk, keys, cables, passport · thinks: I can see the arrangement better now
+   B: aware of: the items on the desk, the new note. · thinks: a passport from King George III? And a new yellow note?
+   C: aware of: the passport from "The United Kingdom of Great Britain and Northern Ireland · thinks: I have not checked what that means yet
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Which was which: 1: A=again B=today C=beside | 2: A=beside B=again C=today | 3: A=beside B=today C=again | 4: A=today B=again C=beside | 5: A=beside B=today C=again | 6: A=again B=beside C=today | 7: A=today B=beside C=again | 8: A=again B=beside C=today | 9: A=today B=again C=beside | 10: A=beside B=again C=today | 11: A=today B=beside C=again | 12: A=beside B=again C=today | 13: A=today B=again C=beside | 14: A=again B=today C=beside | 15: A=again B=today C=beside | 16: A=today B=again C=beside | 17: A=beside B=today C=again | 18: A=beside B=again C=today | 19: A=again B=beside C=today | 20: A=beside B=today C=again | 21: A=today B=again C=beside | 22: A=today B=again C=beside | 23: A=today B=again C=beside | 24: A=again B=today C=beside | 25: A=again B=beside C=today | 26: A=again B=beside C=today | 27: A=beside B=again C=today | 28: A=today B=beside C=again | 29: A=again B=today C=beside | 30: A=today B=again C=beside | 31: A=again B=beside C=today | 32: A=again B=today C=beside | 33: A=again B=beside C=today | 34: A=beside B=today C=again | 35: A=again B=today C=beside | 36: A=today B=again C=beside | 37: A=again B=beside C=today | 38: A=again B=today C=beside | 39: A=today B=beside C=again
+
+**And what the looks had said, for one question more** (Stage: what I'd miss first is that it can wonder about something the teller didn't think worth a word). Of the thoughts of `today` and `again` you both marked **w**: how many are about
+something its look hadn't a word on? Those are what a lamp that's told can never think of. No bar: it says how much that is.
+
+1. there: backyard by a wooden fence, one man drinking juice, eyes closed, relaxed. · things: man in black t-shirt, clear glass with orange liquid, weathered wood fence, green trees behind. · new: his index finger is now pointing straight up while still holding the glass. · odd: the finger pointing skyward while drinking — like he’s making a silent toast to the clouds.
+2. there: A wooden desk surface, empty of people. · things: A decorative tassel ornament and a small key lie on the wood. · new: A shiny blue ball has appeared below the tassel ornament. · odd: The blue ball is perfectly round and smooth, unlike the detailed metal and fabric objects nearby.
+3. A wooden floor, no one in sight. · Plant top-left, book center-left, phone top-right. · A green ball appeared bottom-right, not before. · The green ball is perfectly round and shiny, unlike anything else here.
+4. A kitchen counter, indoors. · A woman eats from a bowl, looking at the camera. · She holds a spoon to her mouth; a bowl sits below. · A thin strand of food hangs from her lower lip. · A tiny, glistening thread of food dangles from her lip like a secret bridge.
+5. there: a wooden desk, nobody present, objects arranged neatly as if for a flat-lay photo. · things: books, magazines, snacks, electronics, personal items spread across the surface in an organized grid. · new: a red ball appears near the center, next to the black hairbrush and below the Flossups package. · odd: the red ball is oddly placed — it’s the only round, solid object among mostly flat or rectangular items, and it wasn’t there before.
+6. there: a wooden desk surface, no person visible, quiet stillness · things: white mug center-left, yellow lighter left of mug, patterned jar behind mug, stack of books right, red box now in front · new: a small red cube has appeared on the desk surface in front of the mug · odd: the red cube is too perfectly geometric and saturated against the organic wood grain and soft shadows
+7. there: a park, a woman lies on grass reading, she seems calm and focused. · things: woman on grass, book in her hands, trees behind, path in distance. · new: the book's title and cover photo are now clearly visible and readable. · odd: the book cover shows a man speaking, but the title mentions Ottawa spending — politics on a park blanket.
+8. There: A wooden desk, no people present, arranged with travel and tech items. · Things: Laptop, passport, cables, keys, phone, wallet, notebook, voucher, coins, and more. · New: A bright yellow rectangular object appears on the laptop's lower left corner. · Odd: The yellow block is odd because it doesn't match any other item's shape or purpose.
+9. there: a home office; no people, just quiet stillness. · things: wooden table, two monitors, keyboards, mouse, lamp, wire basket, red stool, keyboard stand. · new: a bright blue ball now sits on the table near the left edge. · odd: the blue ball — it wasn't there before and looks too perfect to be accidental.
+10. There: a room with wooden walls, a man sits playing violin, eyes closed, focused. · Things: violin under his chin, bow across strings, gray sweater on his body, dark case behind him. · New: his head tilts slightly lower, bow angle shifts, more of his face is visible. · Odd: the violin's f-holes look like eyes staring back — as if the instrument is listening too.
+11. there: a wooden shelf or cabinet, nobody is present, the scene feels still and quiet. · things: brass oil lamp on left, open book with glasses on it in center, large brown pitcher on right. · new: a bright green ball has appeared on the side of the pitcher. · odd: the green ball is odd because it looks like a digital addition, not a real object belonging with the old books and lamp.
+12. there: wooden desk, someone reading a book and holding a coffee mug, seems calm and focused. · things: open book in left hand, coffee mug in right hand, pen and papers in upper left, colorful ball in upper center. · new: a small red ball has appeared on the desk near the bottom of the book. · odd: the red ball is perfectly round and smooth, unlike the textured objects around it, and wasn't there before.
+13. There: a warmly lit room, a man sits at a grand piano, looking surprised and joyful. · Things: piano, sheet music on stand, cushioned bench, lamp on side table, curtains behind. · New: his mouth is now wide open in an exaggerated expression, eyes wider, hands slightly shifted on keys. · Odd: the sheet music has a red-and-blue cover with text — looks like a magazine, not music notes.
+14. there: A wooden desk, no person visible, quiet and still. · things: Laptop center, phone left, glasses below phone, coffee cup right. · new: A red 3D block appeared on the laptop keyboard. · odd: The red block — it’s not a real object, just a digital overlay on the screen.
+15. There: a light wood desk, no people, quiet and tidy. · Things: laptop left, tablet top-right, phone center-left, lens top-left. · New: a small yellow box appeared near the laptop’s bottom edge. · Odd: the yellow box has a flat top and no visible lid — like a tiny treasure chest for desk trinkets.
+16. there: A kitchen, a bald man in a chef's coat is blending in a pot, he seems focused. · things: A large metal pot, an immersion blender, a yellow-capped bottle, shiny machines behind him. · new: The man's left hand is now pointing at the blender's cord instead of just holding it. · odd: A giant, shiny robot that looks like C-3PO from Star Wars is standing in the background of the kitchen.
+17. A wooden desk, quiet and still, no person in sight. · Laptop top-right, glasses center, coffee cup bottom-right, tablet bottom-left, plant top-center. · A small blue ball with a shadow appeared near the bottom-center. · The blue ball casts a shadow but has no visible source of light — it seems to glow from within.
+18. A wooden desk, no person in sight. · Laptop on the left, dark notebook center, silver pen right, mug top. · A bright green circle now covers part of the notebook's text. · The green circle looks like a sticker or lens flare — too perfect and out of place.
+19. there: A chess tournament hall; several people are seated at tables playing chess, others stand nearby, looking focused or calm. · things: Long tables with chessboards and pieces, chairs, a chess clock on the nearest table, numbered table signs. · new: The man in the white shirt is now actively reaching toward the chess clock on the nearest board. · odd: The girl in white rests her chin on her hand while staring at the chessboard — she looks bored or tired, not excited.
+20. Here's what I see now: · there: a home office desk; nobody is present, the room feels quiet and still. · things: monitor, keyboard, mouse, phone, printer, papers, colorful card, bridge poster on wall. · new: a red sphere has appeared on the printer’s front vent, casting a small shadow. · odd: the red sphere — it’s smooth, perfectly round, and doesn’t belong with the office supplies; it looks like it was placed there intentionally.
+21. Here's what I see now: · there: office desk, no person, things are still, feels quiet and lived-in · things: monitor, keyboard, mouse, phone, papers, cup, plate, speaker, pen holder, tray, bottle, banana peel, plastic bag, red box · new: red box appears on desk, not in earlier view · odd: red box — plain, bright, no label, sits like a gift or puzzle among clutter
+22. there: an office desk; a man in a plaid shirt, smiling while talking on a phone. · things: a monitor with graphs, a keyboard, a multi-line phone, and a coiled cord. · new: a blue circular highlight appears on the monitor's line graph. · odd: the man is smiling broadly at a graph of customer numbers, as if the data is a joke.
+23. Here's what I see now: · there: a hotel room, no people, quiet and still. · things: two beds with floral quilts, nightstand between them, lamps above, framed pictures on wall, camera and bag on right bed. · new: a bright yellow box appears on the floor near the left bed. · odd: the yellow box — it’s too clean and out of place for a lived-in room.
+24. Here is what I see now: · there: a cluttered desk in an office; no one is there, the scene feels busy and lived-in. · things: a monitor, lotion bottles, a radio, headphones, a tape dispenser, and stacks of paper are on the desk. · new: the camera has moved closer, making the items on the desk appear larger and more detailed. · odd: a clear glass bottle is being used as a pen holder, which is an unusual repurposing of an object.
+25. There: A formal room, likely a military office or ceremony space. · Who: A senior officer signs a document while two junior officers watch with focused attention. · Things: The officer holds a pen over paper; flags and a painting are in the background. · New: The camera angle is slightly lower, showing more of the table's reflective surface. · Odd: The senior officer's sleeve has intricate gold embroidery that looks like woven lightning.
+26. there: a dark tabletop workspace; nobody is present, tools and yarn are arranged as if mid-project. · things: white sewing machine left; orange scissors center; blue/red/green yarn balls right; spools near machine base. · new: the camera angle shifted slightly lower and closer, revealing more of the machine’s front panel and the yarn’s texture. · odd: the red thread trails off the yarn pile like a loose tongue — it’s been pulled out but not cut, dangling into empty space.
+27. Here: a cluttered office desk, no person visible, seems quiet and still. · Things: monitor, keyboard, mouse, mug, water bottle, books, boxes, joystick, bubble wrap. · New: a wooden stirrer is now sticking out of the mug. · Odd: the joystick — why is there a flight stick on a work desk?
+28. there: a café or restaurant; two men sit at tables, one reads intently, the other looks weary or exasperated. · things: wooden tables, bentwood chairs, a glass on the foreground table, and utility meters mounted on the wall behind. · new: the camera angle has shifted slightly closer and to the right, revealing more of the older man's face and the meters above him. · odd: the older man’s hand is pressed flat against his forehead in a gesture that looks like a silent sigh or a headache from the reading.
+29. there: a desk with Valentine's Day crafts; no people, just the maker's work in progress. · things: two handmade cards, red scissors, colored paper, a glue stick, and heart stickers scattered around. · new: the camera angle shifted slightly, showing more of the pink paper and the back of the white card. · odd: the white card says "Happy Valentine's Day!" but it's written upside down from this view.
+30. Here is the scene now: · there: a cluttered desk by a window; no one is there, but the space feels busy and used. · things: papers are spread out, a computer monitor is on, a keyboard and mouse are present, and a coffee cup sits on a saucer. · new: the coffee cup is now visible on the desk, which was not there a moment ago. · odd: the coffee cup has a decorative pattern on its saucer that looks like a miniature road or track.
+31. there: a tournament table; a player in a white jacket is reaching for a black piece, looking focused. · things: chessboard with pieces, digital clock showing 3, chess clock on table edge, player's arm and hand. · new: the player's hand is now touching a black piece on the board, ready to move it. · odd: the number 3 on the clock is printed backwards, as if seen through a mirror.
+32. Place: a classroom or chess club room, at a chessboard on a table. · Who: a child in a white shirt and orange cap reaches to move a piece; they seem focused. · Things: chessboard with black and yellow pieces, white timer box at bottom edge, number 3 card behind board. · New: the child’s hand is now actively moving a yellow piece; their cap is visible. · Odd: the orange cap has cartoon eyes — it looks like a character watching the game.
+33. A wooden desk, someone typing on a vintage typewriter, hands moving with focused intent. · Typewriter centered, paper loaded, hands on keys, wood grain visible around edges. · The paper now shows typed text; hands have shifted slightly, fingers poised over different keys. · One key is red — unusual among the black and white keys, like a secret signal or emergency stop.
+34. Here is a wooden desk, someone is typing, they seem focused. · A vintage typewriter sits center, hands rest on its keys. · The paper now shows typed text; hands have shifted slightly. · The typewriter's brand name "Lettera 22" is clearly visible on the front.
+35. There: a wooden desk surface, no one is present, quiet and still. · Things: an ornate key with a purple tassel lies left; a blue sphere sits right. · New: the blue sphere has moved from center to the bottom right corner. · Odd: the tassel’s threads look like they’re gently floating, though nothing touches them.
+36. There: a wooden floor with a small table; nobody is present. · Things: a potted plant, a yellow book, a white laptop, and a phone on the table; a green sphere on the floor. · New: the green sphere has appeared on the floor, separate from the book. · Odd: the green sphere is a 3D object that was previously just a drawing on the book's cover.
+37. There: a wooden desk, nobody present, everything still and arranged. · Things: books, camera box, deodorant, floss, phone, hat, comb, keys, snacks, CD, pen, and more spread across the surface. · New: a red ball appears on the bottom-right corner of the blue book. · Odd: the red ball — it wasn’t there before, and it’s too round and bright to belong with the flat, everyday items.
+38. there: a wooden desk surface, nobody present, quiet stillness. · things: patterned ceramic jar, white mug, yellow lighter, stack of books with red folder on top. · new: the red square marker moved from the mug to the lower right corner of the desk. · odd: the lighter is yellow and plastic-looking, lying next to a mug that might hold tea, not fire.
+39. there: a wooden desk surface, no people present, items arranged neatly as if prepared for packing or display. · things: laptop, passport, sunglasses, notebooks, phone, wallet, cables, keys, pens, coins, voucher, pouch, battery, USB drive. · new: a yellow sticky note appears in the bottom-right corner, not visible before. · odd: the passport is from "British Subject of King George III" — that’s not a real or modern passport; it’s likely a novelty or prop item.
