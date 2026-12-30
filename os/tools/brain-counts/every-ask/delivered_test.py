@@ -116,7 +116,7 @@ class Delivered(unittest.TestCase):
         rows += [act(1, 32, "s", "started", "speech", "say"), act(2, 44, "s", "done", "speech", "say"), act(3, 45, "d", "started", "move", "act.dance_tango"), act(4, 60, "d", "done", "move", "act.dance_tango")]
         rows += [due(1, 70, "b2"), due(2, 71, "b2"), due(3, 80, "b3")]
         text = printed(rows)
-        self.assertIn("| `schedule/due` | 24 of 24, 1 occasions, counts 0 | 23 of 24, 1 occasions, counts 0 | 13 of 15, 1 occasions, counts 0 | 1 of 2, 1 occasions, counts 0 | not in a record | 0, the longest 0.0 h, counts 0 | 0.00 |", text)
+        self.assertIn("| `schedule/due` | 24 of 24, 1 occasions, counts 0 | 23 of 24, 1 occasions, counts 0 | 13 of 15, 1 occasions, counts 0 | 1 of 2, 1 occasions, counts 0 | not in a record | 0 of 0 hours, the longest stretch 0.0 h, counts 0 | 0.00 |", text)
         self.assertIn("| `act/request` | - | - | - | - | - | - | not to be told from this record |", text)
         text = printed(rows, "--thinned", "schedule/due")
         self.assertIn("| `schedule/due` | schedule, 3 starts | thinned by the recorder |", text)
@@ -170,6 +170,22 @@ class Delivered(unittest.TestCase):
             count = 1800 // every_s
             rows = talk + [said("schedule/due", "schedule", n + 1, n * every_s + 0.05, {}) for n in range(count)]
             self.assertIn(f"| {count} of {count}, 1 occasions, counts 0 |", printed(rows))
+
+    def test_ten_full_hours_in_one_run_make_the_kind(self):
+        every_s, hour = 10, 360
+        rows = lambda count, without=(), starts=(0,): [
+            due for part, since in enumerate(starts) for due in (
+                said("schedule/due", "schedule", n - since + 1, n * every_s, {}, f"b{part}")
+                for n in range(since, (*starts, count)[part + 1]) if n not in without)]
+        for made, told in ((rows(10 * hour + 1), "10 of 10 hours, the longest stretch 10.0 h, 1.0000"),
+                           (rows(10 * hour + 1, (5 * hour + 9,)), "9 of 10 hours, the longest stretch 10.0 h, 0.9000"),
+                           # Missing over the full hour: both are broken.
+                           (rows(10 * hour + 1, range(5 * hour - 2, 5 * hour + 2)), "8 of 10 hours, the longest stretch 10.0 h, 0.8000"),
+                           (rows(9 * hour + 1), "9 of 9 hours, the longest stretch 9.0 h, counts 0"),
+                           (rows(7 * hour + 1), "0 of 0 hours, the longest stretch 7.0 h, counts 0"),
+                           # Begun anew in the fifth hour: a run of four and one of five, and neither is eight.
+                           (rows(10 * hour + 1, (), (0, 4 * hour + 9)), "0 of 0 hours, the longest stretch 10.0 h, counts 0")):
+            self.assertIn(f"| {told} |", printed(made))
 
     def test_one_switch_is_one_occasion_however_many_programs_begin_anew(self):
         asked = lambda source, seq, after_s, boot: said("act/request", source, seq, after_s, {"id": f"{source}{boot}{seq}", "action": {"kind": "act"}}, boot)

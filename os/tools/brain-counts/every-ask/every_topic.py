@@ -21,6 +21,8 @@ WORKERS = 4
 LATE = 2  # `Declaration::period_ms`: "a subscriber calls the topic late when none has come for more than twice as long".
 HOLES_SHOWN = 4
 GOING = ("hearing/turn", "act/progress")
+LONG = "eight hours on end"
+KINDS = (*delivered.KINDS, LONG)
 
 
 def paths_of(names):
@@ -140,7 +142,7 @@ def told(job):
             "cut": cut, "who": who, "starts": len({key[1:] for key in topic.numbers}), "sent": sent, "recorded": recorded, "missing": missing, "back": back[name],
             "period": period, "late": sum(gap * 1000 > LATE * period for gap, _ in gaps) if period else None, "longest": max(gaps, default=None),
             "first": times[0], "last": times[-1], "holes": holes_of(topic) if name not in thinned else [], "thinned": name in thinned,
-            "kinds": {kind: tuple(its) for kind, its in delivered.by_kind(topic, going, []).items()}}
+            "kinds": {kind: tuple(its) for kind, its in delivered.by_kind(topic, going, []).items()}, "hours": delivered.hours_of(topic, begins)}
     return out, notes
 
 
@@ -193,6 +195,9 @@ def main(args):
     if not here:
         sys.exit("nothing in this stretch")
     began, over = min(one["first"] for one in here.values()), max(one["last"] for one in here.values())
+    full = range(int((over - begins) // delivered.HOUR_S))
+    for one in here.values():
+        one["kinds"][LONG] = tuple(delivered.on_end(*one["hours"], full))
     show(here, {cut: sorted(name for name, one in topics.items() if "who" not in one and one["cut"] == cut) for cut in (False, True)}, notes, began, over, build)
 
 
@@ -228,13 +233,13 @@ def show(here, silent, notes, began, over, build):
         for name in bad:
             holes = here[name]["holes"]
             print(f"- `{name}`: {here[name]['missing']} in {len(holes)} holes" + (": " + ", ".join(f"{n} behind {clock(at)}" for n, at in holes[:HOLES_SHOWN]) if holes else ""))
-    print("\n## By what went on: there of all, and on how many occasions; fewer than ten count 0\n\n| topic | " + " | ".join(delivered.KINDS) + " | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(delivered.KINDS) + 1))
+    print("\n## By what went on: there of all, and on how many occasions; fewer than ten count 0\n\n| topic | " + " | ".join(KINDS) + " | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 1))
     scores = {}
     for name, one in here.items():
         if one["thinned"]:
             continue
         cells, total = [], 0
-        for kind in delivered.KINDS:
+        for kind in KINDS:
             right, cases, occasions = one["kinds"].get(kind, (0, 0, 0))
             if kind == "reader begun anew":
                 cells.append("not in a record")
@@ -243,7 +248,7 @@ def show(here, silent, notes, began, over, build):
             cells.append(f"{right} of {cases}, {occasions}")
         scores[name] = 10 * total / 6
         print(f"| `{name}` | " + " | ".join(cells) + f" | {scores[name]:.2f} |")
-    print(f"\nEight hours on end: this record is {(over - began) / 3600:.1f} h from end to end; the kind counts 0 here.")
+    print(f"\nEight hours on end: this record is {(over - began) / 3600:.1f} h from end to end. Of a run of eight full hours and more each hour is an occasion, and a wrong one if anything is missing in it.")
     for cut, words in ((False, "Listened to, and nobody said anything"), (True, "Not known, as the packed file was taken before its end and has nothing of this stretch")):
         if silent[cut]:
             print(f"\n**{words}:** " + ", ".join(f"`{name}`" for name in silent[cut]))

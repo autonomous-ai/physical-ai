@@ -127,10 +127,21 @@ class EveryTopic(unittest.TestCase):
         files = {"a_b.jsonl": (STEADY, steady("a/b", 7200, (9,))), "hearing_turn.jsonl": (RARE, talks),
                  "b_c.jsonl": (STEADY, [row for start in range(11) for row in steady("b/c", 120, boot=f"b{start}", since=120 * start)])}
         text = printed(files, "--build", "abc123")
-        self.assertRegex(text, r"\| `a/b` \| 7175 of 7176, 12 \| 24 of 24, 12 \| 0 of 0, 0 \| 0 of 0, 0 \| not in a record \| 3\.3\d \|")
-        self.assertRegex(text, r"\| `b/c` \| .* \| 10 of 10, 10 \| not in a record \| 1\.67 \|")
+        self.assertRegex(text, r"\| `a/b` \| 7175 of 7176, 12 \| 24 of 24, 12 \| 0 of 0, 0 \| 0 of 0, 0 \| not in a record \| 0 of 0, 0 \| 3\.3\d \|")
+        self.assertRegex(text, r"\| `b/c` \| .* \| 10 of 10, 10 \| not in a record \| 0 of 0, 0 \| 1\.67 \|")
         self.assertIn("`ROW | a/b | 7199 of 7200 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 29 Dec 10:00 to 11:59 |", text)
         self.assertIn("`SCORE | a/b | 3 | 3.3", text)
+
+    def test_eight_hours_on_end(self):
+        sparse = lambda topic, hours, without=(): [said(topic, "p", n + 1, n * 10, {}) for n in range(hours * 360 + 1) if n not in without]
+        files = {"a_b.jsonl": (STEADY, sparse("a/b", 10)), "b_c.jsonl": (STEADY, sparse("b/c", 10, (700,))),
+                 # One that hardly says anything: only in the hours in which it did is there something to be right.
+                 "c_d.jsonl": (RARE, [said("c/d", "p", n + 1, n * 7200, {}) for n in range(5)])}
+        text = printed(files)
+        self.assertRegex(text, r"\| `a/b` .* \| 10 of 10, 10 \| 3\.33 \|")
+        self.assertRegex(text, r"\| `b/c` .* \| 9 of 10, 10 \| 3\.17 \|")
+        self.assertRegex(text, r"\| `c/d` .* \| 5 of 5, 5 \| 0\.00 \|")
+        self.assertRegex(printed(files, "--from", "12:30"), r"\| `a/b` .* \| 0 of 0, 0 \| 1\.67 \|")
 
     def test_a_stretch_left_out_and_topics_chosen(self):
         files = {"a_b.jsonl": (STEADY, steady("a/b", 100)), "b_c.jsonl": (STEADY, [said("b/c", "p", n + 1, n if n < 50 else n + 300, {}) for n in range(100)])}

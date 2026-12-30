@@ -22,7 +22,8 @@ beginning anew: all that begins anew within a minute is one switch). What the sh
 (an act or a skill with "dance" or "music" in its name), else while somebody talked (a line open, or the lamp's own words), else in the quiet. It is right if it is
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
 a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read. It is right if every ask between the last word
-of the one before it and its own first is told of after all. Eight hours are a case of their own, only where the record itself goes on for so long.
+of the one before it and its own first is told of after all. Eight hours on end (the PM, 30 December 2026): eight full hours or more in one run, from the record's begin on, in which nobody who says the topic was begun
+anew. Each of them in which it says something is an occasion, and a wrong one if anything of it is missing there; ten hours make the kind.
 
 It prints topics, programs, kinds, counts and times, never a word. Bars, set before the first run: none missing, none out of order, 99 of 100 taken within 0.2 s, a kept one never older than its 3 s."""
 import base64, bisect, collections, json, sys
@@ -38,7 +39,7 @@ HEAD = json.JSONDecoder()
 FAIR_S = 2.0  # What was sent so shortly before the end may have been taken behind it.
 UNTOLD = {"stop"}  # `pai-act` passes over it on purpose.
 LINE_S = 0.3  # `hearing/turn` is said every 0.1 s while a line is open.
-ENOUGH, APART_S, QUIET_S = 10, 60, 600
+ENOUGH, APART_S, QUIET_S, HOUR_S, HOURS = 10, 60, 600, 3600, 8
 OWN_COUNT = ("schedule/due",)  # Its writer counts these in the message as well.
 READER = ("act/turns",)  # What a reader tells on of each it has read.
 HOLES_SHOWN = 20
@@ -209,6 +210,35 @@ def by_kind(topic, going, wrong):
     return out
 
 
+def hours_of(topic, begins, wrong=()):
+    """({hour from `begins` on in which it said something: whether anything of it was wrong}, {hours in which a writer was begun anew})."""
+    hour = lambda at: int((at - begins) // HOUR_S)
+    said, begun, first = {}, set(), collections.defaultdict(dict)
+    for (name, source, boot), came in topic.numbers.items():
+        its = sorted(zip(came, topic.when[name, source, boot]))
+        said.update({hour(at): said.get(hour(at), False) for _, at in its})
+        for (a, at), (b, until) in zip(its, its[1:]):
+            if b > a + 1:
+                said.update({one: True for one in range(hour(at), hour(until) + 1)})
+        first[source][boot] = min([at for _, at in its] + [first[source].get(boot, float("inf"))])
+    said.update({hour(at): True for at in wrong})
+    for boots in first.values():
+        begun |= {hour(at) for at in sorted(boots.values())[1:]}
+    return said, begun
+
+
+def on_end(said, begun, full):
+    """[right, cases, occasions] of the full hours of runs of eight and more. `full`: the hours that were recorded from end to end."""
+    runs = []
+    for one in sorted(set(full) - begun):
+        if runs and runs[-1][-1] == one - 1:
+            runs[-1].append(one)
+        else:
+            runs.append([one])
+    hours = [one for run in runs if len(run) >= HOURS for one in run if one in said]
+    return [sum(not said[one] for one in hours), len(hours), len(hours)]
+
+
 def anew(told_by, sent):
     """[right, cases, occasions] of a reader's beginnings. `told_by`: {boot: [when it told of something, ...]}, `sent`: [(when, whether anybody told of it)]."""
     spans = sorted((min(its), max(its)) for its in told_by.values() if its)
@@ -344,7 +374,10 @@ def main(args):
 
     wrong = [fair[ask][0] for ask, one in fair.items() if one[2] not in UNTOLD
              and (told[ask]["act/turns"] - one[1] > IN_TIME_S * 1e6 if "act/turns" in told.get(ask, {}) else ask not in told and record_is_whole(turns, one[3], one[1]))]
-    longest = max((b - a for a, b in every_ask.joined([[min(its), max(its)] for its in recorded_spans(topics).values()])), default=0)
+    spans = every_ask.joined([[min(its), max(its)] for its in recorded_spans(topics).values()])
+    longest = max((b - a for a, b in spans), default=0)
+    start = max(began, when(begins, first)) if begins else began
+    full = [n for n in range(int((last - start) // HOUR_S)) if any(a <= start + n * HOUR_S + 5 and start + (n + 1) * HOUR_S <= b + 5 for a, b in spans)]
     heard = {"act/request": ("act/turns", [(one[0], ask in told or one[2] in UNTOLD) for ask, one in fair.items()])}
     print("\n## By what went on: right of all, and the share where there are ten occasions and more\n\n| topic | " + " | ".join(KINDS) + " | eight hours on end | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 2))
     for name in TOPICS:
@@ -359,7 +392,9 @@ def main(args):
             enough = occasions >= ENOUGH
             total += right / cases if enough else 0
             cells.append("not in a record" if kind == "reader begun anew" and name not in heard else f"{right} of {cases}, {occasions} occasions" + (f", {right / cases:.4f}" if enough else ", counts 0"))
-        print(f"| `{name}` | " + " | ".join(cells) + f" | {int(longest // 28800)}, the longest {longest / 3600:.1f} h, counts 0 | {10 * total / 6:.2f} |")
+        right, cases, occasions = on_end(*hours_of(topics[name], start, wrong if name == "act/request" else []), full)
+        total += right / cases if occasions >= ENOUGH else 0
+        print(f"| `{name}` | " + " | ".join(cells) + f" | {right} of {cases} hours, the longest stretch {longest / 3600:.1f} h" + (f", {right / cases:.4f}" if occasions >= ENOUGH else ", counts 0") + f" | {10 * total / 6:.2f} |")
 
     left, late = list(felt), []
     for at_us, _ in sorted(touches):
