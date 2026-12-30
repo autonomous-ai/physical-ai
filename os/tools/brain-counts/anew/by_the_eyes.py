@@ -9,6 +9,8 @@ The witness is `humans/faces/tracked`: `again` says a passing id was here under 
 What the eyes said at any time of the stretch counts, also long after the visit began; a passing id that was away for over a minute is taken for a new one.
 Match against the ids seen before the visit began. Judge the first later reassignment of its visible id against the lost visit the eyes linked it to.
 If several visits match, the eyes alone cannot tell which one was right.
+One wrong `again` ties two people into one chain, and from then on every `unlike` between them speaks against everybody in it. So of such a chain only what was said
+of this very id counts: it was one of the lost ones' ids, or it is somebody else than that one.
 
 Reads what `where_they_sat.py` reads. Prints counts alone: no name, no id, no place.
 """
@@ -24,6 +26,7 @@ SAYS = {
     "lost": "one of those just lost",
     "before": "somebody from before, not one of those just lost",
     "both": "one of the lost, and somebody else than that one: they contradict themselves",
+    "knot": "one of the lost, but only by a chain in which two are told to be different",
     "other": "somebody else than all of those just lost",
     "some": "somebody else than some of the lost; the others are open",
     "nothing": "nothing of it",
@@ -34,7 +37,7 @@ class ByTheEyes(where_they_sat.Sat):
     def __init__(self):
         super().__init__()
         self.tall, self.turn, self.seen_at = {}, collections.Counter(), {}  # an id -> how tall it is in this look; the how manieth it is under that name; when it was seen
-        self.up, self.unlike = {}, set()
+        self.up, self.unlike, self.linked = {}, set(), set()  # an id -> the one it was before; two that are two people; two that `again` named as one, each time it did
         self.under, self.met, self.early = collections.defaultdict(set), {}, {}
         self.waiting, self.destination = {}, {}
 
@@ -57,6 +60,7 @@ class ByTheEyes(where_they_sat.Sat):
             self.seen_at[name] = at
             self.tall[name] = face.get("ymax", 0) - face.get("ymin", 0)
         for name, before in (body.get("again") or {}).items():
+            self.linked.add((self.key(name), self.key(before)))
             a, b = self.top(self.key(name)), self.top(self.key(before))
             if a != b:
                 self.up[a] = b
@@ -106,9 +110,15 @@ class ByTheEyes(where_they_sat.Sat):
         mine, _, lost, _ = self.met[visit]
         me = self.top(mine)
         same = self.matches(mine, lost)
-        apart = [v for v, ids in lost.items() if any(frozenset((me, self.top(one))) in self.apart for one in ids)]
         if same:
-            return ("both" if set(same) & set(apart) else "lost"), same
+            denied = [v for v in same if any((mine, one) in self.unlike or (one, mine) in self.unlike for one in lost[v])]
+            if denied:
+                return "both", same
+            if frozenset((me,)) in self.apart:
+                same = [v for v in same if any((mine, one) in self.linked for one in lost[v])]
+                return ("lost" if same else "knot"), same
+            return "lost", same
+        apart = [v for v, ids in lost.items() if any(frozenset((me, self.top(one))) in self.apart for one in ids)]
         if any(one != mine and self.top(one) == me for one in self.early[visit]):
             return "before", []
         return ("other" if lost and len(apart) == len(lost) else "some" if apart else "nothing"), []
@@ -137,7 +147,7 @@ class ByTheEyes(where_they_sat.Sat):
                 result = "none"
             else:
                 result = "right" if self.destination[v] in same else "different"
-            when[bool(self.met[v][3]), result, near[v]] += 1
+            when[bool(set(self.met[v][3]) & set(same)), result, near[v]] += 1
         out += ["", "| the eyes know them as one of the lost | near | far |", "|---|---:|---:|"]
         for knew, says in ((True, "had said so before the visit began"), (False, "said so only later")):
             for mended, then in (("right", "the lamp put it right later"), ("different", "the lamp went to a different visit"),
@@ -147,7 +157,7 @@ class ByTheEyes(where_they_sat.Sat):
         for v in born:
             who, there = self.newest.get(v, (None, 0))
             what, same = word[v]
-            if who is None or what == "both" or len(same) > 1:
+            if who is None or what in ("both", "knot") or len(same) > 1:
                 continue
             apart = any(frozenset((self.top(self.met[v][0]), self.top(one))) in self.apart for one in self.met[v][2].get(who, ()))
             guess["right" if who in same else "another" if same else "other" if apart else "open", min(there, 3)] += 1
@@ -214,6 +224,15 @@ def test():
     # Both `again` and `unlike` for the same two.
     told = play((0, {}, a, b), (3, {}), (5, {"again": {"c": "a"}, "unlike": {"c": ["a"]}}, c, d))
     assert row(told, SAYS["both"])[-2:] == ["1", "0"], told
+    # In the morning the eyes took y for x, and said later that they are two. c is a, by its own print: that x and y are two says nothing against it.
+    x, y = ("x", o, 0.3, 0.3, "x"), ("y", o + 2, 0.7, 0.3, "y")
+    knot = (0, {}, x), (2, {"again": {"y": "x"}}, x, y), (3, {"unlike": {"y": ["x"]}}, x, y), (4, {"again": {"a": "x"}}, ("x", o, 0.3, 0.3, "a"), y)
+    told = play(*knot, (6, {}), (8, {"again": {"c": "a"}}, ("c", o + 8, 0.3, 0.3, "c")))
+    assert row(told, SAYS["lost"])[-2:] == ["1", "0"] and row(told, SAYS["both"])[-2:] == ["0", "0"], told
+    assert row(told, "had said so before the visit began; no reassignment seen") == ["1", "0"], told
+    # Named as an id that is none of theirs, c is tied to them by that chain alone, which can't say to whom.
+    told = play(*knot, (6, {}), (8, {"again": {"c": "z", "z": "a"}}, ("c", o + 8, 0.3, 0.3, "c")))
+    assert row(told, SAYS["knot"])[-2:] == ["1", "0"] and row(told, SAYS["lost"])[-2:] == ["0", "0"], told
     # By a chain: a was e before, and c is known as e.
     e = ("e", o, 0.3, 0.3, "e")
     told = play((0, {}, e, b), (1, {"again": {"a": "e"}}, ("e", o, 0.3, 0.3, "a"), b), (3, {}), (5, {"again": {"c": "e"}}, c, d))
