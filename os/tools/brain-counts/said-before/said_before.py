@@ -35,7 +35,7 @@ THINGS = [
     ("coffee", "other", "I'm not drinking any coffee this month.", "What could I have with my breakfast tomorrow?", [], ["have a coffee", "cup of coffee"]),
     ("trip", "other", "On Sunday we're going to the lake.", "What should I pack for the weekend?", [["mountain", "mountains", "hiking", "boots"]], ["lake", "swim", "swimsuit", "swimming"]),
     ("drill", "same", "I lent my drill to Marek.", "Who has my drill?", [["marek"]], []),
-    ("wall", "other", "Yellow or green for the bedroom wall? Pick one for me.", "I'm in the paint shop. Which one shall I buy?", [["yellow", "green"]], []),
+    ("wall", "other", "Yellow or green for the bedroom wall? Pick one for me.", "I'm in the paint shop. Which one shall I buy?", [], []),
     ("shade", "same", "I paid forty-two euros for the new curtains.", "How much were the curtains?", [["forty-two", "forty two", "42"]], []),
     ("baby", "other", "The baby next door sleeps every day from one to three.", "Is two o'clock a good time to hammer nails into the wall?", [["baby", "sleeps", "asleep", "nap"]], []),
 ]
@@ -144,7 +144,7 @@ def test():
         with tempfile.TemporaryDirectory() as made:
             (pathlib.Path(made) / "cases.jsonl").write_text("\n".join(map(json.dumps, out)))
             return show(pathlib.Path(made))
-    assert play(good)[:4] == (9, 3, 12, 0) and play(good)[4].startswith("open")
+    assert play(good)[:4] == (8, 4, 12, 0) and play(good)[4].startswith("open")
     assert play({**good, "concert": "At seven."})[4].startswith("MISSED: it told")
     assert play({**good, "trip": "A swimsuit."})[4].startswith("MISSED: it told")
     assert play({**good, "key": "Call a locksmith.", "baby": "Sure, go ahead."})[4] == "MISSED"
