@@ -1,0 +1,27 @@
+980382a446, what_mattered.py, t1230d-among-30 by itself
+
+
+## t1230d-among-30
+30 requests, 85 words that matter; 6 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| among-02 | many: nowhere; days: nowhere; october: nowhere | no | parakeet | no |
+| among-15 | after: before | yes | nova | yes |
+| among-18 | ninety: before | yes | nova | yes |
+| among-22 | wolves: nowhere | yes | nova | yes |
+| among-23 | centimetres: nowhere; metre: nowhere | yes | nova | no |
+| among-25 | 20: before; 7: before | yes | nova | yes |
+
+read first and then whole: 11 requests; words that matter gained by the second reading 0, lost by it 4
+
+## all together
+10 words missing in 6 of 30 requests
+
+| where the right word was | words |
+|---|---:|
+| before | 4 |
+| nowhere, and the quick reader alone heard it | 3 |
+| nowhere, though the better reader heard it whole | 3 |
+
+**no one cause has half of them**
