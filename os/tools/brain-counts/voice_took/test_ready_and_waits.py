@@ -170,7 +170,6 @@ class Ready(unittest.TestCase):
     def test_each_line_stands_under_the_first_thing_that_was_missing(self):
         verdict = lambda line, at: (at, "call/verdict", {"line": line, "settled": True, "called": {"open": False}, "at_us": int(at * S)})
         line = lambda line, at, voice, **more: (at, "hearing/line", {"line": line, "words": "x", "final": True, "sound": {"voice": voice}, **more})
-        name = {"called": {"open": True, "why": "name"}}
         long_ask = [turn("l-1", "speaking", 7), turn("l-1", "ended", 9.6)]
         other = lambda until, *more: [turn("l-2", "speaking", 10.2), *more, turn("l-2", "ended", until), line("l-2", until + 0.1, 2), verdict("l-2", until + 0.5)]
         why = lambda heard, told: [(one["why"], one["asked"] and round(one["asked"], -1)) for one in day(10.3, heard, told)["stood_for"]]
@@ -179,27 +178,23 @@ class Ready(unittest.TestCase):
         # 1.3 s and a pause is enough.
         self.assertEqual(why(13.0, [its, *other(12.2, turn("l-2", "pausing", 11.5), turn("l-2", "resumed", 11.9))]), [("not known whom the voice named", 1300)])
         self.assertEqual(why(13.9, [line("l-1", 13.0, 1), *other(13.2)]), [("the asker has no number yet", 1800)])
-        self.assertEqual(why(13.9, [its, *long_ask, *other(13.2)]), [("more than the first 1.8 s in the asker's line", 1800)])
-        # As long, and it opens with a call.
-        self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name), *long_ask, *other(13.2)]), [("not known whom the voice named", 1800)])
-        self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name, words_before_name=True), *long_ask, *other(13.2)]), [("more than the first 1.8 s in the asker's line", 1800)])
+        # As long, and its name is surely heard first, or behind somebody's words, or never surely.
+        def name(first, score=0.95):
+            return first + 0.7, "name/heard", {"hearing": int(first * S), "score": score, "ago_ms": 300}
+        kinds = lambda *told: day(10.3, 13.9, [its, *long_ask, *other(13.2), *told])["stood_for"][0]
+        self.assertEqual([(kinds(*told)["asker"], kinds(*told)["why"]) for told in ([name(7.4)], [name(7.8)], [name(8.6)], [name(7.4, 0.85)], [name(12)], [name(5)], [])],
+                         [("long, its name first", "not known whom the voice named"), *[(kind, "more than the first 1.8 s in the asker's line") for kind in (R.SAYS_NOTHING[0], R.SAYS_NOTHING[1], *[R.SAYS_NOTHING[2]] * 3)],
+                          ("long, no word of any name here", "not known whom the voice named")])
         # From 12.0 s, when it could have been asked about, to 13.2: the voice names another's line or nobody's all the while, or the asker's at some time, or it isn't known.
         now = lambda at, line: (at, "voice/now", {"at_us": int(at * S), "answers": line})
         no, yes, unknown = "the voice didn't name the asker's line", "both numbers there, and not said", "not known whom the voice named"
         for told, says in (([now(11.9, "l-0"), now(12.5, None)], no), ([now(11, None)], no), ([now(11.9, None), now(13.3, "l-1")], no), ([now(10, "l-0"), now(11.9, "l-1")], yes), ([now(11.9, "l-0"), now(12.5, "l-1")], yes),
                            ([now(9.5, "l-1")], yes), ([], unknown), ([now(8, None)], unknown), ([now(8, "l-0")], unknown), ([now(8, "l-1")], unknown), ([now(9.5, None)], unknown), ([now(12.4, None)], unknown), ([now(13.3, None)], unknown)):
             self.assertEqual(why(13.9, [its, *other(13.2), *told]), [(says, 1800)], told)
-        kind = lambda *told: day(10.3, 13.9, [*told, *other(13.2)])["stood_for"][0]["asker"]
-        self.assertEqual([kind(its), kind(line("l-1", 9.8, 1, **name), *long_ask), kind(line("l-1", 9.8, 1, **name, words_before_name=True), *long_ask), kind(its, *long_ask)],
-                         ["short", "long, opens with its name", "long, words before its name", "long, no name in it"])
-        # Rebrand's two: a reading from the name on is no line of its own, and what an earlier short line of theirs opens with says nothing of the long one.
-        long_one = line("l-1", 9.8, 1, **name, words_before_name=True)
-        since = (9.7, "hearing/line", {"line": "l-1", "words": "x", "final": False, "sound": {"voice": 1}, **name})
-        self.assertEqual(kind(long_one, since, *long_ask), "long, words before its name")
-        also = [(9.95, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1", "also": ["l-0"]}), turn("l-0", "speaking", 4), turn("l-0", "ended", 5.6), line("l-0", 5.8, 1, **name)]
-        self.assertEqual(kind(long_one, *long_ask, *also, now(11.9, "l-1")), "long, words before its name")
-        self.assertEqual(kind(long_one, *long_ask, *also, now(11.9, "l-0")), "short")
-        self.assertEqual(kind(long_one, *long_ask, *also), "not known which")
+        # Of two lines of theirs it's the one that the voice names (Rebrand, 30 December, 13:30).
+        also = [(9.95, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1", "also": ["l-0"]}), turn("l-0", "speaking", 4), turn("l-0", "ended", 5.6), line("l-0", 5.8, 1), name(4.4), name(8.6)]
+        self.assertEqual([kinds(*also, *told)["asker"] for told in ([now(11.9, "l-1")], [now(11.9, "l-0")], [])], [R.SAYS_NOTHING[1], "short", "not known which"])
+        self.assertEqual(day(10.3, 13.9, [its, *other(13.2)])["stood_for"][0]["asker"], "short")
         (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
         self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
 
