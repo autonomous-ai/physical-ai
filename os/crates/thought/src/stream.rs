@@ -1414,6 +1414,22 @@ fn are_told(
     }
 }
 
+/// Of those it was told had turned to it as many stay as are in view, and one at least while somebody is here: a visitor of the morning who counted on would
+/// make the next one, who turns to it in the afternoon, no news. First those go that aren't in view and have no name.
+fn leave_no_place(told: &mut Vec<(String, Option<String>)>, together: usize, world: &Value) {
+    let people = world["people"].as_array().into_iter().flatten();
+    let there: Vec<_> = people
+        .filter_map(|one| one["visit"]["id"].as_str())
+        .collect();
+    while told.len() > together.max(1) {
+        let gone = |(of, _): &(String, Option<String>)| !there.contains(&of.as_str());
+        let which = (told.iter().position(|one| gone(one) && one.1.is_none()))
+            .or_else(|| told.iter().position(gone));
+        let Some(n) = which else { break };
+        told.remove(n);
+    }
+}
+
 /// What a thought is told from their pages and not by the world: routines that are due, what they asked for, and what is linked.
 fn pages(view: &View) -> [Vec<String>; 3] {
     let linked = view.linked.clone().unwrap_or_default();
@@ -5362,6 +5378,8 @@ impl Stream {
             self.most_together.1 = now_us;
         } else if now_us.saturating_sub(seen_us) > TOGETHER_US {
             self.most_together = (together, now_us);
+            // Nor is whoever comes next one of those who were told of and have left.
+            leave_no_place(&mut self.turned_told, together, &view.world);
         }
     }
 
