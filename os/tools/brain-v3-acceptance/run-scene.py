@@ -591,6 +591,9 @@ SCENES = {
        for name, of, script in (("door-hand", "door-hand", "door"), ("door-pat", "door-pat", "door"), ("door-still", "door-still", "door"),
                                 ("door-said", "door-said", "door-said"), ("door-hour", "door-hour", "door-hour"),
                                 ("door-anew", "door-anew", "door-hour"), ("door-cut", "door-cut", "door-cut"))},
+    "door-nod": dict(file="door-nod.scene", at="10:00", speed=1,
+                     run=("--brain", "--mind-script", os.path.join(SCENE_FILES, "door-nod.model.json"),
+                          "--thought-script", os.path.join(SCENE_FILES, "door-hour.thought.json"))),
     # The umbrella of `thought-no-room`: here it's counted whether the remark cost a thought to go out.
     "door-kept": dict(file="door-kept.scene", at="10:00", speed=1,
                       run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
