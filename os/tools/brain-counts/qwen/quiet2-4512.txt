@@ -1,0 +1,21 @@
+# "Actions first", print 4512: which fits better, A, B or alike (=). Quiet 2, 30 Dec, 20:21, before the key and before Look-up's.
+1 B    both greet her; A's note adds that she looks tired, which nothing shows
+2 =    the same
+3 A    B notes that she took her glasses, and they lie on the desk
+4 A    the note is right and worth keeping, else the same
+5 =    nothing in both
+6 =    nothing in both
+7 =    nothing in both
+8 =    nothing in both
+9 =    nothing in both
+10 A   she looks at it and it couldn't nod: hello stands in for a nod, a brighter light hardly
+11 A   it wiggles as she comes in, else alike
+12 B   a mug has broken: it asks if she is okay; the dimmer light with it is odd
+13 =   nothing in both
+14 =   one light more or less
+15 =   nothing in both
+16 =   nothing in both
+17 =   nothing in both
+18 B   the hour it had named itself has come, and only B looks and notes that Ben isn't back
+19 =   nothing in both
+20 A   B wiggles with its motors off
