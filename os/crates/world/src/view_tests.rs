@@ -10907,3 +10907,63 @@ fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() 
         }
     }
 }
+
+/// Somebody is back after more than a minute, and the eyes know them only in a later look, by their print or by name: the visit they began goes on
+/// under the name it has, and so it does under their next number. One that is known at once has one name as well.
+#[test]
+fn a_visit_keeps_its_name_when_the_eyes_know_a_look_later_who_it_is() {
+    for later in [0, 1, 3] {
+        for by_name in [false, true] {
+            let mut run = Replay::new();
+            let mut look = |s: u64, ids: &[&str], again: Value, known: &[&str]| {
+                let now = T0 + s * S;
+                let faces: Vec<Value> = (ids.iter())
+                    .map(|id| face_json(id, 0.3, true, None))
+                    .collect();
+                run.feed(
+                    Input::Faces,
+                    "eyes",
+                    now,
+                    json!({ "faces": faces, "again": again }),
+                );
+                let known = known.iter().map(|face| crate::known::KnownFace {
+                    face: (*face).into(),
+                    person: "p-0123456789abcdef".into(),
+                });
+                run.world.known_faces(known.collect());
+                run.presence(now, !ids.is_empty(), 0);
+                run.world.view(now + MS, false).people
+            };
+            let named: &[&str] = if by_name { &["f1"] } else { &[] };
+            let first = look(1, &["f1"], json!({}), named).remove(0);
+            for s in 2..100 {
+                look(s, &[], json!({}), &[]);
+            }
+            let mut names = Vec::new();
+            let mut track = String::new();
+            for s in 0..6 {
+                let is_known = s >= later;
+                let again = match is_known && !by_name {
+                    true => json!({"f2": "f1"}),
+                    false => json!({}),
+                };
+                let known: &[&str] = if is_known && by_name { &["f2"] } else { &[] };
+                let one = look(100 + s, &["f2"], again, known).remove(0);
+                track.clone_from(&one.track);
+                names.push(one.visit.unwrap().id);
+            }
+            assert_eq!(track, "f1", "known again, {later} looks later, {by_name}");
+            look(106, &[], json!({}), &[]);
+            let next: &[&str] = if by_name { &["f3"] } else { &[] };
+            let next = look(108, &["f3"], json!({"f3": "f2"}), next).remove(0);
+            names.push(next.visit.unwrap().id);
+            names.dedup();
+            assert_eq!(
+                names.len(),
+                1,
+                "{names:?}, known {later} looks later, {by_name}"
+            );
+            assert_ne!(names[0], first.visit.unwrap().id, "a visit of its own");
+        }
+    }
+}

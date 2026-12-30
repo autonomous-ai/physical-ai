@@ -135,6 +135,8 @@ struct FaceKept {
     track: String,
     /// Since when that one is in view.
     since: u64,
+    /// The passing id that this visit began with, and keeps its name by: who it was may be known a look later ([`Grown::visit_of`]).
+    visit: String,
     /// When this id was last in a look.
     seen: u64,
     /// When it came itself, whoever it was taken for.
@@ -807,11 +809,13 @@ impl Grown {
                     })
                     .unwrap_or_else(|| (new_n, id.clone(), at_us, None, false));
                 self.face_n = self.face_n.max(n);
+                let visit = self.visit_of(&id, &track, since);
                 self.tracks.push_back(FaceKept {
                     id: id.clone(),
                     n,
                     track,
                     since,
+                    visit,
                     seen: at_us,
                     came: at_us,
                     back: at_us,
@@ -1246,10 +1250,25 @@ impl Grown {
         self.tell_as(face, face, came, None);
     }
 
+    /// The passing id that the visit of `face` began with, told as `track` and there since `since`: that of the visit it goes on
+    /// with, else its own. By `track` a visit had another name as soon as the eyes knew in a later look who had come back.
+    fn visit_of(&self, face: &str, track: &str, since: u64) -> String {
+        let goes_on =
+            |kept: &&FaceKept| kept.id != face && kept.track == track && kept.since == since;
+        let before = self
+            .tracks
+            .iter()
+            .filter(goes_on)
+            .max_by_key(|kept| kept.seen);
+        before.map_or_else(|| face.to_owned(), |kept| kept.visit.clone())
+    }
+
     /// `face` is told as `track` from now on, there since `since`, and `away` before that.
     fn tell_as(&mut self, face: &str, track: &str, since: u64, away: Option<u64>) {
+        let visit = self.visit_of(face, track, since);
         for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
             (kept.track, kept.since, kept.guessed) = (track.to_owned(), since, false);
+            kept.visit.clone_from(&visit);
             kept.away = away;
         }
         if let Some((_, seen)) = &mut self.faces {
@@ -2794,7 +2813,7 @@ impl World {
                         .unwrap_or(u32::MAX),
                     photo: self.photo_of(&face.id),
                     visit: kept.map(|kept| pai_msgs::WorldVisit {
-                        id: format!("visit-{since}-{}", kept.track),
+                        id: format!("visit-{since}-{}", kept.visit),
                         spoken: self.grown.happened.said_since(since),
                     }),
                 }
