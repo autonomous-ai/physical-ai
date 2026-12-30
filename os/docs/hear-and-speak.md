@@ -100,7 +100,8 @@ it wasn't heard. A line somebody is owed, a program's or what was looked up, is 
 
 **What a person set to sound at its time** (`rings`: a timer, a reminder) waits for whoever speaks and for the end of the
 sentence that sounds, **and for no answer that hasn't begun:** neither is it refused while one is owed, nor thrown out as a
-line turns out to be for the lamp. The answer is said behind it, whole. Until 30 December it waited for each answer that was on
+line turns out to be for the lamp. It goes before an answer that waits already, too, as somebody speaks. The answer is said
+behind it, whole, and its time to begin counts from the end of what rings: two timers at once don't cost it. Until 30 December it waited for each answer that was on
 its way, and with somebody talking all the while a timer came 21 s late.
 
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end

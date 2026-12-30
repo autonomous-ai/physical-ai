@@ -1771,6 +1771,43 @@ fn what_rings_waits_for_no_answer_that_has_not_begun() {
     }
 }
 
+/// The answer was asked first and waits as well, as somebody speaks: it hasn't begun, so what rings goes before it. Two that are
+/// due are said as they came, and the answer isn't lost behind them, however long they take.
+#[test]
+fn what_rings_goes_before_an_answer_that_waits_and_costs_it_nothing() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some(format!("due-{id}")),
+        by_us: 60 * S,
+        ..answer(id)
+    };
+    let long = |talk: &str| {
+        let words = "One two three four five six seven eight nine ten eleven twelve thirteen.";
+        piece(talk, 1, words, Some(AnswerEnd::Whole))
+    };
+    let told = |asks: &[&str]| -> Vec<String> {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-9", TurnState::Speaking, None));
+        for id in asks {
+            let of = if *id == "a" { answer(id) } else { due(id) };
+            room.desk.ask(of, long(&format!("t-{id}"))).unwrap();
+        }
+        assert!(room.steps(20).is_empty(), "somebody speaks");
+        room.desk
+            .talks(of_line("l-9", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-9", false));
+        let told = room.steps(1_500).to_vec();
+        assert!(told.iter().all(|one| !one.contains("expired")), "{told:?}");
+        let begun = |one: &String| one.strip_suffix(": begun").map(str::to_owned);
+        told.iter().filter_map(begun).collect()
+    };
+    assert_eq!(told(&["a", "d"]), ["d", "a"]);
+    assert_eq!(told(&["a", "d", "e"]), ["d", "e", "a"]);
+    assert_eq!(told(&["d", "a", "e"]), ["d", "e", "a"]);
+}
+
 /// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
 /// line is speaking.
 #[test]
