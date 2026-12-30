@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Twelve sounds in an empty, quiet room, two to three minutes apart: does each begin a thought, and one that hasn't been? For `pai-thought`'s kind "a sound" (the PM's list of 30 December, 8219789151 on #13196).
 
-    twelve_sounds.py --one                      plays the first alone, to set the volume by: the lamp's journal has to say `sudden sound: peak=… floor=… … short`, the peak at least 30 over the floor and over -40
+    twelve_sounds.py --try                      plays three, ten seconds apart, to set the volume by: the softest, the loudest and one that knocks twice (Look-up, #13196). The lamp's journal has to say `sudden sound: peak=… floor=… … short` of
+                                                all three, the peak at least 30 over the floor and over -40
     twelve_sounds.py --play PLAYED.json         plays all, some 31 minutes; nothing else may sound or move. Keeps when each was played
     twelve_sounds.py --count RECORD PLAYED.json BUS     RECORD: the folder with `day.*.jsonl`; BUS: a file with `world/events`, packed or not
     twelve_sounds.py --test
@@ -10,7 +11,8 @@
 Ten are single, two are double knocks, which the world tells once. Each is under 150 ms, as it must be to be told at all.
 
 **Whether it was told says the bus, `world/events`, and not a thought:** a thinking that never asks after a bang has it on no page, and by the pages alone that looked like a deaf ear, with no verdict (Reviewer 6, #13196).
-Of each: whether it was told, how long after it the first thought that had it was asked, whether that one came whole, whether it spoke of a sound, and whether it was new against its last ten minutes (`what_it_sees.py`, as the row has it).
+**A thought is one begun by the clock or by a change:** whether a skill fits, a look and what somebody waits for have a page of the same world, and one of them a second after a bang made a thought of eight seconds look like one in time (Arena, #13196).
+Of each: whether it was told, how long after it the first thought that had it was asked, also one that was cut, whether that one came whole, whether it spoke of a sound, and whether it was new against its last ten minutes (`what_it_sees.py`, as the row has it).
 **Bars, set on 30 December before any play:** ten of twelve told, else the volume or the ear and no verdict on the thinking · nine of ten of those told have a thought asked within 5 s · of the whole ones nine of ten new, *the row's own bar*.
 "Spoke of a sound" has no bar: it may have looked and seen nothing, which is an answer. The row itself is `new_by_kind.py` over the same time; ten occasions make the kind.
 Between any two sounds stands a moment with none. What was told as sudden more than 10 s from a sound of ours is printed: over two, the room wasn't quiet, and it plays again. It prints no word of a thought."""
@@ -62,18 +64,18 @@ def wav(n, folder):
     return path
 
 
-def play(which, kept=None):
+def play(which, kept=None, apart=None):
     out = []
     with tempfile.TemporaryDirectory() as folder:
         files = [wav(n, folder) for n in which]
         begin = time.time()
-        for n, file in zip(which, files):
-            time.sleep(max(0, begin + sum(one[4] for one in SOUNDS[:n]) - time.time()))
+        for k, (n, file) in enumerate(zip(which, files)):
+            time.sleep(max(0, begin + (k * apart if apart else sum(one[4] for one in SOUNDS[:n])) - time.time()))
             out.append({"n": n, "at_ms": int(time.time() * 1_000) + 500})
             subprocess.run(["afplay", file], check=True)
             if kept:
                 pathlib.Path(kept).write_text(json.dumps(out))
-            print(f"{n + 1} of {len(which)}", flush=True)
+            print(f"the {n + 1}. sound, {k + 1} of {len(which)}", flush=True)
 
 
 def told(folder):
@@ -112,7 +114,13 @@ def count(folder, played, events):
     named, heard = kinds.events(folder), told(folder)
     begin, end = played[0]["at_ms"] - sees.TEN_MIN, played[-1]["at_ms"] + kinds.MINUTE
     whole = [(at, of(world, named), sees.field(text, "thought")) for at, _, _, _, world, text, _ in sees.thoughts(folder, begin, end)]
-    pages = [(at, of(world, named)) for at, _, world in kinds.pages(folder)]
+    asks, had = {}, {}
+    for row in with_me.rows(folder):
+        if row.get("by") == "stream" and row.get("what") == "facts":
+            had[row["id"]] = of(with_me.of(row, "words", "world") or {}, named)
+        elif row.get("by") == "stream" and row.get("what") == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
+            asks[row["id"]] = row["at_ms"]
+    pages = [(at, had.get(name, set())) for name, at in asks.items()]
     out, ours = [], set()
     for one in played:
         near = sorted((at, name) for name, at in heard.items() if -2_000 <= at - one["at_ms"] <= TOLD)
@@ -127,7 +135,7 @@ def count(folder, played, events):
         bag = sees.bag(first[1]) if first else ()
         # One without two words of its own is nothing to compare, as in the row's own count.
         new = len(bag) >= 2 and not any(sees.alike(bag, sees.bag(words)) for at, _, words in whole if first[0] - sees.TEN_MIN <= at < first[0] and len(sees.bag(words)) >= 2)
-        out.append((True, asked - one["at_ms"], first is not None, bool(first and OF_A_SOUND.search(first[1])), new))
+        out.append((True, None if asked is None else asked - one["at_ms"], first is not None, bool(first and OF_A_SOUND.search(first[1])), new))
     others = sum(played[0]["at_ms"] <= at <= end and not any(-2_000 <= at - one["at_ms"] <= TOLD for one in played) for at in events)
     return out, others
 
@@ -165,7 +173,7 @@ def test():
     played = [{"n": n, "at_ms": start + 1_000 * sum(one[4] for one in SOUNDS[:n])} for n in range(len(SOUNDS))]
     word = lambda n: f"q{chr(97 + n)}q w{chr(97 + n)}w"  # noqa: E731
 
-    def day(deaf=(), late=(), same=(), cut=(), extra=0, never=()):
+    def day(deaf=(), late=(), same=(), cut=(), extra=0, never=(), beside=None):
         rows, entries = [], []
         sounds = [(one["at_ms"], n) for n, one in enumerate(played) if n not in deaf] + [(start + 60_000 + 1_000 * n * 170, 20 + n) for n in range(extra)]
         events = [at + 300 for at, _ in sounds]
@@ -180,6 +188,10 @@ def test():
             world = {"happened": {"entries": [{"part": f"p{json.loads(one)['n']}"} for one in entries]}}
             rows += [{**base, "what": "facts", "at_us": (asked - start + 10**7) * 1_000, "words": {"world": world}}, {**base, "what": "asked", "facts": {"round": 1, "cause": "change"}, "words": {"messages": [{"role": "user", "content": "now"}]}},
                      {**base, "at_ms": asked + 2_000, "what": "answered", "facts": {"ended": "let go" if n in cut else "whole"}, "words": {"text": f"thought: a bang, {'red cup' if n in same else word(n)}\nactions: none"}}]
+            if beside:
+                # A question beside the thoughts, a second after the sound, with a page of its own.
+                side = {**base, "id": f"s-{n}-{beside}", "at_ms": at + 1_000}
+                rows += [{**side, "what": "facts", "at_us": (at + 1_000 - start + 10**7) * 1_000, "words": {"world": world}}, {**side, "what": "asked", "facts": {"round": 1, "cause": beside}, "words": {"messages": [{"role": "user", "content": "a skill?"}]}}]
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
             return count(folder, played, events)
@@ -187,7 +199,8 @@ def test():
     assert others == 0 and all(one == (True, 1_000, True, True, True) for one in found), found
     for want, given in (("held", {}), ("held", {"deaf": (3, 7)}), ("NO VERDICT: under ten told, the volume or the ear", {"deaf": (1, 3, 7)}), ("held", {"late": (2,)}), ("MISSED", {"late": (2, 5)}),
                         ("MISSED", {"same": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"cut": (1, 2, 3)}), ("NO VERDICT: the room wasn't quiet", {"extra": 3}),
-                        ("MISSED: under ten came whole, so the kind counts 0", {"never": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"never": (9, 10, 11)}), ("NO VERDICT: under ten told, the volume or the ear", {"deaf": (1, 3, 5), "never": (7,)})):
+                        ("MISSED: under ten came whole, so the kind counts 0", {"never": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"never": (9, 10, 11)}), ("NO VERDICT: under ten told, the volume or the ear", {"deaf": (1, 3, 5), "never": (7,)}),
+                        ("held", {"beside": "skills"}), *(("MISSED", {"late": range(12), "beside": name}) for name in ("once", "skills", "look"))):
         assert tell(*day(**given)) == want, given
     with tempfile.TemporaryDirectory() as folder:
         event = lambda kind: base64.b64encode(json.dumps({"kind": kind}).encode()).decode()  # noqa: E731
@@ -201,8 +214,8 @@ def test():
 if __name__ == "__main__":
     if "--test" in sys.argv:
         test()
-    elif "--one" in sys.argv:
-        play([0])
+    elif "--try" in sys.argv:
+        play([9, 2, 4], apart=10)
     elif "--play" in sys.argv:
         play(range(len(SOUNDS)), sys.argv[sys.argv.index("--play") + 1])
     elif "--count" in sys.argv:
