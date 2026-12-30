@@ -187,6 +187,8 @@ pub struct Desk {
     /// The lines whose answer is over, or that get none: the newest last. The verdict of a care turn may come only then, as such
     /// words are answered at once: nothing is owed any more.
     answered: Vec<String>,
+    /// The line whose answer the mind has begun to give, as it says itself, until that one is over or it begins another.
+    given: Option<String>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
     /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
@@ -437,8 +439,15 @@ impl Desk {
 
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
     /// answer is over, also when none of it came here.
+    /// One it begins to answer goes before a line whose answer comes behind it.
     pub fn decided(&mut self, decision: &MindDecision) {
-        if decision.cause == MindCause::Line && (!decision.said || decision.over.is_some()) {
+        if decision.cause != MindCause::Line {
+            return;
+        }
+        if decision.said && decision.over.is_none() {
+            self.given = Some(decision.cause_id.clone());
+        } else {
+            self.given.take_if(|line| *line == decision.cause_id);
             let also = decision.also.iter().cloned();
             self.answered(also.chain([decision.cause_id.clone()]).collect());
         }
@@ -447,6 +456,7 @@ impl Desk {
     /// The mind that owed an answer is gone, and the answer with it.
     pub fn mind_gone(&mut self) {
         self.owed = None;
+        self.given = None;
         self.called.clear();
     }
 
@@ -691,6 +701,8 @@ impl Desk {
             owed.line != verdict.line && (after || newest)
         };
         if !self.owed.as_ref().is_some_and(newer) {
+            // An answer that the mind began stays named beside this one, whichever of the two is judged first: words of need are
+            // answered before their verdict. The mind says once that it begins one, and again as it is over or another is begun.
             // One line more behind it: the mind answers both in one. The answer to the first may be here and ends by this line: they
             // haven't had it.
             let owed = self.owed.as_ref().is_some_and(|owed| owed.care);
@@ -911,12 +923,14 @@ impl Desk {
     /// The person's line it answers, or owes an answer: from when it is settled that the line was said to
     /// the lamp until that answer is over, or it is known that none comes (contract 0.120). What it said
     /// only once the answer was asked let a remark of the lamp's own come between the two. And whether
-    /// that answer is only owed: none of it is here yet.
+    /// that answer is only owed: none of it is here yet. Where two lines are owed one, it is the line the mind answers
+    /// first: `pai-act` keeps the voice for the line named here, and each answer would wait for the other.
     pub fn answers(&self) -> Option<(&str, bool)> {
         let asked = (self.asks.iter()).filter_map(|saying| saying.ask.line.as_ref());
         let asked = asked.filter_map(|line| line.answers.as_deref()).next();
         let owed = self.owed.as_ref().filter(|owed| owed.settled);
-        (asked.map(|line| (line, false))).or(owed.map(|owed| (owed.line.as_str(), true)))
+        let owed = owed.map(|owed| self.given.as_deref().unwrap_or(&owed.line));
+        (asked.map(|line| (line, false))).or(owed.map(|line| (line, true)))
     }
 
     /// Where the answer to that line stands, while somebody speaks and it waits: what its end will tell of it if they

@@ -1683,6 +1683,88 @@ fn an_older_line_called_late_takes_no_settled_ones_place() {
     }
 }
 
+/// Two lines to the lamp close together, and the mind answers the older one first (30 Dec, 10:43). The voice named the newer
+/// one as owed, `pai-act` kept the turn for it, and the answer that was ready ran out of its time unsaid after 9.6 s.
+#[test]
+fn of_two_owed_lines_it_names_the_one_the_mind_answers_first() {
+    let decision = |line: &str, said: bool| -> MindDecision {
+        serde_json::from_value(json!({"id": line, "cause": "line", "cause_id": line, "said": said}))
+            .unwrap()
+    };
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    let two = || {
+        let mut room = Room::new();
+        room.desk.judged(&settled("l-1", S));
+        room.desk.judged(&settled("l-2", 2 * S));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)));
+        room.desk.decided(&decision("l-1", true));
+        assert_eq!(room.desk.answers(), Some(("l-1", true)));
+        room
+    };
+    // Said to its end, and the other one is owed still.
+    let mut room = two();
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(3), ["a: begun"]);
+    assert_eq!(room.desk.answers(), Some(("l-1", false)));
+    room.steps(100);
+    // More of it may come: a story is said in parts, and the mind says when it is over.
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    let mut over = decision("l-1", true);
+    over.over = Some(pai_msgs::AnswerOver::Whole);
+    room.desk.decided(&over);
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    // The mind takes it back, for a newer line or a stop.
+    let mut room = two();
+    room.desk.decided(&decision("l-1", false));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    // Somebody asks a third thing, and the mind turns to that one.
+    let mut room = two();
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    room.desk.decided(&decision("l-3", true));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+    // Another voice asks while the first answer is between two of its parts: "One moment", a search, then what was found. The mind
+    // stays with that one and says so no second time, so it is named still.
+    let mut room = two();
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    room.steps(100);
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    room.desk.decided(&over);
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+    // The mind is gone, and both answers with it.
+    let mut room = two();
+    room.desk.mind_gone();
+    assert_eq!(room.desk.answers(), None);
+    // An answer it begins while no line is owed one names none.
+    let mut room = Room::new();
+    room.desk.decided(&decision("l-1", true));
+    assert_eq!(room.desk.answers(), None);
+}
+
+/// Words of need are answered before their verdict is there. Somebody else asks something behind them: that answer goes first all the same.
+#[test]
+fn an_answer_begun_before_its_verdict_stays_named_beside_a_newer_line() {
+    let mut room = Room::new();
+    let begun = |line: &str| -> MindDecision {
+        serde_json::from_value(json!({"id": line, "cause": "line", "cause_id": line, "said": true}))
+            .unwrap()
+    };
+    room.desk.decided(&begun("l-1"));
+    for (line, ended_us) in [("l-1", S), ("l-2", 2 * S)] {
+        room.desk.judged(&CallVerdict {
+            ended_us: Some(ended_us),
+            ..verdict(line, true)
+        });
+        assert_eq!(room.desk.answers(), Some(("l-1", true)), "{line}");
+    }
+    room.desk.decided(&begun("l-2"));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+}
+
 /// A call by the name's sound that is taken back while they still speak: from then on the lamp listens to nobody, and what it has to say of its
 /// own waits for that line as for any talk among people.
 #[test]
@@ -3068,4 +3150,31 @@ fn what_rings_is_let_go_however_that_answer_ended() {
         }
     }
     assert!(held.is_empty(), "it never rings again: {held:?}");
+}
+
+/// The same, and the other line is judged before the one that was answered at once; or that one is somebody else's by its
+/// verdict, as words of need are answered whoever they were said to.
+#[test]
+fn an_answer_begun_before_its_verdict_stays_named_whichever_line_is_judged_first() {
+    let decision = |over: bool| -> MindDecision {
+        let mut told: MindDecision = serde_json::from_value(
+            json!({"id": "l-1", "cause": "line", "cause_id": "l-1", "said": true}),
+        )
+        .unwrap();
+        told.over = over.then_some(pai_msgs::AnswerOver::Whole);
+        told
+    };
+    for to_the_lamp in [true, false] {
+        let mut room = Room::new();
+        room.desk.decided(&decision(false));
+        for (line, ended_us, open) in [("l-2", 2 * S, true), ("l-1", S, to_the_lamp)] {
+            room.desk.judged(&CallVerdict {
+                ended_us: Some(ended_us),
+                ..verdict(line, open)
+            });
+            assert_eq!(room.desk.answers(), Some(("l-1", true)), "{line}");
+        }
+        room.desk.decided(&decision(true));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    }
 }
