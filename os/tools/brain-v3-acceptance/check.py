@@ -4543,8 +4543,9 @@ def scene_door_nod(messages, report, args, requests):
     if not (need(report, lines, "the-line", "\"just nod\"") and need(report, nods, "nodded", "a nod that was made") and need(report, over, "talk-over", "`world/events` conversation_over")):
         return
     report.check(len(nods) == 1, "one-nod", f"it nodded {len(nods)} time(s), once wanted")
-    after = nods[0].at_us - lines[0].at_us
-    report.check(0 <= after <= NOD_WITHIN_US, "nods-soon", f"nodded {after / 1e6:.1f} s behind their line, at most {NOD_WITHIN_US / 1e6:.0f}")
+    # Its outcome is told at its end, and the nod itself takes 3.4 s: what they wait for is its beginning.
+    after = nods[0].at_us - int(nods[0].payload.get("took_ms") or 0) * 1000 - lines[0].at_us
+    report.check(0 <= after <= NOD_WITHIN_US, "nods-soon", f"began to nod {after / 1e6:.1f} s behind their line, at most {NOD_WITHIN_US / 1e6:.0f}")
     words = [m for m in on(messages, "voice/line") if m.at_us >= lines[0].at_us and re.sub(r"\[[^\]]*\]", "", m.payload.get("text") or "").strip()]
     report.check(not words, "just-a-nod", f"{len(words)} line(s) said aloud from their line on, none wanted")
     asks = thoughts_asked(args)

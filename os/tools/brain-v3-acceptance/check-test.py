@@ -1104,6 +1104,8 @@ def first_minute_test():
     expect("door-nod: a thought in the talk fails", door("door-nod", [(30.0, whose), (41.2, whose)], *asked), 1, "FAIL talk-asks-nobody")
     late = [(at + 18, topic, body) if topic == "robot/outcome" else (at, topic, body) for at, topic, body in asked]
     expect("door-nod: a nod 19 s behind the line fails", door("door-nod", [(41.2, whose)], *late), 1, "FAIL nods-soon")
+    whole = (25.6, "robot/outcome", {"ask": "d1-m1", "cause": "l1", "who": "body", "what": "act.nod", "outcome": "did", "took_ms": 3400})
+    expect("door-nod: one that waited out the look is soon, by its beginning", door("door-nod", [(41.2, whose)], asked[0], whole, asked[2]), 0, "PASS nods-soon")
     expect("door-nod: a nod and a word fails", door("door-nod", [(41.2, whose)], *asked, (21.5, "voice/line", {"text": "Okay."})), 1, "FAIL just-a-nod")
     expect("door-nod: the mark of the nod is no word", door("door-nod", [(41.2, whose)], *asked, (20.9, "voice/line", {"text": "[nod]"})), 0, "PASS just-a-nod")
     expect("door-nod: told a second time with nothing of whose fails", door("door-nod", [(41.2, whose + "\n2 s ago, your act: act.nod (did)")], *asked), 1, "FAIL told-whose")
