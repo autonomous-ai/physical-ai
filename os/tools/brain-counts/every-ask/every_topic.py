@@ -7,6 +7,7 @@ RECORD, WHEN, --without and --thinned as in delivered.py. --build: print a ROW a
 - **late**: only for a topic that is declared to come at least so often. The bus itself calls it late when none has come for twice as long, and so does this. A program may be silent on
   purpose, as eyes that are shut: so late ones are told beside the score and aren't in it.
 - **stops, begins**: a topic that is said steadily and is over long before the record is, or begins long after it. The recorder's file was full, or the program was down.
+  One that promises no time shows it only by its last message, which stands in each row: behind that nothing can be missing by the numbers.
   **read to**: a packed file that was taken before its end; what the topic did behind that isn't known.
 - By what went on: as in delivered.py. A topic with fewer than ten occasions of a kind has 0 there; one that comes only as something happens may be whole and have a low score.
 
@@ -40,12 +41,12 @@ def lines_of(path, notes):
 
 
 def begins_with(path):
-    """The one topic of a file of `pai-bus record`; None for a file with several."""
+    """The one topic of a file of `pai-bus record`; None for a file with several. One that goes on from another may begin in the middle of a line."""
     for line in lines_of(path, []):
         try:
             one = json.loads(line)
         except ValueError:
-            return None
+            continue
         return one.get("topic") if "declaration" in one else (one.get("header") or {}).get("topic") if "n" not in one else None
     return None
 
@@ -177,11 +178,17 @@ def main(args):
     begins, ends = when(begins, first) if begins else first, when(ends, first) + 60 if ends else float("inf")
     without = [(when(a, first), when(b, first) + 60) for a, b in without]
     going = going_of(jobs, begins, ends)
-    topics, notes = {}, []
     with multiprocessing.Pool(min(WORKERS, len(jobs))) as pool:
-        for its, said in pool.imap_unordered(told, [(paths, begins, ends, without, thinned, only, going) for paths in jobs]):
-            topics.update({name: one for name, one in its.items() if "who" in one or name not in topics})
-            notes += said
+        def ask(jobs):
+            return list(zip(jobs, pool.map(told, [(paths, begins, ends, without, thinned, only, going) for paths in jobs], 1)))
+        done = ask(jobs)
+        # Does a topic come out of two jobs, as from its own file and one with many, none may take the other's place: they are read again as one.
+        while (shared := shared_by(done)):
+            done = [one for one in done if one[0] not in shared] + ask([[path for paths in shared for path in paths]])
+    topics, notes = {}, []
+    for _, (its, said) in done:
+        topics.update(its)
+        notes += said
     here = {name: one for name, one in sorted(topics.items()) if "who" in one}
     if not here:
         sys.exit("nothing in this stretch")
@@ -189,21 +196,33 @@ def main(args):
     show(here, {cut: sorted(name for name, one in topics.items() if "who" not in one and one["cut"] == cut) for cut in (False, True)}, notes, began, over, build)
 
 
+def shared_by(done):
+    """The first jobs found that have a topic in common."""
+    by = collections.defaultdict(list)
+    for paths, (its, _) in done:
+        for name in its:
+            by[name].append(paths)
+    return next((jobs for jobs in by.values() if len(jobs) > 1), None)
+
+
 def show(here, silent, notes, began, over, build):
     print(f"{moment(began):%Y-%m-%d}, {clock(began)} to {clock(over)}, from the lamp's own record: {len(here)} topics")
     print("".join(f"\n{note}" for note in sorted(notes)))
     if not any(name in here for name in GOING):
         print("\n**Neither `hearing/turn` nor `act/progress` is in this record,** so all counts as quiet")
+    else:
+        # What went on is told by these two: behind the last of them all would count as quiet.
+        print("What went on goes by " + " and ".join(f"`{name}`, to {clock(here[name]['last'])}" for name in GOING if name in here) + f"; the record goes to {clock(over)}.\n")
     bad = [name for name, one in here.items() if not one["thinned"] and (one["missing"] or one["back"])]
     print(f"**{sum(not one['thinned'] for one in here.values()) - len(bad)} whole and in order, {len(bad)} not.**\n")
-    print("| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | promised every | late, by the bus's own rule | longest without one | begins, stops |\n|---|---|---:|---:|---:|---:|---:|---:|---|---|")
+    print("| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | promised every | late, by the bus's own rule | longest without one | first, last | begins, stops |\n|---|---|---:|---:|---:|---:|---:|---:|---|---|---|")
     for name, one in here.items():
         sent, missing, back = ("thinned", "-", "-") if one["thinned"] else (one["sent"], one["missing"], one["back"])
         edge = max(60, LATE * (one["period"] or 0) / 1000)
         ends = [word for word, far in ((f"begins {clock(one['first'])}", one["first"] - began > edge), (f"read to {clock(one['last'])}" if one["cut"] else f"**stops {clock(one['last'])}**", over - one["last"] > edge)) if one["period"] and far]
         longest = f"{one['longest'][0]:.1f} s, {clock(one['longest'][1])}" if one["longest"] else "-"
         print(f"| `{name}` | {', '.join(map(code, one['who']))}, {one['starts']} starts | {sent} | {one['recorded']} | {missing} | {back} | {str(one['period']) + ' ms' if one['period'] else '-'} | "
-              f"{'-' if one['late'] is None else one['late']} | {longest} | {', '.join(ends) or '-'} |")
+              f"{'-' if one['late'] is None else one['late']} | {longest} | {clock(one['first'])}, {clock(one['last'])} | {', '.join(ends) or '-'} |")
     if bad:
         print("\n## Where they are missing: the largest holes\n")
         for name in bad:

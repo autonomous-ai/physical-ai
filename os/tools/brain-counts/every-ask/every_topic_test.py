@@ -55,6 +55,28 @@ class EveryTopic(unittest.TestCase):
         self.assertIn("| `a/b` | p, 1 starts | 60 | 60 | 0 | 0 |", text)
         self.assertIn("| `a/b` | 60 of 60, 1 |", text)
 
+    def test_a_second_file_that_begins_in_the_middle_of_a_line_is_the_same_topic(self):
+        rows = steady("a/b", 120)
+        with tempfile.TemporaryDirectory() as folder:
+            lines = [json.dumps(row, separators=(",", ":")) + "\n" for row in rows]
+            for name, text in (("a_b.jsonl", "".join(lines[:60])), ("a_b.2.jsonl", lines[59][50:] + "".join(lines[60:]))):
+                with open(os.path.join(folder, name), "w") as file:
+                    file.write(text)
+            # And the same topic beside it in a file with many, with one more that nobody else has.
+            with open(os.path.join(folder, "bus.jsonl"), "w") as file:
+                file.writelines(json.dumps({"n": n, "recv_us": n, **row}) + "\n" for n, row in enumerate(rows[100:] + steady("a/b", 121)[120:] + steady("b/c", 3)))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                every_topic.main([folder])
+        self.assertIn("| `a/b` | p, 1 starts | 121 | 121 | 0 | 0 |", out.getvalue())
+        self.assertIn("| `b/c` | p, 1 starts | 3 | 3 | 0 | 0 |", out.getvalue())
+
+    def test_it_says_how_far_each_topic_goes(self):
+        talk = [said("hearing/turn", "hear", n + 1, n / 10, {"line": "l", "state": "speaking"}) for n in range(100)]
+        text = printed({"a_b.jsonl": (STEADY, steady("a/b", 600)), "hearing_turn.jsonl": (RARE, talk)})
+        self.assertIn("What went on goes by `hearing/turn`, to 10:00:09; the record goes to 10:09:59.", text)
+        self.assertRegex(text, r"\| `hearing/turn` .* \| 10:00:00, 10:00:09 \| - \|\n")
+
     def test_one_file_with_all_topics(self):
         rows = steady("a/b", 5) + steady("b/c", 5, (2,))
         with tempfile.TemporaryDirectory() as folder:
