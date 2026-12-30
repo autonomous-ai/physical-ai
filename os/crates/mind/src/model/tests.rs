@@ -1044,6 +1044,8 @@ fn the_talks_model_thinks_first_only_where_it_is_known_how() {
     let (talks, ask) = (chat(true), Ask::line("s", "w", Vec::new()));
     let thinks = talks.clone().thinking().unwrap();
     assert_eq!(thinks.body(&ask)["thinking"]["type"], "enabled");
+    assert_eq!(thinks.body(&ask)["reasoning_effort"], "low");
     assert_eq!(talks.body(&ask)["thinking"]["type"], "disabled");
+    assert!(talks.body(&ask)["reasoning_effort"].is_null());
     assert!(chat(false).thinking().is_none());
 }

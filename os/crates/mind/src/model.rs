@@ -725,7 +725,8 @@ impl ChatModel {
         self
     }
 
-    /// The same model on the same connections, thinking before it answers. None where nobody knows how it is told to: a model of
+    /// The same model on the same connections, thinking a little before it answers, as [`crate::route::thinking_first`]: not told
+    /// how much, this one's own way is a lot. None where nobody knows how it is told to: a model of
     /// their own may refuse the field.
     pub fn thinking(mut self) -> Option<Self> {
         if !self.route.deepseek {
@@ -735,6 +736,7 @@ impl ChatModel {
         route
             .extra
             .insert("thinking".into(), json!({"type": "enabled"}));
+        route.extra.insert("reasoning_effort".into(), json!("low"));
         self.route = Arc::new(route);
         Some(self)
     }
