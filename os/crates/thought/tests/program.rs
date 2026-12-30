@@ -1071,9 +1071,24 @@ fn a_hand_begins_a_step_and_a_line_from_behind_none() {
         .publisher_declared(topic, &pai_msgs::CallVerdict::declaration(), "mind")
         .unwrap();
     let (stop, there) = (AtomicBool::new(false), AtomicBool::new(false));
+    // A hand was on its head for half a second, as last told then; before the first there is none.
+    let touched_us = std::sync::atomic::AtomicU64::new(0);
     let picture = |someone: bool| {
-        serde_json::json!({"people_in_view": u8::from(someone), "muted": false, "quiet_hours": false, "privacy": "open",
-            "here": {"someone": someone, "since_us": 1}})
+        let mut world = serde_json::json!({"people_in_view": u8::from(someone), "muted": false, "quiet_hours": false, "privacy": "open",
+            "here": {"someone": someone, "since_us": 1}});
+        let at_us = touched_us.load(Ordering::Relaxed);
+        if at_us > 0 {
+            let off = monotonic_us() > at_us + 500_000;
+            let since_us = if off { at_us + 500_000 } else { at_us };
+            let touch = serde_json::json!({"stamp": {"clock_id": "c", "at_us": at_us, "sequence": 1}, "session_id": "s",
+                "reader_session_id": "r", "enabled": true, "source": "head", "name": "head", "contact_id": at_us, "gesture": "touch",
+                "when_speaking": "stop", "when_quiet": "notice", "when_asleep": null, "began_us": at_us, "observed_us": at_us,
+                "released_us": null, "active_mask": 1, "active_names": ["head"], "position": null, "toward_pad": null,
+                "distance": 0.0, "speed": 0.0});
+            world["signals"] =
+                serde_json::json!({"touch": touch, "head": {"hand": !off, "since_us": since_us}});
+        }
+        world
     };
     world.publish_json(monotonic_us(), &picture(false)).unwrap();
     thread::scope(|scope| {
@@ -1110,15 +1125,24 @@ fn a_hand_begins_a_step_and_a_line_from_behind_none() {
             }
             came
         };
-        for (someone, hand, line) in [(false, "hand-1", "line-1"), (true, "hand-2", "line-2")] {
+        for (someone, arm, hand, line) in [
+            (false, "arm-1", "hand-1", "line-1"),
+            (true, "arm-2", "hand-2", "line-2"),
+        ] {
             there.store(someone, Ordering::Relaxed);
             // Somebody who is there now is a change of its own. Then nothing is new, and nothing is asked.
             until_still();
-            for id in [hand, line] {
+            for id in [arm, hand, line] {
                 let now = monotonic_us();
-                if id == hand {
+                if id != line {
+                    let kind = if id == hand {
+                        touched_us.store(now, Ordering::Relaxed);
+                        WorldEventKind::Touch
+                    } else {
+                        WorldEventKind::HandOn
+                    };
                     let event = WorldEvent {
-                        kind: WorldEventKind::HandOn,
+                        kind,
                         at_us: now,
                         r#ref: Some(id.into()),
                         since_us: None,
@@ -1135,14 +1159,15 @@ fn a_hand_begins_a_step_and_a_line_from_behind_none() {
                     let verdict: pai_msgs::CallVerdict = serde_json::from_value(verdict).unwrap();
                     verdicts.publish_json(now, &verdict).unwrap();
                 }
-                // One thought for the hand, with somebody there as well, begun since and told of it; none for the line.
+                // One thought for the hand that its pads feel, with somebody there as well, begun once it is off and told of it; none for the
+                // line, nor for a hand that the arm alone feels: that is its own move as often as not.
                 let after = until_still();
-                if id == line {
+                if id != hand {
                     assert!(after.is_empty(), "{someone} {id}: {after:?}");
                     continue;
                 }
                 assert_eq!(after.len(), 1, "{someone} {id}: {after:?}");
-                assert!(after[0].at_us >= now, "{someone} {id}: {after:?}");
+                assert!(after[0].at_us >= now + 500_000, "{someone} {id}: {after:?}");
                 let asked = standin.asked().pop().unwrap().body;
                 let moment = asked["messages"]
                     .as_array()
@@ -1151,6 +1176,7 @@ fn a_hand_begins_a_step_and_a_line_from_behind_none() {
                     .unwrap()
                     .to_string();
                 assert!(moment.contains(id), "{someone} {id}: {moment}");
+                assert!(moment.contains(arm), "{someone} {arm} is told: {moment}");
                 let causes: Vec<_> = (after.iter())
                     .filter(|step| step.cause == Cause::Change)
                     .map(|step| step.cause_id.as_deref())

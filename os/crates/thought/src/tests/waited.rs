@@ -182,35 +182,107 @@ async fn what_is_always_waited_for_begins_one_thought_each() {
     }
 }
 
-/// Stroked for half a minute is one touch, thought about once the hand is off it (Touch, 30 December).
+/// The desk with the pads as `pai-world` tells them: the hand told of last, its number and whether that word said it let go, and since when a
+/// hand is there or none.
+fn pads(contact: u64, released: bool, hand: bool, since_s: f64) -> View {
+    let us = |s: f64| (s * 1e6) as u64;
+    let mut touch = json!({"stamp": {"clock_id": "c", "at_us": 1, "sequence": 1}, "session_id": "s", "reader_session_id": "r", "enabled": true,
+        "source": "head", "name": "head", "contact_id": contact, "gesture": if released { "tap" } else { "touch" }, "when_speaking": "stop",
+        "when_quiet": "notice", "when_asleep": null, "began_us": 1, "observed_us": 1, "released_us": null, "active_mask": 1,
+        "active_names": ["head"], "position": null, "toward_pad": null, "distance": 0.0, "speed": 0.0});
+    if released {
+        touch["released_us"] = json!(1);
+    }
+    let head = json!({"hand": hand, "since_us": us(since_s)});
+    desk(json!({"signals": {"touch": touch, "head": head}}))
+}
+
+/// `controls/touch` said a word of it at `at_s`.
+fn touched(at_s: f64) -> Fresh {
+    Fresh {
+        own: vec!["touch".into()],
+        touched: Some((at_s * 1e6) as u64),
+        ..Fresh::default()
+    }
+}
+
+/// One hand is one thought, once it is off, however many words it is told in (Touch, 30 December): there, stroking, holding. As it comes, the
+/// pads' newest state is still the one before it, and says that nobody is there (Radio's `door-hand`: it began one at 0.0 s).
 #[tokio::test]
-async fn a_touch_is_thought_about_once_it_is_over() {
+async fn a_hand_is_one_thought_once_it_is_off() {
     let (model, mut stream) = waits("nothing").await;
-    let on = desk(json!({"signals": {"head": {"hand": true}}}));
-    let touched = || Fresh {
-        own: vec!["touch (head)".into()],
-        touched: true,
+    let nobody = || Fresh::default();
+    let mut at = async |at_s: u64, for_s: u64, view: &View, fresh: Fresh| {
+        thoughts_in(&mut stream, &model, (at_s, for_s), view, false, fresh).await
+    };
+    // The word is there, and the state of the pads is still from before it, or only as old: the world makes it so at each touch.
+    assert_eq!(
+        at(20, 1, &pads(1, false, false, 2.0), touched(20.0)).await,
+        0
+    );
+    assert_eq!(at(21, 1, &pads(1, false, false, 20.0), nobody()).await, 0);
+    let on = pads(1, false, true, 20.0);
+    assert_eq!(at(22, 1, &on, touched(22.0)).await, 0, "it strokes");
+    assert_eq!(at(23, 40, &on, touched(23.0)).await, 0, "it holds");
+    assert_eq!(at(63, 20, &pads(1, false, false, 63.0), nobody()).await, 1);
+    // The next one is another.
+    let on = pads(2, false, true, 90.0);
+    assert_eq!(at(90, 5, &on, touched(90.0)).await, 0);
+    assert_eq!(at(95, 20, &pads(2, false, false, 95.0), nobody()).await, 1);
+}
+
+/// A tap is told as it lets go: that word comes with the state that it is off, before it or behind it, and is no second thought (`door-pat`).
+#[tokio::test]
+async fn a_tap_is_one_thought_whichever_comes_first() {
+    for word_first in [true, false] {
+        let (model, mut stream) = waits("nothing").await;
+        let mut at = async |at_s: u64, for_s: u64, view: &View, fresh: Fresh| {
+            thoughts_in(&mut stream, &model, (at_s, for_s), view, false, fresh).await
+        };
+        let on = pads(1, false, true, 20.0);
+        assert_eq!(at(20, 1, &on, touched(20.0)).await, 0);
+        let (tapped, off) = (pads(1, true, false, 21.0), pads(1, false, false, 21.0));
+        let thoughts = if word_first {
+            at(21, 20, &tapped, touched(21.0)).await
+        } else {
+            at(21, 10, &off, Fresh::default()).await + at(31, 20, &tapped, touched(21.0)).await
+        };
+        assert_eq!(thoughts, 1, "{word_first}");
+    }
+}
+
+/// Somebody comes in while a hand lies there: that is a thought of its own, and the hand has its own once it is off.
+#[tokio::test]
+async fn a_thought_in_the_middle_of_a_hand_does_not_use_it_up() {
+    let (model, mut stream) = waits("nothing").await;
+    let on = pads(1, false, true, 20.0);
+    let mut at = async |at_s: u64, for_s: u64, view: &View, fresh: Fresh| {
+        thoughts_in(&mut stream, &model, (at_s, for_s), view, false, fresh).await
+    };
+    assert_eq!(at(20, 5, &on, touched(20.0)).await, 0);
+    let comes = Fresh {
+        own: vec!["arrived".into()],
+        begins: true,
         ..Fresh::default()
     };
-    for at_s in 20..50 {
-        assert_eq!(
-            thoughts_in(&mut stream, &model, (at_s, 1), &on, false, touched()).await,
-            0,
-            "{at_s}"
-        );
-    }
-    assert_eq!(
-        thoughts_in(
-            &mut stream,
-            &model,
-            (50, 20),
-            &plain(),
-            false,
-            Fresh::default()
-        )
-        .await,
-        1
-    );
+    assert_eq!(at(25, 20, &on, comes).await, 1);
+    let off = pads(1, false, false, 45.0);
+    assert_eq!(at(45, 20, &off, Fresh::default()).await, 1);
+    assert_eq!(at(65, 20, &off, Fresh::default()).await, 0, "once");
+}
+
+/// While nobody can say what the pads feel, no hand is over.
+#[tokio::test]
+async fn a_hand_is_not_over_while_nobody_can_say() {
+    let (model, mut stream) = waits("nothing").await;
+    let mut lost = pads(1, false, true, 20.0);
+    lost.world["signals"]["head"] = json!({});
+    let mut at = async |at_s: u64, for_s: u64, view: &View, fresh: Fresh| {
+        thoughts_in(&mut stream, &model, (at_s, for_s), view, false, fresh).await
+    };
+    assert_eq!(at(20, 20, &lost, touched(20.0)).await, 0);
+    let again = pads(1, false, false, 40.0);
+    assert_eq!(at(40, 20, &again, Fresh::default()).await, 1);
 }
 
 /// Of the rest only what the last thought had named, and once; what it left out waits for the next.
