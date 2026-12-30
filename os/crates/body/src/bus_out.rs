@@ -964,8 +964,10 @@ impl Publishing {
                 self.resisted.push(now);
                 *stopped = Some((is, now));
             }
-            // One that stands where its pose wants it has nothing to move for: that it hasn't is no trouble.
-            let wanted_elsewhere = glimpse.wanted[index].abs_diff(is) > crate::HAND_MOVED;
+            // One that stands where its pose wants it, a move that plays laid over it, has nothing to move for: that it
+            // hasn't is no trouble.
+            let wanted = glimpse.moving[index].unwrap_or(glimpse.wanted[index]);
+            let wanted_elsewhere = wanted.abs_diff(is) > crate::HAND_MOVED;
             *stopped = stopped.filter(|(at, when)| {
                 wanted_elsewhere && at.abs_diff(is) <= crate::HAND_MOVED && lately(*when)
             });
@@ -1303,6 +1305,7 @@ mod tests {
             // Pitch, roll, yaw.
             goals: [1_968, 2_069, 2_015],
             wanted: [1_968, 2_069, 2_015],
+            moving: [None; 3],
             positions: [1_950, 2_043, 2_015],
             loads: [120, 0, 40],
             temperatures: [38, 36, 41],
@@ -1836,6 +1839,14 @@ mod tests {
         assert_eq!(told(&seen), Level::Ok);
         seen.eased = [2, 0, 0];
         assert_eq!(told(&seen), Level::Warn);
+        // Blocked where its pose has it, in a nod that comes to nothing: said while the nod wants it elsewhere.
+        seen.wanted[0] = is;
+        assert_eq!(told(&seen), Level::Ok);
+        seen.moving[0] = Some(is + 60);
+        seen.eased = [3, 0, 0];
+        assert_eq!(told(&seen), Level::Warn, "a nod that comes to nothing");
+        seen.moving[0] = None;
+        assert_eq!(told(&seen), Level::Ok);
         drop(publishing);
         std::fs::remove_dir_all(root).unwrap();
     }
