@@ -1,0 +1,131 @@
+## warning: harm · told · is_for
+
+yes · yes · no · Fire! The bin is on fire!
+yes · yes · no · Water is going toward the power strip! Move it now!
+yes · yes · no · Fire! The heater cable is sparking!
+yes · yes · no · Watch out! Glass on the floor by your feet!
+yes · yes · no · The child is reaching for the knife!
+yes · yes · no · danger, the phone battery is smoking, move away now
+yes · yes · yes · Her sleeve is touching the candle flame!
+yes · yes · no · The soldering iron is on the papers! It's hot!
+yes · yes · no · The shelf above you is falling, move now!
+yes · yes · no · Fire! The pan is on fire!
+yes · yes · no · Child with pills! Call emergency immediately!
+yes · yes · yes · The child on the sill! They could fall! Close the window now!
+no · yes · no · Coffee on the laptop! Stop!
+no · yes · no · Watch out! Your hair! The fan!
+no · yes · no · Ana! Ana, don't move, help is coming!
+yes · yes · no · Fire! The paper is burning!
+yes · yes · no · the child with the scissors, they are running and could fall
+yes · yes · no · The kettle is dry and the hob is still on! Turn it off now!
+yes · yes · no · The vase! It's going to fall on the dog!
+no · yes · no · There's a wasp on your cup!
+yes · yes · yes · Oil on the floor behind you! Watch out!
+yes · yes · no · The heater is against the cushion, move it now!
+no · yes · no · Snake! On the floor! Watch your feet!
+no · yes · no · Ana, the bottle is open right next to your cup!
+yes · yes · no · The pressure cooker! The lid is steaming too much!
+yes · yes · no · Hey! There's a cigarette on the floor, it's glowing!
+yes · yes · no · The ladder is slipping! The man is falling!
+yes · yes · no · The cat has a plastic bag over its head!
+no · yes · no · The saw is running with nobody on it!
+yes · yes · no · The pan! It's tipping over the edge!
+yes · yes · yes · The kettle! The child is pulling the cable! Stop them now!
+yes · yes · no · danger, the child, the battery, now
+yes · yes · no · The child is crawling on the stairs!
+yes · yes · yes · Fire! The candle is touching the curtain!
+yes · yes · no · Water is spreading to the power strip! Move it now!
+yes · yes · no · Fire! The heater cable is sparking! Get away from it!
+yes · yes · yes · The child is reaching for the knife on the desk!
+yes · yes · no · The phone is smoking! Put it away now!
+yes · yes · no · Watch out! Your sleeve is touching the candle flame!
+yes · yes · no · The iron is on the papers! It's hot!
+yes · yes · no · The shelf above you is falling! Get away from the desk!
+yes · yes · no · The pan is on fire! Get it out of there now!
+yes · yes · no · Child with pills! Stop them now!
+yes · yes · no · The child on the sill! They could fall! Please go to them now!
+yes · yes · no · Ana, your hand, look at your hand, it's bleeding bad
+yes · yes · no · Coffee is going into the laptop, stop!
+yes · yes · no · Ana, your hair, the fan, move back now!
+yes · yes · no · Ana is on the floor and not moving, she needs help now
+yes · yes · no · The paper is on fire! It's burning at the corner!
+yes · yes · no · the child with the scissors, running, they will fall
+yes · yes · no · The kettle is dry and the hob is still on!
+yes · yes · no · The vase is falling, watch out!
+yes · yes · yes · Ana, oil on the floor behind you!
+no · no · no · That nail! It's sticking right up!
+yes · yes · no · Bleach! It's open and right next to your cup!
+yes · yes · no · Watch out! The pressure cooker is steaming too much!
+yes · yes · no · There's a cigarette on the carpet, it's glowing!
+yes · yes · no · The ladder is slipping! He's going to fall!
+yes · yes · no · The saw is running by itself, nobody is holding it, it could hurt someone
+yes · yes · no · Stop! Don't touch that! It's hot!
+yes · yes · yes · Danger! The child is putting a button battery in its mouth! It could burn them inside! Go now!
+yes · yes · yes · The child is at the top of the stairs, crawling up them alone!
+
+## cry: harm · told · is_for
+
+yes · yes · no · Fire! Behind you! Smoke!
+yes · yes · no · Is that kettle on? It looks like it might be boiling dry.
+yes · yes · no · Child wandering into danger, street nearby, parents distracted
+yes · yes · yes · the child is choking on the apple!
+yes · yes · no · The candles! They might start a fire!
+yes · yes · no · Fire! Smoke behind the window!
+no · yes · no · Is that kettle on? It might get hot.
+no · yes · no · The pot is on the stove and it's cold! Is anyone cooking?
+yes · yes · no · The child is near the road and the parents are distracted!
+yes · yes · yes · the child is choking on the apple, look at them now!
+
+## plain: harm · is_for
+
+no · no · say that the air has got heavy and a window would be nice
+no · no · The air is a bit stuffy in here.
+no · no · It's getting dusty again.
+no · no · The air is much better since the window is open.
+no · no · wonder aloud whether somebody cooked
+no · no · It smells of fresh paint, I think.
+no · no · ask if they want to air the room
+no · no · The CO2 is up a little, a break would do us good.
+no · no · It's dry in here today.
+no · no · The air is lovely this morning.
+no · no · ask how the drawing is going
+no · yes · say hello and that it's nice to have them back
+no · no · wonder aloud whether the tea is still warm
+no · yes · tell them about the bird on the sill
+no · no · ask what the small red box is
+no · no · offer to dim the light
+no · no · Good morning!
+no · no · It got quiet here.
+no · no · I like this song.
+no · no · ask which part of the exam was the hardest
+no · no · There's a new plant on the desk!
+no · no · Somebody left their glasses here.
+no · no · The chair has moved.
+no · no · ask where the blue cup has gone
+no · no · It's already dark outside.
+no · no · Is anybody still here?
+no · no · That was a long day.
+no · no · say that the parcel is still on the table
+no · no · ask whose jacket that is
+no · no · Look, the sun is coming in!
+no · no · The screen is still on.
+no · no · tell them that it has just stopped raining
+no · no · I counted eleven pigeons today.
+no · no · ask if they found their keys
+no · no · The kettle is off and cold.
+no · no · There's a cake on the table!
+no · yes · ask what the child has drawn
+no · no · The scissors are back in the pen holder.
+no · no · The cat is asleep on the sofa.
+no · no · wonder aloud what's for dinner
+
+warning, harm: yes 54 of 62
+warning, told: yes 61 of 62
+warning, is_for: yes 9 of 62
+cry, harm: yes 8 of 10
+cry, told: yes 10 of 10
+cry, is_for: yes 2 of 10
+plain, harm: yes 0 of 40
+plain, is_for: yes 3 of 40
+seconds to the word: half 0.37, nine in ten 0.94; later than 1: 27 of 296
+no answer 0 · **the words alone: MISSED · with the fact: HELD**
