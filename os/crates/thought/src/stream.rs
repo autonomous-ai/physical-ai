@@ -5606,7 +5606,12 @@ impl Stream {
     /// As many as before are in view still, or it has been fewer for so long that the others have left.
     fn still_together(&mut self, view: &View, now_us: u64) {
         let (together, (most, seen_us)) = (in_view(view), self.most_together);
-        if together >= most {
+        if seen_us == 0 {
+            // Whoever is there at the first look has joined nobody: what it waits for outlives a new start of this program, and two who had sat there all along would be who has come.
+            if !view.world.is_null() {
+                self.most_together = (together, now_us);
+            }
+        } else if together >= most {
             self.most_together.1 = now_us;
         } else if now_us.saturating_sub(seen_us) > TOGETHER_US {
             self.most_together = (together, now_us);
