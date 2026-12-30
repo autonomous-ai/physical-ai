@@ -23,13 +23,6 @@ pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/descr
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
-/// Nothing moves while at most so many of 100 cells differ from one second to the next. Finer than for a thought: a hand that still holds
-/// the cup is more than that.
-const STILL: usize = 1;
-/// What moves for this long without a rest won't come to one: a film on a screen, a tree in the window. Then it looks all the same, once in so
-/// long, or a cup put down beside it would never be found (Radio and Mirror PM on #13196). With people at a desk the longest stretch without
-/// one was 26 s, so there it changes nothing.
-const RESTLESS: Duration = Duration::from_secs(30);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -303,7 +296,7 @@ impl Describer {
             running: None,
             cost: Cost::default(),
             began_us: None,
-            views: Pictures::still_at_most(STILL),
+            views: Pictures::default(),
             unasked_us: None,
             unasked: None,
             who: Who::default(),
@@ -470,8 +463,9 @@ impl Describer {
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
-    /// that shows nothing else, and the day is told so, as when the model says it. Where something does, it is asked once nothing moves:
-    /// a hand that puts a cup down is not what is there afterwards. What never rests isn't waited for ([`RESTLESS`]).
+    /// that shows nothing else, and the day is told so, as when the model says it. Where something does, it is asked, also
+    /// while it moves: waiting for a rest found 44 of 75 moments among people within 5 s, asking at once 74 (the PM on #13196, 30 December). What a hand
+    /// hid then is another picture once it is gone, and is asked of anew.
     fn is_known(&mut self, frame: &Frame, seen: bool, now_us: u64, at_ms: u64) -> bool {
         let Some(place) =
             (self.places.iter_mut().rev()).find(|place| same_place(place.frame.pose, frame.pose))
@@ -485,10 +479,7 @@ impl Describer {
             return false;
         };
         if newest.differs(answered) > 0 {
-            let long = RESTLESS.as_micros() as u64;
-            let asked = |began| now_us.saturating_sub(began) < long;
-            let endless = self.views.restless_for_us() >= long && !self.began_us.is_some_and(asked);
-            return !self.views.is_still() && !endless;
+            return false;
         }
         place.looked_us = frame.at_us;
         let told = (self.unasked_us)
@@ -752,39 +743,73 @@ mod tests {
         (asked, known)
     }
 
-    /// Of a desk where nothing changes the model is asked once, and the day still hears that it is so. A cup is asked of once the hand has
-    /// gone, and what the model has said of a picture, a no as well, holds until there is another one (the product owner, 30 December, #13196).
+    /// Of a desk where nothing changes the model is asked once, and the day still hears that it is so. A cup is asked of
+    /// as the hand puts it there, and once more when the hand has gone; what the model has said of a picture, a no as well, holds until there is another one (the product owner, 30 December, #13196).
     #[tokio::test]
     async fn it_asks_only_of_a_place_that_shows_something_else() {
         let (model, mut describer) = describer(&[
             "seen: A desk.",
-            "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk and a cup.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A hand and a cup.",
+            "changed: no",
+            "changed: no",
             "changed: no",
         ]);
         let still = looks(&mut describer, 0..60, false, false).await;
         assert_eq!(still, (vec![0], vec![10, 20, 30, 40, 50]));
         let hand = looks(&mut describer, 60..75, true, true).await;
-        assert_eq!(hand, (vec![], vec![]), "a hand puts it there");
+        assert_eq!(hand, (vec![60, 70], vec![]), "a hand puts it there");
         let cup = looks(&mut describer, 75..100, true, false).await;
-        assert_eq!(cup, (vec![78], vec![88, 98]), "the hand has gone");
+        assert_eq!(cup, (vec![80], vec![90]), "the hand has gone");
         let gone = looks(&mut describer, 100..125, false, false).await;
-        assert_eq!(gone, (vec![103], vec![113, 123]), "it overlooks that");
+        assert_eq!(gone, (vec![100], vec![110, 120]), "it overlooks that");
         let cost = describer.take_cost();
-        assert_eq!((cost.asked, cost.same, cost.unasked), (3, 1, 9));
+        assert_eq!((cost.asked, cost.same, cost.unasked), (5, 3, 8));
         // Beside the picture it wrote down, as before.
         let asked = model.asked.lock().unwrap();
-        assert!(asked[2].contains(&desk(78 * S, 0, true, None).data_url()));
+        assert!(asked[3].contains(&desk(80 * S, 2, true, None).data_url()));
+        assert!(asked[3].contains(&desk(60 * S, 0, true, Some(40)).data_url()));
     }
 
-    /// Beside a screen on which something always moves a cup is still found (Radio, 30 December), and that costs a third of what looking every ten
-    /// seconds did. Once the film is over nothing more is asked.
+    /// The look falls on an arm that reaches across the cup. What it says of that holds for that picture alone: with the arm gone it is another one, and is
+    /// asked of again.
+    #[tokio::test]
+    async fn what_a_hand_hid_is_looked_at_again() {
+        let (_model, mut describer) = describer(&[
+            "seen: A desk and a cup.",
+            "changed: yes\nthing: gone, a cup\nwho: no\nseen: An arm over a desk.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk and a cup.",
+        ]);
+        let mut asked = Vec::new();
+        for at_s in 0..60 {
+            let across = (20..23).contains(&at_s);
+            let picture = drawn(at_s * S, (at_s % 3) as usize, |x, y| match (x, y) {
+                (0..=60, 80..=112) if across => Some(40),
+                (20..=34, 90..=107) => Some(235),
+                _ => None,
+            });
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                asked.push(at_s);
+                ended(&mut describer).await;
+            }
+            describer.taken();
+        }
+        assert_eq!(asked, [0, 20, 30]);
+    }
+
+    /// Beside a screen on which something always moves a cup is still found (Radio, 30 December), within ten seconds. Once the film is over nothing more is asked.
     #[tokio::test]
     async fn what_never_stops_moving_hides_no_cup() {
         let (_model, mut describer) = describer(&[
             "seen: A desk and a film.",
             "changed: no",
             "changed: no",
+            "changed: no",
+            "changed: no",
+            "changed: no",
+            "changed: no",
             "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk, a film and a cup.",
+            "changed: no",
+            "changed: no",
             "changed: yes\nthing: changed, the film is over\nwho: no\nseen: A desk and a cup.",
         ]);
         let mut asked = Vec::new();
@@ -803,7 +828,7 @@ mod tests {
             }
             describer.taken();
         }
-        assert_eq!(asked, [0, 30, 60, 90, 103]);
+        assert_eq!(asked, [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
     }
 
     /// An answer that can't be used is none: it is asked again, no sooner than before.
@@ -812,7 +837,7 @@ mod tests {
         let (_model, mut describer) = describer(&["seen: A desk.", "I can't tell.", "changed: no"]);
         looks(&mut describer, 0..20, false, false).await;
         let cup = looks(&mut describer, 20..50, true, false).await;
-        assert_eq!(cup, (vec![23, 33], vec![43]));
+        assert_eq!(cup, (vec![20, 30], vec![40]));
         // Nor does what it knew outlive the camera's yes.
         describer.let_go();
         assert!(describer.show(&desk(50 * S, 0, true, None), 50 * S, 50_000));
