@@ -377,7 +377,7 @@ fn parse_for(
                 return Err("rpicam cannot select a USB device");
             }
             camera_helper = Some(false);
-            full_look = Some((1280, 720));
+            full_look = full_look.or(Some((1280, 720)));
             None
         }
         None | Some("uvc") => Some(match eyes.and_then(|e| e.usb.as_deref()) {
@@ -4217,11 +4217,14 @@ mod tests {
             &["--camera-helper", "on", "--full-look", "1280x960"],
         ]
         .concat();
-        for argv in [minimal.as_slice(), product.as_slice()] {
+        for (argv, size) in [
+            (minimal.as_slice(), (1280, 720)),
+            (product.as_slice(), (1280, 960)),
+        ] {
             let parsed = parse_for(args(argv), Some(&csi)).unwrap().unwrap();
             assert_eq!(parsed.usb, None);
             assert!(!parsed.camera_helper);
-            assert_eq!(parsed.full_look, Some((1280, 720)));
+            assert_eq!(parsed.full_look, Some(size));
         }
         assert!(parse_for(args(&FULL), Some(&csi)).is_err());
         for bad in [
