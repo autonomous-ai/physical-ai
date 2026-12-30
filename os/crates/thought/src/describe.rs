@@ -517,8 +517,12 @@ impl Describer {
             return false;
         }
         place.looked_us = frame.at_us;
-        // It shows the same as before, and nothing moves: what was moving as it was taken hides nothing in it.
-        place.moving &= !self.views.is_still();
+        // Its own picture shows what is there now that nothing moves: what was moving as it was taken hides nothing in it. By that picture, not by the one last
+        // answered to: behind a "no" that is a newer one, and the arm may be in the older one still.
+        if place.moving && self.views.is_still() {
+            let its = Grey::of(&place.frame.jpeg);
+            place.moving = its.is_none_or(|its| newest.differs(&its) > 0);
+        }
         let told = (self.unasked_us)
             .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64);
         if !told {
@@ -946,6 +950,40 @@ mod tests {
             assert!(asked[3].contains(&was.data_url()));
             assert!(asked[3].contains("The older one was taken"));
         }
+    }
+
+    /// The model overlooks that the arm has gone. The picture it goes on holding against is the one with the arm.
+    #[tokio::test]
+    async fn an_overlooked_arm_is_no_still_picture() {
+        let (model, mut describer) = describer(&[
+            "seen: A desk and a cup.",
+            "changed: yes\nthing: no\nwho: no\nseen: An arm over a desk.",
+            "changed: no",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk, a cup, a pen.",
+            "changed: no",
+        ]);
+        let mut news = Vec::new();
+        for at_s in 0..70 {
+            let across = (18..23).contains(&at_s);
+            let picture = drawn(at_s * S, 0, |x, y| match (x, y) {
+                (0..=60, 80..=112) if across => Some(40 + at_s as u8 % 2 * 60),
+                (20..=34, 90..=107) => Some(235),
+                (100..=130, 90..=110) if at_s >= 45 => Some(235),
+                _ => None,
+            });
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                match ended(&mut describer).await {
+                    Ended::Written { new, .. } => {
+                        news.push((at_s, new.filter(|new| new.thing).map(|new| new.what)))
+                    }
+                    _ => news.push((at_s, Some("same".to_owned()))),
+                }
+            }
+            describer.taken();
+        }
+        let same = Some("same".to_owned());
+        assert_eq!(news, [(0, None), (18, None), (28, same), (45, None)]);
+        assert_eq!(model.asked.lock().unwrap().len(), 5);
     }
 
     /// Beside a screen on which something always moves a cup is still found (Radio, 30 December), within ten seconds. Once the film is over nothing more is asked.
