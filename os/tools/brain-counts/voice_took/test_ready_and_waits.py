@@ -183,6 +183,11 @@ class Ready(unittest.TestCase):
         # As long, and it opens with a call.
         self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name), *long_ask, *other(13.2)]), [("both numbers there, and not said", 1800)])
         self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name, words_before_name=True), *long_ask, *other(13.2)]), [("more than the first 1.8 s in the asker's line", 1800)])
+        # The voice names another's line, or nobody's, all the while; or the asker's, as said last before that.
+        now = lambda at, line: (at, "voice/now", {"at_us": int(at * S), "answers": line})
+        for told, says in (([now(10, "l-1"), now(11.9, "l-0"), now(12.5, None)], "the voice didn't name the asker's line"), ([now(10, "l-0"), now(11.9, "l-1")], "both numbers there, and not said"),
+                           ([now(11.9, "l-0"), now(12.5, "l-1")], "both numbers there, and not said"), ([now(11.9, None), now(13.3, "l-1")], "the voice didn't name the asker's line")):
+            self.assertEqual(why(13.9, [its, *other(13.2), *told]), [(says, 1800)], told)
         (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
         self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
 

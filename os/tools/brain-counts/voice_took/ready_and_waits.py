@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "../voice_among_people/voice_among_people.py"))
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
-V.TOPICS = (*V.TOPICS, "call/pause")
+V.TOPICS = (*V.TOPICS, "call/pause", "voice/now")
 S, STEP = 1_000_000, 10_000
 ASKED, LEAST = 1_800_000, 1_200_000         # `WhoseVoice`, in microseconds of speech
 AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
@@ -146,6 +146,16 @@ def read(told, finds=False):
     # A call by name with nothing read before it: then the first voice in that line is the asker's, however much more is said.
     opened = {body["line"] for _, body in of["hearing/line"] if (body.get("called") or {}).get("why") == "name" and not body.get("words_before_name")}
 
+    # Whose line the voice says it owes an answer to, or gives one: the ear holds the open line against that one alone.
+    named = [(body["at_us"], body.get("answers")) for _, body in of["voice/now"]]
+    named_at = [at for at, _ in named]
+
+    def names(its, since, until):
+        """Whether it named one of the asker's lines at any moment of that; None with nothing told of it."""
+        first = bisect.bisect_right(named_at, since) - 1
+        told = [line for _, line in named[max(0, first):bisect.bisect_left(named_at, until)]]
+        return any(line in its for line in told) if told else None
+
     def speech(line):
         return sum(to - since for since, to, of_, _ in talk if of_ == line)
 
@@ -244,13 +254,14 @@ def read(told, finds=False):
             asked = asks_from(line)
             beside = facts.get("the voice goes on beside")
             why = "said" if beside is not None else "too little speech in it" if asked is None or asked > min(over.get(line, heard), heard) else "the asker has no number yet" if its_number is None or its_number > asked + S // 2 \
-                else "more than the first 1.8 s in the asker's line" if any(speech(one) > ASKED and one not in opened for one in its) else "both numbers there, and not said"
+                else "more than the first 1.8 s in the asker's line" if any(speech(one) > ASKED and one not in opened for one in its) \
+                else "the voice didn't name the asker's line" if names(its, asked, min(over.get(line, heard), heard)) is False else "both numbers there, and not said"
             stood_for.append({"why": why, "asked": None if asked is None else (asked - began[line]) / 1000, "said_after": None if beside is None or asked is None else (beside - asked) / 1000,
                               "from_asked": 0 if asked is None else max(0, min(over.get(line, heard), heard) - max(asked, ready)) / 1000, "first": min(facts, key=facts.get) if facts else "nothing", "beside": (facts["the voice goes on beside"] - began[line]) / 1000 if "the voice goes on beside" in facts else None,
                               "askers_number": None if its_number is None else (its_number - began[line]) / 1000, "its_number": (numbered[line] - began[line]) / 1000 if line in numbered else None,
                               "ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
                               "for": "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"})
-        out.append({"by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        out.append({"named": bool(named), "by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "wordless": [(ms, sure[line]) for line, ms in stood.items() if ms > 200 and worded.get(line) is False],
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
@@ -294,6 +305,8 @@ def tell_sorted(found):
     if after:
         print(f"where it said so: {middle(after):.1f} s after it could have asked, middle; nine in ten {middle(after, 0.9):.1f}")
     print("*Who else is in a line is known to the ear alone: it's within the last two rows.* The asker's number counts as there if it's on the bus within half a second; the ear has it sooner.")
+    if not any(one.get("named") for one in found if one):
+        print("no `voice/now` in it: whether the voice named the asker's line can't be told, and it's within the last row")
     says = "TOO FEW" if len(some) < 20 else f"THE PIECE: {many.most_common(1)[0][0]}" if many.most_common(1)[0][1] * 2 > len(some) else "NO ONE PIECE"
     print(says)
     return says
