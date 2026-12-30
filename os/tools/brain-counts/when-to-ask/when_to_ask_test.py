@@ -33,6 +33,7 @@ class Cases(unittest.TestCase):
             ("small", False, {"a small light turns green", "room for what it had kept"}),
             ("margin", 0, {"it creeps", "it trembles"}),
             ("like", "", {"a hand over the cup and away, twenty times", "the head turns: never looked there, then back"}),
+            ("meant", False, {"its own words ended as meant, ten times", "its own words broke off"}),
             ("worded", False, {"only its own words are others"}),
             ("due", None, {"back in ten minutes, and nobody comes"}),
             ("ends", "", {"back in ten minutes, and there they are"}),

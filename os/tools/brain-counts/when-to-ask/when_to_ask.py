@@ -31,6 +31,7 @@ class Fact:
     margin: float = 0  # The sense's own word: a value nearer than this to what was told is the same.
     sways: bool = False  # The sense's own word: this comes and goes by itself, and is no thing that happened.
     small: bool = False  # Too small to matter, unless somebody waits for it.
+    meant: bool = False  # The lamp's own act or words ended as they were meant to.
     worded: bool = False  # Words of a model, and nothing measured.
     puts_right: str = ""  # The fact that wasn't so.
     like: str = ""  # The spot is again as it was in this earlier fact.
@@ -149,6 +150,10 @@ CASES = [
     Case("a small light turns green, and they wait for it", "Radio 2", [FIRST, Fact("wish", 10, "tell me when it's green", of="wish", waits_for="light"),
          Fact("green", 30, "the light on the box is green", of="light", value="green", small=True, ends="wish")], needs={"wish": 1, "green": 1}, most=3),
     Case("only its own words are others", "Radio 3", [FIRST] + [Fact(f"words{n}", 8 + 5 * n, "a mug, a cup", of="seeing", value=n, worded=True) for n in range(10)], most=1),
+    Case("its own words ended as meant, ten times", "Sounds", [FIRST] + [Fact(f"said{n}", 8 + 5 * n, "its own words, said whole", of="own", value=f"said{n}",
+         meant=True) for n in range(10)], most=1),
+    Case("its own words broke off", "Sounds", [FIRST, Fact("said", 10, "its own words, said whole", of="own", value="said", meant=True),
+         Fact("broke", 30, "its own words broke off, and where", of="own", value="broke")], needs={"broke": 1}, beside={"broke": "said"}, most=2),
     Case("the cat, and the cup that stood there", "Mirror PM 4", [Fact("cup", 0, "a cup stands at the edge", of="cup"), Fact("cat", 40, "a cat is on the desk", of="cat")],
          needs={"cup": 1, "cat": 1}, beside={"cat": "cup"}, most=2),
     Case("room for what it had kept", "Quiet 2, Builder 4", [FIRST, Fact("quiet", 30, "nobody talks any more", of="talk", lets_out=True, small=True)], most=1, out=(30, 31)),
@@ -326,7 +331,7 @@ class AListOfWhatHappened(Design):
         before = fact.like and (fact.like in self.told or any(one.id == fact.like for one, _ in self.under_way))
         if fact.margin:
             self.values[fact.of] = fact.value
-        self.new.append((fact, waited or not (fact.sways or fact.small or before)))
+        self.new.append((fact, waited or not (fact.sways or fact.small or fact.meant or before)))
 
     def asks(self, now):
         late = [wish for wish in self.waits.values() if wish.due is not None and now >= wish.due]
