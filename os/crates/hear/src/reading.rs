@@ -183,6 +183,7 @@ pub async fn read(
     // Since when they pause, until the whole reading of a called line has begun there.
     let (mut called, mut unread) = (false, None);
     if live.is_none() {
+        whole.anew();
         told(Told::Broke("no live connection as it began".into()));
     }
     let mut pause: Option<(u64, Rest)> = None;
@@ -377,13 +378,17 @@ pub async fn read(
                             since_name.hears(&samples);
                         }
                         if in_one.as_mut().is_some_and(|live| !live.hear(&samples)) {
-                            told(broke(&mut in_one, "speech to text takes no more sound".into()));
+                            told(broke(
+                                whole,
+                                &mut in_one,
+                                "speech to text takes no more sound".into(),
+                            ));
                         }
                         live.as_mut().is_none_or(|live| live.hear(&samples))
                     }
                 };
                 if !taken {
-                    told(broke(&mut live, "speech to text takes no more sound".into()));
+                    told(broke(whole, &mut live, "speech to text takes no more sound".into()));
                 }
             }
             () = goes_on(&mut second, &sound) => {}
@@ -429,13 +434,13 @@ pub async fn read(
                         rest.heard(live, &words, to, asked_for);
                     }
                 }
-                Err(why) => told(broke(&mut live, why)),
+                Err(why) => told(broke(whole, &mut live, why)),
             },
             said = next(&mut in_one) => match said {
                 Ok(heard) => {
                     words_in_one.add(heard);
                 }
-                Err(why) => told(broke(&mut in_one, why)),
+                Err(why) => told(broke(whole, &mut in_one, why)),
             }
         }
     };
@@ -505,7 +510,7 @@ pub async fn read(
                 told(Told::Read(read, of_two));
                 return Some((sound, ahead));
             }
-            Some(why) => told(broke(&mut Some(stream), why)),
+            Some(why) => told(broke(whole, &mut Some(stream), why)),
         }
     }
     if let Some((all, words)) = in_pieces_all {
@@ -520,9 +525,16 @@ pub async fn read(
     // Every line whose live reading broke, or never was, is read whole here.
     whole.anew();
     let (read, of_two, why) = whole_read(whole, &sound).await;
-    // A new connection failed too: a reading still out from before the break would only be waited for.
+    // A new connection failed too: a reading still out from before the break would only be waited for. One that has
+    // answered already, after the loop last looked, is kept.
     if read == Read::Failed && ahead_of.is_some() {
-        ahead = Ahead::new();
+        let mut done = Ahead::new();
+        while let Some(read) = ahead.try_join_next() {
+            if let Ok(read) = read {
+                done.spawn(std::future::ready(read));
+            }
+        }
+        ahead = done;
     }
     if let Some(why) = why {
         told(Told::Broke(why));
@@ -535,8 +547,10 @@ pub async fn read(
     Some((sound, ahead))
 }
 
-/// The live reading is over before its line is, and `why`: a nearer server isn't asked for the next one.
-fn broke(live: &mut Option<Stream>, why: String) -> Told {
+/// The live reading is over before its line is, and `why`: a nearer server isn't asked for the next one, and the line's
+/// whole readings, the one begun ahead at a pause of a called line too, go out on a new connection ([`Whole::anew`]).
+fn broke(whole: &Whole, live: &mut Option<Stream>, why: String) -> Told {
+    whole.anew();
     if let Some(stream) = live.take() {
         stream.failed(&why);
     }
@@ -1643,11 +1657,9 @@ mod tests {
         assert_eq!(told.len(), 4);
     }
 
-    /// The internet was cut while the connection of the line before was kept (E25 on Kai, 29 Dec: a called line of 3.6 s waited
-    /// 10002 ms on it, and a stop came before its trouble line). A line whose live reading broke is read whole on a new
-    /// connection, which fails at once where the network is gone.
-    #[tokio::test]
-    async fn a_line_whose_live_reading_broke_waits_on_no_kept_connection() {
+    /// The service for whole lines whose connection is kept after its first answer and then says nothing, as one does whose
+    /// network is gone; it takes no new one. The first line is read before it is given.
+    async fn kept() -> Whole {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}/whole", listener.local_addr().unwrap());
         tokio::spawn(async move {
@@ -1670,6 +1682,15 @@ mod tests {
         });
         let whole = Whole::new(&service(address)).unwrap();
         assert!(whole.read(&[0; 16_000]).await.unwrap().is_some());
+        whole
+    }
+
+    /// The internet was cut while the connection of the line before was kept (E25 on Kai, 29 Dec: a called line of 3.6 s waited
+    /// 10002 ms on it, and a stop came before its trouble line). A line whose live reading broke is read whole on a new
+    /// connection, which fails at once where the network is gone.
+    #[tokio::test]
+    async fn a_line_whose_live_reading_broke_waits_on_no_kept_connection() {
+        let whole = kept().await;
         let told = tokio::time::timeout(Duration::from_secs(3), line(None, &whole))
             .await
             .expect("the whole reading waited on the kept connection");
@@ -1728,7 +1749,9 @@ mod tests {
         );
     }
 
-    /// What the reading begun at the pause had answered before the network went is kept.
+    /// What the reading begun at the pause had answered before the network went is kept. The live reading is up at the
+    /// pause, so that reading rides the kept connection, and the line is over at once: it answers while the live reading
+    /// waits for its last words, which never come, after the loop has stopped looking at it.
     #[tokio::test]
     async fn a_second_reading_that_answered_before_the_cut_is_kept() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1755,9 +1778,64 @@ mod tests {
         });
         let whole = Whole::new(&service(address)).unwrap();
         assert!(whole.read(&[0; 16_000]).await.unwrap().is_some());
+        let live = live(&[], Then::Hangs).await;
         let (to, sounds) = mpsc::unbounded_channel();
         for sound in [
             Sound::Heard(vec![0; 32_000]),
+            Sound::Called,
+            Sound::Pause {
+                since_us: 1,
+                spoke: 2.0,
+            },
+            Sound::Over { spoke: 2.0 },
+        ] {
+            to.send(sound).unwrap();
+        }
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = read(Some(live).into(), &whole, sounds, |one| {
+            drop(tells.send(one))
+        });
+        let read = tokio::time::timeout(Duration::from_secs(5), reads).await;
+        let (_, mut ahead) = read.expect("the first reading waited").unwrap();
+        // The line's own read went out on a new connection and failed, so the loop never saw the second one answer.
+        let mut last = None;
+        while let Ok(one) = told.try_recv() {
+            assert!(!matches!(one, Told::Better(..)), "the loop saw it answer");
+            last = Some(one);
+        }
+        assert_eq!(last, Some(Told::Whole(Read::Failed, None)));
+        let second = ahead.join_next().await.expect("it was let go").unwrap();
+        assert!(matches!(second.0, Read::Words(_)));
+    }
+
+    /// The net goes while they speak, and the live reading notices it only behind the pause: by then the second reading of the called line has begun,
+    /// on the connection kept from before. Nobody may wait for that one either.
+    #[tokio::test]
+    async fn a_live_reading_that_breaks_behind_the_pause_leaves_no_second_one_waiting() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/whole", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            drop(listener);
+            let (mut got, mut piece) = (0, [0; 65_536]);
+            while got < 32_000 {
+                got += socket.read(&mut piece).await.unwrap();
+            }
+            let body =
+                r#"{"results":{"channels":[{"alternatives":[{"transcript":"Hey Lamp."}]}]}}"#;
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(answer.as_bytes()).await.unwrap();
+            while socket.read(&mut piece).await.unwrap_or(0) > 0 {}
+        });
+        let whole = Whole::new(&service(address)).unwrap();
+        assert!(whole.read(&[0; 16_000]).await.unwrap().is_some());
+        let live = live(&[], Then::Hangs).await;
+        let (to, sounds) = mpsc::unbounded_channel();
+        for sound in [
+            Sound::Heard(vec![9; 32_000]),
             Sound::Called,
             Sound::Pause {
                 since_us: 1,
@@ -1767,15 +1845,17 @@ mod tests {
             to.send(sound).unwrap();
         }
         let (tells, _told) = mpsc::unbounded_channel();
-        let reads = read(None.into(), &whole, sounds, |one| drop(tells.send(one)));
+        let reads = read(Some(live).into(), &whole, sounds, |one| {
+            drop(tells.send(one))
+        });
         let over = async {
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            tokio::time::sleep(Duration::from_millis(1_500)).await;
             to.send(Sound::Over { spoke: 2.0 }).unwrap();
         };
-        let (read, ()) = tokio::join!(tokio::time::timeout(Duration::from_secs(3), reads), over);
+        let (read, ()) = tokio::join!(tokio::time::timeout(Duration::from_secs(8), reads), over);
         let (_, mut ahead) = read.expect("the first reading waited").unwrap();
-        let second = ahead.join_next().await.expect("it was let go").unwrap();
-        assert!(matches!(second.0, Read::Words(_)));
+        let second = tokio::time::timeout(Duration::from_secs(3), ahead.join_next()).await;
+        assert!(second.is_ok(), "the second reading is still waited for");
     }
 
     /// The network went in the middle of the line: "Hey Lamp," was there, and is told as what it is.
