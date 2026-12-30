@@ -14,7 +14,7 @@ Of each case, from a second after `memory/forgot_one` to its end:
 - *wrong: still in the list*, *wrong: came back*: one does, at once or only later
 - *wrong: the forget isn't named*
 - *shows nothing:* the thing wasn't in the list before, or no forget came. The talk may not have asked for one; that is `pai-mind`'s and shown by itself
-Beside it, without a verdict: entries without words (faces that came and went) lost with it, as a forget is no reason to lose those; and whether the lamp's answer to the last question names
+Beside it, without a verdict: entries without words that went with it. Faces that came and went have no reason to; that somebody drank goes on purpose (`1ca5076fd4`). And whether the lamp's answer to the last question names
 what it was told, which is the talk's and the memory's.
 
 **Bar, set before any play:** all ten right. One line left is a person's word that they asked to be gone. It prints counts alone, no word."""
@@ -76,7 +76,7 @@ def tell(folder):
         print(f"| {how} | {kinds[how]} |")
     shown = len(found) - kinds[NOT_IN] - kinds[NONE]
     word = "**missed**" if kinds[RIGHT] < shown else "held" if shown >= 10 else "too few that show anything, no verdict"
-    print(f"\n- all ten right: {word}\n- entries without words lost with it: {sum(lost for _, lost, _ in found)}\n- the last answer still names it: {sum(knew for *_, knew in found)}")
+    print(f"\n- all ten right: {word}\n- entries without words that went with it, some on purpose: {sum(lost for _, lost, _ in found)}\n- the last answer still names it: {sum(knew for *_, knew in found)}")
     return word, kinds
 
 
