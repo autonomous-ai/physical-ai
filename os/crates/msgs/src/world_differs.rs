@@ -12,23 +12,13 @@ use serde_json::{Value, json};
 /// like any other: that somebody has gone, or that a part no longer says anything, is a change too.
 type Fact = (&'static str, fn(&Value) -> Value);
 
-const FACTS: [Fact; 24] = [
+const FACTS: [Fact; 23] = [
     ("somebody is here", |w| w["here"]["someone"].clone()),
-    // By the visit: the same through a look aside, a face lost and found again, and once the eyes know who it is.
-    ("who is here", |w| {
-        each(&w["people"], |one| {
-            json!([
-                one["visit"]["id"].as_str().or(one["track"].as_str()),
-                one["near"]
-            ])
-        })
-    }),
-    // Of somebody nobody knows there is nothing to tell: that they came is the fact above.
-    ("who they are", |w| {
-        let known = |one: &Value| json!([one["person"], one["known"] == true, one["photo"]]);
-        let mut all = each(&w["people"], known);
+    // Who comes, goes and is known are events, and held till they're sure: here each face lost for a look would be one more.
+    ("a photo to ask about", |w| {
+        let mut all = each(&w["people"], |one| one["photo"].clone());
         if let Some(all) = all.as_array_mut() {
-            all.retain(|one| *one != json!([null, false, null]));
+            all.retain(|one| !one.is_null());
         }
         all
     }),
@@ -65,22 +55,22 @@ const FACTS: [Fact; 24] = [
         json!([w["air"]["feel"], w["air"]["dust"], w["air_unavailable"]])
     }),
     ("dark or light", |w| w["seen"]["light"]["dark"].clone()),
-    // Its own glow, and a light of its own idea, are its own doing: only one that somebody wanted, or another part set.
+    // Its own glow, and a light of its own idea, are its own doing: only one that somebody wanted, or another part set. None at all is
+    // no change from its own. What a skill paints is the skill's doing: that one has the light, and which.
     ("the light", |w| {
         let light = &w["self"]["light"];
-        let own = light["whose"] == "mood"
-            || light["whose"] == "lamp"
-                && light["asked_by"].is_null()
-                && light["as_it_spoke"] != true;
-        if own {
+        let idea = light["whose"] == "lamp" && light["asked_by"].is_null();
+        if light.is_null() || light["whose"] == "mood" || idea {
             Value::Null
+        } else if light["whose"] == "skill" {
+            json!([light["whose"], light["skill"]])
         } else {
             json!([
+                light["whose"],
                 light["on"],
                 light["colour"],
                 light["level"],
-                light["whose"],
-                light["skill"]
+                light["pattern"]
             ])
         }
     }),
@@ -110,7 +100,15 @@ const FACTS: [Fact; 24] = [
     }),
     ("timers", |w| {
         json!([
-            each(&w["self"]["timers"]["items"], |one| one["id"].clone()),
+            // By when it's due, which a snooze moves, and never by what is left of it.
+            each(&w["self"]["timers"]["items"], |one| json!([
+                one["id"],
+                one["due_unix_ms"],
+                one["text"],
+                one["person"],
+                one["yours"]
+            ])),
+            w["self"]["timers"]["more"],
             w["signals"]["due"]["id"]
         ])
     }),
@@ -207,8 +205,8 @@ const LEFT_OUT: [(&str, &str); 7] = [
         "an age or a clock: it goes on by itself",
     ),
     (
-        "people_in_view known_in_view facing_lamp facing turned face_at face ids track faces body gone stood_up unwatched seen_empty familiar",
-        "how a face lies in this one look: `people` holds who is here through a look aside, and that a head turns is an event",
+        "people_in_view known_in_view facing_lamp facing turned face_at face ids track visit near person known faces body gone stood_up unwatched seen_empty familiar",
+        "what this one look holds: that somebody comes, goes, turns or is known is an event, told once it has held",
     ),
     (
         "turn someone_talking speaking talking_to voices_recent line name verdict open stop stop_heard sudden touch press pat told rang happened",
@@ -319,23 +317,34 @@ mod tests {
             "/self/light",
             json!({"on": true, "colour": "blue", "level": 4, "whose": "lamp"}),
         )]);
+        let none = with(&[("/self/light", Value::Null)]);
         assert_eq!(differs(&glows, &mine), [""; 0]);
+        assert_eq!(differs(&none, &glows), [""; 0]);
+        assert_eq!(differs(&mine, &none), [""; 0]);
+        // What a skill paints, one colour after the other.
+        let paints = |colour: &str, level: u8| {
+            with(&[(
+                "/self/light",
+                json!({"on": true, "colour": colour, "level": level, "whose": "skill", "skill": "focus"}),
+            )])
+        };
+        assert_eq!(differs(&paints("red", 1), &paints("green", 4)), [""; 0]);
+        // A face lost for a look, found again as somebody not known yet, further off.
+        let lost = with(&[("/people", json!([]))]);
+        let found = with(&[(
+            "/people",
+            json!([{"track": "f9", "visit": {"id": "visit-9-f9"}, "known": false, "near": false}]),
+        )]);
+        assert_eq!(differs(&world(), &lost), [""; 0]);
+        assert_eq!(differs(&lost, &found), [""; 0]);
     }
 
     /// Each fact a thought is told of, by its name and alone.
     #[test]
     fn each_fact_that_counts_is_a_change_of_its_own() {
-        let one = |id: &str, near: bool| json!({"track": id, "visit": {"id": format!("visit-1-{id}")}, "known": false, "near": near});
         for (at, value, name) in [
             ("/here/someone", json!(false), "somebody is here"),
-            ("/people", json!([]), "who is here"),
-            (
-                "/people",
-                json!([one("f1", true), one("f9", false)]),
-                "who is here",
-            ),
-            ("/people/0/near", json!(false), "who is here"),
-            ("/people/0/known", json!(true), "who they are"),
+            ("/people/0/photo", json!("asked"), "a photo to ask about"),
             ("/conversation_open", json!(true), "a talk"),
             (
                 "/signals/waits_for",
@@ -378,11 +387,6 @@ mod tests {
                 json!({"on": true, "colour": "warm", "level": 3, "whose": "lamp", "asked_by": "l-1"}),
                 "the light",
             ),
-            (
-                "/self/light",
-                json!({"on": true, "colour": "warm", "level": 3, "whose": "lamp", "as_it_spoke": true}),
-                "the light",
-            ),
             ("/self/hand/pushed", json!(true), "a hand"),
             ("/signals/head/hand", json!(true), "a hand"),
             (
@@ -396,6 +400,14 @@ mod tests {
                 "what isn't well",
             ),
             ("/self/timers/items", json!([{"id": 7}]), "timers"),
+            ("/self/timers/items/0/due_unix_ms", json!(60_000), "timers"),
+            ("/self/light/pattern", json!("breathe"), "the light"),
+            ("/self/light", Value::Null, "the light"),
+            (
+                "/self/light",
+                json!({"on": true, "colour": "warm", "level": 3, "whose": "skill", "skill": "focus"}),
+                "the light",
+            ),
             ("/signals/due", json!({"id": 7}), "timers"),
             ("/self/tasks/0/status", json!("done"), "work"),
             ("/muted", json!(true), "what may not be"),
@@ -430,7 +442,7 @@ mod tests {
         assert!(differs(&dim(3), &dim(3)).is_empty());
         // The world says nothing yet, or nothing any more.
         assert!(differs(&Value::Null, &Value::Null).is_empty());
-        assert!(differs(&Value::Null, &world()).contains(&"who is here"));
+        assert!(differs(&Value::Null, &world()).contains(&"somebody is here"));
     }
 
     /// Every field of the view is in one of the two lists. A new one is in neither, until somebody has said which.
