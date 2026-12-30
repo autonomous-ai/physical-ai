@@ -140,7 +140,9 @@ def was_told(first, whole):
     if any(TELLS.search(one) for one in same):
         return "in the page's words"
     # The page's writer is sent "you said" and isn't told that this is the lamp: "Kim said their head was stuck" stood for the lamp's own (print 4552, 4 of 36 made-up pages).
-    return OTHERS if any(re.search(SAYING, one, re.I) for one in same) else "never told"
+    # On the page alone: among the moments, each a line with a dash, stands word for word what somebody did say, and "Is your disk full?" is just what a person asks behind the first remark (Echo).
+    page = "\n".join(line for line in kept.splitlines() if not line.lstrip().startswith("- "))
+    return OTHERS if any(re.search(SAYING, one, re.I) and alike(said, one) for one in re.split(r"(?<=[.!?])\s+|\n+", page)) else "never told"
 
 
 PAGE = re.compile(r"Your page of what was, from .{5,60}? to (\d\d):(\d\d) on ")
@@ -193,7 +195,7 @@ def tell(found, of_all):
         low = most
         print(f"| {name} | {len(its)} | " + " | ".join(str(sum(one[at] == what for one in its)) for at, what in ((2, "the very same words"), (2, "in other words"), (3, "told"), (3, "in the page's words"), (3, OTHERS), (3, "never told"), (3, "not known"))) + " |")
     clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M:%S")
-    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" + ("" if wish is None else f", wished {wish[0] / 1000:.0f} s before, {'BEFORE the first was said' if wish[1] else 'after the first'}") + (f", {place}" if told == "never told" else "") for at, ago, how, told, _, _, talk, wish, place in found) or "none"))
+    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" + ("" if wish is None else f", wished {wish[0] / 1000:.0f} s before, {'BEFORE the first was said' if wish[1] else 'after the first'}") + (f", {place}" if told in ("never told", OTHERS) else "") for at, ago, how, told, _, _, talk, wish, place in found) or "none"))
     print("the talk that found the words: " + ", ".join(f"{what} {sum(one[6] == what for one in found)}" for what in ("told", "in the page's words", OTHERS, "never told", "not known")) + f" · told neither there nor in the thought: {sum(one[3] == one[6] == 'never told' for one in found)}")
     late = [one for one in found if one[7]]
     print(f"wished before the first was said: {sum(one[7][1] for one in late)} of {len(late)} whose thought is in the record; of those never told in the thought: {sum(one[7][1] and one[3] == 'never told' for one in late)}")
@@ -247,7 +249,7 @@ def test():
     for whole_, is_ in (("The day so far: they came at nine. You mentioned that your disk was almost full, and Ben laughed.", "in the page's words"), ("Your disk is almost full. You said good morning.", "never told"),
                         ("The lamp noted that its disk was almost full.", "in the page's words"), ("They were warned by the lamp that its disk is nearly full.", "in the page's words"), ("The lamp's warning that its disk was nearly full went unanswered.", "in the page's words"),
                         ("The lamp was told by Kim that the disk is almost full.", OTHERS), ("They asked the lamp whether its disk is almost full.", OTHERS),
-                        ("They said the disk in their laptop is almost full.", OTHERS), ("Kim said their disk was almost full.", OTHERS), ("You had already told them about the full disk.", "in the page's words"), ("You said: 'My disk is almost full, by the way.'", "told")):
+                        ("They said the disk in their laptop is almost full.", OTHERS), ("Kim said their disk was almost full.", OTHERS), ('They worked.\n\nAt 09:44 on Monday:\n  - they said to you: "Is your disk nearly full?"', "never told"), ("You had already told them about the full disk.", "in the page's words"), ("You said: 'My disk is almost full, by the way.'", "told")):
         assert was_told(disk, whole_) == is_, (whole_, was_told(disk, whole_))
     assert was_told(["x"], None) == "not known" and count(all_, at + 5 * 60_000, whole, talk) == found[1:]
 
