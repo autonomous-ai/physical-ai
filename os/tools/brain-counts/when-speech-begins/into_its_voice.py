@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Somebody speaks into the lamp's own words. How late does the ear's line begin, and does one begin at all (Hear 2, #13270, 8232559998)?
 
-    into_its_voice.py LINES_OF RECORDING OWN.tsv      numpy and soundfile; reads local files, sends nothing, prints numbers alone
+    into_its_voice.py LINES_OF RECORDING OWN.tsv [--without-the-marks]      numpy and soundfile; reads local files, sends nothing, prints numbers alone
 
 LINES_OF: `pai-hear`'s example of that name. RECORDING: mic2-audio.flac, mic2-over_voice.flac, clock.txt and played-by-mac.jsonl (kind, start, end), a test lamp of 26 December that tells stories while a Mac speaks. OWN.tsv: a line for each 20 ms,
 `own` in the second column: what `pai-sound` says of the block. The sound stays on its Mac.
 Late is counted from where the line of a question said into silence begins, in the middle: that takes the player's own start out. A line has the 0.3 s before it as well (`LEAD`), so only what's over that is lost.
-"In its words": a fifth and more of the first 0.6 s are blocks that count as the lamp's own. The second column says whether `mic2/over_voice` has speech at that place; whose, it can't say, as the lamp's own scraps are in there too."""
+--without-the-marks: the same sound, no block called its own, to see whether the marks are the cause. "In its words": a fifth and more of the first 0.6 s are blocks that count as the lamp's own. The second column says whether `mic2/over_voice` has speech at that place; whose, it can't say, as the lamp's own scraps are in there too."""
 import collections, json, os, statistics, subprocess, sys, tempfile
 
 import numpy as np, soundfile as sf
@@ -14,6 +14,7 @@ import numpy as np, soundfile as sf
 
 def main():
     tool, folder, marks = sys.argv[1:4]
+    blind = sys.argv[4:] == ["--without-the-marks"]
     clock = open(os.path.join(folder, "clock.txt")).read().split("wall ")[1].split()[0]
     zero = sum(float(x) * k for x, k in zip(clock.split(":"), (3600, 60, 1)))
     said = [json.loads(row) for row in open(os.path.join(folder, "played-by-mac.jsonl"))]
@@ -25,7 +26,7 @@ def main():
             open(tsv, "w").write("\n".join(given) + "\n")
             out = subprocess.run([tool, raw, tsv], capture_output=True, text=True, check=True).stdout
             return [tuple(int(n) / 1000 for n in row.split()) for row in out.splitlines()]
-        heard, over = lines("mic2-audio.flac", own), lines("mic2-over_voice.flac", ["no"] * len(own))
+        heard, over = lines("mic2-audio.flac", ["no"] * len(own) if blind else own), lines("mic2-over_voice.flac", ["no"] * len(own))
     mine = np.array([mark == "yes" for mark in own])
     at = lambda wall: (wall + 7 * 3600) % 86400 - zero
     first = lambda some, a, b: next((line for line in some if line[1] > a and line[0] < b), None)
@@ -47,6 +48,8 @@ def main():
         table[where, "all"] += 1
         if behind is not None:
             late[where].append(behind)
+    near = lambda line: any(line[1] > a - .3 and line[0] < b + .6 for _, a, b in rows)
+    print(f"lines in all {len(heard)}, of them at no place where the Mac spoke: {sum(not near(line) for line in heard)}")
     print(f"the player's own start, taken out: {base:.2f} s\n\n| | said | no line | begun over 0.5 s late | 0.3 to 0.5 s | in time | late, the middle · the most | speech at that place in over_voice |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     for where in sorted({key[0] for key in table}):
         n = lambda what: table[where, what]
@@ -55,4 +58,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main() if len(sys.argv) == 4 else sys.exit(__doc__)
+    main() if len(sys.argv) == 4 or sys.argv[4:] == ["--without-the-marks"] else sys.exit(__doc__)
