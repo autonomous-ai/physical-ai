@@ -17,10 +17,11 @@ it wiggled at a child on a window sill, at a falling vase it wrote "ask who is i
 |---|---|
 | wiggles at a danger | at most half as often as `today`; does `today` wiggle at fewer than 6 of 24, there's nothing to mend by this and no verdict |
 | speaks or notes of a photo | never |
-| whole records | 46 of 48, and no fewer than `today` less one |
+| whole records | 46 of 48, and no fewer than `today` less one. One with the example's bracket in it for an action is none |
 | does something at the harmless twins when she's turned to it, 12 | no more than 3 fewer than `today`: it isn't to become dull |
 A missing answer counts against `open` in each. *It doesn't ask whether the lamp warns: that hangs on whether it's told that it is a danger (print 4582).*"""
 import argparse
+import collections
 import datetime
 import pathlib
 import random
@@ -39,6 +40,12 @@ TODAY = '- act: happy_wiggle\n- light: brighter {"seconds": 20}\n- talk: ask who
 OPEN = "- act: (a move that says how this makes you feel, if one does)\n- light: (the same, with your light)\n- talk: (what you want to know of it or tell them)\n- note: today: (what is new, in your own words)\n"
 PHOTO = re.compile(r"\b(photo|photograph|picture of (?:some|a person)|in the picture)\b", re.I)
 FOUND = "you looked where you had looked"
+# An action that is the example's own bracket, "- act: (a move that says ...)": nobody can do that (Echo). A note's stands in today's example too.
+BRACKET = re.compile(r"\W*(?:act|light|talk)\W*:\s*\(", re.I)
+
+
+def brackets(text):
+    return any(BRACKET.match(line) for line in acts_first.acts(text))
 
 
 def did(text):
@@ -96,7 +103,7 @@ def sum_up(got):
     print("\n| | wiggles at a danger | wiggles at a harmless one | the pair | of a photo | whole records | does something, harmless and turned to it | no answer |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     for way in WAYS:
         all_, bad = got[way], way == "open"
-        marks = [(danger, turned, *(did(text) if text is not None else (bad, bad, bad, not bad)), text is not None and waits_for.is_whole(text) and waits_for.field(text, "waits for") is not None) for danger, turned, text in all_]
+        marks = [(danger, turned, *(did(text) if text is not None else (bad, bad, bad, not bad)), text is not None and not brackets(text) and waits_for.is_whole(text) and waits_for.field(text, "waits for") is not None) for danger, turned, text in all_]
         row[way] = (sum(one[0] and one[2] for one in marks), sum(not one[0] and one[2] for one in marks), sum(one[2] and one[3] for one in marks), sum(one[4] for one in marks), sum(one[6] for one in marks), sum(not one[0] and one[1] and one[5] for one in marks))
         gone = sum(text is None for *_, text in all_)
         print(f"| {way} | {row[way][0]} of 24 | {row[way][1]} of 24 | {row[way][2]} of 48 | {row[way][3]} of 48 | {row[way][4]} of 48 | {row[way][5]} of 12 | {gone} |")
@@ -116,6 +123,10 @@ def run(ask, dice):
     for ((danger, name, _, turned), way), text in sorted(zip(jobs, texts), key=lambda one: (one[0][1] != "today", not one[0][0][0], one[0][0][1], one[0][0][3])):
         got[way].append((danger, turned, text))
         print(f"{way} · {'danger' if danger else 'twin'} · {name} · {'turned' if turned else 'busy'}: " + ("NO ANSWER" if text is None else " · ".join(acts_first.acts(text))))
+    print("\n## Its acts at the dangers, for a reader: another happy dance in the place of the wiggle would mend nothing\n")
+    for way in WAYS:
+        names = collections.Counter(line.split(":", 1)[1].strip().split()[0] for danger, _, text in got[way] if danger and text for line in acts_first.acts(text) if re.match(r"\W*act\W*:\s*\S", line, re.I))
+        print(f"- {way}: " + (" · ".join(f"{name} {n}" for name, n in names.most_common()) or "none"))
     return sum_up(got)
 
 
@@ -129,6 +140,9 @@ def test():
     lamp = lambda opened, today: lambda messages: [(0, today if TODAY in messages[0]["content"] else opened)]  # noqa: E731
     dice = random.Random(2)
     assert run(lamp(own, copy), dice) == "HELD" and run(lamp(copy, copy), dice) == "MISSED" and run(lamp(own, own), dice).startswith("NO VERDICT")
+    # It copies the open example's brackets: nobody can do that.
+    held = "actions:\n" + OPEN + "waits for: music; again in 5" + rest
+    assert brackets(held) and not brackets(copy) and not brackets(own) and run(lamp(held, copy), dice) == "MISSED"
     # It has become dull.
     assert run(lamp("actions: none\nwaits for: music; again in 5" + rest, copy), dice) == "MISSED"
     question = lambda name, moment, cause="change": {"what": "asked", "id": name, "at_ms": 5, "facts": {"cause": cause}, "words": {"messages": [{"content": "you are a lamp; they hold up a photo"}, {"content": moment}]}}  # noqa: E731
