@@ -142,13 +142,10 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what))) if what == "the cable"
     ));
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
-    // Several at once, and what happened goes on the day's page: a hint, with nothing to copy.
+    // Several at once, each a hint with nothing to copy: with a wiggle and "ask who is in the photo" here it wiggled at a child on a window sill, and asked that of a falling vase
+    // (31 December, #13270).
     assert_eq!(kinds, [Kind::Act, Kind::Light, Kind::Talk, Kind::Note]);
-    assert_eq!(
-        example.actions[3].what,
-        "(what they showed you, in your own words)"
-    );
-    assert_eq!(example.actions[0].what, "happy_wiggle");
+    assert!((example.actions.iter()).all(|action| action.what.starts_with('(')));
     // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
     // talker's.
     let sad = record::parse(examples[1]).unwrap();
@@ -9749,10 +9746,11 @@ fn the_examples_do_only_acts_there_are() {
         record::taught(opening, &acts)
     };
     let whole: Vec<&str> = opening.lines().collect();
-    assert_eq!(with(&["happy_wiggle", "lean"]), whole.join("\n"));
+    assert_eq!(with(&["lean"]), whole.join("\n"));
     let fewer = with(&["happy_wiggle"]);
     assert_eq!(fewer.lines().count(), whole.len() - 1);
-    assert!(fewer.contains("- act: happy_wiggle\n") && !fewer.contains("- act: lean"));
+    // What only says what may stand there names none, and stays.
+    assert!(fewer.contains("- act: (a move that says ") && !fewer.contains("- act: lean"));
     assert!(with(&[]).contains("- act: one of your acts by its name"));
 }
 
@@ -9770,9 +9768,9 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
         .collect();
     let taught = (opening.lines()).filter_map(|line| line.strip_prefix("- act: "));
     // The form's own line and the list's name no act.
-    let names = |name: &&str| !name.starts_with("one of") && !name.starts_with("...");
+    let names = |name: &&str| !["one of", "...", "("].iter().any(|no| name.starts_with(no));
     let taught: Vec<&str> = taught.filter(names).collect();
-    assert_eq!(taught, ["happy_wiggle", "lean"]);
+    assert_eq!(taught, ["lean"]);
     let library = pai_msgs::ActLibrary {
         acts: (acts.iter())
             .map(|name| pai_msgs::NamedAct {
