@@ -42,6 +42,14 @@ pub enum For {
     /// The mind's own call, as the model made it: made with their yes, and `on_no` with their no, if
     /// anything is done with one.
     Call { call: Call, on_no: Option<Call> },
+    /// One question about the closest lines. Keep the subjects separate, as
+    /// memory takes a line matching every word of any one subject. Only the
+    /// saved call can bring this whole request back with their answer.
+    Closest {
+        call: Call,
+        about: Vec<Vec<String>>,
+        lines: Vec<String>,
+    },
     /// The skill has already begun. It needs an answer to finish this run.
     Begun(Call),
     /// Their agent at work `id`, with its question `word` ([`pai_msgs::TaskWork::asks`]): any answer goes
@@ -262,9 +270,12 @@ impl Asked {
             && self.whose == other.whose
             && self.skill_files == other.skill_files
             && std::mem::discriminant(&self.of) == std::mem::discriminant(&other.of)
-            && match (self.call(), other.call()) {
-                (Some(a), Some(b)) => a.name == b.name && a.args == b.args,
-                _ => self.of == other.of,
+            && match (&self.of, &other.of) {
+                (For::Closest { about: a, .. }, For::Closest { about: b, .. }) => a == b,
+                _ => match (self.call(), other.call()) {
+                    (Some(a), Some(b)) => a.name == b.name && a.args == b.args,
+                    _ => self.of == other.of,
+                },
             }
     }
 
@@ -294,7 +305,7 @@ impl Asked {
     /// The call that waits for their yes, if one does.
     pub fn call(&self) -> Option<&Call> {
         match &self.of {
-            For::Call { call, .. } | For::Begun(call) => Some(call),
+            For::Call { call, .. } | For::Closest { call, .. } | For::Begun(call) => Some(call),
             For::Work { .. } => None,
         }
     }
@@ -303,7 +314,7 @@ impl Asked {
     fn asked_in(&self, own: &crate::Own) -> bool {
         match self.of {
             // A talk of the lamp's own has its lines named by it and their number.
-            For::Call { .. } | For::Begun(_) => (own.of.iter()).any(|of| {
+            For::Call { .. } | For::Closest { .. } | For::Begun(_) => (own.of.iter()).any(|of| {
                 of.strip_prefix(self.line.as_str())
                     .is_some_and(|rest| rest.is_empty() || rest.starts_with("-s"))
             }),

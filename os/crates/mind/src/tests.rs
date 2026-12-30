@@ -1245,6 +1245,138 @@ async fn a_closest_line_goes_only_with_their_yes_to_the_question_about_it() {
     }
 }
 
+/// Two suggestions in one answer are one question. A yes to only part of it
+/// must never remove even the part that was heard.
+#[tokio::test]
+async fn two_closest_lines_wait_for_one_yes_to_both() {
+    let recalled = ["red Fiat", "green Ford"];
+    let both = "The red Fiat and the green Ford too?";
+    for (question, reply, missing, cut) in [
+        (both, "Yes", "No", false),
+        (both, "No", "", false),
+        ("The green Ford too?", "Yes", "Yes", false),
+        (both, "Yes", "", true),
+    ] {
+        let mut turns = vec![
+            Turn::says(&[]).calling("forget", json!({"words":["blue","Volvo"]})),
+            Turn::says(&[])
+                .calling("forget", json!({"words":["red","Fiat"]}))
+                .calling("forget", json!({"words":["green","Ford"]})),
+            Turn::says(&[question]),
+            Turn::says(&["Okay."]),
+            Turn::says(&[reply]),
+        ];
+        let sent = missing == "No";
+        if !missing.is_empty() {
+            turns.push(Turn::says(&[missing]));
+        }
+        if reply == "Yes" {
+            turns.push(Turn::says(&[if sent { "Done." } else { both }]));
+        }
+        let model = Scripted::new(turns);
+        let removed = json!({"ok": true, "removed": 1});
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(removed)));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: recalled.map(str::to_owned).to_vec(),
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, line("l-1", "Forget my blue Volvo.")).await;
+        assert_eq!(stage.asked().len(), 1);
+        let check = || {
+            let open = mind.asked_first.lock().unwrap();
+            assert_eq!(open.len(), 1);
+            for name in recalled {
+                assert!(open[0].whether.contains(name));
+                assert!(open[0].will.as_ref().unwrap().contains(name));
+            }
+        };
+        check();
+        if cut {
+            let mut open = mind.asked_first.lock().unwrap();
+            let first = open.pop().unwrap();
+            first.delivered(&mut open, Some(aloud::Said::Cut(Some(12))), question);
+            assert!(open[0].partial);
+        }
+        let held = model.asked()[2].messages.last().unwrap()["content"].clone();
+        let held: Value = serde_json::from_str(held.as_str().unwrap()).unwrap();
+        assert_eq!(held[acts::CLOSEST], json!(recalled));
+        hear(&mind, line("l-2", reply)).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(asked.len(), 1 + usize::from(sent));
+        if sent {
+            assert_eq!(
+                asked[1],
+                json!({"op":"forget_about", "about":[["red","Fiat"],["green","Ford"]]})
+            );
+        }
+        if missing == "Yes" || cut {
+            check();
+            assert!(!mind.asked_first.lock().unwrap()[0].partial);
+        } else {
+            assert!(mind.asked_first.lock().unwrap().is_empty());
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_closest_question_keeps_distinct_subjects_for_one_speaker_only() {
+    let (mind, _, _) = lamp(vec![]);
+    let (out, _rx) = mpsc::channel(16);
+    let mut answer = an_answer(out);
+    let turn = mind.newest.load(Ordering::SeqCst);
+    let request = line("l-1", "Forget my car.");
+    let proposed = ["red", "green", "black", "blue", "white"];
+    answer.offered = proposed.map(str::to_owned).to_vec();
+    answer.person = Some((ANA.into(), 0));
+    let suggest = |word: &str| Call {
+        name: acts::FORGET.into(),
+        id: word.into(),
+        args: json!({"words":[word], "about":[["other"]]}),
+    };
+    for word in ["red", "green", "red", "black", "blue", "white"] {
+        let result = mind
+            .closest_forget(&suggest(word), &request, turn, &mut answer)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            result["why"],
+            if word == "white" {
+                "too_many_subjects"
+            } else {
+                acts::ASK_FIRST
+            }
+        );
+    }
+    let Some(Asked {
+        of: For::Closest { about, lines, .. },
+        ..
+    }) = &answer.asks_first
+    else {
+        panic!("no question");
+    };
+    assert_eq!(lines, &proposed[..4]);
+    assert_eq!(
+        json!(about),
+        json!([["red"], ["green"], ["black"], ["blue"]])
+    );
+    answer.person = Some((BEN.into(), 0));
+    let result = mind
+        .closest_forget(&suggest("white"), &request, turn, &mut answer)
+        .await
+        .unwrap_err();
+    assert_eq!(result[acts::CLOSEST], json!(["white"]));
+    let question = answer.asks_first.unwrap();
+    assert_eq!(question.whose, Whose::Person(BEN.into()));
+    assert!(!question.will.unwrap().contains("red"));
+}
+
 /// A thing they named themselves is no guess: "forget the blue Volvo and the red Fiat", with both
 /// forgets in one turn, sends both, though the Fiat line came back as the Volvo's closest first.
 #[tokio::test]

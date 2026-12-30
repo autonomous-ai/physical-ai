@@ -4345,38 +4345,12 @@ impl Mind {
             // red Fiat" too). It goes with their yes to the question about it alone: a later line of
             // theirs that is none, the very request heard again among them, took it as well (Nova, 30 Dec:
             // "forget that I'm allergic to walnuts" twice took "my daughter is allergic to peanuts", #13089).
-            let offered: Vec<String> = (answer.offered.iter())
-                .chain(self.offered.lock().as_deref().into_iter().flatten())
-                .cloned()
-                .collect();
-            let theirs = line.said().theirs().words();
-            let closest: Vec<String> = (acts::forgets_offered(call, &offered, &theirs).into_iter())
-                .map(str::to_owned)
-                .collect();
-            if !closest.is_empty() {
-                let whose = match answer.whose_yes(call) {
-                    Some(whose) => whose.clone(),
-                    None => {
-                        (self.who_said(answer, call).await).map_or(Whose::Anybody, Whose::Person)
-                    }
-                };
-                let whether = acts::forget_whether(&closest);
-                match self.their_yes(call, (acts::FORGET, &whether, whose), turn, answer) {
-                    // What it takes is let go of once it is gone, below.
-                    Yes::Said => {}
-                    Yes::Already(told) => {
+            let mut confirmed = None;
+            if call.name == acts::FORGET {
+                match self.closest_forget(call, line, turn, answer).await {
+                    Ok(about) => confirmed = about,
+                    Err(told) => {
                         results.push(told);
-                        continue;
-                    }
-                    Yes::Cut => {
-                        results.push(acts::not_taken(rules::why::CUT));
-                        continue;
-                    }
-                    not_yet @ (Yes::AskFirst | Yes::SaidNo | Yes::TooSoon | Yes::HeldBack) => {
-                        let quoted: Vec<String> =
-                            closest.iter().map(|line| for_me::quoted(line)).collect();
-                        let will = format!("Forgotten: {}", quoted.join("; "));
-                        results.push(answer.asks_of(&not_yet, will, acts::ask_first(&closest)));
                         continue;
                     }
                 }
@@ -4425,8 +4399,17 @@ impl Mind {
             });
             // For a look that finds the thing off to the side, and so asks for the run once more.
             let once_more = acts::has_a_look(&call).then(|| (settings.clone(), cause.clone()));
+            let subjects = confirmed.clone();
             let done = tokio::task::spawn_blocking(move || {
-                acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
+                acts::act_with_reader(
+                    actors.as_ref(),
+                    &settings,
+                    &call,
+                    &ask,
+                    &cause,
+                    reader,
+                    subjects.as_deref(),
+                )
             })
             .await;
             match done {
@@ -4495,18 +4478,19 @@ impl Mind {
                     }
                     if calls[at].name == acts::FORGET {
                         self.let_go_of_hard();
+                        let subjects = confirmed
+                            .unwrap_or_else(|| vec![acts::forget_words(&calls[at].args["words"])]);
                         // What it took is no closest to ask about any more.
                         if result["ok"] == true {
-                            let words = &calls[at].args["words"];
-                            acts::let_go_of_taken(&mut answer.offered, words);
+                            acts::let_go_of_taken(&mut answer.offered, &subjects);
                             if let Ok(mut offered) = self.offered.lock() {
-                                acts::let_go_of_taken(&mut offered, words);
+                                acts::let_go_of_taken(&mut offered, &subjects);
                             }
                         }
                         answer.forgot |= result["ok"] == true;
                         answer.names_it = true;
                         if result["ok"] == true || result["why"] == acts::NOTHING_FOUND {
-                            let about = acts::forget_words(&calls[at].args["words"]).join(" ");
+                            let about = subjects.concat().join(" ");
                             let words = serde_json::json!({ "words": about });
                             let person = self.who_said(answer, &calls[at]).await;
                             let (of, said) = (person.clone(), line.said().theirs().words());
@@ -4575,6 +4559,7 @@ impl Mind {
                                     &call,
                                     &ask,
                                     &because,
+                                    None,
                                     None,
                                 )
                             });
@@ -4733,6 +4718,86 @@ impl Mind {
         }
     }
 
+    /// A directly named subject goes as usual. A guess joins only the same
+    /// person's other guesses in this answer. On a later yes (even an early
+    /// one), use the saved proposal, never rebuild it from fresh recall.
+    async fn closest_forget(
+        &self,
+        call: &Call,
+        line: &Line,
+        turn: u64,
+        answer: &mut Answer,
+    ) -> Result<Option<Vec<Vec<String>>>, Value> {
+        let (whose, about, lines) = if let Some((asked, ..)) = &answer.their_yes
+            && let For::Closest {
+                call: kept,
+                about,
+                lines,
+            } = &asked.of
+            && kept == call
+        {
+            (asked.whose.clone(), about.clone(), lines.clone())
+        } else {
+            let offered: Vec<String> = answer
+                .offered
+                .iter()
+                .chain(self.offered.lock().as_deref().into_iter().flatten())
+                .cloned()
+                .collect();
+            let theirs = line.said().theirs().words();
+            let taken = acts::forgets_offered(call, &offered, &theirs);
+            if taken.is_empty() {
+                return Ok(None);
+            }
+            let whose = self
+                .who_said(answer, call)
+                .await
+                .map_or(Whose::Anybody, Whose::Person);
+            let (mut about, mut lines) = match &answer.asks_first {
+                Some(Asked {
+                    of: For::Closest { about, lines, .. },
+                    whose: by,
+                    ..
+                }) if *by == whose => (about.clone(), lines.clone()),
+                _ => (Vec::new(), Vec::new()),
+            };
+            let words = acts::forget_words(&call.args["words"]);
+            if !about.contains(&words) {
+                if about.len() == acts::MOST_SUBJECTS {
+                    return Err(acts::not_taken("too_many_subjects"));
+                }
+                about.push(words);
+            }
+            for line in taken {
+                if !lines.iter().any(|old| old == line) {
+                    lines.push(line.to_owned());
+                }
+            }
+            (whose, about, lines)
+        };
+        let whether = acts::forget_whether(&lines);
+        match self.their_yes(call, (acts::FORGET, &whether, whose), turn, answer) {
+            Yes::Said => Ok(Some(about)),
+            Yes::Already(told) => Err(told),
+            Yes::Cut => Err(acts::not_taken(rules::why::CUT)),
+            not_yet => {
+                let quoted: Vec<String> = lines.iter().map(|line| for_me::quoted(line)).collect();
+                let will = format!("Forgotten: {}", quoted.join("; "));
+                let ask = acts::ask_first(&lines);
+                if let Some(asked) = &mut answer.asks_first
+                    && let Some(kept) = asked.call()
+                {
+                    asked.of = For::Closest {
+                        call: kept.clone(),
+                        about,
+                        lines,
+                    };
+                }
+                Err(answer.asks_of(&not_yet, will, ask))
+            }
+        }
+    }
+
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
     async fn kept_for(&self, call: Call, answer: &Answer) -> Call {
@@ -4867,7 +4932,11 @@ impl Mind {
         answer: &mut Answer,
     ) -> Yes {
         // As the model made it: a skill's own function stands in the run it became.
-        let mut args = call.args.get("args").unwrap_or(&call.args).clone();
+        let mut args = if function == acts::FORGET {
+            call.args.clone()
+        } else {
+            call.args.get("args").unwrap_or(&call.args).clone()
+        };
         // The line it was asked in said whose it is, and is another one by the time of their yes.
         if let Some(args) = args.as_object_mut() {
             args.remove(whose::ASKED_IN);
@@ -5002,7 +5071,7 @@ impl Mind {
         match (asked.of.clone(), reply) {
             // The call itself tells the talk what to ask them, when it was too soon.
             (
-                For::Call { call, .. } | For::Begun(call),
+                For::Call { call, .. } | For::Closest { call, .. } | For::Begun(call),
                 Reply::Yes | Reply::TooSoon | Reply::HeldBack,
             ) => {
                 answer.their_yes = Some((asked, reply, false));
@@ -5024,11 +5093,12 @@ impl Mind {
             }
             // Put the proposal down. A later yes to something else cannot
             // grant it, and the owner can be asked afresh another time.
-            (For::Call { .. }, Reply::Later | Reply::Conditional) => {
+            (For::Closest { .. }, Reply::No)
+            | (For::Call { .. } | For::Closest { .. }, Reply::Later | Reply::Conditional) => {
                 self.answered_first(&asked);
                 None
             }
-            (For::Call { .. } | For::Begun(_), _) => None,
+            (For::Call { .. } | For::Closest { .. } | For::Begun(_), _) => None,
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.
             (For::Work { id, .. }, Reply::TooSoon) => {

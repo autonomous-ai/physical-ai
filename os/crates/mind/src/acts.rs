@@ -205,8 +205,8 @@ pub(crate) fn forgets_offered<'a>(
 
 /// Of the `offered` [`CLOSEST`] lines, those a [`FORGET`] that took something has taken too, by
 /// memory's own match of its `words`: none of them is to be asked about any more.
-pub(crate) fn let_go_of_taken(offered: &mut Vec<String>, words: &Value) {
-    let about = pai_msgs::thought_forget::subjects_of(&[forget_words(words)]);
+pub(crate) fn let_go_of_taken(offered: &mut Vec<String>, subjects: &[Vec<String>]) {
+    let about = pai_msgs::thought_forget::subjects_of(subjects);
     offered.retain(|line| !pai_msgs::thought_forget::about_any(&about, line));
 }
 
@@ -217,10 +217,17 @@ pub(crate) fn forget_whether(closest: &[String]) -> String {
         .iter()
         .map(|line| crate::for_me::quoted(line))
         .collect();
-    format!(
-        "whether they meant this too, and it is to be forgotten: {}",
-        quoted.join(" and ")
-    )
+    if closest.len() > 1 {
+        format!(
+            "whether they meant all of these too, to be forgotten together: {}",
+            quoted.join(" and ")
+        )
+    } else {
+        format!(
+            "whether they meant this too, and it is to be forgotten: {}",
+            quoted.join(" and ")
+        )
+    }
 }
 
 /// The most [`CLOSEST`] lines that wait for their yes at once ([`forgets_offered`]): the oldest go first.
@@ -231,10 +238,16 @@ pub(crate) const MOST_OFFERED: usize = 8;
 pub(crate) fn ask_first(closest: &[String]) -> Value {
     let mut told = not_taken(ASK_FIRST);
     told[CLOSEST] = json!(closest);
-    told["next"] = IF_CLOSEST.into();
+    told["next"] = if closest.len() > 1 {
+        "Ask one question naming each of these lines in its own words. Forget them together only after their yes."
+    } else {
+        IF_CLOSEST
+    }.into();
     told
 }
 
+/// The private memory/forget request fits this many subjects (contract 0.105).
+pub(crate) const MOST_SUBJECTS: usize = 4;
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// What the model is told of a [`FORGET`]'s words. Memory finds a line by its words as written, so
@@ -1829,11 +1842,12 @@ pub fn act(
     ask: &str,
     cause: &str,
 ) -> (Option<Act>, Value) {
-    act_with_reader(actors, settings, call, ask, cause, None)
+    act_with_reader(actors, settings, call, ask, cause, None, None)
 }
 
 /// The timer list goes directly to Schedule, without Act to identify the
 /// speaker. Its reader comes from the line, separate from the tool arguments.
+/// So do the subjects of a confirmed forget, saved with the question itself.
 pub(crate) fn act_with_reader(
     actors: &dyn Actors,
     settings: &[Value],
@@ -1841,6 +1855,7 @@ pub(crate) fn act_with_reader(
     ask: &str,
     cause: &str,
     reader: Option<pai_msgs::ScheduleCaller>,
+    confirmed: Option<&[Vec<String>]>,
 ) -> (Option<Act>, Value) {
     let by_act = |kind: ActionKind, what: &str, args: Map<String, Value>| {
         told_act(actors.act(&ActRequest {
@@ -2063,7 +2078,8 @@ pub(crate) fn act_with_reader(
             if words.is_empty() {
                 return refused("nothing_named");
             }
-            let mut body = json!({"op": "forget_about", "about": [words]});
+            let about = confirmed.unwrap_or_else(|| std::slice::from_ref(&words));
+            let mut body = json!({"op": "forget_about", "about": about});
             if let Some(speaker) = call.args[SPEAKER].as_str() {
                 body[SPEAKER] = speaker.into();
             }
