@@ -1,5 +1,5 @@
 """python3 -B -I test_felt_or_plain.py: made-up tones alone."""
-import array, importlib.util, json, math, subprocess, sys, tempfile, unittest, wave
+import array, importlib.util, json, math, shutil, subprocess, sys, tempfile, unittest, wave
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -75,6 +75,9 @@ class Felt(unittest.TestCase):
             three = self.ten(folder, self.acted, leave_out=("feeling-04",))
             self.assertIn("goes the way it should: 9 of 10; not to be judged 1", self.says("score", *three))
             self.assertIn("the same folder twice", self.says("score", three[0], three[1], three[1]))
+            shutil.rmtree(three[2])
+            shutil.copytree(three[1], three[2])
+            self.assertIn("are one take, copied", self.says("score", *three))
 
     def test_a_pause_is_neither_soft_nor_slow(self):
         with tempfile.TemporaryDirectory() as folder:

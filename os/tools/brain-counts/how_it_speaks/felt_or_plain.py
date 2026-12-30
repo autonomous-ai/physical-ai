@@ -95,6 +95,11 @@ def main():
         return control(args.folders[0])
     cases = json.loads((HERE / "feeling10.json").read_text())
     names = [case["id"] for case in cases]
+    # One take under two names leaves nothing to chance, and then most of the ten go one way or the other by nothing at all.
+    for name in names if len(args.folders) == 3 else ():
+        plain_ones = [folder / f"{name}.wav" for folder in args.folders[1:]]
+        if all(path.exists() for path in plain_ones) and len({path.read_bytes() for path in plain_ones}) == 1:
+            asks.error(f"{name}: the two plain ones are one take, copied")
     felt, *plain = (measured(folder, names) for folder in args.folders)
     db, enough = apart(felt), len([one for one in felt if one]) == len(names)
     print(f"{sum(one is not None for one in felt)} of {len(names)} measured; {db:.1f} dB between the loudest and the softest: " + ("they differ, it can judge" if enough and db >= APART_DB else "it judges nothing"))
