@@ -3078,6 +3078,7 @@ def lets_go_test():
     run = lambda r: r.run("thought-lets-go")
     expect("thought-lets-go: passes", run(lets_go_scene()), 0, "PASS head-back")
     expect("thought-lets-go: a head that stays on him fails", run(lets_go_scene(let_go=110)), 1, "FAIL head-lets-go")
+    expect("thought-lets-go-risen: a head that stays where it got up to fails", lets_go_scene(let_go=110).run("thought-lets-go-risen"), 1, "FAIL head-lets-go")
     expect("thought-lets-go: a head his call doesn't bring back fails", run(lets_go_scene(back=0)), 1, "FAIL head-back")
     expect("thought-lets-go: aims that go on having it follow fail", run(lets_go_scene(says=False)), 1, "FAIL aims-let-go")
     expect("thought-lets-go: aims that say nobody is there fail", run(lets_go_scene(there=False)), 1, "FAIL aims-let-go")

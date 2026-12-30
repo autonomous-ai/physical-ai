@@ -46,7 +46,7 @@ PICK_ANSWERED = "thanks, i will"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
-           "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
+           "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-lets-go-risen", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-stories", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "night-rest", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
@@ -5676,6 +5676,9 @@ def scene_thought_lets_go(messages, report, args, requests):
                  f"{let_go - front:.0f} counts round, from {on_him - front:.0f}")
     report.check((called - front) * (on_him - front) > 0 and abs(called - front) >= LOOK_STAYS_COUNTS, "head-back",
                  f"{CALLED_BACK_US // 1_000_000} s after his call the head is {called - front:.0f} counts round")
+
+
+scene_thought_lets_go_risen = scene_thought_lets_go  # The same, where the turn to him was made as the lamp got up.
 
 
 ACTS_BEFORE_US = 1_000_000   # the script writes for 3 s and more behind the act; a second of it is more than any look of the stream takes

@@ -1,0 +1,9 @@
+# The head lets go of somebody it turned to as it got up (Echo on #13196, 30 December). He sits down at the right of the picture while the
+# lamp lies folded, so it gets up turned to him, by the look for whoever comes; the stream asks for none. At 10:01, the hour it had
+# named, a step says `attending: thing, the mug by his hand`: the head goes back and rests, whatever small glance is under way. He
+# calls, and the head turns to him again. `thought-lets-go` is the same behind a look that was asked for.
+# Run it with `pai-sim run DIR --brain --thought-script thought-lets-go-risen.thought.json`.
+0:05 arrive right stays
+0:08 sit
+2:00 say Hey Lamp, what time is it?
+2:15 end

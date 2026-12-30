@@ -313,6 +313,8 @@ SCENES = {
     "thought-tools": dict(file="thought-tools.scene", at="10:00", speed=1, run=("--brain", "--settings", "--thought-script", THOUGHT_TOOLS)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--settings", "--thought-script", THOUGHT_LOOK_STAYS)),
+    "thought-lets-go-risen": dict(file="thought-lets-go-risen.scene", at="10:00", speed=1,
+                                  run=("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-lets-go-risen.thought.json"))),
     "thought-lets-go": dict(file="thought-lets-go.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LETS_GO)),
     "thought-finds-thing": dict(file="thought-finds-thing.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_FINDS_THING)),
