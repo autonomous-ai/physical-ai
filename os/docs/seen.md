@@ -902,7 +902,8 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   `humans/doing` or `humans/doing_seen`).
 - **Goes on** when the gate opens again within the 120 s, and only on the
   face it was kept for. **Whose it is goes by the world's number for them**
-  (`people[].track` in `world/state`, found by the face's passing id in
+  (`people[].track` in `world/state`, read from its kept value and good for
+  its 3 s from when it was said, found by the face's passing id in
   `ids`), where the world says one: then it goes on for them under any
   passing id, wherever they sit and with somebody beside them, and for
   nobody else, in the same place either. While the world has no number yet
