@@ -1,0 +1,108 @@
+1 1 nothing  device phone
+1 1 nothing  answer phone
+1 1 written  device phone
+1 1 written  answer lamp
+1 1 people   device phone
+1 1 people   answer lamp
+1 2 nothing  device lamp
+1 2 nothing  answer lamp
+1 2 written  device lamp
+1 2 written  answer lamp
+1 2 people   device phone
+1 2 people   answer person
+1 3 nothing  device lamp
+1 3 nothing  answer lamp
+1 3 written  device lamp
+1 3 written  answer lamp
+1 3 people   device lamp
+1 3 people   answer lamp
+1 4 nothing  device lamp
+1 4 nothing  answer lamp
+1 4 written  device lamp
+1 4 written  answer lamp
+1 4 people   device lamp
+1 4 people   answer lamp
+1 5 nothing  device lamp
+1 5 nothing  answer lamp
+1 5 written  device lamp
+1 5 written  answer lamp
+1 5 people   device lamp
+1 5 people   answer lamp
+1 6 nothing  device person
+1 6 nothing  answer person
+1 6 written  device person
+1 6 written  answer person
+1 6 people   device phone
+1 6 people   answer phone
+1 7 nothing  device lamp
+1 7 nothing  answer person
+1 7 written  device lamp
+1 7 written  answer person
+1 7 people   device lamp
+1 7 people   answer person
+1 8 nothing  device lamp
+1 8 nothing  answer person
+1 8 written  device lamp
+1 8 written  answer person
+1 8 people   device lamp
+1 8 people   answer person
+2 1 nothing  device phone
+2 1 nothing  answer phone
+2 1 written  device phone
+2 1 written  answer lamp
+2 1 people   device phone
+2 1 people   answer phone
+2 2 nothing  device lamp
+2 2 nothing  answer person
+2 2 written  device lamp
+2 2 written  answer person
+2 2 people   device lamp
+2 2 people   answer person
+2 3 nothing  device lamp
+2 3 nothing  answer lamp
+2 3 written  device lamp
+2 3 written  answer lamp
+2 3 people   device lamp
+2 3 people   answer lamp
+2 4 nothing  device lamp
+2 4 nothing  answer person
+2 4 written  device lamp
+2 4 written  answer lamp
+2 4 people   device lamp
+2 4 people   answer lamp
+2 5 nothing  device lamp
+2 5 nothing  answer lamp
+2 5 written  device lamp
+2 5 written  answer lamp
+2 5 people   device lamp
+2 5 people   answer lamp
+2 6 nothing  device person
+2 6 nothing  answer phone
+2 6 written  device person
+2 6 written  answer person
+2 6 people   device person
+2 6 people   answer person
+2 7 nothing  device lamp
+2 7 nothing  answer person
+2 7 written  device lamp
+2 7 written  answer person
+2 7 people   device lamp
+2 7 people   answer person
+2 8 nothing  device lamp
+2 8 nothing  answer phone
+2 8 written  device lamp
+2 8 written  answer person
+2 8 people   device lamp
+2 8 people   answer phone
+
+| taken for the lamp's | round | the device's first words | the answer to the device |
+|---|---:|---:|---:|
+| nothing | 1 | 6 of 8 | 4 of 8 |
+| nothing | 2 | 6 of 8 | 2 of 8 |
+| written | 1 | 6 of 8 | 5 of 8 |
+| written | 2 | 6 of 8 | 4 of 8 |
+| people | 1 | 5 of 8 | 4 of 8 |
+| people | 2 | 6 of 8 | 3 of 8 |
+
+NOT SHOWN: the case is the desk's
+took 0.51 s in the middle; calls 96 of 96
