@@ -207,6 +207,7 @@ class Lane:
         for name in ("prompt_tokens", "completion_tokens"):
             self.used[name] += (found.get("usage") or {}).get(name) or 0
         said = found["choices"][0]["message"]
+        self.words = said.get("content") or ""      # as they came, with their lines
         calls = []
         for call in said.get("tool_calls") or []:
             try:
