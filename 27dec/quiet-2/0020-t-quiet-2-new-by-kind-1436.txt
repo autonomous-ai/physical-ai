@@ -1,0 +1,58 @@
+9cb3e7f53e, new_by_kind.py --bus, 30 Dec from 1436
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 72 | 53 | 73.6 | 6 | too few: counts 0 |
+| right after a talk | 176 | 165 | 93.8 | 5 | too few: counts 0 |
+| a sound | 8 | 8 | 100.0 | 2 | too few: counts 0 |
+| somebody comes or goes | 47 | 40 | 85.1 | 7 | too few: counts 0 |
+| people talk | 116 | 99 | 85.3 | 7 | too few: counts 0 |
+| somebody works | 3 | 2 | 66.7 | 2 | too few: counts 0 |
+| nobody there | 44 | 40 | 90.9 | 3 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 124 | 106 | 85.5 | 6 | too few: counts 0 |
+
+Of the occasions, begun anew only because thoughts between had come to nothing, and left out above: in a talk 2, right after a talk 1, people talk 1, somebody here, out of sight 1
+
+Each who came or left, whether a face was in view within a minute of it (of the last sign of them, for who left), and the first thought of its occasion; none where a talk or a sound went before:
+
+| | | a face | its occasion began, seconds after |
+|---|---|---|---|
+| 1 | left | yes | 18 |
+| 2 | arrived | no | - |
+| 3 | arrived | yes | - |
+| 4 | left | yes | 0 |
+| 5 | arrived | yes | 0 |
+| 6 | left | yes | 0 |
+| 7 | arrived | yes | 0 |
+| 8 | left | yes | 0 |
+| 9 | arrived | yes | 0 |
+| 10 | left | yes | 0 |
+| 11 | arrived | yes | 0 |
+
+**7 of the 7 occasions with a face in view.** One without is a case only if somebody in the room says so.
+
+By the senses (`--bus`); `world/state` is missing for 0 of 100; the eyes said what somebody does 3960 times, working or reading in 23 of 100:
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 72 | 53 | 73.6 | 7 | too few: counts 0 |
+| right after a talk | 188 | 175 | 93.1 | 8 | too few: counts 0 |
+| a sound | 6 | 6 | 100.0 | 1 | too few: counts 0 |
+| somebody comes or goes | 46 | 39 | 84.8 | 7 | too few: counts 0 |
+| people talk | 61 | 53 | 86.9 | 9 | too few: counts 0 |
+| somebody works | 49 | 41 | 83.7 | 3 | too few: counts 0 |
+| nobody there | 44 | 40 | 90.9 | 3 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 124 | 106 | 85.5 | 6 | too few: counts 0 |
+
+As it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 72 | 53 | 73.6 | 6 | too few: counts 0 |
+| right after a talk | 176 | 165 | 93.8 | 5 | too few: counts 0 |
+| a sound | 8 | 8 | 100.0 | 2 | too few: counts 0 |
+| somebody comes or goes | 249 | 216 | 86.7 | 57 |  |
+| people talk | 16 | 13 | 81.2 | 4 | too few: counts 0 |
+| somebody works | 2 | 1 | 50.0 | 1 | too few: counts 0 |
+| nobody there | 27 | 25 | 92.6 | 3 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 40 | 32 | 80.0 | 5 | too few: counts 0 |
