@@ -6,7 +6,7 @@ thought, as a thing that has moved does, though somebody has only moved. How oft
     python3 -B a_person_as_a_thing.py --film PRINT      # the same of a print of films
     python3 -B a_person_as_a_thing.py --test
 
-Whom the line names is what stands behind "new,", "gone,", "moved," or "changed,", up to the first word that says where or how: "a woman in a red coat" is one, "a cup beside somebody" isn't, nor is "somebody's bag".
+Whom the line names is what stands behind "new,", "gone,", "moved," or "changed,", up to the first word that says where or how: "a woman in a red coat" is one, "a cup beside somebody" isn't, nor is "somebody's bag". It knows some thirty names for people; one it doesn't know passes for a thing, so the lamp's number is a "no fewer than".
 
 **Bar, set before any count on the lamp (Reviewer 6, 31 December, 6:28):** of the finds (`thing` or `who`), a tenth and more are somebody who has neither come nor gone: then it is worth a mend. Under 40 finds there's no word on it."""
 import argparse
@@ -20,7 +20,7 @@ import with_me  # noqa: E402
 
 HOW = r"(?:new|gone|moved|changed)\b[\s,:]*"
 WHERE = re.compile(r"\b(?:in|on|with|to|from|at|near|who|standing|sitting|is|are|has|have|further|closer|wearing|reaching|beside|behind|by|of|now|next|between|holding)\b|[,;.(]", re.I)
-WHO = re.compile(r"\b(?:somebody|someone|person|persons|people|man|men|woman|women|child|children|boy|girl|firefighter|he|she|they|them)\b(?!['’]s)", re.I)
+WHO = re.compile(r"\b(?:somebody|someone|person|persons|people|man|men|woman|women|child|children|boy|girl|baby|toddler|kid|lady|guy|adult|figure|group|student|students|teacher|presenter|colleague|colleagues|worker|visitor|firefighter|he|she|they|them)\b(?!['’]s)", re.I)
 SHAPE = ("looks with an older picture", "of these a find", "a thing alone", "a thing, and it's somebody", "of these with nobody who came or left")
 
 
@@ -77,7 +77,7 @@ def tell(out):
 
 def test():
     for line, want in (("moved, somebody closer to the small round table", True), ("new, a woman in a teal top", True), ("moved, the firefighter in the foreground", True), ("gone, a cup beside somebody", False), ("moved, somebody's bag", False), ("new, a coat on the woman", False),
-                       ("no", False), ("somebody moved", False), ("changed, the lamp, now lit by the man", False), ("new, the person's phone", False), ("New: two people at the door", True), ("moved, a manual", False)):
+                       ("no", False), ("somebody moved", False), ("changed, the lamp, now lit by the man", False), ("new, the person's phone", False), ("New: two people at the door", True), ("moved, a manual", False), ("moved, the student in the red shirt", True), ("moved, the seated figure", True), ("moved, a student's bag", False)):
         assert names_somebody(line) is want, line
     films = "  11.0 s | look      | FOUND new, somebody standing there + came, somebody\n  12.0 s | look      | FOUND moved, somebody closer\n  13.0 s | look      | FOUND left, the man\n  14.0 s | look      | nothing new\n  15.0 s | look      | FOUND gone, a cup\n  15.0 s | THOUGHT   | (a find)\n"
     assert list(count(of_films(films)).values()) == [5, 4, 1, 2, 1]
