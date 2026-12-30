@@ -4,13 +4,16 @@
 //! knows. An amplifier that is on hisses. So it is off while nothing but silence is written, and on again before the first sound,
 //! which waits until the amplifier has woken.
 //!
-//! Which line switches it is told by the board's own setting ([`ENVIRONMENT`]) and by nothing else: without it no line is ever
+//! Which line switches it is told by the board's own setting ([`NAMED`]) and by nothing else: without it no line is ever
 //! touched. On Hardware V1 the same line is a touch pad.
 use pai_audio::RENDER_RATE;
 use std::io;
 
-/// The line that mutes it while it is high, as `/dev/gpiochip0:37`. Absent, there is none.
-pub(crate) const ENVIRONMENT: &str = "PAI_AMP_MUTE_LINE";
+/// Where the board's own service names the line that mutes it while it is high. Absent, there is none. A file, and no setting of the
+/// voice's unit: updaters refuse a `pai-voice.service` that takes settings out of one (`head_touch.rs`).
+const NAMED: &str = "/run/pai-amp-mute-line";
+/// The setting in it, as `PAI_AMP_MUTE_LINE=/dev/gpiochip0:37`.
+const SETTING: &str = "PAI_AMP_MUTE_LINE=";
 /// Silence for so long, in samples, and it is off: the pauses between two sentences leave it on. As the board's own service had it.
 const QUIET: usize = 2 * RENDER_RATE as usize;
 /// How long it takes to wake, in samples: 50 ms, the TPA3138D2's turn-on time by its data sheet (SLOS993).
@@ -116,20 +119,18 @@ impl Drop for Amp {
     }
 }
 
-/// The chip and the line in a setting such as `/dev/gpiochip0:37`.
-fn place(setting: &str) -> Option<(&str, u32)> {
-    let (chip, line) = setting.split_once(':')?;
+/// The chip and the line that the file names.
+fn place(named: &str) -> Option<(&str, u32)> {
+    let (chip, line) = named.trim().strip_prefix(SETTING)?.split_once(':')?;
     let chip = Some(chip).filter(|chip| chip.starts_with("/dev/gpiochip"))?;
     Some((chip, line.parse().ok()?))
 }
 
-/// The switch this board's setting names, if it names one.
+/// The switch the board's service names, if there is one.
 pub(crate) fn of_this_board() -> Option<Switch> {
-    let setting = pai_env::var(ENVIRONMENT)
-        .ok()
-        .filter(|setting| !setting.is_empty())?;
-    let Some((chip, line)) = place(&setting) else {
-        eprintln!("pai-voice: speaker: {ENVIRONMENT} names no line: the amplifier stays as it is");
+    let named = std::fs::read_to_string(NAMED).ok()?;
+    let Some((chip, line)) = place(&named) else {
+        eprintln!("pai-voice: speaker: {NAMED} names no line: the amplifier stays as it is");
         return None;
     };
     switch(chip.to_owned(), line)
@@ -232,8 +233,11 @@ mod tests {
     }
 
     #[test]
-    fn a_setting_names_a_chip_and_a_line() {
-        assert_eq!(place("/dev/gpiochip0:37"), Some(("/dev/gpiochip0", 37)));
+    fn the_file_names_a_chip_and_a_line() {
+        assert_eq!(
+            place("PAI_AMP_MUTE_LINE=/dev/gpiochip0:37\n"),
+            Some(("/dev/gpiochip0", 37))
+        );
         for wrong in [
             "",
             "37",
@@ -242,6 +246,7 @@ mod tests {
             "/dev/gpiochip0:x",
             "/dev/mem:3",
         ] {
+            assert_eq!(place(&format!("{SETTING}{wrong}")), None, "{wrong}");
             assert_eq!(place(wrong), None, "{wrong}");
         }
     }

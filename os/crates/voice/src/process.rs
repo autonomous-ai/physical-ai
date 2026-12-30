@@ -1633,10 +1633,6 @@ fn worker_command(
         ))
         .envs(crate::stalls::passed_on())
         .envs(crate::sim_state::passed_on())
-        .envs(amplifier_worker_environment(
-            role,
-            var(crate::amp::ENVIRONMENT),
-        ))
         .envs(memory_days_worker_environment(
             role,
             var("PAI_MEMORY_DAYS").as_deref(),
@@ -2254,18 +2250,6 @@ fn memory_note_bytes_worker_environment(
                 })
         })
         .map(|value| (crate::remember::NOTE_BYTES_ENVIRONMENT, value.to_owned()))
-}
-
-// The line that mutes the amplifier (#13268), to the speaker alone, which
-// writes the samples. The unit has stopped the line's old holder by then:
-// without the name nobody would hold it, and the board mutes.
-fn amplifier_worker_environment(
-    role: &str,
-    value: Option<std::ffi::OsString>,
-) -> Option<(&'static str, std::ffi::OsString)> {
-    value
-        .filter(|_| role == "speaker")
-        .map(|value| (crate::amp::ENVIRONMENT, value))
 }
 
 // A person's role (the memory owner's design, 6 Nov), passed the same
@@ -4252,7 +4236,7 @@ mod tests {
     /// (#1839), both task news's told file (#2762), capture the quiet
     /// evidence switch (#1285) and the detector's input (#828), and the ring
     /// the unplug switch (#1674, the reviewer on #1699), the shutdown's
-    /// (#3697) and the night's asleep face (#3748), the speaker the amplifier's line (#13268). With every other variable set to a secret,
+    /// (#3697) and the night's asleep face (#3748). With every other variable set to a secret,
     /// nothing else reaches any of them but the shell's own.
     #[test]
     fn a_started_worker_gets_its_roles_switches_and_nothing_else() {
@@ -4337,8 +4321,6 @@ mod tests {
                     "on"
                 } else if name == crate::reminders::LEDGER_VARIABLE {
                     "/var/lib/pai/voice/delivery"
-                } else if name == crate::amp::ENVIRONMENT {
-                    "/dev/gpiochip0:37"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
@@ -4715,7 +4697,7 @@ mod tests {
                     "PAI_UNPLUG=on",
                 ],
             ),
-            ("speaker", vec!["PAI_AMP_MUTE_LINE=/dev/gpiochip0:37"]),
+            ("speaker", vec![]),
         ] {
             let status = status_of_fresh(&mut worker_command(
                 &script,
@@ -4743,28 +4725,6 @@ mod tests {
         let written = std::fs::read_to_string(home.path.join("env-provider.txt")).unwrap();
         let got = given(&written);
         assert!(got.is_empty(), "the child got {:?}", names(&got));
-    }
-
-    /// #13268: the speaker's process is told the amplifier's line, and no other is.
-    #[test]
-    fn the_speaker_alone_is_told_the_amplifiers_line() {
-        let boot = new_boot().unwrap();
-        for role in ["speaker", "capture", "provider", "second", "ring"] {
-            let command = worker_command(
-                Path::new("/bin/true"),
-                Path::new("/run/pai-voice"),
-                role,
-                (boot, boot),
-                &[],
-                |name| (name == crate::amp::ENVIRONMENT).then(|| "/dev/gpiochip0:37".into()),
-            );
-            let told = command
-                .get_envs()
-                .find(|(name, _)| *name == crate::amp::ENVIRONMENT)
-                .and_then(|(_, line)| line);
-            let wants = (role == "speaker").then_some(std::ffi::OsStr::new("/dev/gpiochip0:37"));
-            assert_eq!(told, wants, "{role}");
-        }
     }
 
     /// A recall's weekly chapters run in the route's own worker, so both

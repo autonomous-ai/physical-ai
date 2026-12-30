@@ -95,7 +95,8 @@ nothing of it is lost. It begins switched on: after a power-on its first switch-
 the USB sound board away for a second, and so not at the first word.
 `lamp-amp-auto.service` holds the line until the voice starts
 and again once it stops, and names it in `/run/pai-amp-mute-line`
-(`PAI_AMP_MUTE_LINE`). Without that file no line is touched.
+(`PAI_AMP_MUTE_LINE`), which the speaker's process reads itself: updaters refuse a
+`pai-voice.service` that takes settings from a file. Without it no line is touched.
 
 Provider-audio enqueue records retain each bounded IPC part's source frame
 count/offset, wrapper event-observation time, coordinator enqueue time, reply
