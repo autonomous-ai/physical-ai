@@ -2211,9 +2211,9 @@ struct Running {
     /// The second readings it was told of.
     again: Vec<(u64, String, Option<String>)>,
     /// Whether the ask carried a picture.
+    seeing: bool,
     /// Whether it was shown what it saw as it looked round ([`Round`]).
     round: bool,
-    seeing: bool,
     /// When the newest picture it carried was taken.
     seen_at_us: Option<u64>,
     /// That picture as it was sent, to ask where a thing it names is ([`Stream::find`]).
@@ -7034,7 +7034,12 @@ impl Stream {
                 round.sees(frame, view);
             }
         }
-        self.round.take_if(|round| round.is_of_who_has_gone(view));
+        // One whose end is never told keeps no pictures for good.
+        let looks = |round: &Round| {
+            (self.own_moves.iter()).any(|own| round.is_of(&own.ask) && own.brought(now_us))
+        };
+        self.round
+            .take_if(|round| round.is_of_who_has_gone(view) || !round.is_over() && !looks(round));
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
             fresh

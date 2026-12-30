@@ -1238,7 +1238,7 @@ async fn a_look_it_asked_for_is_answered_by_its_end() {
 /// of them. `during` is what it sees meanwhile, `then` once its head is back.
 async fn shown_behind(
     act: &str,
-    went: &str,
+    (at_s, went): (u64, &str),
     during: [&View; 2],
     then: &View,
 ) -> (Vec<usize>, String, Stream, std::sync::Arc<Scripted>) {
@@ -1273,15 +1273,16 @@ async fn shown_behind(
         };
         stream.poll(frame.at_us, during[usize::from(n > 4)], fresh);
     }
+    stream.poll(at_s * S - 1, during[1], Fresh::default());
     assert_eq!(model.asked().len(), 1);
     // Somebody comes in as it ends, so that a thought begins behind any end of it.
     let ended = Fresh {
         begins: true,
         ..an_end("run-1-0", went)
     };
-    stream.poll(20 * S, then, ended);
+    stream.poll(at_s * S, then, ended);
     tokio::time::sleep(Duration::from_millis(5)).await;
-    stream.poll(20 * S + 1, then, Fresh::default());
+    stream.poll(at_s * S + 1, then, Fresh::default());
     let asked = model.asked();
     assert_eq!(asked.len(), 2);
     let last = json!(asked.last().unwrap().messages).to_string();
@@ -1307,15 +1308,19 @@ async fn a_look_round_is_shown_what_it_saw_to_the_sides() {
         ("scanning", &plain()),
         ("peek", &empty),
     ] {
-        let (shown, told, ..) = shown_behind(act, "did, your ask", [view; 2], view).await;
+        let (shown, told, ..) = shown_behind(act, (20, "did, your ask"), [view; 2], view).await;
         assert_eq!(shown, [2, 6, 8], "{act}");
         assert!(
             told.contains("as far as your head went to each side"),
             "{told}"
         );
     }
-    // Cut on its way, it answers nothing. Nor does a nod.
-    for (act, went) in [("scanning", "cut, your ask"), ("nod", "did, your ask")] {
+    // Cut on its way, it answers nothing. Nor does a nod, nor one whose end wasn't told for so long that it was given up.
+    for (act, went) in [
+        ("scanning", (20, "cut, your ask")),
+        ("nod", (20, "did, your ask")),
+        ("scanning", (40, "did, your ask")),
+    ] {
         let (_, told, ..) = shown_behind(act, went, [&empty; 2], &empty).await;
         assert!(!told.contains("your head went to"), "{act}: {told}");
     }
@@ -1332,7 +1337,7 @@ async fn what_it_saw_to_a_side_is_no_place_unseen() {
     };
     for (yaw, again) in [(0.6, false), (1.5, true)] {
         let (_, _, mut stream, model) =
-            shown_behind("scanning", "did, your ask", [&empty; 2], &empty).await;
+            shown_behind("scanning", (20, "did, your ask"), [&empty; 2], &empty).await;
         let mut fresh = Fresh {
             begins: true,
             ..Fresh::default()
@@ -1366,7 +1371,8 @@ async fn what_a_look_round_saw_goes_with_who_was_in_it() {
         ..awake()
     };
     for (then, sides) in [(&ben, true), (&eve, false), (&gone, false)] {
-        let (shown, told, ..) = shown_behind("scanning", "did, your ask", [&ana, &ben], then).await;
+        let (shown, told, ..) =
+            shown_behind("scanning", (20, "did, your ask"), [&ana, &ben], then).await;
         assert_eq!(shown.contains(&2), sides, "{shown:?}: {told}");
         assert_eq!(
             told.contains("your head went to each side"),
