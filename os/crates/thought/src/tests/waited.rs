@@ -721,3 +721,51 @@ async fn that_somebody_is_there_again_begins_none() {
         assert_eq!(began, thoughts, "{at_s}");
     }
 }
+
+/// When the eyes give the same face a new track, even a new visit, that alone says nothing about another person.
+#[tokio::test]
+async fn another_person_means_somebody_more() {
+    let model = Scripted::new(vec![waiting("another person"); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let came = || Fresh {
+        own: vec!["face_came (t-2)".into()],
+        came: vec![crate::waits::On::Another],
+        ..Fresh::default()
+    };
+    let back = desk(json!({"people": [{"track":"t-2","visit":{"id":"v-2"}}]}));
+    let pair = desk(json!({"people": [{"track":"t-1"},{"track":"t-2"}]}));
+    let three = desk(json!({"people": [{"track":"t-1"},{"track":"t-2"},{"track":"t-3"}]}));
+    let empty = desk(json!({"here":{"someone":false},"people":[]}));
+    let mut at = 10;
+    for (why, view, fresh, expected) in [
+        ("first", plain(), Fresh::default(), 1),
+        (
+            "out of sight",
+            desk(json!({"people":[]})),
+            Fresh::default(),
+            0,
+        ),
+        ("one again", back, came(), 0),
+        ("two before the event", pair.clone(), Fresh::default(), 0),
+        ("both", pair.clone(), came(), 1),
+        ("one turns away", plain(), Fresh::default(), 0),
+        ("the same two", pair.clone(), came(), 0),
+        ("a third", three, came(), 1),
+        ("the stay ends", empty, Fresh::default(), 0),
+        ("next stay", plain(), came(), 0),
+        ("another joins them", pair, came(), 1),
+    ] {
+        let count = thoughts_in(&mut stream, &model, (at, 5), &view, false, fresh).await;
+        assert_eq!(count, expected, "{why}: {:?}", stream.take_news());
+        at += 10;
+    }
+    let asked = model.asked();
+    assert!(asked[1].words.contains("face_came (t-2)"));
+    assert!(
+        asked[1]
+            .words
+            .contains("What you were waiting for has come: another person")
+    );
+}
