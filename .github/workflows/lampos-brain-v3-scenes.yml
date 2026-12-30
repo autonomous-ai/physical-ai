@@ -28,7 +28,7 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: |
-          cd os
+          cd os; mkdir -p -m 700 /tmp/t; export TMPDIR=/tmp/t
           for n in 1 2; do cargo test -p pai-sim 2>&1 | grep -a "^test result: .* [1-9][0-9]* passed\|FAILED\|^error" | sed "s/^/TWO test ${{ matrix.of }} $n /"; done
           cargo test -p pai-speak 2>&1 | grep -a "^test result: .* [1-9][0-9]* passed\|FAILED\|^error" | sed "s/^/TWO test ${{ matrix.of }} speak /"
         shell: bash {0}
