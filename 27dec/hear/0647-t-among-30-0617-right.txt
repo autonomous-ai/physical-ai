@@ -1,0 +1,48 @@
+among-30 of 31 Dec, begun 06:19, without the second language; right
+
+
+t1231m-among-30
+
+| | right | asked back | other words | nothing | question cut short | misread | not heard | right ones, s: middle · longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| all | 27 of 30 | 1 | 0 | 2 | 2 | 2 | 0 | 3.0 · 8.4 |
+| after 0.2 s | 7 of 10 | 1 | 0 | 2 | 2 | 1 | 0 | 4.4 · 8.4 |
+| after 0.5 s | 10 of 10 | 0 | 0 | 0 | 0 | 0 | 0 | 3.4 · 5.4 |
+| after 1.0 s | 10 of 10 | 0 | 0 | 0 | 0 | 1 | 0 | 2.1 · 5.7 |
+| and before it | 13 of 15 | 1 | 0 | 1 | 1 | 2 | 0 | 3.0 · 5.7 |
+
+| case | the answer | after, s | the question | not whole: each line from its beginning to its end, words of it, by the player's clock |
+|---|---|---:|---|---|
+| among-01 | right | 1.7 | whole |  |
+| among-02 | right | 5.4 | whole |  |
+| among-03 | right | 2.1 | whole |  |
+| among-04 | right | 4.4 | whole |  |
+| among-05 | right | 1.6 | whole |  |
+| among-06 | right | 1.4 | whole |  |
+| among-07 | nothing |  | whole |  |
+| among-08 | right | 3.8 | whole |  |
+| among-09 | right | 1.9 | whole |  |
+| among-10 | right | 3.5 | whole |  |
+| among-11 | right | 1.7 | whole |  |
+| among-12 | right | 3.2 | misread | +1.5 to -0.2 s, 3 of 4, its end |
+| among-13 | right | 6.4 | cut short | +0.8 to -2.8 s, 0 of 7; +1.5 to -0.2 s, 6 of 7 |
+| among-14 | right | 1.4 | whole |  |
+| among-15 | right | 2.1 | whole |  |
+| among-16 | asked back |  | misread | +0.9 to +2.6 s, 0 of 7 |
+| among-17 | right | 3.9 | whole |  |
+| among-18 | right | 5.7 | whole |  |
+| among-19 | right | 4.1 | whole |  |
+| among-20 | right | 4.1 | whole |  |
+| among-21 | right | 1.9 | whole |  |
+| among-22 | nothing |  | cut short | +0.9 to -0.5 s, 0 of 8 |
+| among-23 | right | 3.0 | whole |  |
+| among-24 | right | 2.2 | whole |  |
+| among-25 | right | 8.4 | whole |  |
+| among-26 | right | 3.4 | whole |  |
+| among-27 | right | 2.9 | whole |  |
+| among-28 | right | 4.4 | whole |  |
+| among-29 | right | 2.6 | whole |  |
+| among-30 | right | 2.0 | whole |  |
+
+right, 27: held · cut short, 3: held · the middle, 4.0 s: held · none after 10 s: held
+**held**. By hand: every "other words".

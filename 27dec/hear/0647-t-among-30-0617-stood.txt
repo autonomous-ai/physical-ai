@@ -1,0 +1,38 @@
+among-30 of 31 Dec, begun 06:19, without the second language; stood
+
+
+t1231m-among-30: 30 calls, settled within 5 s 25
+the ear alone: its line over within 5 s in 27; the name heard at 0.6 and more in 25, at 0.9 in 7
+| call | held by | line over, s after its last word | last words | settled as called | the name |
+|---|---|---:|---:|---:|---:|
+| g-01 | in time | 0.6 | 0.6 | 0.6 | 0.77 |
+| g-02 | in time | 0.6 | 0.6 | 4.9 | 0.88 |
+| g-03 | in time | 0.5 | 0.5 | 0.6 | 0.78 |
+| g-04 | in time | 0.5 | 0.5 | 1.4 | 0.77 |
+| g-05 | in time | 0.5 | 0.5 | 0.5 | 0.93 |
+| g-06 | in time | 0.5 | 0.8 | 0.8 | 0.96 |
+| g-07 | the judge | 3.3 | 3.3 | never | 0.00 |
+| g-08 | in time | 0.6 | 0.6 | 0.6 | 0.55 |
+| g-09 | in time | 0.8 | 0.8 | 0.8 | 0.60 |
+| g-10 | in time | 0.7 | 0.7 | 0.7 | 0.72 |
+| g-11 | in time | 0.7 | 0.7 | 0.7 | 0.81 |
+| g-12 | in time | 0.8 | 0.8 | 0.9 | 0.74 |
+| g-13 | in time | 0.4 | 0.5 | 0.5 | 0.93 |
+| g-14 | in time | 0.3 | 0.3 | 0.3 | 0.96 |
+| g-15 | in time | 0.5 | 0.7 | 0.7 | 0.66 |
+| g-16 | not read | never | never | never | 0.93 |
+| g-17 | in time | 0.6 | 0.6 | 0.7 | 0.89 |
+| g-18 | in time | 1.6 | 1.7 | 2.1 | 0.84 |
+| g-19 | in time | 0.8 | 0.8 | 0.9 | 0.89 |
+| g-20 | in time | 0.7 | 0.7 | 0.7 | 0.78 |
+| g-21 | in time | 0.8 | 0.8 | 0.9 | 0.00 |
+| g-22 | not read | never | never | never | 0.84 |
+| g-23 | not read | never | never | never | 0.98 |
+| g-24 | in time | 0.5 | 0.5 | 0.6 | 0.93 |
+| g-25 | the judge | 3.4 | 3.4 | 5.5 | 0.73 |
+| g-26 | in time | 0.6 | 0.6 | 1.1 | 0.86 |
+| g-27 | in time | 1.0 | 1.0 | 1.5 | 0.75 |
+| g-28 | in time | 0.5 | 0.5 | 0.5 | 0.62 |
+| g-29 | in time | 0.6 | 0.6 | 0.6 | 0.00 |
+| g-30 | in time | 0.5 | 0.5 | 0.5 | 0.74 |
+not read 3, the ear 0, the reader 0, the judge 2 of 5 missed. LOOK AT: not read

@@ -1,0 +1,6 @@
+among-30 of 31 Dec, begun 06:19, without the second language; gaps
+
+voice/now=1646 speaker/played=5314 act/progress=637 mind/decision=99
+answers=34 matched=34 interrupted=14
+gaps=25 held_at_start=25 held_later=0 no_hold=0 unknown=0
+unlinked_asks=0 unlinked_gaps=0 other_gaps=0 missing_samples=0
