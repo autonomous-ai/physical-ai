@@ -9,6 +9,7 @@ Each span is cut into hours from its beginning. An hour counts for a place, *wit
 
 **Bar, set on 30 Dec, 12:31 and 12:35, before any hour of the new build:** at a place, what was carried out an hour isn't under the lowest of the old hours there, and the same for what was noted. The middle of the old ones stands beside it: one dead hour makes the lowest say little (Reviewer 5). **Fewer than three old hours at a place, or none new: too few.**
 **And under three new hours it says "not shown to be the same", held or not** (Reviewer 6, 8211824760, before the first new hour): by this morning's numbers a build that brings half as much would pass one time in four, and one that's as good would fail one time in five. The plain numbers stand beside it.
+**Of those no move:** a remark, a light, a skill. It stands beside, without a bar of its own: fewer unasked moves are wanted (row 3), so a build that only holds stiller isn't to look like one that has grown dull.
 It muses less when nothing happens, and that's wanted: the thoughts are shown and have no bar.
 *It can't say* that the hours were alike. Another hour has other people in it; whether a change was noticed says Mirror PM's list with a known truth."""
 import argparse
@@ -44,13 +45,13 @@ def seconds_at(told, begin, end):
 
 
 def hours(found, told, spans):
-    """[(when it began, {place: [seconds, thoughts, carried out, noted]})]"""
+    """[(when it began, {place: [seconds, thoughts, carried out, noted, carried out and no move]})]"""
     began, all_deeds, out = same.carried(told), same.news(found), []
     for first, last in spans:
         begin = first
         while last - begin >= HOUR // 2:
             end = min(begin + HOUR, last)
-            places = {place: [seconds, 0, 0, 0] for place, seconds in seconds_at(told, begin, end).items()}
+            places = {place: [seconds, 0, 0, 0, 0] for place, seconds in seconds_at(told, begin, end).items()}
             for step in found:
                 if begin <= step["at"] < end and step["where"] in places:
                     places[step["where"]][1] += 1
@@ -61,6 +62,7 @@ def hours(found, told, spans):
                         places[step["where"]][3] += 1
                     elif kind != "a feeling that shows" and (step["id"], kind) in began:
                         places[step["where"]][2] += 1
+                        places[step["where"]][4] += kind != "a move"
             out.append((begin, places))
             begin = end
     return out
@@ -71,10 +73,10 @@ def tell(old, new):
     said = {}
     for place in with_me.KINDS:
         rows = [(name, at, places[place]) for name, each in (("today's", old), ("new", new)) for at, places in each if places.get(place, [0])[0] >= LEAST_S]
-        print(f"\n**{place}**\n\n| build | from | minutes | thoughts an hour | carried out, new, an hour | noted, new, an hour |\n|---|---|---:|---:|---:|---:|")
+        print(f"\n**{place}**\n\n| build | from | minutes | thoughts an hour | carried out, new, an hour | of those no move | noted, new, an hour |\n|---|---|---:|---:|---:|---:|---:|")
         rate = lambda its, n: 3600 * its[n] / its[0]  # noqa: E731
         for name, at, its in rows:
-            print(f"| {name} | {clock(at)} | {its[0] / 60:.0f} | {rate(its, 1):.0f} | {rate(its, 2):.1f} | {rate(its, 3):.1f} |")
+            print(f"| {name} | {clock(at)} | {its[0] / 60:.0f} | {rate(its, 1):.0f} | {rate(its, 2):.1f} | {rate(its, 4):.1f} | {rate(its, 3):.1f} |")
         for n, half in enumerate(HALVES, 2):
             was, is_ = (sorted(rate(its, n) for name, _, its in rows if name == build) for build in ("today's", "new"))
             if len(was) < 3 or not is_:
@@ -123,6 +125,12 @@ def test():
     found, told = day(*old, good)
     assert len(hours(found, told, cut)) == 3 and [round(places["in the room"][0] / 60) for _, places in hours(found, told, spans)] == [50, 50, 50]
     assert set(tell(hours(found, told, spans[:2]), hours(found, told, [(3 * HOUR, 4 * HOUR)])).values()) == {"too few"}
+    # Its nods are moves; a remark among them is told apart.
+    found, told = old[0]
+    told = told + [(9, "voice/line", {"ask": "v"}), (10, "mind/decision", {"cause": "moment", "cause_id": f"{found[1]['id']}-0", "said": True, "says": ["v"]})]
+    found = [{**one, "deeds": one["deeds"] + [("a remark", "a cup of tea")]} if n == 1 else one for n, one in enumerate(found)]
+    its = hours(found, sorted(told, key=lambda row: row[0]), spans[:1])[0][1]["in the room"]
+    assert its[2] == 16 and its[4] == 1, its
     # A hole in the record is no time at a place.
     assert seconds_at([placed((at, "world/state", {})) for at in (0, 1_000, 600_000)], 0, HOUR) == {"nobody": 6}
     print("ok")
@@ -162,7 +170,7 @@ def main():
     # Under half an hour at a place an hour counts for none; that it was looked at is said.
     for name, each in (("today's", was), ("new", is_)):
         for at, places in each:
-            print(f"{name}, from {datetime.datetime.fromtimestamp(at / 1000, with_me.ZONE):%d %b, %H:%M}: " + ", ".join(f"{place} {its[0] / 60:.0f} min, {its[2]} carried out, {its[3]} noted" for place, its in sorted(places.items())))
+            print(f"{name}, from {datetime.datetime.fromtimestamp(at / 1000, with_me.ZONE):%d %b, %H:%M}: " + ", ".join(f"{place} {its[0] / 60:.0f} min, {its[2]} carried out ({its[4]} no move), {its[3]} noted" for place, its in sorted(places.items())))
     return tell(was, is_)
 
 
