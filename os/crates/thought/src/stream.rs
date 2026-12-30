@@ -2166,6 +2166,8 @@ struct Running {
     came: (CameOf, usize),
     turned: Vec<(String, Option<String>)>,
     world: Value,
+    /// When the newest picture it was shown was taken, and how the lamp stood.
+    shown: Option<(u64, Option<pai_msgs::head_settle::Pose>)>,
     /// The newest picture it was shown, small and grey ([`crate::another`]).
     grey: Option<Grey>,
     /// What was new as it began, where it is asked what it wants to do.
@@ -2186,8 +2188,6 @@ struct Running {
     when: String,
     /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
     acts_first: bool,
-    /// The place it was shown, by its newest picture: it has seen that once it is whole.
-    place: Option<(u64, Option<pai_msgs::head_settle::Pose>)>,
     early: Option<Vec<pai_msgs::ActRequest>>,
     /// The lines in it that were said to the lamp, as far as was known when it began.
     for_them: Vec<String>,
@@ -2665,8 +2665,8 @@ pub struct Stream {
     own_moves: Vec<OwnMove>,
     /// The places that thoughts were shown, by when their newest picture was taken: what one has seen needs no second.
     shown_places: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
-    /// What looks at such a place saw ([`Fresh::met`]), until it is known whether a thought sees it itself.
-    seen_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
+    /// What looks without an older picture saw ([`Fresh::met`]), while only the thought under way was shown that place.
+    saw_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
     deed_waits: Option<&'static str>,
     /// So is that a talk with it was over.
@@ -2975,7 +2975,7 @@ impl Stream {
             place_waits: None,
             own_moves: Vec::new(),
             shown_places: Vec::new(),
-            seen_there: Vec::new(),
+            saw_there: Vec::new(),
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -3308,7 +3308,7 @@ impl Stream {
         self.recent.clear();
         self.place_waits = None;
         self.shown_places.clear();
-        self.seen_there.clear();
+        self.saw_there.clear();
         self.let_go = 0;
         self.cause_id = None;
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
@@ -6353,8 +6353,6 @@ impl Stream {
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
         (self.look_waits, self.place_waits) = (None, None);
-        let place =
-            (self.recent.back().filter(|_| shown > 0)).map(|newest| (newest.at_us, newest.pose));
         if ![A_LOOK, A_PLACE].contains(&new) {
             // Something else has happened since, and what it does about that is no going on.
             self.own_moves.retain(|own| own.ended_us.is_none());
@@ -6381,6 +6379,8 @@ impl Stream {
             came: (came, self.came_since.len()),
             turned: turned_to_it(&view.world),
             world: view.world.clone(),
+            shown: (self.recent.back().filter(|_| shown > 0))
+                .map(|newest| (newest.at_us, newest.pose)),
             asked_of: asked.then(|| self.weigh.now()),
             beside: BESIDE_THEIR_WORDS.contains(&new),
             seen,
@@ -6393,7 +6393,6 @@ impl Stream {
             began: Instant::now(),
             when: view.time.clone(),
             acts_first,
-            place,
             early: None,
             for_them,
             before,
@@ -6805,30 +6804,25 @@ impl Stream {
         }
         // Where no thought was shown the place since, as the head had gone on by then or it was the lamp's own look, the next one is told what was there. A thought from before that look
         // is none: what was put down between the two is in the first picture kept of the place, and no later look would find it new.
-        self.seen_there.append(&mut fresh.met);
-        keep_newest(&mut self.seen_there, MOST_KEPT);
-        let since = |(when, of): &(u64, Option<_>), at_us, pose| {
-            *when >= at_us && crate::describe::same_place(*of, pose)
-        };
-        let running = self.running.as_ref().and_then(|running| running.place);
-        for (at_us, pose, seen) in std::mem::take(&mut self.seen_there) {
-            if self
-                .shown_places
-                .iter()
-                .any(|place| since(place, at_us, pose))
-            {
+        self.saw_there.append(&mut fresh.met);
+        keep_newest(&mut self.saw_there, MOST_KEPT);
+        for (at_us, pose, seen) in std::mem::take(&mut self.saw_there) {
+            let of_it = |(when, of): &(u64, Option<pai_msgs::head_settle::Pose>)| {
+                *when >= at_us && crate::describe::same_place(*of, pose)
+            };
+            let shown = self.shown_places.iter().any(of_it);
+            // Only the one under way has it: told is what stood in a thought that came whole, and they may speak to the lamp and end this one (Radio on #13270, 30 December).
+            if !shown && (self.running.as_ref()).is_some_and(|one| one.shown.iter().any(of_it)) {
+                self.saw_there.push((at_us, pose, seen));
                 continue;
             }
-            // One that is shown it just now may still come to nothing (Reviewer 5 and Quiet 2 there).
-            if running.is_some_and(|place| since(&place, at_us, pose)) {
-                self.seen_there.push((at_us, pose, seen));
-                continue;
+            if !shown {
+                let told = format!(
+                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
+                    quoted(&seen)
+                );
+                self.happens(now_us, at_us, What::Looked(told));
             }
-            let told = format!(
-                "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
-                quoted(&seen)
-            );
-            self.happens(now_us, at_us, What::Looked(told));
         }
         for (at_us, looked) in std::mem::take(&mut fresh.looked) {
             self.happens(now_us, at_us, What::Looked(looked));
@@ -7293,8 +7287,6 @@ impl Stream {
                                 actions,
                             };
                             self.last_whole_us = Some(now_us);
-                            self.shown_places.extend(running.place);
-                            keep_newest(&mut self.shown_places, MOST_KEPT);
                             // Told is what stood in a thought that came whole: only now is anything waited for no more.
                             let (came, n) = &running.came;
                             self.came_since.drain(..(*n).min(self.came_since.len()));
@@ -7304,6 +7296,8 @@ impl Stream {
                                 .told(came, said, &running.world, clock, now_us);
                             are_told(&mut self.turned_told, running.turned, &running.world);
                             keep_newest(&mut self.turned_told, MOST_KEPT);
+                            self.shown_places.extend(running.shown);
+                            keep_newest(&mut self.shown_places, MOST_KEPT);
                             // One without pictures leaves it at what an earlier one was shown.
                             if running.seeing {
                                 self.views.is_shown(running.grey);
@@ -7671,8 +7665,8 @@ impl Stream {
     /// Whether a thought was shown the place at `pose` at about `at_us`.
     fn was_shown(&self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) -> bool {
         let every = crate::describe::EVERY.as_micros() as u64;
-        let running = self.running.as_ref().and_then(|running| running.place);
-        (self.shown_places.iter().chain(&running)).any(|(when, of)| {
+        let now = self.running.as_ref().and_then(|one| one.shown.as_ref());
+        (self.shown_places.iter()).chain(now).any(|(when, of)| {
             when.abs_diff(at_us) < every && crate::describe::same_place(*of, pose)
         })
     }
@@ -7726,7 +7720,8 @@ impl Stream {
         if self.look_waits.is_some_and(|ended| newest > Some(ended)) {
             return Some(A_LOOK);
         }
-        if self.place_waits.is_some() {
+        // With its eyes shut there is nothing to look at.
+        if self.place_waits.is_some() && !view.closed {
             return Some(A_PLACE);
         }
         // A look has named a thing or somebody that is new here, or gone.

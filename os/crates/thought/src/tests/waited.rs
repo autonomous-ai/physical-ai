@@ -1483,3 +1483,81 @@ async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
     let began = thoughts_in(&mut stream, &model, (90, 2), &plain(), false, meets(90)).await;
     assert_eq!(began, 1);
 }
+
+/// Somebody comes to a new place, a thought begins by it, and before that is whole they speak to the lamp and its head turns to them: that thought was told to nobody. What its small look
+/// had seen there is told with a later one, once. A thought that came whole has seen it, and nothing more is told.
+#[tokio::test]
+async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
+    for cut in [true, false] {
+        let slow = Turn::says(&["seeing: a", " man"]).every(Duration::from_secs(5));
+        let mut turns = vec![waiting("nothing; again in 60")];
+        turns.push(if cut { slow } else { Turn::says(&[RECORD]) });
+        turns.extend(vec![Turn::says(&[RECORD]); 6]);
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        thoughts_in(
+            &mut stream,
+            &model,
+            (10, 5),
+            &plain(),
+            false,
+            Fresh::default(),
+        )
+        .await;
+        let mut meets = Fresh::default();
+        meets.meets(30_000_000, None);
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (30, 2), &plain(), false, meets).await,
+            1
+        );
+        let mut met = Fresh::default();
+        met.met(30_000_000, None, "A shelf with a red box.");
+        thoughts_in(&mut stream, &model, (32, 1), &plain(), false, met).await;
+        // From here on the head looks elsewhere.
+        let line = by_name("l-1");
+        let mut said = Fresh {
+            called: line.called,
+            named: line.named,
+            ..heard_words("l-1", "how are you?")
+        };
+        for at_s in 33..90_u64 {
+            let mut frame = a_desk(at_s * 1_000_000, at_s as usize % 4, false);
+            frame.pose = pose(0.8);
+            said.frames = vec![frame];
+            said.begins |= at_s == 60;
+            stream.poll(at_s * 1_000_000, &plain(), std::mem::take(&mut said));
+            for later in 1..4 {
+                tokio::time::sleep(Duration::from_millis(3)).await;
+                stream.poll(at_s * 1_000_000 + later, &plain(), Fresh::default());
+            }
+        }
+        let told: Vec<_> = model.asked().into_iter().map(|one| one.words).collect();
+        let times = (told.iter())
+            .filter(|words| words.contains("A shelf with a red box."))
+            .count();
+        assert_eq!(times, usize::from(cut), "cut: {cut}, {told:#?}");
+    }
+}
+
+/// The slide is shut while a new place waits for its thought: with nothing to see there it waits no longer.
+#[tokio::test]
+async fn a_shut_slide_takes_a_waiting_place_along() {
+    for shuts in [false, true] {
+        let (model, mut stream) = waits("laughter; again in 60").await;
+        let mut fresh = Fresh::default();
+        fresh.meets(60_000_000, pose(1.6));
+        let closed = View {
+            closed: true,
+            ..plain()
+        };
+        stream.poll(60_000_000, &closed, fresh);
+        if shuts {
+            stream.eyes_closed();
+        }
+        let quiet = Fresh::default();
+        let began = thoughts_in(&mut stream, &model, (70, 5), &plain(), false, quiet).await;
+        assert_eq!(began, usize::from(!shuts), "{:?}", stream.take_news());
+    }
+}
