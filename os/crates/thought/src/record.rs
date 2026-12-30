@@ -29,6 +29,8 @@ pub struct Record {
     pub lines: Vec<usize>,
     /// What the step attends to, when its `attending` line says ([`attending`]).
     pub attending: Option<Attending>,
+    /// What it waits for, when its `waits for` line says ([`crate::waits`]).
+    pub waits: Option<crate::waits::Said>,
 }
 
 /// What a step's `attending` line says.
@@ -668,7 +670,7 @@ pub fn only_thinks(record: &mut Record, looks: bool) -> Vec<usize> {
     out
 }
 
-/// Where a line of the record goes by its label: ten of the eleven. What it attends to is a state the stream holds.
+/// Where a line of the record goes by its label: ten of the twelve. What it attends to and what it waits for are states the stream holds.
 fn answer<'a>(answers: &'a mut Answers, label: &str) -> Option<&'a mut String> {
     Some(match label {
         "seeing" => &mut answers.seeing,
@@ -685,15 +687,16 @@ fn answer<'a>(answers: &'a mut Answers, label: &str) -> Option<&'a mut String> {
     })
 }
 
-/// Whether `line` is one of the eleven, and no action: those stand behind a dash.
+/// Whether `line` is one of the twelve, and no action: those stand behind a dash.
 fn is_a_line(line: &str) -> bool {
     !line.trim_start().starts_with('-')
         && labelled(line).is_some_and(|(label, _)| {
-            label == "attending" || answer(&mut Answers::default(), &label).is_some()
+            matches!(label.as_str(), "attending" | "waits for")
+                || answer(&mut Answers::default(), &label).is_some()
         })
 }
 
-/// Of an answer still being written, its actions once they are whole: it was asked for them first, and the eleven lines have begun
+/// Of an answer still being written, its actions once they are whole: it was asked for them first, and the twelve lines have begun
 /// behind them ([`crate::stream`]'s `ACTS_FIRST`). None in the usual order, where they are the end.
 pub fn acts_written(text: &str) -> Option<&str> {
     let (mut acts, mut at) = (false, 0);
@@ -736,6 +739,10 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             // No answer of the ten: a state the stream holds.
             "attending" => {
                 record.attending = attending(rest);
+                continue;
+            }
+            "waits for" => {
+                record.waits = Some(crate::waits::read(rest));
                 continue;
             }
             "actions" => {

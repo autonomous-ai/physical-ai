@@ -420,6 +420,14 @@ fn stirred_id(event: &WorldEvent, before: Option<String>) -> Option<String> {
 
 /// What an event of the world is to the stream: whether it starts a step or is told in the next one, and whether it is something new.
 fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
+    // That somebody is speaking and for how long is a state the moment tells, and the lines are told with their words. Three in four events were these: with a thought a minute
+    // they pushed out of its text who had come and who had left meanwhile (Reviewer 1 on #13196, 30 December).
+    if matches!(
+        event.kind,
+        WorldEventKind::Talking | WorldEventKind::TalkingOver | WorldEventKind::Paused
+    ) {
+        return;
+    }
     fresh.turned |= event.kind == WorldEventKind::Facing;
     fresh.new |= pai_thought::weigh::is_new(event.kind);
     if event.kind == WorldEventKind::FacedLine {
@@ -428,10 +436,18 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if event.kind == WorldEventKind::Muted {
         fresh.is_hushed(event.at_us, "they muted you");
     }
+    // Whether anything was said in it the stream knows.
+    fresh.talk_over |= event.kind == WorldEventKind::ConversationOver;
+    fresh.arrived |= event.kind == WorldEventKind::Arrived;
     if event.kind.is_of_a_line() {
         fresh.once.push(event_told(event, no_start));
     }
-    let begins = pai_thought::weigh::begins(event.kind);
+    let begins = pai_thought::weigh::always(event.kind);
+    // What the pads say. A hand that the arm feels is its own move as often as not, and goes along with the next thought.
+    if event.kind == WorldEventKind::Touch {
+        fresh.touched = fresh.touched.max(Some(event.at_us));
+    }
+    fresh.came.extend(pai_thought::waits::On::of(event.kind));
     fresh.begins |= begins;
     if event.kind.starts_a_step_alone() && begins {
         fresh.stirred = true;
@@ -445,8 +461,12 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if !pai_thought::weigh::is_new(event.kind) {
         fresh.slight.push(event_told(event, no_start));
     }
-    // Somebody new is looked at with the thought that is told of it, though they begin none by it (Reviewer 5, 30 December).
-    fresh.to_look_at |= event.kind == WorldEventKind::FaceCame;
+    // What happened is looked at with the thought that is told of it, whatever begins that (Reviewer 5, 30 December).
+    fresh.to_look_at |= event.kind.starts_a_step()
+        && !matches!(
+            event.kind,
+            WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
+        );
     // One that begins no thought is told with the next, though a step once began by it.
     if !event.kind.starts_a_step() || !begins {
         fresh.own.push(event_told(event, no_start));
@@ -454,10 +474,6 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
         if let Some(reference) = &event.r#ref {
             fresh.cause_id = Some(reference.clone());
         }
-        fresh.to_look_at |= !matches!(
-            event.kind,
-            WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
-        );
         fresh.events.push(event_told(event, no_start));
     }
 }
@@ -534,6 +550,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     // An end can be told twice (contract 0.336), and it is one act.
     if fresh.did.iter().any(|did| did.ask == outcome.ask) {
         return;
+    }
+    if outcome.outcome == Went::Cut && outcome.by_ask.is_some() {
+        fresh.outdone.push(outcome.ask.clone());
     }
     let mut went = named(&outcome.outcome);
     if let Some(effect) = outcome.effect.and_then(pai_msgs::Effect::in_words) {
@@ -1208,7 +1227,7 @@ fn run(args: Args) -> Result<(), String> {
             .marked(&run)
             .showing(args.pictures)
             .fetching_larger()
-            .only_when_something_is_new();
+            .only_for_what_it_waits_for();
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -1232,12 +1251,19 @@ fn run(args: Args) -> Result<(), String> {
                 .inspect_err(|error| eprintln!("pai-thought: the day's descriptions: {error}"))
                 .ok()
         });
+        if let Some(wall_ms) = pai_mind::clock::wall_ms()
+            && let Some(kept) = seen.as_ref().and_then(|seen| seen.waited_for(wall_ms))
+        {
+            stream.takes_up_waits(&kept, pai_mind::clock::now_us(), wall_ms);
+        }
         // What each step was given and answered, handed to memory to keep for a day (contract 0.124).
         match DayRecord::open(&asks, SOURCE, |line| eprintln!("pai-thought: {line}")) {
             Ok(record) => stream = stream.recorded(record, &asked_model),
             Err(error) => eprintln!("pai-thought: the day's record: {error}"),
         }
         let mut describer = Describer::new(Arc::clone(&model));
+        // How many looks it has asked for, for their names in the day's record.
+        let mut looks = 0;
         // What the last step said it felt, for the day's descriptions.
         let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
@@ -1524,6 +1550,13 @@ fn run(args: Args) -> Result<(), String> {
                 mood = None;
             }
             let missed = mark.filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
+            // The waits were taken up from the disk before memory's mark was known: what was forgotten while this program was down goes here (Reviewer 1 on #13196, 30 December).
+            if missed.is_some()
+                && !reset
+                && let Some(Out::Cut(id)) = stream.forget_waits()
+            {
+                eprintln!("pai-thought: step {id}: cut by a forget");
+            }
             if reset || missed.is_some() {
                 people.forget();
                 ready_for_jobs = false;
@@ -1703,6 +1736,10 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
+                        if let Some((ask, pictures)) = describer.newly_asked() {
+                            looks += 1;
+                            describer.is_recorded(stream.look_asked(looks, &ask, pictures, &view, now));
+                        }
                     }
                     if let Some(at_ms) = wall_ms {
                         moments.saw(frame.clone(), at_ms);
@@ -1871,6 +1908,12 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         let felt = step.felt.map(|felt| felt.kind);
                         mood = Some(pai_thought::seen::Felt::of(felt, &step.answers.mood));
+                        if let (Some(seen), Some(wall_ms)) = (&seen, pai_mind::clock::wall_ms())
+                            && let Err(error) =
+                                seen.waits_for(stream.waits_kept(now, wall_ms).as_ref())
+                        {
+                            eprintln!("pai-thought: what it waits for isn't kept: {error}");
+                        }
                         if let Some(note) = step
                             .actions
                             .iter()
@@ -2228,23 +2271,48 @@ mod tests {
         let one = |what: &str| vec![format!("{what} (f)")];
         let facing = one("facing");
         assert_eq!(told("facing"), (vec![], facing.clone(), facing, false));
-        assert_eq!(told("touch"), (one("touch"), vec![], vec![], true));
+        assert_eq!(told("touch"), (vec![], one("touch"), vec![], true));
+        assert_eq!(
+            told("sudden_sound"),
+            (one("sudden_sound"), vec![], vec![], true)
+        );
     }
 
-    /// A face that came, went or turned, somebody nearer or further back, and a line said facing the lamp, begin no thought by any door, and are told with the next. Who arrives does.
+    /// That somebody talks is a state the moment tells: it is no event, nor does it push out of the short list what a line says itself.
     #[test]
-    fn a_face_that_turned_begins_no_thought() {
-        for (kind, begins) in [
-            ("face_came", false),
-            ("face_gone", false),
-            ("facing", false),
-            ("facing_away", false),
-            ("faced_line", false),
-            ("near", false),
-            ("moved_back", false),
-            ("arrived", true),
-            ("known", true),
-            ("touch", true),
+    fn that_somebody_talks_is_no_event() {
+        for (kind, told) in [
+            ("talking", 0),
+            ("talking_over", 0),
+            ("paused", 0),
+            ("conversation", 1),
+            ("called", 1),
+        ] {
+            let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
+            let mut fresh = Fresh::default();
+            happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
+            let many = (fresh.events.len() + fresh.own.len(), fresh.once.len());
+            assert_eq!(many, (told, told), "{kind}");
+        }
+    }
+
+    /// Of what happens only what is always waited for begins a thought by itself, by whichever way it comes in; all of it is told, and what happened is looked at. A hand counts once it is off.
+    #[test]
+    fn only_what_is_always_waited_for_begins_a_thought() {
+        for (kind, begins, looks) in [
+            ("face_came", false, true),
+            ("face_gone", false, false),
+            ("facing", false, false),
+            ("facing_away", false, false),
+            ("faced_line", false, false),
+            ("near", false, false),
+            ("moved_back", false, false),
+            ("laughed", false, true),
+            ("called", false, false),
+            ("touch", false, true),
+            ("arrived", true, true),
+            ("known", true, true),
+            ("sudden_sound", true, true),
         ] {
             let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
             let mut fresh = Fresh::default();
@@ -2252,8 +2320,16 @@ mod tests {
             let by = (fresh.begins, !fresh.events.is_empty(), fresh.stirred);
             assert_eq!(by, (begins, begins, begins), "{kind}");
             assert_eq!(fresh.events.len() + fresh.own.len(), 1, "{kind} is told");
-            // Somebody new is looked at with the next thought, whatever begins it.
-            assert_eq!(fresh.to_look_at, begins || kind == "face_came", "{kind}");
+            assert_eq!(
+                (fresh.to_look_at, fresh.touched),
+                (looks, (kind == "touch").then_some(5)),
+                "{kind}"
+            );
+            assert_eq!(
+                fresh.came.len(),
+                usize::from(["face_came", "laughed"].contains(&kind)),
+                "{kind}"
+            );
         }
     }
 

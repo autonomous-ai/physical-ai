@@ -1,0 +1,11 @@
+# "Once there's a book beside you, tell me it's Anna's" (contract 0.433). Somebody the eyes know asks it and stays at the desk without a
+# word. From the clock's next minute on, 1:00 here, the model's script sees a red book in the camera's picture, and the lamp says it by
+# itself, once. The picture is the kit's test picture all through: a lamp that looks only when its picture has changed never sees the
+# book here, so what is played is that it looks while somebody waits for a thing. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script once-thing.model.json --thought-script once-thing.thought.json`.
+0:00 camera open
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:06 sit
+0:17 speak 0:20 Hey Lamp, once there's a book beside you, tell me it's Anna's.
+2:10 end

@@ -1,0 +1,14 @@
+# The door (#13196, 30 December, the page's version 3): two people talk with each other as a third comes by, whom the lamp had waited for, and it wonders whose
+# umbrella that is. There is no room for that, so it's kept. It goes out once they are through, and no thought is asked for it. Their talk goes on until "do that then".
+# Run it with `pai-sim run DIR --kit --full --brain --lamp-speaks --mind-script thought-no-room.model.json --thought-script door-kept.thought.json`.
+0:05 arrive
+0:08 sit
+0:12 look away
+0:13 talk 0:41
+0:16 say so did you see the new budget
+0:20 another arrives
+0:22 say yes and I think we should cut the travel part
+0:29 say I'd have to ask them about the hotel first
+0:35 say the one by the station is cheaper
+0:41 say good, do that then
+1:25 end

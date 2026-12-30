@@ -60,7 +60,7 @@ No fixed bus service or action provided.
 - **On a lamp:** `os/deploy/product/pai-controls.service`
 - **Tests:** beside the code and in `os/crates/controls/tests`
 - From `os/` run `cargo test --locked -p pai-controls`.
-- **Scenes that check a topic it writes:** `seam-tap-stop`
+- **Scenes that check a topic it writes:** `door-pat`, `seam-tap-stop`
 
 <!-- /facts -->
 
