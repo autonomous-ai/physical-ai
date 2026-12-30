@@ -2,8 +2,8 @@
 else ("Hey, Liam", "Hey, man"), an hour of an invented film. A DIR holds melspectrogram.onnx, embedding_model.onnx, name.onnx. Printed: how many pass 0.6, 0.8, 0.9; and for a new ear the calls it hears at the
 marks where it hears as many of the others and the film as the old one does at its own. Numbers only.
 The calls are ones today's ear heard at 0.5 or more, or the lamp would have kept no piece: that favours the old one."""
-import sys, os, json, wave, bisect, argparse, tempfile, collections, subprocess as sp, concurrent.futures as cf, numpy as np
-p = argparse.ArgumentParser(); p.add_argument("dirs", nargs="+"); [p.add_argument(x, required=True) for x in ("--calls", "--others")]; p.add_argument("--film"); p.add_argument("--alike", help="words alike, by make_alike.py: shown, and in no price"); p.add_argument("--sentences", action="store_true", help="the words alike alone, sentence by sentence"); p.add_argument("--jobs", type=int, default=6); a = p.parse_args()
+import sys, os, json, hashlib, wave, bisect, argparse, tempfile, collections, subprocess as sp, concurrent.futures as cf, numpy as np
+p = argparse.ArgumentParser(); p.add_argument("dirs", nargs="+"); [p.add_argument(x, required=True) for x in ("--calls", "--others")]; p.add_argument("--film"); p.add_argument("--alike", help="words alike, by make_alike.py: shown, and in no price"); p.add_argument("--sentences", action="store_true", help="the words alike alone, sentence by sentence"); p.add_argument("--keep", help="a file for the old ear's scores: read if it is there and over the same sound, else written"); p.add_argument("--jobs", type=int, default=6); a = p.parse_args()
 LEVEL, BARS, MARKS = -15.8, "0.1,0.3,0.5,0.6,0.7,0.8,0.9,0.95,0.98", (.6, .8, .9); T = tempfile.TemporaryDirectory(); J, K = [], {}
 def put(kind, name, of, x, at=0.0): f = f"{T.name}/{kind}_{name}.pcm"; np.clip(x, -32768, 32767).astype("<i2").tofile(f); J.append(f); K[os.path.basename(f)] = (kind, of, at)
 def level(x): f = x[:len(x) // 1600 * 1600].reshape(-1, 1600); e = np.sqrt((f ** 2).mean(1)); return 20 * np.log10(np.sqrt((e[e > e.max() * .05] ** 2).mean())) - 90.3
@@ -39,7 +39,18 @@ def table(E):
         n = len(E[k]); print(f"{k:7} {'an hour of film: ' if k == 'film' else 'of ' + str(n) + ': '}" + "  ".join(f"{m}: {sum(v >= m for v, _ in E[k]) / (hours if k == 'film' else 1):.0f}" for m in MARKS))
         if k != "film":
             for of in sorted({o for _, o in E[k]}, key=str): q = [v for v, o in E[k] if o == of]; print(f"    {of!s:{40 if a.sentences else 9}} of {len(q):3}: " + "  ".join(f"{m}: {sum(v >= m for v in q):3}" for m in MARKS))
-one = ear(a.dirs[0], a.dirs[1]); print("== today's ear"); table(one)
+def same():   # the sound itself, the old ear's files and the way it is asked
+    h = hashlib.sha256(BARS.encode())
+    for f in sorted(J) + [a.dirs[0]] + sorted(f"{a.dirs[1]}/{x}" for x in os.listdir(a.dirs[1])): h.update(os.path.basename(f).encode()); h.update(open(f, "rb").read())
+    return h.hexdigest()
+one = None
+if a.keep:
+    mark = same()
+    if os.path.exists(a.keep) and (o := json.load(open(a.keep)))["same"] == mark: one = {k: [tuple(x) for x in v] for k, v in o["scores"].items()}
+if one is None:
+    one = ear(a.dirs[0], a.dirs[1])
+    if a.keep: json.dump({"same": mark, "scores": one}, open(a.keep, "w"))
+print("== today's ear"); table(one)
 if len(a.dirs) > 2:
     new = ear(a.dirs[-1] if len(a.dirs) > 3 else a.dirs[0], a.dirs[2]); print("== the new ear"); table(new); print("== at the same price: the lowest mark at which the new one hears no more of the others and no more of the film")
     for m in MARKS:
