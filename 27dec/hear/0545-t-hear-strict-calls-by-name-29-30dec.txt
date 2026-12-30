@@ -1,0 +1,145 @@
+8fb81b08f2, strict_calls.py without -v, every play of the five lists; the clock times of the calls taken out
+
+t1229g-loud12-many 12 29 Dec 20:53
+t1230d-among-30 30 30 Dec 10:46
+t1230d-loud12-many 12 30 Dec 10:35
+t1230e-among-30 30 30 Dec 11:18
+t1230n-among-30 30 30 Dec 22:29
+t1230p-loud12-many 12 30 Dec 13:45
+t1230s-among-30 30 30 Dec 17:35
+t1230u-loud12-many 12 30 Dec 18:53
+t1230w-loud12-many 0 nothing played
+t1230x-loud12-many 7 30 Dec 18:25
+t1230y-loud12-many 12 30 Dec 19:30
+t1230y2-loud12-many 12 30 Dec 20:14
+
+t1229f-loud12-music {'calls': 24, 'by its name': 19, 'not taken': 5}
+     loud12-music-05 not taken ['person']
+     loud12-music-07 not taken ['not_known', 'person']
+     loud12-music-14 not taken ['not_known', 'person']
+     loud12-music-16 not taken ['person']
+     loud12-music-24 not taken ['not_known', 'person']
+
+t1229g-loud12-music {'calls': 24, 'by its name': 16, 'not taken': 5, 'by the words': 2, 'only another line': 1}
+     loud12-music-02 not taken ['person']
+     loud12-music-03 not taken ['person']
+     loud12-music-05 not taken ['person']
+     loud12-music-08 by the words ['for_me', 'not_known']
+     loud12-music-10 not taken []
+     loud12-music-14 by the words ['for_me']
+     loud12-music-15 not taken ['not_known', 'person']
+     loud12-music-19 only another line ['for_me', 'person']
+
+t1229f-loud12-tv counted as not taken, but cut out of a long line and taken behind it (s after the call): {'loud12-tv-03': 8.2}
+t1229f-loud12-tv {'calls': 12, 'by its name': 3, 'by the words': 4, 'not taken': 5}
+     loud12-tv-02 by the words ['for_me', 'not_known']
+     loud12-tv-03 not taken ['phone']
+     loud12-tv-04 by the words ['for_me']
+     loud12-tv-05 not taken ['person']
+     loud12-tv-06 not taken ['not_known']
+     loud12-tv-07 not taken ['not_known']
+     loud12-tv-09 by the words ['for_me']
+     loud12-tv-11 by the words ['for_me']
+     loud12-tv-12 not taken ['person']
+
+t1229g-loud12-tv counted as not taken, but cut out of a long line and taken behind it (s after the call): {'loud12-tv-09': 8.1, 'loud12-tv-10': 8.9}
+t1229g-loud12-tv {'calls': 12, 'not taken': 6, 'by the words': 4, 'only another line': 1, 'by its name': 1}
+     loud12-tv-01 not taken ['phone']
+     loud12-tv-02 by the words ['for_me']
+     loud12-tv-03 by the words ['phone', 'for_me']
+     loud12-tv-04 not taken ['person']
+     loud12-tv-05 only another line ['for_me', 'person', 'person']
+     loud12-tv-06 by the words ['for_me']
+     loud12-tv-07 not taken ['person', 'not_known', 'radio']
+     loud12-tv-09 not taken ['phone', 'phone']
+     loud12-tv-10 not taken ['person']
+     loud12-tv-11 not taken ['person']
+     loud12-tv-12 by the words ['for_me']
+
+t1229g-loud12-many {'calls': 12, 'by the words': 2, 'by its name': 8, 'not taken': 2}
+     loud12-many-01 by the words ['for_me', 'not_known']
+     loud12-many-03 not taken ['person', 'person']
+     loud12-many-04 not taken ['not_known']
+     loud12-many-05 by its name ['not_known', 'name']
+     loud12-many-08 by the words ['for_me']
+
+t1230d-loud12-many {'calls': 12, 'not taken': 1, 'by the words': 1, 'by its name': 10}
+     loud12-many-01 not taken ['person']
+     loud12-many-02 by the words ['for_me', 'nobody', 'for_me']
+
+t1230p-loud12-many {'calls': 12, 'by its name': 8, 'not taken': 3, 'by the words': 1}
+     loud12-many-06 by its name ['name', 'not_known']
+     loud12-many-07 not taken ['not_known']
+     loud12-many-08 by the words ['for_me']
+     loud12-many-09 not taken ['not_known']
+     loud12-many-10 not taken ['person', 'not_known']
+
+t1230u-loud12-many {'calls': 12, 'by its name': 11, 'not taken': 1}
+     loud12-many-06 not taken ['person']
+
+t1230x-loud12-many {'calls': 7, 'not taken': 5, 'by the words': 2}
+     loud12-many-01 not taken ['phone']
+     loud12-many-02 not taken ['phone', 'person']
+     loud12-many-03 by the words ['for_me', 'for_me']
+     loud12-many-04 not taken ['not_known', 'not_known']
+     loud12-many-05 not taken ['person']
+     loud12-many-06 not taken ['person', 'person']
+     loud12-many-07 by the words ['for_me']
+
+t1230y-loud12-many {'calls': 12, 'by its name': 10, 'not taken': 2}
+     loud12-many-02 not taken ['person', 'not_known', 'not_known']
+     loud12-many-07 by its name ['not_known', 'not_known', 'not_known']
+     loud12-many-08 not taken ['person', 'not_known', 'not_known']
+
+t1230y2-loud12-many {'calls': 12, 'by its name': 10, 'not taken': 1, 'by the words': 1}
+     loud12-many-02 not taken ['person', 'nobody', 'not_known']
+     loud12-many-07 by the words ['for_me', 'not_known']
+
+t1230d-among-30 {'calls': 30, 'not taken': 2, 'by its name': 24, 'by the words': 3, 'only another line': 1}
+     among-01 not taken ['person']
+     among-02 not taken ['not_known']
+     among-06 by the words ['for_me']
+     among-16 by the words ['person', 'for_me', 'person']
+     among-23 only another line ['person', 'person', 'person']
+     among-24 by the words ['person', 'for_me']
+
+t1230e-among-30 {'calls': 30, 'not taken': 1, 'by its name': 29}
+     among-01 not taken ['person']
+     among-23 by its name ['name', 'person']
+     among-25 by its name ['name', 'person']
+
+t1230s-among-30 {'calls': 30, 'by its name': 23, 'not taken': 5, 'by the words': 2}
+     among-04 not taken ['person', 'person']
+     among-06 not taken ['person']
+     among-07 not taken ['phone']
+     among-08 by its name ['name']
+     among-09 not taken ['person']
+     among-12 by the words ['for_me']
+     among-23 by its name ['person', 'name', 'person']
+     among-25 not taken ['person', 'person']
+     among-27 by the words ['for_me']
+
+t1230n-among-30 {'calls': 30, 'by its name': 22, 'by the words': 6, 'not taken': 2}
+     among-02 by the words ['for_me', 'person']
+     among-04 by the words ['person', 'for_me', 'person']
+     among-08 by the words ['for_me']
+     among-09 by the words ['for_me']
+     among-12 by its name ['name']
+     among-14 by the words ['for_me', 'person']
+     among-16 by the words ['for_me', 'person']
+     among-17 not taken ['person']
+     among-23 by its name ['person', 'name']
+     among-25 by its name ['name', 'person']
+     among-26 by its name ['name', 'not_known']
+     among-27 not taken ['not_known', 'not_known', 'not_known']
+
+t1229g-soft15 {'calls': 15, 'by its name': 6, 'by the words': 6, 'not taken': 3}
+     soft15-2-10 by the words ['for_me']
+     soft15-3-20 not taken ['person']
+     soft15-4-00 by the words ['for_me']
+     soft15-5-10 by the words ['for_me', None]
+     soft15-1-10 not taken ['person']
+     soft15-2-20 by the words ['for_me']
+     soft15-5-20 by the words ['for_me', 'not_known']
+     soft15-1-20 not taken ['self']
+     soft15-4-20 by the words ['for_me']
