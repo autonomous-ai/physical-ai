@@ -11,6 +11,7 @@ Its last act of an answer that ends with no word at all counts as the sign and s
 It prints counts, clocks, seconds, the kind of the act and the ends of line ids: no word anybody said."""
 import argparse
 import collections
+import json
 import sys
 
 import among
@@ -145,6 +146,20 @@ def test():
     late = other(play(1_500, 2_000), "act/progress", cause="x")
     act = next(body for _, topic, body in late if topic == "act/progress" and body["kind"] != "speech")
     assert why(late + [(base + 2_550, "act/progress", {**act, "status": "accepted", "cause": "d-a"})]) == (1, {})
+    # Packed any way it's the same rows.
+    import gzip, lzma, pathlib, tempfile
+    text = "\n".join(json.dumps({"t": topic, "at": at, "b": body}) for at, topic, body in play(1_500, 2_000)) + "\n"
+    with tempfile.TemporaryDirectory() as folder:
+        for name, how in (("plain", lambda raw: raw), ("a.gz", gzip.compress), ("a.xz", lzma.compress), ("named-wrong.jsonl", lzma.compress)):
+            path = pathlib.Path(folder) / name
+            path.write_bytes(how(text.encode()))
+            assert signs(slow.rows(str(path))) == one, name
+        (pathlib.Path(folder) / "none").write_text("not a record\n")
+        try:
+            list(slow.rows(str(pathlib.Path(folder) / "none")))
+            raise AssertionError("a file with no row passed for one")
+        except SystemExit as why:
+            assert "not one row" in str(why)
     print("ok")
 
 

@@ -17,7 +17,7 @@ The parts, each from the end of the one before:
   waits*    in the voice, all that isn't the next: its turn, somebody who speaks, the first third of a second kept in hand
   maker*    the voice's service, from the request to its first sound
 and the loudspeaker is in `waits`: its first sound is told as it is heard."""
-import argparse, bisect, base64, collections, datetime, gzip, json, os, re, sys, math
+import argparse, bisect, base64, collections, datetime, gzip, json, lzma, os, re, sys, math
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WANTED = ("hearing/line", "hearing/turn", "call/verdict", "mind/decision", "act/progress")
@@ -27,10 +27,19 @@ MIND = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (?:(\d+) ms|none
 VOICE = re.compile(r"pai-speak: \d+ letters from \w+.*?: connected (?:(\d+) ms|never), answered (?:(\d+) ms|never), first sound (?:(\d+) ms|never), .*; (\d+) ms in all")
 
 
+def opened(name):
+    """A record or a journal as text, packed or not: by its first bytes, not by its name. The lamp packs its closed ones with xz (31 Dec, #13270), and read as plain text such a file holds no line at all."""
+    with open(name, "rb") as file:
+        head = file.read(6)
+    how = gzip.open if head[:2] == b"\x1f\x8b" else lzma.open if head == b"\xfd7zXZ\x00" else open
+    return how(name, "rt", errors="replace")
+
+
 def rows(name):
     if os.path.isdir(name):
-        name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl")) if os.path.exists(path))
-    with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+        name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "bus.jsonl.xz", "rec.jsonl")) if os.path.exists(path))
+    with opened(name) as file:
+        some = False
         for text in file:
             if not any(topic in text[:600] for topic in WANTED):
                 continue
@@ -42,16 +51,20 @@ def rows(name):
                 else:
                     topic, at, body = one["t"], one["at"], one["b"]
                 if topic in WANTED and isinstance(body, dict):
+                    some = True
                     yield at, topic, body
             except (ValueError, KeyError, TypeError):
                 continue
+    if not some:
+        # A nought out of a file that nobody could read looks like a good one.
+        sys.exit(f"{name}: not one row of {', '.join(WANTED)} in it")
 
 
 def journal(names):
     """What the mind told of each line, by its id, and each request of the voice: (when it began, ms to its first sound)."""
     mind, voice = {}, []
     for name in names:
-        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+        with opened(name) as file:
             for text in file:
                 found = MIND.search(text)
                 if found:

@@ -28,7 +28,6 @@ the verdict, so what the mind waits for before it begins stands apart."""
 import argparse
 import bisect
 import collections
-import gzip
 import json
 import os
 import re
@@ -58,7 +57,7 @@ def journal(names):
     """By line: when its answer began in the mind (unix ms), and from there to the ask, to the model's first piece, to the first words."""
     lines = {}
     for name in names:
-        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+        with slow.opened(name) as file:
             for text in file:
                 if found := MIND.search(text):
                     at, line, first, end, asked, begun = found.groups()
@@ -70,7 +69,7 @@ def by_name(names):
     """By line: each read and each wait before the model is asked, in ms. The reads go side by side, the waits one behind the other."""
     lines = collections.defaultdict(dict)
     for name in names:
-        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+        with slow.opened(name) as file:
             for text in file:
                 if found := NAMED.search(text.rstrip()):
                     for what, ms in re.findall(r"([a-z][a-z' ]*?) (\d+) ms", found[3]):
