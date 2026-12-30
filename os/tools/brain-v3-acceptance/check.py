@@ -4617,6 +4617,8 @@ def scene_warning_over_story(messages, report, args, requests):
         return
     wait = (call[0]["start_us"] - wish) / 1e6
     report.check(call[0]["start_us"] < over, "into-the-story", f"heard {wait:.1f} s after the wish, " + ("with the story still to come" if call[0]["start_us"] < over else "when the story was over"))
+    # No later than a timer that rings into a story (`story-due`): near its end a warning is "in the story" too, and long too late.
+    report.check(0 <= wait <= 8, "told-soon", f"heard {wait:.1f} s after the wish, at most 8")
     rest = [part for part in story if part["start_us"] >= call[-1]["end_us"]]
     report.check(bool(rest), "goes-on", "the story goes on after it" if rest else "nothing of the story was told after it")
 
