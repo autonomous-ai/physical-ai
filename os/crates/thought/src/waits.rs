@@ -178,8 +178,9 @@ struct Hour {
 pub struct Waits {
     each: Vec<Wait>,
     hours: Vec<Hour>,
-    /// When it looks up by itself.
+    /// When it looks up by itself, and after how many minutes it last said it would.
     again_us: Option<u64>,
+    minutes: Option<u32>,
 }
 
 /// What of it a thought was begun with, to be let go once that is whole.
@@ -263,11 +264,10 @@ impl Waits {
             self.hours.sort_by_key(|hour| hour.due_us);
             self.hours.truncate(HOURS_MOST);
         }
-        // It says so each time; with none said, the time it takes was as good as over.
-        let again = said
-            .again
-            .map(|minutes| now_us + u64::from(minutes) * 60_000_000);
-        self.again_us = again.or(self.again_us.filter(|at| *at > now_us));
+        // Where it says none, or none that can be read, it is as long as it had said before: nothing else begins a thought in an empty room, and one badly written word would leave it
+        // silent for good (Builder 3 on #13196, 30 December).
+        self.minutes = said.again.or(self.minutes);
+        self.again_us = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
     }
 
     /// As it lies on disk over a new start of the program, its times by the wall's clock: none with nothing waited for.
@@ -286,6 +286,7 @@ impl Waits {
             "each": self.each.iter().map(each).collect::<Vec<_>>(),
             "hours": self.hours.iter().map(hours).collect::<Vec<_>>(),
             "again_ms": self.again_us.map(wall),
+            "minutes": self.minutes,
         }))
     }
 
@@ -317,6 +318,7 @@ impl Waits {
             each: each.collect(),
             hours: hours.take(HOURS_MOST).collect(),
             again_us: us(&kept["again_ms"]),
+            minutes: kept["minutes"].as_u64().and_then(|n| u32::try_from(n).ok()),
         }
     }
 
@@ -453,6 +455,10 @@ mod tests {
             waits.on(On::Room) && !waits.an_hour_is_due(9 * MIN) && waits.an_hour_is_due(10 * MIN)
         );
         assert!(!waits.looks_up(6 * MIN) && waits.looks_up(7 * MIN));
+        // One that names no time looks up again after as long as the one before.
+        let mut silent = waits.clone();
+        silent.told(&none, read("again in a while"), &world, None, 7 * MIN);
+        assert!(!silent.looks_up(11 * MIN) && silent.looks_up(12 * MIN));
         let told = waits.words(&[], 10 * MIN);
         assert!(
             told.contains("It is 15:10, and you had wanted to look then whether they are back.\n"),
