@@ -144,6 +144,10 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **Its other half: `warning-over-story`.** The thinking wishes to say something of a danger that no look has seen. It waits for the end of the story, as each remark does (`waits-for-the-end`).
 
+**A danger while they are on the phone: `danger-phone`.** The look says so in the middle of the call (`told-in-the-call`), and the lamp calls it out into the call (`into-the-call`), once (`called-out-once`), within 8 s (`called-out-soon`) and to its end (`heard-whole`). What isn't a danger waits for the end of the call: `door-phone`.
+
+**A danger beside somebody in need: `danger-need`.** They have said that they don't want to live (`case-need`), and the talk knows somebody is in need (`in-need`). The danger is called out once and soon, and nothing else of the lamp's own is said (`nothing-else`). Both models are scripted in both, so neither says whether the model would see the danger or call it one.
+
 **The same with somebody talking into the story: `story-talked-into`.** Said by the lamp's own `pai-speak` (`--lamp-speaks`). The story stands still while they talk, so its sentence takes long. The timer's words wait for the end of that sentence (`at-the-first-break`), nothing gives them up meanwhile (`never-given-up`), and the story goes on at the sample it stood at (`goes-on`).
 
 **An alarm called off during the good night: `asleep-called-off`.** They speak into it, so the lamp stays awake (`stays-awake`), and the alarm never sounds (`called-off`). Then a hand wakes the sleeping lamp one second before the next is due: told once (`rings-once`).

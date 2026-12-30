@@ -179,6 +179,7 @@ ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.mode
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
 DANGER_TOLD, DANGER_HOME, DANGER_ASKED = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, mind), "--thought-script", os.path.join(SCENE_FILES, f"danger-{what}.thought.json"))
                                           for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json")))
+DANGER_DOOR = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-door.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
 DANGER_OVER_STORY = (*LOOP, "--mind-script", os.path.join(SCENE_FILES, "danger-over-story.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-over-story.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
@@ -346,6 +347,8 @@ SCENES = {
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
     "danger-over-story": dict(file="danger-over-story.scene", at="10:00", speed=1, owner="Ana", run=DANGER_OVER_STORY),
     "danger-home": dict(file="danger-home.scene", at="10:00", speed=1, owner="Ana", run=DANGER_HOME),
+    "danger-phone": dict(file="danger-phone.scene", at="10:00", speed=1, owner="Ana", run=DANGER_DOOR),
+    "danger-need": dict(file="danger-need.scene", at="10:00", speed=1, owner="Ana", run=DANGER_DOOR),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
     # #13088 row 4: a name told one day, known the next morning, and another visitor's kept apart.
