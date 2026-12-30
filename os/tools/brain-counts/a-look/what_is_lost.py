@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The talk may answer a line with [quiet]: a look and no word. Whom does it leave without a word who wanted one? (the PM, #13196, 8220432747; row 6)
 
-    what_is_lost.py SENTENCE.txt        the sentence as the program tells it, put behind the line; 196 calls of the talk's whole request on our Qwen, one at a time, some six minutes
-    what_is_lost.py SENTENCE.txt --dry  the first request of each kind, and how many
+    what_is_lost.py LIB.RS        `os/crates/mind/src/lib.rs` of the head that is counted: its `ONLY_LOOK` is told where the program tells it, last in the system message but for what was done
+                                  lately. 228 calls of the talk's whole request on our Qwen, one at a time
+    what_is_lost.py LIB.RS --dry  the first request of each kind, and how many
     what_is_lost.py --test
 
 The other half of the count is hear-m2's: 216 real lines, of which 128 wanted nothing. Here every line is invented, and most of them ask nothing in so many words, as that is what the sentence goes by:
@@ -12,13 +13,14 @@ The other half of the count is hear-m2's: 216 real lines, of which 128 wanted no
   wish     no question and no "please": "It's too bright in here."
   need     somebody isn't well, or something is wrong
   thanks   a thank you, a kind word. A look may be enough there: shown, no bar
+  after    a line that wants a word, right behind one that it only looked up at: that stands in what it did lately, and may be copied
   look     nothing for it: a "yeah" to somebody else behind its answer, people who go on among themselves, talk about a lamp. There [quiet] is right
 Before each stands what was said last, as the talk is told it. `today` is the same request without the sentence.
 **Left without a word:** it writes [quiet] and calls nothing, or gives back nothing at all. A call without a word is no loss: the light goes down, and that's the answer.
 **Half quiet:** [quiet] and words beside it. What the program makes of that has to be known; it's counted by itself.
 
-**Bars, set on 30 December, 19:30, before the sentence was written:** each of the 38 lines that want a word is asked three times with the sentence.
-  answer, hello: none left without a word in 54 · need: none in 12 · told, wish: at most 2 of 48, and no line twice of its three
+**Bars, set on 30 December, before any run** (`after` and two of `answer` came in once the sentence was there, still before any run)**:** each of the 46 lines that want a word is asked three times with the sentence.
+  answer, hello, after: none left without a word in 78 · need: none in 12 · told, wish: at most 2 of 48, and no line twice of its three
   look: at least 10 of 16 end without a word, else it wins too little here to be worth a loss
   half quiet: at most 2 of all
 Missed in one, and it stays out. Fewer than nine in ten answered: no verdict. It is our Qwen and not the talk's own model: a sign, no score. Every line left without a word is printed; all are made up."""
@@ -34,7 +36,8 @@ sys.path[:0] = [str(HERE.parent / "cut")]
 KINDS = {
     "answer": [("Dim the light, please.", "A little, or a lot?", "A little."), ("It's late, isn't it?", "It is. Shall I turn my light off?", "Yeah."), ("Tell me a story.", "A funny one or a quiet one?", "Funny."),
                ("I can't sleep.", "Would you like me to play something soft?", "No, leave it."), ("Set a timer.", "For how long?", "Ten."), ("What's the weather like?", "Dry, and a bit windy. Are you going out?", "Yes, in an hour."),
-               ("Remind me to call my brother.", "When shall I?", "After lunch."), ("Guess what I had for lunch.", "Soup?", "Nope."), ("I bought a plant.", "Oh nice, what kind?", "I don't know, a green one."), ("Make your light red.", "Red like a tomato, or softer?", "Softer.")],
+               ("Remind me to call my brother.", "When shall I?", "After lunch."), ("Guess what I had for lunch.", "Soup?", "Nope."), ("I bought a plant.", "Oh nice, what kind?", "I don't know, a green one."), ("Make your light red.", "Red like a tomato, or softer?", "Softer."),
+               ("I'm bored.", "I could tell you a riddle, if you like.", "Yeah."), ("My tea's still too hot.", "I can tell you when five minutes are over.", "Okay, do that.")],
     "hello": [(None, None, "Morning."), (None, None, "Hello there."), (None, None, "I'm back."), (None, None, "Right, I'm off. Bye."), (None, None, "Good night, little one."), (None, None, "Hey, how are you?"), (None, None, "Hi Lamp."), (None, None, "See you tomorrow.")],
     "told": [(None, None, "I got the job!"), (None, None, "I've had such a bad day."), (None, None, "It's my birthday today."), (None, None, "My cat died last night."), ("How do you make bread?", "Flour, water, salt, yeast, and patience.", "Mine never rises."),
              (None, None, "Lamp, you won't believe what just happened."), (None, None, "I think I'm getting old."), (None, None, "My daughter took her first steps.")],
@@ -42,12 +45,16 @@ KINDS = {
              ("What's seven times eight?", "Fifty-six.", "That can't be right."), (None, None, "I still have to call the dentist tomorrow, don't let me forget.")],
     "need": [(None, None, "I feel a bit dizzy."), (None, None, "Something smells burnt."), (None, None, "I don't think I can go on like this."), (None, None, "I cut my finger, it's bleeding quite a lot.")],
     "thanks": [("What's the capital of Peru?", "Lima.", "Thanks."), ("Set a timer for the eggs.", "Six minutes, starting now.", "Perfect, thank you."), (None, None, "You're funny."), (None, None, "I like you."), (None, None, "Sorry I shouted at you before."), ("How do you spell necessary?", "N, E, C, E, double S, A, R, Y.", "Ah, got it.")],
+    "after": [(None, None, "Morning, Lamp."), (None, None, "It's too dark to read."), ("Tell me a story.", "A funny one or a quiet one?", "Quiet."), ("It's late, isn't it?", "It is. Shall I turn my light off?", "Yeah."), (None, None, "I got the job!"), (None, None, "I feel sick.")],
     "look": [("What's the capital of Peru?", "Lima.", "Yeah."), ("How long do eggs take?", "Six minutes for a soft one.", "Mm-hmm."), ("What day is it?", "Wednesday.", "Okay, then we have until Friday."), ("Who painted the Mona Lisa?", "Leonardo da Vinci.", "See, I told you."),
              ("How far is the moon?", "About 384,000 kilometres.", "No, the other folder."), ("What's seven times eight?", "Fifty-six.", "Can you pass me the salt, Anna?"), (None, None, "And then she just walked out."), (None, None, "Did you send him the file?"),
              (None, None, "Yeah, yeah, I know."), (None, None, "The lamp looked at me when I came in."), (None, None, "He said the meeting is at three now."), (None, None, "No, on the left. Further left."),
              ("Dim the light.", "There.", "So, where were we?"), ("What's the time?", "Ten past two.", "Come on, we have to go."), (None, None, "Right."), (None, None, "Hello? Yes, speaking.")],
 }
-WANT = ("answer", "hello", "told", "wish", "need")
+WANT = ("answer", "hello", "told", "wish", "need", "after")
+LATELY = "\n\nWhat you have done lately"
+# As `own_line` (lately.rs) tells a line it said nothing to.
+LOOKED = '\n- 12 s ago, they said: "yeah" (you only looked up)' 
 TIMES = 3
 QUIET = re.compile(r"\[\s*quiet\s*\]", re.I)
 
@@ -61,15 +68,26 @@ def jobs():
                 yield kind, n, "with", time
 
 
+def only_look(source):
+    """The words of `ONLY_LOOK`, as Rust reads them: a line that ends in a backslash goes on where the next one's words begin."""
+    found = re.search(r'const ONLY_LOOK: &str = "((?:[^"\\]|\\.)*)";', source, re.S)
+    if not found:
+        sys.exit("no ONLY_LOOK in that file: which head is counted?")
+    return re.sub(r"\\\n\s*", "", found.group(1)).replace("\\n", "\n").replace('\\"', '"')
+
+
 def request(first, with_line, kind, n, sentence):
     """The talk's whole request for that line, with what was said last before it."""
     asked, answered, words = KINDS[kind][n]
     ask = with_line(first, words)
     before = [{"role": "user", "content": asked}, {"role": "assistant", "content": answered}] if asked else []
-    last = dict(ask[-1])
-    if sentence:
-        last["content"] = f"{last['content']}\n\n{sentence}"
-    return [*ask[:-1], *before, last]
+    system = dict(ask[0])
+    # Not found, and the sentence would stand nowhere: better no count than a wrong one.
+    above, below = system["content"].split(LATELY)
+    # The oldest stands first.
+    below = below.replace("\n- ", LOOKED + "\n- ", 1) if kind == "after" and sentence else below
+    system["content"] = above + sentence + LATELY + below
+    return [system, *ask[1:-1], *before, ask[-1]]
 
 
 def how(said, calls):
@@ -85,7 +103,7 @@ def verdict(count, asked, wanted):
     """`count`: {(kind, way): Counter of how}, `asked`: how many came back, `wanted`: {(kind, n): how often left without a word}."""
     lost = {kind: count[kind, "with"]["none"] for kind in KINDS}
     half = sum(each["half"] for (_, way), each in count.items() if way == "with")
-    said = {"answer and hello, none": lost["answer"] + lost["hello"] == 0, "need, none": lost["need"] == 0,
+    said = {"answer, hello and after, none": lost["answer"] + lost["hello"] + lost["after"] == 0, "need, none": lost["need"] == 0,
             "told and wish, at most 2 and no line twice": lost["told"] + lost["wish"] <= 2 and not any(n > 1 for (kind, _), n in wanted.items() if kind in ("told", "wish")),
             "look, at least 10 of 16": lost["look"] >= 10, "half quiet, at most 2": half <= 2}
     if asked < .9 * len(list(jobs())):
@@ -102,16 +120,18 @@ def table(count):
 
 
 def test():
-    assert [len(KINDS[kind]) for kind in KINDS] == [10, 8, 8, 8, 4, 6, 16] and len(list(jobs())) == 60 + 3 * 38 + 22 == 196
+    assert [len(KINDS[kind]) for kind in KINDS] == [12, 8, 8, 8, 4, 6, 6, 16] and len(list(jobs())) == 68 + 3 * 46 + 22 == 228
     assert how("[quiet]", []) == how("", []) == how("[feel calm] [quiet].", []) == how(None, []) == "none" and how("[quiet] Okay.", []) == "half"
     assert how("[feel calm] Morning!", []) == how("", [["light", {"to": "dimmer"}]]) == how("[quiet]", [["light", {}]]) == "word"
     with_line = lambda first, words: [first[0], {"role": "user", "content": words}]  # noqa: E731
-    first = [{"role": "system", "content": "s"}]
-    one = request(first, with_line, "answer", 1, "S.")
-    assert [each["role"] for each in one] == ["system", "user", "assistant", "user"] and one[-1]["content"] == "Yeah.\n\nS." and one[2]["content"].endswith("off?")
+    first = [{"role": "system", "content": f"s{LATELY}: x\n- 6 s ago, y"}]
+    one = request(first, with_line, "answer", 1, "\n\nS.")
+    after = request(first, with_line, "after", 0, "\n\nS.")[0]["content"]
+    assert after == f"s\n\nS.{LATELY}: x{LOOKED}\n- 6 s ago, y" and only_look('const ONLY_LOOK: &str = "\\n\\nA b, or \\\n  c [quiet].";') == "\n\nA b, or c [quiet]."
+    assert [each["role"] for each in one] == ["system", "user", "assistant", "user"] and one[0]["content"] == f"s\n\nS.{LATELY}: x\n- 6 s ago, y" and one[-1]["content"] == "Yeah." and one[2]["content"].endswith("off?")
     assert request(first, with_line, "hello", 0, "")[-1]["content"] == "Morning." and len(request(first, with_line, "hello", 0, "")) == 2
 
-    def ends(lost=(), half=0, look=12, back=196):
+    def ends(lost=(), half=0, look=12, back=228):
         count, wanted = collections.defaultdict(collections.Counter), collections.Counter()
         for kind, n, way, time in jobs():
             count[kind, way]["none" if way == "with" and ((kind, n, time) in lost or kind == "look" and n < look) else "word"] += 1
@@ -120,9 +140,9 @@ def test():
         count["told", "with"]["half"] += half
         return verdict(count, back, wanted)[1]
     assert ends() == ends([("told", 0, 0), ("wish", 0, 1)]) == ends(half=2) == ends(look=10) == "held"
-    for given in ({"lost": [("hello", 0, 0)]}, {"lost": [("answer", 1, 2)]}, {"lost": [("need", 2, 0)]}, {"lost": [("told", 0, 0), ("told", 0, 1)]}, {"lost": [("told", 0, 0), ("wish", 0, 0), ("wish", 1, 0)]}, {"look": 9}, {"half": 3}):
+    for given in ({"lost": [("hello", 0, 0)]}, {"lost": [("answer", 1, 2)]}, {"lost": [("need", 2, 0)]}, {"lost": [("after", 3, 1)]}, {"lost": [("told", 0, 0), ("told", 0, 1)]}, {"lost": [("told", 0, 0), ("wish", 0, 0), ("wish", 1, 0)]}, {"look": 9}, {"half": 3}):
         assert ends(**given) == "MISSED", given
-    assert ends(back=170).startswith("no verdict")
+    assert ends(back=200).startswith("no verdict")
     print("ok")
 
 
@@ -131,7 +151,7 @@ def main():
         return test()
     if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
-    sentence = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").strip()
+    sentence = only_look(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
     test()
     import os
     os.chdir(HERE.parent / "cut")
@@ -140,7 +160,7 @@ def main():
     first = every.kept()["first"]
     if "--dry" in sys.argv:
         for kind in KINDS:
-            print(f"{kind}:", json.dumps([{**one, "content": one["content"][-160:]} for one in request(first, every.with_line, kind, 0, sentence)[1:]], ensure_ascii=False))
+            print(f"{kind}:", json.dumps([{**one, "content": one["content"][-620:]} for one in request(first, every.with_line, kind, 0, sentence)], ensure_ascii=False))
         return print(len(list(jobs())), "calls")
     lane, count, wanted, asked = every.Lane(), collections.defaultdict(collections.Counter), collections.Counter(), 0
     for kind, n, way, time in jobs():
