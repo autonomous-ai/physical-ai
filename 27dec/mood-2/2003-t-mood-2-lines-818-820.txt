@@ -1,0 +1,52 @@
+the journal's lines of pai-mind and pai-call for lines 818 to 820 of that play, seconds in Unix time; no words in them
+
+1798627431.920904 pai-call: line line-818 not called after 1826 ms (best hearing none)
+1798627431.924005 pai-call: line line-818 settled: not called after 1826 ms (best hearing none)
+1798627436.571491 pai-call: line line-819, 4 words so far, seems for the lamp: false (asked, 320 ms), said to: Person
+1798627437.694528 pai-call: line line-819, 7 words so far, seems for the lamp: false (asked, 472 ms), said to: Person
+1798627440.161524 pai-call: line line-819, 11 words so far, seems for the lamp: false (asked, 637 ms), said to: Person
+1798627440.356041 pai-call: line line-819 was said to: Person (asked, 313 ms)
+1798627440.534673 pai-call: line line-819, 12 words so far, seems for the lamp: false (asked, 364 ms), said to: Person
+1798627441.395328 pai-call: line line-819 called by Name after 8355 ms (best hearing 0.963)
+1798627444.274575 pai-call: line line-819, 10 words in the line beside others: 5 are theirs (asked, 593 ms)
+1798627444.550267 pai-call: line line-819: SoFar(5) is asked no longer (0 ms)
+1798627444.651437 pai-mind: memory for line-819: by words 14 ms, second answer there after 82 ms, vector_wait_us=38490
+1798627444.993054 pai-call: line line-819 was said to: Person (asked, 433 ms)
+1798627444.993054 pai-call: line line-819, quiet for 429 ms, finished: Yes (asked, 428 ms), by the sound 96 of 100
+1798627444.998926 pai-mind: line line-819: the talk begun beside the question is thrown away: not_called
+1798627445.001412 pai-call: line line-819 not called after 11962 ms (best hearing none)
+1798627445.395717 pai-call: line line-819, 12 words in the line beside others: they may go on (asked, 1096 ms)
+1798627446.272727 pai-call: line line-819, 14 words in the line beside others: 9 are theirs (asked, 850 ms)
+1798627448.708813 pai-call: line line-819, 18 words in the line beside others: 13 are theirs (asked, 1839 ms)
+1798627448.852613 pai-call: line line-819 was said to: Person (asked, 275 ms)
+1798627450.486468 pai-call: line line-819, 16 words in the line beside others: they may go on (asked, 1312 ms)
+1798627451.594562 pai-call: line line-819 was said to: Person (asked, 351 ms)
+1798627451.885374 pai-call: line line-819, 20 words in the line beside others: they may go on (asked, 1345 ms)
+1798627452.969058 pai-call: line line-819 was said to: Person (asked, 687 ms)
+1798627453.162728 pai-call: line line-819, 24 words in the line beside others: 9 are theirs (asked, 1255 ms)
+1798627453.190815 pai-call: line line-820 called by Name after 14152 ms (best hearing 0.963)
+1798627453.245291 pai-call: line line-820 settled: called by Name after 14192 ms (best hearing 0.963)
+1798627453.356187 pai-mind: memory for line-820: by words 39 ms, second answer there after 81 ms, vector_wait_us=9
+1798627454.232452 pai-mind: decision d-1a2c61f28f2.1dffa4-1169 for line-820: said true, quiet -
+1798627454.439672 pai-call: line line-819 nearly had its name (0.815), and opens with another word
+1798627454.455103 pai-call: line line-819 not called after 21401 ms (best hearing none)
+1798627454.521599 pai-mind: memory for line-819: by words 16 ms, second answer there after 68 ms, vector_wait_us=33980
+1798627455.140534 pai-call: line line-819 was said to: Lamp (asked, 692 ms)
+1798627455.142472 pai-call: line line-819 called by ForMe after 22104 ms (best hearing 0.815)
+1798627455.144716 pai-call: line line-819 settled: called by ForMe after 22104 ms (best hearing 0.815)
+1798627455.196106 pai-mind: line line-820: they count on the answer: let go with its words
+1798627455.198830 pai-mind: line line-820: whole; first words 963 ms, the end 1930 ms after it came; 0 acts; model 1: asked at 915 ms, begun at 915 ms, done at 967 ms
+1798627455.198830 pai-mind: reads for line-820: world 3 ms, time 2 ms, memory 85 ms, settings 3 ms, own lines 0 ms, learned 0 ms, names 0 ms
+1798627455.198830 pai-mind: waits for line-820: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 0 ms, not to be heard 799 ms
+1798627455.202777 pai-mind: decision d-1a2c61f28f2.1dffa4-1169 for line-820: said true, quiet -
+1798627456.378210 pai-mind: line line-820: they want not to be heard: nobody can tell, known after 3001 ms
+1798627524.929556 pai-mind: line line-819: the talk begun beside the question is thrown away: the_last_answer
+1798627525.180551 pai-mind: memory for line-819: by words 55 ms, second answer there after 246 ms, vector_wait_us=133878
+1798627526.065252 pai-mind: line line-819: they want not to be heard: no, known after 1135 ms
+1798627527.191178 pai-mind: decision d-1a2c61f28f2.1dffa4-1180 for line-819: said true, quiet -
+1798627529.241440 pai-mind: line line-819: they count on the answer: no
+1798627529.247132 pai-mind: line line-819: whole; first words 2274 ms, the end 4332 ms after it came; 1 acts; model 1: asked at 2263 ms, begun at 2264 ms, done at 2277 ms
+1798627529.248582 pai-mind: reads for line-819: world 3 ms, time 1 ms, memory 260 ms, settings 3 ms, own lines 0 ms, learned 0 ms, names 0 ms
+1798627529.250512 pai-mind: waits for line-819: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 1941 ms, not to be heard 0 ms
+1798627532.910951 pai-mind: line line-826: the answer to line-819 stays, and this one is answered behind it
+1798627543.472479 pai-mind: decision d-1a2c61f28f2.1dffa4-1180 for line-819: said true, quiet -
