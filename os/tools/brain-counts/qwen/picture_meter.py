@@ -119,6 +119,7 @@ def read_record(folder, start_ms, end_ms):
         raise ValueError("End must follow start")
     result = Sample(start_ms, end_ms)
     seen, parts, sizes, ends = {}, {}, {}, {}
+    earlier_skills = {}
     for row in records(folder, result.audit):
         if row.get("what") == "part":
             if isinstance(row.get("is"), str) and isinstance(row.get("text"), str):
@@ -139,6 +140,13 @@ def read_record(folder, start_ms, end_ms):
                 if key in ends and ends[key] != state:
                     result.audit["conflicts"] += 1
                 ends[key] = state
+        # Round two carries only an id and round. Its first question may be
+        # before the window, or in another file encountered later.
+        if at < start_ms and row.get("by") == "stream" and row.get("what") == "asked":
+            facts, key = row.get("facts"), row.get("id")
+            if (isinstance(key, str) and isinstance(facts, dict)
+                    and facts.get("round") == 1 and facts.get("cause") == "skills"):
+                earlier_skills[key] = facts.get("model")
         if not start_ms <= at < end_ms:
             continue
         result.hours.add(at // 3_600_000)
@@ -183,17 +191,28 @@ def read_record(folder, start_ms, end_ms):
         else:
             result.sizes[name] += size
     for (key, turn), (_, cause, service, _) in seen.items():
-        if turn != 1 or service != "Qwen" or cause not in QUESTIONS:
-            continue
-        name = QUESTIONS[cause]
-        state = ends.get(key, "unmatched")
-        result.outcomes.setdefault(name, Counter())[state] += 1
-        if cause != "skills":
-            continue
-        if (key, 2) in seen:
+        if turn == 2:
+            parent = seen.get((key, 1))
+            if parent is None:
+                model = earlier_skills.get(key)
+                if not isinstance(model, str) or not model.strip():
+                    result.audit["bad asks"] += 1
+                    continue
+                if "qwen" not in model.lower():
+                    continue
+            elif parent[1] != "skills" or parent[2] != "Qwen":
+                continue
+            name = QUESTIONS["skills"]
             result.retries[name] += 1
-        for index in range(1, 3 if (key, 2) in seen else 2):
-            values = sizes.get((key, index))
+        elif turn == 1 and service == "Qwen" and cause in QUESTIONS:
+            name = QUESTIONS[cause]
+        else:
+            continue
+        state = ends.get(key, "unmatched")
+        if turn == 1:
+            result.outcomes.setdefault(name, Counter())[state] += 1
+        if name == QUESTIONS["skills"]:
+            values = sizes.get((key, turn))
             lengths = [parts.get(n) if isinstance(n, str) else n for n in (values or [])]
             if len(lengths) != 2 or None in lengths:
                 result.skill_bytes["unknown"] += 1
@@ -202,7 +221,7 @@ def read_record(folder, start_ms, end_ms):
     expected = (end_ms - 1) // 3_600_000 - start_ms // 3_600_000 + 1
     if expected > len(result.hours):
         result.audit["empty hours"] = expected - len(result.hours)
-    if not result.asks:
+    if not result.asks and not result.retries:
         result.audit["no stream asks"] += 1
     return result
 
@@ -250,11 +269,12 @@ def compare(samples):
     print("| question | build | whole | failed | other end | no known end | second asks |")
     print("|---|---|---:|---:|---:|---:|---:|")
     for label, s in samples:
-        for name, c in sorted(s.outcomes.items()):
+        for name in sorted(s.outcomes.keys() | s.retries.keys()):
+            c = s.outcomes.get(name, Counter())
             print(f"| {name} | {label} | {c['whole']} | {c['failed']} | {c['other end']} | "
                   f"{c['unknown end'] + c['unmatched']} | {s.retries[name]} |")
     for label, s in samples:
-        if s.causes["skills"]:
+        if s.causes["skills"] or s.retries[QUESTIONS["skills"]]:
             b = s.skill_bytes
             total = sum(v for k, v in b.items() if k != "unknown")
             print(f"\n{label} skill checks, recorded message bytes including second asks: "

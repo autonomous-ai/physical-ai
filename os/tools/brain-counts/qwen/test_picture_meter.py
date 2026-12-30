@@ -104,6 +104,59 @@ class TestPictureMeter(unittest.TestCase):
             meter.compare([("old", s)])
         self.assertNotIn("PRIVATE", captured.getvalue())
 
+    def test_repeat_start_belongs_to_its_own_window(self):
+        first = ask("pair", -1, 0, "skills")
+        second = ask("pair", 0)
+        second["facts"] = {"round": 2}
+        edge = ask("after", 1000)
+        name = "whether a skill fits"
+        rows = [second, edge, first, second, first]
+        s = self.sample(rows, 1000)
+        self.assertTrue(s.usable())
+        self.assertEqual((s.asks[name], s.retries[name]), (0, 1))
+        self.assertEqual(s.skill_bytes["unknown"], 1)
+        self.assertFalse(self.sample([second, edge], 1000).usable())
+        first["facts"]["model"] = "other"
+        other = self.sample(rows + [ask("step", 10)], 1000)
+        self.assertTrue(other.usable())
+        self.assertEqual(other.retries[name], 0)
+
+    def test_adjacent_windows_count_each_send_once(self):
+        import meter as hourly
+        first = ask("pair", 59_999, 0, "skills")
+        second = ask("pair", 60_000)
+        second["facts"] = {"round": 2}
+        name = "whether a skill fits"
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "day.1.jsonl").write_bytes(encode([second, ask("edge", 120_000)]))
+            Path(tmp, "day.2.jsonl.gz").write_bytes(gzip.compress(encode([first, second, first, ask("s", 0)])))
+            journal = Path(tmp, "j.txt")
+            journal.write_text("".join(
+                f"{t}.000000 lamp x[1]: pai-mind: an ask: {what}, told 1 bytes, "
+                "functions 0, lines 1; 500 tokens, 0 known from before, 50 in the answer; "
+                "headers at 900 ms, begun at 900 ms\n" for t, what in ((1, "a step"), (61, name), (62, name))))
+
+            def sends(start, stop):
+                row = hourly.side("edge", start, stop, tmp, [journal, journal])
+                self.assertFalse(row["wrong"])
+                return row["rows"][name]["begun"] * row["hours"]
+
+            self.assertEqual([sends(0, 60_000), sends(60_000, 120_000), sends(0, 120_000)], [1, 1, 2])
+
+    def test_answer_crossing_start_does_not_create_an_ask(self):
+        import meter as hourly
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "day.1.jsonl").write_bytes(encode([
+                ask("old", -100), ask("inside", 300), ask("end", 60000)]))
+            journal = Path(tmp, "j.txt")
+            journal.write_text("".join(
+                f"{t}.000000 lamp x[1]: pai-mind: an ask: a step, told 1 bytes, functions 0, "
+                "lines 1; 500 tokens, 0 known from before, 50 in the answer; "
+                "headers at 900 ms, begun at 900 ms\n" for t in (1, 2)))
+            measured = hourly.side("crossing", 0, 60000, tmp, [journal])
+            step = measured["rows"][meter.STEP]
+            self.assertEqual((step["begun"], step["answered"], step["read"]), (60, 120, 30000))
+
     def test_empty_hour_is_flagged(self):
         s = self.sample([ask("a", 0), ask("end", 7_200_000)], 7_200_000)
         self.assertFalse(s.usable())
