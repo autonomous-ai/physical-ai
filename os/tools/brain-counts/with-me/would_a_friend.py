@@ -10,19 +10,21 @@
 **The sheet has people's words in it. It stays on the Mac the recording is on, and goes with it.** Printed are counts alone.
 
 **A row is one thought's doing:** what it said aloud, and each move, light and skill that began, together. No feeling, no note, nothing by another part (the head that follows a face is row 3's), and none that never began. Beside it what a friend in
-the room would have known: who was there, what it saw, what was said and happened in the 90 s before, and what it had done by itself in the ten minutes before. No clock, no build, nothing of why the thought began. The rows of all parts lie mixed by lot. Of a part
-with over 60 things 60 are drawn by lot, and stand for all of them.
-One letter each: **f** a friend would do or say that here · **n** needless · **s** the same again.
+the room would have known: who was there, what it saw, what was said and happened in the 90 s before, and the last three things it had done by itself within ten minutes, with how long ago it did the same. *Not all of them: a lamp that does more would be known by the length of its rows* (Reviewer 6, 8222728671).
+No clock, no build, nothing of why the thought began. The rows of all parts lie mixed by lot. Of a part with over 120 things 120 are drawn by lot, and stand for all of them.
+One letter each: **f** a friend would do or say that here · **s** the same again without a new reason · **n** otherwise needless · **u** the row doesn't tell enough. Behind it, if they like, which of the things a friend would do are of one kind: `7 f # G3`.
 
 **Bars, the PM's, before any of these hours** (parts of one name lie together, `before` against the other; per hour in which people were there; each reader's own number, and the middle of the two is judged):
-- as many **f** an hour, 8 of 10 at least; as many *different* ones among them (`what_it_sees.alike` over all its words), 8 of 10 at least
+- as many **f** an hour, 8 of 10 at least; as many *different* ones among them, 8 of 10 at least: by the readers' own groups where every **f** has one, else one kind is whatever hangs together by like words (`what_it_sees.alike`), in whatever order they come (Results, 8222812415).
+  Kinds don't grow with the hour as things do. Where a part was drawn from, they are reckoned by the whole hour and by the drawn share of it, and only what both say is a verdict
 - **n** and **s** together at most half as many
-With people there for half an hour or more in fewer than two hours of either side the first says only "under a half" or "can't be told yet", as `by_the_hour.py --alive` does (Reviewer 6): one hour can't tell 8 of 10 from 10 of 10.
+Are more than a tenth of a reader's rows **u**, there is no verdict. With people there for half an hour or more in fewer than two hours of either side the first says only "under a half" or "can't be told yet", as `by_the_hour.py --alive` does (Reviewer 6): one hour can't tell 8 of 10 from 10 of 10.
 *It can't say* what the lamp left undone, a friend's word that never came: that's in no list of what it did."""
 import argparse
 import bisect
 import collections
 import datetime
+import itertools
 import json
 import os
 import pathlib
@@ -35,13 +37,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "qwen")]
 import by_the_hour as hour_  # noqa: E402
 import lost_remarks  # noqa: E402
+import with_me  # noqa: E402
 import same_result as same  # noqa: E402
 from same_result import HOUR, sees  # noqa: E402
 from with_me import ZONE  # noqa: E402
 
 TOPICS = ("act/request", "act/progress", "mind/decision", "voice/line", "hearing/line", "call/verdict", "world/events", "world/state", "thought/step")
-MOST, BEFORE_MS = 60, 90_000
-MARKS = "fns"
+MOST, BEFORE_MS, LAST = 120, 90_000, 3
+MARKS = "fnsu"
 # The first are the line itself, the others a head that moved: a friend sees that, and how many of them are told differs from build to build.
 LEFT_OUT = {"talking", "talking_over", "paused", "said", "heard", "judged", "outcome", "called", "faced_line", "conversation", "conversation_over", "task_began", "face_came", "face_gone", "facing", "facing_away", "near", "moved_back", "known"}
 TO = {"person": "to somebody else", "phone": "on the phone", "self": "to themselves", "radio": "out of a radio", "pet": "to a pet"}
@@ -50,6 +53,8 @@ TO = {"person": "to somebody else", "phone": "on the phone", "self": "to themsel
 def doings(told):
     """[(when it began, its thought, [what it did, in words])] of each thought that did something by itself."""
     asked, began, out = {}, {}, collections.defaultdict(list)
+    # A ring or a job's news is a moment of the mind's as well, and no thought's.
+    thoughts = {body.get("id") for _, topic, body in told if topic == "thought/step"}
     lines = collections.defaultdict(list)
     for at, topic, body in told:
         if topic == "act/request" and body.get("from") == "thought":
@@ -66,13 +71,18 @@ def doings(told):
     for _, topic, body in told:
         if topic == "mind/decision" and body.get("cause") == "moment" and body.get("said") is True:
             its = [one for ask in body.get("says") or [] for one in lines.get(ask, [])]
-            if its:
+            if its and lost_remarks.step(body.get("cause_id")) in thoughts:
                 out[lost_remarks.step(body.get("cause_id"))].append((min(at for at, _ in its), f'it says: "{" ".join(dict.fromkeys(text for _, text in sorted(its)))}"'))
     return sorted((min(at for at, _ in its), name, [what for _, what in sorted(its)]) for name, its in out.items())
 
 
 def ago(ms):
     return f"{ms / 1000:.0f} s ago" if ms < 100_000 else f"{ms / 60_000:.0f} min ago"
+
+
+def is_like(one, other):
+    one, other = ((" ".join(sorted(its)), its) for its in (sees.bag(one), sees.bag(other)))
+    return same.same("", one, other)
 
 
 def around(told):
@@ -106,8 +116,10 @@ def around(told):
         many = world.get("people_in_view") or 0
         who = f"{many} in view" if many else "somebody there, out of view" if (world.get("here") or {}).get("someone") is not False else "nobody"
         lately = past[bisect.bisect_left(times, when - BEFORE_MS):bisect.bisect_left(times, when)]
-        did = [(at, what) for at, _, whats in before if when - same.TEN_MIN <= at < when for what in whats]
-        return {"who": who + (", talking with the lamp" if world.get("conversation_open") else ""), "saw": saw.get(name, ""), "lately": [(when - at, what) for at, what in lately], "did": [(when - at, what) for at, what in did]}
+        did = [(when - at, " · ".join(whats)) for at, _, whats in before if when - same.TEN_MIN <= at < when]
+        now = next((" · ".join(whats) for at, other, whats in before if other == name), "")
+        again = [ms for ms, what in did[:-LAST] if is_like(what, now)]
+        return {"there": with_me.where(world) in hour_.PEOPLE, "who": who + (", talking with the lamp" if world.get("conversation_open") else ""), "saw": saw.get(name, ""), "lately": [(when - at, what) for at, what in lately], "did": did[-LAST:], "again": again}
     return at_
 
 
@@ -120,12 +132,13 @@ def rows_of(told, parts, most=MOST, seed=None):
         seconds = sum(n for place, n in hour_.seconds_at(placed, begin, end).items() if place in hour_.PEOPLE)
         its = [one for one in all_ if begin <= one[0] < end]
         there = [(one, at_(one[0], one[1], all_)) for one in its]
-        there = [one for one in there if not one[1]["who"].startswith("nobody")]
+        # By the same measure as the seconds.
+        there = [one for one in there if one[1]["there"]]
         drawn = there if len(there) <= most else draw.sample(there, most)
-        one = sums.setdefault(name, {"things": 0, "drawn": 0, "seconds": 0, "hours": 0, "alone": 0})
+        one = sums.setdefault(name, {"things": 0, "drawn": 0, "seconds": 0, "whole_seconds": 0, "hours": 0, "alone": 0})
         share = len(drawn) / len(there) if there else 1
         # A drawn part counts as so much shorter an hour: its marks stand for all.
-        for key, more in (("things", len(there)), ("drawn", len(drawn)), ("seconds", seconds * share), ("hours", seconds >= hour_.LEAST_S), ("alone", len(its) - len(there))):
+        for key, more in (("things", len(there)), ("drawn", len(drawn)), ("seconds", seconds * share), ("whole_seconds", seconds), ("hours", seconds >= hour_.LEAST_S), ("alone", len(its) - len(there))):
             one[key] += more
         out += [{"part": name, "what": what, "around": around_} for (_, _, what), around_ in drawn]
     draw.shuffle(out)
@@ -133,63 +146,77 @@ def rows_of(told, parts, most=MOST, seed=None):
 
 
 def sheet(rows):
-    lines = ["# What a lamp did by itself: would a friend do or say that here?", "", "One letter for each row, in `marks.txt`: **f** a friend would do or say that here · **n** needless · **s** the same again, it had just done or said that.",
+    lines = ["# What a lamp did by itself: would a friend do or say that here?", "", "One letter for each row, in `marks.txt`: **f** a friend would do or say that here · **s** the same again without a new reason · **n** otherwise needless · **u** the row doesn't tell enough.",
+             "Behind an **f**, if you like, which of them are of one kind, the same purpose and the same sort of help: `7 f # G3`.",
              "Read each by itself. The rows are of several hours and lie mixed by lot. *People's words stand here: this file stays on this Mac.*", ""]
     for n, row in enumerate(rows, 1):
         it = row["around"]
         lines += [f"## {n}", f"There: {it['who']}." + (f" It saw: {it['saw']}" if it["saw"] else ""), *(f"- {ago(ms)}, {what}" for ms, what in it["lately"])]
-        lines += [f"- *by itself, {ago(ms)}: {what}*" for ms, what in it["did"]] + ["", "**It does this now:** " + " · ".join(row["what"]), ""]
+        lines += [f"- *by itself, {ago(ms)}: {what}*" for ms, what in it["did"]]
+        lines += [f"- *and the same or much like it, {', '.join(ago(ms) for ms in it['again'])}*"] * bool(it["again"]) + ["", "**It does this now:** " + " · ".join(row["what"]), ""]
     return "\n".join(lines)
 
 
 def read_marks(text, many):
-    """{row: letter}, each row once."""
-    out = {}
+    """({row: letter}, each row once; {row: its group})."""
+    out, groups = {}, {}
     for line in text.splitlines():
-        line = line.split("#")[0].strip()
+        line, _, note = (part.strip() for part in line.partition("#"))
         if not line:
             continue
-        found = re.fullmatch(r"(\d+)\W+([fnsFNS])", line)
+        found = re.fullmatch(r"(\d+)\W+([fnsuFNSU])", line)
         if not found or int(found[1]) in out or not 1 <= int(found[1]) <= many:
             raise ValueError(f"can't read this line of the marks: {line[:20]!r}")
         out[int(found[1])] = found[2].lower()
+        if group := re.match(r"[Gg]\s*(\d+)", note):
+            groups[int(found[1])] = int(group[1])
     if len(out) != many:
         raise ValueError(f"{len(out)} of {many} rows have a mark")
-    return out
+    return out, groups
 
 
 def different(rows):
-    kept = []
-    for words in rows:
+    """How many kinds these words are of: whatever hangs together by like ones is one, so that no order changes it."""
+    names, kinds = [(" ".join(sorted(words)), frozenset(words)) for words in rows], []
+    for one in names:
         # By name as well: one of a single word is like another only if it is that word.
-        one = " ".join(sorted(words)), frozenset(words)
-        if not any(same.same("", one, other) for other in kept):
-            kept.append(one)
-    return len(kept)
+        near = [kind for kind in kinds if any(same.same("", one, other) for other in kind)]
+        kinds = [kind for kind in kinds if kind not in near] + [[one, *(other for kind in near for other in kind)]]
+    return len(kinds)
 
 
 def judge(key, readers):
     rows, sums = key["rows"], key["parts"]
+    readers, groups = [marks for marks, _ in readers], [its for _, its in readers]
     names = list(sums)
     first, said = names[0], {}
     bags = [frozenset(row["words"]) for row in rows]
     hours = {name: max(1e-9, sums[name]["seconds"] / 3600) for name in names}
+    whole = {name: max(1e-9, sums[name]["whole_seconds"] / 3600) for name in names}
+    unclear = max(sum(mark == "u" for mark in marks.values()) for marks in readers)
     counts = {}
     for name in names:
         its = [n for n, row in enumerate(rows, 1) if row["part"] == name]
         each = [collections.Counter(marks[n] for n in its) for marks in readers]
-        kinds = [different([bags[n - 1] for n in its if marks[n] == "f"]) for marks in readers]
-        counts[name] = {"f": [one["f"] for one in each], "different": kinds, "n and s": [one["n"] + one["s"] for one in each]}
+        friends = [[n for n in its if marks[n] == "f"] for marks in readers]
+        # By their own groups where every such row of the sheet has one, else by like words.
+        by_hand = [all(n in own for n, mark in marks.items() if mark == "f") for marks, own in zip(readers, groups)]
+        kinds = [len({own[n] for n in some}) if hand else different([bags[n - 1] for n in some]) for some, own, hand in zip(friends, groups, by_hand)]
+        counts[name] = {"f": [one["f"] for one in each], "different": kinds, "n and s": [one["n"] + one["s"] for one in each], "u": [one["u"] for one in each]}
     alike = sum(readers[0][n] == readers[1][n] for n in readers[0])
     print(f"{len(rows)} rows, the two gave the same letter in {alike}, {100 * alike / max(1, len(rows)):.0f} of 100\n")
     print("| an hour with people there: reader A · B | " + " | ".join(names) + " |\n|---|" + "---:|" * len(names))
     print("| things it did by itself, drawn | " + " | ".join(f"{sums[name]['things']}, {sums[name]['drawn']}" for name in names) + " |")
     print("| hours of half an hour and more | " + " | ".join(str(sums[name]["hours"]) for name in names) + " |")
-    for what, text in (("f", "a friend would"), ("different", "… different ones"), ("n and s", "needless, or the same again")):
+    for what, text in (("f", "a friend would"), ("different", "… different ones"), ("n and s", "needless, or the same again"), ("u", "the row didn't tell enough")):
         print(f"| {text} | " + " | ".join(" · ".join(f"{n / hours[name]:.1f}" for n in counts[name][what]) for name in names) + " |")
     print()
     middle = lambda name, what: sum(counts[name][what]) / 2  # noqa: E731
     for name in names[1:]:
+        if unclear * 10 > len(rows):
+            said[name, "f"] = said[name, "different"] = said[name, "n and s"] = "no verdict"
+            print(f"- {name}: **no verdict,** {unclear} of {len(rows)} rows didn't tell one of the two enough")
+            continue
         enough = min(sums[first]["hours"], sums[name]["hours"]) >= 2
         for what in ("f", "different"):
             before, after = (round(middle(first, what)), sums[first]["seconds"]), (round(middle(name, what)), sums[name]["seconds"])
@@ -199,9 +226,13 @@ def judge(key, readers):
                 continue
             ratio = (middle(name, what) / hours[name]) / (middle(first, what) / hours[first])
             few = sum(hour_.chance(before, after, 0.8)[: after[0] + 1])
-            said[name, what] = ("held" if ratio >= 0.8 else "MISSED") if enough else "under a half" if ratio < 0.5 and few <= 0.05 else "can't be told yet"
+            by_whole = (middle(name, what) / whole[name]) / (middle(first, what) / whole[first]) if what == "different" else ratio
+            if not enough:
+                said[name, what] = "under a half" if max(ratio, by_whole) < 0.5 and few <= 0.05 else "can't be told yet"
+            else:
+                said[name, what] = "can't be told" if (ratio >= 0.8) != (by_whole >= 0.8) else "held" if ratio >= 0.8 else "MISSED"
             as_much, half = sum(hour_.chance(before, after, 1)[: after[0] + 1]), sum(hour_.chance(before, after, 0.5)[after[0]:])
-            print(f"- {name}, {what}: {ratio:.2f} times as many an hour: **{said[name, what]}** (one just as good would show no more in {100 * as_much:.0f} of 100, one half as good no less in {100 * half:.0f})")
+            print(f"- {name}, {what}: {ratio:.2f} times as many an hour{f', {by_whole:.2f} by the whole hours' if abs(by_whole - ratio) > 0.005 else ''}: **{said[name, what]}** (one just as good would show no more in {100 * as_much:.0f} of 100, one half as good no less in {100 * half:.0f})")
         was, is_ = middle(first, "n and s") / hours[first], middle(name, "n and s") / hours[name]
         said[name, "n and s"] = "held" if is_ <= was / 2 else "MISSED"
         print(f"- {name}, needless or the same again: {is_:.1f} an hour, {was:.1f} before: **{said[name, 'n and s']}**" + ("" if enough else " (one hour alone)"))
@@ -218,6 +249,7 @@ def test():
              (base + 5_300, "act/request", {"id": "s-1-2", "from": "thought", "action": {"kind": "light", "what": "brighter", "args": {"seconds": 30}}}), (base + 5_400, "act/progress", {"id": "s-1-2", "status": "stopped"}),
              (base + 5_500, "act/progress", {"id": "s-1-0", "status": "started"}), (base + 5_900, "act/progress", {"id": "s-1-0", "status": "done"}), (base + 6_000, "act/request", {"id": "attention-3", "from": "attention", "action": {"kind": "body", "what": "look"}}), (base + 6_100, "act/progress", {"id": "attention-3", "status": "started"}),
              (base + 7_000, "voice/line", {"ask": "v-1", "text": "Under the newspaper!"}), (base + 9_000, "voice/line", {"ask": "v-1", "text": "Under the newspaper!"}), (base + 9_100, "mind/decision", {"cause": "moment", "cause_id": "s-1-1", "said": True, "says": ["v-1"]}),
+             (base + 9_200, "voice/line", {"ask": "v-2", "text": "Your tea is ready."}), (base + 9_300, "mind/decision", {"cause": "moment", "cause_id": "ring-7", "said": True, "says": ["v-2"]}),
              (base + 60_000, "act/request", {"id": "s-2-0", "from": "thought", "action": {"kind": "act", "what": "lean"}}), (base + 60_100, "act/progress", {"id": "s-2-0", "status": "started"})]
     world = [(base + s * 1_000, "world/state", {"people_in_view": 2, "here": {"someone": True}}) for s in range(3_600)]
     told = sorted(hello + world, key=lambda row: row[0])
@@ -225,7 +257,7 @@ def test():
     rows, sums = rows_of(told, [("before", base, base + HOUR)], seed=1)
     text = sheet(rows)
     assert len(rows) == 2 and round(sums["before"]["seconds"]) in (3_599, 3_600) and sums["before"]["hours"] == 1, sums
-    assert 'somebody to somebody else: "Where are my keys?"' in text and "brr" not in text and "laughed" in text and "talking" not in text and "facing" not in text and "2 in view" in text and "a bunch of keys" in text and "*by itself, 55 s ago: act: lean*" in text, text
+    assert 'somebody to somebody else: "Where are my keys?"' in text and "brr" not in text and "laughed" in text and "talking" not in text and "facing" not in text and "2 in view" in text and "a bunch of keys" in text and '*by itself, 55 s ago: act: lean · it says: "Under the newspaper!"*' in text, text
     assert not re.search(r"before\W+door|s-1|2026|2027|\d\d:\d\d", text), "nothing says which hour it was"
 
     # Hours of made-up doings: `many` things, each another one.
@@ -245,22 +277,48 @@ def test():
                 given.append((name, at, at + HOUR))
                 at += 2 * HOUR
         rows, sums = rows_of(sorted(told, key=lambda row: row[0]), given, seed=5)
+        # A reader sees the same length of row from either hour.
+        assert max(len(row["around"]["did"]) for row in rows) <= LAST
         seen, readers = collections.Counter(), [{}, {}]
         for n, row in enumerate(rows, 1):
             seen[row["part"]] += 1
             good = seen[row["part"]] % 10 < friend[row["part"]]
             readers[0][n], readers[1][n] = ("f" if good else "n"), ("f" if good else "s")
-        return judge({"rows": [{"part": row["part"], "words": sorted(sees.bag(" ".join(row["what"])))} for row in rows], "parts": sums}, readers), sums
-    said, sums = play([80, 80], [20, 20], {"before": 2, "door": 8})
+        return judge({"rows": [{"part": row["part"], "words": sorted(sees.bag(" ".join(row["what"])))} for row in rows], "parts": sums}, [(marks, {}) for marks in readers]), sums
+    said, sums = play([160, 160], [40, 40], {"before": 2, "door": 8})
     assert said == {("door", "f"): "held", ("door", "different"): "held", ("door", "n and s"): "held"}, said
-    # Sixty of eighty are drawn and stand for all of them.
-    assert sums["before"]["things"] == 160 and sums["before"]["drawn"] == 120 and round(sums["before"]["seconds"] / 3600, 2) == 1.5
+    # A hundred and twenty of 160 are drawn and stand for all of them; an hour like today's stands whole.
+    assert sums["before"]["things"] == 320 and sums["before"]["drawn"] == 240 and round(sums["before"]["seconds"] / 3600, 2) == 1.5 and round(sums["before"]["whole_seconds"] / 3600, 2) == 2
+    assert play([83, 83], [20, 20], {"before": 2, "door": 8})[1]["before"]["drawn"] == 166
     dull = play([80, 80], [10, 10], {"before": 3, "door": 5})[0]
     assert dull["door", "f"] == "MISSED" and dull["door", "n and s"] == "held", dull
     assert play([80], [20], {"before": 2, "door": 8})[0]["door", "f"] == "can't be told yet" and play([80], [6], {"before": 5, "door": 3})[0]["door", "f"] == "under a half"
     assert play([40, 40], [40, 40], {"before": 5, "door": 5})[0]["door", "n and s"] == "MISSED"
     assert different([{"red", "cup", "table"}, {"red", "cup", "table"}, {"rain"}, {"nod"}, {"rain"}]) == 3
-    assert read_marks("1 f\n2: N  # why\n\n3 s", 3) == {1: "f", 2: "n", 3: "s"}
+    # Results': the middle one is like both others, which aren't like each other. One kind, in all six orders.
+    three = [{"red", "blue", "gold"}, {"red", "blue", "gold", "green"}, {"blue", "gold", "green"}]
+    assert {different(order) for order in itertools.permutations(three)} == {1}
+    # Reviewer 6's: ten kinds on both sides, 83 things an hour and 20. Nothing of the kinds is lost, and it doesn't say so; the things are fewer, and it does. 120 are drawn of 160: by the whole hour the kinds are as many, by the drawn share not, so it can't be told.
+    def ten(before, door, drawn=None):
+        rows, parts = [], {}
+        for name, many in (("before", before), ("door", door)):
+            some = min(many, drawn or many)
+            rows += [{"part": name, "words": [word(n % 10) + end for end in "qwe"]} for n in range(2 * some)]
+            parts[name] = {"things": 2 * many, "drawn": 2 * some, "seconds": 7_200 * some / many, "whole_seconds": 7_200, "hours": 2, "alone": 0}
+        marks = {n: "f" for n in range(1, len(rows) + 1)}
+        return judge({"rows": rows, "parts": parts}, [(marks, {}), (marks, {})])
+    assert ten(83, 20)["door", "different"] == ten(120, 60)["door", "different"] == "held" and ten(83, 20)["door", "f"] == "MISSED" and ten(160, 20, 120)["door", "different"] == "can't be told"
+    # By the readers' own groups: two kinds before and one behind the door, whatever the words.
+    rows = [{"part": "before", "words": ["a"]}, {"part": "before", "words": ["a"]}, {"part": "door", "words": ["b"]}, {"part": "door", "words": ["c"]}]
+    parts = {name: {"things": 2, "drawn": 2, "seconds": 7_200, "whole_seconds": 7_200, "hours": 2, "alone": 0} for name in ("before", "door")}
+    grouped = read_marks("1 f # G1\n2 f # G2\n3 f # g 1\n4 f # G1 the same again", 4)
+    assert grouped[1] == {1: 1, 2: 2, 3: 1, 4: 1} and judge({"rows": rows, "parts": parts}, [grouped, grouped])["door", "different"] == "MISSED"
+    assert judge({"rows": rows, "parts": parts}, [read_marks("1 f\n2 u\n3 f\n4 f", 4)] * 2)["door", "f"] == "no verdict"
+    # What it did before: the last three, and how long ago the same.
+    many = [(base + n * 30_000, f"t-{n}", ["act: nod" if n in (2, 15) else f"act: {word(n)}"]) for n in range(16)]
+    it = around([(base, "world/state", {"people_in_view": 1})])(base + 450_000, "t-15", many)
+    assert [ms for ms, _ in it["did"]] == [90_000, 60_000, 30_000] and it["again"] == [390_000], it
+    assert read_marks("1 f\n2: N  # why\n\n3 s", 3) == ({1: "f", 2: "n", 3: "s"}, {})
     for wrong in ("1 f\n1 n", "1 f", "1 x\n2 f", "3 f\n1 f"):
         try:
             read_marks(wrong, 2)
