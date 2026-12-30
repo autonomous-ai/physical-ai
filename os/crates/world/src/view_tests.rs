@@ -10719,3 +10719,48 @@ fn a_number_without_a_print_in_between_ends_no_visit() {
     let told = visit(180, &["f4", "f6"], json!({"f6": "f5"}));
     assert_ne!(told.get("f6"), first.as_ref());
 }
+
+/// Somebody sat at the lamp, and went. Twenty walk by across the room, of whom no print is ever read. The eyes still know who sat there, and say so
+/// as they are back: they are the one from before, and no new face.
+#[test]
+fn who_sat_there_is_not_forgotten_for_those_who_walk_by() {
+    let mut run = Replay::new();
+    let mut look = |s: u64, faces: Vec<Value>, again: Value| {
+        let now = T0 + s * S;
+        let here = !faces.is_empty();
+        run.feed(
+            Input::Faces,
+            "eyes",
+            now,
+            json!({"faces": faces, "again": again}),
+        );
+        run.presence(now, here, 0);
+        let people = run.world.view(now, false).people;
+        people
+            .into_iter()
+            .map(|one| (one.track, one.away_s))
+            .collect::<Vec<_>>()
+    };
+    for s in 1..30 {
+        look(s, vec![face_json("f1", 0.3, true, None)], json!({}));
+    }
+    for n in 0..20 {
+        let far = face_json(&format!("f{}", n + 2), 0.05, false, None);
+        look(40 + n * 3, vec![far], json!({}));
+        look(41 + n * 3, vec![], json!({}));
+    }
+    for s in 110..180 {
+        look(s, vec![], json!({}));
+    }
+    let back = look(
+        180,
+        vec![face_json("f30", 0.3, true, None)],
+        json!({"f30": "f1"}),
+    );
+    assert_eq!(
+        back.iter()
+            .map(|(track, _)| track.as_str())
+            .collect::<Vec<_>>(),
+        ["f1"]
+    );
+}
