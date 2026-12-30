@@ -3,10 +3,12 @@
 //!
 //!     gzip -dc BUS*.jsonl.gz | cargo run --release -p pai-msgs --example world_changes
 //!
+//! With `-- --ids` it prints in place of the table the id of each step that would have been asked, one a line, for a script that asks what came of the others.
+//!
 //! Reads one message a line: `{"t", "at", "b"}` or a recorder's `{"header", "payload_b64"}`, `world/state` and `thought/step` whole. A step begun by a
 //! change is asked as today. One begun by the clock is asked if the world's picture as it began differs from the one the last step that was asked
 //! had. **What it can't see:** a camera picture that differs, and what a step not asked would have changed itself. So it is the world's half alone.
-//! Prints counts and the names of facts, no word, no id, no time of day.
+//! Prints counts and the names of facts, no word, no time of day.
 use pai_msgs::world_differs::ToldWorld;
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -60,6 +62,8 @@ struct Count {
     by_clock: u32,
     unknown: u32,
     asked: u32,
+    /// The ids of all that would have been asked, those begun by a change among them.
+    ids: Vec<String>,
     facts: BTreeMap<&'static str, (u32, u32)>,
     first_us: Option<u64>,
     last_us: u64,
@@ -88,6 +92,7 @@ impl Count {
                 return;
             };
             let clock = body["cause"] == "clock";
+            let id = body["id"].as_str().unwrap_or("?").to_owned();
             let now = (self.worlds.iter().rev()).find(|(from, _)| *from <= at_us);
             let Some(now) = now.map(|(_, told)| told.clone()) else {
                 self.unknown += 1;
@@ -97,6 +102,7 @@ impl Count {
             self.last_us = self.last_us.max(at_us);
             if !clock {
                 self.by_change += 1;
+                self.ids.push(id);
                 self.had = Some(now);
                 return;
             }
@@ -109,6 +115,7 @@ impl Count {
                 return;
             }
             self.asked += 1;
+            self.ids.push(id);
             for name in &changed {
                 let count = self.facts.entry(name).or_default();
                 count.0 += 1;
@@ -159,7 +166,11 @@ fn main() {
             count.take(&topic, &body);
         }
     }
-    print!("{}", count.told());
+    if std::env::args().any(|one| one == "--ids") {
+        println!("{}", count.ids.join("\n"));
+    } else {
+        print!("{}", count.told());
+    }
 }
 
 #[cfg(test)]
@@ -172,7 +183,7 @@ mod tests {
         let mut count = Count::default();
         let room = |at_ms: u64, someone: bool| json!({"at_ms": at_ms, "seq": at_ms, "here": {"someone": someone}, "conversation_open": false});
         let mut say = |topic: &str, body: Value| count.take(topic, &body);
-        let step = |at_ms: u64, cause: &str| json!({"at_us": at_ms * 1_000, "cause": cause});
+        let step = |at_ms: u64, cause: &str| json!({"id": format!("s-{at_ms}"), "at_us": at_ms * 1_000, "cause": cause});
         say("thought/step", step(5, "clock"));
         for n in 0..20 {
             say("world/state", room(1_000 + n * 1_000, n >= 10));
@@ -193,6 +204,7 @@ mod tests {
             (count.by_clock, count.asked, count.by_change, count.unknown),
             (6, 2, 1, 1)
         );
+        assert_eq!(count.ids, ["s-2000", "s-11500", "s-15000"]);
         assert_eq!(
             count.facts,
             BTreeMap::from([("somebody is here", (1, 1)), ("the first one", (1, 1))])
