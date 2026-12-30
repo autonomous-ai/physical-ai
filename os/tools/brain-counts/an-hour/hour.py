@@ -11,7 +11,7 @@ Topics it needs: hearing/line call/verdict voice/line voice/state light/state sp
 By itself it can say: let go or taken; that one word of each group of `holds` is in the answer, in what was said to its end: one that stands only in an answer that was cut short is to be read, with that beside it; how a setting stands (`stands`). All else stands as "to read", with the line's `means` beside it, and what the lamp did: first what its answer to this very line asked for, by a call or by a mark in its words, then everything, its own small moves among it. Which of them a person wanted, a person reads. If the first is empty for the whole hour, the record lacks `mind/decision`, and that's no word against the lamp.
 Wrong, whatever the words: not taken, or taken and no word and no act, or taken where it was said to each other.
 Apart, in no number: the line wasn't heard at all; a stop wasn't heard as one, and then the line behind it as well, as that's the ear's and not the talk's; the timer rang into it; or a "back" came less than twenty minutes behind what it goes
-back to.
+back to, or what it goes back to was never played or never heard. That the lamp answered that badly, or let it go, is no excuse: it had heard it.
 
 **Bars, set before it's played (Builder 4's, #13122 8187660042):** 54 of 60 right, and of the ten "back" nine; with fewer than eight of the ten fit to count that bar says nothing, and the hour as a whole isn't "held" (Rooms A and Builder 4, #13165 8202225800). With fewer than 60 that count: nine in ten. The last twenty cases aren't slower than the first twenty: from the end of their words to the
 lamp's first sound, the middle of each, at most 0.3 s more. For that small talk, questions and second lines alone, 13 of the first and 7 of the last, as the two ends of the hour hold different kinds; with fewer than five on a side no verdict (Builder 4, #13165 8190500267). An hour with fewer than 50 that count says nothing."""
@@ -155,6 +155,9 @@ def read(folder, path=HERE / "an-hour.json"):
             row["says"] = "behind no stop"
         elif case["want"] == "let go":
             row["says"] = "wrong: taken" if opened or words else "right"
+        elif case.get("back") and next((one["says"] for one in out if one["case"]["id"] == case["back"]), "not played") in ("not played", "not heard"):
+            # Right or wrong it says nothing of what the lamp kept: it never had the first half (Customize, #13196).
+            row["says"] = "no pair"
         elif case.get("back") and case["back"] in times and said[0]["from"] - times[case["back"]] < BACK_MS:
             row["says"] = "too early"
         elif not opened:
@@ -196,7 +199,7 @@ def told(folder, marks, path=HERE / "an-hour.json"):
     for row in all_of:
         kinds[row["case"]["kind"]][row["says"].split(":")[0]] += 1
     print("\nthe record has: " + ", ".join(f"{topic} {count}" for topic, count in all_of[0]["topics"].items()))
-    names = ("right", "wrong", "to read", "not heard", "behind no stop", "rung into", "too early", "not played")
+    names = ("right", "wrong", "to read", "not heard", "behind no stop", "rung into", "too early", "no pair", "not played")
     print(f"\n| kind | {' | '.join(names)} |\n|---|{'---:|' * len(names)}")
     for kind, its in kinds.items():
         print(f"| {kind} | {' | '.join(str(its[name]) for name in names)} |")
@@ -210,7 +213,8 @@ def told(folder, marks, path=HERE / "an-hour.json"):
         return None
     # What rang into a line may be the reminder's own first sound.
     waits = [[row["after_s"] for row in part if row["after_s"] is not None and row["case"]["kind"] in ALIKE and row["says"] != "rung into"] for part in (all_of[:ENDS], all_of[-ENDS:])]
-    slower = None if min(map(len, waits)) < 5 else statistics.median(waits[1]) - statistics.median(waits[0])
+    # In whole ms: 1.8 - 1.5 is a hair more than 0.3.
+    slower = None if min(map(len, waits)) < 5 else round(1000 * (statistics.median(waits[1]) - statistics.median(waits[0]))) / 1000
     print(f"\nfirst sound behind their words, the middle, {', '.join(ALIKE)}: " + " · ".join(f"{name} {ENDS} cases {statistics.median(part):.1f} s of {len(part)}" if part else f"{name} {ENDS} cases none" for name, part in zip(("first", "last"), waits)))
     counts, back = total["right"] + total["wrong"], kinds["back"]
     if total["to read"]:
@@ -331,6 +335,22 @@ def test():
         assert len(named) == 11 and all(rows[name]["says"] == "to read" and CUT in rows[name]["answer"] for name in named), rows
         assert told(folder, {name: True for name in read_all if name not in named}) is None and told(folder, read_all) is True and told(folder, read_all | {name: False for name in named}) is False
         assert all(row["says"] == "right" for row in read(play(folder, cut=named, whole_too=True)) if row["case"]["id"] in named)
+        # Two halves make a return: without the first, played or heard, the second counts nothing, however right it is.
+        firsts = {one["id"]: one["back"] for one in plan if one["kind"] == "back"}
+        for gone in (3, 2):
+            its = list(firsts.values())[:gone]
+            rows = {row["case"]["id"]: row["says"] for row in read(play(folder, lost=its))}
+            assert [name for name, says in rows.items() if says == "no pair"] == [name for name, first in firsts.items() if first in its], rows
+            assert told(folder, read_all) is (None if gone == 3 else True)
+            path = pathlib.Path(folder) / "cases.jsonl"
+            play(folder)
+            path.write_text("".join(line for line in path.read_text().splitlines(True) if json.loads(line)["id"] not in its))
+            assert told(folder, read_all) is (None if gone == 3 else True)
+        # It let the first half go, or got it wrong: it had heard it, so the return counts.
+        assert says("hour-31", spoil="hour-02") == "right"
+        # The bar for its quickness, to the millisecond.
+        for slow, held in ((299, True), (300, True), (301, False)):
+            assert told(play(folder, slow=slow), read_all) is held, slow
         # Another list by the same reader: a setting by its own words, one let go, and no verdict.
         other = pathlib.Path(folder) / "other.json"
         wants = {"hour-09": next(one["stands"] for one in plan if one["id"] == "hour-09"), "hour-08": "let go"}
