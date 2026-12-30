@@ -2965,6 +2965,9 @@ impl Stream {
         crate::back::Noticed {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
+            // Its words keep their own time: where somebody looks is less than a cell (Customize, 30 December).
+            saw_same_us: (self.last_seeing.as_ref())
+                .and_then(|saw| (self.views.still_as_said()).filter(|same| *same >= saw.at_us)),
             people: self.last_people.clone(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
@@ -6153,13 +6156,6 @@ impl Stream {
             && newest.jpeg.len() <= FRAME_MOST_BYTES
         {
             self.views.sees(newest.at_us, &newest.jpeg);
-            // As long as nothing there is different, that is what it sees now, whenever it last thought.
-            if let Some(saw) = &mut self.last_seeing
-                && newest.at_us.saturating_sub(saw.at_us) >= 1_000_000
-                && let Some(at_us) = self.views.still_as_said()
-            {
-                saw.at_us = at_us;
-            }
         }
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(

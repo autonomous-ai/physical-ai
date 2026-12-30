@@ -9,6 +9,8 @@ use pai_msgs::{MindNotice, MindReason, MindState, MindWithheld, ThoughtAttends};
 pub struct Noticed {
     pub aware: Option<MindNotice>,
     pub saw: Option<MindNotice>,
+    /// When that picture was last seen to be the same still (`MindState::saw_same_us`).
+    pub saw_same_us: Option<u64>,
     pub people: Option<MindNotice>,
     pub chose: Vec<MindReason>,
     pub withheld: Option<MindWithheld>,
@@ -44,6 +46,8 @@ impl Back {
         if let Some(said) = same
             && said.attends.as_ref() == attends
             && (&said.aware, &said.saw) == (&noticed.aware, &noticed.saw)
+            // That it is the same still is news once, and its time goes along with what is said each second.
+            && said.saw_same_us.is_some() == noticed.saw_same_us.is_some()
             && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
             && said.withheld == noticed.withheld
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
@@ -58,6 +62,7 @@ impl Back {
             attends: attends.cloned(),
             aware: noticed.aware,
             saw: noticed.saw,
+            saw_same_us: noticed.saw_same_us,
             people: noticed.people,
             chose: noticed.chose,
             withheld: noticed.withheld,
@@ -148,5 +153,31 @@ mod tests {
             .say(asleep, None, noticed("Sam sat down."), 14)
             .unwrap();
         assert_eq!((slept.aware, slept.withheld), (None, next.withheld));
+    }
+
+    /// That its picture is the same still is said at once, and then with what is said each second.
+    #[test]
+    fn a_picture_that_stays_the_same_is_no_change_each_time() {
+        let same = |at_us: u64| Noticed {
+            saw: Some(MindNotice {
+                at_us: 5,
+                what: "A desk.".into(),
+                forgot_us: None,
+            }),
+            saw_same_us: Some(at_us),
+            ..Noticed::default()
+        };
+        let mut back = Back::default();
+        let other = Noticed {
+            saw_same_us: None,
+            ..same(5)
+        };
+        back.say(None, None, other.clone(), 10).unwrap();
+        let first = back.say(None, None, same(11), 11).unwrap();
+        assert_eq!((first.saw_same_us, first.check()), (Some(11), Ok(())));
+        assert_eq!(back.say(None, None, same(900_000), 900_000), None);
+        let next = back.say(None, None, same(1_000_011), 1_000_011).unwrap();
+        assert_eq!(next.saw_same_us, Some(1_000_011));
+        assert!(back.say(None, None, other, 1_000_012).is_some());
     }
 }

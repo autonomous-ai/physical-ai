@@ -534,6 +534,11 @@ pub struct MindState {
     /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saw: Option<MindNotice>,
+    /// When the camera last showed the very picture `saw` was said of, with nothing in it that differs (0.568). It is said of the picture:
+    /// how somebody in it looks, or what they do, may be another all the same, so `saw` keeps its own time. Absent once something differs, and
+    /// where the two couldn't be compared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saw_same_us: Option<u64>,
     /// How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and
     /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -595,6 +600,7 @@ impl MindState {
             attends: None,
             aware: None,
             saw: None,
+            saw_same_us: None,
             people: None,
             chose: Vec::new(),
             withheld: None,
@@ -632,6 +638,11 @@ impl MindState {
                     return invalid(format!("{what} is empty or over {most} bytes"));
                 }
             }
+        }
+        if let Some(same_us) = self.saw_same_us
+            && !(self.saw.as_ref()).is_some_and(|saw| (saw.at_us..=self.at_us).contains(&same_us))
+        {
+            return invalid("saw_same_us without saw, before it or after at_us".into());
         }
         if (self.withheld).is_some_and(|told| told.at_us == 0 || told.at_us > self.at_us) {
             return invalid("withheld is at 0 or after at_us".into());

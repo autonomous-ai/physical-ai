@@ -5437,6 +5437,26 @@ flowers on the desk.";
         Some(format!("39 s ago: Sam is back.\n{saw}"))
     );
     assert_eq!(told(json!({"saw": vase}), 0).as_deref(), Some(saw));
+    // The desk is the same still, and what was seen of it keeps its age: a look at the lamp then is none now.
+    let same = told(
+        json!({"saw": vase, "saw_same_us": 48_000_000, "people": back}),
+        0,
+    )
+    .unwrap();
+    assert!(
+        same.contains("What you saw 40 s ago") && same.contains("39 s ago: Sam"),
+        "{same}"
+    );
+    assert!(
+        same.contains(
+            "yet; 1 s ago the picture was still the same: that tells of things, not of people"
+        ),
+        "{same}"
+    );
+    assert_eq!(
+        told(json!({"saw": vase, "saw_same_us": 48_000_000}), 8),
+        None
+    );
     // How somebody looked as they spoke: "I'm fine" says less than a face that has been crying.
     let face = json!({"at_us": 46_000_000, "what": "him, close to tears", "forgot_us": 7});
     let looked = "How the people there looked to you 3 s ago: him, close to tears";

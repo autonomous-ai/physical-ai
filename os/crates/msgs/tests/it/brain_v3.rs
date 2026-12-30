@@ -3610,6 +3610,16 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             }),
             ..read.clone()
         },
+        // Nor is a picture the same still that it never saw, or from after it was said.
+        MindState {
+            saw: None,
+            saw_same_us: Some(5),
+            ..read.clone()
+        },
+        MindState {
+            saw_same_us: Some(read.at_us + 1),
+            ..read.clone()
+        },
         MindState {
             chose: vec![
                 pai_msgs::MindReason {
