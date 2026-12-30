@@ -1,0 +1,67 @@
+04d13db5e0, touches/new_rule.py, 29 Dec 08:02 to 18:02
+
+read: body/hand 438135, body/joint_states 438131, controls/touch_state 349092
+| push | s | a hand on the pads | still one by the rule | worked hardest |
+|---|---:|---|---|---|
+| 08:16:07 | 22.0 | no | no | head_pitch 0.21 |
+| 08:16:52 | 21.8 | no | no | head_pitch 0.22 |
+| 08:17:14 | 21.0 | no | no | head_pitch 0.21 |
+| 08:19:48 | 0.5 | no | head_roll | head_roll 0.16 |
+| 08:56:46 | 0.5 | no | no | head_roll 0.24 |
+| 09:01:32 | 0.6 | no | no | head_roll 0.19 |
+| 09:01:47 | 0.1 | no | no | head_roll 0.18 |
+| 09:10:01 | 0.5 | no | head_roll | head_roll 0.20 |
+| 09:15:54 | 2.0 | no | no | head_roll 0.16 |
+| 09:15:56 | 3.0 | no | head_roll | head_roll 0.28 |
+| 09:16:34 | 0.5 | no | no | head_roll 0.24 |
+| 09:22:47 | 0.5 | no | no | head_roll 0.28 |
+| 09:26:41 | 22.1 | no | no | head_pitch 0.21 |
+| 09:29:11 | 0.5 | no | no | head_roll 0.27 |
+| 09:32:21 | 2.0 | no | no | head_roll 0.14 |
+| 09:32:49 | 1.9 | no | no | head_roll 0.17 |
+| 09:33:54 | 2.0 | no | no | head_roll 0.15 |
+| 09:33:56 | 0.5 | no | no | head_roll 0.23 |
+| 09:34:16 | 0.5 | no | no | head_roll 0.23 |
+| 09:39:21 | 0.5 | no | head_roll | head_roll 0.30 |
+| 09:53:16 | 2.0 | no | no | head_roll 0.16 |
+| 09:53:19 | 1.7 | no | head_roll | head_roll 0.23 |
+| 09:54:50 | 0.5 | no | no | head_roll 0.18 |
+| 10:42:04 | 21.9 | no | no | head_pitch 0.22 |
+| 10:44:47 | 0.5 | no | no | head_roll 0.19 |
+| 10:52:30 | 13.6 | no | no | head_roll 0.14 |
+| 10:53:54 | 0.6 | no | no | head_roll 0.31 |
+| 10:54:04 | 2.0 | no | no | head_roll 0.19 |
+| 11:19:23 | 0.5 | no | no (and over its bound) | head_pitch 0.40 |
+| 11:24:16 | 0.5 | no | no (and over its bound) | head_pitch 0.31 |
+| 11:47:26 | 0.5 | no | no (and over its bound) | head_pitch 0.39 |
+| 12:08:58 | 0.3 | no | no | head_pitch 0.24 |
+| 12:17:42 | 0.5 | no | no (and over its bound) | head_pitch 0.44 |
+| 12:26:54 | 0.5 | no | no (and over its bound) | head_pitch 0.38 |
+| 12:53:04 | 4.1 | no | head_roll (and over its bound) | head_roll 0.29 |
+| 13:23:06 | 0.6 | no | no | head_roll 0.30 |
+| 14:07:34 | 0.6 | no | no | head_roll 0.18 |
+| 14:12:46 | 2.0 | no | no | head_pitch 0.21 |
+| 15:22:43 | 0.6 | no | no (and over its bound) | head_pitch 0.40 |
+| 15:23:57 | 2.0 | no | no | head_roll 0.16 |
+| 15:24:15 | 1.9 | no | no | head_roll 0.21 |
+| 15:24:18 | 2.0 | no | no | head_roll 0.14 |
+| 15:25:00 | 2.0 | no | no | head_pitch 0.16 |
+| 15:27:10 | 1.9 | no | no | head_roll 0.15 |
+| 15:32:38 | 21.0 | no | no | head_pitch 0.21 |
+| 15:38:32 | 1.6 | no | no | head_roll 0.28 |
+| 15:45:15 | 22.0 | no | no | head_pitch 0.21 |
+| 15:45:38 | 0.1 | no | no | head_pitch 0.21 |
+| 15:46:00 | 21.5 | no | no | head_pitch 0.22 |
+| 15:52:05 | 0.2 | no | no | head_pitch 0.22 |
+| 15:53:13 | 2.0 | no | no | head_roll 0.16 |
+| 16:23:26 | 2.0 | no | head_pitch (and over its bound) | head_pitch 0.24 |
+| 16:24:03 | 3.0 | no | head_pitch | head_pitch 0.17 |
+| 17:04:29 | 0.1 | no | head_pitch | head_pitch 0.23 |
+| 17:21:47 | 1.9 | no | no | head_roll 0.16 |
+| 17:27:34 | 0.5 | no | no | head_roll 0.22 |
+| 17:33:01 | 0.5 | no | no | head_roll 0.24 |
+| 17:56:31 | 0.5 | no | no | head_roll 0.18 |
+
+without a hand on the pads: 58, 243 s; still a hand: 15; MISSED
+
+with a hand on the pads: 0, 0 s; still a hand: 0; too few for a verdict

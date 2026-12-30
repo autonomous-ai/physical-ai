@@ -1,0 +1,10 @@
+04d13db5e0, touches/what_it_did.py, 29 Dec 08:02 to 18:02
+
+11:11:48 to 11:11:49, 1 hands on the head, 1 sittings; no end told of 0
+
+| the lamp was, the hand | right | of | s until it changed, middle and most | bar 9 of 10 |
+|---|---:|---:|---|---|
+| awake, held: asleep | 0 | 0 | – | too few |
+| awake, short: still awake | 1 | 1 | – | too few |
+| asleep, held: awake | 0 | 0 | – | too few |
+| asleep, short: sleeps on | 0 | 0 | – | too few |

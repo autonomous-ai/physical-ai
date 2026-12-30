@@ -1,0 +1,14 @@
+04d13db5e0, touches/hands.py, 30 Dec 06:05 to 19:05
+
+06:05:52 to 19:05:00, 779.1 min
+never said in it: none
+contacts: 41 (head 41)
+taken for: hold 24, stroke 12, tap 4, touch 1
+wrong: none
+told after: middle 21 ms, nine in ten 22 ms, longest 24 ms
+over its words: 1, of these a stop asked 1; not known: 0; in the quiet: 40
+stop asked after: middle 32 ms, nine in ten 32 ms, longest 32 ms
+stops by a touch with no hand to them: 0
+words said and not in the record: 0; out of their order: 0
+right, bar 9 of 10: held; not told or told twice, bar 1 in 100: held
+ROW | hands told, once, at once, with their stop | 41 of 41 | virtual 0, lamp 41
