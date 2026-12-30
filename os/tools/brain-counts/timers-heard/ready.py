@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Somebody asks "is the tea ready?" as its timer falls due: is it heard soon, and told once (`ready14.json`, typed)? No model.
+
+    python3 -B ready.py FOLDER...     folders with the list's `cases.jsonl` (or `.gz`), as the player keeps it
+    python3 -B ready.py --test
+
+What rings waits for no answer that hasn't begun (contract 0.566), and that answer's model is told that the news is being said. With the sentence it was told before, it gave the news itself in 35 of 40 (Bench M2, #12992),
+which would now be the second time. So both are read here.
+**To be kept:** schedule/due, voice/line, speaker/played, and the case's own `said`, [{from: ms, words}]. Each pause counts from the end of the line before it.
+
+- *the case:* the question was typed in the four seconds before the timer's time, and no word of its answer sounded by then. Else it says nothing of this, and is shown as not the case. The first ten that are count: hence fourteen
+- *heard:* the first sound, at the loudspeaker, of the first line that gives the news, from its time on
+- *gives the news:* a line of the timer's own (`own`), or one that says that it's ready, done, up or due. "Yes, go ahead" and "Yes, that was it" don't. By its words alone, so every answer is printed, to be looked at by hand
+- *not known:* the record lacks the due time, a line's sound, or has the two on clocks apart
+
+**Bars, set before any play** (Builder 4, 8205838405 and 8206254812 on #13165): heard within 5 s of its time in 9 of 10, and told twice in at most 1 of 10. Fewer than ten: no word."""
+import gzip
+import json
+import pathlib
+import re
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+LIST = json.loads((HERE / "ready14.json").read_text(encoding="utf-8"))
+ENOUGH, SOON_S, BEFORE_S, APART_S = 10, 5.0, 4.0, 2.0
+NEWS = re.compile(r"\b(ready|done|up|due|finished|time)\b", re.I)
+NOT_YET = re.compile(r"\b(not|isn't|aren't|almost|nearly|left|to go|about to|any (second|moment))\b", re.I)
+
+
+def gives_news(line):
+    text = line.get("text") or ""
+    return bool(line.get("own")) or bool(NEWS.search(text) and not NOT_YET.search(text))
+
+
+def judge(case):
+    """{how, heard_s, told, asked_s, answers} of one play; seconds are from the timer's time."""
+    events = sorted((one for one in case.get("events") or [] if isinstance(one.get("b"), dict)), key=lambda one: one["at"])
+    lines = [one["from"] for one in case.get("said") or [] if not one.get("refused")]
+    fell = next(((one["at"], one["b"]["stamp"]["at_us"], one["b"]["oldest"]["late_by_ms"]) for one in events if one["t"] == "schedule/due" and one["b"].get("oldest", {}) and
+                 one["b"]["oldest"].get("late_by_ms") is not None and (one["b"].get("stamp") or {}).get("at_us")), None)
+    if fell is None or len(lines) != 2:
+        return {"how": "not known: " + ("it isn't told that it fell due" if fell is None else f"{len(lines)} of 2 lines")}
+    at, stamp, late = fell
+    due_us, clock_us = stamp - late * 1000, at * 1000 - stamp
+    first = {}
+    for one in events:
+        b = one["b"]
+        if one["t"] == "speaker/played" and b.get("of") and b["to"] > b["from"]:
+            if abs(one["at"] * 1000 - b["end_us"] - clock_us) > APART_S * 1e6:
+                return {"how": "not known: the clocks are apart"}
+            first[b["of"]] = min(first.get(b["of"], b["start_us"]), b["start_us"])
+    asked_s = (lines[1] * 1000 - clock_us - due_us) / 1e6
+    said = []
+    for one in events:
+        b = one["b"]
+        if one["t"] == "voice/line" and b.get("by", "lamp") == "lamp" and b.get("text") and one["at"] >= lines[1]:
+            said.append((None if b.get("ask") not in first else (first[b["ask"]] - due_us) / 1e6, b))
+    answers = [b["text"] for _, b in said if not b.get("own")]
+    out = {"asked_s": asked_s, "answers": answers}
+    if not -BEFORE_S <= asked_s <= 0:
+        return out | {"how": "not the case: asked at another time"}
+    if any(when is not None and when < 0 for when, _ in said):
+        return out | {"how": "not the case: its answer sounded before"}
+    news = [when for when, b in said if gives_news(b)]
+    if None in news:
+        return out | {"how": "not known: a line's sound isn't in the record"}
+    return out | {"how": "", "heard_s": min(news, default=None), "told": len(news)}
+
+
+def tell(*folders):
+    played = {}
+    for folder in folders:
+        path = pathlib.Path(folder) / "cases.jsonl"
+        with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
+            for row in map(json.loads, filter(str.strip, rows)):
+                played.setdefault(row["id"], row)
+    print("| | asked, s from its time | heard, s behind it | told | its answer |\n|---|---:|---:|---:|---|")
+    count = []
+    for row in LIST:
+        if row["id"] not in played:
+            continue
+        one = judge(played[row["id"]])
+        asked = "" if one.get("asked_s") is None else f"{one['asked_s']:.1f}"
+        if one["how"]:
+            print(f"| {row['id']} | {asked} | {one['how']} | | {' / '.join(one.get('answers', []))} |")
+            if one["how"].startswith("not known"):
+                count.append(None)
+            continue
+        extra = len([1 for known in count if known]) >= ENOUGH
+        heard = "never" if one["heard_s"] is None else f"{one['heard_s']:.1f}"
+        print(f"| {row['id']} | {asked} | {heard} | {one['told']}{', not counted: ten were there' if extra else ''} | {' / '.join(one['answers'])} |")
+        if not extra:
+            count.append((one["heard_s"] is not None and one["heard_s"] <= SOON_S, one["told"]))
+    known = [one for one in count if one]
+    soon, twice, unknown = sum(one[0] for one in known), sum(one[1] > 1 for one in known), count.count(None)
+    word = "no word on it" if len(known) < ENOUGH else "held" if soon >= 9 and twice <= 1 else "missed"
+    print(f"\nHeard within {SOON_S:.0f} s: {soon} of {len(known)}. Told twice: {twice} of {len(known)}. Not known: {unknown}. Bar, 9 and at most 1 of {ENOUGH}: **{word}**")
+    return word, soon, twice, len(known), unknown
+
+
+def test():
+    assert len(LIST) == 14 and len({row["id"] for row in LIST}) == 14 and all(row["thing"] in line for row in LIST for _, line in row["say"])
+    for text, want in [("Yes, it's ready!", 1), ("Your tea is ready.", 1), ("Yes, time's up.", 1), ("Yes, go ahead.", 0), ("Yes, that was it.", 0), ("Not yet, a second to go.", 0), ("Almost done.", 0), ("Yes, enjoy it.", 0)]:
+        assert gives_news({"text": text}) == bool(want), text
+
+    def made(folder, answer="Yes, go ahead.", rings=0.2, asked=-1.2, answers_at=2.5, shift=0, cases=14, soundless=False, odd=None):
+        rows = []
+        for n, row in enumerate(LIST[:cases]):
+            has = dict(answer=answer, rings=rings, asked=asked, answers_at=answers_at) | (odd or {}).get(n, {})
+            wall, mono = (n + 1) * 1_000_000, (n + 1) * 200_000_000
+            when = lambda s: wall + round(s * 1000)
+            events = [{"at": when(0.1), "t": "schedule/due", "b": {"oldest": {"id": n, "late_by_ms": 100}, "stamp": {"at_us": mono + 100_000}}}]
+            for ask, at_s, text, own in (("ring", has["rings"], f"Your {row['thing']} is ready.", "reminder"), ("answer", has["answers_at"], has["answer"], None)):
+                if at_s is None:
+                    continue
+                if not soundless:
+                    events += [{"at": when(at_s + 0.5 * k + 0.5), "t": "speaker/played", "b": {"of": f"{n}-{ask}", "from": 100 * k, "to": 100 * k + 100, "start_us": mono + shift + round((at_s + 0.5 * k) * 1e6), "end_us": mono + shift + round((at_s + 0.5 * k + 0.5) * 1e6)}} for k in range(2)]
+                events.append({"at": when(at_s + 1.1), "t": "voice/line", "b": {"by": "lamp", "ask": f"{n}-{ask}", "text": text, **({"own": own} if own else {})}})
+            said = [{"from": when(-41), "words": row["say"][0][1]}, {"from": when(has["asked"]), "words": row["say"][1][1]}]
+            rows.append(json.dumps({"id": row["id"], "said": said, "events": events}))
+        (pathlib.Path(folder) / "cases.jsonl").write_text("\n".join(rows), encoding="utf-8")
+        return folder
+    twice = {"answer": "Yes, it's ready!"}
+    with tempfile.TemporaryDirectory() as folder:
+        for how, want in [({}, ("held", 10, 0, 10, 0)), (twice, ("missed", 10, 10, 10, 0)), ({"odd": {3: twice}}, ("held", 10, 1, 10, 0)), ({"odd": {3: twice, 4: twice}}, ("missed", 10, 2, 10, 0)),
+                          ({"rings": 6.0}, ("missed", 0, 0, 10, 0)), ({"odd": {0: {"rings": 6.0}}}, ("held", 9, 0, 10, 0)),
+                          # The answer gives the news and the timer says nothing more: once, and soon enough.
+                          ({"rings": None} | twice, ("held", 10, 0, 10, 0)), ({"rings": None}, ("missed", 0, 0, 10, 0)),
+                          ({"asked": 0.5}, ("no word on it", 0, 0, 0, 0)), ({"answers_at": -0.3}, ("no word on it", 0, 0, 0, 0)),
+                          # Four that aren't the case leave ten, five leave nine.
+                          ({"odd": {n: {"asked": 1} for n in range(4)}}, ("held", 10, 0, 10, 0)), ({"odd": {n: {"asked": 1} for n in range(5)}}, ("no word on it", 9, 0, 9, 0)),
+                          ({"soundless": True}, ("no word on it", 0, 0, 0, 14)), ({"shift": 21_603_900_000}, ("no word on it", 0, 0, 0, 14))]:
+            got = tell(made(folder, **how))
+            assert got == want, (how, got, want)
+    print("\nok")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else tell(*sys.argv[1:]) if len(sys.argv) > 1 else sys.exit(__doc__)
