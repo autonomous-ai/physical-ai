@@ -1097,7 +1097,7 @@ pub enum WorldEventKind {
     /// A fact of the world's turned that no other kind tells (contract 0.571), in `happened` alone, with which one.
     Turned,
     /// `pai-world` began anew (contract 0.571), in `happened` alone: nobody knows what was between `since_us`, when it last said
-    /// how things stood, and `at_us`. The entries before it are from then, without anybody's words.
+    /// how things stood, and `at_us`. The entries before it are from then, without a word and without whoever was there.
     Anew,
 }
 

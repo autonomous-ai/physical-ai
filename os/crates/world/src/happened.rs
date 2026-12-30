@@ -158,21 +158,20 @@ impl List {
     }
 
     /// The list an earlier start left, last told at `left_us`, is taken up again, and that nobody knows what was in between is an
-    /// entry. Without a word, and whose a line was: a forget may have come meanwhile, and nobody could tell which it takes.
+    /// entry. Without a word: a forget may have come meanwhile, and nobody could tell which it takes. And without whoever was
+    /// there: each has another number from now on, and the one from before would stand beside them as a stranger.
     pub(crate) fn take_up(&mut self, left: WorldHappened, left_us: u64, now_us: u64) {
-        let wordless = |told: &Happened| {
-            let of_a_line = matches!(
-                told.kind,
-                WorldEventKind::Heard | WorldEventKind::Judged | WorldEventKind::Said
-            ) || told.rights.is_some_and(|rights| rights.what.is_of_a_line());
+        let keeps = |told: &Happened| {
+            use WorldEventKind::{Arrived, Heard, Judged, Left, PutRight, Said};
+            let of_words_or_somebody =
+                matches!(told.kind, Heard | Judged | Said | PutRight | Arrived | Left)
+                    || told.face.is_some()
+                    || told.kind.is_of_a_face();
             let speech = told.went.as_ref().is_some_and(HappenedAct::is_speech);
-            !of_a_line && !speech
+            !of_words_or_somebody && !speech
         };
         self.after(left.n);
-        self.entries = left.entries.into_iter().filter(wordless).collect();
-        for told in &mut self.entries {
-            told.person = None;
-        }
+        self.entries = left.entries.into_iter().filter(keeps).collect();
         self.new
             .push(entry(WorldEventKind::Anew, now_us, left_us, None));
     }

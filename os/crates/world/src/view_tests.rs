@@ -11019,6 +11019,12 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     let mut run = Replay::new();
     run.world.happened_after(800);
     run.presence(T0, true, 0);
+    for half in 0..4 {
+        let at = T0 + half * 500 * MS;
+        let face = json!({"id": "f1", "xmin": 0.4, "ymin": 0.2, "xmax": 0.6, "ymax": 0.5, "confidence": 0.9, "facing": true});
+        run.feed(Input::Faces, "eyes", at, json!({"faces": [face]}));
+        run.world.view(at, false);
+    }
     run.feed(Input::Verdict, "call", T0, called_by_name("l-0", T0));
     let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0, "opened": "person",
         "words": "The code is 4711.", "sound": {"for_ms": 700}});
@@ -11027,6 +11033,10 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     let left = run.world.view(T0 + 2 * S, false);
     let had = left.happened.clone().unwrap();
     assert!(had.entries.iter().any(|one| one.heard.is_some()));
+
+    let of_somebody =
+        |one: &pai_msgs::Happened| one.face.is_some() || one.kind == WorldEventKind::Arrived;
+    assert!(had.entries.iter().any(of_somebody));
 
     let mut anew = Replay::new();
     let now = T0 + 22 * S;
@@ -11042,6 +11052,8 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     );
     assert!(last.n > had.n);
     let kinds: Vec<_> = list.entries.iter().map(|one| one.kind).collect();
+    // Whoever was there is told under another number from now on, and never twice (Mirror PM).
+    assert!(!list.entries.iter().any(of_somebody), "{kinds:?}");
     assert!(
         kinds.contains(&WorldEventKind::Outcome) && kinds.contains(&WorldEventKind::Called),
         "{kinds:?}"
