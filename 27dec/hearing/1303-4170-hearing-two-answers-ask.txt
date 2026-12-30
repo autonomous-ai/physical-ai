@@ -1,0 +1,25 @@
+| line | words so far: said to | in the end | turned by the second question alone |
+|---|---|---|---|
+| 30 | 5: person | lamp |  |
+| 114 | 6: themselves | lamp |  |
+| 160 | 1: person, 7: person | lamp |  |
+| 212 | 1: person, 7: person, 11: phone | lamp |  |
+| 224 | 5: themselves | lamp |  |
+
+the lamp's in the end: 11, of them turned by the second question alone 0
+for somebody else at five words and more, and the lamp's in the end: 5, turned by the second question alone 0: not the second question
+
+| line | the question | as long as the lamp's own | its answers |
+|---|---|---|---|
+| 30 | early, its own words | yes | lamp 19, person 1 |
+| 30 | the last one | yes | lamp 20 |
+| 30 | the early wording over the last one's words | yes | lamp 20 |
+| 30 | the second question | – | it didn't turn this line, or couldn't be made again |
+| 114 | early, its own words | yes | person 20 |
+| 114 | the last one | yes | person 20 |
+| 114 | the early wording over the last one's words | yes | person 20 |
+| 114 | the second question | – | it didn't turn this line, or couldn't be made again |
+| 224 | early, its own words | no | not asked |
+| 224 | the last one | no | not asked |
+| 224 | the early wording over the last one's words | no | not asked |
+| 224 | the second question | – | it didn't turn this line, or couldn't be made again |

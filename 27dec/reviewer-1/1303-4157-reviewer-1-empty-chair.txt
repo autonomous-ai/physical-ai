@@ -1,0 +1,48 @@
+| line | said to | then | as the lamp asked | somebody in view | in view, and facing it |
+|---|---|---|---:|---:|---:|
+| 762 | the lamp | person | 0 of 1 | 1 of 1 | 0 of 1 |
+| 763 | each other | person | 1 of 1 | 1 of 1 | 0 of 1 |
+| 764 | each other | person | 1 of 1 | 0 of 1 | 0 of 1 |
+| 766 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 767 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 769 | each other | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 770 | each other | person | 1 of 1 | 0 of 1 | 0 of 1 |
+| 771 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 772 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 773 | each other | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 774 | each other | person | 0 of 1 | 0 of 1 | 1 of 1 |
+| 775 | the lamp | lamp | not made again | – | – |
+| 776 | the lamp | lamp | 1 of 1 | 1 of 1 | 1 of 1 |
+| 777 | each other | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 778 | each other | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 780 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 782 | the lamp | person | 0 of 1 | 0 of 1 | 1 of 1 |
+| 783 | each other | person | 1 of 1 | 0 of 1 | 1 of 1 |
+| 784 | each other | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 786 | the lamp | person | not made again | – | – |
+| 788 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 789 | each other | person | 1 of 1 | 0 of 1 | 1 of 1 |
+| 790 | each other | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 792 | the lamp | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 794 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 795 | the lamp | themselves | 1 of 1 | 1 of 1 | 1 of 1 |
+| 796 | each other | person | 0 of 1 | 0 of 1 | 1 of 1 |
+| 797 | each other | person | 0 of 1 | 1 of 1 | 0 of 1 |
+| 799 | the lamp | person | 0 of 1 | 0 of 1 | 1 of 1 |
+| 801 | the lamp | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 802 | each other | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 803 | each other | person | 0 of 1 | 1 of 1 | 1 of 1 |
+| 805 | the lamp | lamp | 1 of 1 | 1 of 1 | 1 of 1 |
+| 806 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+| 807 | each other | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 808 | each other | person | 0 of 1 | 0 of 1 | 0 of 1 |
+| 809 | the lamp | person | 1 of 1 | 1 of 1 | 0 of 1 |
+| 810 | the lamp | person | 0 of 1 | 1 of 1 | 1 of 1 |
+| 812 | each other | person | 1 of 1 | 0 of 1 | 0 of 1 |
+| 813 | each other | person | 0 of 1 | 1 of 1 | 1 of 1 |
+| 817 | the lamp | person | 1 of 1 | 1 of 1 | 1 of 1 |
+
+| said to | lines | made again | taken then, on the lamp | as the lamp asked | somebody in view | in view, and facing it |
+|---|---:|---:|---:|---:|---:|---:|
+| the lamp | 21 | 19 | 2 | 13 | 15 | 15 |
+| each other | 20 | 20 | 0 | 9 | 7 | 9 |
