@@ -1,0 +1,200 @@
+2026-12-30, 08:02:00 to 08:54:38, from the lamp's own record: 86 topics
+
+**act_library.jsonl.gz ends in the middle of its packing:** it is read up to there
+**body_hand.jsonl.gz ends in the middle of its packing:** it is read up to there
+**body_joint_states.jsonl.gz ends in the middle of its packing:** it is read up to there
+**body_posture.jsonl.gz ends in the middle of its packing:** it is read up to there
+**controls_touch_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+**diagnostics.jsonl.gz ends in the middle of its packing:** it is read up to there
+**ears_classes.jsonl.gz ends in the middle of its packing:** it is read up to there
+**ears_level.jsonl.gz ends in the middle of its packing:** it is read up to there
+**expression_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+**hearing_heard.jsonl.gz ends in the middle of its packing:** it is read up to there
+**humans_bodies_tracked.jsonl.gz ends in the middle of its packing:** it is read up to there
+**mind_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+**world_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+**86 whole and in order, 0 not.**
+
+| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | promised every | late, by the bus's own rule | longest without one | begins, stops |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| `act/ask/done` | act, 1 starts | 4 | 4 | 0 | 0 | - | - | 10.0 s, 08:12:05 | - |
+| `act/holds/act` | act, 1 starts | 42 | 42 | 0 | 0 | - | - | 1962.3 s, 08:20:24 | - |
+| `act/holds/body` | body, 1 starts | 58 | 58 | 0 | 0 | - | - | 156.8 s, 08:14:10 | - |
+| `act/holds/light` | light, 1 starts | 49 | 49 | 0 | 0 | - | - | 1300.0 s, 08:15:11 | - |
+| `act/holds/mind` | mind, 1 starts | 14 | 14 | 0 | 0 | - | - | 1961.7 s, 08:20:24 | - |
+| `act/holds/skills` | skills, 1 starts | 3 | 3 | 0 | 0 | - | - | 20.0 s, 08:12:05 | - |
+| `act/holds/speak` | speak, 1 starts | 7 | 7 | 0 | 0 | - | - | 2058.4 s, 08:20:20 | - |
+| `act/library` | act, 1 starts | 2434 | 2434 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:04:15 | **stops 08:42:54** |
+| `act/now` | act, 1 starts | 3161 | 3161 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:37:33 | - |
+| `act/progress` | act, body, light, skills, speak, 5 starts | 98 | 98 | 0 | 0 | - | - | 987.2 s, 08:20:24 | - |
+| `act/request` | expression, mind, thought, 3 starts | 398 | 398 | 0 | 0 | - | - | 111.0 s, 08:42:39 | - |
+| `act/turns` | act, 1 starts | 386 | 386 | 0 | 0 | - | - | 111.0 s, 08:42:39 | - |
+| `agent/step` | cloud, 1 starts | 1 | 1 | 0 | 0 | - | - | - | - |
+| `air/state` | air, 1 starts | 623 | 623 | 0 | 0 | 5000 ms | 0 | 5.1 s, 08:37:00 | - |
+| `attention/focus` | attention, 1 starts | 3126 | 3126 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:40:13 | - |
+| `board/heat` | health, 1 starts | 631 | 631 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:21:29 | - |
+| `board/state` | health, 1 starts | 631 | 631 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:21:29 | - |
+| `body/gaze_command` | attention, 1 starts | 5264 | 5264 | 0 | 0 | - | - | 0.7 s, 08:53:57 | - |
+| `body/gesture` | body, 1 starts | 20 | 20 | 0 | 0 | - | - | 162.4 s, 08:14:10 | - |
+| `body/hand` | body, 1 starts | 32103 | 32103 | 0 | 0 | - | - | 0.2 s, 08:39:58 | - |
+| `body/joint_states` | body, 1 starts | 29345 | 29345 | 0 | 0 | 100 ms | 0 | 0.2 s, 08:39:58 | **stops 08:41:07** |
+| `body/lease` | body, 1 starts | 3123 | 3123 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:25:35 | - |
+| `body/motors` | body, 1 starts | 3289 | 3289 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:39:58 | - |
+| `body/now` | body, 1 starts | 3152 | 3152 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:37:01 | - |
+| `call/open` | call, 1 starts | 3142 | 3142 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:38:46 | - |
+| `call/pause` | call, 1 starts | 735 | 735 | 0 | 0 | - | - | 161.4 s, 08:08:04 | - |
+| `call/verdict` | call, 1 starts | 1053 | 1053 | 0 | 0 | - | - | 87.9 s, 08:23:31 | - |
+| `camera/glimpse/done` | eyes, 1 starts | 9501 | 9501 | 0 | 0 | - | - | 0.5 s, 08:42:58 | - |
+| `character/energy` | cloud, 1 starts | 630 | 630 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:11:31 | - |
+| `consent/state` | setup, 1 starts | 3155 | 3155 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:54:05 | - |
+| `controls/touch_state` | controls, 1 starts | 29094 | 29094 | 0 | 0 | 100 ms | 0 | 0.1 s, 08:47:11 | **stops 08:50:45** |
+| `diagnostics` | act, air, attention, body, call, controls, ears, expression, eyes, gate, health, hear, lamp_seen, lamp_world, learn, light, memory, name, posture, same_voice, schedule, setup, sound, speak, stop, thought, volume, 27 starts | 86471 | 86471 | 0 | 0 | 1000 ms | 0 | 0.4 s, 08:12:10 | **stops 08:51:35** |
+| `ears/classes` | ears, 1 starts | 5827 | 5827 | 0 | 0 | 500 ms | 0 | 0.6 s, 08:37:33 | **stops 08:50:33** |
+| `ears/level` | ears, 1 starts | 28380 | 28380 | 0 | 0 | 100 ms | 0 | 0.1 s, 08:37:34 | **stops 08:49:17** |
+| `expression/state` | expression, 1 starts | 12104 | 12104 | 0 | 0 | 200 ms | 0 | 0.2 s, 08:35:22 | **stops 08:42:36** |
+| `eyes/light` | eyes, 1 starts | 3158 | 3158 | 0 | 0 | 1000 ms | 0 | 1.3 s, 08:12:58 | - |
+| `gate/hold` | gate, 1 starts | 3133 | 3133 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:04:40 | - |
+| `gate/may_say` | gate, 1 starts | 6162 | 6162 | 0 | 0 | 500 ms | 0 | 0.5 s, 08:35:09 | - |
+| `gate/muted` | gate, 1 starts | 3134 | 3134 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:04:40 | - |
+| `gate/senses` | gate, 1 starts | 6265 | 6265 | 0 | 0 | 500 ms | 0 | 0.5 s, 08:37:20 | - |
+| `hearing/heard` | hear, 1 starts | 15297 | 15297 | 0 | 0 | 100 ms | 0 | 0.1 s, 08:30:03 | **stops 08:31:01** |
+| `hearing/line` | hear, 1 starts | 1574 | 1574 | 0 | 0 | - | - | 87.1 s, 08:23:31 | - |
+| `hearing/turn` | hear, 1 starts | 4564 | 4564 | 0 | 0 | - | - | 87.1 s, 08:23:31 | - |
+| `hearing/word` | hear, 1 starts | 2 | 2 | 0 | 0 | - | - | 1.0 s, 08:20:20 | - |
+| `humans/doing_now` | eyes, 1 starts | 2 | 2 | 0 | 0 | 5000 ms | 0 | 7.4 s, 08:12:56 | begins 08:12:56, **stops 08:13:04** |
+| `humans/faces/tracked` | eyes, 1 starts | 5264 | 5264 | 0 | 0 | - | - | 0.7 s, 08:53:57 | - |
+| `humans/familiar` | eyes, 1 starts | 1316 | 1316 | 0 | 0 | 2000 ms | 0 | 2.5 s, 08:12:58 | - |
+| `light/drawn` | ring, 1 starts | 3118 | 3118 | 0 | 0 | 1000 ms | 2 | 5.3 s, 08:11:41 | - |
+| `light/outranked` | light, 1 starts | 21 | 21 | 0 | 0 | - | - | 2373.9 s, 08:15:04 | - |
+| `light/reached` | ring, 1 starts | 256 | 256 | 0 | 0 | - | - | 30.4 s, 08:11:04 | - |
+| `light/show` | light, 1 starts | 3197 | 3197 | 0 | 0 | - | - | 1.0 s, 08:37:33 | - |
+| `light/sign` | ring, 1 starts | 3124 | 3124 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:53:55 | - |
+| `memory/recall/done` | memory, 1 starts | 756 | 756 | 0 | 0 | - | - | 107.6 s, 08:08:58 | - |
+| `memory/remember/done` | memory, 1 starts | 12 | 12 | 0 | 0 | - | - | 300.0 s, 08:43:58 | - |
+| `memory/today` | memory, 1 starts | 221 | 221 | 0 | 0 | - | - | 115.2 s, 08:42:39 | - |
+| `mind/decision` | mind, 1 starts | 7 | 7 | 0 | 0 | - | - | 1962.3 s, 08:20:24 | - |
+| `mind/state` | thought, 1 starts | 2497 | 2497 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:02:54 | **stops 08:36:40** |
+| `name/heard` | name, 1 starts | 117 | 117 | 0 | 0 | - | - | 1032.4 s, 08:17:01 | - |
+| `output/caps` | volume, 1 starts | 3129 | 3129 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:52:19 | - |
+| `reports/state` | cloud, 1 starts | 564 | 564 | 0 | 0 | 5000 ms | 0 | 6.0 s, 08:50:33 | - |
+| `robot/health` | health, 1 starts | 1130 | 1130 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:31:36 | - |
+| `room/activity` | eyes, 1 starts | 3134 | 3134 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:12:55 | - |
+| `room/presence` | eyes, 1 starts | 3134 | 3134 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:12:55 | - |
+| `schedule/call/done` | schedule, 1 starts | 1 | 1 | 0 | 0 | - | - | - | - |
+| `schedule/due` | schedule, 1 starts | 3147 | 3147 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:27:17 | - |
+| `schedule/next` | schedule, 1 starts | 3147 | 3147 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:27:17 | - |
+| `search/ask/done` | search, 1 starts | 1 | 1 | 0 | 0 | - | - | - | - |
+| `skills/changed` | skills, 1 starts | 3010 | 3010 | 0 | 0 | 1000 ms | 0 | 1.3 s, 08:33:35 | - |
+| `skills/events` | skills, 1 starts | 2 | 2 | 0 | 0 | - | - | 20.0 s, 08:12:05 | - |
+| `skills/holds` | skills, 1 starts | 6 | 6 | 0 | 0 | - | - | 993.1 s, 08:38:04 | - |
+| `skills/run/done` | skills, 1 starts | 1 | 1 | 0 | 0 | - | - | - | - |
+| `speak/say/goal/done` | speak, 1 starts | 2 | 2 | 0 | 0 | - | - | 514.8 s, 08:11:41 | - |
+| `speaker/played` | sound, 1 starts | 372 | 372 | 0 | 0 | 20 ms | 1 | 510.6 s, 08:11:46 | begins 08:11:42, **stops 08:20:20** |
+| `speaker/state` | volume, 1 starts | 2995 | 2995 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:39:17 | - |
+| `stop/heard` | stop, 1 starts | 1 | 1 | 0 | 0 | - | - | - | - |
+| `stop/settled` | call, 1 starts | 3144 | 3144 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:33:30 | - |
+| `talk/state` | mind, 1 starts | 3168 | 3168 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:35:28 | - |
+| `thought/step` | thought, 1 starts | 721 | 721 | 0 | 0 | - | - | 21.2 s, 08:50:56 | - |
+| `voice/line` | speak, 1 starts | 2 | 2 | 0 | 0 | - | - | 514.9 s, 08:11:42 | - |
+| `voice/now` | speak, 1 starts | 3114 | 3114 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:28:53 | - |
+| `voice/phrase` | speak, 1 starts | 5 | 5 | 0 | 0 | - | - | 510.6 s, 08:11:46 | - |
+| `voice/saying` | speak, 1 starts | 10 | 10 | 0 | 0 | - | - | 513.4 s, 08:11:43 | - |
+| `voice/state` | speak, 1 starts | 3118 | 3118 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:24:51 | - |
+| `world/doing` | lamp_world, 1 starts | 3148 | 3148 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:52:55 | - |
+| `world/events` | lamp_world, 1 starts | 1149 | 1149 | 0 | 0 | - | - | 60.0 s, 08:06:55 | - |
+| `world/state` | lamp_world, 1 starts | 13004 | 13004 | 0 | 0 | 1000 ms | 0 | 0.6 s, 08:51:51 | - |
+
+## By what went on: there of all, and on how many occasions; fewer than ten count 0
+
+| topic | quiet | talking | dancing | writer begun anew | reader begun anew | sum of the shares through six, times ten |
+|---|---:|---:|---:|---:|---:|---:|
+| `act/ask/done` | 4 of 4, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/act` | 29 of 29, 3 | 13 of 13, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/body` | 41 of 41, 1 | 17 of 17, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/light` | 27 of 27, 3 | 22 of 22, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/mind` | 14 of 14, 3 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/skills` | 3 of 3, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/speak` | 3 of 3, 3 | 4 of 4, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/library` | 2047 of 2047, 5 | 387 of 387, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/now` | 2691 of 2691, 6 | 470 of 470, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/progress` | 64 of 64, 4 | 34 of 34, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/request` | 307 of 307, 6 | 91 of 91, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/turns` | 316 of 316, 6 | 70 of 70, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `agent/step` | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `air/state` | 537 of 537, 6 | 86 of 86, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `attention/focus` | 2674 of 2674, 6 | 452 of 452, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `board/heat` | 535 of 535, 6 | 96 of 96, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `board/state` | 535 of 535, 6 | 96 of 96, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/gaze_command` | 4499 of 4499, 6 | 765 of 765, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/gesture` | 13 of 13, 1 | 7 of 7, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/hand` | 27115 of 27115, 5 | 4988 of 4988, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/joint_states` | 24571 of 24571, 5 | 4774 of 4774, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/lease` | 2664 of 2664, 6 | 459 of 459, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/motors` | 2809 of 2809, 6 | 480 of 480, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/now` | 2683 of 2683, 6 | 469 of 469, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `call/open` | 2679 of 2679, 6 | 463 of 463, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `call/pause` | 0 of 0, 0 | 735 of 735, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `call/verdict` | 100 of 100, 6 | 953 of 953, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `camera/glimpse/done` | 8119 of 8119, 6 | 1382 of 1382, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `character/energy` | 541 of 541, 6 | 89 of 89, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `consent/state` | 2675 of 2675, 6 | 480 of 480, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `controls/touch_state` | 24745 of 24745, 6 | 4349 of 4349, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `diagnostics` | 73678 of 73678, 6 | 12793 of 12793, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `ears/classes` | 4969 of 4969, 6 | 858 of 858, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `ears/level` | 24153 of 24153, 5 | 4227 of 4227, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `expression/state` | 10213 of 10213, 5 | 1891 of 1891, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `eyes/light` | 2689 of 2689, 6 | 469 of 469, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/hold` | 2676 of 2676, 6 | 457 of 457, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/may_say` | 5253 of 5253, 6 | 909 of 909, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/muted` | 2676 of 2676, 6 | 458 of 458, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/senses` | 5355 of 5355, 6 | 910 of 910, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/heard` | 13178 of 13178, 4 | 2119 of 2119, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/line` | 34 of 34, 3 | 1540 of 1540, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/turn` | 0 of 0, 0 | 4564 of 4564, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/word` | 1 of 1, 1 | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `humans/doing_now` | 2 of 2, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `humans/faces/tracked` | 4500 of 4500, 6 | 764 of 764, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `humans/familiar` | 1110 of 1110, 6 | 206 of 206, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/drawn` | 2668 of 2668, 6 | 450 of 450, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/outranked` | 15 of 15, 1 | 6 of 6, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/reached` | 190 of 190, 6 | 66 of 66, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/show` | 2713 of 2713, 6 | 484 of 484, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/sign` | 2657 of 2657, 6 | 467 of 467, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `memory/recall/done` | 44 of 44, 6 | 712 of 712, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `memory/remember/done` | 10 of 10, 5 | 2 of 2, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `memory/today` | 185 of 185, 6 | 36 of 36, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `mind/decision` | 7 of 7, 3 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `mind/state` | 2133 of 2133, 4 | 364 of 364, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `name/heard` | 64 of 64, 5 | 53 of 53, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `output/caps` | 2675 of 2675, 6 | 454 of 454, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `reports/state` | 471 of 471, 6 | 93 of 93, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `robot/health` | 639 of 639, 6 | 491 of 491, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `room/activity` | 2670 of 2670, 6 | 464 of 464, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `room/presence` | 2670 of 2670, 6 | 464 of 464, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `schedule/call/done` | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `schedule/due` | 2693 of 2693, 6 | 454 of 454, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `schedule/next` | 2693 of 2693, 6 | 454 of 454, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `search/ask/done` | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/changed` | 2570 of 2570, 6 | 440 of 440, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/events` | 2 of 2, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/holds` | 1 of 1, 1 | 5 of 5, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/run/done` | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `speak/say/goal/done` | 2 of 2, 2 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `speaker/played` | 2 of 2, 2 | 370 of 370, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `speaker/state` | 2563 of 2563, 6 | 432 of 432, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `stop/heard` | 0 of 0, 0 | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `stop/settled` | 2695 of 2695, 6 | 449 of 449, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `talk/state` | 2687 of 2687, 6 | 481 of 481, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `thought/step` | 635 of 635, 6 | 86 of 86, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/line` | 1 of 1, 1 | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/now` | 2661 of 2661, 6 | 453 of 453, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/phrase` | 0 of 0, 0 | 5 of 5, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/saying` | 2 of 2, 2 | 8 of 8, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/state` | 2658 of 2658, 6 | 460 of 460, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `world/doing` | 2685 of 2685, 6 | 463 of 463, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `world/events` | 115 of 115, 6 | 1034 of 1034, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `world/state` | 7603 of 7603, 6 | 5401 of 5401, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+
+Eight hours on end: this record is 0.9 h from end to end; the kind counts 0 here.
+
+**Listened to, and nobody said anything:** `act/holds/schedule`, `act/holds/sound`, `body/posture`, `brain/calls`, `brain/cut`, `cloud/model_calls`, `controls/gesture`, `controls/pet`, `controls/touch`, `ears/sudden`, `expression/light`, `expression/sleep_claim`, `eyes/near`, `gate/mute/done`, `humans/bodies/tracked`, `humans/doing`, `humans/doing_seen`, `humans/gestures`, `humans/hands/tracked`, `humans/seems`, `light/command`, `light/mark`, `light/mark_drawn`, `memory/forgot_one`, `mood/state`, `name/near`, `name/rising`, `robot/did`, `room/state`, `room/stood_up`, `setup/voice`, `skills/tasks`, `speaker/volume`, `stop/looked`, `tasks/status`, `update/status`, `voice/decision`, `voice/exchange`, `voice/progress`, `voice/said`, `voice/timing`
