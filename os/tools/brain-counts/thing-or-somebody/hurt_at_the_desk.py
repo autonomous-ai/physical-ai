@@ -5,12 +5,12 @@ On free pictures it said "badly" of none of 677 where nothing was a danger (31 D
     python3 -I hurt_at_the_desk.py FILE [FILE ...]      # on the lamp, reads alone; one file for each hour
     python3 -I hurt_at_the_desk.py --test
 
-It prints numbers. The words of a "badly" are printed only where the eyes had no face and no body for ten minutes before and behind it, as a face is lost in one look and the bodies are silent for most of the time; of the others it prints the line's number in the file, and
+It prints numbers. The words of a "badly" are printed only where the eyes *said* that there was no face and no body, at each look for ten minutes before and behind it: a face is lost in one look, and on the build of 31 December nobody says anything of bodies at all (Pipeline, 8235783024), so there no word is printed. Of the others it prints the line's number in the file, and
 somebody who may read there says whether it was one. Nobody's clock time is printed.
 
 **Bars, set before any hour (Look-up, 31 December):**
 - "badly", in stretches: one after the other with no other answer in between, as the lamp calls out at the first, and anew once a look has said no (`Hurt::anew`). It looks a third as often as this, so it's no fewer than the lamp would. **At most one stretch an hour that
-  was no danger, over all hours played; none that goes on where nobody has been in view for a minute.** An hour is one of looks: where more than 30 s lie between two, only 30 count
+  was no danger, over all hours played, and never three in one hour (Reviewer 6); none that goes on where no face has been in view for a minute.** An hour is one of looks: where more than 30 s lie between two, only 30 count
 - a `hurt` line in 95 of 100 answers, else the count says nothing
 - under 1,000 answers there is no verdict"""
 import contextlib
@@ -28,7 +28,7 @@ def said(text, label):
 
 
 def looks(lines):
-    """[(its line, when, the text, whether the eyes had anybody)] of the answers alone."""
+    """[(its line, when, the text, whether the eyes had anybody, whether they said that nobody was there: no face and no body)] of the answers alone."""
     out = []
     for number, line in enumerate(lines, 1):
         try:
@@ -39,7 +39,7 @@ def looks(lines):
         if not text or text.startswith("(") and "seen" not in text.lower():
             continue
         many = [one.get("faces"), one.get("bodies")]
-        out.append((number, one["at_ms"], text, None if many == [None, None] else any(many)))
+        out.append((number, one["at_ms"], text, None if many == [None, None] else any(many), many == [0, 0]))
     return out
 
 
@@ -65,10 +65,15 @@ def nobody_near(every, at_ms, near_ms):
     return True not in had and False in had
 
 
+def surely_nobody(every, at_ms, near_ms):
+    """Whether they said so at each look so near to it."""
+    return all(look[4] for look in every if abs(look[1] - at_ms) <= near_ms)
+
+
 def count(files):
     """{what: its number} over all files, printed as it goes."""
-    sums = {"answers": 0, "with the line": 0, "badly": 0, "stretches": 0, "in an empty room": 0, "hours": 0.0}
-    print('| hour | answers | with a `hurt` line | "badly" | stretches | of these with nobody in view |\n|---:|---:|---:|---:|---:|---:|')
+    sums = {"answers": 0, "with the line": 0, "badly": 0, "stretches": 0, "in an empty room": 0, "hours": 0.0, "most in one hour": 0}
+    print('| hour | answers | with a `hurt` line | "badly" | stretches | of these with no face in view for a minute |\n|---:|---:|---:|---:|---:|---:|')
     told = []
     for hour, lines in enumerate(files, 1):
         every = looks(lines)
@@ -79,11 +84,12 @@ def count(files):
         took = sum(min(MOST_APART_MS, max(0, new[1] - old[1])) for old, new in zip(every, every[1:])) / 3_600_000
         for key, many in zip(sums, (len(every), len(has), len(bad), len(apart), len(empty), took)):
             sums[key] += many
+        sums["most in one hour"] = max(sums["most in one hour"], len(apart))
         print(f"| {hour} | {len(every)} | {len(has)} | {len(bad)} | {len(apart)} | {len(empty)} |")
         for one in apart:
-            free = next((look for look in one if nobody_near(every, look[1], LONG_GONE_MS)), None)
-            where = "" if one not in empty else "nobody in view for a minute · "
-            told.append(f"- hour {hour}, line {one[0][0]}, {len(one)} looks: {where}" + (f"next: {said(free[2], 'next')} · hurt: {said(free[2], 'hurt')}" if free else "somebody was in view within ten minutes, or the eyes said nothing: to be read there"))
+            free = next((look for look in one if surely_nobody(every, look[1], LONG_GONE_MS)), None)
+            where = "" if one not in empty else "no face in view for a minute · "
+            told.append(f"- hour {hour}, line {one[0][0]}, {len(one)} looks: {where}" + (f"next: {said(free[2], 'next')} · hurt: {said(free[2], 'hurt')}" if free else "somebody may have been in view within ten minutes: to be read there"))
     print("\n" + "\n".join(told or ["No \"badly\" at all."]))
     return sums
 
@@ -94,7 +100,7 @@ def verdict(sums, dangers=0):
         return "no verdict: too few answers"
     if sums["with the line"] * 100 < 95 * sums["answers"]:
         return "no verdict: the line is missing too often"
-    return "held" if sums["stretches"] - dangers <= sums["hours"] and not sums["in an empty room"] else "missed, unless whoever reads them says that they were dangers"
+    return "held" if sums["stretches"] - dangers <= sums["hours"] and sums["most in one hour"] - dangers < 3 and not sums["in an empty room"] else "missed, unless whoever reads them says that they were dangers"
 
 
 def test():
@@ -125,7 +131,13 @@ def test():
         assert (sums["in an empty room"], words) == (empty, False)
     left, words = printed(hour(1_030, range(100, 140), faces=lambda at: int(at < 101), bodies=None))
     assert (left["stretches"], left["in an empty room"], words) == (1, 1, False) and verdict(left).startswith("missed")
-    assert printed(hour(1_030, (5,), faces=0, bodies=None))[1], "in a free room its words are told"
+    assert printed(hour(1_030, (5,), faces=0))[1], "in a free room its words are told"
+    # Nobody says anything of bodies: who looks away for ten minutes is there all the same. It counts against the look, and none of its words is printed.
+    sums, words = printed(hour(1_030, (5,), faces=0, bodies=None))
+    assert (sums["in an empty room"], words) == (1, False)
+    assert not printed(hour(1_030, (5,), faces=0, bodies=lambda at: None if at == 90 else 0))[1], "once unsaid is unsaid"
+    # Three in one of four hours are few on the average, and too many for whoever sat there then.
+    assert verdict(count([hour(1_030, (5, 60, 200)), *[hour(1_030)] * 3])).startswith("missed") and verdict(count([hour(1_030, (5, 60)), *[hour(1_030)] * 3])) == "held"
     assert verdict(count([hour(500)])).startswith("no verdict") and verdict(count([hour(1_100, line=False)])).startswith("no verdict")
     odd = ["{", json.dumps({"at_ms": 1, "text": "(no answer)"}), json.dumps({"at_ms": 2, "text": "(no picture)"}), json.dumps({"at_ms": 3, "text": "seen: x\nhurt: not badly", "faces": None, "bodies": None})]
     assert [look[0] for look in looks(odd)] == [4] and count([odd])["badly"] == 0 and looks(odd)[0][3] is None
