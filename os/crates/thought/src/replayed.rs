@@ -713,9 +713,9 @@ mod tests {
         assert_eq!(counted.blind_ms, 0);
     }
 
-    /// A visit that began anew with nobody arrived is a turn by the program's own reckoning, and is told apart.
+    /// A visit that began anew with nobody arrived is no turn to be told of since the door's 19:24, so none is told apart either.
     #[tokio::test]
-    async fn a_turn_in_a_new_visit_is_told_apart_where_nobody_arrived() {
+    async fn a_turn_in_a_new_visit_is_none_where_nobody_arrived() {
         let mut of: Vec<_> = (0..200)
             .map(|at_s| world(at_s, "fresh", at_s % 50 == 20))
             .collect();
@@ -732,12 +732,11 @@ mod tests {
             [
                 (0, "first"),
                 (20, "turned"),
-                (70, "turned"),
                 (112, "event"),
                 (120, "turned")
             ]
         );
-        assert_eq!(counted.turned_again, [counted.from_ms + 70_000]);
+        assert!(counted.turned_again.is_empty());
     }
 
     /// With the world gone nothing begins, and it is said for how long.
