@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two moves asked for in one sentence: does each come once, in that order (Builder 4 and the PM, #13196, 8222425282, 8222113020)?
 
-    python3 -B -I two_moves.py RUN ...      a played two-moves12: a folder with cases.jsonl and the bus; two runs, two builds side by side
+    python3 -B -I two_moves.py RUN ...      a played two-moves13: a folder with cases.jsonl and the bus; two runs, two builds side by side
     python3 -B -I two_moves.py --test
 
 The second move waits behind the first. Told only that it hadn't begun, the talk asked for it again, and the lamp shook its head twice.
@@ -13,7 +13,7 @@ It reads mind/decision and act/progress, and prints ids, names of acts and secon
   the thinking   the same move begun once more in the time of the request, and not by the answer to it. Somebody in the room sees it twice all the same, so it's told; it's no fault of the talk's
 "?" where the answer has a move whose name isn't known here.
 
-Bars, set on 30 December before any play. 01 to 10: at least 9 right, and asked again in none. 11 and 12, where twice is the wish: both get it. Without those two a lamp that never does a thing twice would pass.
+Bars, set on 30 December before any play. 01 to 10: at least 9 right, and asked again in none. 11 and 12, where twice is the wish: both get it. 13, three moves, whose third waits behind one that waits itself (Builder 3, 8222577743): not asked again. Without those two a lamp that never does a thing twice would pass.
 How often the fault came before isn't known: one of the two that waited. So the build without the mend is played as well; fewer than 2 "again" there, and the pair says nothing of the mend."""
 import argparse, collections, json, os, sys, tempfile
 
@@ -23,7 +23,7 @@ import did_it_do_it as one_act
 
 TOPICS = ("mind/decision", "act/progress")
 KINDS = ("move", "light", "skill")
-WISHED = {row["id"]: row["moves"] for row in json.load(open(os.path.join(HERE, "two-moves12.json")))}
+WISHED = {row["id"]: row["moves"] for row in json.load(open(os.path.join(HERE, "two-moves13.json")))}
 
 
 def is_it(what):
@@ -70,13 +70,13 @@ def report(name, found, out=print):
     out(f"\n## {name}\n\n| request | wished | begun, in order | one waited | right | | the thinking did it once more |\n|---|---|---|---|---|---|---|")
     for one in found:
         out(f"| {one['id']} | {', '.join(one['wished'])} | {', '.join(one['came']) or 'nothing'} | {'yes' if one['waited'] else ''} | {one['right']} | {one['why']} | {', '.join(one['thinking'])} |")
-    two, twice = [one for one in found if int(one["id"][-2:]) <= 10], [one for one in found if int(one["id"][-2:]) > 10]
+    two, twice, three = ([one for one in found if low <= int(one["id"][-2:]) <= high] for low, high in ((1, 10), (11, 12), (13, 13)))
     right, again = sum(one["right"] == "yes" for one in two), sum(bool(one["again"]) for one in two)
-    out(f"\ntwo moves: right {right} of {len(two)}, not to be judged {sum(one['right'] == '?' for one in two)}; asked again in {again}, of {sum(one['waited'] for one in two)} where one waited; twice wished and got {sum(one['right'] == 'yes' for one in twice)} of {len(twice)}; once more by the thinking in {sum(bool(one['thinking']) for one in found)} of {len(found)}")
+    out(f"\ntwo moves: right {right} of {len(two)}, not to be judged {sum(one['right'] == '?' for one in two)}; asked again in {again}, of {sum(one['waited'] for one in two)} where one waited; twice wished and got {sum(one['right'] == 'yes' for one in twice)} of {len(twice)}; of three moves {sum(one['right'] == 'yes' for one in three)} of {len(three)} right; once more by the thinking in {sum(bool(one['thinking']) for one in found)} of {len(found)}")
     if len(found) < len(WISHED):
-        out("**no word on the bars: not all twelve were played**")
+        out("**no word on the bars: not all thirteen were played**")
     else:
-        out("**held**" if right >= 9 and not again and all(one["right"] == "yes" for one in twice) else "**missed**")
+        out("**held**" if right >= 9 and not again and all(one["right"] == "yes" for one in twice) and not any(one["again"] for one in three) else "**missed**")
 
 
 def test():
@@ -107,13 +107,15 @@ def test():
     assert twice[0]["again"] == ["shake"] and twice[0]["right"] == "no" and said(twice)[0] == "**missed**" and "asked again in 1" in said(twice)[1], twice[0]
     # Never a thing twice: the ten are fine, and it's missed all the same.
     never = played(lambda name, moves: list(dict.fromkeys(moves)))
-    assert [one["right"] for one in never] == ["yes"] * 10 + ["no"] * 2 and said(never)[0] == "**missed**"
+    assert [one["right"] for one in never] == ["yes"] * 10 + ["no"] * 2 + ["yes"] and said(never)[0] == "**missed**"
+    third = played(only("two-moves-13", ["nod", "shake", "left", "left"]))
+    assert third[12]["again"] == ["left"] and said(third)[0] == "**missed**" and "of three moves 0 of 1 right" in said(third)[1], said(third)
     assert played(only("two-moves-03", ["right", "left"]))[2]["why"] == "came: right, left"
     assert played(only("two-moves-04", ["up"]))[3]["why"] == "came: up" and said(played(only("two-moves-04", ["up"])))[0] == "**held**"
     assert played(only("two-moves-05", ["yawn", "nod", "light.warm"]))[4]["right"] == "no"
     assert played(only("two-moves-05", ["yawn", "move.jig"]))[4]["right"] == "?"
     behind = played(more=[(at["two-moves-02"] + 9_000, "act/progress", {"id": "t1", "status": "started", "kind": "move", "what": "move.nod", "asked_by": "thought-7"})])
-    assert behind[1]["right"] == "yes" and behind[1]["thinking"] == ["nod"] and "by the thinking in 1 of 12" in said(behind)[1], behind[1]
+    assert behind[1]["right"] == "yes" and behind[1]["thinking"] == ["nod"] and "by the thinking in 1 of 13" in said(behind)[1], behind[1]
     step = played(more=[(at["two-moves-02"] + 9_000, "act/progress", {"id": "t2", "status": "started", "kind": "move", "what": "move.nod", "asked_by": "ltwo-moves-02", "cause": "dltwo-moves-02-0"})])
     assert step[1]["right"] == "yes"
     assert said(good[:5])[0].startswith("**no word")

@@ -23,6 +23,6 @@ The mind's half, for this list and for `dance10` and `gate-dance12`, each by its
 What the script calls "?" and what's by hand is read by two, each without the other's, and the lower one counts.
 Where the light is as bright or as dim as it goes already, right is only that it says so and changes nothing.
 
-`two-moves12.json`, about six minutes: ten times two moves in one sentence ("nod, and then shake your head"), and two where twice is the wish ("nod twice").
-Read by `python3 -B -I two_moves.py RUN ...`. Bar: 9 of the ten right, none of their moves asked for a second time, and both of the last two get what they wish.
+`two-moves13.json`, about six minutes: ten times two moves in one sentence ("nod, and then shake your head"), two where twice is the wish ("nod twice"), and one with three.
+Read by `python3 -B -I two_moves.py RUN ...`. Bar: 9 of the ten right, none of their moves asked for a second time, and both of the next two get what they wish, and of the three none asked for twice.
 Played on a build without the mend too: only one such fault is known, so without its "before" the list says nothing of the mend.
