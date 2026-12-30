@@ -13,7 +13,7 @@ RECORD: the folder of the thinking's day.*.jsonl of that build's memory. JOURNAL
 - *pictures*: as they were sent. By the record for the steps; for the others by the journal's own number where the build writes it, else "–"
 - which questions go to our Qwen: all of pai-thought's by their names, and of pai-mind's those whose answer doesn't tell how much was known from before: the talk's service always tells it. The table names them all, so a wrong one can be seen
 **No verdict in it.** It says "not whole" where a journal or a record doesn't cover the window, or all journals together have a hole of over two minutes, and then no saving is said."""
-import argparse, collections, gzip, pathlib, re, sys, tempfile  # noqa: E401
+import argparse, collections, gzip, hashlib, pathlib, re, sys, tempfile  # noqa: E401
 
 import picture_meter
 import where_it_changes as changes
@@ -31,8 +31,9 @@ KEYS = ("begun", "answered", "read", "anew", "wrote", "pictures")
 def journal(names, since, until):
     """[(what, tokens read or None, written or None, bytes of pictures or None, on our Qwen)], and what is wrong with the journals"""
     out, given_up, wrong, seen = [], [], [], []
+    previous = collections.Counter()
     for name in names:
-        times = []
+        times, copies = [], collections.Counter()
         with (gzip.open(name, "rt", errors="replace") if str(name).endswith(".gz") else open(name, errors="replace")) as file:
             for text in file:
                 try:
@@ -41,6 +42,13 @@ def journal(names, since, until):
                     continue
                 times.append(at)
                 if not since <= at < until:
+                    continue
+                if "an ask" not in text:
+                    continue
+                # Keep identical lines within an export, but not copies in overlapping exports.
+                fingerprint = hashlib.sha256(text.encode()).digest()
+                copies[fingerprint] += 1
+                if copies[fingerprint] <= previous[fingerprint]:
                     continue
                 found, sent = way.ASK.search(text), SENT.search(text)
                 if not found:
@@ -52,6 +60,7 @@ def journal(names, since, until):
                 what = one["what"] or "no name"
                 ours = what in THOUGHTS or one["read"] is not None and one["known"] is None
                 out.append((what, one["read"] and int(one["read"]), one["wrote"] and int(one["wrote"]), int(sent[1]) if sent else None, ours))
+        previous |= copies
         seen.append([at for at in times if since <= at < until])
     # They are fetched together, so what is missing is missing in all of them. One alone may be still for long: that is what a lamp that asks less does.
     inside = [since] + sorted(at for times in seen for at in times) + [until]
@@ -70,12 +79,17 @@ def anew(record, since, until):
         if isinstance(content, dict):
             return parts[content["part"]] if "part" in content else content.get("text") or ""
         return content or "" if isinstance(content, str) or not content else "\n".join(map(text, content))
-    asked = []
+    asked, ids = [], set()
     for row in changes.with_me.rows(record):
         facts = row.get("facts") or {}
         if row.get("what") == "part":
             parts[row["is"]] = row.get("text") or ""
         elif row.get("by") == "stream" and row.get("what") == "asked" and facts.get("round", 1) == 1 and facts.get("cause") in picture_meter.QUESTIONS and since - changes.LATELY <= row["at_ms"] < until:
+            # Use the same first-round Qwen requests as picture_meter.read_record.
+            key = row.get("id")
+            if not key or key in ids or "qwen" not in str(facts.get("model") or "").lower():
+                continue
+            ids.add(key)
             asked.append((row["at_ms"], picture_meter.QUESTIONS[facts["cause"]], bool(facts.get("pictures_kb") or facts.get("pictures")), changes.with_me.of(row, "words", "messages") or []))
     for at, what, seen, messages in sorted(asked, key=lambda one: one[0]):
         if seen:
@@ -200,6 +214,18 @@ def test():
     with tempfile.TemporaryDirectory() as top:
         old = measured("old", *play(os.path.join(top, "a"), 5, dropped=6))
         new = measured("new", *play(os.path.join(top, "b"), 20, dropped=0, weigh=True))
+        # A second export of the same requests must change neither starts nor usage.
+        b = pathlib.Path(top) / "b"
+        repeated = side("repeat", base, base + 3_600_000, b, [b / "j.txt", b / "j.txt"])
+        assert repeated["rows"] == new["rows"] and repeated["elsewhere"] == new["elsewhere"]
+        overlap = pathlib.Path(top) / "overlap"
+        overlap.mkdir()
+        one = {"by": "stream", "what": "asked", "id": "x", "at_ms": base,
+               "facts": {"round": 1, "model": "qwen", "cause": "skills"},
+               "words": {"messages": [{"content": "same page"}]}}
+        for n in (1, 2):
+            (overlap / f"day.{n}.jsonl").write_text(json.dumps(one))
+            assert anew(overlap, base, base + 5000) == {"whether a skill fits": 1.0}
         said = tell([old, new])
         assert (round(old["rows"]["a step"]["begun"]), round(old["rows"]["a step"]["read"]), round(old["rows"]["a step"]["pictures"])) == (720, 7_200_000, 72_000), old["rows"]["a step"]
         fits = old["rows"]["whether a skill fits"]
