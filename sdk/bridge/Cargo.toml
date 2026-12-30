@@ -53,7 +53,8 @@ pai-bus = { path = "../../os/crates/bus", features = ["test-seam"] }
 # The camera's test frames (`camera_topic::test_frame`, `tests/bridge.rs`),
 # pure Rust, as pai-control, the voice and pai-eyes pin it.
 jpeg-encoder = "=0.7.1"
-# A test's eyes on the bus for `eyes/who` (`pai_ipc::eyes_who::fake_eyes`).
+# A test's eyes on the bus for `eyes/who` (`pai_ipc::eyes_who::fake_eyes`), and a program run with a log that takes no more
+# (`log_relay::ends_with_a_full_log`).
 pai-ipc = { path = "../../os/crates/ipc", features = ["test-seam"] }
 
 # The real `pai-world` in a play of a line and its answer (`tests/bridge.rs`): what a part makes of
