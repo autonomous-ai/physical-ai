@@ -9,7 +9,8 @@ With --paired run both passes on the same file. Pooled is 6eec64ef13, split is a
 Match starts by the position of a face in the original look before filtering, not by the number assigned to the visitor.
 The table gives both totals and the last assignment on either side for each unpaired start. Neither proves identity.
 A different beginning may be a correction to an earlier guess. A start on a later look is counted separately.
-Check both sides against prints 4477–4482 before interpreting any change.
+Give one chronological recording or one chronological file per topic. Equal millisecond timestamps follow input file order.
+Compare both totals with the same input ordering before interpreting a difference. Earlier counts on concatenated topics need a rerun.
 
 The day goes through that program as in `by_this_world.py`, with every topic it reads. Each pair of numbers is counted the first time the eyes name it. What a row says of the visit is how
 it stood right after that look: "one visit" is right. **Not in it:** one that was right then and was taken away in a later look.
@@ -114,6 +115,17 @@ def test(program):
             file = pathlib.Path(folder) / "bus.jsonl"
             file.write_text("".join(json.dumps(row) + "\n" for row in rows))
             _, pair = count(program, [str(file)], (None, None), paired=True)
+            # The day may come as one file per topic. World is last within each look but its file comes first here.
+            parts = []
+            for i, topic in enumerate(("world/state", "humans/faces/tracked", "room/presence")):
+                part = pathlib.Path(folder) / f"{i}.jsonl"
+                part.write_text("".join(json.dumps(row) + "\n" for row in rows if row["t"] == topic))
+                parts.append(str(part))
+            one, many = (pathlib.Path(folder) / name for name in ("one.jsonl", "many.jsonl"))
+            btw.record([str(file)], (None, None), one)
+            btw.record(parts, (None, None), many)
+            assert one.read_bytes() == many.read_bytes(), "topic files changed the order of observations"
+            assert count(program, parts, (None, None), paired=True)[1] == pair, "paired totals differ"
         assert want in pair and "the old number is forgotten" in pair, pair
         assert "original" not in pair and "far19" not in pair, pair
     print("ok")
@@ -128,7 +140,7 @@ def main():
     parser.add_argument("--to", dest="end")
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--paired", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     if args.test:
         return test(args.program)
     ends = (None, None)
