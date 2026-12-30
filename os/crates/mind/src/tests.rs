@@ -29548,6 +29548,46 @@ async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
     }
 }
 
+/// A line's first words can be a scrap of what was said: of 30 called lines read twice 13 had four words and more other the second
+/// time (the lamp, 29 and 30 Dec, #13196). Only looked up at the first words, the better ones have their answer all the same, and it isn't
+/// remembered as a look; it stays one where both ask the same.
+#[tokio::test]
+async fn a_look_at_the_first_words_is_no_answer_to_better_ones() {
+    let word = |word: &str| Turn::says(&[word]);
+    let slow = |turn: Turn| turn.every(Duration::from_millis(400));
+    for (what, asked_the_same, anew, said) in [
+        ("no", word("no"), word("New."), vec!["New. "]),
+        (
+            "no answer",
+            word("").ending(crate::model::End::Failed),
+            word("New."),
+            vec!["New. "],
+        ),
+        ("yes", word("yes"), slow(word("New.")), vec![]),
+    ] {
+        let turns = vec![word("[quiet]"), asked_the_same, anew, word("Next.")];
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut line = said_ago("h-1.2-3", "Hey Lamp, yeah what", 1);
+        mind.begin(line.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        assert!(model.asked()[0].system.contains(crate::ONLY_LOOK));
+        line.words = "Hey Lamp, what time is it?".into();
+        mind.hear_aloud(line).await.expect("answered");
+        let heard: Vec<String> = (stage.said.lock().unwrap().iter())
+            .map(|said| said.1.clone())
+            .collect();
+        assert_eq!(heard, said, "{what}");
+        let next = said_ago("h-1.2-4", "Hey Lamp, and then?", 0);
+        mind.hear_aloud(next).await.expect("answered");
+        let told = format!("{:?}", model.asked().last().unwrap());
+        assert_eq!(
+            told.contains("(you only looked up)"),
+            said.is_empty(),
+            "{what}: {told}"
+        );
+    }
+}
+
 /// Words alone are asked about: with other words and something else changed, it is asked anew at once.
 /// So it is when its name was misheard: told that its name isn't in the words, it spoke to "Halen" in 5
 /// answers of 24 (26 Dec; Reviewer 1 on #12964).
