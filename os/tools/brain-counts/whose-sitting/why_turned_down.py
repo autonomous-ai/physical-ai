@@ -48,12 +48,18 @@ def test(program):
     for second in range(23, 90):
         look(second, ["f3"], again={"f3": "f1"})
     look(90, ["f3", "f4"], again={"f3": "f1", "f4": "f2"})
+    # Two more are lost, and found under numbers of which no print is read; one is lost once more, and then a print says who it was 74 s ago.
+    for second in range(301, 394):
+        ids = ["f11", "f12"] if second < 320 else [] if second < 322 else ["f13", "f14"] if second < 393 else ["f14"]
+        look(second, ids)
+    look(394, ["f14", "f15"], again={"f15": "f11"})
     with tempfile.TemporaryDirectory() as folder:
         file = pathlib.Path(folder) / "bus.jsonl"
         file.write_text("".join(json.dumps(row) + "\n" for row in rows))
         _, told = count(program, [str(file)], (None, None))
     assert "| near | seen within the minute | one visit | 1 |" in told, told
     assert "| near | last seen over a minute ago | away for over a minute | 1 |" in told, told
+    assert "| near | last seen over a minute ago | away by its number, there meanwhile under another | 1 |" in told, told
     print("ok")
 
 

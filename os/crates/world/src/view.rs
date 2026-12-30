@@ -1173,6 +1173,8 @@ impl Grown {
         };
         let same_stay = self.same_stay(before.seen, now.came);
         let gone = before.seen;
+        // Away by their numbers, but the visit this face stood in until now began within a stay of it: they may have been there all along.
+        let meanwhile = now.since > gone && now.since - gone < STAY_US;
         let (since, away) = match same_stay {
             true => (before.since, before.away),
             false => (now.came, Some(now.came.saturating_sub(gone))),
@@ -1186,6 +1188,7 @@ impl Grown {
         }
         match (same_stay, gone > self.stay_over) {
             (true, _) => "gone on with",
+            (_, true) if meanwhile => "away by its number, there meanwhile under another",
             (_, true) => "away for over a minute",
             _ => "the stay was over",
         }
