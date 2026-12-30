@@ -283,7 +283,14 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
    functions does, it calls it and a few words go with it: for a move, a pose or its light in the same answer as the call (a look on the web says its own, and what a cancel found isn't known before it is over), so that with an act that did
    what was asked no round after it words it again (`acts::said_already`, step 6; a look back may still go, and says nothing): a bare call waited for the act and a second
-   cloud round before any word, 6 of 8 asks to act on Nova (29 December). Two of the example moments are a move
+   cloud round before any word, 6 of 8 asks to act on Nova (29 December). DeepSeek writes no words beside a call at all
+   (Jade, tool asks t1 to t12, 29 December: round 1 the call with 0 words, round 2 the words), so a move
+   (`act`, `look`, `set_pose`) and every skill's function (`run_skill`, a skill's own) takes a `say` of
+   its own, as a search's does (`acts::tools`): for a move, what the lamp says as it does it; for a skill, which may
+   still tell or ask something once it runs, what they hear meanwhile, as a look's. With no words of the model's beside
+   the call, it is said as the act begins, by the one place a search's is (`search::say_of`, each act's in order),
+   heard and kept as the answer's words, so `acts::said_already` skips the round after it, but only when every call of the round came with a `say` of its own: a timer set beside a move with none is still told in the round after (#13174); a skill is never given it,
+   and what is kept of the call to tell or compare later leaves it out. Two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). Longer work a person gives

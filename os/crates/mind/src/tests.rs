@@ -4431,6 +4431,129 @@ async fn words_before_a_motion_under_way_are_not_said_again() {
     }
 }
 
+/// A body act's words come in its call, as DeepSeek writes none beside one: they are said once as it begins, and are
+/// the round's words, so no second round says them again. One that failed is still worded; words of the model's own
+/// are said, and not both.
+#[tokio::test]
+async fn an_acts_own_words_are_said_once_with_no_round_after() {
+    for (went, own, heard, rounds) in [
+        (None, "", vec!["Like this!", " "], 1),
+        (
+            Some(Went::Failed),
+            "",
+            vec!["Like this!", " ", "Hm.", " "],
+            2,
+        ),
+        (None, "Watch!", vec!["Watch!", " "], 1),
+    ] {
+        let mut stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
+        if let Some(went) = went {
+            stage = stage.ending(BODY_MOVE, Duration::from_millis(5), went, None);
+        }
+        let words = if own.is_empty() { vec![] } else { vec![own] };
+        let args = json!({"name": "happy_wiggle", "say": "Like this!"});
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&words).calling(acts::ACT, args),
+                Turn::says(&["Hm."]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-26", "do a happy wiggle")).await;
+        assert_eq!(out, heard, "{went:?} {own:?}");
+        assert_eq!(model.asked().len(), rounds, "{went:?} {own:?}");
+    }
+}
+
+/// A move's words are the round's only for the calls that came with words of their own: a timer set beside a move with
+/// none is still told in a second round ("Nodding!", and nobody heard the timer was set; Builder 4, #13174).
+#[tokio::test]
+async fn a_moves_words_do_not_stand_for_a_call_beside_it_with_none() {
+    let timer = json!({"name": "set_timer", "description": "",
+                       "parameters": {"type": "object", "properties": {"seconds": {"type": "integer"}}}});
+    let stage = Stage {
+        settings: vec![timer],
+        ..Stage::default()
+    }
+    .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+    .answering(ACT_CALL, Ok(json!({"ok": true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[])
+                .calling(acts::ACT, json!({"name": "nod", "say": "Nodding!"}))
+                .calling("set_timer", json!({"seconds": 600})),
+            Turn::says(&["Ten minutes, set."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(
+        &mind,
+        line("l-27", "nod for me, and set a timer for ten minutes"),
+    )
+    .await;
+    assert_eq!(out, ["Nodding!", " ", "Ten minutes, set.", " "]);
+    assert_eq!(model.asked().len(), 2);
+}
+
+/// A move takes what the lamp says as it does it, and every skill's function what they hear meanwhile; a setting
+/// or a note takes neither, and a skill is never given those words as its own.
+#[test]
+fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
+    let catalog = json!({
+        "tools": [{"name": "pomodoro", "description": "A focus timer.",
+                   "parameters": {"type": "object", "properties": {"minutes": {"type": "integer"}}}}],
+        "skills": {"pomodoro": "pomodoro"}
+    });
+    let skills = acts::skill_functions(&catalog, &[]);
+    let light = json!({"name": "light", "description": "", "parameters": {"type": "object", "properties": {}}});
+    let tools = acts::tools(&library::todays(), &[light], &skills);
+    let says = |name: &str| {
+        let tool = tools
+            .iter()
+            .find(|tool| tool["function"]["name"] == name)
+            .unwrap();
+        let parameters = &tool["function"]["parameters"];
+        let required = parameters["required"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        parameters["properties"]["say"].is_object() && required.contains(&json!("say"))
+    };
+    for name in [acts::ACT, acts::LOOK, acts::SET_POSE, "pomodoro"] {
+        assert!(says(name), "{name}");
+    }
+    for name in ["remember", acts::STOP, "light"] {
+        assert!(!says(name), "{name}");
+    }
+    let call = Call {
+        id: "c-1".into(),
+        name: "pomodoro".into(),
+        args: json!({"minutes": 25, "say": "Focus time!"}),
+    };
+    let run = acts::as_run(call, &skills);
+    assert_eq!(run.args["args"], json!({"minutes": 25}));
+    let pose = Call {
+        id: "c-2".into(),
+        name: acts::SET_POSE.into(),
+        args: json!({"pose": "lower", "say": "And down."}),
+    };
+    let heard = search::say_of(&[run, pose]);
+    assert_eq!(heard.as_deref(), Some("Focus time! And down."));
+    // A skill's words are what they hear meanwhile: what it tells once it runs is still to come.
+    let skill = tools
+        .iter()
+        .find(|tool| tool["function"]["name"] == "pomodoro")
+        .unwrap();
+    let move_ = tools
+        .iter()
+        .find(|tool| tool["function"]["name"] == acts::ACT)
+        .unwrap();
+    let told =
+        |tool: &serde_json::Value| tool["function"]["parameters"]["properties"]["say"].clone();
+    assert_ne!(told(skill), told(move_));
+}
+
 #[test]
 fn only_acts_that_all_did_and_changed_something_leave_nothing_to_word() {
     let done = json!({"ok": true, "state": "done"});

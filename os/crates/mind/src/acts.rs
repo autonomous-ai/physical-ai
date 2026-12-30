@@ -1076,14 +1076,19 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         Some(found) => {
             // An alias names only its own skill. No consent, schedule,
             // or step selection can come from the model's arguments.
-            let mut given = if found.made { json!({}) } else { call.args };
-            let say = (given.as_object_mut().filter(|_| found.looks.is_some()))
-                .and_then(|given| given.remove(SAY));
+            // What it says is the lamp's ([`tools`]), never the skill's, unless its function has a `say` of its own.
+            let own = found.looks.is_none()
+                && !found.declared["function"]["parameters"]["properties"][SAY].is_null();
+            let say =
+                (call.args.as_object_mut().filter(|_| !own)).and_then(|args| args.remove(SAY));
+            let given = if found.made { json!({}) } else { call.args };
             let mut args = json!({"skill": found.skill, "args": given});
+            if let Some(say) = say {
+                args[SAY] = say;
+            }
             if let Some(first) = &found.looks {
                 let takes = &found.declared["function"]["parameters"]["properties"];
                 args[LOOKS] = json!({"first": first, "takes": takes});
-                args[SAY] = say.unwrap_or_default();
             }
             if let Some(whether) = &found.asks_then {
                 // A person can withdraw the request while the skill is still
@@ -1357,7 +1362,48 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
+    // A move's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none
+    // beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec).
+    for tool in &mut tools {
+        let name = tool["function"]["name"].as_str().unwrap_or_default();
+        let a_skill = (skills.iter()).any(|skill| skill.declared["function"]["name"] == name);
+        if (goes_on(name) || a_skill) && tool["function"]["parameters"]["properties"][SAY].is_null()
+        {
+            *tool = match is_a_move(name) {
+                true => with_say(
+                    tool.take(),
+                    json!({"type": "string", "description": SAYS_AS_IT_DOES}),
+                ),
+                // A skill may tell or ask something once it runs (`next`, a yes first): its words are only what they
+                // hear meanwhile, as a look's, and whether a round words it after is `said_already`'s to say.
+                false => crate::see::says_so(tool.take()),
+            };
+        }
+    }
     tools
+}
+
+/// How a move's `say` is told to the model: unlike a look's, it is the answer.
+const SAYS_AS_IT_DOES: &str = "your words to them as you do it, all you say";
+
+/// `call` as it is kept to be told of later or compared: what it said as it was done is no part of what it asked.
+pub(crate) fn unsaid(call: &Call) -> Call {
+    let mut call = call.clone();
+    if let Some(args) = call.args.as_object_mut() {
+        args.remove(SAY);
+    }
+    call
+}
+
+/// `declared` with `say` among the arguments it needs.
+pub(crate) fn with_say(mut declared: Value, say: Value) -> Value {
+    let parameters = &mut declared["function"]["parameters"];
+    parameters["properties"][SAY] = say;
+    match parameters["required"].as_array_mut() {
+        Some(required) => required.push(SAY.into()),
+        None => parameters["required"] = json!([SAY]),
+    }
+    declared
 }
 
 /// The key words of a forget, each a single word; none for anything else.

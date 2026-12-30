@@ -2920,20 +2920,24 @@ impl Mind {
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
-            // A look says itself what they hear meanwhile, unless the model has just said it.
-            // What comes once its words are over is never said.
+            // A look says itself what they hear meanwhile, unless the model has just said it, and a body act
+            // what it says as it is done: those are this round's words, so an act that did what was asked
+            // needs no round to word it ([`acts::said_already`]). What comes once its words are over is never said.
+            let mut by_say = false;
             if answer.stopped.is_none()
                 && !looks
                 && answer.text[told..].trim().is_empty()
                 && let Some(say) = search::say_of(&calls)
             {
-                let mut bits = answer.marks.push(say);
+                by_say = true;
+                let mut bits = answer.marks.push(&say);
                 bits.extend(answer.marks.finish());
                 let first = answer.text.trim().is_empty();
                 if !self.send_bits(answer, bits).await {
                     return quiet::CUT;
                 }
-                answer.says_it_looks = first.then(|| answer.text.trim_end().len());
+                let a_look = calls.iter().any(search::looks);
+                answer.says_it_looks = (first && a_look).then(|| answer.text.trim_end().len());
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
@@ -2969,7 +2973,7 @@ impl Mind {
             if answer.out.is_closed() && results.iter().any(|one| one["why"] == rules::why::CUT) {
                 let missed = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
                     .filter(|(_, (call, (_, came)))| taken_back::is_missed(call, came))
-                    .map(|(at, (_, (asked, _)))| (answer.ask_id(at), asked.clone()));
+                    .map(|(at, (_, (asked, _)))| (answer.ask_id(at), acts::unsaid(asked)));
                 let missed = missed.collect();
                 self.was_it_taken_back(line, self.who_said_it(answer).await, missed);
             }
@@ -2981,7 +2985,7 @@ impl Mind {
                     if call.name == tasks::START_TASK && result["state"].is_string() {
                         kept["ask"] = answer.ask_id(at).into();
                     }
-                    (answer.ask_id(at), asked.clone(), kept)
+                    (answer.ask_id(at), acts::unsaid(asked), kept)
                 });
             (self.held).did(&line.line, line.said_us(), lasting.collect());
             answer.called += calls.len();
@@ -2999,7 +3003,11 @@ impl Mind {
             // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
             // them is seen, and needs no word.
             let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
-            let worded = !said.is_empty() && (!repeats || seen);
+            // Words from the calls' own `say` stand only for the calls that had one: a timer set beside "Nodding!" is
+            // still told (#13174). Words the model wrote of its own beside them stand for them all, as before.
+            let worded = !said.is_empty()
+                && (!repeats || seen)
+                && (!by_say || asked.iter().all(search::has_say));
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
