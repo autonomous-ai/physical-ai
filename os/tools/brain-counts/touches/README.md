@@ -24,6 +24,7 @@
 
 `said_stuck.py` says of each time the body called a joint stuck whether that joint was asked to be anywhere else.
 
+`night_watch.py` says of an empty room at night what begins a thought, what the lamp does then, where it looks and how often it moves.
 `by_itself.py` says of each move that nobody asked for what the body was doing: getting up, lying down, slipping, sinking, trying again at a stop.
 
 `arm_hands.py` lays beside each push the arm says it felt what the arm was doing by itself: getting up, lying down, which joint was behind.
