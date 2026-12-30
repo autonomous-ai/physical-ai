@@ -145,7 +145,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 1. **`name/heard` while somebody is already speaking.** The room reader had words before the call,
    even if still tentative, or there was speech before the name's first sign that no reader could write,
    or the voice beside a previous caller is still going. The age of the line
-   says nothing about who called. Nova hears the whole line with the time of each word
+   says nothing about who called. A sound only like the name (`NameHeard::OPENS_EARS`) asks the same where somebody had spoken in the line before it. It calls nobody:
+   where the mind finds no caller's words nothing is cut, once they are somebody else's it is asked no more, and a name surely heard takes its place. Nova hears the whole line with the time of each word
    ([since_name.rs](../crates/hear/src/since_name.rs)).
    *What was said until then is read as one recording, and what comes from then on live.* Asked as the name is said, the two meet
    just before its "Hey" and run at the same time, so that the call is heard in one piece and only somebody else's word can be cut. Asked
