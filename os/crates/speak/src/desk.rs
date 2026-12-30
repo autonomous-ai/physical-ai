@@ -260,8 +260,9 @@ impl Desk {
             return Ok(());
         }
         // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
-        // would have the voice's turn, for which that answer waits.
-        if ask.answers_nobody && self.owed.as_ref().is_some_and(|owed| owed.settled) {
+        // would have the voice's turn, for which that answer waits. What a person set to sound at its time is said now, and the
+        // answer behind it.
+        if ask.answers_nobody && !ask.rings && self.owed.as_ref().is_some_and(|owed| owed.settled) {
             return Err(VoiceNow::ANSWER_FIRST);
         }
         // The rest of a remark whose moment went by while it was written.
@@ -647,8 +648,9 @@ impl Desk {
     }
 
     /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
-    /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so does an
-    /// answer that the mind says it leaves alone (contract 0.506). Any other line leaves them all, and they go on.
+    /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so do what a
+    /// person set to sound at its time and an answer that the mind says it leaves alone (contract 0.506). Any other line
+    /// leaves them all, and they go on.
     fn settled(&mut self, line: &str, to_the_lamp: bool) {
         let Some(at) = self.unsettled.iter().position(|one| one == line) else {
             return;
@@ -656,7 +658,7 @@ impl Desk {
         self.unsettled.remove(at);
         for (at, saying) in self.asks.iter_mut().enumerate() {
             let sounds = at == 0 && saying.words.way.under_way();
-            let minds = saying.ask.answers() || saying.ask.own;
+            let minds = !saying.ask.rings && (saying.ask.answers() || saying.ask.own);
             let stays = left_alone(&self.leaves, line, saying);
             if to_the_lamp && !saying.answers(line) && !stays && (sounds || minds) {
                 saying.end("user_interrupted", Some(PERSON.to_owned()));
