@@ -968,3 +968,29 @@ async fn a_call_goes_on_while_the_eyes_see_it() {
         assert_eq!(over.await, ends, "{a_line}");
     }
 }
+
+/// What it does about something that has just happened stands first in its record; where it only looks up by itself, or for an hour, nothing waits for that.
+#[tokio::test]
+async fn what_has_just_happened_has_its_actions_first() {
+    let (model, mut stream) = waits("at 15:02 whether they are back; again in 5").await;
+    let bang = Fresh {
+        events: vec!["sudden_sound".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let first = "Something has just happened. This once write your actions first";
+    let at = |minute: u16| View {
+        clock: Some((15 * 60 + minute, 2)),
+        ..plain()
+    };
+    for (what, at_s, long_s, view, fresh, says) in [
+        ("a bang", 20, 10, at(0), bang, true),
+        ("the hour", 120, 30, at(2), Fresh::default(), false),
+        ("its own time", 400, 60, at(6), Fresh::default(), false),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, long_s), &view, false, fresh).await;
+        assert_eq!(began, 1, "{what}");
+        let told = model.asked().pop().unwrap().words;
+        assert_eq!(told.contains(first), says, "{what}: {told}");
+    }
+}

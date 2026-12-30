@@ -2235,6 +2235,11 @@ type Asked = Option<(String, std::collections::BTreeSet<String>)>;
 const ACTS_FIRST: &str = "They are waiting for you. This once write your actions first, as they stand in the record, and the twelve \
 lines behind them.\n";
 
+/// Behind the moment of a thought that begins because something has just happened: what it does about it stands first too. One that looks up by itself or for an hour it named has
+/// nobody and nothing waiting (the PM on #13196, 30 December; `os/tools/brain-counts/qwen/acts_first.py`).
+const HAPPENED_FIRST: &str = "Something has just happened. This once write your actions first, as they stand in the record, and the twelve lines \
+behind them.\n";
+
 /// The temperature a step is asked at that only thinks ([`Stream::thinking_with`]). At the 0.3 of a reply to a person the same scene gave nearly the
 /// same thought: 62 new ones in 100 steps, and 98 at this, every record whole and as much of what is there (our Qwen, 29 Dec,
 /// #13080; `os/tools/brain-counts/qwen/a_new_thought.py`). A step that is
@@ -6040,7 +6045,10 @@ impl Stream {
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
         let for_them: Vec<String> = self.words_to_it().cloned().collect();
-        let acts_first = self.goes_by_what_it_saw(view);
+        let they_wait = self.goes_by_what_it_saw(view);
+        let just_now = self.only_waited
+            && !["first", "need", "unanswered", "an hour", "looks up"].contains(&new);
+        let acts_first = they_wait || just_now;
         let shown = self.to_show(cause, view);
         let mut urls: Vec<String> = self
             .recent
@@ -6082,7 +6090,11 @@ impl Stream {
             ));
         }
         if acts_first {
-            moment.push_str(ACTS_FIRST);
+            moment.push_str(if they_wait {
+                ACTS_FIRST
+            } else {
+                HAPPENED_FIRST
+            });
         }
         let mut ask = self
             .conversation
