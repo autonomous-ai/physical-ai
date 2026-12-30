@@ -28831,6 +28831,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     struct ByQuestion {
         is_for: Option<&'static str>,
         harm: Option<&'static str>,
+        hurt: Option<&'static str>,
         asked: std::sync::Mutex<Vec<model::Ask>>,
     }
     impl model::Model for ByQuestion {
@@ -28844,6 +28845,8 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
                 self.is_for
             } else if told.contains("If nobody hears it now") {
                 self.harm
+            } else if told == include_str!("may_be_hurt.md").trim_end() {
+                self.hurt
             } else if told.contains("Answer with one word") {
                 Some("no")
             } else {
@@ -28913,6 +28916,14 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             Some(moment::quiet::NO_DANGER),
         ),
         (
+            "its eyes saw it, and nobody can tell if somebody is hurt",
+            nobody.clone(),
+            &saw,
+            Some("no"),
+            true,
+            Some(moment::quiet::NO_VERDICT),
+        ),
+        (
             "somebody behind it",
             there,
             &chosen,
@@ -28958,6 +28969,10 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             harm: match what {
                 "a danger" => Some("yes"),
                 "no word about harm" | "no word, and its eyes saw it" => None,
+                _ => Some("no"),
+            },
+            hurt: match what {
+                "its eyes saw it, and nobody can tell if somebody is hurt" => None,
                 _ => Some("no"),
             },
             asked: Default::default(),

@@ -1127,9 +1127,12 @@ impl Mind {
             && let Some(mut why) =
                 Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
         {
+            // Nobody it is for is over with the thinking as well (0.556). Its eyes saw a danger, and one no isn't enough for that.
             if hurts.is_some() && why == quiet::NOBODY {
                 let until = by.checked_sub(MARGIN).unwrap_or(by);
-                why = self.unless_no_danger(why, &lately, &talk.what, until).await;
+                why = self
+                    .unless_no_danger(quiet::NO_VERDICT, &lately, &talk.what, until)
+                    .await;
             }
             // Taken: the stream is told why, and isn't asked for it again.
             let kept = Taken {
