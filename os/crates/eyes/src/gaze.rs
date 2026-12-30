@@ -670,8 +670,9 @@ pub struct Head {
 #[derive(Clone, Copy, Debug)]
 struct Word {
     looks: bool,
-    /// The newest gaze away from the lamp of those by which the eyes last said "no": one alone is no word of theirs.
-    away_us: u64,
+    /// The oldest gaze of those by which the eyes last said "no": a "no" made in part of gazes from before the head's
+    /// turn is none against it.
+    no_since_us: u64,
     straight: Option<bool>,
     /// When the head last came to be turned to the lamp itself.
     came_us: Option<u64>,
@@ -727,20 +728,17 @@ impl Votes {
     /// eyes were never read, and for a "yes" whose head can't be measured: somebody turned right away has no marks to read.
     pub fn told(&mut self, id: u32, now_us: u64, head: Option<Head>) -> Option<bool> {
         let read = self.looking(id, now_us);
-        let away_us = (self.kept.get(&id)).and_then(|window| {
-            let away = |(_, angle): &&(u64, f32)| *angle > LOOKING_AT_MOST_DEG;
-            window.iter().rev().find(away).map(|(at, _)| *at)
-        });
+        let oldest_us = (self.kept.get(&id)).and_then(|window| window.front().map(|(at, _)| *at));
         if let Some(looks) = read {
             let word = self.words.entry(id).or_insert(Word {
                 looks,
-                away_us: 0,
+                no_since_us: 0,
                 straight: None,
                 came_us: None,
             });
             word.looks = looks;
             if !looks {
-                word.away_us = word.away_us.max(away_us.unwrap_or(0));
+                word.no_since_us = word.no_since_us.max(oldest_us.unwrap_or(0));
             }
         }
         let word = self.words.get_mut(&id)?;
@@ -757,7 +755,7 @@ impl Votes {
         }
         // Turned to the lamp since then: a look at it for as long as the head stays so, and no word of the eyes. A gaze or
         // two read there, too few to say anything, take nothing from it (Quiet on #13196, 30 Dec).
-        let came = word.came_us.is_some_and(|came| came > word.away_us);
+        let came = word.came_us.is_some_and(|came| came > word.no_since_us);
         let Some(head) = head else {
             return (!word.looks && !came).then_some(false);
         };

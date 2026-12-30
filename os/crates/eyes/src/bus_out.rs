@@ -1761,6 +1761,23 @@ mod tests {
         assert_eq!(last.sees(35.0, Some(40.0), 8), no);
         assert_eq!(last.sees(5.0, Some(5.0), 1), no);
         assert_eq!(last.sees(5.0, None, 8), yes);
+        // Or one away, soon or late after it: with the old ones it says no for a moment, and that is no word against the turn (eighth's row).
+        for unread in 0..8 {
+            let mut last = lamp();
+            assert_eq!(last.sees(35.0, Some(40.0), 8), no);
+            last.sees(5.0, None, unread);
+            last.sees(5.0, Some(40.0), 1);
+            assert_eq!(last.sees(5.0, None, 8), yes, "{unread}");
+        }
+        // Two away since the turn are a word against it, and one is none, whatever was read before it.
+        for (away, says) in [(1, yes), (2, no)] {
+            let mut last = lamp();
+            assert_eq!(last.sees(35.0, Some(40.0), 8), no);
+            assert_eq!(last.sees(35.0, None, 5), no);
+            assert_eq!(last.sees(35.0, Some(5.0), 1), no);
+            last.sees(5.0, Some(40.0), away);
+            assert_eq!(last.sees(5.0, None, 8), says, "{away}");
+        }
         // Too narrow to measure how the head is turned: a no stands, a yes doesn't.
         let small = |lamp: &mut Lamp| {
             lamp.at += 5 * LOOK;
