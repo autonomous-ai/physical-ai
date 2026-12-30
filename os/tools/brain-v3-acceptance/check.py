@@ -1302,7 +1302,7 @@ def scene_reminder_stalled(messages, report, args, requests):
 
 
 def scene_reminder_asked(messages, report, args, requests):
-    """Somebody asks of the reminder as it falls due: the line is answered first, which tells it, and it isn't said again."""
+    """Somebody asks of the reminder as it falls due: it is told as they end, and then their line is answered, which doesn't tell it again."""
     due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
     heard = on(messages, "hearing/line")
     if not need(report, due, "due", "`schedule/due` with a reminder pending") or not need(report, heard, "line", "the person's line"):
@@ -1312,9 +1312,12 @@ def scene_reminder_asked(messages, report, args, requests):
     report.check(under_way, "due-in-the-line", f"it fell due at n={due[0].n}, the line heard at n={heard[0].n}")
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.n > due[0].n]
     line = heard[0].payload.get("line")
-    first = bool(said) and said[0].payload.get("answers") == line
-    report.check(first, "answered-first", f"the lamp's first words after that answer the line ({ns(said[:1])})")
-    report.check(len(said) == 1, "told-once", f"the lamp said {len(said)} line(s) after it fell due ({ns(said)})")
+    first = bool(said) and said[0].payload.get("own") == "reminder"
+    report.check(first, "rings-first", f"the lamp's first words after that are the reminder's own ({ns(said[:1])})")
+    answers = [m for m in said if m.payload.get("answers") == line]
+    report.check(len(answers) == 1, "answered", f"{len(answers)} line(s) of the lamp's answer theirs ({ns(answers)})")
+    told = [m for m in said if "call" in str(m.payload.get("text")).lower()]
+    report.check(len(told) == 1, "told-once", f"{len(told)} line(s) after it fell due tell of the call ({ns(told)})")
     last = on(messages, "schedule/due")[-1]
     report.check(last.payload.get("pending") == 0, "done-in-the-schedule", f"{last.payload.get('pending')} pending at the end (n={last.n})")
 
