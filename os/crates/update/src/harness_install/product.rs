@@ -45,12 +45,12 @@ pub const PRODUCT_DEFAULT: bool = true;
 
 /// The Harness manifest this build pins for a product lamp: a byte-for-byte
 /// copy of Harness's CDN manifest ([`ORIGIN`]) when it named [`VERSION`].
-pub const MANIFEST: &[u8] = include_bytes!("../../../../deploy/harness/cli-0.7.80.metadata.json");
+pub const MANIFEST: &[u8] = include_bytes!("../../../../deploy/harness/cli-0.8.7.metadata.json");
 /// [`MANIFEST`]'s SHA-256, checked by a test and again before each install.
 pub const MANIFEST_SHA256: &str =
-    "6f60441eb9846b167f2a6e80aae6a2fc4aea9c30460dc6d0022ffb0f8dbc45f1";
+    "9747b2bd7502e3a7106531f84bc6e99d675c4f95683caf9bd4c8e81e0d6c5327";
 /// The Harness version [`MANIFEST`] names (its `cli.version`).
-pub const VERSION: &str = "0.7.80";
+pub const VERSION: &str = "0.8.7";
 /// Where [`MANIFEST`] was copied from: said, never fetched.
 pub const ORIGIN: &str =
     "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/cli/metadata.json";
@@ -58,10 +58,10 @@ pub const ORIGIN: &str =
 /// Harness's installer, a byte-for-byte copy of [`INSTALLER_ORIGIN`] as it
 /// was when [`MANIFEST`] was copied. Every pinned install runs this copy,
 /// from a file, never the one at its URL (#5229).
-pub const INSTALLER: &[u8] = include_bytes!("../../../../deploy/harness/cli-install-bf5a207d.sh");
+pub const INSTALLER: &[u8] = include_bytes!("../../../../deploy/harness/cli-install-6d46db12.sh");
 /// [`INSTALLER`]'s SHA-256, checked by a test and again before each run.
 pub const INSTALLER_SHA256: &str =
-    "bf5a207d8b6a0c187b07ec31175c7061c33ec5d977b02b08d950ef9878e98302";
+    "6d46db12b88360e35058e1cec81e008309d998925618675a22e41a49b0545d70";
 /// Where [`INSTALLER`] was copied from: said, never fetched.
 pub const INSTALLER_ORIGIN: &str = crate::install::HARNESS_INSTALLER;
 
