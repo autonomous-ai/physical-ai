@@ -16,10 +16,11 @@ use tokio::sync::mpsc;
 const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
-  --looks           when a look was another picture, one `at` a line\n\
+  --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
   --new-every       each Nth of those looks found something new (default 5)\n\
   --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. The first of --looks\n\
-                    from then on tells it, without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
+                    from then on tells it, once it's answered; one `alone` tells `them` only, and a thing or somebody is lost with it, as the next look is held against that\n\
+                    picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
   --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"";
@@ -30,13 +31,41 @@ const RECORD: &str = "seeing: nothing\nlistening: nothing\nthe people: nothing\n
 struct Given {
     file: PathBuf,
     waits: Vec<String>,
-    looks: Vec<u64>,
+    looks: Vec<Look>,
     new_every: usize,
     /// What a look would truly find, by time: in place of `new_every`.
     found: Option<Vec<(u64, String)>>,
     whole_after_ms: u64,
     wall: Option<u64>,
     skills: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Look {
+    at_ms: u64,
+    /// How long its answer took.
+    took_ms: u64,
+    /// It had no older picture of the same place beside it, so it can't say what is different.
+    alone: bool,
+}
+
+impl Look {
+    fn read(line: &str) -> Option<Self> {
+        let mut words = line.split_whitespace();
+        let at_ms = words.next()?.parse::<f64>().ok()? as u64;
+        let (mut took_ms, mut alone) = (0, false);
+        for word in words {
+            match word {
+                "alone" => alone = true,
+                ms => took_ms = ms.parse::<f64>().ok()? as u64,
+            }
+        }
+        Some(Self {
+            at_ms,
+            took_ms,
+            alone,
+        })
+    }
 }
 
 fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
@@ -65,11 +94,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             }
             "--looks" => {
                 for line in read(value)?.lines().filter(|line| !line.trim().is_empty()) {
-                    let at = line
-                        .trim()
-                        .parse::<f64>()
-                        .map_err(|_| "--looks has one `at` a line")?;
-                    looks.push(at as u64);
+                    looks.push(Look::read(line).ok_or("--looks has `at [ms] [alone]` a line")?);
                 }
             }
             "--found" => {
@@ -98,7 +123,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             _ => return Err(format!("unknown option {arg}")),
         }
     }
-    looks.sort_unstable();
+    looks.sort_by_key(|look: &Look| look.at_ms);
     Ok(Given {
         file: file.ok_or("a recording is needed")?,
         waits: waits
@@ -257,6 +282,8 @@ struct Found {
     at_ms: u64,
     looked_ms: Option<u64>,
     thought_ms: Option<u64>,
+    /// The first look from then on had no older picture beside it, and no later one can say it.
+    lost: bool,
 }
 
 /// How long until the thought that is told of each, the middle one and nine in ten; `None` where none came any more.
@@ -276,6 +303,7 @@ fn found_told(found: &[Found]) -> Value {
     json!({
         "n": found.len(),
         "no_look_told_it": found.iter().filter(|one| one.looked_ms.is_none()).count(),
+        "of_them_lost_to_a_look_alone": found.iter().filter(|one| one.lost).count(),
         "no_thought_behind_it": found.iter().filter(|one| one.thought_ms.is_none()).count(),
         "a_thought_within_5_s": waited.iter().filter(|s| **s <= 5.0).count(),
         "to_the_thought_s": {"half": of(5), "nine_in_ten": of(9)},
@@ -437,14 +465,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let mut kinds: Vec<String> = Vec::new();
     // At the first turn nobody has been told of yet.
     let mut arrived = true;
-    let (mut at, mut looked) = (0, 0);
-    let truly = given.found.as_deref().unwrap_or_default();
-    counted.found = (truly.iter())
-        .map(|(at_ms, _)| Found {
-            at_ms: *at_ms,
-            ..Found::default()
-        })
-        .collect();
+    let mut at = 0;
+    let (tells, found) = tells(given, first.at_ms);
+    counted.found = found;
     let mut told = 0;
     let tick_ms = TICK.as_millis() as u64;
     let mut now_ms = first.at_ms;
@@ -626,31 +649,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                 false => took.1 += 1,
             }
         }
-        while given.looks.get(looked).is_some_and(|at| *at <= now_ms) {
-            looked += 1;
-            if given.found.is_none() && looked % given.new_every == 0 {
-                (fresh.new, fresh.finds) = (true, true);
-                fresh.looked.push((now, "something new here".to_owned()));
-            }
-            // What was there by the time of this look, it tells.
-            let until = given.looks[looked - 1];
-            let before = looked
-                .checked_sub(2)
-                .map_or(first.at_ms, |n| given.looks[n]);
-            let since = until.saturating_sub(before) * 1_000;
-            while let Some((at_ms, what)) = truly.get(told).filter(|(at_ms, _)| *at_ms <= until) {
-                counted.found[told].looked_ms = Some(until.max(*at_ms));
-                fresh.saw(&finds(what, now, since));
-                told += 1;
-            }
-        }
-        if given.looks.is_empty() {
-            let since = tick_ms * 1_000;
-            while let Some((at_ms, what)) = truly.get(told).filter(|(at_ms, _)| *at_ms <= now_ms) {
-                counted.found[told].looked_ms = Some(*at_ms);
-                fresh.saw(&finds(what, now, since));
-                told += 1;
-            }
+        while let Some(tell) = tells.get(told).filter(|tell| tell.at_ms <= now_ms) {
+            fresh.saw(&finds(&tell.what, now, tell.since_ms * 1_000));
+            told += 1;
         }
         let facts = world.as_ref().map(|(_, world)| world);
         counted.blind_ms += if facts.is_none() { tick_ms } else { 0 };
@@ -691,8 +692,8 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                 .began
                 .push((now_ms, word, std::mem::take(&mut kinds)));
             // One that begins now is told of all that a look has told by now.
-            for one in &mut counted.found[..told] {
-                one.thought_ms.get_or_insert(now_ms);
+            for of in tells[..told].iter().filter_map(|tell| tell.of) {
+                counted.found[of].thought_ms.get_or_insert(now_ms);
             }
         }
         settle().await;
@@ -703,6 +704,58 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     counted.others_let_go = asked.let_go.clone();
     drop(asked);
     Ok(counted)
+}
+
+/// What a look tells, once it's answered.
+struct Tell {
+    at_ms: u64,
+    what: String,
+    /// How long it hadn't looked.
+    since_ms: u64,
+    /// Which of `--found`.
+    of: Option<usize>,
+}
+
+/// What the looks tell and when: of `--found`, each at the first look from then on, or without it each Nth look something.
+fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
+    let looks = &given.looks;
+    let since_ms = |n: usize| {
+        let before = n.checked_sub(1).map_or(from_ms, |n| looks[n].at_ms);
+        looks[n].at_ms.saturating_sub(before)
+    };
+    let (mut tells, mut found) = (Vec::new(), Vec::new());
+    for (of, (at_ms, what)) in given.found.iter().flatten().enumerate() {
+        let n = looks.partition_point(|look| look.at_ms < *at_ms);
+        let (tell, since_ms, lost) = match looks.get(n) {
+            None if looks.is_empty() => (Some(*at_ms), 0, false),
+            None => (None, 0, false),
+            Some(look) if look.alone && !what.starts_with("them") => (None, 0, true),
+            Some(look) => (Some(look.at_ms + look.took_ms), since_ms(n), false),
+        };
+        found.push(Found {
+            at_ms: *at_ms,
+            looked_ms: tell,
+            thought_ms: None,
+            lost,
+        });
+        tells.extend(tell.map(|at_ms| Tell {
+            at_ms,
+            what: what.clone(),
+            since_ms,
+            of: Some(of),
+        }));
+    }
+    if given.found.is_none() {
+        let every = (0..looks.len()).filter(|n| (n + 1) % given.new_every == 0);
+        tells.extend(every.map(|n| Tell {
+            at_ms: looks[n].at_ms + looks[n].took_ms,
+            what: String::new(),
+            since_ms: since_ms(n),
+            of: None,
+        }));
+    }
+    tells.sort_by_key(|tell| tell.at_ms);
+    (tells, found)
 }
 
 /// What a look found, `thing …`, `who …` or `them …`, for the program's own [`Fresh::saw`]. `since_us`: how long it hadn't looked.
@@ -764,7 +817,10 @@ mod tests {
             waits: waits.iter().map(|line| (*line).to_owned()).collect(),
             looks: looks
                 .iter()
-                .map(|at_s| 1_798_000_000_000 + at_s * 1_000)
+                .map(|at_s| Look {
+                    at_ms: 1_798_000_000_000 + at_s * 1_000,
+                    ..Look::default()
+                })
                 .collect(),
             new_every: 2,
             found: found.map(|found| {
@@ -891,6 +947,45 @@ mod tests {
         );
         let counted = count_found(of, &["nothing"], &looks, Some(&[])).await;
         assert_eq!(began(&counted), [(0, "first")]);
+    }
+
+    /// A look tells once it's answered. One with no older picture beside it says how somebody is, and never what is different; and the next one is held
+    /// against that picture, so what came before it is found by none.
+    #[test]
+    fn a_look_with_nothing_beside_it_loses_a_thing_for_good() {
+        let look = |line: &str| Look::read(line).unwrap();
+        let given = Given {
+            file: PathBuf::new(),
+            waits: Vec::new(),
+            looks: vec![look("20000 4000"), look("40000 1000 alone"), look("60000")],
+            new_every: 5,
+            found: Some(vec![
+                (15_000, "thing a cup".to_owned()),
+                (30_000, "who a woman".to_owned()),
+                (31_000, "them smiles at you".to_owned()),
+                (50_000, "a book".to_owned()),
+                (70_000, "thing a pen".to_owned()),
+            ]),
+            whole_after_ms: 3_000,
+            wall: None,
+            skills: Vec::new(),
+        };
+        let (tells, found) = tells(&given, 0);
+        let told: Vec<_> = (tells.iter())
+            .map(|tell| (tell.at_ms, tell.of, tell.since_ms))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (24_000, Some(0), 20_000),
+                (41_000, Some(2), 20_000),
+                (60_000, Some(3), 20_000)
+            ]
+        );
+        let lost: Vec<_> = found.iter().map(|one| one.lost).collect();
+        assert_eq!(lost, [false, true, false, false, false]);
+        assert_eq!(found[4].looked_ms, None);
+        assert!(Look::read("20000 soon").is_none());
     }
 
     /// Whoever came into the picture is told as somebody, and all else as a thing, as the program does where a look doesn't say.
