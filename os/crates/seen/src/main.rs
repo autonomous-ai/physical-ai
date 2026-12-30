@@ -633,11 +633,6 @@ fn serve_following(
         {
             pose.forget();
         }
-        // Tiredness, desk work and celebrating only while the opt-in is on; otherwise
-        // none is timed or said, and what was seen is forgotten.
-        if !opted_in && let Some(sitting) = seat.sitting_mut() {
-            sitting.forget_more();
-        }
         // Kept through a short closing: nothing said from it.
         let sitting_held = plan.sitting.holds();
         // Whether this tick's burst answer raised a count (#7401).
