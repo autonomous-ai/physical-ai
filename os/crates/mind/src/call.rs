@@ -492,6 +492,8 @@ pub struct Call {
     offline: bool,
     /// Each hearing of the name: when it began, and its score.
     hearings: VecDeque<(u64, f32)>,
+    /// Those of them, by when they began, that lay in no words of the lamp's own, as was known when they were told.
+    not_its_own: VecDeque<u64>,
     /// Which hearing the newest is of ([`NameHeard::hearing`]).
     hearing: u64,
     /// When each tap that calls was let go.
@@ -619,8 +621,7 @@ impl Call {
             so_far_number: 0,
             seems: false,
             missed: false,
-            // Over the lamp's own words the bar stays: its voice may sound like its name.
-            offline: self.offline && !self.spoke_at(since_us),
+            offline: self.offline,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -2241,6 +2242,19 @@ impl Call {
         while self.hearings.len() > HEARINGS_KEPT {
             self.hearings.pop_front();
         }
+        // Now, as it may say something else before the line is over.
+        let began_us = self
+            .hearings
+            .back()
+            .map_or(at_us, |&(began_us, _)| began_us);
+        let over_its_words = self.speech_began_us.is_some_and(|since| since <= began_us)
+            && (self.speaks() || self.words_ended_us.is_some_and(|ended| began_us < ended));
+        if !over_its_words && !self.not_its_own.contains(&began_us) {
+            self.not_its_own.push_back(began_us);
+        }
+        while self.not_its_own.len() > HEARINGS_KEPT {
+            self.not_its_own.pop_front();
+        }
         self.take_back_pauses();
     }
 
@@ -2605,8 +2619,11 @@ impl Call {
 
     /// When `line` sounded last as if it called the lamp.
     fn sounded_last(&self, line: &Line) -> Option<u64> {
-        let calls = |score| score >= line.bar() || line.opening.nearly && score >= NEAR_SCORE;
-        let calls = self.hearings_in(line).filter(|&(_, score)| calls(score));
+        let calls =
+            |at, score| score >= self.bar(line, at) || line.opening.nearly && score >= NEAR_SCORE;
+        let calls = self
+            .hearings_in(line)
+            .filter(|&(at, score)| calls(at, score));
         calls.map(|(at_us, _)| at_us).max()
     }
 
@@ -2647,6 +2664,17 @@ impl Call {
             .copied()
     }
 
+    /// The least a hearing of the name at `at_us` scores to call `line` by its sound: [`LEAST_SCORE`], and [`NEAR_SCORE`] in one begun
+    /// offline, as no words will come to settle it (E25, Kai 30 Dec: calls at 0.817 and 0.851 waited 4.5 s and 10.1 s for a line's
+    /// end). Over the lamp's own words the bar stays, as its voice may sound like its name, and asleep the one that wakes it.
+    fn bar(&self, line: &Line, at_us: u64) -> f32 {
+        if line.offline && !line.asleep && self.not_its_own.contains(&at_us) {
+            NEAR_SCORE
+        } else {
+            LEAST_SCORE
+        }
+    }
+
     /// Whether `line` is a call by the lamp's name. The sound of it is the first sign: it calls at once, and the lamp looks up while they
     /// still speak. What a line is, its words say: with the name in one of its readings it is a call. Without, whom it is for is asked as of
     /// any line. Where no word was said, the look was all. Among people the
@@ -2666,7 +2694,7 @@ impl Call {
                 // Of a line begun asleep and over once the lamp is awake every word is told, as of any: there too they say what it was.
                 let bare = line.asleep && line.wordless;
                 let sound_calls = !read || line.unread || bare || line.written;
-                score >= line.bar() && sound_calls || line.opening.nearly && score >= NEAR_SCORE
+                score >= self.bar(line, at) && sound_calls || line.opening.nearly && score >= NEAR_SCORE
             })
     }
 
@@ -2719,17 +2747,6 @@ impl Call {
 }
 
 impl Line {
-    /// The least a hearing of the name in it scores to call it by its sound: [`LEAST_SCORE`], and
-    /// [`NEAR_SCORE`] for one begun offline, as no words will come to settle it (E25, Kai 30 Dec: calls
-    /// at 0.817 and 0.851 waited 4.5 s and 10.1 s for a line's end). Asleep, the bar that wakes it stays.
-    fn bar(&self) -> f32 {
-        if self.offline && !self.asleep {
-            NEAR_SCORE
-        } else {
-            LEAST_SCORE
-        }
-    }
-
     /// One of its readings opens like this.
     fn opens(&mut self, opening: asked::Opening) {
         self.written |= opening.names || opening.written;
