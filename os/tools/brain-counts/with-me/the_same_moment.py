@@ -4,6 +4,8 @@ Our Qwen, one question at a time, as the lamp asks it: the words of the day's re
 
     the_same_moment.py --test
     the_same_moment.py RECORD --day 2026-12-29 --from 08:02 --to 18:00 --dry        what would be asked, and nothing is
+    … --and RECORD 2026-12-30 08:02 13:11                                           one more stretch in the same verdict, as often as you like
+    … --heads                                                                       the same of the picks behind a head that turned and the like; `left` is then the next question that anything else asks
     the_same_moment.py RECORD --day 2026-12-29 --from 08:02 --to 18:00              some 600 questions, half an hour; env: LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK
 
 **Three groups, five times each** (Quiet 2):
@@ -23,7 +25,7 @@ sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "every-skill")
 from with_me import ZONE, told, of, rows
 import why_a_skill_again as W
 
-LINE, TIMES = "a line not for it", 5
+LINE, HEADS, TIMES = "a line not for it", "a slight event", 5
 GROUPS = ("picked", "none", "left")
 Question = collections.namedtuple("Question", "at reasons how skill page moment")
 MOST_RECENT = "The most recent of these was "
@@ -59,8 +61,9 @@ def questions(folder, since, until):
     return sorted(out, key=lambda one: one.at)
 
 
-def behind_a_line(one):
-    return LINE in one.reasons and one.reasons <= W.SOFT
+def behind(one, by):
+    """Asked by a line for somebody else, whatever head turned with it; or by heads alone."""
+    return LINE in one.reasons and one.reasons <= W.SOFT if by == LINE else one.reasons == {HEADS}
 
 
 def without(moment, skill, before):
@@ -70,30 +73,30 @@ def without(moment, skill, before):
     return "\n".join(lines).rstrip("\n") + "".join(f"\n{line}" for line in recent) + "\n"
 
 
-def left(all_, n):
+def left(all_, n, by=LINE):
     """The one question that would be left for the pick at `n`, None where it is the same."""
     last = n
     for m in range(n + 1, len(all_)):
-        if all_[m].at - all_[last].at >= W.REST_MS:
+        if by == LINE and all_[m].at - all_[last].at >= W.REST_MS:
             break
         last = m
-        if not behind_a_line(all_[m]):
+        if not behind(all_[m], by):
             break
     if last == n:
         return None
     return all_[n].page, without(all_[last].moment, all_[n].skill, all_[n].moment)
 
 
-def groups(all_):
+def groups(all_, by=LINE):
     """[(skill, {group: (page, moment) or None})] for each pick behind such a line."""
-    picked = [n for n, one in enumerate(all_) if behind_a_line(one) and one.how == W.PICK]
-    free = [one for one in all_ if behind_a_line(one) and one.how == W.NONE]
+    picked = [n for n, one in enumerate(all_) if behind(one, by) and one.how == W.PICK]
+    free = [one for one in all_ if behind(one, by) and one.how == W.NONE]
     out = []
     for n in picked:
         near = min(free, key=lambda one: abs(one.at - all_[n].at), default=None)
         if near:
             free.remove(near)
-        out.append((all_[n].skill, {"picked": (all_[n].page, all_[n].moment), "none": near and (near.page, near.moment), "left": left(all_, n)}))
+        out.append((all_[n].skill, {"picked": (all_[n].page, all_[n].moment), "none": near and (near.page, near.moment), "left": left(all_, n, by)}))
     return out
 
 
@@ -141,6 +144,10 @@ def test():
     # The talk's last moment, with the offer as it was and no trace of the pick; the last of its talk is itself; a pat takes it along.
     assert found[0][1]["left"] == (page, "Now:\nc\n" + MOST_RECENT + "stand-up, 5 min ago.\n"), found[0][1]["left"]
     assert found[1][1]["left"] is None and "pat" in found[2][1]["left"][1] and "later" not in found[2][1]["left"][1]
+    # Behind a head the next question of any other kind is left, however late.
+    head = {HEADS}
+    turned = groups([one(0, W.PICK, head, "sip"), one(4_000, W.NONE, head, text=("head",)), one(50_000, W.NONE, hard, text=("pat",)), one(51_000, W.PICK, soft | head, "sip")], HEADS)
+    assert len(turned) == 1 and "pat" in turned[0][1]["left"][1] and "head" in turned[0][1]["none"][1]
     # Each "none" is taken once.
     assert found[0][1]["none"][1].startswith("Now:\nfirst") and found[1][1]["none"] != found[2][1]["none"]
     def run(picked, none, rest, n=30, lost=0):
@@ -159,14 +166,19 @@ def main():
     given.add_argument("--from", dest="begin", default="00:00")
     given.add_argument("--to", default="23:59")
     given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--and", dest="more", nargs=4, action="append", default=[], metavar=("RECORD", "DAY", "FROM", "TO"))
     given.add_argument("--dry", action="store_true")
+    given.add_argument("--heads", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         test()
         return print("OK")
-    ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
-    found = groups(questions(given.record, ms(given.begin), ms(given.to)))
+    ms = lambda day, clock: int(datetime.datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
+    found = []
+    for record, day, begin, to in [(given.record, given.day, given.begin, given.to), *given.more]:
+        found += (its := groups(questions(record, ms(day, begin), ms(day, to)), HEADS if given.heads else LINE))
+        print(f"{day}, {begin} to {to}: {len(its)} picks")
     if not found:
         sys.exit("NOTHING READ: no pick behind such a line in that time")
     calls = TIMES * sum(one is not None for _, each in found for one in each.values())
