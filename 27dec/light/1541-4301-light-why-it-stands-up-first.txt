@@ -1,0 +1,36 @@
+the thinking's record: 3874 rows in the window, 30 Dec 14:40:00 to 30 Dec 15:34:56
+
+it stood up 4 times, and lay folded 8 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 15:10:54 | a talk opens 0.0 · somebody is told as there 0.0 · asked: light, by expression 0.4 · a line, taken for the lamp's, settled 0.4 · a line, taken for the lamp's, not settled yet 0.4 · a line, not the lamp's, not settled yet 0.9 · a line, not the lamp's, settled 9.9 |
+| 15:25:38 | a move started: act.sleepy, asked by an id 0.7 · asked: skill, by thought 0.8 · a line, not the lamp's, not settled yet 7.1 · a line, not the lamp's, settled 7.1 |
+| 15:30:16 | a move started: a name not in this repository, asked by an id 1.0 · asked: call, by thought 1.1 · asked: note, by thought 1.1 · asked: act, by thought 1.1 · asked: light, by expression 6.0 · somebody comes into view 6.1 |
+| 15:34:16 | a move started: a name not in this repository, asked by an id 0.6 · a move waits: move.aim_desk, asked by an id 0.7 · asked: body, by thought 0.7 · asked: act, by thought 0.7 |
+
+- **what the code names as lifting it:** a wish of its own, for an act, a move or a skill 3 · a line taken for the lamp's 1, of 4
+- of those behind a line: without its name, a face in view 1
+- of those behind a line, the other lamp's by its words: 0
+- of the 3 for a wish of its own, just after it had begun to lie down: 0
+
+| told in the 10 s before | of 4 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+| a line, not the lamp's, not settled yet | 2 | 68 |  |
+| a line, not the lamp's, settled | 2 | 68 |  |
+| asked: light, by expression | 2 | 9 |  |
+| asked: act, by thought | 2 | 0 |  |
+| a move started: a name not in this repository, asked by an id | 2 | 0 |  |
+| a line, taken for the lamp's, not settled yet | 1 | 0 |  |
+| a line, taken for the lamp's, settled | 1 | 0 |  |
+| a talk opens | 1 | 0 |  |
+| asked: call, by thought | 1 | 0 |  |
+| somebody comes into view | 1 | 22 |  |
+| asked: skill, by thought | 1 | 0 |  |
+| a move started: act.sleepy, asked by an id | 1 | 0 |  |
+| asked: body, by thought | 1 | 0 |  |
+| asked: note, by thought | 1 | 2 |  |
+| a move waits: move.aim_desk, asked by an id | 1 | 0 |  |
+| somebody is told as there | 1 | 3 |  |
+
+- a kind before 4 of 5, and three times chance: too few to say

@@ -1,0 +1,5 @@
+seconds: 2836 with something seen, 0 with nothing seen, 464 in which it couldn't think (asleep, offline)
+once a second: the middle 7.6 s, nine in ten within 13.2 s, the oldest 28 s, over a minute 0 of 2836
+BAR the middle at most 8 s, nine in ten 16 s: held
+lines for the lamp: 16, of them 0 with nothing seen
+at such a line: the middle 7.8 s, nine in ten within 13.6 s, the oldest 25 s, over a minute 0 of 16 

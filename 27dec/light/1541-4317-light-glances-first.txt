@@ -1,0 +1,22 @@
+11372 looks at a face, 52 of 100 can't be told, 27 of 100 by the head, 21 of 100 by the eyes
+
+438 glances, 478 an hour
+
+| a glance began as | times | an hour | it lasted, s, middle | the head hadn't turned, under 5 degrees | the lamp turned to them for it |
+|---|---:|---:|---:|---:|---:|
+| the eyes came | 18 | 20 | 0.9 | 2 of 12 | 0 |
+| the reading went | 87 | 95 | 0.6 | 48 of 83 | 0 |
+| the head came | 249 | 272 | 0.5 | 51 of 166 | 8 |
+| a new face | 84 | 92 | 0.5 | 0 of 0 | 9 |
+
+the lamp turned to a face as it looked at it 138 times, 151 an hour; 121 of them with no glance of that face near
+
+they ended as: the reading came back 125 · nothing could be read 123 · the head went 113 · the record's end 70 · the eyes went 7
+
+those with no glance near, by whom it was with just before: nobody 93 · somebody else 16 · the same one, heard 7 · the same one, speaking 3 · the same one, arrived 2; their last glance had ended 153.8 s before, in the middle of 70, 51 had had none
+
+- of 1078 looks that say yes: 83 by the eyes, 995 by the head
+- the eyes came: 15 had a glance of the same face before, it had ended 1.1 s before in the middle, under 2 s in 10
+- within a second of the lamp's own move: 365 of 438, by chance 55 of 100 (the eyes came 12 · the reading went 69 · the head came 217 · a new face 67)
+
+- the reading went: 87 of 438 · **not by the reading going; whether they are real this cannot say**

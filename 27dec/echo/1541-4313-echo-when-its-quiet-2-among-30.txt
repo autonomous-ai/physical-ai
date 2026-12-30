@@ -1,0 +1,48 @@
+in it: act/progress 1825, call/pause 1150, call/verdict 1220, ears/level 26111, hearing/line 2143, hearing/turn 12160, mind/decision 190, name/heard 355, speaker/played 16321, speaker/volume 3, voice/saying 385
+67 answers heard, 67 of them with the moment their sound came
+heard over a second after the ask: 36 of 67; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 36 of 67 where nothing of its own did
+from the ask until its sound is here: the middle 703 ms, nine in ten 911
+from there until it is heard: the middle 300 ms, nine in ten 2056
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 25 | 18 | 482 | 10720 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 36 | 30 | 469 | 2520 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 7 | 36 |
+
+the lines not judged, where that took over 0.2 s, were in the end: for somebody else 33, no words 3
+stood still over 0.2 s for a line without a word in the end: 3; a person in it by the ears, of a hundred: 50 and more 1, less 2, not said 0  [17, 20, 92]
+
+the longest:
+  10:55:29  899 + 13252 ms: they talk 10720, not judged 2520  (for somebody else)  asked for 2 times  f9.16b51d-1204-p2-s1
+  11:27:38  702 + 3925 ms: they talk 2040, not judged 1870  (for somebody else)  2b1608.182561-356-s1
+  11:28:39  869 + 3550 ms: they talk 2510, not judged 1020  (for somebody else)  2b1608.182561-410-s1
+  11:37:00  703 + 2451 ms: they talk 1250, not judged 1190  (for somebody else)  2b1608.182561-761-s1
+  10:53:12  769 + 2111 ms: not judged 1210, they talk 880  (for somebody else)  7daf9.16b51d-1112-s1
+  11:38:24  813 + 2075 ms: they talk 1250, not judged 820  (for somebody else)  2b1608.182561-837-s1
+  11:36:28  959 + 2056 ms: not judged 1220, they talk 820  (for somebody else)  2b1608.182561-738-s1
+  11:01:43  908 + 1942 ms: not judged 970, they talk 960  (for somebody else)  7daf9.16b51d-1515-s1
+  10:50:18  708 + 1917 ms: not judged 980, they talk 930  (for somebody else)  f7daf9.16b51d-992-s1
+  10:52:16  765 + 1903 ms: they talk 1150, not judged 740  (for somebody else)  7daf9.16b51d-1085-s1
+  11:26:08  958 + 1770 ms: they talk 990, not judged 770  (for somebody else)  2b1608.182561-294-s1
+  11:19:12  877 + 1769 ms: they talk 970, not judged 790  (for somebody else)  52b1608.182561-23-s1
+  11:31:38  973 + 1746 ms: they talk 990, not judged 740  (for somebody else)  2b1608.182561-540-s1
+  10:49:48  828 + 1681 ms: they talk 850, not judged 820  (for somebody else)  f7daf9.16b51d-969-s1
+
+if it began when it's quiet. 67 answers heard, and 0 ready and let go before a sound of them (–)
+control, today's rule played anew against when it really began: within a quarter second in 67 of 67, off by 6 ms in the middle, 17 nine in ten
+| | heard over 1 s after the ask | begin sooner, of all | into a line for the lamp | into the asker's own next words | into somebody's of no number | stand still again for anybody | after, s, middle | within 2 s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| today | 36 of 67 | – | – | – | – | – | – | – |
+| no line that is over is waited for | 36 of 67 | 1 of 67 | 0 | 0 | 0 | 0 | – | 0 |
+| nor one that pauses | 23 of 67 | 34 of 67 | 0 | 1 | 1 | 11 | 0.5 | 11 |
+| neither, if it's known by then to be another's voice | 36 of 67 | 9 of 67 | 0 | 0 | 0 | 3 | 0.3 | 3 |
+| neither, if it was another's voice in the end | 26 of 67 | 27 of 67 | 0 | 0 | 0 | 9 | 0.7 | 9 |
+no line that is over is waited for: TOO FEW
+nor one that pauses: NOT THIS: 2 of 34 into the wrong words, 11 stand still again within 2 s, 13 of 36 long ones gone
+neither, if it's known by then to be another's voice: TOO FEW
+neither, if it was another's voice in the end: NOT THIS: 0 of 27 into the wrong words, 9 stand still again within 2 s, 10 of 36 long ones gone
+of the 32 that would begin sooner in any pause and into no wrong words, 9 still do if it's known by then to be another's voice; of the 2 into wrong words 2 no longer
+of the 32 that would begin sooner in any pause and into no wrong words, 27 still do if it was another's voice in the end; of the 2 into wrong words 2 no longer

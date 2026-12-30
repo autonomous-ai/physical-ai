@@ -1,0 +1,41 @@
+| the first thought behind a look at a thing | a new name | the same name, found elsewhere |
+|---|---:|---:|
+| saw it | 2 | 25 |
+| an older picture | 4 | 30 |
+| no picture | 0 | 0 |
+| still on its way after 5 s | 2 | 2 |
+
+- a new name: the first thought saw it in 2 of 6 · bar half: too few to say
+- the way 4.5 s in the middle, nine in ten under 4.9 · until a thought that saw it began 5.4 s
+- thoughts begun after the name was said and before the head was sent: 9, in 6 of 6
+
+- the same name: the first thought saw it in 25 of 55 · bar half: **missed**
+- the way 2.9 s in the middle, nine in ten under 3.9 · until a thought that saw it began 5.9 s
+
+| the first thought of all, by what began it: had seen it | held against | the clock | something that happened | not said |
+|---|---|---:|---:|---:|
+| behind a new name, from the name on | where it first stood | 0 of 4 | 0 of 2 | 0 of 0 |
+| behind a new name, from the name on | where it ends up, as before | 0 of 4 | 0 of 2 | 0 of 0 |
+| the same name, from the sending on | where it first stood | 10 of 30 | 18 of 25 | 0 of 0 |
+| the same name, from the sending on | where it ends up, as before | 8 of 30 | 17 of 25 | 0 of 0 |
+
+- of the clock's, behind a new name, where it first stood · bar 9 of 10: too few to say
+
+| two pictures in a row that stand | looks | left the old place after, the middle | nine in ten under | too early, pictures 0.25 s apart | too early, pictures 0.33 s apart | too early, pictures 0.60 s apart |
+|---|---:|---:|---:|---:|---:|---:|
+| a new name | 6 | 0.43 s | 1.27 s | 90 of 100 | 67 of 100 | 50 of 100 |
+| the same name | 55 | 1.13 s | 3.09 s | 94 of 100 | 86 of 100 | 70 of 100 |
+
+- too early in at most 1 of 10, at every spacing: **missed**
+
+| behind a new name, 6 looks: the wait ends, of 100 | pictures apart | there | the old place | on its way | paused, the same turn | stopped, taken elsewhere | none | bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| two that stand | 0.25 s | 15 | 72 | 12 | 0 | 2 | 0 | too few |
+| two that stand | 0.33 s | 38 | 35 | 12 | 0 | 15 | 0 | too few |
+| two that stand | 0.60 s | 50 | 17 | 0 | 15 | 18 | 0 | too few |
+| left first | 0.25 s | 50 | 0 | 33 | 0 | 17 | 0 | too few |
+| left first | 0.33 s | 50 | 0 | 28 | 2 | 20 | 0 | too few |
+| left first | 0.60 s | 50 | 0 | 17 | 15 | 18 | 0 | too few |
+| left, and not turning | 0.25 s | 50 | 0 | 0 | 7 | 43 | 0 | too few |
+| left, and not turning | 0.33 s | 50 | 0 | 0 | 5 | 45 | 0 | too few |
+| left, and not turning | 0.60 s | 50 | 0 | 0 | 15 | 35 | 0 | too few |
