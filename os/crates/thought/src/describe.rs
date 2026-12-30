@@ -954,13 +954,14 @@ impl Describer {
                 }),
                 Some(Beside { of_us, of_ms, .. }),
             ) => {
-                let to_nobody = hurt.is_some() && !self.anybody_since(frame.at_us);
+                let nobody = hurt.is_some() && !self.anybody_since(frame.at_us);
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
-                        place.to_nobody = to_nobody;
+                        // Who has heard of it once isn't told anew each time they were out for a moment.
+                        place.to_nobody |= nobody && !place.hurts;
                         self.hurt = Some(Hurt {
                             at_us: frame.at_us,
                             next,
@@ -985,7 +986,6 @@ impl Describer {
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
                 let was = was.map(|at| self.places.remove(at));
                 let hurts = said.hurt.is_some();
-                let to_nobody = hurts && !self.anybody_since(at_us);
                 let another = said.names_new() || came(&said.who);
                 self.hurt = said.hurt.take().map(|who| Hurt {
                     at_us,
@@ -994,6 +994,10 @@ impl Describer {
                     // Where a candle stands at the curtain a child may climb on the sill.
                     anew: was.as_ref().is_none_or(|was| !was.hurts) || another,
                 });
+                // Who has heard of it once isn't told anew each time they were out for a moment.
+                let unheard = self.hurt.as_ref().is_some_and(|hurt| hurt.anew)
+                    || was.as_ref().is_some_and(|was| was.to_nobody);
+                let to_nobody = hurts && unheard && !self.anybody_since(at_us);
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
                 // What is told as gone or changed may still stand in the older one, and its coming back would be nothing new.
                 let as_it_was = said.thing.as_deref() == Some("") || said.names_new();
@@ -2022,6 +2026,25 @@ mod tests {
             assert_eq!(look(60, was_nobody).await, None, "the same picture");
             assert_eq!(look(120, false).await, told, "{was_nobody} {later}");
             assert_eq!(look(180, false).await, None, "once");
+        }
+        // They have heard of it and are out for a moment. A cup is gone meanwhile, so the lamp has looked there once more: they aren't told anew.
+        let still = "changed: yes\nthing: gone, a cup\nwho: no\nnext: the curtain burns\nhurt: badly, who sits beside it\nseen: A candle.";
+        for (heard, told) in [(true, None), (false, Some(true))] {
+            let (_model, mut describer) = describer(&[burns, still, burns]);
+            let mut all = Vec::new();
+            for (at_s, nobody, cup) in [(0, !heard, true), (60, true, false), (120, false, false)] {
+                describer.in_view(&view(nobody));
+                describer.turns(&view(nobody), at_s * S);
+                let picture = Frame {
+                    jpeg: crate::both::tests::office((0, 0), cup, None),
+                    ..frame(at_s * S, 0)
+                };
+                if describer.show(&picture, at_s * S, at_s) {
+                    ended(&mut describer).await;
+                }
+                all.push(describer.sees_hurt().map(|hurt| hurt.anew));
+            }
+            assert_eq!(all, [Some(true), Some(false), told], "heard: {heard}");
         }
     }
 
