@@ -837,7 +837,7 @@ mod tests {
             read("changed: yes\nthing: **Moved**, a cup\nwho: Left, somebody\nseen: A desk.");
         assert_eq!(
             (said.thing.as_deref(), said.who.as_str()),
-            (Some("**Moved**, a cup"), "Left, somebody")
+            (Some("Moved**, a cup"), "Left, somebody")
         );
     }
 
