@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Does a scrap put the lamp to sleep? "Hey Lamp, nod for me" was heard as "Not for me.", and `unheard.md` said yes: they want not to be heard. Four times on 30 December.
 
-    URL=<chat completions> KEY=… MODEL=… [THINKS='{…}'] python3 -I plainly.py [--rounds 2]     # 360 calls, four at a time, about a minute
+    URL=<chat completions> KEY=… MODEL=… [THINKS='{…}'] python3 -I plainly.py [--rounds 2]     # 380 calls, four at a time, about a minute
     python3 -I plainly.py --test     # asks nobody
 
-`today` is the question at TODAY, `plain` is this checkout's. Each line is asked with both. The kinds: *a wish* (34), *another line* (44), *a scrap* (12: requests to the lamp as its hearing may misread them, and halves of sentences).
-**Bars, before any run,** for `plain`, over two rounds: *a scrap* taken for a wish at most 1 of 24 · *another line* at most 1 of 88 · *a wish* found in at least 65 of 68, and no more than 2 fewer than `today`. **If `today` takes fewer than 4 of 24 scraps, the count doesn't show the fault, and a better one is needed first.**
+`today` is the question at TODAY, `plain` is this checkout's. Each line is asked with both. The kinds: *a wish* (39, the last five said indirectly, by the laptop team), *another line* (44), *a scrap* (12: requests to the lamp as its hearing may misread them, and halves of sentences).
+**Bars, before any run,** for `plain`, over two rounds: *a scrap* taken for a wish at most 1 of 24 · *another line* at most 1 of 88 · *a wish* found in at least 65 of the first 68 and shown for the five others, and no more than 2 fewer than `today`. **If `today` takes fewer than 4 of 24 scraps, the count doesn't show the fault, and a better one is needed first.**
 A new set: the 34 and 44 of 28 December weren't kept with the code. Every line is invented, but for "Not for me." itself. One with no yes or no is counted apart: the program does nothing then. **So is one that takes longer than the lamp waits**
 (`PROMISED_WITHIN`, 3 s): "late". It's asked as the lamp asks it, on the model that thinks first, with the room `Ask::of` gives it; with 100 tokens the thinking used them up before a word (Quiet, #13196)."""
 import argparse
@@ -35,6 +35,8 @@ LINES = {
         "Don't hear anything until I touch you.", "Stop eavesdropping.", "Shut your microphone, we're in a meeting.", "Lamp, I want to be unheard for a moment.",
         "Đừng nghe nữa nhé, chuyện này riêng tư.", "Tắt micro đi.", "Cho bọn anh nói chuyện riêng một lát, đừng nghe nhé.", "Em bịt tai lại mười phút đi.",
         "Ngừng nghe đi, anh gọi điện cho bác sĩ.", "Từ giờ đến tối đừng nghe gì hết.",
+        "Leave me alone for a bit.", "Lamp, this part isn't for you.", "Give us some space, Lamp.", "…not for you, Lamp.",
+        "Đèn ơi, phần này không dành cho bạn đâu.",
     ],
     "another line": [
         "Stop talking.", "Be quiet, please.", "Shh.", "That's enough, thanks.", "Can you hear me?", "Do you listen to everything we say?",
@@ -89,7 +91,7 @@ def main():
     said = parser.parse_args()
     texts = {which: question(which) for which in ("today", "plain")}
     if said.test:
-        assert [len(lines) for lines in LINES.values()] == [34, 44, 12]
+        assert [len(lines) for lines in LINES.values()] == [39, 44, 12]
         assert texts["today"] != texts["plain"]
         for text in texts.values():
             assert text.count("{they}") == 1 and '"Stop \'it\'."' in filled(text, 'Stop "it".')
