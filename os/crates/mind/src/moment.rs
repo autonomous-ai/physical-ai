@@ -14,7 +14,7 @@ use crate::guest::Guest;
 use crate::looked::{Again, queries};
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
-use crate::owed::{Drafted, Wording as Owed};
+use crate::owed::{Drafted, HeldBack, Wording as Owed};
 use crate::remembered::alone_in_view;
 use crate::{Decision, Mind, Sayer, new_id, person_with, prompt_remembering};
 use pai_bus::Bus;
@@ -915,7 +915,7 @@ impl Mind {
             .collect();
         // An answer made knowing of it since goes first, and may tell it.
         let ids = std::slice::from_ref(&talk.id);
-        if due && !ahead && (self.owed_waits(ids) || self.found_waits(ids).await) {
+        if due && !ahead && self.held_back(&id, ids, HeldBack::Unworded).await {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
                 .await;
@@ -1795,7 +1795,7 @@ impl Mind {
             return self.quiet(reply, nothing, decision).await;
         }
         // So does one made while this was worded, and these words are kept.
-        if self.owed_waits(&ids) || self.found_waits(&ids).await {
+        if self.held_back(id, &ids, HeldBack::Worded).await {
             self.let_go(&ids);
             if !ended {
                 self.owed_late(&ids, so_far(&written, &rest), pieces, directions, clauses);
@@ -1818,7 +1818,10 @@ impl Mind {
             Ok(_) => (None, false),
             Err(why) if why == "no_answer" => (Some(quiet::LATE), true),
             // Its words are good for the next ask.
-            Err(why) if why == pai_msgs::VoiceNow::ANSWER_FIRST => (Some(quiet::SUPERSEDED), false),
+            Err(why) if why == pai_msgs::VoiceNow::ANSWER_FIRST => {
+                HeldBack::ByTheVoice.tells(id, None);
+                (Some(quiet::SUPERSEDED), false)
+            }
             Err(_) => (Some(quiet::VOICE), false),
         };
         if let Some(why) = why {
@@ -1933,7 +1936,10 @@ impl Mind {
     ) -> Decision {
         let id = &decision.id;
         let mut taken = Taken::default();
-        let why = if self.owed_waits(ids) || self.reserve(ids).is_err() {
+        let why = if let Some(line) = self.owed_waits(ids) {
+            HeldBack::Unworded.tells(id, Some(&line));
+            Some(quiet::SUPERSEDED)
+        } else if self.reserve(ids).is_err() {
             Some(quiet::SUPERSEDED)
         } else if !self.sound_only(ids) {
             self.let_go(ids);
