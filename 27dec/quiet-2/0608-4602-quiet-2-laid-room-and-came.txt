@@ -1,0 +1,329 @@
+laid, room at 5 %: more than 3 points of 320 off in 0 of 40, 0 at the most
+laid, room at 2 %: more than 3 points of 320 off in 0 of 40, 1 at the most
+laid, came at 5 %: more than 3 points of 320 off in 1 of 26, 6 at the most
+laid, came at 2 %: more than 3 points of 320 off in 3 of 26, 4 at the most
+304 calls
+3 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a yellow ribbon, on the desk in front of them · who: no
+3 · came · 2 % · laid · a find · changed: yes · thing: new, red box with white ribbon, held by the person · who: no
+3 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, held by somebody · who: no
+3 · came · 2 % · laid · a find · changed: yes · thing: new, red box with white ribbon, on the desk in front of them · who: no
+3 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, held in front of the person · who: no
+3 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the desk to the left · who: no
+3 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk in front of them · who: no
+3 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk in front of them · who: no
+9 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the bottom left corner · who: no
+9 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the desk to the left · who: no
+9 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the bottom left · who: no
+9 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the bottom left of the desk · who: no
+9 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the desk to the left · who: no
+9 · came · 5 % · as it is · a find · changed: yes · thing: new, a red and white striped gift box on the left side of the desk · who: no
+9 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, on the desk at the bottom left · who: no
+9 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left corner · who: no
+12 · came · 2 % · as it is · a find · changed: yes · thing: new, a small red box with a yellow ribbon held in front of the person · who: no
+12 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, held in front of the person · who: no
+12 · came · 2 % · as it is · a find · changed: yes · thing: new, a red gift box with a white ribbon, held in front of the person · who: no
+12 · came · 2 % · laid · a find · changed: yes · thing: new, a small red box with a white ribbon held by the somebody on the left · who: no
+12 · came · 5 % · as it is · a find · changed: yes · thing: new, a red gift box with a white ribbon, held in the air on the left side · who: no
+12 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red box with a white ribbon held in front of the person · who: no
+12 · came · 5 % · laid · a find · changed: yes · thing: new, a small red box with a white ribbon in front of the person · who: no
+12 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, held in the left hand of somebody · who: no
+13 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk in the lower left · who: no
+13 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk · who: no
+13 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk · who: no
+13 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk in the lower left corner · who: no
+13 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon, on the desk in the lower left corner · who: no
+13 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a yellow ribbon on the bottom left · who: no
+13 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red box with a yellow ribbon on the desk to the left · who: no
+13 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk in the lower left · who: no
+16 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk in the lower left · who: no
+16 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon, on the desk in the lower left · who: no
+16 · came · 2 % · laid · a find · changed: yes · thing: new, a small red box with a yellow ribbon, on the desk to the left · who: no
+16 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a yellow ribbon, bottom left corner · who: no
+16 · came · 5 % · as it is · a find · changed: yes · thing: new, a red gift box with a yellow ribbon on the desk in the lower left corner · who: no
+16 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a yellow ribbon on the desk · who: no
+16 · came · 5 % · laid · a find · changed: yes · thing: new, a small red box with a yellow ribbon on the desk in the lower left corner · who: no
+16 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red box with a yellow ribbon sitting on the desk in the lower left corner · who: no
+18 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left corner · who: no
+18 · came · 2 % · laid · a find · changed: yes · thing: new, a small red box with a white ribbon sitting on the desk to the left of the person · who: no
+18 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon sitting on the bottom left corner · who: no
+18 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the left side · who: no
+18 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the bottom left · who: no
+18 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red box with a white ribbon on the desk to the left · who: no
+25 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, on the desk in the lower left · who: no
+18 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left · who: no
+18 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left corner · who: no
+25 · came · 2 % · as it is · a find · changed: yes · thing: new, a red and white striped gift box, bottom left · who: no
+25 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red box with a white ribbon on the desk in the lower left corner · who: no
+25 · came · 2 % · laid · a find · changed: yes · thing: new, a red and white striped block in the lower left corner · who: no
+25 · came · 2 % · laid · a find · changed: yes · thing: new, a red and white striped box in the bottom left corner · who: no
+25 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left · who: no
+25 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the bottom left · who: no
+25 · came · 5 % · laid · a find · changed: yes · thing: new, a small red box with a white ribbon, resting on the desk in the lower left corner · who: no
+26 · came · 2 % · as it is · a find · changed: yes · thing: new, a red gift box with a white ribbon on the bottom left · who: no
+26 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, held in front of the person · who: no
+26 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, sitting on the desk in the lower left corner · who: no
+26 · came · 2 % · laid · a find · changed: yes · thing: new, a small red box with a white ribbon, held in the foreground on the left · who: no
+26 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red box with a white ribbon on the bottom left · who: no
+26 · came · 5 % · as it is · a find · changed: yes · thing: new, a red gift box with a white ribbon, floating in the lower left area · who: no
+31 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the left side · who: no
+26 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the desk in the lower left corner · who: no
+26 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon held in the foreground · who: no
+31 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the desk to the left · who: no
+31 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the desk to the left · who: no
+31 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the desk to the left · who: no
+31 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the left side of the desk · who: no
+31 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the left side of the desk · who: no
+31 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, on the desk at the bottom left · who: no
+35 · came · 2 % · as it is · a find · changed: yes · thing: new, a small red block with a white stripe, bottom left · who: no
+31 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the desk to the left · who: no
+35 · came · 2 % · as it is · a find · changed: yes · thing: new, a small red box with a white ribbon, held up near the chin of the person · who: no
+35 · came · 2 % · laid · a find · changed: yes · thing: new, a small red and white striped block on the bottom left · who: no
+35 · came · 2 % · laid · a find · changed: yes · thing: new, a small red cube with a white stripe, held up at the bottom left · who: no
+35 · came · 5 % · laid · a find · changed: yes · thing: new, a small red cube with a white stripe, bottom left · who: no
+40 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with white ribbon in the bottom left corner · who: no
+35 · came · 5 % · as it is · a find · changed: yes · thing: new, two small red blocks with white stripes on the desk in the lower left · who: no
+40 · came · 2 % · as it is · a find · changed: yes · thing: new, a small red box with a white ribbon, held in front of the person · who: no
+35 · came · 5 % · laid · a find · changed: yes · thing: new, a small red gift box with a white ribbon sitting at the bottom left · who: no
+35 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red cube with a white ribbon sitting on the desk in the lower left corner · who: no
+40 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left · who: no
+40 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, held in front of the person · who: no
+40 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, held in front of the person · who: no
+40 · came · 2 % · laid · a find · changed: yes · thing: new, a red and white striped box, held in front of the person · who: no
+40 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, held in front of the person · who: no
+40 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, held in front of the person · who: no
+41 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon on the desk in the lower left corner · who: no
+41 · came · 2 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left · who: no
+41 · came · 2 % · laid · a find · changed: yes · thing: new, a red gift box with a white ribbon on the desk · who: no
+41 · came · 5 % · as it is · a find · changed: yes · thing: new, a red box with a white ribbon, bottom left · who: no
+41 · came · 2 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon on the bottom left · who: no
+41 · came · 5 % · laid · a find · changed: yes · thing: new, a red box with a white ribbon, on the desk at the bottom left · who: no
+41 · came · 5 % · as it is · a find · changed: yes · thing: new, a small red box with a white ribbon, on the desk in the lower left corner · who: no
+41 · came · 5 % · laid · a find · changed: yes · thing: new, a small red box with a white ribbon on the bottom left · who: no
+42 · came · 2 % · as it is · a find · changed: yes · thing: new, a small red cube with a gold ribbon sitting on the round object in front · who: no
+42 · came · 2 % · as it is · a find · changed: yes · thing: new, a small red and white striped box on the round object in the foreground · who: no
+42 · came · 2 % · laid · a find · changed: yes · thing: new, a small red cube with a gold ribbon sitting on the patterned surface in front of the person · who: no
+42 · came · 5 % · as it is · a find · changed: yes · thing: new, a red and white striped box on the lamp base · who: no
+42 · came · 2 % · laid · a find · changed: yes · thing: new, a red block structure on the round object in front · who: no
+42 · came · 5 % · laid · a find · changed: yes · thing: new, a small red box with a yellow ribbon on the circular object in front · who: no
+42 · came · 5 % · as it is · a find · changed: yes · thing: new, a red cube with a white ribbon, sitting on the patterned cushion · who: no
+100 · room · 0 % · as it is · none · changed: no
+100 · room · 2 % · as it is · none · changed: no
+100 · room · 0 % · as it is · none · changed: no
+100 · room · 2 % · laid · none · changed: no
+100 · room · 2 % · laid · none · changed: no
+42 · came · 5 % · laid · a find · changed: yes · thing: new, a red cube with a gold ribbon sitting on the round object in front · who: no
+100 · room · 5 % · as it is · none · changed: no
+100 · room · 2 % · as it is · none · changed: no
+100 · room · 5 % · laid · none · changed: no
+100 · room · 5 % · laid · none · changed: no
+101 · room · 2 % · as it is · none · changed: no · thing: no · who: no
+100 · room · 5 % · as it is · a find · changed: yes · thing: moved, the green apple is further to the left and more visible · who: no
+101 · room · 0 % · as it is · none · changed: no
+101 · room · 2 % · as it is · a find · changed: yes · thing: new, a green wreath hanging on the wall in the upper right corner · who: no
+101 · room · 2 % · laid · none · changed: no
+101 · room · 2 % · laid · none · changed: no
+101 · room · 0 % · as it is · none · changed: no
+101 · room · 5 % · as it is · none · changed: no
+101 · room · 5 % · laid · a find · changed: yes · thing: moved, a small red object on the top right of the wall collage · who: no
+101 · room · 5 % · laid · none · changed: no
+102 · room · 0 % · as it is · none · changed: no
+102 · room · 0 % · as it is · none · changed: no
+102 · room · 2 % · as it is · none · changed: no
+101 · room · 5 % · as it is · a find · changed: yes · thing: new, a green wreath on the wall above the photos on the right · who: no
+102 · room · 2 % · as it is · none · changed: no
+102 · room · 2 % · laid · none · changed: no
+102 · room · 5 % · laid · none · changed: no
+102 · room · 2 % · laid · none · changed: no
+102 · room · 5 % · as it is · none · changed: no
+102 · room · 5 % · laid · none · changed: no
+102 · room · 5 % · as it is · none · changed: no
+103 · room · 0 % · as it is · none · changed: no
+103 · room · 0 % · as it is · none · changed: no
+103 · room · 2 % · as it is · none · changed: no
+103 · room · 2 % · as it is · none · changed: no
+103 · room · 2 % · laid · none · changed: no
+103 · room · 2 % · laid · none · changed: no
+103 · room · 5 % · as it is · a find · changed: yes · thing: moved, the small round table is now further to the right in front of the sofa · who: no
+103 · room · 5 % · laid · a find · changed: yes · thing: moved, the glass coffee table is now in front of the sofa instead of to the right of it · who: no
+104 · room · 0 % · as it is · none · changed: no
+103 · room · 5 % · as it is · a find · changed: yes · thing: moved, the tall black stand with the screen in the center is now further to the left and closer to the sofa. · who: no
+103 · room · 5 % · laid · none · changed: no
+104 · room · 0 % · as it is · none · changed: no
+104 · room · 2 % · as it is · none · changed: no
+104 · room · 2 % · laid · none · changed: no
+104 · room · 2 % · laid · none · changed: no
+104 · room · 5 % · laid · none · changed: no
+104 · room · 5 % · as it is · none · changed: no
+104 · room · 2 % · as it is · none · changed: no
+104 · room · 5 % · as it is · a find · changed: yes · thing: moved, the wooden crib is shifted slightly to the right · who: no
+104 · room · 5 % · laid · none · changed: no
+105 · room · 2 % · as it is · none · changed: no
+105 · room · 0 % · as it is · none · changed: no
+105 · room · 0 % · as it is · none · changed: no
+105 · room · 2 % · as it is · none · changed: no
+105 · room · 2 % · laid · none · changed: no
+105 · room · 2 % · laid · none · changed: no
+105 · room · 5 % · as it is · none · changed: no
+106 · room · 0 % · as it is · none · changed: no
+105 · room · 5 % · laid · none · changed: no
+105 · room · 5 % · laid · none · changed: no
+106 · room · 0 % · as it is · none · changed: no
+105 · room · 5 % · as it is · a find · changed: yes · thing: moved, the small framed picture on the wall is higher up · who: no
+106 · room · 2 % · as it is · none · changed: no
+106 · room · 2 % · as it is · none · changed: no
+106 · room · 2 % · laid · none · changed: no
+106 · room · 5 % · as it is · none · changed: no
+106 · room · 2 % · laid · none · changed: no
+107 · room · 0 % · as it is · none · changed: no
+106 · room · 5 % · as it is · none · changed: no
+106 · room · 5 % · laid · none · changed: no
+106 · room · 5 % · laid · none · changed: no
+107 · room · 2 % · as it is · none · changed: no
+107 · room · 0 % · as it is · none · changed: no
+107 · room · 2 % · laid · none · changed: no
+107 · room · 2 % · as it is · none · changed: no
+107 · room · 2 % · laid · none · changed: no
+107 · room · 5 % · as it is · none · changed: no
+107 · room · 5 % · as it is · none · changed: no
+107 · room · 5 % · laid · none · changed: no
+108 · room · 0 % · as it is · none · changed: no
+107 · room · 5 % · laid · none · changed: no
+108 · room · 0 % · as it is · none · changed: no
+108 · room · 2 % · as it is · none · changed: no
+108 · room · 5 % · as it is · none · changed: no
+108 · room · 2 % · as it is · none · changed: no
+108 · room · 2 % · laid · none · changed: no
+108 · room · 2 % · laid · none · changed: no
+108 · room · 5 % · as it is · none · changed: no
+109 · room · 0 % · as it is · none · changed: no
+108 · room · 5 % · laid · none · changed: no
+109 · room · 0 % · as it is · none · changed: no
+109 · room · 2 % · as it is · none · changed: no
+108 · room · 5 % · laid · none · changed: no
+109 · room · 2 % · as it is · none · changed: no
+109 · room · 2 % · laid · none · changed: no
+109 · room · 2 % · laid · none · changed: no
+109 · room · 5 % · as it is · none · changed: no
+109 · room · 5 % · as it is · a find · changed: yes · thing: moved, a small dark object appeared on the counter near the sink faucet · who: no
+109 · room · 5 % · laid · none · changed: no
+110 · room · 0 % · as it is · none · changed: no
+110 · room · 0 % · as it is · none · changed: no
+110 · room · 2 % · as it is · none · changed: no
+110 · room · 2 % · as it is · none · changed: no
+110 · room · 2 % · laid · none · changed: no
+109 · room · 5 % · laid · a find · changed: yes · thing: moved, a small wooden object is now standing upright on the counter near the sink · who: no
+110 · room · 5 % · laid · none · changed: no
+110 · room · 2 % · laid · none · changed: no
+110 · room · 5 % · as it is · none · changed: no
+110 · room · 5 % · laid · none · changed: no
+110 · room · 5 % · as it is · a find · changed: yes · thing: moved, the small lamp on the right side of the wooden dresser has been moved slightly to the left · who: no
+111 · room · 0 % · as it is · none · changed: no
+111 · room · 0 % · as it is · none · changed: no
+111 · room · 2 % · as it is · a find · changed: yes · thing: moved, the smartphone is further to the right on the wooden surface · who: no
+111 · room · 2 % · laid · none · changed: no
+111 · room · 2 % · as it is · a find · changed: yes · thing: changed, the laptop screen content · who: no
+111 · room · 2 % · laid · none · changed: no
+111 · room · 5 % · laid · none · changed: no
+111 · room · 5 % · laid · none · changed: no
+111 · room · 5 % · as it is · a find · changed: yes · thing: moved, the smartphone and the coffee cup are further to the right on the desk · who: no
+111 · room · 5 % · as it is · a find · changed: yes · thing: moved, the smartphone is now further to the right on the desk · who: no
+112 · room · 0 % · as it is · none · changed: no
+112 · room · 0 % · as it is · none · changed: no
+112 · room · 2 % · as it is · none · changed: no
+112 · room · 2 % · laid · none · changed: no
+112 · room · 2 % · as it is · none · changed: no
+112 · room · 5 % · as it is · none · changed: no
+112 · room · 2 % · laid · none · changed: no
+112 · room · 5 % · as it is · none · changed: no
+112 · room · 5 % · laid · none · changed: no
+113 · room · 0 % · as it is · none · changed: no
+112 · room · 5 % · laid · none · changed: no
+113 · room · 2 % · as it is · none · changed: no
+113 · room · 0 % · as it is · none · changed: no
+113 · room · 2 % · laid · none · changed: no
+113 · room · 5 % · as it is · none · changed: no
+113 · room · 2 % · laid · none · changed: no
+113 · room · 5 % · laid · none · changed: no
+113 · room · 5 % · as it is · none · changed: no
+113 · room · 5 % · laid · none · changed: no
+113 · room · 2 % · as it is · a find · changed: yes · thing: moved, a small framed picture on the wall to the right of the window, now lower than before · who: no
+114 · room · 0 % · as it is · none · changed: no
+114 · room · 0 % · as it is · none · changed: no
+114 · room · 2 % · laid · none · changed: no
+114 · room · 2 % · laid · none · changed: no
+114 · room · 2 % · as it is · a find · changed: yes · thing: moved, the maroon passport is now further up on the desk near the sunglasses · who: no
+114 · room · 5 % · laid · none · changed: no
+114 · room · 2 % · as it is · a find · changed: yes · thing: moved, the white charging cable is now coiled up on the right side instead of lying loose in the center · who: no
+114 · room · 5 % · as it is · a find · changed: yes · thing: moved, the blue USB drive at the bottom right edge · who: no
+115 · room · 0 % · as it is · none · changed: no
+114 · room · 5 % · as it is · a find · changed: yes · thing: moved, sunglasses from the top edge to the desk surface near the passport · who: no
+114 · room · 5 % · laid · none · changed: no
+115 · room · 0 % · as it is · none · changed: no
+115 · room · 2 % · laid · none · changed: no
+115 · room · 2 % · laid · none · changed: no
+115 · room · 2 % · as it is · a find · changed: yes · thing: new, a black phone on the far left edge of the desk · who: no
+115 · room · 2 % · as it is · a find · changed: yes · thing: moved, the laptop screen which is now tilted slightly further back · who: no
+115 · room · 5 % · laid · none · changed: no
+115 · room · 5 % · laid · none · changed: no
+115 · room · 5 % · as it is · a find · changed: yes · thing: new, a black phone on the left side of the desk · who: no
+115 · room · 5 % · as it is · a find · changed: yes · thing: moved, the glass carafe with black lid has shifted slightly to the right and up on the wooden surface · who: no
+116 · room · 0 % · as it is · none · changed: no
+116 · room · 0 % · as it is · none · changed: no
+116 · room · 2 % · laid · none · changed: no
+116 · room · 2 % · laid · none · changed: no
+116 · room · 2 % · as it is · none · changed: no
+116 · room · 2 % · as it is · a find · changed: yes · thing: moved, the black bag on the bed to the right, shifted slightly · who: no
+116 · room · 5 % · laid · none · changed: no
+116 · room · 5 % · as it is · none · changed: no
+116 · room · 5 % · laid · none · changed: no
+117 · room · 0 % · as it is · none · changed: no
+117 · room · 0 % · as it is · none · changed: no
+117 · room · 2 % · as it is · none · changed: no
+116 · room · 5 % · as it is · a find · changed: yes · thing: moved, a small dark object on the yellow note on the left bed · who: no
+117 · room · 2 % · laid · none · changed: no
+117 · room · 2 % · as it is · none · changed: no
+117 · room · 5 % · as it is · none · changed: no
+117 · room · 2 % · laid · none · changed: no
+117 · room · 5 % · laid · none · changed: no
+117 · room · 5 % · as it is · none · changed: no · thing: no · who: no
+118 · room · 0 % · as it is · none · changed: no
+117 · room · 5 % · laid · none · changed: no
+118 · room · 0 % · as it is · none · changed: no
+118 · room · 2 % · as it is · none · changed: no
+118 · room · 2 % · as it is · none · changed: no
+118 · room · 2 % · laid · none · changed: no
+118 · room · 2 % · laid · none · changed: no
+118 · room · 5 % · laid · none · changed: no
+118 · room · 5 % · laid · none · changed: no
+119 · room · 0 % · as it is · none · changed: no
+118 · room · 5 % · as it is · a find · changed: yes · thing: moved, a glue stick appeared on the far left edge of the desk. · who: no
+119 · room · 2 % · as it is · none · changed: no
+118 · room · 5 % · as it is · a find · changed: yes · thing: moved, the pair of scissors with red handles, now lying flat on the red paper in front of the red card · who: no
+119 · room · 0 % · as it is · none · changed: no
+119 · room · 2 % · laid · none · changed: no
+119 · room · 2 % · as it is · a find · changed: yes · thing: moved, the wooden chair on the right side of the desk, pushed further in under the table edge · who: no
+119 · room · 2 % · laid · none · changed: no
+119 · room · 5 % · as it is · none · changed: no
+119 · room · 5 % · laid · none · changed: no
+119 · room · 5 % · laid · none · changed: no
+119 · room · 5 % · as it is · none · changed: no
+
+| case | shifted by | | asked | a find | the box named | not readable |
+|---|---:|---|---:|---:|---:|---:|
+| came | 2 % | as it is | 26 | 26 | 26 | 0 |
+| came | 2 % | laid | 26 | 26 | 26 | 0 |
+| came | 5 % | as it is | 26 | 26 | 26 | 0 |
+| came | 5 % | laid | 26 | 26 | 26 | 0 |
+| room | 0 % | as it is | 40 | 0 |  | 0 |
+| room | 2 % | as it is | 40 | 10 |  | 0 |
+| room | 2 % | laid | 40 | 0 |  | 0 |
+| room | 5 % | as it is | 40 | 17 |  | 0 |
+| room | 5 % | laid | 40 | 3 |  | 0 |
+
+- 1. room: these pictures show the fault: **yes**
+- 2. room, laid at 2 %: 0 finds, at rest 0: **held**
+- 2. room, laid at 5 %: 3 finds, at rest 0: **held**
+- 3. the box at 2 %: laid 26, as it is 26: **held**
+- 3. the box at 5 %: laid 26, as it is 26: **held**
+- 4. readable, as it is: 172 of 172: **held**
+- 4. readable, laid: 132 of 132: **held**
