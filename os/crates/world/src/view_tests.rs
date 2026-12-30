@@ -10405,6 +10405,15 @@ fn at_the_desk(
     halves: u64,
     story: impl Fn(u64) -> Half<'static>,
 ) -> (Vec<(u64, WorldEventKind)>, bool, WorldView) {
+    let (told, first_gone, view, _) = at_the_desk_so_far(halves, story);
+    (told, first_gone, view)
+}
+
+/// The same, and the run it was, to go on with.
+fn at_the_desk_so_far(
+    halves: u64,
+    story: impl Fn(u64) -> Half<'static>,
+) -> (Vec<(u64, WorldEventKind)>, bool, WorldView, Replay) {
     use WorldEventKind as Kind;
     let mut run = Replay::new();
     let (mut told, mut last, mut still) = (Vec::new(), None, T0);
@@ -10475,7 +10484,7 @@ fn at_the_desk(
                 .map(|kind| (half, kind)),
         );
     }
-    (told, first_gone, last.unwrap())
+    (told, first_gone, last.unwrap(), run)
 }
 
 const ANA: &str = "p-0123456789abcdef";
@@ -11046,6 +11055,40 @@ fn what_somebody_was_seen_at_leaves_the_list_with_a_forget_and_with_the_yes() {
         assert_eq!(turned(&sees(&mut run, at + 2 * S, 1)), 0, "the same cup");
         assert_eq!(turned(&sees(&mut run, at + 3 * S, 2)), 1, "another");
     }
+}
+
+/// Whose face it was is put right, and who said a line. A forget takes the second with the line, and leaves the first, as it leaves the
+/// arrival it is about: whoever has read that would else never learn of it (Learn on #13196).
+#[test]
+fn a_forget_leaves_what_puts_a_face_right_and_takes_what_puts_a_line_right() {
+    let look = |faces: &'static [(&'static str, f32, Option<&'static str>)]| Half {
+        faces,
+        unlike: json!({}),
+        body: None,
+        moves: false,
+        yaw: None,
+    };
+    let (_, _, view, mut run) = at_the_desk_so_far(660, |half| match half {
+        0..20 => look(&[("f1", 0.5, Some(ANA))]),
+        _ if half < 620 => look(&[]),
+        _ if half < 626 => look(&[("f2", 0.5, None)]),
+        _ => look(&[("f2", 0.5, Some(ANA))]),
+    });
+    let rights = |list: &pai_msgs::WorldHappened| -> Vec<_> {
+        let rights = list.entries.iter().filter(|one| one.rights.is_some());
+        rights.map(|one| (one.n, one.rights)).collect()
+    };
+    let before = rights(&view.happened.unwrap());
+    assert_eq!(before.len(), 1);
+    let now = T0 + 331 * S;
+    let of_a_line = pai_msgs::PutsRight {
+        n: before[0].0,
+        what: pai_msgs::PutRightWhat::WhoSaidIt,
+    };
+    run.world.grown.happened.rights(of_a_line, now, None);
+    assert_eq!(rights(&run.world.happened()).len(), 2);
+    run.feed(Input::Forgot, "memory", now + S, json!({"forgot": 1}));
+    assert_eq!(rights(&run.world.happened()), before);
 }
 
 /// Music plays on while the ears are shut for a while: nobody can tell, so it isn't over, and as it's heard again it hasn't begun.
