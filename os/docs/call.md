@@ -327,7 +327,10 @@ middle of a sentence, and went on saying so, and the line stayed open for up to 
 the very words it was asked of: at a later pause of the line with no other word and no other voice it holds, and is said at
 once (a radio that goes on in the line makes one pause after the other). That it is time to say something isn't kept so. When the
 talk's model gives no answer to either question, the judge's own, the one the line in `robots/lamp/models` names, is asked at once, in the words counted
-for that one; but not for the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
+for that one; but not for the second look at a line nobody has answered, of which it takes nearly every one. The same holds for whose words
+they are in a line in which others speak on beside the call (`caller_words.md`): the ear waits for it, as it cuts them out only while the
+line is open, and the judge's own model stands in one queue with the thinking and its pictures (eight words found after 10 s, the line
+long over, 30 December). The answer to whom is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 Each question belongs to what it is about, and is closed with it, at the model too: the two of a pause as soon as the line pauses

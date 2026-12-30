@@ -513,7 +513,8 @@ fn as_judged(bus: &Bus, line: &HearingLine, own: &Saying, now_us: u64) -> Option
 pub struct Asking {
     pub model: Arc<dyn Model>,
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
-    /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]).
+    /// ([`for_me::YOURS_FIRST`]), whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]), and whose words they
+    /// are where others speak on ([`for_me::CALLER_WORDS`]).
     /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
     /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it.
     pub talks: Option<Arc<dyn Model>>,
@@ -733,19 +734,32 @@ impl Asking {
         true
     }
 
-    /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them.
+    /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them. The talk's model, as the
+    /// ear waits: theirs are cut out only while the line is open, and `model` stands in one queue with the thinking (the test
+    /// lamp, 30 Dec: eight words found after 10 s, the line long over).
     fn ask_whose_words(&self, line: &HearingLine, questions: &Questions) -> bool {
         let (Some(until_us), Some(words), Some(name)) =
             (line.until_us, line.words.clone(), line.name_in_line)
         else {
             return false;
         };
-        let (model, told) = (Arc::clone(&self.model), questions.told.clone());
+        let (model, talks) = (Arc::clone(&self.model), self.talks.clone());
+        let told = questions.told.clone();
         let line = line.line.clone();
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words: Vec<&str> = words.split_whitespace().collect();
-            let said = for_me::caller_words(&*model, &words, name).await;
+            let first = talks.as_ref().unwrap_or(&model);
+            let said = match for_me::caller_words(&**first, &words, name).await {
+                Err(why) if talks.is_some() && !why.in_reach() => {
+                    eprintln!(
+                        "pai-call: line {line}, whose words: {}: the judge's own model is asked",
+                        why.0
+                    );
+                    for_me::caller_words(&*model, &words, name).await
+                }
+                said => said,
+            };
             // How many words, never which.
             eprintln!(
                 "pai-call: line {line}, {} words in the line beside others: {} (asked, {} ms)",

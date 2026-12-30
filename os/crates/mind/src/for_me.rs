@@ -591,10 +591,21 @@ impl NoAnswer {
     const NOTHING_WRITTEN: &str = "nothing written";
     /// It asked for an act.
     const A_CALL: &str = "a call";
+    /// It wrote something, and not in the form it was asked for.
+    const UNREADABLE: &str = "no answer it can read";
+    /// It copied words that don't stand in the line.
+    const OTHER_WORDS: &str = "other words";
 
     /// Whether the model answered, though with nothing that can be used: it is in reach.
     pub fn in_reach(&self) -> bool {
-        [Self::ANOTHER_WORD, Self::NOTHING_WRITTEN, Self::A_CALL].contains(&self.0.as_str())
+        [
+            Self::ANOTHER_WORD,
+            Self::NOTHING_WRITTEN,
+            Self::A_CALL,
+            Self::UNREADABLE,
+            Self::OTHER_WORDS,
+        ]
+        .contains(&self.0.as_str())
     }
 }
 
@@ -1239,7 +1250,7 @@ pub async fn caller_words(
         match pieces.recv().await {
             Some(Piece::Text(more)) => text.push_str(&more),
             Some(Piece::Done) => break,
-            Some(Piece::Calls(_)) => return Err(NoAnswer("a call".into())),
+            Some(Piece::Calls(_)) => return Err(NoAnswer(NoAnswer::A_CALL.into())),
             Some(Piece::Failed(why)) => return Err(NoAnswer(why)),
             Some(Piece::UsageLimit(_)) => {
                 return Err(NoAnswer(crate::model::USAGE_LIMIT_WHY.into()));
@@ -1250,7 +1261,7 @@ pub async fn caller_words(
     let answer = text.find('{').zip(text.rfind('}'));
     let answer = answer.and_then(|(from, to)| text.get(from..=to));
     let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
-        .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
+        .ok_or_else(|| NoAnswer(NoAnswer::UNREADABLE.into()))?;
     if !answer.finished && answer.theirs.trim().is_empty() {
         return Ok(None);
     }
@@ -1293,7 +1304,7 @@ fn where_they_stand(copied: &str, words: &[&str], name: usize) -> Result<(usize,
         });
     matches
         .min_by_key(|&(from, to)| name.abs_diff(name.clamp(from, to - 1)))
-        .ok_or_else(|| NoAnswer("other words".into()))
+        .ok_or_else(|| NoAnswer(NoAnswer::OTHER_WORDS.into()))
 }
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.

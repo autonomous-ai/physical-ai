@@ -2832,6 +2832,48 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     assert!(asked.iter().all(|ask| ask.words.contains(words)));
 }
 
+/// The ear waits to cut the caller's words out, so the talk's model is asked whose they are, and the judge's own not at all. That
+/// one is asked only where the talk's gives no answer: one that can't be used is an answer, and nobody waits for a second.
+#[tokio::test]
+async fn whose_words_they_are_is_asked_of_the_talks_model() {
+    let found = json!({"theirs": "Hey Lamp, the time?", "finished": true}).to_string();
+    let theirs = (Finished::Yes, Some((1, 5)));
+    let nobody_knows = (Finished::NotKnown, None);
+    for (name, talks, own, told, asked) in [
+        ("whose-talks", Some(found.as_str()), None, theirs, (1, 0)),
+        ("whose-gone", None, Some(found.as_str()), theirs, (1, 1)),
+        (
+            "whose-odd",
+            Some("Hm."),
+            Some(found.as_str()),
+            nobody_knows,
+            (1, 0),
+        ),
+    ] {
+        let script = |says: Option<&str>| {
+            Scripted::new(vec![match says {
+                Some(says) => Turn::says(&[says]),
+                None => Turn::says(&[]).ending(End::Failed),
+            }])
+        };
+        let (talks, own) = (script(talks), script(own));
+        let (streams, first) = (
+            Some(own.clone() as Arc<dyn Model>),
+            Some(talks.clone() as Arc<dyn Model>),
+        );
+        let mut lamp = Lamp::judged_by(name, streams, first, None);
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line":"l-1","final":false,"called":{"open":false},"start_us":until_us-9_000_000,
+            "words":"News Hey Lamp, the time? traffic","until_us":until_us,"since_name":true,"name_in_line":{"word":2}});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        let (_, said) = wait_for_pause(&mut pauses, until_us).await;
+        assert_eq!((said.finished, said.theirs), told, "{name}");
+        assert_eq!((talks.asked().len(), own.asked().len()), asked, "{name}");
+    }
+}
+
 /// The radio stays on after the first answer. No voice can be identified
 /// on the next call. Both requests have exactly the same words.
 #[tokio::test]
