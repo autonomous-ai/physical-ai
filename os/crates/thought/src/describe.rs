@@ -326,8 +326,11 @@ pub struct Describer {
     held: Option<Held>,
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
-    /// The picture it has just written down had no older one of its place beside it: when it was taken, and how the lamp stood ([`Self::met_a_place`]).
+    /// The look just asked has no older picture of its place beside it: when its picture was taken, and how the lamp stood ([`Self::meets_a_place`]); and the same once it is written down.
+    meets: Option<(u64, Option<Pose>)>,
     met: Option<(u64, Option<Pose>)>,
+    /// Places that were met and aren't written down yet, and who was there: a look that fails keeps no picture, and the next one would meet them anew.
+    unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
@@ -350,7 +353,9 @@ impl Describer {
             wished_us: None,
             held: None,
             asked: None,
+            meets: None,
             met: None,
+            unwritten: Vec::new(),
             places: Vec::new(),
             within: WITHIN,
         }
@@ -382,6 +387,7 @@ impl Describer {
                     || still.who.gave_way_plainly_to(&who, &view.world)
             });
         }
+        (self.unwritten).retain(|(_, who, somebody)| !who.has_gone(*somebody, view));
         // Whoever is back is there as before, and may leave anew.
         for place in &mut self.places {
             place.left &= !back;
@@ -503,6 +509,16 @@ impl Describer {
         self.cost.turned += u32::from(turned);
         self.cost.unplaced += u32::from(frame.pose.is_none());
         self.cost.new_place += u32::from(last.is_none());
+        if last.is_none()
+            && !self
+                .unwritten
+                .iter()
+                .any(|(pose, ..)| same_place(*pose, frame.pose))
+        {
+            self.meets = Some((frame.at_us, frame.pose));
+            self.unwritten
+                .push((frame.pose, self.who.clone(), self.somebody));
+        }
         self.began_us = Some(now_us);
         true
     }
@@ -654,6 +670,8 @@ impl Describer {
             (Ok(mut said), _) if said.seen.is_some() => {
                 let at_us = frame.at_us;
                 self.met = beside.is_none().then_some((at_us, frame.pose));
+                self.unwritten
+                    .retain(|(pose, ..)| !same_place(*pose, frame.pose));
                 let was = self
                     .places
                     .iter()
@@ -710,7 +728,13 @@ impl Describer {
         Some(ended)
     }
 
-    /// Whether the look that has just ended had no older picture to hold its own against, once: it can't say what is new there, so all of it is, to the lamp.
+    /// Whether the look it has just asked for has no older picture to hold its own against, once: it won't be able to say what is new there, so all of it is, to the lamp. As it is asked and
+    /// not as it answers: the head may have gone on by then, and a thought is shown where it looks now (Reviewer 5 on #13270, 30 December).
+    pub fn meets_a_place(&mut self) -> Option<(u64, Option<Pose>)> {
+        self.meets.take()
+    }
+
+    /// The same once that look has answered.
     pub fn met_a_place(&mut self) -> Option<(u64, Option<Pose>)> {
         self.met.take()
     }
@@ -731,7 +755,8 @@ impl Describer {
         self.turned.clear();
         self.wished_us = None;
         self.held = None;
-        self.met = None;
+        (self.meets, self.met) = (None, None);
+        self.unwritten.clear();
     }
 }
 
@@ -1684,22 +1709,25 @@ mod tests {
         );
     }
 
-    /// The first look at a place has nothing to be held against, and says so, once. The second has.
+    /// The first look at a place has nothing to be held against, and says so as it is asked, once, and what it saw once it is written down. One that fails doesn't meet it anew. The next has a
+    /// picture beside it.
     #[tokio::test]
     async fn a_place_is_met_once() {
-        let (_, mut describer) = describer(&[
+        let answers = [
+            "what?",
             "seen: A desk.",
             "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
-        ]);
+        ];
+        let (_, mut describer) = describer(&answers);
         let mut met = Vec::new();
-        for (at_s, cup) in [(1, false), (20, true)] {
+        for (at_s, cup) in [(1, false), (20, false), (40, true)] {
             let at_us = at_s * 1_000_000;
             assert!(describer.show(&desk(at_us, 0, cup, None), at_us, at_s * 1_000));
+            let meets = describer.meets_a_place().is_some();
             ended(&mut describer).await;
-            met.push(describer.met_a_place().map(|(at_us, _)| at_us));
-            assert!(describer.met_a_place().is_none());
+            met.push((meets, describer.met_a_place().is_some()));
         }
-        assert_eq!(met, [Some(1_000_000), None]);
+        assert_eq!(met, [(true, false), (false, true), (false, false)]);
     }
 
     /// Each look stands in the day's record, what it was asked of and what it said, whole: once each, and nothing of a picture but when it was taken.

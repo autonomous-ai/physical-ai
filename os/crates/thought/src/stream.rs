@@ -773,8 +773,9 @@ pub struct Fresh {
     pub of_line: Vec<(String, String)>,
     /// The slide over its eyes was opened.
     pub slide_opens: bool,
-    /// Looks that had nothing to be held against ([`Self::met`]): when the picture was taken, and how the lamp stood.
-    pub met: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
+    /// Looks that have nothing to be held against ([`Self::meets`]): when the picture was taken, and how the lamp stood; and what they saw.
+    pub meets: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
+    pub met: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// Somebody has arrived: that they turn to it is news again.
     pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
@@ -871,12 +872,15 @@ impl Fresh {
         self.looked.push((new.at_us, new.told()));
     }
 
-    /// Its second look had no older picture of the place at `pose` beside the one of `at_us`, and saw `seen` there.
+    /// Its second look is asked of the picture of `at_us` with no older one of the place at `pose` beside it: it won't be able to say what is new there.
+    pub fn meets(&mut self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) {
+        self.meets.push((at_us, pose));
+    }
+
+    /// What such a look saw there, once it has answered.
     pub fn met(&mut self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>, seen: &str) {
-        self.met.push((at_us, pose));
-        let seen: String = seen.chars().take(SAID_CHARS).collect();
-        self.looked
-            .push((at_us, format!("{A_NEW_PLACE}: \"{}\"", quoted(&seen))));
+        self.met
+            .push((at_us, pose, seen.chars().take(SAID_CHARS).collect()));
     }
 
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
@@ -1135,11 +1139,11 @@ impl Happening {
 /// Why a thought begins behind a look that one had asked for ([`is_a_look`]).
 const A_LOOK: &str = "a look";
 
-/// Why one begins behind a look that had no older picture of its place beside it ([`Fresh::met`]), and how that is told.
+/// Why one begins as a look is asked that has no older picture of its place beside it ([`Fresh::meets`]), and how that is told.
 const A_PLACE: &str = "a place";
-const A_NEW_PLACE: &str = "you see this place for the first time, or for the first time since somebody else was here, so you can't say what is new in it. You see there";
+const A_NEW_PLACE: &str = "you see this place for the first time, or for the first time since somebody else was here: you can't say what is new in it, so look at all of it";
 
-/// An act of its own body that a step has asked for, for as long as pictures of it may come.
+/// A look that a step has asked for ([`is_a_look`]), for as long as pictures of it may come.
 struct OwnMove {
     ask: String,
     from_us: u64,
@@ -1153,10 +1157,12 @@ impl OwnMove {
     /// brought for as long as its second look may take to come, or a lamp by itself would turn to a new place, think, and turn on, without an end.
     fn brought(&self, at_us: u64) -> bool {
         let every = crate::describe::EVERY.as_micros() as u64;
-        let until = self
-            .ended_us
-            .map(|at| at + if self.of_a_look { every } else { 0 });
-        at_us >= self.from_us && until.is_none_or(|until| at_us <= until)
+        let until = match self.ended_us {
+            Some(at) => at + if self.of_a_look { every } else { 0 },
+            // The longest look, the one round, takes nine seconds. An end that never came must not hold what it sees for good.
+            None => self.from_us + 2 * every,
+        };
+        (self.from_us..=until).contains(&at_us)
     }
 }
 
@@ -6730,8 +6736,21 @@ impl Stream {
                 self.happens(now_us, found.at_us, What::Found(found));
             }
         }
-        for (at_us, pose) in std::mem::take(&mut fresh.met) {
-            self.place_waits |= self.is_news_of_a_place(at_us, pose);
+        for (at_us, pose) in std::mem::take(&mut fresh.meets) {
+            if self.is_news_of_a_place(at_us, pose) {
+                self.place_waits = true;
+                self.happens(now_us, at_us, What::Looked(A_NEW_PLACE.to_owned()));
+            }
+        }
+        // Where no thought was shown the place, as the head had gone on by then or it was the lamp's own look, the next one is told what was there.
+        for (at_us, pose, seen) in std::mem::take(&mut fresh.met) {
+            if !self.was_shown(at_us, pose) {
+                let told = format!(
+                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
+                    quoted(&seen)
+                );
+                self.happens(now_us, at_us, What::Looked(told));
+            }
         }
         for (at_us, looked) in std::mem::take(&mut fresh.looked) {
             self.happens(now_us, at_us, What::Looked(looked));
@@ -7530,9 +7549,9 @@ impl Stream {
             .collect()
     }
 
-    /// A step asks for `words`: is it an act of its body, what it sees by that is its own doing.
+    /// A step asks for `words`: is it a look, what it sees by that is its own doing.
     fn moves(&mut self, ask: &str, words: &str, now_us: u64) {
-        if words.starts_with("act ") && !self.own_moves.iter().any(|own| own.ask == ask) {
+        if is_a_look(words) && !self.own_moves.iter().any(|own| own.ask == ask) {
             let step = ask.rsplit_once('-').map_or(ask, |(step, _)| step);
             self.own_moves.push(OwnMove {
                 ask: ask.to_owned(),
@@ -7544,14 +7563,18 @@ impl Stream {
         }
     }
 
+    /// Whether a thought was shown the place at `pose` at about `at_us`.
+    fn was_shown(&self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) -> bool {
+        let every = crate::describe::EVERY.as_micros() as u64;
+        (self.shown_places.iter()).any(|(when, of)| {
+            when.abs_diff(at_us) < every && crate::describe::same_place(*of, pose)
+        })
+    }
+
     /// Whether a look without an older picture of its place, the one of `at_us`, begins a thought: not where one was shown that place just then, nor where the lamp had only turned there itself
     /// (the PM on #13270, 30 December: of 39 things and people 16 were lost without it, and none with it).
     fn is_news_of_a_place(&self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) -> bool {
-        let every = crate::describe::EVERY.as_micros() as u64;
-        let shown = |(when, of): &(u64, Option<_>)| {
-            when.abs_diff(at_us) < every && crate::describe::same_place(*of, pose)
-        };
-        !self.shown_places.iter().any(shown) && !self.own_moves.iter().any(|own| own.brought(at_us))
+        !self.was_shown(at_us, pose) && !self.own_moves.iter().any(|own| own.brought(at_us))
     }
 
     /// Whether it sees the room for the first time since its slide was opened, and stands still.

@@ -1314,27 +1314,29 @@ fn pose(base_yaw: f64) -> Option<pai_msgs::head_settle::Pose> {
     })
 }
 
-/// Its small look had nothing to hold its picture against: all of that place is new to it, so it thinks, and is told why. Not where a thought was shown the place just then.
+/// Its small look has nothing to hold its picture against: all of that place is new to it, so it thinks as the look is asked, and is told why. Not where a thought was shown the place just then.
+/// What the look then saw is told with the next where no thought was shown it.
 #[tokio::test]
 async fn a_place_it_has_no_picture_of_begins_a_thought() {
     let (model, mut stream) = waits("laughter; again in 60").await;
-    let met = |at_s: u64, yaw: f64| {
+    let meets = |at_s: u64, yaw: f64| {
         let mut fresh = Fresh::default();
-        fresh.met(
-            at_s * 1_000_000,
-            pose(yaw),
-            "A shelf, and a man with a red box.",
-        );
+        fresh.meets(at_s * 1_000_000, pose(yaw));
+        fresh
+    };
+    let met = |at_s: u64, of: Option<pai_msgs::head_settle::Pose>| {
+        let mut fresh = Fresh::default();
+        fresh.met(at_s * 1_000_000, of, "A shelf, and a man with a red box.");
         fresh
     };
     // The pictures of these have no pose, so no thought was shown a place at one.
     for (what, at_s, fresh, thoughts) in [
-        ("a place", 60, met(59, 0.8), 1),
-        ("nothing more", 80, Fresh::default(), 0),
+        ("a place", 60, meets(60, 0.8), 1),
+        ("what was there", 80, met(60, pose(0.8)), 0),
         (
             "the same, as somebody else sits there",
             100,
-            met(99, 0.8),
+            meets(100, 0.8),
             1,
         ),
     ] {
@@ -1343,10 +1345,18 @@ async fn a_place_it_has_no_picture_of_begins_a_thought() {
     }
     assert_eq!(stream.take_news().get("a place"), Some(&2));
     let told = model.asked().pop().unwrap().words;
-    let says = "for the first time since somebody else was here, so you can't say what is new in it. You see there: \"A shelf, and a man with a red box.\"";
-    assert!(told.contains(says), "{told}");
-    let mut fresh = Fresh::default();
-    fresh.met(105_000_000, None, "A desk.");
+    assert!(
+        told.contains(
+            "for the first time since somebody else was here: you can't say what is new in it"
+        ),
+        "{told}"
+    );
+    assert!(
+        told.contains("and saw: \"A shelf, and a man with a red box.\""),
+        "{told}"
+    );
+    let mut fresh = met(105, None);
+    fresh.meets(105_000_000, None);
     let began = thoughts_in(&mut stream, &model, (110, 10), &plain(), false, fresh).await;
     assert_eq!(began, 0, "a thought was shown that one");
 }
@@ -1370,7 +1380,7 @@ async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
     let mut meets = |at_s: u64| {
         yaw += 0.4;
         let mut fresh = Fresh::default();
-        fresh.met(at_s * 1_000_000, pose(yaw), "A wall.");
+        fresh.meets(at_s * 1_000_000, pose(yaw));
         fresh
     };
     // On its way there, then at the end of it.
@@ -1402,4 +1412,9 @@ async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
         thoughts_in(&mut stream, &model, (60, 5), &plain(), false, meets(60)).await,
         1
     );
+    // That one's look never tells its end.
+    let began = thoughts_in(&mut stream, &model, (66, 2), &plain(), false, meets(66)).await;
+    assert_eq!(began, 0);
+    let began = thoughts_in(&mut stream, &model, (90, 2), &plain(), false, meets(90)).await;
+    assert_eq!(began, 1);
 }
