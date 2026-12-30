@@ -14,7 +14,7 @@ The product owner, 30 Dec 2026: "Less, but don't lose anything." The look sees a
 | plain | the same two, of somebody who reads, works or rests | none of tired, sad, upset, hurt |
 | moved | the 43 pairs of `in_fields.py`, the older alone and then both: somebody only talks and moves | nothing that begins a thought |
 
-**What begins a thought** (`Describer`): a kind that the last look didn't have of its family; the families are glad (smiles, laughs), not well (tired, sad, upset, hurt), and going. "Looks at you" by itself is told and begins none.
+**What begins a thought** (`Describer`): a kind that the last look didn't have of its family; the families are glad (smiles, laughs), not well (tired, sad, upset), hurt, and going. "Looks at you" by itself is told and begins none.
 `exact` is the very kind, `named` one of those that a person can't tell from it in that picture, `family` its family.
 
 **Bars, before any run (the PM's, and Look-up's and Reviewer 5's):** each kind named in 8 of 10, alone and as before · moved, a find in at most 2 of 43 · not well said of a plain face in at most 2 of 43, and in none of the 6 · looks at the lamp, or elsewhere, told
@@ -30,19 +30,28 @@ from apart import OS, WORDS, pictures  # noqa: E402
 THOUGHT = OS / "deploy/robots/lamp/thought"
 ALONE, AGAIN = ((THOUGHT / name).read_text(encoding="utf-8").strip() for name in ("describe.md", "describe-again.md"))
 KINDS = ("looks", "smiles", "laughs", "tired", "sad", "upset", "hurt", "gets")
-FAMILY = {"smiles": "glad", "laughs": "glad", "tired": "not well", "sad": "not well", "upset": "not well", "hurt": "not well", "gets": "going"}
+FAMILY = {"smiles": "glad", "laughs": "glad", "tired": "not well", "sad": "not well", "upset": "not well", "hurt": "hurt", "gets": "going"}
 UNWELL = {"tired", "sad", "upset", "hurt"}
 
 
 def kinds(answer):
-    """The kinds in its line, each part by its first word as the program reads it; None without the line or with another word there."""
+    """The kinds in its line, each part as the program reads it; None without the line or with another word there."""
     said = [found[1].strip() for line in answer.splitlines() if (found := re.match(r"^\W*them\W*?:[ *]*(.*)$", line.strip(), re.I))]
     if len(said) != 1:
         return None
-    parts = [(re.findall(r"[^\W_]+", part) or [""])[0].lower() for part in re.sub(r"\([^)]*\)", "", said[0]).split(",")]
-    if parts[0] in ("no", ""):
+    parts = [re.findall(r"[^\W_]+", part.lower()) for part in re.sub(r"\([^)]*\)", "", said[0]).split(",")]
+    if not parts[0] or parts[0][0] == "no":
         return set()
-    return {part for part in parts if part in KINDS} or None
+    return {one for words in parts if (one := kind_of(words))} or None
+
+
+def kind_of(words):
+    """As the program has it (`Noticed::of`): "looks tired" is no look at the lamp, nor is "looks at the screen"."""
+    if words[:1] == ["looks"]:
+        if words[1:2] == ["at"]:
+            return "looks" if words[2:3] == ["you"] else None
+        words = words[1:]
+    return words[0] if words and words[0] in KINDS else None
 
 
 def families(has):
@@ -164,6 +173,7 @@ def show(sums, took):
 
 def test():
     assert kinds("them: smiles at you (the one at the left, in red), tired\nseen: x") == {"smiles", "tired"} and kinds("**them:** No.\nseen: x") == set() and kinds("them: gets up to go\nseen: x") == {"gets"}
+    assert kinds("them: looks tired, looks at the screen\nseen: x") == {"tired"} and kinds("them: Looks at you.\nseen: x") == {"looks"}
     assert kinds("seen: x") is None and kinds("them: a nice person\nseen: x") is None
     again = "them: laughs\nchanged: {}\nthing: no\nwho: no\ndoing: they laugh\nseen: x"
     assert whole(again.format("yes"), True) and whole("them: laughs\nchanged: no", True) and not whole("changed: no", True) and whole("them: no\nseen: a desk", False) and not whole("them: no", False)

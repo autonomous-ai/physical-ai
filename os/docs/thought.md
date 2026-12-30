@@ -851,8 +851,8 @@ the day.
 - **What is read of the answer:** its `them:`, `changed:`, `thing:`, `who:`, `doing:` and `seen:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same, and `them:` counts all the same.
 - **Whoever is there, as a friend would notice them** (`them:`, in both questions; the product owner on 30 December: "less, but don't lose anything"): looks at it, smiles at it, laughs, tired, sad, upset, hurt, or
-  gets up to go, and who. What the look before didn't have begins a thought, as a thing does, also in a place with no older picture and where nothing else changed, since a smile is one cell of a picture. It goes by four families (looks at it, glad,
-  not well, going), so "tired" and then "sad" of one face is noticed once; it counts anew once a look has said that it is over, or after nobody was here (`Describer::notices`). That somebody looks at the lamp is a reason the first time, and after that it is
+  gets up to go, and who. What the look before didn't have begins a thought, as a thing does, also in a place with no older picture and where nothing else changed, since a smile is one cell of a picture. It goes by what it comes to (looks at it, glad,
+  not well, hurt, going), so "tired" and then "sad" of one face begins one thought, and the other word is told alone; it counts anew once a look at somebody has said that it is over, or after nobody was here (`Describer::notices`). A look at an empty corner takes nothing back. That somebody looks at the lamp is a reason the first time, and after that it is
   told alone: whoever works facing it does so at every other look. It is told as a guess, "it seems to you, and you may be wrong". *What it can't do:* tell whose face it was from one look to the next, so a second person's smile right behind the first one's is none anew.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,

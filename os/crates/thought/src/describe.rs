@@ -116,30 +116,44 @@ impl New {
 }
 
 /// What a friend would notice of somebody by their face and how they hold themselves, by what it comes to: "tired" at one look and "sad" at the
-/// next of the same face is one thing to have noticed, and a picture often can't tell them apart.
+/// next of the same face is one thing to have noticed, and a picture often can't tell them apart. That somebody is hurt is one of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Noticed {
     LooksAtIt,
     Glad,
     Unwell,
+    Hurt,
     Going,
 }
 
 impl Noticed {
-    /// By the first word of what the question offers (`describe.md`); anything else is none.
-    fn of(part: &str) -> Option<Self> {
-        match first_word(part)?.to_ascii_lowercase().as_str() {
-            "looks" => Some(Self::LooksAtIt),
-            "smiles" | "laughs" => Some(Self::Glad),
-            "tired" | "sad" | "upset" | "hurt" => Some(Self::Unwell),
-            "gets" => Some(Self::Going),
-            _ => None,
+    /// By the words that the question offers (`describe.md`), and which it is; anything else is none. "Looks tired" is no look at the lamp.
+    fn of(part: &str) -> Option<(Self, String)> {
+        let mut words = part
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_ascii_lowercase);
+        let mut word = words.next()?;
+        if word == "looks" {
+            let next = words.next()?;
+            if next == "at" {
+                return (words.next()? == "you").then_some((Self::LooksAtIt, word));
+            }
+            word = next;
         }
+        let what = match word.as_str() {
+            "smiles" | "laughs" => Self::Glad,
+            "tired" | "sad" | "upset" => Self::Unwell,
+            "hurt" => Self::Hurt,
+            "gets" => Self::Going,
+            _ => return None,
+        };
+        Some((what, word))
     }
 }
 
 /// The parts of a `them:` line, each with what it says of whom: a comma in brackets parts nothing.
-fn noticed(line: &str) -> Vec<(Noticed, &str)> {
+fn noticed(line: &str) -> Vec<(Noticed, String, &str)> {
     let mut deep = 0_usize;
     line.split(|c: char| {
         match c {
@@ -149,7 +163,7 @@ fn noticed(line: &str) -> Vec<(Noticed, &str)> {
         }
         c == ',' && deep == 0
     })
-    .filter_map(|part| Some((Noticed::of(part)?, part.trim())))
+    .filter_map(|part| Noticed::of(part).map(|(what, word)| (what, word, part.trim())))
     .collect()
 }
 
@@ -351,7 +365,7 @@ pub struct Describer {
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
     /// What the last look noticed of whoever is there, wherever that was, until nobody is here: whom it turns to is mostly at a place it has no picture of.
-    noticed: Vec<Noticed>,
+    noticed: Vec<(Noticed, String)>,
     /// Whether it has seen somebody look at it since somebody is here.
     looked_at: bool,
     /// The places it has written down, the last one written last.
@@ -589,20 +603,29 @@ impl Describer {
         }
     }
 
-    /// What `line` has of whoever is there that the look before it hadn't, in its own words, and whether that is a reason to think. Somebody who works with
-    /// their face to the lamp looks at it anew at every other look: that is told, and a reason once, when they first do. Without the line nothing is known.
-    fn notices(&mut self, line: Option<&str>) -> (String, bool) {
-        let Some(line) = line else {
+    /// What `line` has of whoever is there that the look before it hadn't, in its own words, and whether that is a reason to think: another word for what
+    /// it had noticed is told alone. Somebody who works with their face to the lamp looks at it anew at every other look: that is a reason once, when they first
+    /// do. Without the line nothing is known, and a look at an empty corner, with nobody there (`somebody`), takes nothing back.
+    fn notices(&mut self, line: Option<&str>, somebody: bool) -> (String, bool) {
+        let now = line.map(noticed).unwrap_or_default();
+        if line.is_none() || now.is_empty() && !somebody {
             return (String::new(), false);
-        };
-        let now = noticed(line);
-        let new = now.iter().filter(|(what, _)| !self.noticed.contains(what));
-        let first = !self.looked_at;
-        let reason = (new.clone()).any(|(what, _)| *what != Noticed::LooksAtIt || first);
-        let words: Vec<_> = new.map(|(_, words)| *words).collect();
-        self.looked_at |= now.iter().any(|(what, _)| *what == Noticed::LooksAtIt);
-        self.noticed = now.iter().map(|(what, _)| *what).collect();
-        (words.join(", "), reason)
+        }
+        let had = |what: Noticed| self.noticed.iter().any(|(one, _)| *one == what);
+        let reason = now.iter().any(|(what, ..)| match what {
+            Noticed::LooksAtIt => !self.looked_at,
+            what => !had(*what),
+        });
+        let new =
+            (now.iter()).filter(|(_, word, _)| !self.noticed.iter().any(|(_, had)| had == word));
+        let words: Vec<_> = new.map(|(.., words)| *words).collect();
+        let words = words.join(", ");
+        self.looked_at |= now.iter().any(|(what, ..)| *what == Noticed::LooksAtIt);
+        self.noticed = now
+            .into_iter()
+            .map(|(what, word, _)| (what, word))
+            .collect();
+        (words, reason)
     }
 
     fn forget_faces(&mut self) {
@@ -641,7 +664,7 @@ impl Describer {
         let said = answer.map(|answer| read(&answer));
         let (them, notices) = match &said {
             Ok(said) if said.changed == Some(false) || said.seen.is_some() => {
-                self.notices(said.them.as_deref())
+                self.notices(said.them.as_deref(), somebody)
             }
             _ => (String::new(), false),
         };
@@ -682,8 +705,8 @@ impl Describer {
                 let what = said.different().filter(|_| beside.is_some());
                 // Where it doesn't say, there may be one.
                 let thing = what.is_some() && said.thing.as_deref() != Some("");
-                let who = what.is_some() && !said.who.is_empty();
-                let new = new(what, thing, who);
+                let passed = what.is_some() && !said.who.is_empty();
+                let new = new(what, thing, passed);
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
                 self.places.push(Place {
                     frame: Frame {
@@ -1040,36 +1063,49 @@ mod tests {
     }
 
     /// A smile changes nothing else in the picture, and whom it has just turned to is in a place it has no picture of: a face is noticed all the same, once, until a look says that
-    /// it is over or nobody is here. "Tired" and then "sad" is one thing to have noticed. Whoever looks at it is a reason once.
+    /// it is over or nobody is here. "Tired" and then "sad" is one thing to have noticed, and told; that they are hurt is another. Whoever looks at it is a reason once. A look at an
+    /// empty corner takes nothing back.
     #[tokio::test]
     async fn what_a_friend_would_notice_of_somebody_is_noticed_once() {
         let looks = [
             (
+                true,
                 "them: looks at you\nseen: Somebody.",
                 Some(("looks at you", true)),
             ),
             (
-                "them: smiles at you (the one at the left, in red), looks at you\nchanged: no",
-                Some(("smiles at you (the one at the left, in red)", true)),
+                true,
+                "them: smiles at you (at the left, in red), looks at you\nchanged: no",
+                Some(("smiles at you (at the left, in red)", true)),
             ),
-            ("them: laughs\nchanged: no", None),
-            ("them: no\nchanged: no", None),
+            (true, "them: laughs\nchanged: no", Some(("laughs", false))),
+            (false, "them: no\nchanged: no", None),
+            (true, "them: laughs\nchanged: no", None),
+            (true, "them: no\nchanged: no", None),
             (
+                true,
                 "them: looks at you\nchanged: no",
                 Some(("looks at you", false)),
             ),
             (
-                "them: Tired (at the desk)\nchanged: yes\nthing: no\nwho: no\ndoing: they rest\nseen: Somebody.",
-                Some(("Tired (at the desk)", true)),
+                true,
+                "them: Looks tired (at the desk)\nchanged: yes\nthing: no\nwho: no\ndoing: they rest\nseen: Somebody.",
+                Some(("Looks tired (at the desk)", true)),
             ),
-            ("them: sad\nchanged: no", None),
-            ("them: a person at a desk\nchanged: no", None),
-            ("changed: no", None),
-            ("them: hurt\nchanged: no", Some(("hurt", true))),
+            (true, "them: sad\nchanged: no", Some(("sad", false))),
+            (true, "them: hurt\nchanged: no", Some(("hurt", true))),
+            (true, "them: looks at the screen\nchanged: no", None),
+            (true, "changed: no", None),
+            (
+                true,
+                "them: gets up to go\nchanged: no",
+                Some(("gets up to go", true)),
+            ),
         ];
-        let (_model, mut describer) = describer(&looks.map(|(answer, _)| answer));
-        for (n, (answer, want)) in looks.into_iter().enumerate() {
+        let (_model, mut describer) = describer(&looks.map(|(_, answer, _)| answer));
+        for (n, (somebody, answer, want)) in looks.into_iter().enumerate() {
             let at_us = n as u64 * 60 * S;
+            describer.somebody = somebody;
             assert!(describer.show(&frame(at_us, n as u8), at_us, n as u64));
             let new = match ended(&mut describer).await {
                 Ended::Written { new, .. } | Ended::Same { new, .. } => new,
@@ -1081,29 +1117,24 @@ mod tests {
                 assert!(!new.thing && !new.who, "{answer}");
                 assert!(new.told().contains("you may be wrong"), "{answer}");
             }
-            assert_eq!(
-                (fresh.new, fresh.finds),
-                (
-                    want.is_some_and(|(_, reason)| reason),
-                    want.is_some_and(|(_, reason)| reason)
-                ),
-                "{answer}"
-            );
+            let reason = want.is_some_and(|(_, reason)| reason);
+            assert_eq!((fresh.new, fresh.finds), (reason, reason), "{answer}");
             assert_eq!(
                 new.as_ref().map(|new| (new.them.as_str(), new.notices)),
                 want,
                 "{answer}"
             );
         }
-        // Nobody is here, and whoever comes smiles: that is new again.
-        assert_eq!(describer.notices(Some("sad")).0, "");
+        // Nobody is here, and whoever comes looks at it: that is new again.
+        assert_eq!(
+            describer.notices(Some("gets up to go"), true),
+            (String::new(), false)
+        );
         let mut view = faces(&[]);
         view.nobody_here = true;
         describer.in_view(&view);
-        assert_eq!(
-            describer.notices(Some("looks at you, sad")),
-            ("looks at you, sad".into(), true)
-        );
+        let came = describer.notices(Some("looks at you, sad"), true);
+        assert_eq!(came, ("looks at you, sad".into(), true));
     }
 
     /// Since when it is there: since it last looked, also where that look found nothing new and wrote nothing down.
