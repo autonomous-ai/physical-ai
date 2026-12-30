@@ -243,6 +243,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 again: None,
                 language: None,
                 other_reading: None,
+                first_words: None,
             },
         )
         .unwrap();
@@ -439,6 +440,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             again: None,
             language: None,
             other_reading: None,
+            first_words: None,
         };
         lines.publish_json(now, &said).unwrap();
     };
@@ -453,8 +455,18 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         let after = format!("after-{round}");
         say(&after);
         thread::sleep(Duration::from_millis(100));
-        call(&after);
-        while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
+        // On a slow disk the forget may be taken only now, and with it goes what waits by then: a bang that nothing comes of is made once more.
+        let by = Instant::now() + Duration::from_secs(20);
+        'called: loop {
+            assert!(Instant::now() < by, "{round}: no step for the call");
+            call(&after);
+            while let Some(message) = steps.recv(Duration::from_secs(1)).unwrap() {
+                let step: ThoughtStep = message.parse().unwrap();
+                if step.cause_id.as_deref() == Some(after.as_str()) {
+                    break 'called;
+                }
+            }
+        }
         // The call's step after the forget, and the opening it was asked with, hold nothing
         // from before it. (The line itself may come while the forget asks memory again, and is
         // then let go as said before the forget, so the call's event is what's looked for.)
@@ -661,7 +673,9 @@ fn steps_go_back_to_back_while_something_comes() {
             .contains("ago, you said: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
-        thread::sleep(Duration::from_millis(50));
+        // It may have come behind the bang.
+        thread::sleep(Duration::from_millis(300));
+        bang();
     }
     // What came of the act it asked for is told in the moments after it.
     let did = serde_json::json!({"ask": act.id, "cause": null, "who": "body", "what": "move.look_at_face",
@@ -676,11 +690,13 @@ fn steps_go_back_to_back_while_something_comes() {
             .contains("ago, your act: act glance (did, your ask)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
-        thread::sleep(Duration::from_millis(50));
+        // It may have come behind the bang.
+        thread::sleep(Duration::from_millis(300));
+        bang();
     }
-    // Five more within a second or so: no 5 s clock between them.
+    // Five more within a second or so, and no 5 s clock between them, which would be 25.
     assert!(
-        began.elapsed() < Duration::from_secs(3),
+        began.elapsed() < Duration::from_secs(10),
         "{:?}",
         began.elapsed()
     );

@@ -115,6 +115,7 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
         again: None,
         language: None,
         other_reading: None,
+        first_words: None,
     }
 }
 

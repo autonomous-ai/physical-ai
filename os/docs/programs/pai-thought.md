@@ -2,12 +2,14 @@
 
 ## What it owns
 
-The stream: one conversation with a model that goes on all day. As soon as one step ends the next begins.
+The stream: one conversation with a model that goes on all day. A step begins only when there is something new to understand, or something came that the lamp was waiting for ([when it thinks](../when-it-thinks.md)). In between it sees and hears as ever, with no step.
 
 - **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
 - **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
 - **What it wants to know:** a `search` on the web, which it asks for itself. What came is told to a later step.
 - **The name of what the lamp feels,** asked as an act, `feel`. `pai-expression` holds it.
+- **Small looks:** where a spot of the room is unlike what it knows of it, or somebody looks at the lamp for a second, one small question to the model, "what is new here?" What it finds may begin a step.
+- **What it waits for,** as its last steps said it, each with its hour if it has one. It lies on the disk, and a forget takes it.
 - **Its own notes of what it saw today,** in words, kept for one day.
 
 ## What it never does
@@ -122,7 +124,7 @@ pai-sim people 0 LAMP     # wait 90 s: pai-world must say "left" first
 pai-sim people 1 LAMP     # the arrival begins a step, with actions
 ```
 
-Steps come a few a second and most have no action. To see only the others, add `| grep -v '"actions":\[\]'` to the tap.
+Between two things that happen no step comes, often for minutes: that is right so. To see only the steps with an action, add `| grep -v '"actions":\[\]'` to the tap.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`: a person arrives, and the step's actions reach the head, the light and the voice. It needs no key.
 

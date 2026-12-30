@@ -3900,6 +3900,82 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
     );
 }
 
+/// "I sat over those papers since nine", said to themselves or to somebody else, begins no thought. Whether a skill fits is asked all the same, once, and is told the words: at once
+/// behind words to themselves, and else as they have stopped. A radio's words and a sound that nobody made ask nothing.
+#[tokio::test]
+async fn what_they_say_to_somebody_else_asks_whether_a_skill_fits() {
+    use pai_msgs::SaidTo::{Nobody, Person, Phone, Radio, Themselves};
+    const S: u64 = 1_000_000;
+    // By how many it has asked: right behind the words, as they go on, and once they have stopped for 10 s and for 20.
+    for (to, asks) in [
+        (Themselves, [1, 2, 2, 2]),
+        (Person, [0, 0, 1, 1]),
+        (Phone, [0, 0, 1, 1]),
+        (Radio, [0, 0, 0, 0]),
+        (Nobody, [0, 0, 0, 0]),
+    ] {
+        let skills = [skill("stand-up", "Somebody has sat for long.", &[], false)];
+        let (model, stream) = Picks::stream(&[], &skills);
+        let mut stream = stream.only_for_what_it_waits_for();
+        let view = awake();
+        picked(&mut stream, 10 * S, &view, Fresh::default()).await;
+        let steps = |model: &Picks| model.steps.lock().unwrap().len();
+        assert_eq!(
+            (steps(&model), model.asked().len()),
+            (1, 1),
+            "the first thought, and one behind it"
+        );
+        let says = |at_us: u64, words: &str| Fresh {
+            said_to: vec![(format!("line-{at_us}"), to)],
+            ..judged(at_us, words)
+        };
+        let mut came = Vec::new();
+        for (at_us, fresh) in [
+            (20 * S, says(20 * S, "I sat over those papers since nine.")),
+            (26 * S, says(26 * S, "And they still aren't done.")),
+            (37 * S, Fresh::default()),
+            (47 * S, Fresh::default()),
+        ] {
+            picked(&mut stream, at_us, &view, fresh).await;
+            came.push(model.asked().len() - 1);
+        }
+        assert_eq!(came, asks, "{to:?}: {:?}", model.asked());
+        let told = model.asked().pop().unwrap();
+        assert!(
+            asks[3] == 0 || told.contains("since nine") && told.contains("still aren't"),
+            "{told}"
+        );
+        assert_eq!(steps(&model), 1, "{to:?}: no thought");
+    }
+}
+
+/// Somebody listens on the phone and a television talks on beside them: whether a skill fits what they said is asked once the eyes see no call any more, and not in the middle of it.
+#[tokio::test]
+async fn beside_a_television_a_call_still_waits_for_its_end() {
+    use pai_msgs::SaidTo::{Phone, Radio};
+    const S: u64 = 1_000_000;
+    let skills = [skill("stand-up", "Somebody has sat for long.", &[], false)];
+    let (model, stream) = Picks::stream(&[], &skills);
+    let mut stream = stream.only_for_what_it_waits_for();
+    picked(&mut stream, 10 * S, &awake(), Fresh::default()).await;
+    let before = model.asked().len();
+    let mut came = Vec::new();
+    for at_s in (20..=56).step_by(6) {
+        let to = if at_s == 20 { Phone } else { Radio };
+        let view = View {
+            on_a_call: at_s <= 38,
+            ..awake()
+        };
+        let fresh = Fresh {
+            said_to: vec![(format!("line-{}", at_s * S), to)],
+            ..judged(at_s * S, &format!("I sat over it since {at_s}."))
+        };
+        picked(&mut stream, at_s * S, &view, fresh).await;
+        came.push(model.asked().len() - before);
+    }
+    assert_eq!(came, [0, 0, 0, 0, 0, 1, 1], "{:?}", model.asked());
+}
+
 /// Somebody who looks up after a time head down is a change at once, and not with the next whole minute they
 /// sit. Going down again is none, nor is a second glance up within the same minute of it.
 #[tokio::test]
@@ -12109,6 +12185,8 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
             what: what.into(),
             thing,
             who,
+            anybody: true,
+            others: true,
             at_us: 1,
             within_us: 1,
         });
@@ -12991,9 +13069,42 @@ fn read_again(id: &str, words: Option<&str>) -> Fresh {
             line: id.into(),
             told: told.to_string(),
             words: words.map(Into::into),
+            first: None,
         }],
         ..Fresh::default()
     }
+}
+
+/// The better reader found no word in it, and the first had `first`.
+fn read_in_vain(id: &str, first: &str) -> Fresh {
+    let mut fresh = read_again(id, None);
+    fresh.again[0].first = Some(first.into());
+    fresh
+}
+
+/// Told already, such a line stays in the history, with what is known of it, until a reading has words after all.
+#[tokio::test]
+async fn words_that_one_of_two_readers_had_stay_and_say_so() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let first = "And then she took the train to Hamburg.";
+    let mut fresh = heard_words("l-1", first);
+    fresh.judged(
+        serde_json::from_value(json!({"line": "l-1", "at_us": 1_000_001, "settled": true,
+            "waited_ms": 300, "called": {"open": true, "why": "name"}}))
+        .unwrap(),
+    );
+    stream.poll(1_000_001, &awake(), fresh);
+    let now = asks_until(&mut stream, &model, 1).await;
+    assert!(now.contains(first) && !now.contains("a better one found no word"));
+    stream.poll(1_000_002, &awake(), read_in_vain("l-1", first));
+    let later = asks_until(&mut stream, &model, 2).await;
+    let told = format!(
+        "\"{first}\" (one reader of the sound wrote this, and a better one found no word in it"
+    );
+    assert!(later.contains(&told), "{later}");
+    assert!(!later.contains("nobody said a word"), "{later}");
 }
 
 fn by_name(id: &str) -> Fresh {
@@ -13561,6 +13672,7 @@ async fn a_stop_in_the_moment_itself_was_said_to_the_lamp() {
             line: "l-1".into(),
             told: r#"{"words":"Stop it right now."}"#.into(),
             words: Some("Stop it right now.".into()),
+            first: None,
         };
         let fresh = Fresh {
             again: vec![again],
@@ -15912,6 +16024,8 @@ async fn it_asks_its_model_only_when_something_is_new() {
             what: "a cup, or they lean on their hand".into(),
             thing,
             who: false,
+            anybody: true,
+            others: true,
             at_us: 1,
             within_us: 1,
         });
@@ -16062,14 +16176,15 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Left,
         Kind::Known,
         Kind::HandRaised,
+        Kind::Laughed,
         Kind::SuddenSound,
         Kind::TaskEnded,
-        Kind::SlideOpen,
     ] {
         assert!(crate::weigh::always(kind), "{kind:?}");
     }
     for kind in [
         Kind::ConversationOver,
+        Kind::SlideOpen,
         Kind::FaceCame,
         Kind::FaceGone,
         Kind::Facing,
@@ -16083,7 +16198,6 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Conversation,
         Kind::Called,
         Kind::Outcome,
-        Kind::Laughed,
         Kind::Air,
         Kind::RoomBusy,
         Kind::RoomQuiet,

@@ -15,6 +15,7 @@ use pai_msgs::{
     WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
+use pai_thought::face::Faces;
 use pai_thought::moment::{self, Moments};
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -439,6 +440,7 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     // Whether anything was said in it the stream knows.
     fresh.talk_over |= event.kind == WorldEventKind::ConversationOver;
     fresh.arrived |= event.kind == WorldEventKind::Arrived;
+    fresh.slide_opens |= event.kind == WorldEventKind::SlideOpen;
     if event.kind.is_of_a_line() {
         fresh.once.push(event_told(event, no_start));
     }
@@ -687,6 +689,8 @@ struct Told {
     care: bool,
     /// Of a line that is read a second time, how that goes (contract 0.265).
     again: Option<pai_msgs::ReadAgain>,
+    /// What its first reader had, where the better one found no word (contract 0.577).
+    first: Option<String>,
 }
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
@@ -732,7 +736,11 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
     if fields.remove("faced").is_some() && line.faced {
         fields.insert(stream::TURNED_TO_YOU.to_owned(), true.into());
     }
-    let again = line.again;
+    // Under a name that says what it is.
+    if let Some(first) = fields.remove("first_words") {
+        fields.insert(stream::ONE_READER_ALONE.to_owned(), first);
+    }
+    let (again, first) = (line.again, line.first_words);
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
         line: line.line.clone(),
@@ -747,6 +755,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         heard,
         care: line.care,
         again,
+        first,
     })
 }
 
@@ -1289,6 +1298,7 @@ fn run(args: Args) -> Result<(), String> {
             Err(error) => eprintln!("pai-thought: the day's record: {error}"),
         }
         let mut describer = Describer::new(Arc::clone(&model));
+        let mut faces = Faces::new(Arc::clone(&model));
         // How many looks it has asked for, for their names in the day's record.
         let mut looks = 0;
         // What the last step said it felt, for the day's descriptions.
@@ -1346,6 +1356,7 @@ fn run(args: Args) -> Result<(), String> {
                 heard,
                 care,
                 again,
+                first,
             } in heard
                 .iter()
                 .filter_map(|line| line_told(line, world.as_ref(), now))
@@ -1358,6 +1369,7 @@ fn run(args: Args) -> Result<(), String> {
                             line: id,
                             told,
                             words: heard.map(|heard| heard.text),
+                            first,
                         });
                         continue;
                     }
@@ -1595,6 +1607,7 @@ fn run(args: Args) -> Result<(), String> {
                 learned.forget();
                 glimpses.forget();
                 describer.let_go();
+                faces.let_go();
                 if let Some(change) = scope {
                     moments.forget_about(change);
                 } else {
@@ -1752,6 +1765,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if shut {
                 describer.let_go();
+                faces.let_go();
                 moments.let_go();
             }
             eyes_were_open = eyes_open;
@@ -1762,6 +1776,10 @@ fn run(args: Args) -> Result<(), String> {
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
             if !view.world.is_null() {
                 describer.in_view(&view);
+                let turned = describer.turns(&view, now);
+                faces.in_view(&view, turned, now);
+            } else {
+                describer.knows_nobody();
             }
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
@@ -1769,10 +1787,20 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
-                        if let Some((ask, pictures)) = describer.newly_asked() {
-                            looks += 1;
-                            describer.is_recorded(stream.look_asked(looks, &ask, pictures, &view, now));
+                        if let Some((at_us, pose)) = describer.meets_a_place() {
+                            fresh.meets(at_us, pose);
                         }
+                        if let Some((ask, pictures, turned)) = describer.newly_asked() {
+                            looks += 1;
+                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
+                        }
+                    }
+                    // Its answer is kept nowhere but in the day's record, so it needs no day of its own.
+                    if faces.show(&frame, now)
+                        && let Some((ask, at_us, turned)) = faces.newly_asked()
+                    {
+                        looks += 1;
+                        faces.is_recorded(stream.face_asked(looks, &ask, (at_us, turned), &view, now));
                     }
                     if let Some(at_ms) = wall_ms {
                         moments.saw(frame.clone(), at_ms);
@@ -1786,12 +1814,18 @@ fn run(args: Args) -> Result<(), String> {
                 Some(pai_thought::glimpse::Given::Failed) if view.awake && eyes_open => stream.look_failed(now),
                 _ => {}
             }
+            if let Some(new) = faces.taken() {
+                fresh.noticed(&new);
+            }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
                         if let Some(new) = new {
                             fresh.saw(&new);
+                        }
+                        if let Some((at_us, pose)) = describer.met_a_place() {
+                            fresh.met(at_us, pose, &describer.saw_there(at_us, &text));
                         }
                         seen.add(at_ms, mood, &text).map(drop)
                     }
@@ -2043,16 +2077,26 @@ fn run(args: Args) -> Result<(), String> {
                         news.join(", ")
                     }
                 );
+                let cost = faces.take_cost();
+                if cost.asked + cost.new + cost.failed > 0 {
+                    eprintln!(
+                        "pai-thought: faces in the last minute: {} asked, {} as somebody turned to it, {} with something new, {} of them begin a thought, {} failed, \
+                         the longest {} ms",
+                        cost.asked, cost.turned, cost.new, cost.begun, cost.failed, cost.longest_ms
+                    );
+                }
                 let cost = describer.take_cost();
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                         the same, {} failed, {} as somebody turned to it, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
                         cost.written,
                         cost.same,
                         cost.failed,
+                        cost.turned,
+                        cost.once_more,
                         cost.new_place,
                         cost.unplaced,
                         cost.longest_ms,
@@ -2278,6 +2322,22 @@ mod tests {
         };
         assert_eq!(told(), told());
 
+        // But for one thing: words that one of two readers alone had are told as just that (contract 0.577).
+        let vain = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": 1, "again": "none", "first_words": "Play some jazz."});
+        says.publish_json(3, &vain).unwrap();
+        let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let vain = line_told(&message, None, 9).unwrap();
+        assert_eq!(
+            (vain.heard, vain.first.as_deref()),
+            (None, Some("Play some jazz."))
+        );
+        assert!(
+            vain.told
+                .contains(r#""one_reader_wrote_and_a_better_one_found_no_word":"Play some jazz.""#)
+        );
+        assert!(!vain.told.contains("first_words"));
+
         let verdict = |again: Option<&str>| -> CallVerdict {
             serde_json::from_value(
                 serde_json::json!({"line": "l-1", "called": {"open": true, "why": "name"},
@@ -2340,7 +2400,7 @@ mod tests {
             ("faced_line", false, false),
             ("near", false, false),
             ("moved_back", false, false),
-            ("laughed", false, true),
+            ("laughed", true, true),
             ("called", false, false),
             ("touch", false, true),
             ("arrived", true, true),

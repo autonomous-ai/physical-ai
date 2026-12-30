@@ -213,8 +213,18 @@ def model():
     return next(line.split() for line in (with_me.LAMP / "models").read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
 
 
+# The program takes these for the same line (`answer` in `os/crates/thought/src/record.rs`).
+ALSO = {"the people": "people", "the mood": "mood", "action selection": "selection", "my notes": "notes"}
+
+
+def missing(text):
+    """The lines of the record that the program wouldn't find in it."""
+    gone = [label for label in LABELS if field(text, label) is None and (label not in ALSO or field(text, ALSO[label]) is None)]
+    return gone + ["actions"] * (re.search(r"^[\W_]*actions[*_ ]*:", text, re.M | re.I) is None)
+
+
 def is_whole(text):
-    return all(field(text, label) is not None for label in LABELS) and re.search(r"^[\W_]*actions[*_ ]*:", text, re.M | re.I) is not None
+    return not missing(text)
 
 
 def wishes(text):
@@ -295,6 +305,11 @@ def test():
         was = was.replace(new, old)
     assert with_line(was) == record and with_line(record) is None, "the record of this checkout is the old one with these lines"
     old = "".join(f"{label}: x\n" for label in LABELS) + "actions:\n- act: nod"
+    # Every other name the program takes, by its own code, and none more.
+    program = (with_me.LAMP.parents[2] / "crates" / "thought" / "src" / "record.rs").read_text(encoding="utf-8")
+    names = [set(re.findall(r'"([^"]+)"', arm)) for arm in re.findall(r'^ +((?:"[a-z ]+"(?: \| )?)+) => &mut answers\.', program, re.M)]
+    assert sorted(map(sorted, ({label, ALSO[label]} for label in ALSO))) == sorted(sorted(arm) for arm in names if len(arm) > 1) and {label for label in LABELS} - {"attending"} <= set().union(*names), names
+    assert is_whole(old.replace("the people:", "people:").replace("my notes:", "**Notes:**")) and missing(old.replace("habits: x\n", "").replace("the mood: x\n", "")) == ["the mood", "habits"]
     assert is_whole(old) and wishes(old) and not is_whole("seeing: x\nactions: none") and not wishes("actions: none") and not wishes("actions:\n- note: today: x")
     zone, rows = with_me.ZONE, [{"what": "part", "is": "p0", "text": was}]
     start = int(datetime.datetime(2026, 12, 30, 15, 0, tzinfo=zone).timestamp() * 1000)

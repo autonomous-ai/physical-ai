@@ -475,6 +475,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         again: None,
         language: None,
         other_reading: None,
+        first_words: None,
     }
 }
 

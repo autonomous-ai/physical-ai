@@ -273,7 +273,7 @@ Read `again` to see which words count.
 | no `again` | these are the words. Nothing follows |
 | `again: coming` | the line was called and is being read again. These are the first reading's words, if it had any; with `words_unknown` it couldn't read it |
 | `again: better` | the same line once more, with the second reading's words, which count |
-| `again: none` | the same line once more, with no words: it was read whole and there were none in it, as with a click the first reader made a word of |
+| `again: none` | the same line once more, with no words: it was read whole and that reader found none. What the first one had written stands in `first_words` ([0.577](contract/0.577.md)): with a click it is a word made of nothing, and it can be fifty words of somebody who spoke for 20 s. Nobody knows which of the two is right, so they aren't the line's words, and whoever reads the line judges |
 | `again: not_read` | the same line once more, with the first words: the second reading failed, so they are all there is. With `words_unknown` there were none, and nobody knows what was said |
 
 - **Every `coming` has one of the last three.** So the mind waits for a message, not for a time.
@@ -310,7 +310,7 @@ Read `again` to see which words count.
   handed off the settled line for an answer. A mind that started later can use the better words.
 - **Said again is not said twice:** the line and its verdict come more than once. `pai-mind` answers the line once.
   `pai-world`, `pai-tasks`, `pai-act` and the thinking pass over a verdict with `again`: it tells of an older call.
-  The thinking tells its model nothing of `again`, and `pai-memory` opens no older line by it.
+  The thinking tells its model nothing of `again` but where the better reader found no word: then it tells the first one's, and that it was so ([0.577](contract/0.577.md)); and `pai-memory` opens no older line by it.
   World counts nobody as speaking, `pai-tasks` dates no "yes" later, and words of harm are answered once. A forget
   since the line lets go of its better words too.
 - **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so

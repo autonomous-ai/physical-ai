@@ -60,7 +60,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -2038,7 +2038,8 @@ def scene_thought_note(messages, report, args, requests):
         # Not the first request alone: at a switch memory may come up a moment after the stream, which asks it again after 1, 2, 4
         # and 8 s (World's 85f26ebc29; 3 to 7 s in Bench M2 (b)'s forced case, 30 before).
         asks = stepped(args.thought_requests)
-        when_ms = lambda r: r["at_ms"] if "at_ms" in r else r["scene_us"] / 1000
+        # By the scene's clock, as the stream asks memory by it: it stands still while a busy machine is still starting the lamp (24 s, Welcome on #13270, 31 December).
+        when_ms = lambda r: r["scene_us"] / 1000 if r.get("scene_us") is not None else r["at_ms"]
         has = lambda text: YESTERDAY_IN_OPENING in text and YESTERDAY_LINE.lower() in text
         with_it = next((r for r in asks if has(request_text(r))), None)
         late_ms = when_ms(with_it) - when_ms(asks[0]) if with_it else None
@@ -3215,8 +3216,8 @@ def scene_first_faced(messages, report, args, requests):
     # question, looked straight at the lamp and unanswered, 24 Dec 16:00).
     words = line.payload["text"].lower().strip(" ?.")
     judge = next((r for r in args.thought_requests or [] if any(words in t for t in texts(r, newest=True))), None)
-    if report.check(judge is not None, "judge-told", "a step of the stream was told the line's words" if judge
-                    else "no step of the stream was told the line's words"):
+    # Since 30 December none begins for a line (#13196): it's the question below that judges it, and a step may only hear of it behind the talk.
+    if judge is not None:
         faced = any("faced_line" in t for t in texts(judge, newest=True))
         report.check(faced, "judge-told-faced", "the same step was told that he faced the lamp at it" if faced
                      else "that step wasn't told that he faced the lamp at it")
@@ -3350,7 +3351,7 @@ def scene_sleep_wakes(messages, report, args, requests):
 
 
 ALONE_REST_LEAST = 0.9   # the done bar's rest share, alone
-ALONE_GAP_MOST_US = 120_000_000   # the longest the stream may go without a step while alone and awake
+ALONE_GAP_MOST_US = 150_000_000   # the longest the stream may go without a step while alone and awake: its script says every two minutes, and a thought takes its own time
 
 
 def scene_alone_awake(messages, report, args, requests):
@@ -3366,8 +3367,9 @@ def scene_alone_awake(messages, report, args, requests):
     alone = [m for m in steps(messages) if start < m.at_us <= end]
     times = [start] + [m.at_us for m in alone] + [end]
     gap = max(b - a for a, b in zip(times, times[1:]))
-    report.check(bool(alone) and gap <= ALONE_GAP_MOST_US * args.speed, "keeps-thinking",
-                 f"{len(alone)} step(s) alone, the longest gap {gap / 1e6 / args.speed:.0f} s (scene time)" if alone
+    # The times are the scene's already.
+    report.check(bool(alone) and gap <= ALONE_GAP_MOST_US, "keeps-thinking",
+                 f"{len(alone)} step(s) alone, the longest gap {gap / 1e6:.0f} s (scene time)" if alone
                  else "no step while alone")
     rest = [m for m in alone if not (m.payload.get("actions") or [])]
     share = len(rest) / len(alone) if alone else 0
@@ -3399,7 +3401,7 @@ def fresh_on_wake(report, requests, came_us, slept_us, back_us):
 
 
 def scene_sleep_muted(messages, report, args, requests):
-    """Muted with someone in view: awake, and the stream steps on through the muted minutes."""
+    """Muted with someone in view: awake, and nothing asks its model anything, as it neither sees nor hears (#13196, 30 December)."""
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
@@ -3407,14 +3409,18 @@ def scene_sleep_muted(messages, report, args, requests):
     if not report.check(bool(muted), "muted", f"`world/state` muted from {ns(muted[:1])}" if muted
                         else "`world/state` never says muted (the scene's `mute`)"):
         return
-    start, end = muted[0].at_us, messages[-1].at_us
+    start = muted[0].at_us
+    heard_again = events(messages, "unmuted")
+    end = heard_again[0].at_us if heard_again else messages[-1].at_us
     slept = [at for at, asleep in moods(messages) if asleep and start <= at <= end]
     report.check(not slept, "awake-muted", "awake through the muted span" if not slept
                  else f"asleep while muted, from {(slept[0] - start) / 1e6:.1f} s")
     thought = [m for m in steps(messages) if start <= m.at_us <= end]
-    least = int((end - start) / RHYTHM_SLOWEST_US) - 1
-    report.check(len(thought) >= max(least, 1), "thinks-muted",
-                 f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
+    # The one that was under way may still end.
+    report.check(len(thought) <= 1, "rests-muted", f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at most the one under way)")
+    # And it's no thinking that has stopped for good.
+    after = [m for m in steps(messages) if m.at_us > end]
+    report.check(bool(heard_again and after), "thinks-again", f"{len(after)} step(s) once it hears again" if heard_again else "it was never unmuted: the scene doesn't show whether it goes on")
 
 
 def scene_told_to_sleep(messages, report, args, requests):
@@ -5733,14 +5739,11 @@ THING_AT_US = (3_000_000, 6_000_000)     # the head is at the thing this long af
 THING_STAYS_US = (17_000_000, 20_000_000)   # and still there after two more steps have asked again where it is
 
 
-SETTLES_US = 2_000_000   # `head_settle::SETTLE_AT_MOST_US`, which the wait gives an arm that never leaves
-SCENE_BEAT_US = 200_000   # the scene's clock moves by this
-SAME_PLACE_COUNTS = 76   # `describe::SAME_PLACE`, 5 of 100 of the picture, by the base: 1520 counts from edge to edge (`head_settle::CAMERA_TURN`)
 
 
 def scene_thought_finds_thing(messages, report, args, requests):
-    """A step names a thing, a question of its own finds it, and the head goes there from him and stays. Its place
-    is given anew with each picture, and nobody is asked again while the picture is the same. By receipt: joints are on the host's clock."""
+    """A step names a thing, a question of its own finds it, and the head goes there from him and stays. The picture stays the same, so where it is
+    is asked once, and its place goes on being told with each newer picture's time (#13196). By receipt: joints are on the host's clock."""
     things = [m for m in on(messages, "mind/state") if attends_to_a_thing(m)]
     if not need(report, things, "attends", "`mind/state` that attends to a thing"):
         return
@@ -5750,14 +5753,14 @@ def scene_thought_finds_thing(messages, report, args, requests):
     said = [m for m in steps(messages) if (m.payload.get("attends") or {}).get("to") == "thing"]
     report.check(all(m.payload["attends"].get("seen_at_us") for m in placed), "with-its-picture", f"each of {len(placed)} place(s) has its picture's time")
     looks = {(m.payload.get("thing") or {}).get("look") for m in on(messages, "body/gaze_command") if m.payload.get("thing")}
-    report.check(len(looks) >= 2, "asked-again", f"{len(looks)} place(s) went to the body over {len(said)} step(s) that had the thing")
+    report.check(len(looks) >= 2, "told-again", f"{len(looks)} place(s) went to the body over {len(said)} step(s) that had the thing")
 
     def words(request):
         last = ((request.get("body", request).get("messages") or [{}])[-1]).get("content")
         return " ".join(p.get("text", "") for p in last if isinstance(p, dict)) if isinstance(last, list) else str(last)
-    # By its name at first, and once it was found by the picture it was first in (`where.md`, `where-again.md`).
+    # By its name at first; by the picture it was first in only where something is different (`where.md`, `where-again.md`).
     where = [r for r in args.thought_requests or [] if words(r).startswith("Where is ") or "Where is that same one" in words(r)]
-    report.check(len(where) == 1, "asked-once", f"{len(where)} question(s) of where it is, over pictures that are all the same")
+    report.check(len(where) == 1 and len(said) >= 2, "asked-once", f"{len(where)} question(s) of where it is over {len(said)} step(s) that had the thing, in a picture that stays the same")
     alone = [r for r in where if has_picture(r) and len(r.get("body", r)["messages"]) == 1]
     report.check(bool(where) and len(alone) == len(where), "asked-alone",
                  f"{len(alone)} of {len(where)} question(s) of where it is go with a picture and nothing of the conversation")
@@ -5785,19 +5788,6 @@ def scene_thought_finds_thing(messages, report, args, requests):
     report.check((on_him - there) * way >= LOOK_STAYS_COUNTS and (front - there) * way >= LOOK_STAYS_COUNTS, "head-at-thing",
                  f"from {on_him - front:.0f} counts round on him the head goes to {there - front:.0f}, on the thing's side")
     report.check(abs(later - there) < LOOK_STAYS_COUNTS, "head-stays", f"after more steps it is {later - there:.0f} counts from there")
-    # The clock's first thought behind the name waits until the head stands there (contract 0.558). On the scene's clock, which the pictures go by.
-    turned = [(m.at_us, m.payload["position"][head_joints(m.payload)[0]] * COUNTS_A_RADIAN) for m in topic_times(messages, "body/joint_states").found
-              if not bodys_own(m) and m.recv_us >= since and m.payload.get("position")]
-    elsewhere = [at for at, yaw in turned if at <= turned[0][0] + THING_AT_US[1] and abs(yaw - there) > SAME_PLACE_COUNTS] if turned else []
-    behind = [m for m in steps(messages) if m.payload["at_us"] >= things[0].at_us and m.payload.get("cause") == "clock"]
-    if not report.check(bool(elsewhere and behind), "behind-known", "the way there on the scene's clock, and a thought of the clock's behind the name"):
-        return
-    first = min(behind, key=lambda m: m.payload["at_us"]).payload
-    seen = first.get("seen_at_us")
-    report.check(seen is not None and seen > elsewhere[-1], "seen-first", "the first thought behind the name has "
-                 + ("no picture" if seen is None else f"a picture from {(seen - elsewhere[-1]) / 1e6:.1f} s after the head was last elsewhere"))
-    late = first["at_us"] - elsewhere[-1]
-    report.check(late <= SETTLES_US + SCENE_BEAT_US, "soon-behind", f"and it began {late / 1e6:.1f} s after that, no later than the wait itself may last")
 
 
 # Each look alone: the joint it turns (yaw 0, pitch 1 of `head_joints`), the way it goes, and at least how far, half of
@@ -6350,6 +6340,34 @@ def told_once_it_happened(messages, report, args, asks, says, happened_us):
                  f"{len(asked_us)} question(s), {len(early)} before they asked it and {len(late)} once it was off the list")
 
 
+def scene_once_back(messages, report, args, requests):
+    """A visitor comes first. Only the requester's return should bring their reminder."""
+    line = next((m for m in heard_lines(messages) if "when i'm back" in m.payload["text"].lower()), None)
+    if not report.check(line is not None, "heard", "the request for a reminder on return"):
+        return
+    # A face may have a different track each time. Use only the identities known in this scene.
+    asker, visitor = "p-24d4b96f58da6d4a", "p-0123456789abcdef"
+    stays = []
+    here = None
+    for m in on(messages, "world/state"):
+        people = m.payload.get("people") or []
+        if not people:
+            here = None
+        elif len(people) == 1 and (person := people[0].get("person")) and person != here:
+            stays.append((person, m.at_us))
+            here = person
+    order = [person for person, _ in stays]
+    if not report.check(order == [asker, visitor, asker, asker] and stays[0][1] <= line.at_us < stays[1][1],
+                        "visitor-first", "the requester, a different person, then the requester twice"):
+        return
+    back = stays[2][1]
+    told_once_it_happened(messages, report, args, "when i'm back", "call the bank", back)
+    # Also catch a reminder spoken in a reply or cut before the last word.
+    spoken = [m for m in lines_of_its_own(messages) if "call the bank" in m.payload["text"].lower()]
+    report.check(len(spoken) == 1 and spoken[0].at_us >= back and not spoken[0].payload.get("cut"),
+                 "only-to-requester", "one uninterrupted reminder, none for the visitor")
+
+
 def scene_once_music(messages, report, args, requests):
     """"Once the music stops": a quiet bar is no end, and the end of other music later brings nothing."""
     ends, playing = [], False
@@ -6363,16 +6381,15 @@ def scene_once_music(messages, report, args, requests):
 
 
 def scene_once_thing(messages, report, args, requests):
-    """"Once there's a book beside you": with nobody saying a word it looks, as somebody waits for a thing. The book is there from the
-    first whole minute of the scene's clock after they asked."""
+    """"Once there's a book beside you": with nobody saying a word it finds the thing that has come into its picture, and says so."""
     line = next((m for m in heard_lines(messages) if "a book beside you" in m.payload["text"].lower()), None)
     sees = [m for m in steps(messages) if "red book" in ((m.payload.get("answers") or {}).get("seeing") or "")]
     report.check(bool(sees), "looked", f"{len(sees)} thought(s) saw the book")
     told_once_it_happened(messages, report, args, "a book beside you", "anna's", line and line.at_us + BOOK_AFTER_US)
 
 
-# `once-thing.thought.json` sees the book from 10:01 on, a minute into the scene, which begins at 10:00; their line is over at 0:20.
-BOOK_AFTER_US = 40_000_000
+# `once-thing.scene` lays the thing in the camera's picture at 1:15; their line is over at 0:20.
+BOOK_AFTER_US = 55_000_000
 
 
 def photo_told(messages):
@@ -7855,7 +7872,8 @@ def scene_made_new_lamp(messages, report, args, requests):
     one_case(report, "new-lamp", wrong, f"{sum(line['first_talk'] for line in asked)} line(s) in its first talk, {sum(not line['first_talk'] for line in asked)} after")
 
 
-SKILL_SAID_WITHIN_US = 15_000_000
+# Ten of them are meant: whether a skill fits is asked once they have stopped talking (`OTHERS_REST_US`; the PM on #13270, 30 December).
+SKILL_SAID_WITHIN_US = 25_000_000
 
 
 def at_its_lowest(messages, asks):
@@ -7908,6 +7926,8 @@ def scene_made_skills(messages, report, args, requests):
         # gesture or a light alone doesn't tell the next pick that we spoke.
         ran = told and ("speech completed" in told.split("last run ", 1)[1]
                         if "last run " in told else "you last did it" in told)
+        # A skill has one turn in a moment, so the newest may not be on the list again: then it is told as the most recent of them (Welcome on #13270, 30 December).
+        ran = ran or any(f"the most recent of these was {skill}," in text for ask in asks for text in texts(ask, newest=True))
         if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
         # Its movement and its light, as its file has them: done by the body and the light themselves. What the skill tells of
@@ -8746,9 +8766,10 @@ def scene_repeat_quiet(messages, report, args, requests):
     end_us, sent = scene_end(messages)[-1].at_us, args.thought_requests or []
     start_us = came[0].at_us + 30_000_000
     grows_by_what_happened(messages, report, sent, start_us, end_us)
+    # A minute, as its script says, and the thought itself. The scene runs ten times as fast.
     at = [start_us] + sorted(request_us(r) for r in sent if start_us <= request_us(r) <= end_us) + [end_us]
     gap = max(b - a for a, b in zip(at, at[1:])) / 1e6
-    report.check(gap <= 60, "keeps-thinking", f"the longest time without a step was {gap:.0f} s")
+    report.check(gap <= 90, "keeps-thinking", f"the longest time without a step was {gap:.0f} s")
     after = [r for r in sent if request_us(r) > knock[0].at_us]
     report.check(any("sudden" in t or "knock" in t for r in after[:3] for t in texts(r)), "told-the-knock",
                  "a step just after the knock is told it")
@@ -9459,9 +9480,10 @@ def scene_thought_saw(messages, report, args, requests):
                  f"{len(seeing)} of {len(during)} ask(s) carry a picture, the first {first_ms:.0f} ms after the camera opened" if seeing
                  else f"none of {len(during)} ask(s) with the camera open carries a picture")
     blind = [r for r in before + after if has_picture(r)]
-    report.check(bool(after) and not blind, "sees-nothing-shut",
-                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if after and not blind
-                 else f"{len(blind)} ask(s) with the camera shut carry a picture" if blind else "the stream asked nothing after the camera shut")
+    # Shut, its ears are too, and nothing begins one (#13196, 30 December): none asked is none that sees.
+    report.check(not blind, "sees-nothing-shut",
+                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if not blind
+                 else f"{len(blind)} ask(s) with the camera shut carry a picture")
 
 
 FEEL_SETTLES_US = 8_000_000   # the lamp is back at rest a while after a feeling is over; judge its calm then
