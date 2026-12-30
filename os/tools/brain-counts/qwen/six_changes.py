@@ -9,7 +9,7 @@
 `looks_beside.py --rows` asked ten thoughts before a photo in which nine times nothing had changed. The look found something new in it all the same, and the thought built a story on that. A lamp that asks only when something is new meets no such row. Here there is **one true small change behind each thought**, and the look is asked only then.
 Each desk is a free film whose camera stands still (`six_changes.json`, by second and checksum), so that somebody's **hands** really do something else: twice. In between a thing that's drawn into it is put down, another one too, the first is moved, the second taken away. In what order, a die says that knows no desk. Each picture lies a breath beside the last.
 - `today`: the thought gets the picture before and the newest
-- `told`: the look gets those two and says four lines; the thought gets the lines and no picture
+- `told`: the look gets those two, both small, and says six lines; the thought gets the lines and no picture. *Until print 4296 it got the newest large, as no look on the lamp does: what is only sharper in one of the two can pass for new (Mirror PM, 30 Dec)*
 Each way has its own notes from its own last thought, as on the lamp.
 
 **Bars, set before any run,** by two readers, each by themselves; a step counts as both say, and where they differ it counts against `told`:
@@ -123,15 +123,16 @@ def one_desk(desk, steps, made, ask):
     out, last = [], {way: ("", "") for way in WAYS}
     # How it is before anything changes: both have thought about it once, so that nothing in it is new to them.
     for way in WAYS:
-        words = ask(beside.look(made[0][0], made[0][1]), 0.3, 300)[2] if way == "told" else None
+        words = ask(beside.look(made[0][0], made[0][0]), 0.3, 300)[2] if way == "told" else None
         text = ask(asked(made[0][0], made[0][1], words, "", ""), 1.0)[2]
         last[way] = field(text, "seeing"), notes(text)
     for n in range(1, len(steps)):
         row, before, now = {}, made[n - 1][0], made[n][1]
+        small = made[n][0]      # as on the lamp (`Describer::show`): the look has both small, the thought the newest large
         for way in WAYS[n % 2:] + WAYS[:n % 2]:
             words = None
             if way == "told":
-                _, row["look s"], words = ask(beside.look(before, now), 0.3, 300)
+                _, row["look s"], words = ask(beside.look(before, small), 0.3, 300)
                 row["look"] = words
             was, noted = last[way]
             _, whole, text = ask(asked(before, now, words, was, noted), 1.0)
@@ -267,6 +268,7 @@ def test():
         def ask(messages, heat=0.3, most=800):
             n[0] += 1
             if messages[0]["content"] == beside.EYES:
+                assert messages[1]["content"][1:] == [beside.url("s"), beside.url("s")], "the look has both small"
                 return 0.3, 0.9, "there: a desk\nthings: a cup\nnew: a red box\nodd: the cable"
             words = "".join(chr(97 + int(digit)) for digit in str(n[0]))
             says = told_says(words) if isinstance(messages[-1]["content"], str) else f"{words}q {words}w {words}e"
