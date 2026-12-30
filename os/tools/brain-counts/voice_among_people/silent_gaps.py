@@ -34,6 +34,18 @@ class Now(NamedTuple):
     seq: int | None
 
 
+def metadata(msg):
+    """pai-bus record may redeclare a topic midway through a file.
+    record-all also has a recording preamble and source notices.
+    """
+    if set(msg) == {"topic", "declaration"}:
+        return isinstance(msg["topic"], str) and isinstance(msg["declaration"], dict)
+    if set(msg) == {"recording"}:
+        return isinstance(msg["recording"], dict) and msg["recording"].get("format") == 1
+    return (set(msg) == {"n", "recv_us", "topic", "notice"}
+            and msg["notice"] in ("source_gone", "source_back", "late", "on_time"))
+
+
 def messages(run):
     """Pipeline's per-topic records. Use the single bus file if unsplit."""
     folder = run / "lamp" if (run / "lamp").is_dir() else run
@@ -54,10 +66,17 @@ def messages(run):
             for raw in f:
                 try:
                     msg = json.loads(raw)
+                    if not isinstance(msg, dict):
+                        raise ValueError
+                    if "header" not in msg and metadata(msg):
+                        continue
                     header = msg["header"]
                     topic = header["topic"]
                     if topic in TOPICS:
-                        yield topic, header, json.loads(base64.b64decode(msg["payload_b64"]))
+                        body = json.loads(base64.b64decode(msg["payload_b64"], validate=True))
+                        if not isinstance(body, dict):
+                            raise ValueError
+                        yield topic, header, body
                 except (ValueError, KeyError, TypeError):
                     raise SystemExit("Unreadable recording. No count.") from None
 

@@ -79,6 +79,41 @@ class GapTests(unittest.TestCase):
                                                "start_us":1000000, "end_us":1700000, "level":0}))
         self.assertEqual(G.count(records)["gaps"], 0)
 
+    def test_declarations_at_open_and_again_do_not_change_the_count(self):
+        records = [*play(), status(900000, 1), status(1800000, 2)]
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            for topic, header, body in records:
+                path = folder / (topic.replace("/", "_") + ".jsonl.gz")
+                with gzip.open(path, "at") as f:
+                    print(json.dumps(dict(topic=topic, declaration=dict(version=1))), file=f)
+                    payload = base64.b64encode(json.dumps(body).encode()).decode()
+                    print(json.dumps(dict(header=dict(header, topic=topic), payload_b64=payload)), file=f)
+            self.assertEqual(G.count(G.messages(folder)), G.count(records))
+
+    def test_bus_metadata_and_a_real_message(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            topic, header, body = status(900000, 1)
+            with (folder / "bus.jsonl").open("w") as f:
+                print(json.dumps(dict(recording=dict(format=1))), file=f)
+                print(json.dumps(dict(topic=topic, declaration=dict(version=1))), file=f)
+                print(json.dumps(dict(n=1, recv_us=10, topic=topic, notice="source_back")), file=f)
+                payload = base64.b64encode(json.dumps(body).encode()).decode()
+                print(json.dumps(dict(header=dict(header, topic=topic), payload_b64=payload)), file=f)
+            self.assertEqual(G.count(G.messages(folder))["voice/now"], 1)
+
+    def test_damaged_messages_are_not_metadata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            header = {"topic": "voice/now"}
+            for invalid in ({"header": header}, {"header": header, "payload_b64": "!!e30="},
+                            {"header": header, "declaration": {}, "topic": "voice/now"},
+                            {"topic": "voice/now"}, {"topic": "voice/now", "declaration": None}):
+                (folder / "voice_now.jsonl").write_text(json.dumps(invalid))
+                with self.assertRaisesRegex(SystemExit, "Unreadable recording"):
+                    list(G.messages(folder))
+
     def test_only_counts_leave_the_recorder(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / "lamp"
