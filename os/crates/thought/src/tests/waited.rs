@@ -1879,7 +1879,15 @@ async fn whoever_sits_there_at_a_new_start_is_not_who_it_waited_for() {
         "{told}"
     );
     let three = desk(json!({"people": [sits(1, false), sits(2, false), sits(3, true)]}));
-    let joined = thoughts_in(&mut stream, &model, (30, 5), &three, false, Fresh::default()).await;
+    let joined = thoughts_in(
+        &mut stream,
+        &model,
+        (30, 5),
+        &three,
+        false,
+        Fresh::default(),
+    )
+    .await;
     assert_eq!(joined, 1);
     let told = model.asked().pop().unwrap().words;
     assert!(told.contains("has come: another person"), "{told}");
