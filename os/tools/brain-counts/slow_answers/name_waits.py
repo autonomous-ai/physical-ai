@@ -58,10 +58,12 @@ def held(asks, lines):
     out = []
     for one in lines:
         whom, name = (nearest(asks[kind], one["asked"]) for kind in ("who a line is for", "whether a word is its name"))
-        if one["to"] != "Lamp" or whom is None:
+        if one["to"] != "Lamp" or whom is None and name is None:
             continue
-        waited = name is not None and name[1] > whom[1] and one["known"] >= name[1] - NEAR_MS
-        out.append({**one, "named": name is not None, "ms": round(one["known"] - whom[1]) if waited else 0})
+        # Called by the sound of its name already, nobody is asked to whom: it was the lamp's as this was asked (`by_sound`, run.rs).
+        there = whom[1] if whom else one["asked"]
+        waited = name is not None and name[1] > there and one["known"] >= name[1] - NEAR_MS
+        out.append({**one, "named": name is not None, "by_sound": whom is None, "ms": round(one["known"] - there) if waited else 0})
     return out
 
 
@@ -71,6 +73,8 @@ def tell(some, thrown, confirmed):
     out = [f"{len(some)} times a line was said to the lamp by the judge's word; beside {len(asked)} of them it was asked whether a word was its name"]
     if asked:
         out.append(f"its yes was kept back for that: {slow.middle(times)} ms in the middle, {slow.middle(times, 0.9)} nine in ten, {max(times)} the longest; {sum(ms >= LONG_MS for ms in times)} of them {LONG_MS} ms and more, {sum(ms >= 1_000 for ms in times)} a second and more")
+        by_sound = [one["ms"] for one in asked if one["by_sound"]]
+        out.append(f"of these its sound had called already, and nothing else was asked: {len(by_sound)}" + (f", kept back {slow.middle(by_sound)} ms in the middle" if by_sound else ""))
         out.append(f"an answer begun for the wrong word was thrown away behind it: {len({one['line'] for one in asked} & thrown)}")
         if confirmed is not None:
             out.append(f"the word was its name, by the verdict: {len({one['line'] for one in asked} & confirmed)} of {len({one['line'] for one in asked})} lines")
@@ -100,16 +104,18 @@ def test():
             ask(10_000, "who a line is for", 400, 410), ask(10_001, "whether a word is its name", 250, 260), said(10_000, "b", "Lamp", 405),
             ask(20_000, "who a line is for", 300, 310), said(20_000, "c", "Lamp", 305),
             ask(30_000, "who a line is for", 300, 310), ask(30_001, "whether a word is its name", 900, 910), said(30_000, "d", "Person", 305),
+            # Its sound had called: this alone is waited for.
+            ask(40_000, "whether a word is its name", 700, 710), said(40_000, "e", "Lamp", 705),
             f"{base + 3.3:.3f} lamp pai-mind[1]: pai-mind: line a: the talk begun beside the question is thrown away: called_otherwise"]
     with tempfile.NamedTemporaryFile("w+", suffix=".txt") as file:
         file.write("\n".join(rows))
         file.flush()
         asks, lines, thrown = read([file.name], "00:00", "24:00")
     some = held(asks, lines)
-    assert [(one["line"], one["named"], one["ms"]) for one in some] == [("a", True, 2_905), ("b", True, 0), ("c", False, 0)], some
+    assert [(one["line"], one["named"], one["ms"]) for one in some] == [("a", True, 2_905), ("b", True, 0), ("c", False, 0), ("e", True, 705)], some
     text = "\n".join(tell(some, thrown, {"a"}))
-    assert "beside 2 of them" in text and "1 of them 500 ms" in text and "thrown away behind it: 1" in text and "1 of 2 lines" in text and "left alone" in text, text
-    assert "worth a piece" in tell([{"line": str(n), "named": True, "ms": 900} for n in range(10)] + [{"line": f"x{n}", "named": False, "ms": 0} for n in range(190)], set(), None)[-1]
+    assert "beside 3 of them" in text and "2 of them 500 ms" in text and "nothing else was asked: 1, kept back 705" in text and "thrown away behind it: 1" in text and "1 of 3 lines" in text and "left alone" in text, text
+    assert "worth a piece" in tell([{"line": str(n), "named": True, "by_sound": False, "ms": 900} for n in range(10)] + [{"line": f"x{n}", "named": False, "by_sound": False, "ms": 0} for n in range(190)], set(), None)[-1]
     print("ok")
 
 
