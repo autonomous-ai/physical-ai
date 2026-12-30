@@ -59,13 +59,17 @@ def how_heard(lines, asks):
     asked = plain(re.sub(r"^hey,? lamp\W+", "", asks["words"], flags=re.I))
     mine = [one for one in lines if min(one[1], asks["to"]) - max(one[0], asks["from"]) >= INSIDE_MS]
     if not mine:
-        return "not heard"
+        return "not heard", ""
+    # Numbers alone: by them one sees why a question isn't whole.
+    seen = "; ".join(f"{(begun - asks['from']) / 1000:+.1f} to {(until - asks['to']) / 1000:+.1f} s, {max(sum(holds(words, one) for one in asked) for words in readings)} of {len(asked)}{', its end' if any(holds(words, asked[-1]) for words in readings) else ''}"
+                     for begun, until, readings in sorted(mine, key=lambda one: one[0]))
     whole = lambda words: holds(words, asked[-1]) and sum(holds(words, one) for one in asked) >= MOST * len(asked)
-    # One that begins later than behind the name is a piece, though most of the words may lie in it.
-    if any(whole(words) for begun, _, readings in mine if begun <= asks["from"] + NAME_MS for words in readings):
-        return "whole"
+    # A piece is one that lacks its first word, though most of the others may lie in it. By the time it begins it can't be told: the ear begins a line behind the name, and the player's clock and the lamp's lie some
+    # tenths of a second apart. So 14 of 17 that were answered rightly stood as misread (print 4043).
+    if any(whole(words) and (begun <= asks["from"] + NAME_MS or asked[0] in words) for begun, _, readings in mine for words in readings):
+        return "whole", ""
     ended_inside = any(until <= asks["to"] - INSIDE_MS for _, until, _ in mine)
-    return "cut short" if ended_inside or len(mine) > 1 else "misread"
+    return "cut short" if ended_inside or len(mine) > 1 else "misread", seen
 
 
 def judge(folder):
@@ -105,7 +109,7 @@ def judge(folder):
         its = [(at, text) for at, text in answers if asks["from"] <= at < until]
         found = next((at for at, text in its if answered(number, text)), None)
         how = "right" if found is not None else "nothing" if not its else "asked back" if any(BACK.search(text) for _, text in its) else "other words"
-        out.append({"id": case["id"], "kind": kind, "how": how, "after": None if found is None else found - asks["to"], "heard": how_heard(heard, asks)})
+        out.append({"id": case["id"], "kind": kind, "how": how, "after": None if found is None else found - asks["to"], **dict(zip(("heard", "seen"), how_heard(heard, asks)))})
     return out
 
 
@@ -120,9 +124,9 @@ def tell(folder):
         count = lambda key, value: sum(one[key] == value for one in some)
         print(f"| {name} | {count('how', 'right')} of {len(some)} | " + " | ".join(str(count("how", one)) for one in ("asked back", "other words", "nothing")) + " | " + " | ".join(str(count("heard", one)) for one in ("cut short", "misread", "not heard"))
               + (f" | {slow.middle(times) / 1000:.1f} · {max(times) / 1000:.1f} |" if times else " | – |"))
-    print("\n| case | the answer | after, s | the question |\n|---|---|---:|---|")
+    print("\n| case | the answer | after, s | the question | not whole: each line from its beginning to its end, words of it, by the player's clock |\n|---|---|---:|---|---|")
     for one in each:
-        print(f"| {one['id']} | {one['how']} | {'' if one['after'] is None else format(one['after'] / 1000, '.1f')} | {one['heard']} |")
+        print(f"| {one['id']} | {one['how']} | {'' if one['after'] is None else format(one['after'] / 1000, '.1f')} | {one['heard']} | {one['seen']} |")
     times = [one["after"] for one in each if one["after"] is not None]
     bars = {"right, 27": len(times) >= 27, "cut short, 3": sum(one["heard"] == "cut short" for one in each) <= 3, "the middle, 4.0 s": bool(times) and slow.middle(times) <= SOON_MS, "none after 10 s": bool(times) and max(times) <= LATE_MS}
     word = "no word on it, not all thirty were played" if len(each) != 30 else "held" if all(bars.values()) else "missed"
@@ -166,6 +170,8 @@ def test():
             ({"heard": lambda n, words: in_two(n, words) if n < 4 else with_theirs(n, words)}, "missed", 30, 4),
             # Its last word misread: no cut.
             ({"heard": lambda n, words: [(0, 3_000, " ".join(words.split()[:-1]) + " xx")]}, "held", 30, 0),
+            # The line begins behind the name, and the two clocks lie half a second apart: whole all the same.
+            ({"heard": lambda n, words: [(1_300, 3_400, words.split(", ", 1)[1])]}, "held", 30, 0),
             ({"after": lambda n: 12_000}, "missed", 30, 0), ({"after": lambda n: 11_000 if n == 7 else 2_000}, "missed", 30, 0), ({"count": 29}, "no word on it, not all thirty were played", 29, 0)]:
         with tempfile.TemporaryDirectory() as folder:
             word, _, each = tell(made(folder, **how))
