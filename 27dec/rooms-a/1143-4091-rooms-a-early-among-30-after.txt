@@ -1,0 +1,5 @@
+First result for others at 5+ words | no ordinary result | paired
+74 | 0 | 74
+Partial first | ordinary first | tied | median partial lead ms | median ordinary lead ms
+57 | 17 | 0 | 105 | 67
+Journal completion times in whole ms. Same-ms results tie.

@@ -1,0 +1,230 @@
+32 answers said aloud, 0 of them to a line whose yes was taken back later; not answered aloud: 2 for the lamp to the end, 1 taken back; by topic: {'world/state': 17178, 'call/verdict': 591, 'hearing/turn': 6038, 'hearing/line': 1085, 'act/progress': 822, 'mind/decision': 95}
+
+## all: 32 answers, the middle 4.3 s, nine in ten 11.7 s, over 4 s: 22
+another voice known in the line: 0; acted before a word: 0; since their first pause: the middle 4.4 s, nine in ten 13.7 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 4.3 | 11.7 | 22 |
+| line over | 995 | 15% | 31 | 6 | 3.4 | 10.8 | 11 |
+| read again | 32 | 0% | 1 | 0 | 4.3 | 11.7 | 21 |
+| for it? | 67 | 1% | 0 | 0 | 4.3 | 11.7 | 20 |
+| read again, waited | 148 | 2% | 5 | 1 | 4.2 | 11.7 | 19 |
+| first act | 0 | 0% | 0 | 0 | 4.3 | 11.7 | 22 |
+| acts | 0 | 0% | 0 | 0 | 4.3 | 11.7 | 22 |
+| words | 3738 | 57% | 23 | 15 | 2.7 | 3.9 | 3 |
+| others talk | 952 | 14% | 18 | 10 | 3.0 | 10.4 | 11 |
+| voice | 643 | 10% | 23 | 0 | 3.6 | 11.3 | 11 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 3.0 | 10.4 | 11 |
+| the better reading, both ways | 4.2 | 11.7 | 18 |
+| both of these | 2.6 | 10.3 | 9 |
+| all but the line's end and the voice | 1.7 | 1.9 | 0 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 4.01 | 11.46 | 16 |
+| the same, but not where the reading was waited for | 4.05 | 11.46 | 18 |
+
+the reading was waited for, 0.05 s or more, in 8 of 32; the whole wait to a hundredth: 4.28, 11.73
+
+## somebody else talked meanwhile: 26 answers, the middle 4.4 s, nine in ten 14.9 s, over 4 s: 21
+another voice known in the line: 0; acted before a word: 0; since their first pause: the middle 4.5 s, nine in ten 14.9 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 4.4 | 14.9 | 21 |
+| line over | 968 | 13% | 25 | 1 | 3.6 | 13.7 | 10 |
+| read again | 39 | 1% | 1 | 0 | 4.4 | 14.9 | 20 |
+| for it? | 61 | 1% | 0 | 0 | 4.3 | 14.4 | 19 |
+| read again, waited | 162 | 2% | 4 | 1 | 4.3 | 14.9 | 18 |
+| first act | 0 | 0% | 0 | 0 | 4.4 | 14.9 | 21 |
+| acts | 0 | 0% | 0 | 0 | 4.4 | 14.9 | 21 |
+| words | 4275 | 58% | 20 | 14 | 3.0 | 4.0 | 3 |
+| others talk | 1172 | 16% | 18 | 10 | 3.1 | 14.9 | 10 |
+| voice | 682 | 9% | 22 | 0 | 3.7 | 14.2 | 10 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 3.1 | 14.9 | 10 |
+| the better reading, both ways | 4.3 | 14.9 | 17 |
+| both of these | 2.8 | 14.9 | 8 |
+| all but the line's end and the voice | 1.7 | 1.9 | 0 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 4.11 | 14.65 | 15 |
+| the same, but not where the reading was waited for | 4.20 | 14.65 | 17 |
+
+the reading was waited for, 0.05 s or more, in 7 of 26; the whole wait to a hundredth: 4.38, 14.92
+
+## nobody else talked: 6 answers, the middle 2.6 s, nine in ten 8.5 s, over 4 s: 1
+another voice known in the line: 0; acted before a word: 0; since their first pause: the middle 2.7 s, nine in ten 10.9 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 2.6 | 8.5 | 1 |
+| line over | 1111 | 35% | 6 | 5 | 1.5 | 6.6 | 1 |
+| read again | 0 | 0% | 0 | 0 | 2.6 | 8.5 | 1 |
+| for it? | 91 | 3% | 0 | 0 | 2.6 | 8.0 | 1 |
+| read again, waited | 87 | 3% | 1 | 0 | 2.2 | 8.5 | 1 |
+| first act | 0 | 0% | 0 | 0 | 2.6 | 8.5 | 1 |
+| acts | 0 | 0% | 0 | 0 | 2.6 | 8.5 | 1 |
+| words | 1411 | 44% | 3 | 1 | 1.8 | 2.7 | 0 |
+| others talk | 0 | 0% | 0 | 0 | 2.6 | 8.5 | 1 |
+| voice | 475 | 15% | 1 | 0 | 2.0 | 8.0 | 1 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 2.6 | 8.5 | 1 |
+| the better reading, both ways | 2.2 | 8.5 | 1 |
+| both of these | 2.2 | 8.5 | 1 |
+| all but the line's end and the voice | 1.4 | 2.3 | 0 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 2.38 | 8.20 | 1 |
+| the same, but not where the reading was waited for | 2.38 | 8.20 | 1 |
+
+the reading was waited for, 0.05 s or more, in 1 of 6; the whole wait to a hundredth: 2.65, 8.47
+
+| how the line was the lamp's | answers | the middle, s | nine in ten | over 4 s | of these nobody else talked | their middle, s |
+|---|---:|---:|---:|---:|---:|---:|
+| by its name, or a hand | 27 | 4.2 | 9.0 | 17 | 5 | 1.8 |
+| by the words, within 25 s of its own | 3 | 14.9 | 40.1 | 3 | 1 | 8.5 |
+| by the words, a first line | 2 | 17.3 | 17.3 | 2 | 0 | 0.0 |
+
+## `words` in the mind, of the 32 answers whose journal is there
+
+| ms | before it begins | reads | the model | to its first words | to the voice |
+|---|---:|---:|---:|---:|---:|
+| mean | 1102 | 2627 | 9 | 0 | 0 |
+| the middle | 458 | 387 | 0 | 0 | 0 |
+| nine in ten | 512 | 6230 | 0 | 0 | 0 |
+
+  11:25:20  words 14706: before it begins 10679, reads 4027   56979d-line-83
+  11:27:55  words 12519: before it begins 12155, reads 364   6979d-line-114
+  11:30:12  words 6689: before it begins 459, reads 6230   6979d-line-144
+  11:31:45  words 5728: before it begins 515, reads 5214   6979d-line-159
+  11:32:06  words 3930: before it begins 470, reads 3460   6979d-line-160
+  11:32:27  words 3628: before it begins 477, reads 3151   6979d-line-164
+  11:32:35  words 38294: before it begins 488, reads 37518, the model 288   6979d-line-166
+  11:33:35  words 2158: before it begins 453, reads 1705   6979d-line-173
+  11:34:35  words 2062: before it begins 456, reads 1606   6979d-line-183
+  11:35:34  words 8946: before it begins 460, reads 8486   6979d-line-191
+  11:36:49  words 7181: before it begins 455, reads 6726   6979d-line-207
+
+## before the model is asked, by the program's own names, of 32 answers
+
+| | mean, ms | nine in ten | the longest | in how many over 0.5 s |
+|---|---:|---:|---:|---:|
+| wait: the rest | 2806 | 6486 | 37390 | 18 |
+| read: memory | 87 | 128 | 196 | 0 |
+| wait: not to be heard | 79 | 511 | 614 | 4 |
+| wait: the same request | 22 | 0 | 710 | 1 |
+
+  11:25:20  reads 4027: wait: the rest 4274   56979d-line-83
+  11:30:12  reads 6230: wait: the rest 6486, read: memory 128   6979d-line-144
+  11:31:45  reads 5214: wait: the rest 5520   6979d-line-159
+  11:32:06  reads 3460: wait: the rest 3827, read: memory 165   6979d-line-160
+  11:32:27  reads 3151: wait: the rest 3562, read: memory 106   6979d-line-164
+  11:32:35  reads 37518: wait: the rest 37390   6979d-line-166
+  11:33:35  reads 1705: wait: the rest 2109   6979d-line-173
+  11:34:35  reads 1606: wait: the rest 1979   6979d-line-183
+  11:35:34  reads 8486: wait: the rest 8873   6979d-line-191
+  11:36:49  reads 6726: wait: the rest 7131   6979d-line-207
+
+what was under way while the mind held one back, 2.5 s and more:
+  11:25:20  words 14706   56979d-line-83
+      -3.3 s  line 1 settled for the lamp, name
+      -2.3 s  line 1 settled for the lamp, name
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, for_me
+      +0.5 s  answer to line 1: said
+      +0.5 s  it speaks to line 1: waits
+      +10.2 s  it speaks to line 1: stopped (withdrawn)
+      +10.2 s  answer to line 1: quiet, unsaid
+      +10.7 s  the mind begins with this one
+      +14.7 s  answer to this and others: said
+  11:27:55  words 12519   6979d-line-114
+      -3.9 s  line 1 settled for the lamp, name
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, for_me
+      +2.1 s  answer to line 1: said
+      +2.1 s  it speaks to line 1: waits
+      +11.7 s  it speaks to line 1: stopped (withdrawn)
+      +11.7 s  answer to line 1: quiet, unsaid
+      +12.2 s  the mind begins with this one
+      +12.5 s  answer to this and others: said
+  11:30:12  words 6689   6979d-line-144
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +0.0 s  this settled for the lamp, name
+      +0.5 s  the mind begins with this one
+      +6.7 s  answer to this: said
+  11:31:45  words 5728   6979d-line-159
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, for_me
+      +0.0 s  it speaks to line 2: stopped (user_interrupted)
+      +0.1 s  answer to line 2: said, over cut
+      +0.5 s  the mind begins with this one
+      +5.7 s  answer to this: said
+  11:32:06  words 3930   6979d-line-160
+      -4.1 s  it speaks of its own: stopped (their_turn)
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +0.5 s  the mind begins with this one
+      +3.9 s  answer to this: said
+  11:32:27  words 3628   6979d-line-164
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +0.5 s  the mind begins with this one
+      +3.6 s  answer to this: said
+  11:32:35  words 38294   6979d-line-166
+      -4.8 s  answer to line 1: said
+      -4.0 s  it speaks to line 1: started
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, for_me
+      +0.0 s  it speaks to line 1: stopped (user_interrupted)
+      +0.0 s  answer to line 1: said, over cut
+      +0.5 s  the mind begins with this one
+      +37.8 s  it speaks of its own: waits
+      +38.2 s  answer to this: said
+  11:35:34  words 8946   6979d-line-191
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +0.0 s  this settled for the lamp, name
+      +0.5 s  the mind begins with this one
+      +8.9 s  answer to this: said
+  11:36:49  words 7181   6979d-line-207
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +0.5 s  the mind begins with this one
+      +7.2 s  answer to this: said
+
+each answer, the parts over 0.2 s:
+  11:19:08  4.3 s (4.3 at most), 1 in view   line over 1181, words 405, others talk 2046, voice 600   56979d-line-13
+  11:19:58  2.7 s (2.7 at most), 1 in view   line over 948, read again, waited 522, words 818, voice 420   56979d-line-22
+  11:20:52  4.4 s (4.4 at most), 1 in view   line over 1120, read again, waited 1905, words 742, voice 649   56979d-line-30
+  11:21:00  4.0 s (4.0 at most), 1 in view   line over 929, words 1006, others talk 1367, voice 676   56979d-line-32
+  11:21:57  4.0 s (6.3 at most), 1 in view   line over 422, read again 778, words 1089, others talk 873, voice 814   56979d-line-42
+  11:22:33  1.7 s (4.5 at most), 2 in view   line over 882, words 384, voice 435   56979d-line-49
+  11:23:27  3.7 s (3.7 at most), 1 in view   line over 1202, read again, waited 611, others talk 1287, voice 541   56979d-line-60
+  11:23:50  1.8 s (1.8 at most), 2 in view   line over 880, words 457, voice 413   56979d-line-65
+  11:24:13  1.7 s (1.7 at most), 1 in view   line over 940, words 274, voice 459   56979d-line-70
+  11:25:20  17.3 s (17.3 at most), 1 in view   line over 865, for it? 441, words 14706, others talk 681, voice 559   56979d-line-83
+  11:26:03  4.5 s (4.5 at most), 1 in view   line over 873, words 858, others talk 1917, voice 811   56979d-line-91
+  11:26:39  2.4 s (2.4 at most), 1 in view   line over 854, words 1056, voice 419   56979d-line-98
+  11:27:32  6.3 s (8.8 at most), 1 in view   line over 847, read again, waited 713, others talk 3287, voice 1340   6979d-line-108
+  11:27:55  14.9 s (14.9 at most), 1 in view   line over 1192, for it? 483, words 12519, voice 731   6979d-line-114
+  11:28:32  6.2 s (6.2 at most), 1 in view   line over 879, words 847, others talk 3162, voice 1257   6979d-line-119
+  11:29:05  3.7 s (3.7 at most), 2 in view   line over 950, words 1149, others talk 898, voice 637   6979d-line-126
+  11:30:12  9.0 s (9.0 at most), 1 in view   line over 1762, read again 216, words 6689   6979d-line-144
+  11:31:03  2.6 s (2.6 at most), 1 in view   line over 1192, words 804, voice 636   6979d-line-152
+  11:31:34  4.2 s (4.2 at most), 1 in view   line over 881, words 579, others talk 2177, voice 542   6979d-line-157
+  11:31:45  8.5 s (10.9 at most), 1 in view   line over 1824, for it? 430, words 5728, voice 488   6979d-line-159
+  11:32:06  7.1 s (7.1 at most), 1 in view   line over 1158, words 3930, others talk 1286, voice 658   6979d-line-160
+  11:32:27  5.3 s (5.3 at most), 1 in view   line over 871, words 3628, others talk 720   6979d-line-164
+  11:32:35  40.1 s (40.1 at most), 1 in view   line over 1216, words 38294, voice 574   6979d-line-166
+  11:33:35  4.3 s (4.3 at most), 1 in view   line over 968, words 2158, others talk 420, voice 710   6979d-line-173
+  11:34:35  4.2 s (6.7 at most), 1 in view   line over 878, read again, waited 434, words 2062, voice 792   6979d-line-183
+  11:35:34  11.7 s (13.7 at most), 1 in view   line over 950, words 8946, others talk 1378, voice 423   6979d-line-191
+  11:36:00  3.6 s (3.6 at most), 1 in view   line over 904, words 1449, others talk 487, voice 720   6979d-line-196
+  11:36:24  4.3 s (4.3 at most), 2 in view   line over 881, words 397, others talk 1998, voice 1017   6979d-line-201
+  11:36:49  11.2 s (11.2 at most), 2 in view   line over 850, words 7181, others talk 2334, voice 820   6979d-line-207
+  11:37:52  4.4 s (4.4 at most), 1 in view   line over 816, read again, waited 536, words 780, others talk 1464, voice 751   6979d-line-215
+  11:38:19  4.2 s (4.2 at most), 1 in view   line over 821, words 462, others talk 1918, voice 970   6979d-line-221
+  11:39:06  2.2 s (3.0 at most), 1 in view   line over 899, others talk 640, voice 556   6979d-line-230

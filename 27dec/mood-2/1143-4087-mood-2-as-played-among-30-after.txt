@@ -1,0 +1,27 @@
+t1230e-among-30: 30 questions, no sound for 3, sounded before the question was over: 0, answers for a line that held no question: 5
+
+| beside it | answered | as played: middle · nine in ten · over 4 s | as heard, among.py | the line's last sound behind the question's end, s |
+|---|---:|---:|---:|---:|
+| others talk on behind it | 26 of 29 | 4.1 · 8.8 · 15 | 4.2 · 9.0 · 17 | -0.2 · -0.1 |
+| others talked before it | 1 of 1 | 2.8 · 2.8 · 0 | 2.2 · 2.2 · 0 | 0.6 · 0.6 |
+| all | 27 of 30 | 4.0 · 8.8 · 15 | 4.2 · 9.0 · 17 | -0.2 · 0.3 |
+
+over 4 s as played, or no sound:
+  among-01: no sound (others talk on behind it)
+  among-02: 4.1 s, as heard 4.3, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-05: 4.3 s, as heard 4.0, the line's last sound 0.3 s behind it (others talk on behind it)
+  among-10: no sound (others talk on behind it)
+  among-11: 4.3 s, as heard 4.5, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-13: 6.1 s, as heard 6.3, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-14: no sound (others talk on behind it)
+  among-15: 6.0 s, as heard 6.2, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-17: 8.8 s, as heard 9.0, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-19: 4.0 s, as heard 4.2, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-20: 6.9 s, as heard 7.1, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-21: 5.1 s, as heard 5.3, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-22: 4.1 s, as heard 4.3, the line's last sound -0.2 s behind it (others talk on behind it)
+  among-23: 4.0 s, as heard 4.2, the line's last sound -0.1 s behind it (others talk on behind it)
+  among-24: 11.6 s, as heard 11.7, the line's last sound -0.1 s behind it (others talk on behind it)
+  among-26: 4.2 s, as heard 4.3, the line's last sound -0.1 s behind it (others talk on behind it)
+  among-27: 11.1 s, as heard 11.2, the line's last sound -0.1 s behind it (others talk on behind it)
+  among-28: 4.1 s, as heard 4.4, the line's last sound -0.3 s behind it (others talk on behind it)
