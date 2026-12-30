@@ -1388,6 +1388,13 @@ async fn what_only_a_cut_thought_was_shown_to_a_side_is_told() {
         let (shown, _, mut stream, model) =
             behind_a_look("scanning", ended, [&there; 2], &there, second).await;
         assert_eq!(shown, [2, 6, 8]);
+        // Its answer comes by the machine's own clock: the one that isn't cut is whole before they speak, however busy the machine is.
+        let began = Instant::now();
+        while !cut && stream.stepping() && began.elapsed() < Duration::from_secs(10) {
+            let_pass(4).await;
+            stream.poll(20_000_002, &there, Fresh::default());
+        }
+        assert_eq!(stream.stepping(), cut);
         let mut met = Fresh::default();
         met.met(13_000_000, pose(0.6), "A shelf with a red box.");
         stream.poll(21_000_000, &there, met);
