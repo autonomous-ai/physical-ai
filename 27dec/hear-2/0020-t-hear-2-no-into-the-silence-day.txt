@@ -1,0 +1,22 @@
+4bb5d3d9bd, no_into_the_silence.py, day; call/pause joined from the lamp's own files
+
+
+day30: 16 lines for the lamp that stood open 2 s and more in silence
+  -59  3.1 s: asked, no × 10, yes   | before: asked, no × 2, asked, no × 7, asked, no × 3
+  -62  3.2 s: asked, no × 12, yes   | before: asked, no × 2
+  -149  5.8 s: asked, no × 22, yes   | before: asked, yes
+  -153  2.9 s: asked, no × 10, yes   | before: asked, no × 3, asked, no × 7, asked, no × 2, asked, no, asked, no × 5, asked, no × 2, asked, no × 3, asked, no × 12, asked, no, asked, no × 3
+  -154  2.7 s: asked, no × 9, yes   | before: nothing
+  -162  2.6 s: asked, no × 4, others, no × 3, yes   | before: asked, others, no × 2
+  -163  5.4 s: asked, no × 18, yes   | before: nothing
+  -216  2.8 s: asked, no × 2, others, no × 5, yes   | before: nothing
+  -222  4.7 s: asked, no × 15, yes   | before: asked, no × 2, asked, no × 3
+  -225  3.4 s: asked × 2, no × 11, yes   | before: asked, no, unknown × 2
+  -66  3.5 s: no, asked, no × 6, yes   | before: asked, no × 2, asked, no × 3, asked
+  -105  4.0 s: asked, no × 4, others, no × 4, yes   | before: nothing
+  -195  3.6 s: asked × 2, no × 5, yes   | before: nothing
+  -586  2.3 s: asked, no, cut?, no × 2, cut?, yes   | before: asked, unknown, asked, unknown × 3
+  -1144  2.2 s: asked, others × 2, yes   | before: nothing
+  -53  2.2 s: asked, no × 3, yes   | before: nothing
+
+all together: 16 silences, mostly "no" in 16, "others" said in 4 of these: IT IS THE PLAIN 'MIDDLE'

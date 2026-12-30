@@ -1,0 +1,12 @@
+4bb5d3d9bd, no_into_the_silence.py, asks; call/pause joined from the lamp's own files
+
+
+t1230n-asks-12: 2 lines for the lamp that stood open 2 s and more in silence
+  -233  4.9 s: asked, no, others, no × 2, others, no × 5, yes   | before: nothing
+  -237  3.9 s: asked × 2, others, no × 2, cut?, no, all, no, yes   | before: nothing
+
+t1230n-asks-21: 2 lines for the lamp that stood open 2 s and more in silence
+  -245  3.3 s: asked, no × 2, others, no × 2, cut?, no × 2, all, yes   | before: nothing
+  -258  2.4 s: others, yes, asked, no × 4, yes   | before: asked, yes, asked, no
+
+all together: 4 silences, mostly "no" in 4, "others" said in 4 of these: IT IS 'ANOTHER'
