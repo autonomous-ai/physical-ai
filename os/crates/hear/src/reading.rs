@@ -110,8 +110,9 @@ struct Empties {
     /// the first of them.
     first: Vec<(f64, f64, bool)>,
     many: usize,
-    /// How much sound there was as its first word came.
-    word: Option<f64>,
+    /// How much sound there was as its first word came, and where in it that word begins, from a reader that says so. One that begins
+    /// behind what was listened to leaves "no word" true.
+    word: Option<(f64, Option<f64>)>,
 }
 
 impl Empties {
@@ -124,7 +125,7 @@ impl Empties {
             return;
         }
         if !heard.words.is_empty() {
-            self.word = Some(there);
+            self.word = Some((there, heard.each.first().map(|word| word.from)));
         } else if !heard.asked_for {
             self.many += 1;
             if self.first.len() < Self::KEPT {
@@ -143,7 +144,8 @@ impl std::fmt::Display for NoneSoFar {
                 write!(f, " {there:.2}/{to:.2}{mark}")?;
             }
             match one.word {
-                Some(at) => write!(f, ", first word {at:.2}")?,
+                Some((at, Some(from))) => write!(f, ", first word {at:.2} from {from:.2}")?,
+                Some((at, None)) => write!(f, ", first word {at:.2} from -")?,
                 None => write!(f, ", no word")?,
             }
         }
@@ -1085,6 +1087,15 @@ mod tests {
         };
         let sound = [0; 48_000];
         let mut none = NoneSoFar::default();
+        let mut timed = result("no", 1.9, false);
+        timed.each.push(Word {
+            word: "no".into(),
+            from: 1.6,
+            to: 1.8,
+        });
+        let mut other = Empties::default();
+        other.came(&timed, &sound[..32_000], false);
+        assert_eq!(other.word, Some((2.0, Some(1.6))));
         none.0[0].came(&result("", 0.9, false), &sound[..16_000], false);
         none.0[0].came(&result("", 1.2, false), &sound[..20_000], true);
         none.0[0].came(&result("", 1.5, true), &sound[..24_000], true);
@@ -1098,7 +1109,7 @@ mod tests {
         assert_eq!(
             none.to_string(),
             format!(
-                "at the pauses 2 1.00/0.90 1.25/1.20p, first word 2.00; in one piece 20{many}, no word; of 3.00 s"
+                "at the pauses 2 1.00/0.90 1.25/1.20p, first word 2.00 from -; in one piece 20{many}, no word; of 3.00 s"
             )
         );
     }
