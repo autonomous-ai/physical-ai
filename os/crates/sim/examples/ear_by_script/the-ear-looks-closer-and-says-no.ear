@@ -1,0 +1,12 @@
+# People talk about something else, and the ear thinks for 0.6 s that it may have been the lamp's name. It wasn't: the line is judged then, as any other.
+line a
+wait 200
+sounds 0.5 rising
+wait 200
+grows 60 Can you hand me the lamb chops
+over Can you hand me the lamb chops?
+wait 200
+sounded 0
+wait 2000
+expect called no
+expect answered no

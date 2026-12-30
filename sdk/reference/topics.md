@@ -1600,7 +1600,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/NameHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this was sent the sound was that it is so sure of, `rising` while it is still being said, and `greeted`, whether it was a greeting with the name, where the listener can tell (0.570). One hearing is told from its first sign, again each time it is surer, and once more when it is over. A sign, never proof: who reads it decides what is sure enough (name.md)
+Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this was sent the sound was that it is so sure of, `rising` while it is still being said, and `greeted`, whether it was a greeting with the name, where the listener can tell (0.570). One hearing is told from its first sign, again each time it is surer, and once more when it is over, with 0 if a closer look has turned it down (0.570). A sign, never proof: who reads it decides what is sure enough (name.md)
 
 - **Published by:** `pai-name` (something like the lamp's name heard in `mic*/audio`, with how sure it is, from its first sign on, contract 0.342)
 - **Listened to by:** `pai-mind`, `pai-world`, `pai-hear` (the lamp was called in a line that was open already, 0.331), `pai-control`, the voice until it goes, and skills whose `skill.toml` names it (none shipped)

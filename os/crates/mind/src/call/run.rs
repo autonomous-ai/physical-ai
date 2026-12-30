@@ -75,6 +75,11 @@ fn take(
     any
 }
 
+/// Whether nobody writes `topic` any more under the name `of`. Nobody can say so while the bus can't be read.
+fn writer_gone(bus: &Bus, topic: &str, of: &str) -> bool {
+    (bus.publishers(topic)).is_ok_and(|writers| !writers.iter().any(|one| one.boot == of))
+}
+
 /// A tap: of the head, or a press of the main button let go under its
 /// hold, as the voice takes one. A hold is never a call.
 fn a_tap(touch: &TouchEvent) -> bool {
@@ -982,6 +987,8 @@ pub fn serve(
 ) -> std::io::Result<()> {
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    // Who told of the name last.
+    let mut names_of = String::new();
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
     // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
@@ -1190,7 +1197,9 @@ pub fn serve(
                         heard.began_us(message.header.at_us),
                         heard.hearing,
                     );
+                    call.rises(heard.rising, heard.score);
                     call.greeted(heard.greeted);
+                    names_of.clone_from(&message.header.boot);
                     if heard.score >= NameHeard::ITS_NAME {
                         let at_us = message.header.at_us;
                         named_us = Some((heard.first_us(at_us), at_us));
@@ -1200,6 +1209,10 @@ pub fn serve(
                 _ => false,
             }
         });
+        // From a listener that is gone no last word of a hearing comes.
+        if call.is_rising() && writer_gone(bus, NameHeard::TOPIC, &names_of) {
+            call.rises_no_more();
+        }
         // The gate says only that it is awake. A hand that woke it asks to listen by itself.
         if let (true, Some(slept), Some(named)) = (woke, ended_us.take(), named_us)
             && named.0 >= slept

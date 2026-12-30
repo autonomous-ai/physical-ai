@@ -5461,6 +5461,79 @@ fn a_sleeping_lamp_goes_by_whether_it_was_greeted() {
     }
 }
 
+/// The ears say first that it may be the name, and after a closer look whether it was (contract 0.570): a line that is over before that is
+/// judged once they have said so. What has called it already, and a stop, wait for nothing.
+#[test]
+fn a_line_waits_for_the_last_word_of_a_hearing_that_still_rises() {
+    let hearing = 100 * S + 300 * MS;
+    // A line over at 101 s, in which something like the name was heard, `score` sure so far.
+    let over = |score: f32, rises: bool, said: &str| {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(score, hearing, hearing);
+        call.rises(rises, score);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        words(&mut call, "l-1", said, 101 * S);
+        let verdicts = call.take(101 * S);
+        (call, verdicts)
+    };
+    let short = "Play some music.";
+    let (mut call, first) = over(0.5, true, short);
+    assert!(first.is_empty() && call.to_ask.is_empty(), "{first:?}");
+    // It was the name, and its words don't have it: whom it was for is asked now.
+    call.heard(0.96, hearing, hearing);
+    call.rises(false, 0.96);
+    let last = call.take(101 * S + 600 * MS);
+    assert_eq!(
+        last[0].called.why, None,
+        "its words don't have the name: {last:?}"
+    );
+    assert_eq!(call.to_ask, ["l-1"]);
+    // Written nearly, it's a call with that sound, and nobody has to be asked.
+    let (mut call, _) = over(0.5, true, "Hey Lad, stop the music.");
+    call.heard(0.96, hearing, hearing);
+    call.rises(false, 0.96);
+    let last = call.take(101 * S + 600 * MS);
+    assert_eq!(last[0].called.why, Some(CalledWhy::Name), "{last:?}");
+    // It was not: nothing like the name was heard, and the judge isn't told that it was.
+    let (mut call, _) = over(0.5, true, short);
+    call.heard(0.0, hearing, hearing);
+    call.rises(false, 0.0);
+    let last = call.take(101 * S + 600 * MS);
+    assert_eq!((last.len(), last[0].score), (1, None), "{last:?}");
+    // No last word comes: the listener is gone, or a newer hearing has begun and is over.
+    let (mut call, _) = over(0.5, true, short);
+    call.rises_no_more();
+    assert_eq!(call.take(101 * S + 600 * MS).len(), 1);
+    let (mut call, _) = over(0.5, true, short);
+    call.heard(0.4, 104 * S, 104 * S);
+    call.rises(false, 0.4);
+    assert_eq!(call.take(104 * S).len(), 1);
+    // A newer one that rises lies behind the line: it waits for none of that either.
+    let (mut call, _) = over(0.5, true, short);
+    call.heard(0.4, 104 * S, 104 * S);
+    call.rises(true, 0.4);
+    assert_eq!(call.take(104 * S).len(), 1);
+    // Called already, by a sure sound as today's ears tell one, or by its words; a stop; and a hearing that is over.
+    for (score, rises, said) in [
+        (0.97, true, "Hey Lamp, what time is it?"),
+        (0.5, true, "Hey Lamp, what time is it?"),
+        (0.5, false, short),
+    ] {
+        let (_, first) = over(score, rises, said);
+        assert!(!first.is_empty(), "{score} {said}");
+    }
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 99 * S);
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.5, hearing, hearing);
+    call.rises(true, 0.5);
+    call.turn("l-1", TurnState::Ended, 101 * S);
+    words(&mut call, "l-1", "Stop.", 101 * S);
+    let first = call.take(101 * S);
+    assert_eq!(first[0].kind, Some(CallKind::Stop), "{first:?}");
+}
+
 /// What the line was in the end is said as of any other, whatever was read in it before.
 #[test]
 fn a_line_whose_name_was_read_is_settled_as_any_other() {

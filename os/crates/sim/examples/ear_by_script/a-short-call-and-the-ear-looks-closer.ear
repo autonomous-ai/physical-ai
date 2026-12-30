@@ -1,0 +1,14 @@
+# "Hey Lamp, stop the music", over before the ear has said whether that was its name (contract 0.570), and the reader wrote the name wrong. The line waits for the
+# ear's last word, 0.6 s behind its first, and is a call by it: nobody has to be asked whom it was for.
+line a
+wait 200
+sounds 0.5 rising
+wait 200
+grows 60 Hey Lad, stop the music
+over Hey Lad, stop the music.
+wait 200
+sounded 0.96 greeted
+wait 2000
+expect called yes
+expect answered yes
+expect asked 1

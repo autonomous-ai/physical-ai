@@ -508,8 +508,10 @@ pub struct Call {
     hearings: VecDeque<(u64, f32)>,
     /// Of those of them, by when they began, of which the ears could tell it: whether it was a greeting with the name ([`NameHeard::greeted`]).
     greeted: VecDeque<(u64, bool)>,
-    /// Which hearing the newest is of ([`NameHeard::hearing`]).
+    /// Which hearing the newest is of ([`NameHeard::hearing`]), how many of `hearings` are of it, and whether its last word is still to come.
     hearing: u64,
+    of_it: usize,
+    rises: bool,
     /// When each tap that calls was let go.
     taps: VecDeque<u64>,
     /// When its name, called while it slept, woke it last.
@@ -2286,16 +2288,51 @@ impl Call {
         }
         let score = score.clamp(0.0, 1.0);
         let goes_on = hearing != 0 && std::mem::replace(&mut self.hearing, hearing) == hearing;
+        // Its last word was missed, or it has none.
+        self.rises = false;
+        if !goes_on {
+            self.of_it = 0;
+        }
         match self.hearings.back_mut() {
             Some((_, was)) if goes_on && (*was >= LEAST_SCORE || score < LEAST_SCORE) => {
                 *was = was.max(score);
             }
-            _ => self.hearings.push_back((at_us, score)),
+            _ => {
+                self.hearings.push_back((at_us, score));
+                self.of_it += 1;
+            }
         }
         while self.hearings.len() > HEARINGS_KEPT {
             self.hearings.pop_front();
         }
         self.take_back_pauses();
+    }
+
+    /// Whether the hearing told last still rises ([`NameHeard::rising`]): what its line was is known once it is over. Over with 0 it was
+    /// turned down, and nothing like the name was heard.
+    pub fn rises(&mut self, rises: bool, score: f32) {
+        self.rises = rises && self.hearing != 0;
+        if !rises && score == 0.0 {
+            let others = self.hearings.len() - self.of_it.min(self.hearings.len());
+            self.hearings.truncate(others);
+            self.of_it = 0;
+        }
+    }
+
+    /// No last word comes of the hearing that still rises: its writer is gone.
+    pub fn rises_no_more(&mut self) {
+        self.rises = false;
+    }
+
+    /// Whether a hearing still rises.
+    pub fn is_rising(&self) -> bool {
+        self.rises
+    }
+
+    /// Whether the hearing that still rises lies in `line`.
+    fn rises_in(&self, line: &Line) -> bool {
+        let newest = self.hearings.back().filter(|_| self.rises);
+        newest.is_some_and(|&(at_us, _)| self.hearings_in(line).any(|(at, _)| at == at_us))
     }
 
     /// Whether the hearing told last was a greeting with the name, once the ears can tell.
@@ -2590,7 +2627,8 @@ impl Call {
             let Some((called, score)) = self.judge(line, now_us) else {
                 // Its words are read and only the model can still call it:
                 // asked once, and said, so the voice lets the turn go meanwhile.
-                if line.heard && !line.waits && !line.better_known && !line.wordless {
+                let rises = self.rises_in(line);
+                if line.heard && !line.waits && !line.better_known && !line.wordless && !rises {
                     let line = &mut self.lines[index];
                     line.wait_for_answer(&mut self.to_ask);
                     verdicts.push(verdict_on(&self.lines[index], false, now_us));
@@ -2800,7 +2838,9 @@ impl Call {
             Some(CalledWhy::Touch)
         } else if self.is_named(line) {
             Some(CalledWhy::Name)
-        } else if line.better_comes {
+        } else if line.better_comes
+            || self.rises_in(line) && now_us < last_us.saturating_add(LINE_LONGEST_US)
+        {
             return None;
         } else if let Some(answer) = line.answer {
             matches!(answer, Answer::ForTheLamp | Answer::ByName).then_some(CalledWhy::ForMe)

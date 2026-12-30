@@ -14,7 +14,8 @@
 //!   behind a sound without a word it says `done`;
 //! - `line NAME`: somebody begins to speak; the line is open until `over`;
 //! - `sounds SCORE`: something in it sounds so much like the lamp's name; `sounds SCORE greeted`, `sounds SCORE not-greeted`: and the ear can tell whether
-//!   it was a greeting with the name;
+//!   it was a greeting with the name; `sounds SCORE rising`: more is to come of it, and `sounded SCORE [greeted|not-greeted]` is its last word, 0 where it
+//!   was turned down;
 //! - `words TEXT`: its words so far, as they talk on; `grows MS TEXT`: the same, a word each so many ms;
 //! - `pause TEXT`: they stop, with these words so far; `on`: they speak again; `over [TEXT]`: the line ends, without TEXT no word was in it;
 //!   `unread`: it ends, and nobody could read it; `first TEXT`: it ends with these words, and a better reading is on its way; `better [TEXT]`: that has
@@ -337,14 +338,19 @@ impl Ear {
                 self.turn("speaking", None)?;
             }
             "on" => self.turn("speaking", None)?,
-            "sounds" => {
+            "sounds" | "sounded" => {
                 let now_us = monotonic_us();
                 let (score, greeted) = rest.split_once(' ').unwrap_or((rest, ""));
                 let score: f32 = score.parse().expect("a score");
-                self.sounded_us = Some(now_us);
-                let mut heard = json!({"score": score, "ago_ms": 0, "hearing": now_us});
+                if verb == "sounds" {
+                    self.sounded_us = Some(now_us);
+                }
+                let first_us = self.sounded_us.expect("`sounds` before `sounded`");
+                let ago_ms = (now_us - first_us) / 1_000;
+                let mut heard = json!({"score": score, "ago_ms": ago_ms, "hearing": first_us});
                 match greeted {
                     "" => {}
+                    "rising" => heard["rising"] = true.into(),
                     "greeted" => heard["greeted"] = true.into(),
                     "not-greeted" => heard["greeted"] = false.into(),
                     other => return Err(std::io::Error::other(format!("sounds SCORE {other}?"))),
