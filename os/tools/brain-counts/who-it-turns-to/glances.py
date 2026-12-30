@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """People at the desk look at the lamp some 370 times an hour, by the eyes' own word. Real glances, or does the word flicker? (The PM, 8214314869 on #13196.)
 
-    glances.py --day 2026-12-30 --from 14:40 --to 15:35 BUS...      topics: humans/faces/tracked attention/focus body/joint_states
+    glances.py --day 2026-12-30 --from 14:40 --to 15:35 BUS...      topics: humans/faces/tracked attention/focus body/joint_states world/state
     glances.py --test
 
 Whether a face looks at the lamp goes by its eyes where these were read (`looking`: 16 degrees at most), **else by its head (`facing`: 60 degrees, and more at the picture's edge)** (`Face::turned_to_lamp`). So somebody who sits half turned to the lamp and looks at a screen isn't looking, and is again as soon as their eyes can't be read for a moment.
@@ -18,7 +18,7 @@ import argparse, bisect, collections, datetime, statistics, sys  # noqa: E401
 
 import one_thing as ot
 
-FACES, FOCUS = "humans/faces/tracked", "attention/focus"
+FACES, FOCUS, WORLD = "humans/faces/tracked", "attention/focus", "world/state"
 BEGINS = ("the eyes came", "the reading went", "the head came", "a new face")
 GONE = 2_000
 STILL = 5
@@ -68,13 +68,16 @@ def glances(rows):
 
 def turned(rows, found):
     """({how the glance began: how often the head was turned to that face because it looked}, [(why it had been with somebody before, seconds since that face's last glance ended or None)] where none is near)"""
-    out, last, others = collections.Counter(), (None, None), []
+    out, last, others, whose = collections.Counter(), (None, None), [], {}
     for at, topic, body in rows:
+        # The focus names a face by the world's track (`Attention::track_of`), a look by its passing id. Held id to id, 77 of 86 turns had "no glance near" (print 4277).
+        if topic == WORLD:
+            whose.update((name, one["track"]) for one in body.get("people") or [] for name in [*(one.get("ids") or []), one["track"]] if one.get("track"))
         if topic != FOCUS:
             continue
         now = (body.get("track"), body.get("why"))
         if now != last and body.get("why") == "facing":
-            theirs = [one for one in found if one["id"] == now[0] and one["from"] - 200 <= at]
+            theirs = [one for one in found if now[0] in (one["id"], whose.get(one["id"])) and one["from"] - 200 <= at]
             near = theirs and at <= max(one["to"] for one in theirs) + 1_500
             out[theirs[-1]["begins"] if near else "no glance of theirs"] += 1
             if not near:
@@ -156,6 +159,9 @@ def test():
     assert tell(real, 1) == "real" and glances(real)[0]["begins"] == BEGINS[0] and glances(real)[0]["turn"] > 40
     assert tell(real[:60], 1) == "too few" and tell([(1, FOCUS, {})], 1) is None
     assert glances([faces(0), faces(5_000)])[0]["ends"] == "it was gone" and glances([faces(0, facing=False), faces(300, facing=True)])[0]["begins"] == BEGINS[2]
+    # The same face under the world's own track.
+    named = [(0, WORLD, {"people": [{"track": "t-1", "ids": ["a"]}]})] + [(at, topic, {"track": "t-1", "why": "facing"}) if topic == FOCUS else (at, topic, body) for at, topic, body in rows]
+    assert turned(named, found) == turned(rows, found) and turned(named[1:], found) != turned(rows, found)
     # Blue's three, and a turn to somebody whose glance was long over, out of a line they had said.
     more = real + [(40_000, FOCUS, {"track": "b", "why": "heard"}), (41_000, FOCUS, {"track": "b", "why": "facing"})] + [faces(30_000, looking=True, name="b"), faces(30_300, looking=False, name="b")]
     more += [(1_200 + 20 * n, ot.JOINTS, {"name": ["base_yaw"], "position": [0.002 * n]}) for n in range(60)]
@@ -175,7 +181,7 @@ def main():
     ask.add_argument("files", nargs="+")
     args = ask.parse_args()
     since, until = (datetime.datetime.fromisoformat(f"{args.day}T{at}:00").replace(tzinfo=ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
-    rows = ot.need(sorted((one for name in args.files for one in ot.messages(name, (FACES, ot.JOINTS)) if since <= one[0] <= until), key=lambda one: one[0]), FACES, FOCUS)
+    rows = ot.need(sorted((one for name in args.files for one in ot.messages(name, (FACES, ot.JOINTS, WORLD)) if since <= one[0] <= until), key=lambda one: one[0]), FACES, FOCUS, WORLD)
     tell(rows, (until - since) / 3_600_000)
 
 
