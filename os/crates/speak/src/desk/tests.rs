@@ -1902,7 +1902,13 @@ fn nothing_that_rings_waits_for_an_answer_that_never_comes() {
         ..verdict("l-1", true)
     };
     let quiet = |json: serde_json::Value| serde_json::from_value::<MindDecision>(json).unwrap();
-    for how in ["none comes", "gone", "again"] {
+    for how in [
+        "none comes",
+        "gone",
+        "again",
+        "answered before it",
+        "nothing before it",
+    ] {
         let mut room = Room::new();
         room.desk.talks(of_line("l-1", TurnState::Speaking, None));
         room.desk
@@ -1916,6 +1922,17 @@ fn nothing_that_rings_waits_for_an_answer_that_never_comes() {
             "gone" => {
                 room.desk.judged(&care(None));
                 room.desk.mind_gone();
+            }
+            // Words of need are answered as they are read, and whoever judges the line may take longer than that answer.
+            "answered before it" => {
+                room.desk.ask(answer("a"), line("t-a")).unwrap();
+                room.steps(160);
+                room.desk.judged(&care(None));
+            }
+            "nothing before it" => {
+                let said = json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "said": false});
+                room.desk.decided(&quiet(said));
+                room.desk.judged(&care(None));
             }
             _ => {
                 room.desk.judged(&verdict("l-1", true));
