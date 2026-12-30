@@ -31,35 +31,47 @@ ENDS = {
 }
 
 
-def messages(paths, start=None, end=None):
+def read(paths, topics, start=None, end=None):
+    """Each message of `topics` in the order of the files: its topic and its body."""
+    marks = [f'"{topic}"' for topic in topics]
     for path in paths:
         opened = gzip.open(path, "rt") if path.endswith(".gz") else open(path)
         with opened as lines:
             try:
                 for line in lines:
-                    if "world/state" not in line:
+                    if not any(mark in line for mark in marks):
                         continue
                     try:
                         one = json.loads(line)
                     except ValueError:
                         continue
-                    if "payload_b64" in one:
-                        if one["header"].get("topic") != "world/state":
-                            continue
-                        at, body = one["header"].get("at_unix_ms") or one.get("recv_unix_ms"), None
-                    elif one.get("t") == "world/state":
-                        at, body = one.get("at"), one.get("b")
-                    else:
+                    coded = "payload_b64" in one
+                    topic = one["header"].get("topic") if coded else one.get("t")
+                    if topic not in topics:
                         continue
+                    at = one["header"].get("at_unix_ms") or one.get("recv_unix_ms") if coded else one.get("at")
                     if at and at > 1e14:
                         at /= 1000
                     if start and (not at or not start <= at / 1000 < end):
                         continue
-                    if body is None:
-                        body = json.loads(base64.b64decode(one["payload_b64"]))
-                    yield body
+                    yield topic, json.loads(base64.b64decode(one["payload_b64"])) if coded else one.get("b") or {}
             except EOFError:
                 pass  # still being written
+
+
+def asked(text):
+    """What both scripts are asked with: the files in their order, and the stretch."""
+    parser = argparse.ArgumentParser(description=text, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("bus", nargs="*")
+    parser.add_argument("--day")
+    parser.add_argument("--from", dest="start")
+    parser.add_argument("--to", dest="end")
+    parser.add_argument("--test", action="store_true")
+    args = parser.parse_args()
+    span = (None, None)
+    if args.day:
+        span = [datetime.datetime.strptime(f"{args.day} {t}", "%Y-%m-%d %H:%M").replace(tzinfo=ICT).timestamp() for t in (args.start, args.end)]
+    return args.test, sorted(p for path in args.bus for p in (glob.glob(path) or [path])), span
 
 
 class Count:
@@ -199,20 +211,11 @@ def test():
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("bus", nargs="*")
-    parser.add_argument("--day")
-    parser.add_argument("--from", dest="start")
-    parser.add_argument("--to", dest="end")
-    parser.add_argument("--test", action="store_true")
-    args = parser.parse_args()
-    if args.test:
+    testing, paths, span = asked(__doc__)
+    if testing:
         return test()
-    span = (None, None)
-    if args.day:
-        span = [datetime.datetime.strptime(f"{args.day} {t}", "%Y-%m-%d %H:%M").replace(tzinfo=ICT).timestamp() for t in (args.start, args.end)]
     count = Count()
-    for world in messages(sorted(p for path in args.bus for p in (glob.glob(path) or [path])), *span):
+    for _, world in read(paths, ("world/state",), *span):
         count.take(world)
     if not count.at:
         sys.exit("NOTHING READ: no world/state in that stretch")
