@@ -20,6 +20,10 @@
 
 `stop_word_asked.py` reads from `pai-mind`'s journal how long the model takes to say what such a sound was, and which of its two answers came last.
 
+`new_rule.py` replays over each push the arm said it felt the rule of #13202, and says which of them would still be one, with a hand on the pads and without.
+
+`said_stuck.py` says of each time the body called a joint stuck whether that joint was asked to be anywhere else.
+
 `arm_hands.py` lays beside each push the arm says it felt what the arm was doing by itself: getting up, lying down, which joint was behind.
 
 `whose_stop.py` says of an answer that broke off with nobody speaking whether `pai-gate` had stopped it, and by whose word.
