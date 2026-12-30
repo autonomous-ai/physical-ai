@@ -1487,5 +1487,13 @@ async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
             .filter(|words| words.contains("A shelf with a red box."))
             .count();
         assert_eq!(times, usize::from(cut), "cut: {cut}, {told:#?}");
+        // And that is the very thought behind their words, not the one after it.
+        let theirs = told.iter().find(|words| words.contains("how are you?"));
+        let theirs = theirs.expect("a thought behind their words");
+        assert_eq!(
+            theirs.contains("A shelf with a red box."),
+            cut,
+            "cut: {cut}, {told:#?}"
+        );
     }
 }
