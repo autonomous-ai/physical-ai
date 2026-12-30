@@ -127,12 +127,19 @@ pub struct Said {
 pub fn read(line: &str) -> Said {
     let mut said = Said::default();
     let line = line.trim().trim_matches(['"', '*', '.']);
+    // Where the hour just read begins: a comma or an "and" in its words ends none of them.
+    let mut hour_from = None;
     for part in line
         .split([';', ','])
         .flat_map(|part| part.split(". "))
         .flat_map(|part| part.split(" and "))
     {
         let part = part.trim_matches(|c: char| c.is_whitespace() || "\"'.()*".contains(c));
+        if part.is_empty() {
+            continue;
+        }
+        let from = part.as_ptr() as usize - line.as_ptr() as usize;
+        let of_an_hour = hour_from.take().filter(|at| !line[*at..from].contains(';'));
         let small = part.to_lowercase();
         if let Some(rest) = (small.strip_prefix("again in ")).or(small.strip_prefix("again after "))
         {
@@ -144,8 +151,17 @@ pub fn read(line: &str) -> Said {
             said.hours_over.extend(over.map(|(minute, _)| minute));
         } else if let Some(hour) = hour(part) {
             said.hours.push(hour);
-        } else if let Some(on) = On::named(&small).filter(|on| !said.names.contains(on)) {
-            said.names.push(on);
+            hour_from = Some(from);
+        } else if let Some(on) = On::named(&small) {
+            if !said.names.contains(&on) {
+                said.names.push(on);
+            }
+        } else if let Some(at) = of_an_hour
+            && let Some(whole) = hour(&line[at..from + part.len()])
+            && let Some(last) = said.hours.last_mut()
+        {
+            *last = whole;
+            hour_from = Some(at);
         }
     }
     said
@@ -531,6 +547,22 @@ mod tests {
         let said = read("Their call. Again in 10. At 17:50 the bus.");
         assert_eq!((said.names, said.again), (vec![On::Call], Some(10)));
         assert_eq!(said.hours, [(17 * 60 + 50, "the bus".into())]);
+        // Its words are told back to it as it wrote them, and not to the first comma.
+        for (line, about) in [
+            (
+                "at 17:50 whether the bread, the milk and the tea are there, the air; again in 10",
+                "whether the bread, the milk and the tea are there",
+            ),
+            (
+                "the air, at 17:50 whether both of them, or one, are back. Again in 10",
+                "whether both of them, or one, are back",
+            ),
+            ("the air; at 17:50 the bus; the cat; again in 10", "the bus"),
+        ] {
+            let said = read(line);
+            assert_eq!((said.names, said.again), (vec![On::Air], Some(10)));
+            assert_eq!(said.hours, [(17 * 60 + 50, about.into())], "{line}");
+        }
         for none in [
             "",
             "nothing",
