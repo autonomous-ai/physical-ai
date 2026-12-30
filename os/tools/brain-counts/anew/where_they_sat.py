@@ -9,6 +9,9 @@ The direction: where the face lay in the picture, with where the camera pointed 
 nothing in it. In widths of the picture. For each visit begun anew the lost one nearest by it is the guess. **Who it was** is the world's own word later on (`people[].ids`), as in
 `two_at_once.py`; where nobody can say it is in no share.
 
+**A second guess, set on 30 December at 14:25 after the first had failed on that day's morning (3 right, 21 wrong), and to be judged by other hours than those:** of all lost ones within
+half a face's width in that direction, the one that was seen last. Whoever has begun anew five times has left five visits at one place, and the nearest of them is any of the five.
+
 Reads `world/state`, `humans/faces/tracked`, `body/now` and `body/joint_states`, whole. Prints counts alone: no name, no id, no place.
 """
 import bisect, collections, math, sys
@@ -24,7 +27,7 @@ STEPS = (0.5, 1, 2, 4)  # how far apart, in widths of the face
 class Sat(two_at_once.Pairs):
     def __init__(self):
         super().__init__()
-        self.yaw, self.wide, self.sat, self.guess, self.looks = None, {}, {}, {}, []
+        self.yaw, self.wide, self.sat, self.guess, self.newest, self.looks = None, {}, {}, {}, {}, []
 
     def joints(self, body):
         names, at = body.get("name") or [], body.get("position") or []
@@ -39,6 +42,7 @@ class Sat(two_at_once.Pairs):
         at, was = int(world.get("at_ms") or 0) * 1000, len(self.born)
         people = {(one.get("visit") or {}).get("id"): one for one in world.get("people") or []}
         people.pop(None, None)
+        self.last_seen = dict(self.last)
         lost = [v for v, t in self.last.items() if v not in people and at - t < STAY]
         super().take(world)
         now = {}
@@ -51,6 +55,8 @@ class Sat(two_at_once.Pairs):
                 place, wide = now[visit]
                 near = sorted((abs(self.sat[one][0] - place) / max(wide, self.sat[one][1]), one) for one in lost if one in self.sat)
                 self.guess[visit] = near[:2]
+                there = [one for far, one in near if far <= STEPS[0]]
+                self.newest[visit] = (max(there, key=self.last_seen.get), len(there)) if there else (None, 0)
         self.sat.update(now)
         if people and (not self.looks or at - self.looks[-1] >= 1_000_000):
             self.looks.append(at)
@@ -91,6 +97,19 @@ class Sat(two_at_once.Pairs):
         names = ["within half a face's width", "within one", "within two", "within four", "further off"]
         for step, name in enumerate(names):
             out.append(f"| {name} | " + " | ".join(str(table[step, alone, what]) for alone in ("one", "two") for what in ("right", "wrong", "open")) + " |")
+        second = collections.Counter()
+        for visit, way, _ in self.born:
+            if way in ("two new", "two lost", "one for one") and visit in self.newest:
+                who, there = self.newest[visit]
+                was, beside = self.known(visit)
+                what = "none" if who is None else "right" if was == who else "another" if was is not None else "beside" if who in beside else "open"
+                second[what, min(there, 3)] += 1
+        out += ["", "| **the second guess:** the one seen last, of the lost ones in that direction | one was there | two | three and more |", "|---|---:|---:|---:|"]
+        for what, says in (("right", "right"), ("another", "wrong: another one's visit went on"), ("beside", "wrong: that one is there again beside it"), ("open", "nobody can say")):
+            out.append(f"| {says} | " + " | ".join(str(second[what, n]) for n in (1, 2, 3)) + " |")
+        out.append(f"| nobody had sat there | {second['none', 0]} | | |")
+        good, bad = (sum(second[what, n] for what in whats for n in (1, 2, 3)) for whats in (("right",), ("another", "beside")))
+        out.append(f"\n**{good} right, {bad} wrong**" + ("" if good + bad >= 20 else ": under 20, too few to go by"))
         return "\n".join(out)
 
 
@@ -122,6 +141,9 @@ def test():
     # Two sat close together.
     told = play([(0, 0, a, ("b", o, 0.32)), (3, 0), (5, 0, ("d", o + 5, 0.32)), (7, 0, ("b", o, 0.32, "d"))]).says()
     assert "| within half a face's width | 0 | 0 | 0 | 1 | 0 | 0 |" in told, told
+    # Somebody began anew twice at one place: the last of the two is the one that goes on.
+    told = play([(0, 0, a, b), (3, 0, b), (5, 0, b, ("c", o + 5, 0.3)), (8, 0, b), (10, 0, b, ("d", o + 10, 0.301)), (12, 0, b, ("c", o + 5, 0.3, "d"))]).says()
+    assert "| right | 0 | 1 | 0 |" in told and "**1 right, 0 wrong**" in told, told
     # The head moved once in a hundred seconds, and just as they were lost: 1 beside next to nothing by chance.
     looks = [(n, 0, a, b) for n in range(100)] + [(100, 0.2), (100.2, 0.2), (100.4, 0.2, ("c", o + 100.4, 0.5))]
     had, chance, n = play(looks).base()
