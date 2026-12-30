@@ -27021,6 +27021,91 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
     }
 }
 
+/// The eyes lost a face and found it again under a new number (30 Dec: "my disk is nearly full" three times in nine minutes).
+/// Whether whoever is here heard it nobody can tell: the question is told so, and its "yes" keeps the remark. Somebody
+/// recognised who wasn't there for it is told it, and nobody asks.
+#[tokio::test]
+async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
+    struct Desk(Value);
+    impl Senses for Desk {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            vec![Own {
+                ago: Duration::from_secs(114),
+                theirs: false,
+                by: Sayer::default(),
+                text: "My disk is nearly full.".into(),
+                cut: false,
+                as_is: false,
+                of: vec!["ask-1".into()],
+                unheard: String::new(),
+            }]
+        }
+    }
+    struct ByQuestion(&'static str, std::sync::Mutex<Vec<String>>);
+    impl model::Model for ByQuestion {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let answer = if told.contains("Did the lamp's words already do it") {
+                assert!(told.contains("nobody can tell"));
+                let words = ask.messages[1]["content"].as_str().unwrap_or_default();
+                self.1.lock().unwrap().push(words.to_owned());
+                self.0
+            } else if told.contains("Answer with one word") {
+                "no"
+            } else {
+                "I'm running out of room."
+            };
+            let (tx, rx) = mpsc::channel(2);
+            tokio::spawn(async move {
+                let _ = tx.send(model::Piece::Text(answer.into())).await;
+                let _ = tx.send(model::Piece::Done).await;
+            });
+            rx
+        }
+    }
+    for (what, person, did_it, asked, said) in [
+        ("the same, by the question", None, "yes", 1, false),
+        ("news, by the question", None, "no", 1, true),
+        (
+            "somebody recognised",
+            Some("p-000000000000000b"),
+            "yes",
+            0,
+            true,
+        ),
+    ] {
+        let mut world = standing();
+        world["here"] = json!({"someone": true, "since_us": clock::now_us()});
+        world["people"] = json!([{"face": {"n": 2}, "person": person, "here_s": 0}]);
+        let model = Arc::new(ByQuestion(did_it, std::sync::Mutex::default()));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(world)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        (mind.company.lock().unwrap()).observe(&json!({"people": [{"face": {"n": 1}}]}), 1, 0);
+        let talk = json!({"id": "s-7-1", "what": "tell them that my disk is nearly full",
+            "args": {(pai_msgs::MindTalk::CHOSEN_US): clock::now_us()}});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
+        assert_eq!(decision.said, said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::ALREADY_SAID);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        let told = model.1.lock().unwrap();
+        assert_eq!(told.len(), asked, "{what}");
+        let line = "to whoever was here then, the lamp said: \"My disk is nearly full.\"";
+        assert!(told.iter().all(|told| told.contains(line)), "{told:?}");
+    }
+}
+
 /// The lamp asked something eleven minutes ago, and its last lines are gone. Whoever is there has answered it, or
 /// was silent. What they answered then is asked about, and it may be spoken of further; what they left open stays
 /// unsaid, with nobody asked. What they said after its next remark is no answer to the first.

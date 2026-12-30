@@ -209,6 +209,13 @@ is not done when the thought is for somebody else, when something in it has chan
 news, when it asks or offers something they weren't asked or offered, when the words only \
 promised it for later, or when they were cut off before it. Answer with one word: yes or no.";
 
+/// Told behind [`DID_IT`] with the lines of [`Mind::said_here`]. The eyes lose a face and find it again under a new number, and
+/// whoever has one was told everything as new: "my disk is nearly full" three times in nine minutes (30 Dec, #13270).
+const TO_WHOEVER_WAS_HERE: &str = " What the lamp said \"to whoever was here then\" may have been heard by the one who \
+is here now, or by somebody else: nobody can tell. Words about the room, a thing or the lamp itself did it all the \
+same. A greeting, or words to somebody about them, did it only for the one they were said to. \
+A warning that somebody may be hurt, or that something burns, floods or breaks, isn't done by having been said.";
+
 /// What was said by both sides since the step that chose a `talk` began, or since their last line, when that came
 /// before: its answer may be what the thought is of.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -338,6 +345,26 @@ impl Mind {
         (!said.is_empty()).then_some(Since { chosen, said })
     }
 
+    /// The lamp's own last lines of before `since`, where nobody here is known to have heard one ([`crate::asked_before::before`]
+    /// had none) and nobody is recognised: whoever is here may be the same as then. Somebody recognised who heard none is told all.
+    fn said_here(
+        &self,
+        own: &[crate::Own],
+        now: &Sayer,
+        world: Option<&Value>,
+        since: Option<&Since>,
+    ) -> Vec<crate::lately::Line> {
+        let people = world.and_then(|world| world["people"].as_array());
+        if people
+            .is_none_or(|here| here.is_empty() || here.iter().any(|one| one["person"].is_string()))
+        {
+            return Vec::new();
+        }
+        let mut lines = self.lines_since(own, now, world, Duration::MAX);
+        lines.retain(|line| !line.theirs && since.is_none_or(|since| !since.said.contains(line)));
+        lines
+    }
+
     /// Whether anybody ended a line to the lamp after the step that chose a `talk` began, at `chosen_us`: the step didn't
     /// know those words. A line whose end nobody told says nothing here.
     fn spoke_since(&self, chosen_us: Option<u64>) -> bool {
@@ -349,9 +376,29 @@ impl Mind {
 
     /// Start this beside recall. Its answer decides whether to speak, so
     /// the wording may begin before it comes back.
-    fn ask_did_it(&self, talk: &Talk, since: Option<&Since>) -> Option<mpsc::Receiver<Piece>> {
-        let since = since.filter(|since| since.said.iter().any(|line| !line.theirs))?;
-        let said = since.said.iter().map(|line| {
+    /// `here`: what it said before that, as [`Self::said_here`] has it.
+    fn ask_did_it(
+        &self,
+        talk: &Talk,
+        since: Option<&Since>,
+        here: &[crate::lately::Line],
+    ) -> Option<mpsc::Receiver<Piece>> {
+        let said = since.map_or(&[][..], |since| &since.said);
+        if here.is_empty() && said.iter().all(|line| line.theirs) {
+            return None;
+        }
+        let chosen = match since {
+            Some(since) => since.chosen,
+            None => Duration::from_micros(crate::clock::now_us().saturating_sub(talk.chosen_us?)),
+        };
+        let earlier = here.iter().map(|line| {
+            let when = crate::ago(line.ago);
+            format!(
+                "{when}, to whoever was here then, the lamp said: \"{}\"\n",
+                line.words
+            )
+        });
+        let said = said.iter().map(|line| {
             let what = match line.theirs {
                 true => line.told.clone(),
                 false => format!("the lamp said: \"{}\"", line.words),
@@ -362,11 +409,15 @@ impl Mind {
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
         let asked = format!(
             "{}The thought, {}: \"{}\"",
-            said.collect::<String>(),
-            crate::ago(since.chosen),
+            earlier.chain(said).collect::<String>(),
+            crate::ago(chosen),
             thought.replace('"', "'")
         );
-        let ask = crate::model::Ask::line(DID_IT, &asked, Vec::new())
+        let question = match here.is_empty() {
+            true => DID_IT.to_owned(),
+            false => format!("{DID_IT}{TO_WHOEVER_WAS_HERE}"),
+        };
+        let ask = crate::model::Ask::line(&question, &asked, Vec::new())
             .of("whether it did it", crate::model::A_WORD);
         Some(self.model.ask(ask))
     }
@@ -991,7 +1042,11 @@ impl Mind {
                 None
             };
             let already = if known {
-                self.ask_did_it(&talk, since.as_ref())
+                let here = match before.is_none() && talk.asked.is_none() {
+                    true => self.said_here(&own, &alone, world.as_ref(), since.as_ref()),
+                    false => Vec::new(),
+                };
+                self.ask_did_it(&talk, since.as_ref(), &here)
             } else {
                 None
             };
@@ -1091,7 +1146,7 @@ impl Mind {
             let _ = secret.set(pai_msgs::memory_record::Withheld::SignIn);
             talk.what = crate::sign_in::question(account);
             if own_words
-                && let Some(answer) = self.ask_did_it(&talk, since.as_ref())
+                && let Some(answer) = self.ask_did_it(&talk, since.as_ref(), &[])
                 && Self::did_it(&talk.id, answer, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
             {
                 let kept = Taken {
