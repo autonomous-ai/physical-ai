@@ -121,6 +121,11 @@ def called(found, times):
     return kept, none, sorted(waits)
 
 
+def with_before(found, kept, begin):
+    """A design is asked about from `begin` on: what the lamp had thought by then it had, whatever the design (Reviewer 5, 8218379154 on #13196)."""
+    return kept | {one["id"] for one in found if one["at"] < begin}
+
+
 def grounds(found, talk, since):
     """Of each thing it said from `since` on, by words a thought had put down and nobody had spoken: ([for each such word the thoughts that had it by then], the thought it was said for)."""
     spoken = sorted([(at, words) for at, _, words, _ in talk if words] + [(one["at"], one["heard"]) for one in found if one["heard"]], key=lambda one: one[0])
@@ -355,6 +360,13 @@ def test():
     talk = [(15_000, None, frozenset({"rain"}), None), (20_000, frozenset({"cup", "rain", "moon"}), frozenset(), None), (40_000, frozenset({"cup"}), frozenset(), "b-1"), (45_000, frozenset({"rain"}), frozenset(), None)]
     assert grounds(seen, talk, 0) == [([["a"]], None), ([["a", "c"]], "b")] and len(grounds(seen, talk, 30_000)) == 1
     assert [rests(grounds(seen, talk, 0), kept) for kept in ({"a", "b"}, {"b", "c"}, {"b"}, {"c"})] == [0, 1, 2, 1]
+    # A call for every thought loses nothing, also of what it had seen before the time asked about; as many calls as before, and that is still missed by a design without them.
+    day_ = [{**saw(f"s-{n}", n * 60_000, *([word(n) + "cup"] if n % 2 else [])), "cause": "clock", "page": "", "facts": "", "where": "nobody", "deeds": [], "thought": frozenset()} for n in range(180)]
+    its = [(one["at"] + 40 * 60_000, next(iter(one["sensed"])), one["at"]) for one in day_ if one["sensed"]]
+    talk, begin = [(at, frozenset({name}), frozenset(), None) for at, name, _ in its], 60 * 60_000
+    whole, half = (with_before(day_, called(day_, [one["at"] for one in day_[60::step]])[0], begin) for step in (1, 2))
+    those = grounds(day_, talk, begin)
+    assert rests(those, whole) == 0 and rests(those, half) == sum(begin <= seen_ for *_, seen_ in its) > 40 and tell(day_, whole, None, begin, None, talk)["what it said by one"] == "MISSED: no better than luck", "nothing is left out, so nothing is saved"
     # In a record: what was seen, what was heard in a thought's page, and what the talk was asked and said.
     page = 'Heard since the last moment:\n  - {"words": "a \\"cup\\" of tea"}\n'
     about = {"by": "talker", "id": "d-1", "at_ms": 9_000}
@@ -403,7 +415,7 @@ def main():
         if not kept:
             sys.exit(f"none of the {len(first)} times in {os.path.basename(given.times)} lies up to 15 s before a whole thought of that time")
         print(f"{len(times)} calls between {given.begin} and {given.to}; {len(waits)} stand for {len(kept)} thoughts, {none} for none: nothing is known of those. The thought began {waits[len(waits) // 2]:.1f} s behind its call in the middle, nine in ten within {waits[len(waits) * 9 // 10]:.1f} s\n")
-        return tell(found, kept, None, begin, began, talk)
+        return tell(found, with_before(found, kept, begin), None, begin, began, talk)
     if not given.kept:
         kept, _ = stand_in(found)
         by = stand_in([step for step in found if step["at"] >= begin])[1]
@@ -412,7 +424,7 @@ def main():
     known = sum(step["id"] in kept for step in found if step["at"] >= begin)
     if not known:
         sys.exit(f"none of the {len(kept)} ids in {os.path.basename(given.kept)} is a whole thought of that time")
-    return tell(found, kept, None, begin, began, talk)
+    return tell(found, with_before(found, kept, begin), None, begin, began, talk)
 
 
 if __name__ == "__main__":
