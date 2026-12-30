@@ -1,0 +1,9 @@
+ok; 92 lines, 368 calls; {'said to it': 47, 'nothing asked': 45}
+round 1 22:10:47
+round 2 22:15:43
+| | lines | answers | only a look, the sentence alone | told that it took it so |
+|---|---:|---:|---:|---:|
+| nothing asked | 45 | 90 | 45 | 46 |
+| said to it | 47 | 94 | 0 | 4 |
+said to it and only a look, lines [64, 64, 148, 148] · its function gone, lines [145]
+**MISSED**: somebody loses theirs {'calls': 368, 'prompt_tokens': 7184340, 'completion_tokens': 5980}
