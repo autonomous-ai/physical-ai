@@ -6192,8 +6192,8 @@ def scene_once_thing(messages, report, args, requests):
     told_once_it_happened(messages, report, args, "a book beside you", "anna's", line and line.at_us + BOOK_AFTER_US)
 
 
-# `once-thing.scene` lays the thing in the camera's picture at 1:00; their line is over at 0:20.
-BOOK_AFTER_US = 40_000_000
+# `once-thing.scene` lays the thing in the camera's picture at 1:15; their line is over at 0:20.
+BOOK_AFTER_US = 55_000_000
 
 
 def photo_told(messages):

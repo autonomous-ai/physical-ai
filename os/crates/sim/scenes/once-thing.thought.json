@@ -18,6 +18,8 @@
     },
     {
       "first": "the one you last wrote down, and the one you see now",
+      "when": "was taken 1 min ago",
+      "again": true,
       "first_ms": 500,
       "every_ms": 5,
       "say": "changed: yes\nthing: new, a red book lies on the desk\nwho: no\nseen: A desk with a mug, and a red book beside it."
