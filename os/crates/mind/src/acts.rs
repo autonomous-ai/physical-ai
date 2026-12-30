@@ -159,10 +159,11 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 /// meaning. Memory forgets by the words themselves, and "my nut allergy" may be kept as "allergic to
 /// nuts": the model alone can say whether that is what they meant.
 pub const CLOSEST: &str = "closest";
-/// Of what memory answered a [`FORGET`]: the lines it left as they were, as their words can't tell
-/// whether they are about the thing ("my pottery class is on Monday evenings", answered "... and yoga on
-/// Thursday", for [yoga, class]). They are told as [`CLOSEST`] lines, and held as those are
-/// ([`forgets_offered`]): one goes only after the person's yes.
+/// Of what memory answered a [`FORGET`]: the lines it left (their reply went), as their words can't
+/// tell whether they are about the thing ("my pottery class is on Monday evenings", answered "... and
+/// yoga on Thursday", for [yoga, class]). They are told as [`CLOSEST`] lines, and held as those are
+/// ([`forgets_offered`]): one goes only after the person's yes. Alone, they are no forget done: nothing
+/// is asked of what of theirs is still on ([`STAYS`]).
 pub const UNSURE: &str = "unsure";
 /// Beside what a [`FORGET`] came to: what the same person asked for about the very thing, which a forget doesn't end
 /// ([`crate::still_on`]).

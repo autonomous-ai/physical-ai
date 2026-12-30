@@ -44,6 +44,15 @@ A check during a conversation leaves the round due.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
   before made.
+- **Every entry that still holds is carried over in its own words**, unless the talk changes what
+  it says or it breaks a rule of the list; something new of the same kind (another trip) is an
+  entry of its own and never takes an older one's place. Memory gives each entry a number on its
+  page (`<!-- learned-through: N; entries: ... -->`, one an entry, in order): the newest exchange
+  it can have anything of, which a forget goes by. It is no list of sources: two entries can have
+  the same one, and an entry the model rewords takes the newest number given with that
+  conversation, its last line's or a later one already on the list (the M10 kit on #13165, 30 Dec:
+  a ticket bought took the place of a flight still ahead, and an entry reworded with nothing new
+  took the next line's number).
 - **Resume after a restart.** Each successful batch sends `{op: "learned", from, person, list, through}`
   to `memory/remember`. Memory saves the list and its last exchange id (`through`) together.
   The next `memory/page` read for that person returns both from the same file. The learner
@@ -61,9 +70,11 @@ A check during a conversation leaves the round due.
   is left of that conversation is too, so it holds up none of the talk after it. Both only
   once something later is answered (at most three conversations on end), so while the model
   is out of reach nothing is lost.
-- **A forget** of one thing or everything that removed any talk
-  removes every list in `pai-memory` itself, since it can't be told which entry
-  came from what was forgotten; one of a person removes theirs and the room's. Each moves
+- **A forget** of one thing or everything that removed any talk takes off each person's list, in
+  `pai-memory` itself, each entry whose number is that of the oldest exchange that went or later,
+  and a list that lost one or had read that far is read again from its first line; the room's list
+  goes whole, and without that number every list goes. One of a person removes theirs and the
+  room's. Each moves
   the lists' one mark on. `pai-learn` takes
   the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
   back with the list, so memory refuses a list made across a forget
