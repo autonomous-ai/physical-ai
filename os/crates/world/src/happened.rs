@@ -763,19 +763,20 @@ impl List {
         went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
-    /// The list is full. How somebody stood to the lamp, whom a line was for and an act of the lamp's own idea that went as it was
-    /// meant to are of the moment, and some two thirds of all entries at a full desk: the oldest of them goes before what somebody
-    /// did or said, but for the newest [`OF_THE_MOMENT_KEPT`]. Faces stay with the comings and goings they belong to.
+    /// The list is full. How somebody stood to the lamp and whom a line was for are of the moment, and some 4 in 10 of all entries at a
+    /// full desk: the oldest of them goes before what somebody did or said, but for the newest [`OF_THE_MOMENT_KEPT`]. Else the
+    /// oldest of all goes. Faces stay with the comings and goings they belong to, and the lamp's own acts as long as those, as it
+    /// is asked why it did them (Bus on #13196).
     fn one_gives_way(&mut self) {
-        let of_the_moment = |told: &Happened| match told.kind {
-            WorldEventKind::Facing
-            | WorldEventKind::FacingAway
-            | WorldEventKind::Near
-            | WorldEventKind::MovedBack
-            | WorldEventKind::Judged => true,
-            WorldEventKind::Outcome => (told.went.as_ref())
-                .is_some_and(|went| went.outcome == Went::Did && went.asked_by.is_none()),
-            _ => false,
+        let of_the_moment = |told: &Happened| {
+            matches!(
+                told.kind,
+                WorldEventKind::Facing
+                    | WorldEventKind::FacingAway
+                    | WorldEventKind::Near
+                    | WorldEventKind::MovedBack
+                    | WorldEventKind::Judged
+            )
         };
         let mut theirs = (self.entries.iter().enumerate()).filter(|(_, told)| of_the_moment(told));
         let oldest = theirs.next().map(|(at, _)| at);

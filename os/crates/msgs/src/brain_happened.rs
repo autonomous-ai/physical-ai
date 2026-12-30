@@ -130,7 +130,8 @@ pub enum PutRightWhat {
     SameAsBefore,
     /// They were told as somebody who was here before, and are not that one.
     NotTheOneBefore,
-    /// They are plainly not those who were here before (`unlike`), where nothing had been said of it.
+    /// They are plainly not one or more of those who were here before (`unlike` has which), where nothing had been said of it. Whoever
+    /// comes back after somebody else is that too, so it is no word for somebody new.
     SomebodyElse,
     /// Who said the line, or that nobody in view did, where it couldn't be told.
     WhoSaidIt,
