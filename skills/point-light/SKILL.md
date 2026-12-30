@@ -2,7 +2,7 @@
 group: Light
 position: 16
 name: point-light
-description: When asked to point, aim or shine your light on something in front of you, or to light it up ("point the light at my book", "light my book", "aim your light at the paper"): your head bends over the desk, your light is on it, and you get the picture of it with that, so you need no look before. They know where it is; a thing they lost is look-for-things'.
+description: When asked to point, aim or shine your light on something in front of you, or to light it up ("point the light at my book", "light my book", "aim your light at the paper"): your head bends over the desk, your light is on it, and you get the picture of it with that, so you need no look before. They know where it is.
 ---
 
 # Point the light
