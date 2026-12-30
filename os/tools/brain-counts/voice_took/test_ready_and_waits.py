@@ -109,6 +109,25 @@ class Ready(unittest.TestCase):
             R.tell([{**day(10.3, 10.4), "wordless": [(900, 97), (300, 4), (400, None)]}])
         self.assertIn("in the end: 3; a person in it by the ears, of a hundred: 50 and more 1, less 1, not said 1  [4, 97]", out.getvalue())
 
+    def test_an_older_line_judged_late_holds_nothing(self):
+        """Rebrand's: l-2 is settled after the newer l-3, and the voice asks about the newest alone. A call in the older one is waited for."""
+        final = lambda line, at: (at, "hearing/line", {"line": line, "final": True, "words": "x"})
+        verdict = lambda line, at, settled=True: (at, "call/verdict", {"line": line, "settled": settled, "called": {"open": not settled}, "at_us": int(at * S)})
+        more = [turn("l-2", "speaking", 10.2), turn("l-2", "ended", 11.7), final("l-2", 11.7), turn("l-3", "speaking", 11.7), turn("l-3", "ended", 12.2), final("l-3", 12.2), verdict("l-3", 12.3), verdict("l-2", 12.7)]
+        self.assertEqual(self.spent(day(11.6, 12.5, more)), {"they talk": 600, "not judged": 100, "nothing": 200})
+        self.assertEqual(self.spent(day(11.6, 12.5, more + [verdict("l-2", 11.0, False)])), {"they talk": 600, "not judged": 300})
+
+    def test_if_it_waited_for_words(self):
+        """Ready at 10.3 beside a voice since 10.2. No word is ever read in it: it begins at once. One is, 0.4 s later: it has talked into that. One was, before: it waits as now."""
+        def by(*words, open_=False):
+            more = [turn("l-2", "speaking", 10.2), turn("l-2", "ended", 12.2), (12.3, "call/verdict", {"line": "l-2", "settled": True, "called": {"open": open_}, "at_us": int(12.3 * S)})]
+            one = day(10.3, 12.4, more + [(at, "hearing/turn", {"line": "l-2", "state": "speaking", "since_us": int(10.2 * S), "words": True}) for at in words])["by_words"]
+            return round(one["waits"], -1), one["into"] and (round(one["into"][0], -1), one["into"][1])
+        self.assertEqual(by(), (0, None))
+        self.assertEqual(by(10.7), (0, (400, "for others")))
+        self.assertEqual(by(10.7, open_=True), (0, (400, "for the lamp")))
+        self.assertEqual(by(10.25), (2000, None))
+
     def test_whose_line_it_stood_still_for(self):
         """Somebody else's line of 1.5 s, judged 1 s after; then a word of nobody's number; and one that turns out to be the asker's by what is known later."""
         final = lambda line, at, **more: (at, "hearing/line", {"line": line, "final": True, "words": "x", **more})
