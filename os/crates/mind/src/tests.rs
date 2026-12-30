@@ -27022,11 +27022,12 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
 }
 
 /// The eyes lost a face and found it again under a new number (30 Dec: "my disk is nearly full" three times in nine minutes).
-/// Whether whoever is here heard it nobody can tell: the question is told so, and its "yes" keeps the remark. Somebody
+/// Whether whoever is here heard it nobody can tell: the question is told so, also when it has just said something else to that
+/// face, and its "yes" keeps the remark. A warning goes out all the same, and so does one that nobody could tell of. Somebody
 /// recognised who wasn't there for it is told it, and nobody asks.
 #[tokio::test]
 async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
-    struct Desk(Value);
+    struct Desk(Value, bool);
     impl Senses for Desk {
         fn world(&self) -> Option<Value> {
             Some(self.0.clone())
@@ -27035,58 +27036,90 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
             Vec::new()
         }
         fn own_lines(&self) -> Vec<Own> {
-            vec![Own {
-                ago: Duration::from_secs(114),
+            let own = |ago, text: &str| Own {
+                ago: Duration::from_secs(ago),
                 theirs: false,
                 by: Sayer::default(),
-                text: "My disk is nearly full.".into(),
+                text: text.into(),
                 cut: false,
                 as_is: false,
-                of: vec!["ask-1".into()],
+                of: vec![format!("ask-{ago}")],
                 unheard: String::new(),
-            }]
+            };
+            let mut lines = vec![own(114, "My disk is nearly full.")];
+            lines.extend((self.1).then(|| own(2, "Was that for me?")));
+            lines
         }
     }
-    struct ByQuestion(&'static str, std::sync::Mutex<Vec<String>>);
+    struct ByQuestion {
+        did_it: &'static str,
+        hurt: Option<&'static str>,
+        asked: std::sync::Mutex<Vec<String>>,
+    }
     impl model::Model for ByQuestion {
         fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
             let told = ask.messages[0]["content"].as_str().unwrap_or_default();
             let answer = if told.contains("Did the lamp's words already do it") {
                 assert!(told.contains("nobody can tell"));
                 let words = ask.messages[1]["content"].as_str().unwrap_or_default();
-                self.1.lock().unwrap().push(words.to_owned());
-                self.0
+                self.asked.lock().unwrap().push(words.to_owned());
+                Some(self.did_it)
+            } else if told == include_str!("may_be_hurt.md").trim_end() {
+                self.hurt
             } else if told.contains("Answer with one word") {
-                "no"
+                Some("no")
             } else {
-                "I'm running out of room."
+                Some("I'm running out of room.")
             };
             let (tx, rx) = mpsc::channel(2);
             tokio::spawn(async move {
-                let _ = tx.send(model::Piece::Text(answer.into())).await;
+                let piece = match answer {
+                    Some(answer) => model::Piece::Text(answer.into()),
+                    None => model::Piece::Failed("away".into()),
+                };
+                let _ = tx.send(piece).await;
                 let _ = tx.send(model::Piece::Done).await;
             });
             rx
         }
     }
-    for (what, person, did_it, asked, said) in [
-        ("the same, by the question", None, "yes", 1, false),
-        ("news, by the question", None, "no", 1, true),
+    let known = Some("p-000000000000000b");
+    for (what, person, just_spoke, did_it, hurt, asked, said) in [
+        ("the same", None, false, "yes", Some("no"), 1, false),
+        (
+            "behind a word to them",
+            None,
+            true,
+            "yes",
+            Some("no"),
+            1,
+            false,
+        ),
+        ("news", None, false, "no", Some("no"), 1, true),
+        ("a warning", None, false, "yes", Some("yes"), 1, true),
+        ("nobody can tell", None, false, "yes", None, 1, true),
         (
             "somebody recognised",
-            Some("p-000000000000000b"),
+            known,
+            false,
             "yes",
+            Some("no"),
             0,
             true,
         ),
     ] {
         let mut world = standing();
         world["here"] = json!({"someone": true, "since_us": clock::now_us()});
-        world["people"] = json!([{"face": {"n": 2}, "person": person, "here_s": 0}]);
-        let model = Arc::new(ByQuestion(did_it, std::sync::Mutex::default()));
+        world["people"] = json!([{"face": {"n": 2}, "person": person, "here_s": 5}]);
+        let asks = std::sync::Mutex::default();
+        let model = Arc::new(ByQuestion {
+            did_it,
+            hurt,
+            asked: asks,
+        });
         let mind = Mind::new(
             model.clone(),
-            Arc::new(Desk(world)),
+            Arc::new(Desk(world, just_spoke)),
             Arc::new(Kept::default()),
             Arc::new(Stage::default()),
         );
@@ -27099,7 +27132,7 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
         assert_eq!(decision.said, said, "{what}");
         let quiet = (!said).then_some(moment::quiet::ALREADY_SAID);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
-        let told = model.1.lock().unwrap();
+        let told = model.asked.lock().unwrap();
         assert_eq!(told.len(), asked, "{what}");
         let line = "to whoever was here then, the lamp said: \"My disk is nearly full.\"";
         assert!(told.iter().all(|told| told.contains(line)), "{told:?}");

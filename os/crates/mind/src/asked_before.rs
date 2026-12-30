@@ -516,6 +516,16 @@ impl Mind {
         (remarks, together)
     }
 
+    /// Whether somebody may be hurt, if this wish is about that: put, and not waited for.
+    pub(crate) fn ask_may_be_hurt(&self, lately: &str, wish: &str) -> mpsc::Receiver<Piece> {
+        let hurt = format!(
+            "Said:\n{}\nThe lamp is about to say: {}",
+            lately.trim(),
+            quoted(wish)
+        );
+        self.small_ask(HURT, hurt)
+    }
+
     /// The wish is known before the words are. Only a clear yes makes it a
     /// warning, including when this is the lamp's first remark in the room.
     pub(crate) async fn may_be_hurt(
@@ -524,12 +534,8 @@ impl Mind {
         wish: &str,
         until: Instant,
     ) -> Result<Option<String>, Warning> {
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {}",
-            lately.trim(),
-            quoted(wish)
-        );
-        let answer = self.small_word(HURT, hurt, until).await;
+        let answer = Self::small_reply(self.ask_may_be_hurt(lately, wish), until).await;
+        let answer = answer.as_deref().and_then(first);
         if answer.as_deref() == Some("yes") {
             eprintln!("pai-mind: somebody may be hurt, so the warning need not wait");
             return Err(Warning);
