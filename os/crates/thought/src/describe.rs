@@ -148,6 +148,31 @@ pub struct Said {
 }
 
 impl Said {
+    /// This one, with what the same question said beside the last still picture. A new thing is what that one says: only a clear no takes it back, and what can't be read, or
+    /// never came, loses nothing. One that is gone, moved or changed stays, as the still picture may be from before it came; what is different beside that is told with it: with a box put
+    /// down behind it the first answer spoke of the hand alone in 4 of 30 (Look-up on #13270, 30 December).
+    fn with(mut self, again: Option<Self>) -> Self {
+        let Some(again) = again else {
+            return self;
+        };
+        let thing = match again.thing {
+            _ if again.changed == Some(false) => String::new(),
+            Some(thing) => thing,
+            None => return self,
+        };
+        if self.names_new() {
+            self.thing = Some(thing);
+        } else if !thing.is_empty() && self.thing.as_deref() != Some(&thing) {
+            let first = self.thing.unwrap_or_default();
+            self.thing = Some(format!("{first}; {thing}"));
+        }
+        self
+    }
+
+    fn names_new(&self) -> bool {
+        self.thing.as_deref().is_some_and(is_new)
+    }
+
     /// What is different, in its own words: the thing, who came or went, and what they do now.
     fn different(&self) -> Option<String> {
         let thing = self.thing.as_deref().unwrap_or_default();
@@ -196,6 +221,10 @@ fn in_its_form(text: &str, begins: &[&str]) -> String {
     first_word(text)
         .filter(|word| begins.iter().any(|one| word.eq_ignore_ascii_case(one)))
         .map_or_else(String::new, |_| text.to_owned())
+}
+
+fn is_new(thing: &str) -> bool {
+    first_word(thing).is_some_and(|word| word.eq_ignore_ascii_case("new"))
 }
 
 fn first_word(text: &str) -> Option<&str> {
@@ -371,9 +400,10 @@ impl Describer {
                 && !place.who.gave_way_by_name_to(&who)
                 && !place.who.gave_way_plainly_to(&who, &view.world)
         });
-        // The still one is older than that, and goes by whoever was in it.
+        // The still one is older than that, and goes by whoever was in it. Where nobody is, each goes: whether its people have left the place's own picture doesn't say, which
+        // may have been taken as they went (Reviewer 5 on #13270, 30 December).
         for place in &mut self.places {
-            let gone = place.left;
+            let gone = place.left || view.nobody_here && !somebody;
             (place.still).take_if(|still| {
                 gone || still.who.gave_way_by_name_to(&who)
                     || still.who.gave_way_plainly_to(&who, &view.world)
@@ -605,15 +635,7 @@ impl Describer {
         }
         let answer = answer.map(|answer| read(&answer));
         let answer = match self.running.as_mut()?.first.take() {
-            // Only a clear no takes the thing back: what can't be read, or never came, loses nothing.
-            Some(mut first) => {
-                if answer.is_ok_and(|again| {
-                    again.changed == Some(false) || again.thing.as_deref() == Some("")
-                }) {
-                    first.thing = Some(String::new());
-                }
-                Ok(first)
-            }
+            Some(first) => Ok(first.with(answer.ok())),
             None => answer,
         };
         let answer = match answer {
@@ -656,7 +678,10 @@ impl Describer {
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
                 let was = was.map(|at| self.places.remove(at));
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
-                let still = was.filter(|_| moving).and_then(|was| {
+                // What is told as gone or changed may still stand in the older one, and its coming back would be nothing new.
+                let as_it_was = said.thing.as_deref() == Some("") || said.names_new();
+                let still = was.filter(|was| moving && as_it_was && !was.left);
+                let still = still.and_then(|was| {
                     if was.moving {
                         return was.still;
                     }
@@ -956,6 +981,116 @@ mod tests {
             });
             assert!(asked[3].contains(&was.data_url()));
             assert!(asked[3].contains("The older one was taken"));
+        }
+    }
+
+    /// Somebody who never rests puts a cup down, takes it away and puts it there again: each is told, though the still picture is from before the first.
+    #[tokio::test]
+    async fn what_is_gone_again_is_told() {
+        let (model, mut describer) = describer(&[
+            "seen: A desk.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
+            "changed: yes\nthing: gone, a cup\nwho: no\nseen: A desk.",
+            "changed: no",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
+        ]);
+        let mut news = Vec::new();
+        for at_s in 0..46 {
+            let moves = (at_s >= 15).then(|| 45 + at_s as usize % 2 * 40);
+            let picture = desk(at_s * S, 0, (15..25).contains(&at_s) || at_s >= 35, moves);
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                let Ended::Written { new, .. } = ended(&mut describer).await else {
+                    panic!("{at_s}")
+                };
+                news.extend(new.map(|new| (at_s, new.what)));
+            }
+            if news.len() == 3 {
+                break;
+            }
+            describer.taken();
+        }
+        let told = [(15, "new, a cup"), (25, "gone, a cup"), (35, "new, a cup")];
+        assert_eq!(news, told.map(|(at_s, what)| (at_s, what.to_owned())));
+        assert_eq!(model.asked.lock().unwrap().len(), 5);
+    }
+
+    /// What the second answer does to the first.
+    #[test]
+    fn two_answers_become_one() {
+        let said = |thing: &str| read(&format!("changed: yes\nthing: {thing}\nseen: A desk."));
+        let no = || Some(read("changed: no"));
+        let thing = |first: &str, again| said(first).with(again).thing.unwrap();
+        assert_eq!(thing("new, a cup", no()), "");
+        assert_eq!(thing("new, a cup", Some(said("no"))), "");
+        assert_eq!(
+            thing("new, a cup", Some(said("new, a red cup"))),
+            "new, a red cup"
+        );
+        assert_eq!(thing("new, a cup", Some(read("Well."))), "new, a cup");
+        assert_eq!(thing("new, a cup", None), "new, a cup");
+        assert_eq!(thing("gone, a cup", no()), "gone, a cup");
+        assert_eq!(
+            thing("gone, a hand", Some(said("new, a box"))),
+            "gone, a hand; new, a box"
+        );
+        assert_eq!(
+            thing("gone, a hand", Some(said("moved, a box"))),
+            "gone, a hand; moved, a box"
+        );
+        assert_eq!(
+            thing("gone, a cup", Some(said("gone, a cup"))),
+            "gone, a cup"
+        );
+        assert_eq!(thing("gone, a cup", Some(said("no"))), "gone, a cup");
+    }
+
+    /// Ana sits in the still picture. She is made out in none of those taken as she goes, the head turns away and the room is empty. Hers doesn't go out beside a guest's.
+    #[tokio::test]
+    async fn nor_does_a_still_one_outlive_an_empty_room() {
+        for (empty, asks) in [(true, 3), (false, 4)] {
+            let (model, mut describer) = describer(&[
+                "seen: Somebody at a desk.",
+                "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.",
+                "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
+                "changed: no",
+            ]);
+            let ana = View {
+                people: 1,
+                world: json!({"people": [{"face": {"n": 1}, "person": "ana"}]}),
+                ..View::default()
+            };
+            let guest = View {
+                people: 1,
+                world: json!({"people": [{"face": {"n": 2}, "person": null}]}),
+                ..View::default()
+            };
+            let none = |nobody_here| View {
+                nobody_here,
+                ..View::default()
+            };
+            for at_s in 0..46 {
+                let away = none(empty && at_s > 24);
+                describer.in_view(match at_s {
+                    0..=19 => &ana,
+                    20..=34 => &away,
+                    _ => &guest,
+                });
+                if (25..35).contains(&at_s) {
+                    continue;
+                }
+                let arm = (at_s >= 20).then(|| 45 + at_s as usize % 2 * 40);
+                let picture = desk(at_s * S, 0, at_s >= 35, arm);
+                if model.asked.lock().unwrap().len() < asks
+                    && describer.show(&picture, at_s * S, at_s * 1_000)
+                {
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+            }
+            let asked = model.asked.lock().unwrap();
+            let hers = desk(0, 0, false, None).data_url();
+            let hers = asked.iter().skip(2).filter(|asked| asked.contains(&hers));
+            assert_eq!((asked.len(), hers.count()), (asks, asks - 3), "{empty}");
         }
     }
 
