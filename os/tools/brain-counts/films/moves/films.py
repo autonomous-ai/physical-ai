@@ -4,7 +4,7 @@
     python3 films.py FOLDER [NAME ...]     NAME.mp4 for each, 25 pictures a second, without sound; needs `ffmpeg`. 13 sources, 870 MB, one after the other: the university's server refuses more at once
     python3 films.py --test                needs the sheets beside it
 
-All are of the AMI Meeting Corpus (https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0: volunteers who signed for being filmed, by a fixed camera low on the table and close or, in `-02`, `desk-08`, `-28`, `-34`, `-38`, one that sees the whole room.
+All are of the AMI Meeting Corpus (https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0: volunteers who signed for being filmed, by a fixed camera low on the table and close or, in `desk-02`, `-08`, `-28`, `-34` and `-38`, one that sees the whole room.
 The names tell nothing on purpose: whoever writes the second sheet mustn't know which are the quiet ones.
 What none of them is: the lamp's own lens and light. 352 points wide and from 2004 and 2005, so coarser than what the lamp sees; and hardly a thing is seen being put on the table, as the table lies below the picture."""
 import pathlib
