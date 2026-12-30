@@ -1,0 +1,26 @@
+535 visits begun anew with somebody lost; 262 of them by a face near the lamp
+
+| by their prints it is | two new, near | far | two lost, near | far | one for one, near | far | all, near | far |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| one of those just lost | 20 | 1 | 9 | 4 | 6 | 0 | 35 | 5 |
+| somebody from before, not one of those just lost | 6 | 10 | 7 | 2 | 17 | 42 | 30 | 54 |
+| one of the lost, and somebody else than that one: they contradict themselves | 56 | 12 | 21 | 10 | 51 | 12 | 128 | 34 |
+| somebody else than all of those just lost | 1 | 3 | 3 | 0 | 4 | 1 | 8 | 4 |
+| somebody else than some of the lost; the others are open | 9 | 4 | 12 | 5 | 15 | 4 | 36 | 13 |
+| nothing of it | 16 | 94 | 4 | 61 | 5 | 8 | 25 | 163 |
+
+| the eyes know them as one of the lost | near | far |
+|---|---:|---:|
+| had said so before the visit began; the lamp put it right later | 0 | 0 |
+| had said so before the visit began; the lamp never did | 4 | 0 |
+| said so only later; the lamp put it right later | 29 | 5 |
+| said so only later; the lamp never did | 2 | 0 |
+
+| the one seen last in that direction, by the eyes | one was there | two | three and more |
+|---|---:|---:|---:|
+| is them | 8 | 8 | 4 |
+| isn't: it's another of the lost | 5 | 2 | 2 |
+| isn't: it's somebody else | 42 | 13 | 7 |
+| nobody can say | 74 | 34 | 31 |
+
+**20 right, 71 wrong**
