@@ -142,7 +142,7 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **The same with somebody talking into the story: `story-talked-into`.** Said by the lamp's own `pai-speak` (`--lamp-speaks`). The story stands still while they talk, so its sentence takes long. The timer's words wait for the end of that sentence (`at-the-first-break`), nothing gives them up meanwhile (`never-given-up`), and the story goes on at the sample it stood at (`goes-on`).
 
-**A warning that somebody talks into: `warning-talked-into`.** The lamp calls out that something is burning, and into that somebody asks it "what is it?" (`their-line`). The warning is said to its end (`warned-whole`), and their answer comes behind it (`answered`, `answer-behind-it`). A line to the lamp ends whatever else it says of its own. Both models are scripted.
+**A warning that somebody talks into: `warning-talked-into`.** The lamp calls out that something is burning, and into that somebody asks it "what is it?" (`their-line`). The warning is said to its end (`warned-whole`), and their answer comes behind it (`answered`, `answer-behind-it`). A line to the lamp ends whatever else it says of its own. Said by the lamp's own `pai-speak` (`--lamp-speaks`); both models are scripted.
 
 **An alarm called off during the good night: `asleep-called-off`.** They speak into it, so the lamp stays awake (`stays-awake`), and the alarm never sounds (`called-off`). Then a hand wakes the sleeping lamp one second before the next is due: told once (`rings-once`).
 
