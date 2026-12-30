@@ -266,6 +266,8 @@ struct Stage {
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
+    /// How each of those ends on `act/progress`, as soon as it is asked: never by default.
+    requests_end: Option<Went>,
     /// Every act waits behind this one.
     behind: Option<&'static str>,
     /// The voice refuses, with this code.
@@ -554,6 +556,25 @@ impl acts::Actors for Stage {
     fn request(&self, request: &pai_msgs::ActRequest) {
         request.check().unwrap();
         self.requests.lock().unwrap().push(request.clone());
+        if let Some(went) = self.requests_end {
+            self.outcomes.keep(RobotOutcome {
+                ask: request.id.clone(),
+                cause: None,
+                who: Actor::Body,
+                what: format!("act.{}", request.action.what),
+                outcome: went,
+                effect: None,
+                changes: Vec::new(),
+                why: None,
+                by: None,
+                by_ask: None,
+                from: None,
+                at_us: 1,
+                took_ms: 1,
+                undone: Vec::new(),
+                heard: None,
+            });
+        }
     }
     fn take_back(&self, call_id: &str) {
         self.unsaid.lock().unwrap().push(format!("goal-{call_id}"));
@@ -7166,6 +7187,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
+        marked_acts: Vec::new(),
         begun: Vec::new(),
         lit: Vec::new(),
         set_light: false,
@@ -26625,18 +26647,19 @@ async fn a_time_its_words_only_guessed_is_asked_behind_them_and_told() {
     assert_eq!(asked[2].messages.last().unwrap()["role"], "tool");
 }
 
-/// A nod of its own idea belongs beside its words. One that a look back asks for, behind them, isn't made (10 of 100
-/// plain lines, 27 Dec), and nothing is said of it.
+/// Behind plain words that nobody counts on there is no look back, so no nod of its own idea comes a second late, and
+/// nothing is said of it.
 #[tokio::test]
 async fn no_gesture_comes_behind_its_words() {
     let late = Turn::says(&["nothing"]).calling(acts::ACT, json!({"name": "nod"}));
     let turns = vec![Turn::says(&["Aw, thank you."]), late.undone()];
     let (mind, model, _, stage) = acting(turns, Stage::default());
+    mind.thinks_first_with(Scripted::new(vec![Turn::says(&["no"]).undone()]));
     let (decision, out) = hear(&mind, line("l-1", "I like your colour today.")).await;
     assert_eq!(out.concat().trim(), "Aw, thank you.");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
     assert!(stage.asked().is_empty());
-    assert_eq!(model.asked().len(), 2);
+    assert_eq!(model.asked().len(), 1);
 }
 
 /// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.416).
@@ -26838,6 +26861,68 @@ async fn a_look_back_says_nothing_aloud() {
     let (_, out) = hear(&mind, line("l-1", "Look up why the sky is blue.")).await;
     assert!(!out.concat().contains("check"), "{out:?}");
     assert!(model.asked().len() >= 2);
+}
+
+/// "Can you nod for me?" got "There." and no nod: the look back called the nod, and it was thrown away (Nova, 30 Dec,
+/// #13107). The nod is done now, and its words are not heard, as the look back says none.
+#[tokio::test]
+async fn a_nod_a_look_back_calls_is_done_and_its_words_are_not_said() {
+    let nod = json!({"name": "nod", "say": "There."});
+    let turns = vec![
+        Turn::says(&["There."]),
+        Turn::says(&["nothing"]).calling(acts::ACT, nod).undone(),
+        Turn::says(&["nothing"]).undone(),
+    ];
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(turns, stage);
+    let (decision, out) = hear(&mind, line("l-1", "Can you nod for me?")).await;
+    let names: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
+    assert_eq!(names, [BODY_MOVE.name], "{out:?}");
+    let told: Vec<_> = (decision.acts.iter())
+        .map(|act| (act.actor.as_str(), act.looked_back))
+        .collect();
+    assert_eq!(told, [("body", true)]);
+    // The answer, the look that nods, and one more that finds nothing left.
+    assert_eq!(model.asked().len(), 3);
+    let heard = out.concat().replace(crate::WHOLE_SO_FAR, "");
+    assert_eq!(heard.trim(), "There.", "{out:?}");
+}
+
+/// "[nod] There.": the mark made the nod, and the look back, told only of what was called, calls it once more. Made
+/// already it isn't made again; a mark that was dropped is made once by the look (Builder 3 on #13287; Nova k=49,
+/// `body act.nod dropped`, 30 Dec).
+#[tokio::test]
+async fn a_nod_its_words_marked_is_made_once() {
+    // Not over yet as the look back answers: five of the seven in the record.
+    for (mark, nods) in [
+        (None, 0),
+        (Some(Went::Did), 0),
+        (Some(Went::Cut), 0),
+        (Some(Went::Dropped), 1),
+    ] {
+        let nod = json!({"name": "nod", "say": "There."});
+        let turns = vec![
+            Turn::says(&["[nod] There."]),
+            Turn::says(&["nothing"]).calling(acts::ACT, nod).undone(),
+            Turn::says(&["nothing"]).undone(),
+        ];
+        let stage = Stage {
+            requests_end: mark,
+            ..Stage::default()
+        }
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})));
+        let (mind, _, _, stage) = acting(turns, stage);
+        let (_, out) = hear(&mind, line("l-1", "Can you nod for me?")).await;
+        let marked: Vec<_> = (stage.requests.lock().unwrap().iter())
+            .map(|request| request.action.what.clone())
+            .collect();
+        assert_eq!(marked, ["nod"], "{mark:?}");
+        let asked = stage.asked();
+        let called = asked.iter().filter(|ask| ask.0 == BODY_MOVE.name).count();
+        assert_eq!(called, nods, "{mark:?}");
+        let heard = out.concat().replace(crate::WHOLE_SO_FAR, "");
+        assert_eq!(heard.trim(), "There.", "{mark:?}: {out:?}");
+    }
 }
 
 /// A short reply with no sentence's end ("Done") is whole for the voice as its words stop, while the look back behind them
@@ -34652,6 +34737,8 @@ struct AskedOnce {
     secret: bool,
     /// Its owner's quiet hours.
     night: bool,
+    /// The lamp was cut off in its line.
+    cut: bool,
 }
 
 impl Senses for AskedOnce {
@@ -34674,7 +34761,7 @@ impl Senses for AskedOnce {
             theirs: false,
             by: Sayer::default(),
             text: "I'll remind you to call the bank when you're back.".into(),
-            cut: false,
+            cut: self.cut,
             as_is: false,
             of: vec!["l-1".into()],
             unheard: String::new(),
@@ -34720,6 +34807,7 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
             listed,
             secret,
             night: false,
+            cut: false,
         };
         let model = Scripted::new(vec![Turn::says(&["Call the bank!"])]);
         let mind = Mind::new(
@@ -34776,6 +34864,7 @@ async fn what_was_asked_for_once_is_said_in_their_quiet_night_too() {
             listed: Some(listed),
             secret: false,
             night,
+            cut: false,
         };
         let stage = Arc::new(says_all());
         let mind = Mind::new(
@@ -34815,6 +34904,7 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
             listed: Some(true),
             secret: false,
             night: false,
+            cut: false,
         };
         let mind = Mind::new(
             Arc::new(Asks(tx)),
@@ -34845,6 +34935,77 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
             tx.try_send(model::Piece::Done).unwrap();
         };
         assert_eq!(decision.said, said, "{:?}", decision.quiet);
+    }
+}
+
+/// Whether a reminder was given already has a question of its own, which says that a promise isn't one, and is told
+/// where the lamp was cut off. A no lets it be said, a yes doesn't; a remark is asked today's question.
+#[tokio::test]
+async fn a_promise_to_remind_them_is_not_the_reminder() {
+    struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
+    impl model::Model for Asks {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let (tx, rx) = mpsc::channel(2);
+            self.0.send((ask, tx)).unwrap();
+            rx
+        }
+    }
+    let mine = include_str!("reminded.md").trim_end();
+    for (reminder, word, cut) in [
+        (true, "no", false),
+        (true, "yes", false),
+        (true, "no", true),
+        (false, "yes", false),
+    ] {
+        let (tx, mut asks) = mpsc::unbounded_channel();
+        let senses = AskedOnce {
+            there: 1,
+            listed: Some(true),
+            secret: false,
+            night: false,
+            cut,
+        };
+        let mind = Mind::new(
+            Arc::new(Asks(tx)),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Arc::new(says_all()),
+        );
+        let args = match reminder {
+            true => json!({(pai_msgs::MindTalk::ASKED):
+                pai_msgs::memory_asked::TakeBack::of(Some(ANA), 7)}),
+            false => json!({}),
+        };
+        let talk = json!({"id": "s-2-once-0", "what": "call the bank", "args": args});
+        let mut talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        // Before its promise, which is all it has said.
+        talk.chosen_us = Some(clock::now_us() - 200_000_000);
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {});
+        tokio::pin!(decision);
+        let mut judged = Vec::new();
+        let decision = loop {
+            let (ask, tx) = tokio::select! {
+                decision = &mut decision => break decision,
+                Some(next) = asks.recv() => next,
+            };
+            let answer = match ask.what {
+                "a moment's words" => "Call the bank!",
+                "whether they were reminded" | "whether it did it" => {
+                    let question = ask.messages[0]["content"].as_str().unwrap();
+                    let told = ask.messages.last().unwrap()["content"].to_string();
+                    assert!(told.contains("I'll remind you to call the bank"), "{told}");
+                    assert_eq!(told.contains("and was cut off there"), cut, "{told}");
+                    judged.push(question == mine);
+                    word
+                }
+                _ => "no",
+            };
+            tx.try_send(model::Piece::Text(answer.into())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+        };
+        assert_eq!(judged, [reminder], "{:?}", decision.quiet);
+        assert_eq!(decision.said, word == "no", "{:?}", decision.quiet);
     }
 }
 
