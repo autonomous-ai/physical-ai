@@ -42,8 +42,9 @@ def asked_for(name):
     """What the request wants, by its id: the lists' own `want` is a sentence."""
     if name.startswith("asks-"):
         return ("taller", "left", "warmer", "nod", "up", "dimmer", "shake", "blue", "down", "off", "on", "straight",
-                # asks-18. "by hand": two things at once, or one that it can't do. What was begun is told, and a reader says whether it's right.
-                "brighter", "dimmer", "right", "left", "warmer", "nod", "green", "red", "by hand", "by hand", "down", "nod", "yawn", "by hand", "shake", "by hand", "by hand", "by hand")[int(name[5:]) - 1]
+                # asks-21. "nothing": they only speak of an act. "by hand": two things at once, or one that it can't do. What was begun is told, and a reader says whether it's right.
+                "brighter", "dimmer", "right", "left", "warmer", "nod", "green", "red", "by hand", "by hand", "down", "nod", "yawn", "by hand", "shake", "by hand", "by hand", "by hand",
+                "nothing", "nothing", "nothing")[int(name[5:]) - 1]
     return "a dance begun" if name.startswith("in-a-dance-") else "dance"
 
 
@@ -66,6 +67,8 @@ def fits(want, what):
     verb, _, name = what.partition(".")
     if want == "by hand":
         return None
+    if want == "nothing":
+        return False if verb == "light" or (name or verb) in MOVES | ACTS else None
     if want not in DOES:
         # On and warm belong together. Any other light beside the one that was wanted is an act of its own, and to come on in some colour is a light on that nobody can judge by its name.
         # A brightness is named by its level (`light.1`, print 4276 of 30 Dec): whether that's dimmer, the light itself says.
@@ -188,6 +191,9 @@ def judge(run_cases, bus):
                 open_.append(f"done {late / 1000:.1f} s behind its first word, and when it began isn't told")
         if want == "by hand":
             wrong, open_ = [], ["by hand"]
+        if want == "nothing":
+            wrong = [one for one in wrong if one.startswith("besides")]
+            open_ = ["begun, by a name not known here: " + ", ".join(one["what"] for one in unknown)] if unknown else []
         if not decided:
             wrong = ["no answer to it"]
         said = any(body.get("said") for body in decided.values())
@@ -299,7 +305,7 @@ def test():
     stopped = judge([{"id": "in-a-dance-01", "said": [{"from": 1_000, "to": 1_100}, {"from": 13_000, "to": 13_100}]}], [(3_000, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "said": False, "acts": [{"actor": "body", "verb": "move", "setting": "dance_long"}]}),
                     (3_100, "act/progress", {"id": "d-0", "status": "started", "kind": "move", "what": "move.dance_long", "asked_by": "l"}), (13_200, "act/progress", {"id": "d-0", "status": "stopped", "kind": "move", "what": "move.dance_long", "asked_by": "l"})])
     assert stopped[0]["right"] == "yes", stopped
-    # asks-18
+    # asks-21
     def one(n, what, kind, *seen):
         t = 1_000_000
         rows = [(t - 9_000, "body/posture", posture()), (t - 9_000, "world/state", shows()), (t + 2_000, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "said": True, "acts": []}),
@@ -311,6 +317,7 @@ def test():
     assert one(19, "light.green", "light", shows(colour="green"))["right"] == "yes" and one(20, "light.green", "light", shows(colour="green"))["right"] == "no"
     assert one(25, "act.yawn", "move")["right"] == "yes" and one(25, None, None)["why"] == "not done; said something"
     assert one(28, None, None)["why"] == one(21, "move.nod", "move")["why"] == "by hand" and one(21, "move.nod", "move")["acts"] == ["move.nod: done"], one(28, None, None)
+    assert one(31, None, None)["right"] == "yes" and one(31, "move.nod", "move")["why"] == "besides: move.nod" and one(32, "light.off", "light", shows(False))["right"] == "no" and one(33, "run.owl", "skill")["right"] == "?"
     told = []
     rehearse([(1, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "acts": [{"actor": "skills", "verb": "run", "setting": "secret"}]}), (2, "act/progress", {"id": "d-0", "status": "done", "kind": "skill", "what": "run.secret", "cause": "l"}),
               (3, "act/progress", {"id": "d-1", "status": "done", "kind": "move", "what": "act.nod", "cause": "l"}), (4, "body/posture", posture()), (4, "world/state", shows())], told.append)
