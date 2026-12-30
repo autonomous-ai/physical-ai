@@ -55,7 +55,7 @@ use tokio::task::JoinHandle;
 /// for a third of it (Reviewer 1 on #13196, 30 December).
 pub const STEP_WITHIN: Duration = Duration::from_secs(10);
 /// The most tokens of an answer that has no clock once it is being written ([`Call::start`]): it ends one that has no end, and nothing else. A whole record has some
-/// 500 letters and the longest of a day 1,400 (Reviewer 1); what it sees, a moment kept and the page of the day are a few sentences, where a thing is two numbers.
+/// 500 letters and the longest of a day 1,400 (Reviewer 1); what it sees, a moment kept and the page of the day are a few sentences.
 pub const WRITES_MOST: u32 = 1_000;
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
