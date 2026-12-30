@@ -84,6 +84,9 @@ not decide who should answer or whether to stop the speaker.
    that was never over has no time.
    If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
    `words_unknown` if there were none. The next line opens a new connection.
+   A line that waited for a connection being opened for it, which then failed to open in time, doesn't open another: it is
+   read whole at once. On a link of 1.5 s each way a called line waited behind the opening made ahead of it and then
+   tried its own: 10 s before it was read whole (sl1 on #13165, 30 Dec). A line that begins after such a failure opens anew.
    The request is made on a new connection: one kept from before the break can take the line and say nothing until it has
    stalled. If it fails there too, a reading of a called line that was begun at a pause and is still out is let go, so nobody
    waits for it; one that has answered is kept.

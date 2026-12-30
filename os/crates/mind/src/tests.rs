@@ -23909,6 +23909,49 @@ async fn a_call_that_speech_to_text_failed_on_waits_for_no_second_reading() {
     assert_eq!(lamp.mind.readings_waiting(), (0, 0));
 }
 
+/// Speech to text failed on a call, as on a link where nothing connects in time, and the model on that link gives no
+/// words: the lamp says its own line of what is wrong once [`UNHEARD_WITHIN`] is over, not after the model's whole wait
+/// (sl1 on #13165, 30 Dec: 10.1 s). A line whose words were heard waits for a model as slow as that as ever.
+#[tokio::test]
+async fn a_call_speech_to_text_failed_on_hears_what_is_wrong_from_a_slow_model_soon() {
+    use pai_msgs::trouble;
+    let said = |lamp: &OnABus| -> String {
+        let pieces = lamp.stage.pieces.lock().unwrap();
+        pieces
+            .iter()
+            .map(|(piece, _)| piece.text.as_str())
+            .collect()
+    };
+    let slow = Duration::from_secs(30);
+    let turns = vec![Turn::says(&["Sorry, what was that?"]).every(slow)];
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let sound = json!({"for_ms": 900, "heard_by": "nova"});
+    lamp.heard("h-1.2-1", json!({"words_unknown": true, "sound": sound}));
+    lamp.settled("h-1.2-1", Some("name"));
+    lamp.asked(1).await;
+    let asked = std::time::Instant::now();
+    let by = asked + UNHEARD_WITHIN + Duration::from_secs(3);
+    while said(&lamp).is_empty() {
+        assert!(std::time::Instant::now() < by, "nothing said");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(asked.elapsed() >= UNHEARD_WITHIN - Duration::from_millis(100));
+    assert_eq!(said(&lamp), trouble::SLOW);
+    // The same wait with the words heard: the model's answer is said.
+    let late = UNHEARD_WITHIN + Duration::from_secs(1);
+    let turns = vec![Turn::says(&["It is three."]).every(late)];
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    lamp.heard("h-1.2-1", json!({"words": "What time is it?"}));
+    lamp.settled("h-1.2-1", Some("name"));
+    lamp.asked(1).await;
+    let by = std::time::Instant::now() + late + Duration::from_secs(5);
+    while said(&lamp).is_empty() {
+        assert!(std::time::Instant::now() < by, "nothing said");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(said(&lamp).trim(), "It is three.");
+}
+
 /// A second reading that found no words in a line's sound: one only the stream took as for the lamp
 /// is no line, whichever of the two comes first; one the person called the lamp by keeps its first
 /// words, and so does one of a care turn, and any that was not read again.

@@ -132,6 +132,10 @@ Một câu được xác định là gọi đèn, bằng tên hoặc bằng các
 được trả lời. Mô hình được bảo rằng có người đã gọi, rằng không lời nào của họ đến được, và những gì biết về
 âm thanh đó; nó nhờ nói lại, hoặc im lặng và đèn chỉ nhìn. Nó không có hàm nào, vì không có gì đọc được để
 làm theo, trừ khi một câu cũ hơn đang chờ có lời. Câu chỉ có dòng suy nghĩ cho là nói với đèn thì không ai trả lời.
+Câu mà nhận dạng giọng nói thất bại (`words_unknown`) thì mô hình có 3 s cho những lời đầu tiên (`UNHEARD_WITHIN`), quá
+thời gian đó thì coi như thất bại và đèn nói điều gì đang trục trặc: trên một đường mạng mà không kết nối nào mở kịp, mô
+hình cũng được hỏi qua chính đường đó, và đèn đã chờ 10,1 s cho đến khi client tự bỏ (sl1 trên #13165, 30/12, 1,5 s mỗi
+chiều). Mô hình trên đường mạng tốt đã bắt đầu trả lời trước lúc đó; câu đã nghe được lời thì vẫn chờ như cũ.
 
 Bên nào đang nhận bộ óc hôm nay được ghi trên #11876: `pai-body` và `pai-voice` có; `pai-actions`
 chưa; `pai-skills` có trong #11808; `pai-memory` chỉ cho gợi lại (#11841). Tác tử (`tasks/run`, cần

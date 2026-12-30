@@ -312,15 +312,22 @@ async fn open_line(
     }
 }
 
-/// The one opened before the line began. Kept while nobody spoke, it may have gone meanwhile.
+/// The one opened before the line began. Kept while nobody spoke, it may have gone meanwhile. One that failed while the
+/// line waited for it leaves the line to be read whole, as it says: a second try would wait as long again ([`Reader::line`]).
+///
+/// [`Reader::line`]: crate::talk::Reader::line
 async fn kept_or_open(
     next: Option<JoinHandle<Option<Stream>>>,
     service: Service,
 ) -> Option<Stream> {
+    let waited = next.as_ref().is_some_and(|next| !next.is_finished());
     let kept = match next {
         Some(next) => next.await.ok().flatten(),
         None => None,
     };
+    if waited && kept.is_none() {
+        return None;
+    }
     match kept.filter(Stream::there) {
         Some(live) => Some(live),
         None => open(service).await,

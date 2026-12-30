@@ -2177,3 +2177,42 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
         assert!(told.contains("words"), "{told}");
     }
 }
+
+/// A connection opened ahead of a line that fails while the line waits for it leaves the line to be read whole at once.
+/// One that had failed before the line began is opened anew for it.
+#[tokio::test]
+async fn a_line_does_not_open_again_what_failed_as_it_waited() {
+    use std::sync::atomic::AtomicUsize;
+    // It takes each connection and lets it go at once.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("ws://{}/listen", listener.local_addr().unwrap());
+    let took = Arc::new(AtomicUsize::new(0));
+    let taking = took.clone();
+    tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            taking.fetch_add(1, Ordering::SeqCst);
+            drop(socket);
+        }
+    });
+    let service = Service {
+        address,
+        key: "the-key".into(),
+        signs: "Bearer",
+        language: "en".into(),
+        terms: Vec::new(),
+        path: "listen",
+        near: Default::default(),
+    };
+    let failing = tokio::spawn(async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        None
+    });
+    assert!(kept_or_open(Some(failing), service.clone()).await.is_none());
+    assert_eq!(took.load(Ordering::SeqCst), 0);
+    let failed = tokio::spawn(async { None });
+    while !failed.is_finished() {
+        tokio::task::yield_now().await;
+    }
+    assert!(kept_or_open(Some(failed), service).await.is_none());
+    assert_eq!(took.load(Ordering::SeqCst), 1);
+}
