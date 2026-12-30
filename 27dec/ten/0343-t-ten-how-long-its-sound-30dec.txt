@@ -1,0 +1,33 @@
+03af8be778, how_long_its_sound.py, 30 Dec, the whole day's record
+
+
+## day30
+
+nova: 1160 pauses, 1077 told with it. Told, ms after the question: middle 313, 9 in 10 by 367
+
+| told, ms after the question | pauses | with it | of 100 |
+|---|---:|---:|---:|
+| 25 to 50 | 5 | 0 | 0 |
+| 50 to 75 | 1 | 0 | 0 |
+| 75 to 100 | 2 | 0 | 0 |
+| 100 to 125 | 3 | 0 | 0 |
+| 125 to 150 | 2 | 0 | 0 |
+| 150 to 200 | 1 | 1 | 100 |
+| 200 to 300 | 457 | 418 | 91 |
+| 300 to 500 | 668 | 638 | 96 |
+| 500 and more | 21 | 20 | 95 |
+
+parakeet: 4442 pauses, 2659 told with it. Told, ms after the question: middle 215, 9 in 10 by 475
+
+| told, ms after the question | pauses | with it | of 100 |
+|---|---:|---:|---:|
+| under 25 | 65 | 0 | 0 |
+| 25 to 50 | 31 | 0 | 0 |
+| 50 to 75 | 12 | 0 | 0 |
+| 75 to 100 | 15 | 0 | 0 |
+| 100 to 125 | 24 | 0 | 0 |
+| 125 to 150 | 109 | 0 | 0 |
+| 150 to 200 | 1065 | 434 | 41 |
+| 200 to 300 | 2434 | 1598 | 66 |
+| 300 to 500 | 453 | 413 | 91 |
+| 500 and more | 234 | 214 | 91 |
