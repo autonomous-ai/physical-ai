@@ -34,12 +34,19 @@ moves and its own voice. A hollow mark is one that was not for the robot, or did
 What changed since the step before is bright, and what didn't is dim. A name with a number (#321) shows its whole id
 when you point at it.
 
+**A link to one moment:** "copy its link" on an open moment gives `http://127.0.0.1:8770/#moment=<its id>@<its time>`, for a
+computer where this page runs for the same robot. `#moment=<id>` alone opens it too: a thought's, a line's or an act's, as
+the journal and the bus name it. If it is older than the last 10 minutes, it is read from the day's record, whole, in the same
+three columns, and held. Without its time the whole day may be looked through, which can take a minute or two. There ← → open
+what came before and after in the record. Three things the record doesn't keep, and the page doesn't make up: the picture (only when it was taken), the
+feeling, and the exact place it had read up to in the list of what happened.
+
 **Below, closed until you open them:** the live flow with any topic raw; what it sees, hears and follows now; the
 conversation, with a box to type a line to it; every step in a table, those cut short too; the last 10 minutes in
 numbers; and the day's record.
 
 **The day's record** (contract 0.124) is what the robot keeps of each moment for a day: all the model was given and all it
-answered. With the section open, it shows the record of the moment you hold open, or of an older one by its time. A robot
+answered. With the section open, it shows the rows of the moment you hold open. Give it a time to open an older one. A robot
 whose build is from before 0.124 has none, and the page says so.
 
 **To try a move,** type it as a line ("look left"). `pai-act` takes an ask from the brain's own programs only, so this
@@ -56,7 +63,8 @@ changed in the room.
 - **Everything on the bus, whole,** the topics that stay on the robot too (`pai_msgs::STAYS_ON_THE_LAMP`), the camera's
   pictures, and the words heard and said. **Run it only on a robot you may watch that closely.**
 - **Never:** sound, `mind/thread`, memory's contents, a private service's asks and answers, or any key or credential.
-- **The day's record, one moment at a time,** only when you open that moment. It is read over your own login and shown on
+- **The day's record, one moment at a time,** only when you open that moment, with what the thought before it was told and
+  answered, to show what is new. It is read over your own login and shown on
   your computer alone; the server keeps none of it. The page lets it go on a forget, when you close the section, and when
   the robot can't be heard. It has what was said near the robot and not to it, too.
 - **It stays in memory on your computer** for 10 minutes and is served on `127.0.0.1` alone. Nothing is written down but
@@ -107,4 +115,5 @@ node monitor/moments-test.js
 ```
 
 `serve.py --replay FILE.jsonl` plays recorded lines of `lamp_loop.py` again, and `--media-replay` those of
-`media_loop.py`, with no robot.
+`media_loop.py`, with no robot. `serve.py --record FOLDER` opens moments of a copy of a day's record that lies on this
+computer, by a link or a time, with no robot either (a time is taken as today's until a moment of another day is open).

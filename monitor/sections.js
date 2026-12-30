@@ -438,6 +438,7 @@ const isInteger = Number.isInteger;
 // -- drawn only while open --------------------------------------------------------------------------------------------------
 let drawn = 0;
 function renderSections(t, force){
+  if (isOpen("d-record")) renderRecord();
   if (!M.newest || (!force && Date.now() - drawn < 400)) return;       // a section need not be faster than the eye
   drawn = Date.now();
   if (isOpen("d-flow")) renderFlow(t);
@@ -446,12 +447,11 @@ function renderSections(t, force){
   if (isOpen("d-talk")) renderTalk(t);
   if (isOpen("d-steps")){ renderRest(t); renderSteps(t); }
   if (isOpen("d-jobs")) renderJobs(t);
-  if (isOpen("d-record")) renderRecord();
   if (isOpen("d-numbers")){ renderBar(t); renderAct(t); renderBody(t); renderCurious(t); }
 }
 window.renderSections = renderSections;
 document.querySelectorAll("#more > details").forEach(d => d.addEventListener("toggle", () => {
   if (d.id === "d-senses"){ if (d.open) Media.mount({camera: $("camera"), audio: $("audio")}); else Media.unmount(); }
-  if (d.id === "d-record" && !d.open) letGoOfRecord();
+  if (d.id === "d-record" && !d.open){ if (past){ recordOf = ""; $("record").replaceChildren(); } else letGoOfRecord(); }
   if (d.open) renderSections(now(), true);
 }));

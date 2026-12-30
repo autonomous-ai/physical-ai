@@ -1,7 +1,7 @@
 // node monitor/moments-test.js: the robot's messages become the right moments (moments.js), on made-up ones.
 "use strict";
 const assert = require("node:assert"), test = require("node:test");
-const { Moments, Words, tell, table } = require("./moments.js");
+const { Moments, Words, recorded, written, tell, table } = require("./moments.js");
 const T = 1766460000000, LESS = 1766000000000, us = t => (t - LESS) * 1000;
 const answers = { seeing: "someone writes", thought: "I stay quiet" };
 function made(items) { const m = new Moments(); m.add(["o", null, T, { unix_less_mono_ms: LESS }]); for (const i of items) m.add(i); return m; }
@@ -237,4 +237,70 @@ test("a computer's job gets its id once it runs, and a stop is not a second job"
   ]).jobs(T + 30000);
   assert.deepEqual(jobs.map(j => [j.id, j.from, j.end, j.outcome, j.did.map(d => d.what)]),
     [[null, T + 15000, T + 20000, "timeout", []], ["c1", T - 3000, T + 9500, "stopped", ["stopped: close"]]]);
+});
+
+// The rows as record_loop.py gives them
+const row = (id, what, at, by, facts, words, more) => Object.assign({ id, what, by, at_ms: T + at + 1, at_us: us(T + at), facts: facts || {}, words: words || {} }, more);
+const heardEntry = { n: 7, kind: "heard", ref: "h-9", at_us: us(T - 900), since_us: us(T - 1900), heard: { words: "It was a long day.", called: { open: true, why: "window" } } };
+const THOUGHT = {
+  id: "e8-321", parts: { p7: JSON.stringify(heardEntry), p6: JSON.stringify({ n: 6, kind: "near", at_us: us(T - 9000) }) },
+  prior: [row("e8-320", "facts", -5000, "stream", {}, { world: { muted: false, room: "dark", happened: { n: 6, entries: [{ part: "p6" }] } } }), row("e8-320", "answered", -3000, "stream", { ended: "whole", took_ms: 2000 }, { text: "seeing: a desk\nmood: calm\nactions: none" })],
+  rows: [
+    row("e8-321", "facts", 0, "stream", {}, { world: { muted: false, room: "lit", happened: { n: 7, entries: [{ part: "p6" }, { part: "p7" }] } } }),
+    row("e8-321", "asked", 0, "stream", { cause: "event", cause_id: "h-9", pictures: [us(T - 600), us(T - 200)] }),
+    row("e8-321", "answered", 1800, "stream", { ended: "whole", took_ms: 1800 }, { text: "seeing: a desk\n**mood:** tender\naction selection: stay close\nattending: the hand\nactions:\n- move: a thing left out\n- act: sway\n- light: dimmer {\"seconds\": 60}\n- talk: how the day was (asked)" }),
+    row("e8-321-0", "turn", 1810, "act", { kind: "act", name: "sway", from: "thought", turn: "given" }), row("e8-321-0", "did", 4000, "act", { ask: "e8-321-0", who: "body", what: "sway", outcome: "did", took_ms: 2000 }),
+    row("e8-321-1", "turn", 1820, "act", { kind: "call", name: "light", from: "thought", turn: "given" }), row("e8-321-1", "did", 5000, "act", { ask: "e8-321-1", who: "light", what: "light.dimmer", outcome: "cut", why: "replaced" }),
+    row("e8-321-2", "turn", 1830, "act", { kind: "talk", from: "thought", turn: "given" }),
+    row("d-4", "ended", 3000, "talker", { cause: "moment", cause_id: "e8-321-2", said: true }, { sent: "Come, sit down.", acts: [] }), row("d-4-s1", "said", 2900, "act", { ask: "d-4-s1", elsewhere: true }),
+  ] };
+
+test("a thought out of the day's record opens as one of the last 10 minutes does", () => {
+  const m = recorded(THOUGHT), o = m.open(m.kind("e8-321"), "e8-321", []);
+  assert.equal(o.kind, "step"); assert.equal(o.took, 1800); assert.equal(Math.round(o.had.seen), T - 199);      // the rows are written 1 ms after
+  assert.deepEqual(o.had.cause.text, "someone spoke");
+  assert.deepEqual(o.had.happened.entries.map(e => e.n), [7]);                        // the thought before had read the other
+  assert.deepEqual(o.had.heard.map(x => [x.id, x.text, x.called]), [["h-9", "It was a long day.", true]]);
+  assert.deepEqual(o.had.facts.filter(r => r.values.some(v => v.changed)).map(r => r.name), ["room"]);
+  assert.deepEqual(o.made.answers.map(a => [a.name, a.text, a.changed]), [["seeing", "a desk", false], ["mood", "tender", true], ["selection", "stay close", true]]);
+  assert.deepEqual(o.came.map(a => [a.id, a.kind, a.what, a.outcome && a.outcome.outcome]), [["e8-321-0", "act", "sway", "did"], ["e8-321-1", "light", "dimmer", "cut"], ["e8-321-2", "talk", "how the day was", null]]);
+  assert.deepEqual(o.came[1].args, { seconds: 60 });
+  assert.deepEqual(o.came[2].said.map(s => s.text), ["Come, sit down."]);
+  assert.equal(m.open(m.kind("e8-321-1"), "e8-321-1", []).act, "e8-321-1");
+  assert.equal(m.kind("e8-999"), null);
+});
+
+test("a thought keeps its own time though the robot started again since the one before it", () => {
+  const start = T - 60000, now = r => Object.assign({}, r, { at_us: (r.at_ms - 1 - start) * 1000 });      // its clock began a minute ago
+  const one = Object.assign({}, THOUGHT, { rows: THOUGHT.rows.map(now) }), o = recorded(one).open("step", "e8-321", []), was = recorded(THOUGHT).open("step", "e8-321", []);
+  assert.ok(Math.abs(o.at - was.at) < 5, String(o.at - was.at));
+  assert.deepEqual(o.made.answers, was.made.answers);
+  assert.deepEqual(o.had.facts.filter(r => r.values.some(v => v.changed)).map(r => r.name), ["room"]);
+});
+
+test("a line out of the record has its words from what pai-mind was asked, and the world it was told of", () => {
+  const m = recorded({ parts: {}, rows: [
+    row("h-3", "verdict", 50, "act", { line: "h-3", called: { open: true, why: "name" } }),
+    row("d-7", "facts", 60, "talker", { cause: "line", cause_id: "h-3" }, { world: { room: "lit" } }),
+    row("d-7", "asked", 70, "talker", { cause: "line", cause_id: "h-3", round: 1 }, { messages: [{ role: "system", content: "x" }, { role: "user", content: "How are you?" }] }),
+    row("d-7", "answered", 970, "talker", { cause: "line", cause_id: "h-3", round: 1, first_ms: 400, took_ms: 900 }, { text: "Fine!" }),
+    row("d-7", "ended", 2000, "talker", { cause: "line", cause_id: "h-3", said: true }, { sent: "Fine!", acts: [] }), row("d-7-s1", "said", 600, "act", { ask: "d-7-s1", answers: "h-3", elsewhere: true }) ] });
+  const o = m.open(m.kind("h-3"), "h-3", []);
+  assert.deepEqual([o.kind, o.result, o.had.heard[0].text, o.had.facts.map(r => r.name)], ["line", "spoke", "How are you?", ["room"]]);
+  assert.deepEqual([o.made.model.first_ms, o.made.model.end_ms, o.came[0].said[0].text], [400, 900, "Fine!"]);
+});
+
+test("a thought that was cut or kept out of the record says so, and nothing is made up for it", () => {
+  const cut = recorded({ rows: [row("e8-5", "asked", 0, "stream", { cause: "clock" }), row("e8-5", "answered", 900, "stream", { ended: "asleep", took_ms: 900 }, { text: null })] }).open("step", "e8-5", []);
+  assert.deepEqual([cut.result, cut.made.ended.how, cut.came], ["cut", "asleep", []]);
+  const care = recorded({ rows: [row("e8-6", "asked", 0, "stream", { cause: "clock" }), row("e8-6", "answered", 900, "stream", { ended: "whole" }, {}, { withheld: "care" })] }).open("step", "e8-6", []);
+  assert.deepEqual([care.made.withheld, care.made.answers], ["care", []]);
+});
+
+test("an answer is read under pai-thought's own labels", () => {
+  const src = require("node:path").join(__dirname, "..", "os/crates/thought/src/record.rs"), fs = require("node:fs");
+  if (!fs.existsSync(src)) return;
+  const labels = /fn answer<'a>[^]*?\n}/.exec(fs.readFileSync(src, "utf8"))[0].match(/"[^"]+"/g).map(s => s.slice(1, -1));
+  assert.ok(labels.length > 9);
+  for (const label of labels) assert.equal(Object.values(written(label + ": so").answers)[0], "so", label);
 });
