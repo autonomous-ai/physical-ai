@@ -1830,21 +1830,20 @@ fn the_touch_runtimes_state_says_its_monotonic_clock_only_when_its_clock_is_this
 /// Contract 0.572, on a real bus: a hand kept for two seconds is told as it is, and to be over once it has gone.
 #[test]
 fn the_end_of_a_hand_is_said_on_the_bus() {
-    use pai_msgs::{TouchEnded, TouchEvent};
+    use pai_msgs::TouchEnded;
     let mut rig = Rig::new(true);
-    let mut touches = rig.bus.subscribe(TouchEvent::TOPIC, "test").unwrap();
     let mut ends = (rig.bus)
         .subscribe_typed(TouchEnded::TOPIC, "test", TouchEnded::TYPE)
         .unwrap();
+    let mut told = Vec::new();
     for at in (0..=4_000_000).step_by(20_000) {
         rig.gpio(at, false, false, (1_000_000..3_000_000).contains(&at));
         rig.strip(at, 0);
-        rig.step(at);
+        told.extend(rig.step(at).events);
     }
-    let mut told = Vec::new();
-    while let Some(message) = touches.recv(Duration::ZERO).unwrap() {
-        told.push(message.parse::<TouchEvent>().unwrap());
-    }
+    // Its reader was held up for longer than a touch means anything (Look-up, 30 December).
+    let later = Duration::from_micros(2 * pai_msgs::TOUCH_EVENT_TTL_US);
+    std::thread::sleep(later);
     let ended = ends.recv(Duration::from_secs(1)).unwrap().unwrap();
     let ended: TouchEnded = ended.parse().unwrap();
     ended.check().unwrap();

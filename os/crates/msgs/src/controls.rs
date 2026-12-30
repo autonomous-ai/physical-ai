@@ -960,9 +960,9 @@ impl TouchEnded {
     pub const TYPE: &str = "pai_msgs/TouchEnded";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/touch_ended";
+    /// It never runs out: that it's over is as true ten seconds later, and it is said once.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-            .lasting(Duration::from_micros(TOUCH_EVENT_TTL_US))
     }
     pub fn check(&self) -> Result<(), Invalid> {
         self.stamp.check()?;

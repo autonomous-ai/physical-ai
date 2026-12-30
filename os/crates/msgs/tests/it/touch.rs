@@ -140,7 +140,7 @@ fn touch_topics_are_explicit_and_leave_v1_inventory_unchanged() {
     assert_eq!(HeadPet::declaration().lifespan_ms, Some(500));
     assert_eq!(HeadPet::declaration().type_name, "pai_msgs/HeadPet");
     assert_eq!(TouchEnded::declaration().kind, Kind::Event);
-    assert_eq!(TouchEnded::declaration().lifespan_ms, Some(500));
+    assert_eq!(TouchEnded::declaration().lifespan_ms, None);
 }
 #[test]
 fn additive_fields_on_events_preserve_requests_without_granting_permission() {

@@ -808,7 +808,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`controls/pet`](#topic-controls-pet) | `pai_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
 | [`controls/state`](#topic-controls-state) | `pai_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `pai_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `pai-controls --touch` |
-| [`controls/touch_ended`](#topic-controls-touch_ended) | `pai_msgs/TouchEnded` | event | each good for 500 ms | not seen on the lamp read | A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) |
+| [`controls/touch_ended`](#topic-controls-touch_ended) | `pai_msgs/TouchEnded` | event | as it happens | not seen on the lamp read | A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) |
 | [`controls/touch_state`](#topic-controls-touch_state) | `pai_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
 | [`ears/body`](#topic-ears-body) | `pai_msgs/BodySound` | event | as it happens | off on a product lamp | The bridge excludes this reserved topic (#7685). |
 | [`ears/classes`](#topic-ears-classes) | `pai_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles… |
@@ -1250,7 +1250,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `controls/touch_ended`
 
-**Type** `pai_msgs/TouchEnded` v1 · **Kind** event · **Rate** each good for 500 ms · **Seen** not seen on the lamp read
+**Type** `pai_msgs/TouchEnded` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572)
 
