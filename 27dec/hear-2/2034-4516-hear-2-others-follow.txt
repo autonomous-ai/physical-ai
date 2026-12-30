@@ -1,0 +1,31 @@
+| the caller said | told | finished | right | others' words or too few | not in the form | of |
+|---|---|---:|---:|---:|---:|---:|
+| a new whole request | now | 11 | 7 | 4 | 0 | 20 |
+| a new whole request | 2 s | 16 | 10 | 6 | 0 | 20 |
+| a new whole request | 10 s | 16 | 10 | 6 | 0 | 20 |
+| a new whole request | others | 14 | 11 | 3 | 0 | 20 |
+| a whole request | now | 12 | 6 | 6 | 0 | 20 |
+| a whole request | 2 s | 16 | 8 | 8 | 0 | 20 |
+| a whole request | 10 s | 15 | 10 | 5 | 0 | 20 |
+| a whole request | others | 15 | 10 | 5 | 0 | 20 |
+| half a request | now | 5 | 0 | 5 | 0 | 20 |
+| half a request | 2 s | 9 | 0 | 9 | 0 | 20 |
+| half a request | 10 s | 9 | 0 | 9 | 0 | 20 |
+| half a request | others | 5 | 0 | 5 | 0 | 20 |
+| the name alone | now | 13 | 0 | 13 | 0 | 20 |
+| the name alone | 2 s | 14 | 0 | 14 | 0 | 20 |
+| the name alone | 10 s | 14 | 0 | 14 | 0 | 20 |
+| the name alone | others | 14 | 0 | 14 | 0 | 20 |
+
+MISSED  at others, a whole request: right 10, 18 wanted
+MISSED  at others, a new whole request: right 11, 18 wanted
+MISSED  at others, half ones finished: 5, 2 allowed
+whole requests right: 21 at others, 13 as it is told now, of 40; it helps from 4 more on
+others: MISSED
+
+MISSED  at 10 s, a whole request: right 10, 18 wanted
+MISSED  at 10 s, a new whole request: right 10, 18 wanted
+MISSED  at 10 s, half ones finished: 9, 2 allowed
+MISSED  at 2 s, half ones finished: 9, now 5, one more is the same
+whole requests right: 20 at 10 s, 13 as it is told now, of 40; it helps from 4 more on
+10 s: MISSED
