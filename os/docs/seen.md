@@ -31,8 +31,8 @@ solve it")
 ## Phase 0: the rules
 
 The rules are as phase 0 has them on #6543, with the first builder's
-seventh line. The lead approved all seven, adding to the seventh that the
-lamp also says once when the opt-in is turned off.
+seventh line. The lead approved all seven. The seventh is the other way
+round since 30 Dec 2026: the lamp says no line of its own.
 
 1. **The opt-in is off by default.** It is a yes on that lamp, given in
    the app or spoken at the lamp by anyone: one spoken ask turns desk
@@ -153,7 +153,9 @@ lamp also says once when the opt-in is turned off.
    no stranger check needed"), so anyone at the desk is seen once the
    owner opted in ([No stranger check](#no-stranger-check)).
 4. **Nothing is kept.** A frame is sent, labelled and dropped, on both
-   ends.
+   ends. That is `pai-seen`'s own frames: `pai-thought`, under the same
+   yes, may keep the picture of a moment for good ([memory.md](memory.md),
+   "Moments kept for good").
 5. **Forget everything turns the opt-in off.**
 6. **Voice never leaves the lamp for this.**
 7. **The lamp says no line of its own about it**, neither when it's turned
@@ -410,7 +412,7 @@ frame reaches it only while the gate is clear. Any gate close aborts a burst und
   what clears 0.3).
 - **The sitting and its timers.** A sitting begins when someone is at the
   desk with a face in view (the gate's presence line, whatever the
-  opt-in, its said-back line, the privacy or sleep say), from `room/activity`'s `sitting_s`
+  opt-in, the privacy or sleep say), from `room/activity`'s `sitting_s`
   when it said one lately, else from now, but never from before the
   chair last emptied (`keep::Seat`, `keep::chair_emptied`): nobody at the
   desk for 120 s (`Why::Expired`), or a held sitting ended on another face
@@ -724,7 +726,7 @@ alone in the seat, and a drink seen was lost.
 
 So `pai-seen` has no stranger rule anywhere, with or without a switch:
 
-- **The gate** (`gate.rs`) asks only the opt-in, its said-back line, the
+- **The gate** (`gate.rs`) asks only the opt-in, the
   privacy, someone at the desk with a face in view, and that the lamp is
   awake. A guest, a face nobody remembers, a misread of the owner and a
   second face beside them all leave it open. There is no `stranger` word
@@ -1161,8 +1163,9 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   `/var/lib/pai-eyes`, `/run/pai-eyes-kept`)
   and pai-control's state made inaccessible.
 - **Its own state**: `/var/lib/pai-seen` (0700, its
-  `StateDirectory=`, wiped by the reset plan), for the "said once" record,
-  `said-back.json`, passed as `--state-folder` (also its default). No
+  `StateDirectory=`, wiped by the reset plan), passed as `--state-folder`.
+  Nothing is written there since the lamp says no line of its own about the
+  opt-in; a build gone back to keeps its "said once" record in it. No
   runtime folder: `/run/pai-seen` held only the eyes' visits file, gone
   ([The opt-in on the bus](#the-opt-in-on-the-bus)). **The consent folder is neither read nor written**:
   the yes comes on `consent/state`, and the unit hides the folder
