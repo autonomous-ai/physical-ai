@@ -1,0 +1,9 @@
+3658 readings in 309 min; CO₂ 498 to 1684, middle 1028; two in a row differ by 4, nine in ten 12, at most 85
+3 of 100 readings lie within 12 of a mark; `pai-world` told 22 events of the air, 4 an hour
+
+| the way back, under the mark | another feeling, an hour | longest it was stuffy at one go, min |
+|---|---:|---:|
+| 0, as today | 4 | 125 |
+| 12, as much as two readings in a row differ, nine in ten | 2 | 125 |
+| 50 | 1 | 136 |
+| 100 | 0 | 136 |

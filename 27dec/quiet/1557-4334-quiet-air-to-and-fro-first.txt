@@ -1,0 +1,9 @@
+652 readings in 55 min; CO₂ 1747 to 2097, middle 1940; two in a row differ by 5, nine in ten 15, at most 126
+13 of 100 readings lie within 15 of a mark; `pai-world` told 29 events of the air, 32 an hour
+
+| the way back, under the mark | another feeling, an hour | longest it was stuffy at one go, min |
+|---|---:|---:|
+| 0, as today | 32 | 55 |
+| 15, as much as two readings in a row differ, nine in ten | 14 | 55 |
+| 50 | 10 | 55 |
+| 100 | 8 | 55 |

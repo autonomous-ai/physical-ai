@@ -1,0 +1,32 @@
+535 visits begun anew with somebody lost, 9 without a unique visible id
+526 checked, 313 of them by a face near the lamp
+
+| by their prints it is | two new, near | far | two lost, near | far | one for one, near | far | all, near | far |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| one of those just lost | 48 | 9 | 20 | 6 | 34 | 5 | 102 | 20 |
+| somebody from before, not one of those just lost | 17 | 1 | 8 | 1 | 59 | 3 | 84 | 5 |
+| one of the lost, and somebody else than that one: they contradict themselves | 19 | 1 | 6 | 4 | 19 | 2 | 44 | 7 |
+| one of the lost, but only by a chain in which two are told to be different | 0 | 0 | 0 | 0 | 3 | 0 | 3 | 0 |
+| somebody else than all of those just lost | 2 | 0 | 3 | 0 | 5 | 1 | 10 | 1 |
+| somebody else than some of the lost; the others are open | 12 | 4 | 15 | 5 | 16 | 2 | 43 | 11 |
+| nothing of it | 18 | 98 | 4 | 63 | 5 | 8 | 27 | 169 |
+
+| the eyes know them as one of the lost | near | far |
+|---|---:|---:|
+| had said so before the visit began; the lamp put it right later | 6 | 1 |
+| had said so before the visit began; the lamp went to a different visit | 1 | 0 |
+| had said so before the visit began; no reassignment seen | 19 | 0 |
+| had said so before the visit began; several lost visits match | 8 | 0 |
+| said so only later; the lamp put it right later | 28 | 9 |
+| said so only later; the lamp went to a different visit | 0 | 0 |
+| said so only later; no reassignment seen | 2 | 1 |
+| said so only later; several lost visits match | 38 | 9 |
+
+| the one seen last in that direction, by the eyes | one was there | two | three and more |
+|---|---:|---:|---:|
+| is them | 12 | 6 | 3 |
+| isn't: it's another of the lost | 13 | 7 | 5 |
+| isn't: it's somebody else | 46 | 14 | 8 |
+| nobody can say | 77 | 37 | 33 |
+
+**21 right, 93 wrong**

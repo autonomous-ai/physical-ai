@@ -1,0 +1,15 @@
+805 thoughts with nobody there, 40 name somebody
+
+| it was told | thoughts | names somebody | of 100 | of these, a person in `seeing:` too | names nobody, but a person in `seeing:` |
+|---|---:|---:|---:|---:|---:|
+| a face just now | 0 | 0 | – | 0 | 0 |
+| both | 54 | 3 | 5.6 | 0 | 18 |
+| a voice | 372 | 28 | 7.5 | 3 | 15 |
+| a noise | 31 | 0 | 0.0 | 0 | 1 |
+| its own words | 29 | 4 | 13.8 | 3 | 10 |
+| neither | 319 | 5 | 1.6 | 0 | 3 |
+
+- a voice brings somebody in: **yes**
+- a line told as nobody's does so too: not shown
+- it repeats its own words: **yes**
+- the picture is where to look: not shown
