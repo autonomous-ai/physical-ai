@@ -3,6 +3,7 @@
 No model, no payload is read: topics and times alone.
 
     all_there.py [--want TOPIC,TOPIC,...] FILE...
+    all_there.py --list         all of them in one line, for the recorder
     all_there.py --test
 
 *Steady*: said again and again as long as its program runs, by its own declaration (`every` in `pai-msgs`) or with each look or thought; missing or long silent, that's a hole in the record or a program that's down, and needs somebody now.
@@ -11,8 +12,10 @@ No model, no payload is read: topics and times alone.
 import collections, datetime, gzip, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-STEADY = "act/now air/state attention/focus body/gaze_command body/joint_states body/now body/posture controls/touch_state ears/classes gate/senses humans/faces/tracked mind/state schedule/due talk/state thought/step voice/state world/doing world/state".split()
-EVENTS = "act/progress act/request act/turns body/hand call/pause call/verdict controls/pet controls/touch hearing/line hearing/turn light/show memory/forgot memory/forgot_one mind/decision name/heard speaker/played voice/line voice/saying world/events".split()
+STEADY = "act/now air/state attention/focus body/gaze_command body/joint_states body/now body/posture controls/touch_state ears/classes gate/hold gate/senses humans/faces/tracked mind/state schedule/due talk/state thought/step voice/state world/doing world/state".split()
+EVENTS = "act/progress act/request act/turns body/hand call/pause call/verdict controls/pet controls/touch hearing/line hearing/turn light/show gate/mute/done hearing/word memory/forgot memory/forgot_one mind/decision name/heard speaker/played stop/heard stop/settled tasks/progress voice/line voice/saying world/events".split()
+# What can't be missing once the other is there: the morning copy of 30 Dec had 820 `voice/saying` and no `voice/line` (core-loop-m2).
+WITH = {"voice/line": "voice/saying", "speaker/played": "voice/saying", "call/verdict": "hearing/line", "act/progress": "act/request", "act/turns": "act/request", "controls/touch": "controls/pet", "mind/decision": "voice/saying"}
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 AT = re.compile(r'"(?:at|at_unix_ms)"\s*:\s*(\d{13})')
 SILENT_S = 60
@@ -47,14 +50,16 @@ def show(rows, want):
     print(f"{clock(first)} to {clock(end)}, {minutes:.1f} min, {len(count)} topics\n")
     missing = [topic for topic in STEADY if topic in want and not count[topic]]
     silent = [topic for topic in STEADY if topic in want and count[topic] and max(gap[topic], end - last[topic]) > SILENT_S * 1000]
+    odd = [topic for topic, other in WITH.items() if topic in want and not count[topic] and count[other] >= 5]
+    print("- **missing, though what goes with it is there: " + (", ".join(f"{topic} ({WITH[topic]} {count[WITH[topic]]} times)" for topic in odd) + ". Somebody now, please**" if odd else "none**"))
     print("- **missing, and it's said steadily: " + (", ".join(missing) + ". Somebody now, please**" if missing else "none**"))
     print("- silent for over a minute at some time: " + (", ".join(f"{topic} {max(gap[topic], end - last[topic]) / 1000:.0f} s" for topic in silent) or "none"))
-    print("- only as something happens, and none so far: " + (", ".join(topic for topic in sorted(want) if topic not in STEADY and not count[topic]) or "none"))
+    print("- only as something happens, and none so far: " + (", ".join(topic for topic in sorted(want) if topic not in STEADY and topic not in odd and not count[topic]) or "none"))
     print("\n| there | a minute |\n|---|---:|")
     for topic in sorted(want):
         if count[topic]:
             print(f"| {topic} | {count[topic] / max(minutes, 0.1):.1f} |")
-    return missing
+    return missing + odd
 
 
 def test():
@@ -64,6 +69,7 @@ def test():
     assert show(rows, {*STEADY, *EVENTS}) == []
     assert show([row for row in rows if row[0] not in ("mind/state", "body/now")], {*STEADY, *EVENTS}) == ["body/now", "mind/state"]
     assert show([row for row in rows if row[0] != "mind/state"], {"world/state", "hearing/line"}) == [], "only what is asked for"
+    assert show([*rows, *(("voice/saying", zero + s * 1000) for s in range(9)), ("speaker/played", zero), ("mind/decision", zero)], {*STEADY, *EVENTS}) == ["voice/line"]
     assert show([], set(STEADY)) == ["all"]
     with tempfile.TemporaryDirectory() as folder:
         plain, packed = os.path.join(folder, "a"), os.path.join(folder, "b")
@@ -82,6 +88,8 @@ def main():
     args = sys.argv[1:]
     if "--test" in args:
         return test()
+    if "--list" in args:
+        return print(" ".join(sorted({*STEADY, *EVENTS})))
     want = {*STEADY, *EVENTS}
     if args and args[0] == "--want":
         want, args = set(args[1].split(",")), args[2:]
