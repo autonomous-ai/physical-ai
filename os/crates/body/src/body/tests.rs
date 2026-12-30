@@ -12721,6 +12721,57 @@ fn a_roll_that_sticks_before_it_starts_is_no_hand_and_one_held_there_is() {
     assert!(seen.iter().any(|g| g.hand), "{report:?}");
 }
 
+/// A finger that stops the roll in the middle of a tilt is felt as soon as before: the goal goes on there too, but the roll
+/// had not stopped by itself (the laptop team's question on #13131).
+#[test]
+fn a_finger_that_stops_the_roll_on_its_way_is_felt_at_once() {
+    let ms = Duration::from_millis;
+    let ran = |against: Option<(Duration, Duration, f32, f32)>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        lamp.costs = Some((ROLL, 20.0, 0.25));
+        lamp.against = against;
+        let limits = Limits {
+            give_way: Some(GiveWay::Return),
+            wake: true,
+            ..Limits::folded_with(Tuning {
+                reach: [100, 80, 100, 40],
+                speed: 200,
+                servo_speed: 1_000,
+                servo_acceleration: 150,
+            })
+            .unwrap()
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0], HOME[1] - 75, HOME[2]]),
+            rest_then_listen(&time),
+            |glimpse| seen.push(*glimpse),
+        );
+        seen
+    };
+    let free = ran(None);
+    let start = free
+        .iter()
+        .find(|g| clock_of(g) >= ms(6_000))
+        .unwrap()
+        .positions[1];
+    let on_its_way = free
+        .iter()
+        .find(|g| clock_of(g) >= ms(6_000) && g.positions[1].abs_diff(start) >= 20)
+        .unwrap();
+    let from = clock_of(on_its_way);
+    let seen = ran(Some((from, from + ms(2_000), 150.0, 0.0)));
+    let felt = seen.iter().find(|g| g.hand).map(clock_of);
+    assert!(
+        felt.is_some_and(|at| at >= from && at <= from + ms(200)),
+        "from {from:?}: {felt:?}"
+    );
+}
+
 /// The roll's reads as it broke loose with nobody near (lamp-52e6, 29 Dec, 9:10:01): its goal and its load, standing at 1,949.
 #[test]
 fn a_standing_joints_own_push_is_what_rose_as_its_goal_went_ahead() {

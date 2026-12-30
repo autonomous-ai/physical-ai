@@ -275,10 +275,10 @@ These loads are the body's own, and never a hand:
   quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
 - **What the roll pushes before it starts.** Asked for slowly, the roll stands still for 0.2 to 0.4 s while its goal goes
   on, pushes harder with each count, and then breaks loose at up to 256: over its bound of 150, and told as a hand with
-  nobody near (lamp-52e6, 29 Dec). So while it stands where it last moved, 4.5 for each count its goal has gone ahead since is
-  taken off (`STANDING_PUSH`), 105 at most (`STANDING_PUSH_MOST`) and never more than its load has risen by since. Where the
-  goal stays or comes back, or a hand pressed on it already, nothing is. The price:
-  a hand that holds the roll still just as it starts is felt up to 105 later on its load. The pitch and the base aren't measured, so
+  nobody near (lamp-52e6, 29 Dec). So while it stands where it rested at its goal, and only while that goal goes on, 4.5 for each count the goal
+  has gone ahead is taken off (`STANDING_PUSH`), 105 at most (`STANDING_PUSH_MOST`) and never more than its load has risen by
+  since. Where the goal stays or comes back, where a hand pressed on it already, or where a finger stops it on its way, nothing is.
+  The price: a hand that holds the roll still just as it starts is felt up to 105 later on its load. The pitch and the base aren't measured, so
   nothing is taken off theirs.
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
   below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
