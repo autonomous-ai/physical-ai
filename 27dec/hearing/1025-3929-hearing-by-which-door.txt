@@ -1,0 +1,26 @@
+| sheet | mark | the ear's way | at | way in | talk begun by | by the judge or | name's sound | faces | nobody seen for | sure of a person | over its voice | lines in the minute before | its own among them | it last spoke | answered |
+|---:|---|---|---|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---|
+| 1 | ? | ends it | 08:45:12 | no talk open | the judge | for_me |  | 0 | 3461 s | 70 |  | 0 | 0 | 1528 s | yes |
+| 2 | N | keeps it | 09:05:38 | by name | its name | name | 0.99 | 0 | 4686 s | 99 |  | 15 | 0 | 220 s | yes |
+| 3 | N | keeps it | 09:32:19 | by name | its name | name | 0.99 | 0 | 6286 s | 100 |  | 3 | 0 | 210 s | yes |
+| 4 | N | ends it | 09:56:26 | no talk open | the judge | for_me |  | 0 | 128 s | 73 |  | 7 | 0 | 114 s | yes |
+| 5 | N | ends it | 10:26:36 | no talk open | the judge | for_me | 0.72 | 0 | 623 s | 90 |  | 2 | 0 | 1806 s | yes |
+| 6 | N | keeps it | 10:42:45 | no talk open | the judge | for_me |  | 0 | 1593 s | 46 |  | 10 | 0 | 966 s | yes |
+| 7 | ? | keeps it | 11:11:42 | no talk open | the judge | for_me |  | 0 | 39 s | 100 |  | 4 | 0 | 241 s | yes |
+| 8 | L | keeps it | 11:23:46 | its question | its name | for_me |  | 1 |  | 100 |  | 9 | 2 | 5 s | yes |
+| 9 | N | keeps it | 11:47:23 | by name | its name | name | 0.92 | 0 | 21 s | 100 |  | 8 | 0 | 93 s | yes |
+| 10 | N | ends it | 12:17:36 | by name | its name | name | 0.9 | 1 |  | 96 |  | 5 | 0 | 197 s | yes |
+| 11 | N | ends it | 12:26:49 | no talk open | the judge | for_me | 0.52 | 0 | 16 s | 92 |  | 9 | 0 | 548 s | yes |
+| 12 | L | ends it | 13:04:39 | no talk open | the judge | for_me | 0.56 | 0 | 140 s | 70 |  | 6 | 0 | 693 s | yes |
+| 13 | ? | ends it | 13:06:32 | no talk open | the judge | for_me |  | 0 | 45 s | 89 |  | 1 | 0 | 108 s | yes |
+| 14 | N | keeps it | 13:57:11 | by name | its name | name | 0.95 | 0 | 256 s | 99 |  | 8 | 0 | 2045 s | yes |
+| 15 | N | ends it | 14:09:47 | by name | its name | name | 0.91 | 0 |  | 81 |  | 2 | 0 | 753 s | yes |
+| 16 | N | keeps it | 14:28:23 | no talk open | the judge | for_me | 0.51 | 3 |  | 100 |  | 6 | 0 | 88 s | yes |
+| 17 | N | ends it | 16:42:15 | no talk open | the judge | for_me |  | 1 |  | 83 |  | 9 | 1 | 28 s | yes |
+| 18 | ? | keeps it | 16:55:04 | its question | its name | for_me |  | 1 |  | 100 | yes | 10 | 2 | 7 s | yes |
+
+not said to it, and the ear's way keeps them: 6. by name, begun by its name 4; no talk open, begun by the judge 2
+not said to it, and the ear's way ends them: 6. no talk open, begun by the judge 4; by name, begun by its name 2
+the lamp's: 2. its question, begun by its name 1; no talk open, begun by the judge 1
+
+between: 2 doors, 4 of 6 by the most used
