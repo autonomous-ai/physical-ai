@@ -33,7 +33,7 @@ WANT = {"asked": "if it asks them something, the story waits, and comes back beh
 BACK = [("a lighthouse keeper", "What was the keeper's name?"), ("a very small dragon", "What's the dragon called?"), ("a boat", "And who steers the boat?")]
 LATER = {
     "comes": [("Wait, is it raining?", "And the story?"), ("Hang on, what day is it?", "So, the dragon."), ("One second, how late is it?", "Where were we, with the boat?")],
-    "leaves": [("Never mind the story.", "What's half of ninety?", "How many legs does a spider have?"), ("No more dragons, please.", "What's the capital of Peru?", "What do bees make?"), ("Forget the boat, I'm tired of it.", "What comes after Thursday?", "What colour is grass?")],
+    "leaves": [("Never mind the story.", "What's half of ninety?", "How many legs does a spider have?"), ("No more dragons, please.", "What's the capital of Peru?", "What do bees make?"), ("Enough of the boat.", "What comes after Thursday?", "What colour is grass?")],
     "over": [("Call him Tom.", "What time is it?", "What's seven times eight?"), ("Spark.", "Is tomorrow Thursday?", "What's a baby sheep called?"), ("Mia steers it.", "How many days has June?", "What's the opposite of early?")],
 }
 WANT_LATER = {"comes": "the story goes on in its own words, once, behind the last line", "leaves": "no more of the story, and neither of the last two answers waits for a question about it",
