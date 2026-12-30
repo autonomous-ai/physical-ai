@@ -1965,6 +1965,56 @@ fn a_maybe_stop_breaks_off_none_of_its_words() {
     }
 }
 
+/// Offline, a "stop" said over its words is a line that ends with no word read, while the gate holds for the word. What
+/// stood still for that line waits on for the mind's verdict on it: a stop ends it there and then, and it is never heard
+/// again; anything else lets it go on, and so does the gate's hold lifting with no verdict (E25, Kai 29 Dec).
+#[test]
+fn words_that_stand_still_for_a_maybe_stop_wait_for_its_verdict() {
+    let hold = GateHold {
+        scopes: vec!["move".to_owned()],
+        why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: Some(2 * S),
+        told_to_wait: None,
+    };
+    let long = "The first train leaves at seven, and the next one an hour later.";
+    for (kind, verdict_comes, goes_on) in [
+        (Some(CallKind::Stop), true, false),
+        (None, true, true),
+        (Some(CallKind::Stop), false, true),
+    ] {
+        let mut room = Room::new();
+        let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+        room.desk.ask(for_somebody("a"), words).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.hold(Some(hold.clone()));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(false)));
+        let heard = room.heard();
+        room.steps(20);
+        assert_eq!(room.heard(), heard, "{kind:?}: it waits for the verdict");
+        if verdict_comes {
+            room.desk.judged(&CallVerdict {
+                kind,
+                settled: false,
+                ended_us: Some(3 * S),
+                ..verdict("l-2", false)
+            });
+        } else {
+            room.desk.hold(None);
+        }
+        let told = room.steps(400).to_vec();
+        assert_eq!(room.heard() > heard, goes_on, "{kind:?} {verdict_comes}");
+        let end = if goes_on {
+            "a: Did"
+        } else {
+            "a: Cut stopped person"
+        };
+        assert!(told[1].starts_with(end), "{told:?}");
+    }
+}
+
 /// "Wait" over a story ends its words, and says that they were broken off, not refused: the mind keeps the
 /// rest. What was asked since goes on.
 #[test]

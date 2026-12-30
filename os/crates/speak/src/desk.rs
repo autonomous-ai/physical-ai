@@ -166,6 +166,10 @@ pub struct Desk {
     wordless: Option<String>,
     /// The lines of which it isn't known yet whether anything was said, and to whom.
     unsettled: Vec<String>,
+    /// The line read with no word while the gate holds for a word that may be a stop (`maybe_stop`): what stands still
+    /// for it waits on until the mind's verdict on it, or until the gate holds for that word no longer. Not `wordless`
+    /// before that.
+    may_have_stopped: Option<String>,
     /// Lines that are over, each with the older one whose answer it leaves alone, as the mind says: the newest last.
     leaves: Vec<(String, String)>,
     /// The lines that are over and when each ended, as the ear says: the newest last. A verdict that isn't settled doesn't
@@ -480,6 +484,7 @@ impl Desk {
             (self.talks, self.newest, self.before) = (None, None, None);
             self.goes_on.clear();
             (self.to_others, self.wordless) = (None, None);
+            self.may_have_stopped = None;
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
@@ -497,9 +502,16 @@ impl Desk {
             remark.over_it.push(turn.line.clone());
         }
         match turn.words {
+            Some(false) if self.maybe_stop() => {
+                if self.may_have_stopped.as_ref() != Some(&turn.line) {
+                    self.lets_go();
+                    self.may_have_stopped = Some(turn.line.clone());
+                }
+            }
             Some(false) => self.wordless = Some(turn.line.clone()),
             Some(true) => {
                 self.wordless.take_if(|line| *line == turn.line);
+                self.may_have_stopped.take_if(|line| *line == turn.line);
                 // Somebody is awake. What was said before the ring, and is only read now, tells nothing of that.
                 let over_it = |saying: &&mut Saying| saying.over_it.contains(&turn.line);
                 for saying in self.asks.iter_mut().filter(over_it) {
@@ -538,6 +550,8 @@ impl Desk {
         match turn.words {
             // Its words are still being read.
             None => {}
+            // A stop may be in it: what stands still for it stays so until the mind says (E25).
+            Some(false) if self.may_have_stopped.as_ref() == Some(&turn.line) => {}
             Some(false) => self.settled(&turn.line, false),
             Some(true) if self.nobody_judges => self.settled(&turn.line, true),
             Some(true) => {}
@@ -568,6 +582,10 @@ impl Desk {
 
     /// Whom the line was for, as the mind says.
     pub fn judged(&mut self, verdict: &CallVerdict) {
+        let waited = self.may_have_stopped.as_ref() == Some(&verdict.line);
+        if waited {
+            self.lets_go();
+        }
         if verdict.called.open {
             self.to_others.take_if(|line| *line == verdict.line);
             self.wordless.take_if(|line| *line == verdict.line);
@@ -584,7 +602,7 @@ impl Desk {
                 self.no_longer_owed(|line| line == verdict.line);
             }
         }
-        self.quieted(verdict);
+        self.quieted(verdict, waited);
         if !verdict.settled {
             return;
         }
@@ -593,8 +611,9 @@ impl Desk {
     }
 
     /// The stop itself comes from the gate ([`Self::stop`]), at the first verdict that says so. The mind hears that one too and
-    /// takes its words back, which may be here first: it was that person all the same.
-    fn quieted(&mut self, verdict: &CallVerdict) {
+    /// takes its words back, which may be here first: it was that person all the same. Words that stood still for that
+    /// line's stop (`waited`, [`Desk::may_have_stopped`]) end now: going on until the gate's stop, they would be heard.
+    fn quieted(&mut self, verdict: &CallVerdict, waited: bool) {
         let by = match verdict.kind {
             Some(CallKind::Stop) => StopBy::Said,
             Some(CallKind::Pause) => StopBy::Wait,
@@ -608,6 +627,27 @@ impl Desk {
             .filter(|one| one.ask.asked_us <= said_us)
         {
             saying.quieted = Some(why_stopped(by));
+            if waited {
+                saying.end(why_stopped(by), Some(PERSON.to_owned()));
+            }
+        }
+    }
+
+    /// Whether the gate holds for a word that may be a stop.
+    fn maybe_stop(&self) -> bool {
+        let why = self.hold.as_ref().and_then(|hold| hold.why.as_deref());
+        why == Some(GateHold::MAYBE_STOP)
+    }
+
+    /// The line read with no word is that, as it would have been without the stop that may have been in it.
+    fn lets_go(&mut self) {
+        let Some(line) = self.may_have_stopped.take() else {
+            return;
+        };
+        let ended = self.ends.iter().any(|(one, _)| *one == line);
+        self.wordless = Some(line.clone());
+        if ended {
+            self.settled(&line, false);
         }
     }
 
@@ -706,6 +746,10 @@ impl Desk {
     /// What the gate holds now; none if it holds nothing, or isn't there.
     pub fn hold(&mut self, hold: Option<GateHold>) {
         self.hold = hold;
+        // Its word is known, or the gate is gone: nobody says more of that line's stop.
+        if !self.maybe_stop() {
+            self.lets_go();
+        }
         for at in 0..self.asks.len() {
             if self.holds(self.asks[at].ask.whose) {
                 self.asks[at].end("held", Some(GATE.to_owned()));
