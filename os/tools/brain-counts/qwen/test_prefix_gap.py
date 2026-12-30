@@ -37,7 +37,7 @@ class Prefix(unittest.TestCase):
             answer("a", 0), ask("c", 16000, "ab"), answer("c", 17000),
             ask("d", 48000, "z")])
         self.assertFalse(audit)
-        self.assertEqual(groups[">4–10", "picture"]["prefix"], 10)
+        self.assertEqual(groups["10", "picture"]["prefix"], 10)
         self.assertEqual(groups["unknown", "text"]["prefix"], 9)
         self.assertEqual(groups[">30", "text"]["prefix"], 7)
         self.assertEqual(groups["unknown", "text"]["text_pair_prefix"], 0)
@@ -45,10 +45,24 @@ class Prefix(unittest.TestCase):
         self.assertEqual(sum(c["starts"] for c in groups.values()), 3)
 
     def test_bands(self):
-        for i, ms in enumerate([4000, 10000, 15000, 20000, 30000]):
+        for i, ms in enumerate([4000, 9999, 10000, 15000, 20000, 30000]):
             self.assertEqual(band(ms, -1000, 0), BANDS[i])
             self.assertEqual(band(ms+1, -1000, 0), BANDS[i+1])
         self.assertEqual(band(1, 0, 2), "unknown")
+
+    def test_exact_ten_and_thirty_are_in_middle_group(self):
+        rows = [ask("seed", -1, "secret"), answer("seed", 0)]
+        at = 0
+        for i in range(100):
+            at += (9999, 10000, 30000, 30001)[i % 4]
+            rows.extend([ask(str(i), at, "secret"), answer(str(i), at)])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tell(*self.measure(rows, end=at + 1))
+        for label, n in (("<10", 25), ("10–30", 50), (">30", 25)):
+            self.assertIn(f"| {label} | {n} | {n}.00% | 100.00% |", out.getvalue())
+        self.assertIn("| ≤10 s | 50.00% |", out.getvalue())
+        self.assertIn("| ≤30 s | 75.00% |", out.getvalue())
 
     def test_missing_message_breaks_chain(self):
         groups, audit = self.measure([ask("a", 0, "first"), ask("b", 100, {"part": "missing"}),

@@ -15,13 +15,15 @@ from collections import Counter, defaultdict
 from picture_meter import records, time_ms
 from where_it_changes import same, with_me
 
-BANDS = ("0–4", ">4–10", ">10–15", ">15–20", ">20–30", ">30", "unknown")
+BANDS = ("0–4", ">4 and <10", "10", ">10–15", ">15–20", ">20–30", ">30", "unknown")
 
 
 def band(at, previous, finish):
     if previous is None or finish is None or not previous <= finish <= at:
         return "unknown"
-    return BANDS[sum(at - finish > ms for ms in (4000, 10000, 15000, 20000, 30000))]
+    # Keep exactly 10 s separate so both the original ≤10 s cutoff and
+    # Brain Loop's <10 / 10–30 / >30 comparison can be read from one pass.
+    return BANDS[sum(at - finish > ms for ms in (4000, 9999, 10000, 15000, 20000, 30000))]
 
 
 def picture(facts):
@@ -104,10 +106,21 @@ def tell(groups, audit):
     if audit or total["pairs"] < 100 or not total["letters"]:
         print("Incomplete or under 100 pairs. No percentage.")
         return
+    print("| idle seconds | starts | share of starts | common / text within group |")
+    print("|---|---:|---:|---:|")
+    for label, bands in (("<10", BANDS[:2]), ("10–30", BANDS[2:6]), (">30", BANDS[6:7]), ("unknown", BANDS[7:])):
+        group = Counter()
+        for (gap, _), counts in groups.items():
+            if gap in bands:
+                group.update(counts)
+        share = f"{group['prefix'] / group['letters']:.2%}" if group["letters"] else "–"
+        print(f"| {label} | {group['starts']} | {group['starts'] / total['starts']:.2%} | {share} |")
     print("Common characters / all input characters. Unpaired starts contribute zero matches.")
     print("| gap cutoff | all pairs | both requests text only |")
     print("|---|---:|---:|")
-    for n, label in enumerate(("≤4 s", "≤10 s", "≤15 s", "≤20 s", "≤30 s", "All timed", "All including unknown")):
+    for n, label in enumerate(("≤4 s", None, "≤10 s", "≤15 s", "≤20 s", "≤30 s", "All timed", "All including unknown")):
+        if label is None:
+            continue
         allowed = BANDS[:n + 1]
         shared = sum(c["prefix"] for (gap, _), c in groups.items() if gap in allowed)
         text_only = sum(c["text_pair_prefix"] for (gap, _), c in groups.items() if gap in allowed)
