@@ -4467,7 +4467,7 @@ and it is never said.
   than two angles in the second.
 - **Where the eyes can't be read now** (30 Dec 2026, #13196), what they said last stands (`gaze::Votes::told`): a `false` but
   while the head itself has come to be turned to the lamp (the same 16 degrees, `facing::straight`), a `true` until it is seen
-  turned from it altogether (`facing`'s 60). Against a head that has come to the lamp only a new `false` of the vote counts, and
+  turned from it altogether (`facing`'s 60). Against a head that has come to the lamp only a `false` made of gazes since then counts, and
   no single gaze: one or two read there, too few for a call, had made the old `false` stand for good. The head alone had decided then, and its 60 degrees were taken wide for somebody at a screen
   beside the lamp: with the eyes unread for a moment, 47 of 100 glances at the lamp in an hour at a desk were that, and nobody moving. There is no
   time in it, and it goes with the face's id. A face whose eyes were never read has no `looking`, and the head decides as
