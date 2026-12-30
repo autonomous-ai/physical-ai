@@ -856,7 +856,7 @@ the day.
   the lamp that somebody pushed or turned it on the desk; then everything it sees is new, once for each place.
 - **The pictures kept for it:** the last one written down of each place, small, of the newest 32 places, in this
   program's memory alone. A closed camera (the slide, a mute) and a forget end them all at once. One with somebody in it stays while nobody is
-  there, so what came to an empty desk is new, and goes once they have left and somebody else is there. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
+  there, so what came to an empty desk is new, and goes once they have left and somebody else is there. While the seat is never empty, only another name makes it somebody else, and a new number of a face doesn't. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
   only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`). *That one is known again will seldom be seen:* of 825 first looks
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
 - **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the

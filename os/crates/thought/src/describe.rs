@@ -317,8 +317,8 @@ impl Describer {
         }
     }
 
-    /// Who is in view now. A picture of somebody who gave way to somebody else is let go: nobody's goes out beside
-    /// another's. While nobody is there they stay: what came meanwhile is new when it looks there. Whoever comes then may be somebody
+    /// Who is in view now. A picture of somebody it knows who gave way to somebody else it knows is let go. A new number of a face
+    /// alone is nobody else. While nobody is there they stay: what came meanwhile is new when it looks there. Whoever comes then may be somebody
     /// else, and by a body alone nobody can say, before or after: only one it knows again keeps their picture. That nobody was *here* counts,
     /// not that the picture was empty, as it is while the head is turned away.
     pub fn in_view(&mut self, view: &View) {
@@ -331,7 +331,7 @@ impl Describer {
         }
         self.places.retain(|place| {
             let another = place.left && back && !place.who.is_there_again(&who);
-            !another && !place.who.gave_way_to(&who)
+            !another && !place.who.gave_way_by_name_to(&who)
         });
         // Whoever is back is there as before, and may leave anew.
         for place in &mut self.places {
@@ -1023,7 +1023,7 @@ mod tests {
         assert!(shows(3, 2) && !shows(3, 3) && shows(3, 4));
     }
 
-    /// Who was in the older picture may leave, and join; once somebody else is there in their place it is let go.
+    /// Who was in the older picture may leave, and join, and have another number; once somebody else is there in their place it is let go.
     #[tokio::test]
     async fn nobodys_picture_goes_out_beside_anothers() {
         let who = |people: serde_json::Value| View {
@@ -1036,13 +1036,15 @@ mod tests {
             json!([{"face": {"n": 4}, "person": "ana"}]),
         );
         let (model, mut describer) = describer(&["seen: A cup.", "changed: no", "seen: A cup."]);
-        describer.in_view(&who(one));
+        describer.in_view(&who(known));
         assert!(describer.show(&frame(0, 1), 0, 1));
         ended(&mut describer).await;
         for still in [
-            known,
+            one,
             json!([]),
             json!([{"face": {"n": 4}}, {"face": {"n": 5}}]),
+            json!([{"face": {"n": 7}, "person": null}]),
+            json!([{"face": {"n": 8}, "person": "ana"}]),
         ] {
             describer.in_view(&who(still));
         }
