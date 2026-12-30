@@ -6742,9 +6742,12 @@ impl Stream {
                 self.happens(now_us, at_us, What::Looked(A_NEW_PLACE.to_owned()));
             }
         }
-        // Where no thought was shown the place, as the head had gone on by then or it was the lamp's own look, the next one is told what was there.
+        // Where no thought was shown the place since, as the head had gone on by then or it was the lamp's own look, the next one is told what was there. A thought from before that look
+        // is none: what was put down between the two is in the first picture kept of the place, and no later look would find it new.
         for (at_us, pose, seen) in std::mem::take(&mut fresh.met) {
-            if !self.was_shown(at_us, pose) {
+            let shown = (self.shown_places.iter())
+                .any(|(when, of)| *when >= at_us && crate::describe::same_place(*of, pose));
+            if !shown {
                 let told = format!(
                     "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
                     quoted(&seen)
