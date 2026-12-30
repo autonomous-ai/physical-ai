@@ -1,0 +1,52 @@
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 0 | 0 | 0 |
+| still asked, something new | 0 | 0 | 0 |
+| still asked, somebody waits | 0 | 0 | 0 |
+| can't tell | 0 | 0 | 0 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+
+fewer than 30 moves: too few
+
+| can't tell by the events; its page says | asked | moves |
+|---|---:|---:|
+
+fewer than 10 moves: too few
+
+| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |
+|---|---|---:|---:|---:|---:|
+
+fewer than 10 moves: too few
+
+| can't tell by the events; asked, as its page says, as | and the ask before it | asked | moves |
+|---|---|---:|---:|
+
+fewer than 10 moves: too few
+
+| can't tell by the events; its second look had told | asked | moves |
+|---|---:|---:|
+| a thing or the light | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 |
+| somebody came or went, the room busy | 0 | 0 |
+| somebody only sits otherwise | 0 | 0 |
+| its look had found nothing | 0 | 0 |
+
+fewer than 10 moves: too few
+
+| asked as somebody waits: who | in its picture | asked | moves |
+|---|---|---:|---:|
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 0 | 0 | 0 | 0 |
+| somebody only sits otherwise | 0 | 0 | 0 | 0 |
+| no such find, or no look | 0 | 0 | 0 | 0 |
+| … of those with somebody there | 0 | 0 | 0 | 0 |
+
+laid to a look that is no news: 0.0 of 0 moves outside a talk, 0.0 against pages with somebody there alone · too few to say
