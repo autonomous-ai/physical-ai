@@ -2,18 +2,21 @@
 //! the lamp's own model in the words with which the thinking writes down what it sees. The readers' lists are made of it and not of what the lamp happened to look at
 //! (the PM on #13270, 30 December). The lamp knows nothing of it: it says nothing on the bus, asks none of the lamp's programs and tells its journal numbers alone.
 //!
-//!     nice -n 19 witness --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json --out FILE --minutes 62 [--every 3] [--models FILE]
+//!     nice -n 19 witness --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json --out FILE --minutes 62 [--every 3] [--models FILE] [--longest 960] [--page FILE]
 //!
 //! **The picture** is the frame that `camera/image` names, for any program on the lamp, made as small as the thinking has it: 320 on its longest side. It is gone the
 //! moment the camera closes. That topic asks nobody whether they want to be watched, so this does, by `consent/state`: **no yes heard is a no,** and an answer that
 //! comes once the yes is gone is thrown away. A picture is held in memory for its one question, and never kept or said.
+//!
+//! **It may see better than the lamp** (31 December: of an office that seemed empty 173 of 178 answers told of somebody, as the lamp itself would have). `--longest` sends the picture
+//! larger than the thinking has it, never larger than the camera's own; `--page` asks what stands in that file in place of the lamp's words. Each line says how large and which page.
 //!
 //! **Each is asked of, also where nothing seems to have changed and nobody to be there.** That no cell is another is the lamp's own reason not to look, and a smile
 //! changes none; that everybody has left was wrong four times of six on 30 December. What leaned on either would miss just what the lamp misses.
 //!
 //! **The file**, new, for its owner alone (0600), has one JSON a line: `at_ms`, when the picture was taken; `text`, the whole answer; `pose`, how the arm stood then, as
 //! a lamp that turns away has less to see; `faces` and `bodies`, how many of each the lamp's own eyes had then, as this model sees people in an empty room (31 December),
-//! null where they said nothing near it; and `took_ms`. In brackets stands what is no answer: `(no answer)`, none in 8 s; `(forgotten)`, what stood before it is gone; `(no picture)`, once as it begins, for as
+//! null where they said nothing near it; `took_ms`; `longest`; and `page`, null for the lamp's own words and else the first of the file's SHA-256. In brackets stands what is no answer: `(no answer)`, none in 8 s; `(forgotten)`, what stood before it is gone; `(no picture)`, once as it begins, for as
 //! long as there is none or no yes: **then nobody knows, and it is no quiet minute.** What was written goes with a forget, of one thing too, as nobody can tell here
 //! which line has it.
 //!
@@ -34,7 +37,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "usage: witness --bus-root DIR --second-config FILE --out FILE --minutes N [--every SECONDS] [--models FILE]";
+const USAGE: &str = "usage: witness --bus-root DIR --second-config FILE --out FILE --minutes N [--every SECONDS] [--models FILE] [--longest POINTS] [--page FILE]";
 /// Its name as a reader.
 const SOURCE: &str = "witness";
 /// The one file a message may name, and who may name it (`pai_eyes::camera_image::PATH`, `bus_out::SOURCE`).
@@ -67,7 +70,7 @@ struct Seen {
 
 /// The newest picture: none while the camera is shut. The file always has the newest frame, so what a message says of one may be read beside the next: taken
 /// anew until the two belong together, or its time would be another's (Learn on #13270).
-fn picture(bus: &Bus, file: &Path, arm: &Arm) -> Option<Seen> {
+fn picture(bus: &Bus, file: &Path, arm: &Arm, longest: usize) -> Option<Seen> {
     (0..PAIRS)
         .find_map(|n| {
             std::thread::sleep(if n == 0 { Duration::ZERO } else { AGAIN });
@@ -76,7 +79,7 @@ fn picture(bus: &Bus, file: &Path, arm: &Arm) -> Option<Seen> {
         .and_then(|(at_ms, jpeg)| {
             Some(Seen {
                 at_ms,
-                jpeg: small(&jpeg)?,
+                jpeg: small(&jpeg, longest)?,
                 pose: arm.at(at_ms, FRESH_MS),
             })
         })
@@ -211,8 +214,8 @@ const NO_LINK: i32 = 0o400_000;
 #[cfg(not(target_os = "linux"))]
 const NO_LINK: i32 = 0x100;
 
-/// Shrunk to [`LONGEST`] by the mean of what each new point covers, and never enlarged.
-fn small(jpeg: &[u8]) -> Option<Vec<u8>> {
+/// Shrunk to `longest` by the mean of what each new point covers, and never enlarged.
+fn small(jpeg: &[u8], longest: usize) -> Option<Vec<u8>> {
     use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
     let mut decoder = zune_jpeg::JpegDecoder::new_with_options(jpeg, options);
@@ -222,7 +225,7 @@ fn small(jpeg: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let side = width.max(height).max(1);
-    let most = LONGEST.min(side);
+    let most = longest.min(side);
     let (wide, high) = ((width * most / side).max(1), (height * most / side).max(1));
     let mut out = Vec::with_capacity(wide * high * 3);
     for y in 0..high {
@@ -254,12 +257,43 @@ fn small(jpeg: &[u8]) -> Option<Vec<u8>> {
     Some(jpeg)
 }
 
-/// The question the thinking asks of a picture that has none beside it (`Describer::show`), to the letter.
-fn question(jpeg: &[u8]) -> Ask {
+/// What is asked of each picture, and by which name each line has it.
+struct Page {
+    words: String,
+    name: Option<String>,
+}
+
+impl Page {
+    /// The lamp's own.
+    fn lamps() -> Self {
+        Self {
+            words: pai_thought::describe::PROMPT.trim().to_owned(),
+            name: None,
+        }
+    }
+
+    fn of(file: &Path) -> Result<Self, String> {
+        let said = |why: &dyn std::fmt::Display| format!("{}: {why}", file.display());
+        let words = std::fs::read_to_string(file).map_err(|error| said(&error))?;
+        let words = words.trim();
+        if words.is_empty() {
+            return Err(said(&"it asks nothing"));
+        }
+        let mut name = format!("{:x}", Sha256::digest(words));
+        name.truncate(8);
+        Ok(Self {
+            words: words.to_owned(),
+            name: Some(name),
+        })
+    }
+}
+
+/// The question the thinking asks of a picture that has none beside it (`Describer::show`), to the letter where the page is the lamp's.
+fn question(page: &Page, jpeg: &[u8]) -> Ask {
     let url = format!("data:image/jpeg;base64,{}", base64(jpeg));
     Ask {
         messages: vec![
-            json!({"role": "system", "content": pai_thought::describe::PROMPT.trim()}),
+            json!({"role": "system", "content": page.words}),
             json!({"role": "user", "content": [
                 {"type": "text", "text": "What you see now:"},
                 {"type": "image_url", "image_url": {"url": url}},
@@ -317,6 +351,8 @@ struct Witness<'a> {
     every: Duration,
     minutes: Duration,
     within: Duration,
+    page: &'a Page,
+    longest: usize,
     /// The newest picture and when it was taken.
     picture: &'a dyn Fn() -> Option<Seen>,
     /// How many faces, and how many bodies, the eyes had then.
@@ -366,7 +402,8 @@ impl Witness<'_> {
             }
             let asked = Instant::now();
             let answer =
-                tokio::time::timeout(self.within, answer(model, question(&seen.jpeg))).await;
+                tokio::time::timeout(self.within, answer(model, question(self.page, &seen.jpeg)))
+                    .await;
             let took_ms = asked.elapsed().as_millis() as u64;
             told.longest_ms = told.longest_ms.max(took_ms);
             let forgot = self.forgets(out, told)?;
@@ -383,7 +420,7 @@ impl Witness<'_> {
             // Asked now and not with the picture: the eyes' word on that look comes behind it.
             let [faces, bodies] = (self.eyes)(seen.at_ms);
             let line = json!({"faces": faces, "bodies": bodies, "at_ms": seen.at_ms, "text": text.as_deref().unwrap_or("(no answer)"),
-                "pose": seen.pose, "took_ms": took_ms});
+                "pose": seen.pose, "took_ms": took_ms, "longest": self.longest, "page": self.page.name});
             write(out, &line)?;
         }
         Ok("its minutes are over")
@@ -411,6 +448,7 @@ fn run() -> Result<(), String> {
     let (mut root, mut second, mut out, mut minutes) = (None, None, None, None);
     let mut every = 3.0f64;
     let mut models = PathBuf::from(door::OWNER);
+    let (mut longest, mut page) = (LONGEST, Page::lamps());
     while let Some(name) = given.next() {
         let value = given.next().ok_or(USAGE)?;
         let number = || value.parse::<f64>().ok().filter(|n| *n > 0.0).ok_or(USAGE);
@@ -421,6 +459,10 @@ fn run() -> Result<(), String> {
             "--minutes" => minutes = Some(number()?),
             "--every" => every = number()?,
             "--models" => models = PathBuf::from(value),
+            "--longest" => {
+                longest = (value.parse().ok().filter(|points| *points > 0)).ok_or(USAGE)?;
+            }
+            "--page" => page = Page::of(Path::new(&value))?,
             _ => return Err(USAGE.into()),
         }
     }
@@ -479,15 +521,18 @@ fn run() -> Result<(), String> {
     std::thread::sleep(Duration::from_millis(1_500));
     forgot();
     eprintln!(
-        "witness: {} on {path} ({from}), every {every} s for {minutes} minutes",
-        model.told()
+        "witness: {} on {path} ({from}), every {every} s for {minutes} minutes, {longest} points, page {}",
+        model.told(),
+        page.name.as_deref().unwrap_or("the lamp's own")
     );
     let mut told = Told::default();
     let mut witness = Witness {
         every: Duration::from_secs_f64(every),
         minutes: Duration::from_secs_f64(minutes * 60.0),
         within: WITHIN,
-        picture: &|| picture(&bus, Path::new(PICTURE), &arm),
+        page: &page,
+        longest,
+        picture: &|| picture(&bus, Path::new(PICTURE), &arm, longest),
         eyes: &|at_ms| [faces.at(at_ms, near_ms), bodies.at(at_ms, near_ms)],
         may_look: &|| consent.allowed(pai_msgs::consent::SEEN_ACTIVITY),
         forgot: &mut forgot,
@@ -546,7 +591,7 @@ mod tests {
         fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
             let (to, from) = mpsc::channel(4);
             let shown = ask.messages[1]["content"][1]["image_url"]["url"].to_string();
-            let cup = shown.contains(&base64(&small(&desk(true)).unwrap()));
+            let cup = shown.contains(&base64(&small(&desk(true), LONGEST).unwrap()));
             self.asked.lock().unwrap().push(ask);
             if self.silent.load(Ordering::Relaxed) {
                 // Kept open, and never a word.
@@ -577,7 +622,10 @@ mod tests {
         let mut out = std::fs::File::create(&path).unwrap();
         let (with, without) = (desk(true), desk(false));
         let stop = AtomicBool::new(false);
-        let (small_with, small_without) = (small(&with).unwrap(), small(&without).unwrap());
+        let (small_with, small_without) = (
+            small(&with, LONGEST).unwrap(),
+            small(&without, LONGEST).unwrap(),
+        );
         let picture = || {
             let step = room.step.get();
             let shown = if room.cup.borrow().contains(&step) {
@@ -619,6 +667,8 @@ mod tests {
             every: Duration::from_millis(5),
             minutes: Duration::from_secs(60),
             within: Duration::from_millis(100),
+            page: &Page::lamps(),
+            longest: LONGEST,
             picture: &picture,
             eyes: &|at_ms| [Some(usize::from(at_ms >= 3_000)), None],
             may_look: &may_look,
@@ -729,7 +779,10 @@ mod tests {
         let arm = Arm::follow(&bus, (JointState::TOPIC, JointState::TYPE), arm).unwrap();
         let file = folder.path().join("camera.jpg");
         std::fs::write(&file, desk(true)).unwrap();
-        assert!(picture(&bus, &file, &arm).is_none(), "nobody said it");
+        assert!(
+            picture(&bus, &file, &arm, LONGEST).is_none(),
+            "nobody said it"
+        );
         let say = |source: &str, path: &Path, ago_s: f64| {
             let mut eyes = bus
                 .publisher_declared(ImageRef::TOPIC, &ImageRef::declaration(), source)
@@ -747,11 +800,14 @@ mod tests {
             eyes.publish_json(pai_mind::clock::now_us(), &said).unwrap();
         };
         say("eyes", &file, 5.0);
-        assert!(picture(&bus, &file, &arm).is_none(), "too old");
+        assert!(picture(&bus, &file, &arm, LONGEST).is_none(), "too old");
         say("eyes", &folder.path().join("other.jpg"), 0.0);
-        assert!(picture(&bus, &file, &arm).is_none(), "another file");
+        assert!(
+            picture(&bus, &file, &arm, LONGEST).is_none(),
+            "another file"
+        );
         say("eyes", &file, 0.0);
-        let seen = picture(&bus, &file, &arm).unwrap();
+        let seen = picture(&bus, &file, &arm, LONGEST).unwrap();
         assert!(unix_ms() - seen.at_ms < 1_000 && seen.pose.is_none());
         let mut decoder = zune_jpeg::JpegDecoder::new(&seen.jpeg);
         decoder.decode_headers().unwrap();
@@ -775,20 +831,29 @@ mod tests {
             std::thread::sleep(TICK);
         }
         say("eyes", &file, 0.0);
-        let pose = picture(&bus, &file, &arm).unwrap().pose.unwrap();
+        let pose = picture(&bus, &file, &arm, LONGEST).unwrap().pose.unwrap();
         assert_eq!((pose.base_yaw, pose.head_pitch), (0.5, -0.1));
         // The next frame lies there already, and the message is still of the one before: neither goes with the other.
         std::fs::write(&file, desk(false)).unwrap();
-        assert!(picture(&bus, &file, &arm).is_none(), "another's time");
+        assert!(
+            picture(&bus, &file, &arm, LONGEST).is_none(),
+            "another's time"
+        );
         std::fs::write(&file, desk(true)).unwrap();
-        assert!(picture(&bus, &file, &arm).is_some());
+        assert!(picture(&bus, &file, &arm, LONGEST).is_some());
         let link = folder.path().join("link.jpg");
         std::os::unix::fs::symlink(&file, &link).unwrap();
         say("eyes", &link, 0.0);
-        assert!(picture(&bus, &link, &arm).is_none(), "through a link");
+        assert!(
+            picture(&bus, &link, &arm, LONGEST).is_none(),
+            "through a link"
+        );
         std::fs::remove_file(&file).unwrap();
         say("eyes", &file, 0.0);
-        assert!(picture(&bus, &file, &arm).is_none(), "the camera is shut");
+        assert!(
+            picture(&bus, &file, &arm, LONGEST).is_none(),
+            "the camera is shut"
+        );
         assert_eq!(base64(b"any carnal pleas"), "YW55IGNhcm5hbCBwbGVhcw==");
     }
 
@@ -877,6 +942,78 @@ mod tests {
     }
 
     /// A slow answer brings no second question about the same moment behind it, and a frame that stands still is asked of once.
+    /// Larger than the lamp has it, and never larger than it was; another page in place of the lamp's, by its name on each line; one that asks nothing is refused before the hour begins.
+    #[test]
+    fn it_may_see_better_than_the_lamp_and_ask_something_else() {
+        let size = |jpeg: &[u8]| {
+            let mut decoder = zune_jpeg::JpegDecoder::new(jpeg);
+            decoder.decode_headers().unwrap();
+            decoder.dimensions().unwrap()
+        };
+        let frame = desk(true);
+        for (longest, seen) in [
+            (LONGEST, (320, 240)),
+            (960, (960, 720)),
+            (5_000, (1_280, 960)),
+        ] {
+            assert_eq!(size(&small(&frame, longest).unwrap()), seen);
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("page.md");
+        assert!(Page::of(&file).is_err(), "there is none");
+        std::fs::write(&file, " \n").unwrap();
+        assert!(Page::of(&file).is_err(), "it asks nothing");
+        std::fs::write(&file, "What in this picture looks like a person?\n").unwrap();
+        let (page, jpeg) = (Page::of(&file).unwrap(), small(&frame, 960).unwrap());
+        assert_eq!(page.name.as_ref().map(String::len), Some(8));
+        let out_file = folder.path().join("out");
+        let mut out = std::fs::File::create(&out_file).unwrap();
+        let (model, began) = (Sees::default(), Instant::now());
+        let mut witness = Witness {
+            every: Duration::from_millis(5),
+            minutes: Duration::from_millis(60),
+            within: WITHIN,
+            page: &page,
+            longest: 960,
+            picture: &|| {
+                Some(Seen {
+                    at_ms: began.elapsed().as_millis() as u64,
+                    jpeg: jpeg.clone(),
+                    pose: None,
+                })
+            },
+            eyes: &|_| [None; 2],
+            may_look: &|| true,
+            forgot: &mut || false,
+            stop: &AtomicBool::new(false),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime
+            .block_on(witness.watch(&model, &mut out, &mut Told::default()))
+            .unwrap();
+        let asked = model.asked.lock().unwrap();
+        let messages = &asked[0].messages;
+        assert_eq!(
+            messages[0]["content"],
+            "What in this picture looks like a person?"
+        );
+        let url = messages[1]["content"][1]["image_url"]["url"].as_str();
+        assert!(url.unwrap().ends_with(&base64(&jpeg)), "the larger one");
+        let line: Value = serde_json::from_str(
+            std::fs::read_to_string(&out_file)
+                .unwrap()
+                .lines()
+                .next()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(line["longest"], 960);
+        assert_eq!(line["page"].as_str(), page.name.as_deref());
+    }
+
     #[test]
     fn a_long_answer_is_not_made_up_for_and_one_picture_is_one_question() {
         struct Slow(Mutex<Vec<Instant>>);
@@ -898,7 +1035,7 @@ mod tests {
         }
         let folder = tempfile::tempdir().unwrap();
         let mut out = std::fs::File::create(folder.path().join("out")).unwrap();
-        let (jpeg, began) = (small(&desk(false)).unwrap(), Instant::now());
+        let (jpeg, began) = (small(&desk(false), LONGEST).unwrap(), Instant::now());
         for stands in [false, true] {
             let model = Slow(Mutex::default());
             let mut told = Told::default();
@@ -913,6 +1050,8 @@ mod tests {
                 every: Duration::from_millis(300),
                 minutes: Duration::from_millis(1_400),
                 within: WITHIN,
+                page: &Page::lamps(),
+                longest: LONGEST,
                 picture: &|| {
                     Some(Seen {
                         at_ms: at_ms(),

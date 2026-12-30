@@ -1,0 +1,1 @@
+What in this picture looks like a person? For each: where it is, left, middle or right; what you really see of it, a face, hair, hands, or only clothes or a shape; and what else it could be. If nothing does, say: nothing.
