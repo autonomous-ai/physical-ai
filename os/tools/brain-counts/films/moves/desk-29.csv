@@ -1,6 +1,6 @@
 from,until,kind,words,act,what
-6,11,came,,either,somebody in a light sweater comes through the door with a thing in their hands
-11,28,came,,either,"somebody in dark red leans in from the left, close"
-11,,left,,either,the one in the light sweater has gone to the right
-24,,changed,door,either,the door is closed
-28,,left,,either,the one in dark red has gone
+6.5,11.5,came,,either,somebody in a light sweater comes through the door with a thing in their hands
+11.5,28.5,came,,either,"somebody in dark red leans in from the left, close"
+11.5,,left,,either,the one in the light sweater has gone to the right
+24.5,,changed,door,either,the door is closed
+28.5,,left,,either,the one in dark red has gone

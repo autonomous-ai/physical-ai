@@ -1,8 +1,8 @@
 from,until,kind,words,act,what
-16,37,came,,either,"somebody in dark red comes from the right, close"
-21,24,does,mouse|pen|device|object|thing,either,they hold a small dark thing into the picture
-25,39,came,,either,"others walk about behind, first one in a light sweater, then one in black"
-35,37,does,laptop|computer|notebook,either,they take a laptop up
-37,,left,,either,the one in dark red goes
-37,,changed,door,either,the door is open
-39,,left,,either,the one in black has gone through the door
+16.5,37.5,came,,either,"somebody in dark red comes from the right, close"
+21.5,24.5,does,mouse|pen|device|object|thing,either,they hold a small dark thing into the picture
+25.5,39.5,came,,either,"others walk about behind, first one in a light sweater, then one in black"
+35.5,37.5,does,laptop|computer|notebook,either,they take a laptop up
+37.5,,left,,either,the one in dark red goes
+37.5,,changed,door,either,the door is open
+39.5,,left,,either,the one in black has gone through the door
