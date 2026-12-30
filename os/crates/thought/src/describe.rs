@@ -151,7 +151,8 @@ impl Said {
     /// This one, with what the same question said beside the last still picture. A new thing is what that one says: only a clear no takes it back, and what can't be read, or
     /// never came, loses nothing. One that is gone, moved or changed stays, as the still picture may be from before it came; what is different beside that is told with it: with a box put
     /// down behind it the first answer spoke of the hand alone in 4 of 30 (Look-up on #13270, 30 December).
-    fn with(mut self, again: Option<Self>) -> Self {
+    /// Where something new was `told` since that picture, it may name that one alone: the first's stays then too.
+    fn with(mut self, again: Option<Self>, told: bool) -> Self {
         let Some(again) = again else {
             return self;
         };
@@ -161,7 +162,9 @@ impl Said {
             None => return self,
         };
         if self.names_new() {
-            self.thing = Some(thing);
+            if !told || thing.is_empty() {
+                self.thing = Some(thing);
+            }
         } else if !thing.is_empty() && self.thing.as_deref() != Some(&thing) {
             let first = self.thing.unwrap_or_default();
             self.thing = Some(format!("{first}; {thing}"));
@@ -284,7 +287,8 @@ struct Running {
     moving: bool,
     asked_us: u64,
     /// What the first question said, once that is asked again beside the still picture ([`Describer::once_more`]).
-    first: Option<Said>,
+    /// The first answer, while the second is asked, and [`Still::told`].
+    first: Option<(Said, bool)>,
     again: bool,
 }
 
@@ -324,6 +328,8 @@ struct Place {
 struct Still {
     frame: Frame,
     who: Who,
+    /// Something new was told since: beside this one it is new again.
+    told: bool,
 }
 
 /// A picture that is asked of once the look under way has ended, and who was in it: by then somebody else may sit there.
@@ -606,10 +612,11 @@ impl Describer {
         };
         let now_us = running.asked_us + running.asked.elapsed().as_micros() as u64;
         let ask = asks_beside("The older one", &still.frame, &running.frame, now_us);
+        let told = still.told;
         let pictures = vec![still.frame.at_us, running.frame.at_us];
         self.asked = Some((ask.clone(), pictures, false));
         running.call = Call::start(&self.model, ask, self.within);
-        (running.about, running.first, running.again) = (None, Some(said), true);
+        (running.about, running.first, running.again) = (None, Some((said, told)), true);
         self.cost.asked += 1;
         self.cost.once_more += 1;
         None
@@ -635,7 +642,7 @@ impl Describer {
         }
         let answer = answer.map(|answer| read(&answer));
         let answer = match self.running.as_mut()?.first.take() {
-            Some(first) => Ok(first.with(answer.ok())),
+            Some((first, told)) => Ok(first.with(answer.ok(), told)),
             None => answer,
         };
         let answer = match answer {
@@ -682,13 +689,17 @@ impl Describer {
                 let as_it_was = said.thing.as_deref() == Some("") || said.names_new();
                 let still = was.filter(|was| moving && as_it_was && !was.left);
                 let still = still.and_then(|was| {
-                    if was.moving {
-                        return was.still;
-                    }
-                    Some(Still {
-                        frame: was.frame,
-                        who: was.who,
-                    })
+                    let mut still = if was.moving {
+                        was.still?
+                    } else {
+                        Still {
+                            frame: was.frame,
+                            who: was.who,
+                            told: false,
+                        }
+                    };
+                    still.told |= said.names_new();
+                    Some(still)
                 });
                 self.places.push(Place {
                     frame: Frame {
@@ -1014,12 +1025,44 @@ mod tests {
         assert_eq!(model.asked.lock().unwrap().len(), 5);
     }
 
+    /// Beside somebody who never rests a cup is put down, and then a pen. The still picture is from before both, so the second answer may name the cup alone,
+    /// which was told: the pen is told all the same.
+    #[tokio::test]
+    async fn a_second_new_thing_is_not_lost_behind_the_first() {
+        let (_model, mut describer) = describer(&[
+            "seen: A desk.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
+            "changed: yes\nthing: new, a pen\nwho: no\nseen: A cup and a pen.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup and a pen.",
+        ]);
+        let mut news = Vec::new();
+        for at_s in 0..26 {
+            let moves = (at_s >= 15).then(|| 45 + at_s as usize % 3 * 25);
+            let picture = desk(at_s * S, 0, at_s >= 15, moves);
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                let Ended::Written { new, .. } = ended(&mut describer).await else {
+                    panic!("{at_s}")
+                };
+                news.extend(new.map(|new| new.what));
+            }
+            describer.taken();
+        }
+        assert_eq!(news, ["new, a cup", "new, a pen"]);
+    }
+
     /// What the second answer does to the first.
     #[test]
     fn two_answers_become_one() {
         let said = |thing: &str| read(&format!("changed: yes\nthing: {thing}\nseen: A desk."));
         let no = || Some(read("changed: no"));
-        let thing = |first: &str, again| said(first).with(again).thing.unwrap();
+        let after = |first: &str, again, told| said(first).with(again, told).thing.unwrap();
+        let thing = |first: &str, again| after(first, again, false);
+        // The cup was told since the still picture: what the second says may be that one, and only a clear no takes the pen back.
+        assert_eq!(
+            after("new, a pen", Some(said("new, a cup")), true),
+            "new, a pen"
+        );
+        assert_eq!(after("new, a pen", no(), true), "");
         assert_eq!(thing("new, a cup", no()), "");
         assert_eq!(thing("new, a cup", Some(said("no"))), "");
         assert_eq!(
