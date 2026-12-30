@@ -8,7 +8,7 @@
 The moments are `light_again.py`'s: each thought of the lamp's that wished for the same step within 30 s of one by the talk, and began while the world had the *talk's* light. Each is asked anew at the thinking's own heat, 1.0, several times in every way, in turns, 540 calls at most. People's words go to the thinking's own model alone; numbers alone are printed.
 - `now`: as the lamp was sent it
 - `spoke`: the line of its light reads "the light you set as you spoke" (Stage's words; Builder 4's yes, 8205132624)
-- `both`: and the act's end, "did", reads "did, as you spoke"
+- `both`: and the act's end, "did", reads "did, as you spoke", where one such end stands on the page: of two nobody can say which was its voice's (Stage, 8205969672), and there it is as `spoke`
 *Fair, though only moments are taken in which it did wish so:* all ways get the same ones, and only what differs between them counts.
 **Bars, before the run,** as in `as_they_asked.py`, whose judge this is: from ten moments on; `now` wishes the same way in at least 12 answers, or it can't tell. A way holds if it does so at most half as often, less often in at least twice as many moments as more often, with as many whole answers, less 1 in 20, and 9 of 10 of what else it does. Both: `spoke`, as it is the smaller.
 Neither: the words don't do it, and the line is worth having only for being true."""
@@ -38,8 +38,11 @@ def told(messages, how, what):
     out = [*messages[:-1], (role, LINE.sub(rf"\1{SPOKE}\2", text))]
     if how == "both":
         # The same step goes by two names.
-        for name in (what, {"light.dimmer": "light.dim", "light.brighter": "light.lift"}.get(what)):
-            out = [(role, text if role != "user" or not name else judge.row_of(name).sub(r"\1did, as you spoke", text)) for role, text in out]
+        names = [name for name in (what, {"light.dimmer": "light.dim", "light.brighter": "light.lift"}.get(what)) if name]
+        if sum(len(judge.row_of(name).findall(text)) for role, text in out if role == "user" for name in names) != 1:
+            return out
+        for name in names:
+            out = [(role, text if role != "user" else judge.row_of(name).sub(r"\1did, as you spoke", text)) for role, text in out]
     return out
 
 
@@ -84,6 +87,8 @@ def test():
     assert spoke[0] == messages[0] and f"5, {SPOKE}, since 2 s ago.\nNow." in spoke[1][1] and "light.dimmer (did (your" in spoke[1][1], spoke
     assert "light.dimmer (did, as you spoke (your light" in both[1][1] and "light dimmer (did, your ask)" in both[1][1] and SPOKE in both[1][1], both
     assert "light.dim (did, as you spoke (" in told([("user", page.replace("light.dimmer", "light.dim"))], "both", "light.dimmer")[0][1]
+    two = [("user", "  - your act: light.dimmer (did)\n" + page)]
+    assert told(two, "both", "light.dimmer") == told(two, "spoke", "light.dimmer"), "which of the two was its voice's nobody can say"
     s, bus, record = 1000, [], []
     for n in range(12):
         t = 1_000_000 + n * 200 * s
