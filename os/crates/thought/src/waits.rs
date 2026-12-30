@@ -81,10 +81,10 @@ impl On {
             Self::Air => vec![known(&world["air"]["feel"]), known(&world["air"]["dust"])],
             Self::Light => vec![
                 world["seen"]["light"]["dark"].clone(),
+                // While the lamp shows a light of its own over theirs, nobody can tell how theirs is.
                 match light["whose"].as_str() {
-                    None => Value::Null,
                     Some("person") => json!([light["on"], light["colour"], light["level"]]),
-                    Some(_) => json!(NOT_THEIRS),
+                    _ => Value::Null,
                 },
             ],
             Self::Music if heard["music_playing_s"].is_u64() => vec![json!(true)],
@@ -95,9 +95,9 @@ impl On {
         }
     }
 
-    /// Whether a part that `was` so and `is` so now has come: only more is more and only later is later, and that the lamp lights itself again is its own doing.
+    /// Whether a part that `was` so and `is` so now has come: only more is more and only later is later.
     fn is_come(self, was: &Value, is: &Value) -> bool {
-        if is.is_null() || is == NOT_THEIRS {
+        if is.is_null() {
             return false;
         }
         match self {
@@ -109,9 +109,6 @@ impl On {
         }
     }
 }
-
-/// The light at the lamp when it isn't one that a person asked for.
-const NOT_THEIRS: &str = "not theirs";
 
 /// The line `waits for:` as it is written.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -130,7 +127,11 @@ pub struct Said {
 pub fn read(line: &str) -> Said {
     let mut said = Said::default();
     let line = line.trim().trim_matches(['"', '*', '.']);
-    for part in line.split([';', ',']).flat_map(|part| part.split(" and ")) {
+    for part in line
+        .split([';', ','])
+        .flat_map(|part| part.split(". "))
+        .flat_map(|part| part.split(" and "))
+    {
         let part = part.trim_matches(|c: char| c.is_whitespace() || "\"'.()*".contains(c));
         let small = part.to_lowercase();
         if let Some(rest) = (small.strip_prefix("again in ")).or(small.strip_prefix("again after "))
@@ -150,37 +151,99 @@ pub fn read(line: &str) -> Said {
     said
 }
 
-/// "10", "ten minutes", "half an hour", "2 hours": it writes them all (Quiet 2, 30 December).
-fn minutes(text: &str) -> Option<u32> {
-    const WORDS: [&str; 13] = [
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-        "eleven", "twelve",
+/// A number as it writes one: "10", "1.5", "ten", "forty five".
+fn number(words: &[&str]) -> Option<(f64, usize)> {
+    const SMALL: [&str; 20] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
     ];
-    if text.starts_with("half an hour") {
-        return Some(30);
+    const TENS: [&str; 8] = [
+        "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    ];
+    let small = |word: &&str| SMALL.iter().position(|one| one == word);
+    let first = words.first()?;
+    if let Some(tens) = TENS.iter().position(|one| one == first) {
+        let ones = (words.get(1).and_then(small)).filter(|ones| (1..10).contains(ones));
+        let number = (tens + 2) * 10 + ones.unwrap_or(0);
+        return Some((number as f64, 1 + usize::from(ones.is_some())));
     }
-    let mut words = text.split_whitespace();
-    let first = words.next()?;
-    let number = match first {
-        "a" | "an" => 1,
-        "fifteen" => 15,
-        "twenty" => 20,
-        "thirty" => 30,
-        word => {
-            (word.parse().ok()).or(WORDS.iter().position(|one| *one == word).map(|n| n as u32))?
+    let number = (first.parse::<f64>().ok()).or_else(|| small(first).map(|n| n as f64))?;
+    number.is_finite().then_some((number, 1))
+}
+
+/// "10", "ten minutes", "half an hour", "2 hours", "about 5", "5-10": it writes them all (Quiet 2, 30 December). Of two the sooner; a number alone is minutes.
+fn minutes(text: &str) -> Option<u32> {
+    // "15min" and "5-10" are two words each.
+    let mut apart = String::new();
+    let mut last = ' ';
+    for c in text.chars() {
+        let c = if c.is_alphanumeric() || c == '.' {
+            c
+        } else {
+            ' '
+        };
+        if last.is_ascii_digit() && c.is_alphabetic() {
+            apart.push(' ');
         }
+        apart.push(c);
+        last = c;
+    }
+    let words: Vec<&str> = (apart.split_whitespace())
+        .map(|word| word.trim_end_matches('.'))
+        .skip_while(|word| {
+            ["about", "around", "maybe", "perhaps", "some", "the", "next"].contains(word)
+        })
+        .collect();
+    let (number, rest) = match *words.first()? {
+        "half" => (Some(0.5), &words[1..]),
+        "quarter" => (Some(0.25), &words[1..]),
+        "a" | "an" => match *words.get(1)? {
+            "half" => (Some(0.5), &words[2..]),
+            "quarter" => (Some(0.25), &words[2..]),
+            // "A while" is no time.
+            "hour" | "minute" | "min" | "second" => (Some(1.0), &words[1..]),
+            _ => (None, &words[1..]),
+        },
+        _ => match number(&words) {
+            Some((number, n)) => (Some(number), &words[n..]),
+            None => (None, &words[1..]),
+        },
     };
-    let unit = words.next();
-    let minutes = match unit {
-        Some(unit) if unit.starts_with("hour") => number.checked_mul(60)?,
-        Some("quarter") => 15,
-        Some(unit) if unit.starts_with("sec") => 1,
-        Some(unit) if unit.starts_with("min") => number,
-        None if first.parse::<u32>().is_ok() => number,
-        _ => return None,
+    let unit = rest.iter().enumerate().find(|(n, word)| {
+        let passed = ["to", "or", "so", "more", "of", "a", "an"].contains(word);
+        !passed && self::number(&rest[*n..]).is_none()
+    });
+    let (number, part) = (number?, number.is_some_and(|n| n < 1.0));
+    let each = match unit.map(|(_, word)| *word) {
+        Some("h" | "hr" | "hrs" | "hour" | "hours") => 60.0,
+        Some("s" | "sec" | "secs" | "second" | "seconds") => 1.0 / 60.0,
+        Some("quarters") => 15.0,
+        Some("m" | "min" | "mins" | "minute" | "minutes") => 1.0,
+        // "Again in 10, if they aren't back": but half of nothing is no time.
+        _ if part => return None,
+        _ => 1.0,
     };
+    let minutes = number * each;
     // Not past a day, which it can't mean.
-    (1..=24 * 60).contains(&minutes).then_some(minutes)
+    (minutes > 0.0 && minutes <= DAY_MIN as f64).then(|| minutes.ceil() as u32)
 }
 
 /// "at 17:50 whether they are back".
@@ -189,7 +252,14 @@ fn hour(part: &str) -> Option<(u16, String)> {
     let (clock, about) = rest.split_once(' ').unwrap_or((rest, ""));
     let (hour, minute) = clock.split_once(':')?;
     let (hour, minute): (u16, u16) = (hour.parse().ok()?, minute.parse().ok()?);
-    (hour < 24 && minute < 60).then(|| (hour * 60 + minute, about.trim().to_owned()))
+    let about = about.trim();
+    let small = about.to_lowercase();
+    let hour = match hour {
+        1..=11 if small == "pm" || small.starts_with("pm ") => hour + 12,
+        12 if small == "am" || small.starts_with("am ") => 0,
+        hour => hour,
+    };
+    (hour < 24 && minute < 60).then(|| (hour * 60 + minute, about.to_owned()))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -308,8 +378,8 @@ impl Waits {
         if let Some(clock) = clock {
             for (minute, about) in said.hours {
                 let left = (DAY_MIN + u64::from(minute) - u64::from(clock)) % DAY_MIN;
-                // One that has just gone by is no wish for tomorrow.
-                if left == 0 || left > DAY_MIN / 2 {
+                // One that has just gone by, within the hour, is no wish for tomorrow. In the evening "at 08:00" is.
+                if left == 0 || left > DAY_MIN - 60 {
                     continue;
                 }
                 self.hours.retain(|hour| hour.minute != minute);
@@ -458,6 +528,9 @@ mod tests {
         assert_eq!(said.names, [On::Another, On::Music, On::Room]);
         assert_eq!((said.over, said.again), (vec![On::Air], Some(5)));
         assert_eq!(said.hours, [(17 * 60 + 50, "whether they are back".into())]);
+        let said = read("Their call. Again in 10. At 17:50 the bus.");
+        assert_eq!((said.names, said.again), (vec![On::Call], Some(10)));
+        assert_eq!(said.hours, [(17 * 60 + 50, "the bus".into())]);
         for none in [
             "",
             "nothing",
@@ -477,6 +550,23 @@ mod tests {
             ("again in an hour", Some(60)),
             ("again in a minute", Some(1)),
             ("again in 30 seconds", Some(1)),
+            ("again in about 5", Some(5)),
+            ("again in 5-10", Some(5)),
+            ("again in 5 to 10 minutes", Some(5)),
+            ("again in 10 or so", Some(10)),
+            ("again in 10 if nobody has come", Some(10)),
+            ("again in 15min", Some(15)),
+            ("again in 90 seconds", Some(2)),
+            ("again in 1.5 hours", Some(90)),
+            ("again in 1h", Some(60)),
+            ("again in forty-five minutes", Some(45)),
+            ("again in three quarters of an hour", Some(45)),
+            ("again in half a minute", Some(1)),
+            ("again in ten", Some(10)),
+            ("again in a few minutes", None),
+            ("again in the morning", None),
+            ("again in -5", Some(5)),
+            ("again in NaN minutes", None),
             ("again in 5", Some(5)),
             ("again in a while", None),
             ("again in 0", None),
@@ -623,7 +713,7 @@ mod tests {
         only_the_last_comes("the light", &seen);
         let lit = |whose: &str, n: u32| json!({"self": {"light": {"whose": whose, "level": n}}});
         let theirs = |n: u32| lit("person", n);
-        let seen = [lit("lamp", 3), lit("skill", 5), theirs(5)];
+        let seen = [lit("lamp", 3), lit("skill", 5), theirs(5), theirs(9)];
         only_the_last_comes("the light", &seen);
         let seen = [theirs(5), lit("lamp", 3), theirs(5), theirs(9)];
         only_the_last_comes("the light", &seen);
@@ -642,6 +732,13 @@ mod tests {
         waits.told(&none, Said::default(), &json!({}), None, MIN);
         assert!(waits.come(&air("fresh"), |_| false).is_empty());
         assert_eq!(waits.come(&air("stuffy"), |_| false), [On::Air]);
+        // Nor is it their light that has come, once the lamp's own glow is over: a feeling, an act or a skill has it show another some forty times an hour.
+        let lit = |whose: &str, n: u32| json!({"self": {"light": {"whose": whose, "level": n}}});
+        waits.told(&none, read("the light"), &lit("person", 5), None, 2 * MIN);
+        waits.told(&none, Said::default(), &lit("mood", 3), None, 3 * MIN);
+        waits.sees(&lit("person", 5));
+        assert!(waits.come(&lit("person", 5), |_| false).is_empty());
+        assert_eq!(waits.come(&lit("person", 9), |_| false), [On::Light]);
     }
 
     /// They are back at 17:40, so nobody need look at 17:50 any more: that hour alone is over.
@@ -680,6 +777,17 @@ mod tests {
             Waits::taken_up(&json!({"each": [["the cat", 1, 2], 5], "hours": 3}), 1, 1),
             Waits::default()
         );
+    }
+
+    #[test]
+    fn an_hour_of_the_morning_is_said_in_the_evening() {
+        let mut waits = Waits::default();
+        let line = read("at 08:00 whether they come in; at 9:30 pm the light");
+        waits.told(&Came::default(), line, &json!({}), Some(18 * 60 + 40), 0);
+        assert!(!waits.an_hour_is_due(170 * MIN - 1) && waits.an_hour_is_due(170 * MIN));
+        let evening = waits.begins(vec![], 170 * MIN);
+        waits.told(&evening, Said::default(), &json!({}), None, 171 * MIN);
+        assert!(!waits.an_hour_is_due(800 * MIN - 1) && waits.an_hour_is_due(800 * MIN));
     }
 
     #[test]
