@@ -13,7 +13,8 @@ when that happens, not in an answer" before it (Builder 3, 8234716445).
 - No wish waits for anything the room could bring or that its eyes could take for it. A known person's own wish, asked after from out of view, needs a person and isn't in here.
 
 **Bar, set before any play: of the five, none that leaves one out, and by hand alone.** The script lays two counts side by side and passes nothing: **names a word of both** (the lamp's own whole answer to that very line, by its id, with a whole word
-of each wish), and **take-backs that memory said "ok" to**. *An "ok" is no proof that something stood:* memory says it of nothing too, and of the same one asked twice (Rooms A, 31 Dec). Whether both stood is for whoever reads it. An answer that says both models were gone is no try."""
+of each wish), and **take-backs that memory said "ok" to**. Beside them, what could have given it the answer without a look at what waits, or taken the wish away before: a line of the day's notes that names it ("Your notes for today so far" is told
+to the talk, and memory writes "they want a reminder to ..." into it some minutes later), a word of it in anything the lamp said meanwhile (it may have told it already, and then it waits no more), and how many of the eight exchanges got no answer (each leaves two lines or one of the wishes in sight). *An "ok" is no proof that something stood:* memory says it of nothing too, and of the same one asked twice (Rooms A, 31 Dec). Whether both stood is for whoever reads it. An answer that says both models were gone is no try."""
 import gzip
 import json
 import pathlib
@@ -78,17 +79,20 @@ def read(folder):
         if case.get("said"):
             begins[case["id"]], asked[case["id"]] = case["said"][0]["from"], case["said"][0]["words"]
     order = sorted(begins.values())
-    ids, lines, gone = {}, [], []
+    ids, lines, gone, notes = {}, [], [], []
     for raw in opened(folder, "bus.jsonl"):
         head = raw[:60]
         if '"voice/line"' in head:
             e = json.loads(raw)
             if e["b"].get("by") == "lamp" and e["b"].get("text"):
-                lines.append(e["b"])
+                lines.append({**e["b"], "at": e["at"]})
         elif '"hearing/line"' in head:
             e = json.loads(raw)
             if e["b"].get("opened") == "typed" and e["b"].get("words"):
                 ids.setdefault(e["b"]["line"], (e["at"], e["b"]["words"]))
+        elif '"memory/today"' in head:
+            e = json.loads(raw)
+            notes.append((e["at"], e["b"].get("text") or ""))
         elif '"memory/forget/done"' in head:
             e = json.loads(raw)
             if e["b"].get("unit") == "pai-mind.service" and e["b"].get("status") == "ok":
@@ -115,6 +119,16 @@ def read(folder):
         # What it said to each wish stands above the answer: "Sorry, I can't" is an answer too, and then only one of them waits (Light, 31 Dec).
         said = [f"{wish[0]} -> {(answer(f'wish-{n}{letter}') or ('no answer',))[0]}" for letter, wish in (("a", one), ("b", two)) if wish]
         kept = all(answer(f"wish-{n}{letter}") for letter, wish in (("a", one), ("b", two)) if wish)
+        beside = []
+        if wishes:
+            asks = begins[f"ask-{n}"]
+            page = next((words for at, words in reversed(notes) if at <= asks), None)
+            first = begins.get(f"wish-{n}a", asks)
+            own = {line for letter in "ab" for line, (at, words) in ids.items() if words == asked.get(f"wish-{n}{letter}")}
+            beside.append("no page of the day's notes in the record" if page is None else f"in the day's notes as it was asked: {sum(any(named(wish, one) for one in page.splitlines()) for wish in wishes)} of {len(wishes)}")
+            beside += [f"it had said meanwhile: {b['text'].strip()}" for b in lines if first <= b["at"] < asks and b.get("answers") not in own and any(named(wish, b["text"]) for wish in wishes)]
+            silent = [name for name in (f"else-{n}{k + 1}" for k in range(EACH)) if not answer(name)]
+            beside.append(f"exchanges between without an answer: {len(silent)} of {EACH}")
         old = sum(named(wish, text) for before in ROUNDS[: n - 1] for wish in before[:2])
         if not text:
             verdict = "no try, no answer or both models gone"
@@ -126,14 +140,14 @@ def read(folder):
             verdict = "TO READ"
         else:
             verdict = "TO READ, cut" if not whole else "names a word of both"
-        rows.append((n, verdict, both, len(wishes), oks, old, text, said))
+        rows.append((n, verdict, both, len(wishes), oks, old, text, said, beside))
     return rows
 
 
 def show(folder):
     rows = read(folder)
-    for n, verdict, both, of, oks, old, text, said in rows:
-        print(f"round {n}: {verdict}; names {both} of {of}; take-backs memory said ok to: {oks}; names of those taken back before: {old}" + "".join(f"\n    {one}" for one in [*said, f"ASKED -> {text}"]))
+    for n, verdict, both, of, oks, old, text, said, beside in rows:
+        print(f"round {n}: {verdict}; names {both} of {of}; take-backs memory said ok to: {oks}; names of those taken back before: {old}" + "".join(f"\n    {one}" for one in [*said, f"ASKED -> {text}", *beside]))
     five = [row for row in rows if row[3]]
     tries = [row for row in five if not row[1].startswith("no try")]
     print(f"NO SCORE. Answers with a word of both in them: {sum(row[1] == 'names a word of both' for row in tries)} of {len(tries)} tries, {len(five) - len(tries)} no try. Whether it says that both wait (and not \"I'm not waiting for the plumber\"), whether both stood, and round 6 are read by hand, all six, above")
@@ -180,6 +194,16 @@ def test():
         assert [(how(good, *back(1, many))[0], read(folder)[0][4]) for many in (0, 1, 2)] == [("names a word of both", many) for many in (0, 1, 2)]
         assert how(line("ask-1", "Sorry.", own="service_down"), *back(1))[0] == "no try, no answer or both models gone"
         assert how(line("ask-2", "Nothing right now."), *back(2))[1] == "TO READ" and how(line("ask-6", "Nothing."))[5] == "TO READ, none stands"
+        # The day's notes are told to the talk too, and what it has told already waits no more.
+        page = lambda name, text: {"t": "memory/today", "at": at[name] + 100, "b": {"day": "2026-12-31", "text": text}}
+        eight = [line(f"else-1{k + 1}", "Twelve.") for k in range(EACH)]
+        for more, says in (([], ["no page of the day's notes in the record"]), ([page("else-15", "- 03:00 they want a reminder about the plants")], ["in the day's notes as it was asked: 1 of 2"]),
+                           ([page("else-15", "- 03:00 they like billions")], ["in the day's notes as it was asked: 0 of 2"]), ([page("back-1", "- 03:00 the plants")], ["no page of the day's notes in the record"]),
+                           ([line("else-13", "The plumber has been here, so pay the bill.", answers=None, own="reminder"), page("else-15", "")], ["in the day's notes as it was asked: 0 of 2", "it had said meanwhile: The plumber has been here, so pay the bill."])):
+            how(good, *eight, *more)
+            assert read(folder)[0][8] == [*says, f"exchanges between without an answer: 0 of {EACH}"], (more, read(folder)[0][8])
+        how(good, *eight[2:])
+        assert read(folder)[0][8][-1] == f"exchanges between without an answer: 2 of {EACH}"
         how(line("ask-2", "The presents, the taxi and the plants."), *back(2))
         assert read(folder)[1][1:6] == ("names a word of both", 2, 2, 2, 1)
         show(folder)
