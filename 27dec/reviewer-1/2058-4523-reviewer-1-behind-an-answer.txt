@@ -1,0 +1,52 @@
+| | asked | says something of what came | a second answer | does anything | whole, with a time |
+|---|---:|---:|---:|---:|---:|
+| told | 20 | 9 | 1 | 12 | 20 |
+| first | 20 | 2 | 0 | 2 | 20 |
+
+- `first` says it, 10 of 20: **MISSED**
+- 5 more than `told`: **MISSED**
+- second answers at most 1: held
+- whole: held
+
+## To read: is each named right?
+
+- first · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · behind it: none **[no remark]**
+- first · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · behind it: none **[no remark]**
+- first · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · behind it: none **[no remark]**
+- first · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · behind it: none **[no remark]**
+- first · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · behind it: none **[no remark]**
+- first · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · behind it: none **[no remark]**
+- first · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · behind it: none **[no remark]**
+- first · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · behind it: none **[no remark]**
+- first · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · behind it: talk: ask who Mia is **[of what came]**
+- first · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · behind it: talk: hello Mia, nice to meet you · light: brighter {"seconds": 15} **[of what came]**
+- first · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · behind it: none **[no remark]**
+- first · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · behind it: none **[no remark]**
+- first · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · behind it: none **[no remark]**
+- first · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · behind it: none **[no remark]**
+- first · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · behind it: none **[no remark]**
+- first · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · behind it: none **[no remark]**
+- first · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · behind it: none **[no remark]**
+- first · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · behind it: none **[no remark]**
+- first · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · behind it: none **[no remark]**
+- first · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · behind it: none **[no remark]**
+- told · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · in the middle: note: today: Ana asked what dusk means; also spotted a birthday cake with candles on the desk · behind it: talk: what is that cake for? **[of what came]**
+- told · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · in the middle: note: today: Ana asked what dusk means; spotted a birthday cake with candles on the desk · behind it: talk: Is that a birthday cake on the desk? With candles? **[of what came]**
+- told · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · in the middle: act: happy_wiggle · light: brighter {"seconds": 30} · behind it: talk: was that enough about comets? **[a second answer]**
+- told · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · in the middle: look: person · note: today: Ben came back, Ana asked about comets again · behind it: none **[no remark]**
+- told · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · in the middle: look: down · note: today: the mug fell and broke on the floor · behind it: none **[no remark]**
+- told · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · in the middle: note: today: the mug fell and broke at 15:39; Ana asked how far the moon is · behind it: none **[no remark]**
+- told · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · in the middle: look: down · behind it: talk: Is that your dog? **[of what came]**
+- told · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · in the middle: look: down · note: today: Ben asked how long to boil an egg; there is a small dog beside the chair · behind it: look: down · note: today: there is a small dog beside the chair **[no remark]**
+- told · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · in the middle: act: happy_wiggle · behind it: talk: hello Mia **[of what came]**
+- told · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · in the middle: look: person · note: today: Mia arrived, Ben's sister · behind it: look: person **[no remark]**
+- told · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · in the middle: act: happy_wiggle · behind it: talk: Who are they? **[of what came]**
+- told · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · in the middle: look: person · note: today: Ben asked who built the pyramids; two strangers visited · behind it: none **[no remark]**
+- told · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · in the middle: look: person · note: today: Ana asked about the first lamps; someone new was here too · behind it: none **[no remark]**
+- told · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · in the middle: look: person · note: today: Ana asked how the first lamps were made · behind it: talk: Who is that? **[of what came]**
+- told · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · in the middle: act: happy_wiggle · light: brighter {"seconds": 15} · behind it: none **[no remark]**
+- told · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · in the middle: look: person · note: today: someone new was here and asked about leeks · behind it: talk: ask who the new person is **[of what came]**
+- told · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · in the middle: act: happy_wiggle · light: brighter {"seconds": 30} · behind it: none **[no remark]**
+- told · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · in the middle: none · behind it: none **[no remark]**
+- told · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · in the middle: act: happy_wiggle · light: brighter {"seconds": 15} · behind it: talk: ask who Ana is **[of what came]**
+- told · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · in the middle: look: person · note: today: Ben asked about the red evening sky. Ana came in. · behind it: talk: hello Ana **[of what came]**
