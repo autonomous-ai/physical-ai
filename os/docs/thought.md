@@ -496,11 +496,12 @@ new since the last. *From 23 to 30 December the next one started as soon as the 
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-What a step is called, and with that what it looks at, isn't what begins it. It is a **change** when one of five `world/events` kinds came since the last
+What a step is called, and with that what it looks at, isn't what begins it. It is a **change** when one of six `world/events` kinds came since the last
 (`WorldEventKind::starts_a_step`, contract 0.47, and `weigh::always`: `arrived`, `left`,
-`known`, the eyes know whose a face is (0.245), `hand_raised`, a hand raised to it (0.101), and `sudden_sound`, a knock or something dropped (0.106)),
-and its `cause_id` is the event's ref; otherwise it is the **clock**'s, whatever else began it. `touch`, `called`, `laughed`, `face_came`, `facing` and `faced_line` were six more
-until 30 December: a hand begins a thought once it is off and a talk once it is over, by words of their own (`new`), and the rest is told with the next.
+`known`, the eyes know whose a face is (0.245), `laughed`, `hand_raised`, a hand raised to it (0.101), and `sudden_sound`, a knock or something dropped (0.106)),
+and its `cause_id` is the event's ref; otherwise it is the **clock**'s, whatever else began it. `touch`, `called`, `face_came`, `facing` and `faced_line` were five more
+until 30 December: a hand begins a thought once it is off and a talk once it is over, by words of their own (`new`), a face that joins those who are there begins one and is
+called the clock's all the same, and the rest is told with the next.
 
 **For whom a line was** is `call/verdict`'s word (`Fresh::judged`). One that comes with `again: had` only says that the line's second
 reading was had, and is passed over; but where the better words showed that it was for somebody else after all, it is so from then on,
@@ -544,7 +545,7 @@ wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the 
 
 For `another person`, a `face_came` event counts when the lamp sees more people together than at any face arrival or thought in this stay. One face alone can change tracks when somebody looks away.
 Seeing the same pair again also leaves the wait open. The count starts over when `here.someone` says nobody is there or the lamp forgets, and falls to how many are in view once it has been fewer for ten minutes (`TOGETHER_US`): a stay lasts all day in an office. A different person taking a seat can leave the count unchanged.
-The lamp still tells the next thought about every face event, and `arrived` and `known` still begin thoughts on their own.
+Whoever joins by that count begins a thought whether one had waited for `another person` or not (`joined`, beside `event`), as `arrived` and `known` do. Every other face event is told with the next.
 
 **Told is what stood in a thought that came whole:** a cut or failed one leaves everything as it was. The waits lie on disk beside what it saw today (`seen.rs`), are taken up again after a new start, and go with every forget, also one that came while the program was down (`Stream::forget_waits`).
 
@@ -1135,7 +1136,7 @@ and decides, as it does with everything. `made-moments` on the virtual lamp play
 
 | The moment | The fact in the step | Where it comes from |
 |---|---|---|
-| A hand on its head | "A hand is on your head now, for 12 s. Any act of yours now would push your head against that hand.", and `touch {patted}` in the picture; the hand itself starts a step | `signals.head`, `controls/pet` |
+| A hand on its head | "A hand is on your head now, for 12 s. Any act of yours now would push your head against that hand.", and `touch {patted}` in the picture; it begins a thought once it is off (`touch`) | `signals.head`, `controls/pet` |
 | That hand leaves | "The hand on your head let go 2 s ago." (contract 0.404) | `signals.head.left_us` |
 | A laugh | the event `laughed`, then `heard {laughed_ms_ago}` for a minute | `ears/classes` |
 | Music | `heard {music_playing_s, music_style_guess_best_first}`, and once it has stopped `music_stopped_ms_ago`, told only to the question of a reminder that waits (contract 0.471) | `ears/classes` |
