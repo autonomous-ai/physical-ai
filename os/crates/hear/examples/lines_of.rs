@@ -1,7 +1,10 @@
-//! Which lines a recording opens: `lines_of FILE.raw [OWN.tsv]` (16 kHz, one channel, signed 16-bit little-endian). Prints
+//! Which lines a recording opens, by the older detector alone or with Silero beside it: `lines_of FILE.raw [OWN.tsv [SILERO.onnx [scores]]]` (16 kHz, one channel, signed 16-bit little-endian). Prints
 //! each line's begin, last speech and end in milliseconds from the recording's start. No words and no service: with
 //! no end-of-turn model beside it, a line ends after 600 ms of quiet.
-use pai_hear::turn::{BLOCK, BLOCK_US, Step, Turn};
+use pai_hear::{
+    speech::Speech,
+    turn::{BLOCK, BLOCK_US, Step, Turn},
+};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 
 struct NoJudge;
@@ -21,7 +24,9 @@ impl Classifier for NoJudge {
 
 fn main() -> std::io::Result<()> {
     let Some(file) = std::env::args().nth(1) else {
-        return Err(std::io::Error::other("usage: lines_of FILE.raw [OWN.tsv]"));
+        return Err(std::io::Error::other(
+            "usage: lines_of FILE.raw [OWN.tsv [SILERO.onnx]]",
+        ));
     };
     let bytes = std::fs::read(file)?;
     // What `pai-sound`'s example `own` prints of the same recording: 20 ms, two blocks, to a line.
@@ -33,7 +38,24 @@ fn main() -> std::io::Result<()> {
         _ => None,
     });
     let own: Vec<Option<bool>> = own.collect();
-    let mut turn = Turn::new(Box::new(NoJudge));
+    let model = std::env::args().nth(3);
+    let speech = model.map_or_else(|| Ok(Speech::older()), |model| Speech::both(model.as_ref()));
+    let speech = speech.map_err(std::io::Error::other)?;
+    // With `scores`, how sure Silero is of each 10 ms and no lines.
+    let how = std::env::args().nth(4);
+    let mut speech = speech;
+    if how.as_deref() == Some("scores") {
+        for bytes in bytes.chunks_exact(BLOCK * 2) {
+            let mut block = [0; BLOCK];
+            for (sample, pair) in block.iter_mut().zip(bytes.chunks_exact(2)) {
+                *sample = i16::from_le_bytes([pair[0], pair[1]]);
+            }
+            speech.of(&block);
+            println!("{:.2}", speech.sure());
+        }
+        return Ok(());
+    }
+    let mut turn = Turn::new(Box::new(NoJudge), speech);
     let mut began = 0;
     for (n, bytes) in bytes.chunks_exact(BLOCK * 2).enumerate() {
         let mut block = [0; BLOCK];
