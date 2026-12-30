@@ -6,8 +6,9 @@
 
 Topic: hearing/line. It prints ids, words that *we played*, and numbers; nothing of what was heard.
 A pair is what stood in the line and the `again: better` that took its place, of the same stretch of sound:
-  out of the room   the final line of the quick reader (`again: coming`), and the better reader's of the whole line
+  out of the room   the final line of the quick reader (`again: coming`), and the better reader's of the whole line. Or, where that one was ready before the line was over, both as told at a pause
   within a talk     the better reader's own pieces up to a pause, and its one piece up to the same pause (the same `until_us`)
+At a pause both come as `again: better`: whose the first words were (`sound.heard_by`) says which it is. A line counts once for each kind, by its last such pause: a later one has the words of the earlier ones in it, and one misheard word would count at each.
 Only pairs that differ, by words_of of what_mattered.py: "27" and "twenty-seven" don't. Of each, against what we played while the line sounded:
   nearer, further off   how many words are wrong, put in, left out or changed. Where others' words stand in the line too: how many of the played ones are missing
   matters               words that matter gained and lost by it
@@ -31,7 +32,7 @@ def pairs_of(bus):
     for at, topic, body in bus:
         if topic != "hearing/line" or not body.get("line"):
             continue
-        line = lines.setdefault(body["line"], {"start": (body.get("start_us") or 0) / 1000, "opened": at, "until": at, "coming": None, "pause": {}, "pairs": {}})
+        line = lines.setdefault(body["line"], {"start": (body.get("start_us") or 0) / 1000, "opened": at, "until": at, "coming": None, "pause": {}, "at_pause": {}, "pairs": {}})
         words, again, pause = what_mattered.words_of(body.get("words")), body.get("again"), body.get("until_us")
         if body.get("final"):
             if again == "coming" and line["coming"] is None:
@@ -45,11 +46,15 @@ def pairs_of(bus):
             continue
         if again == "better":
             if pause in line["pause"]:
-                line["pairs"].setdefault((TALK, pause), (line["pause"][pause], words, at))
+                by, before = line["pause"][pause]
+                line["at_pause"].setdefault(pause, (ROOM if by == "parakeet" else TALK, (before, words, at)))
         else:
-            line["pause"].setdefault(pause, words)
+            line["pause"].setdefault(pause, ((body.get("sound") or {}).get("heard_by"), words))
+    for line in lines.values():
+        for _, (kind, pair) in sorted(line["at_pause"].items(), reverse=True):
+            line["pairs"].setdefault(kind, pair)
     lag = min((line["opened"] - line["start"] for line in lines.values() if line["start"]), default=0)
-    return [(name, key if key == ROOM else TALK, first, second, line["start"] + lag, until) for name, line in lines.items() for key, (first, second, until) in line["pairs"].items()]
+    return [(name, kind, first, second, line["start"] + lag, until) for name, line in lines.items() for kind, (first, second, until) in line["pairs"].items()]
 
 
 def judge(cases, bus):
@@ -102,6 +107,15 @@ def test():
     assert [(one["id"], one["kind"]) for one in found] == [("room", ROOM), ("talk", TALK)], found
     assert found[0]["second"] == 0 < found[0]["first"] and found[0]["gained"] == ["dimmer"] and not found[0]["lost"]
     assert found[1]["second"] > found[1]["first"] == 0 and found[1]["lost"] == ["leading", "bundesliga"], found[1]
+    # Told at a pause: a called line's second reading is out of the room, and three pauses with the same misheard word are one pair.
+    heard = lambda at, line, words, by, until, again=None: (at, "hearing/line", {"line": line, "start_us": 1_000_000, "words": words, "final": False, "again": again, "until_us": until, "sound": {"heard_by": by}})
+    begun = lambda line: say(1_300, line, 1_000, None)
+    called = [begun("a"), heard(3_000, "a", "lamp a bit deliver", "parakeet", 5), heard(3_300, "a", "lamp a bit dimmer", "nova", 5, "better")]
+    assert [(kind, first[-1], second[-1]) for _, kind, first, second, *_ in pairs_of(called)] == [(ROOM, "deliver", "dimmer")]
+    over = [say(4_000, "a", 1_000, "lamp a bit deliver now", True, "coming"), say(4_100, "a", 1_000, "lamp a bit dimmer now", True, "better")]
+    assert [(kind, first[-1]) for _, kind, first, *_ in pairs_of(called + over)] == [(ROOM, "now")]
+    thrice = [begun("b")] + [row for n in (1, 2, 3) for row in (heard(2_000 * n, "b", "who leads the bundesliga" + " now" * n, "nova", n), heard(2_000 * n + 200, "b", "who leads the fundus" + " now" * n, "nova", n, "better"))]
+    assert [(kind, len(first)) for _, kind, first, *_ in pairs_of(thrice)] == [(TALK, 7)]
     said = []
     report(found, said.append)
     text = "\n".join(said)
