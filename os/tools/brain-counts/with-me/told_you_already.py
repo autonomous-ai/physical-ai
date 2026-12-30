@@ -12,6 +12,8 @@ the same, whatever each says of it, and misses one that shares no word with the 
 **Told:** the first remark's words stood in what the thought behind the second was given (at least the first forty letters of one of its lines). And in what the *talk* was given that found the words for it, as a line of its own: a thought says what
 about, the talk says how, and one that knows of the first says "still" or leaves it (Echo).
 
+**Wished before:** the first print (30 December, 21:37) had three of four second times "never told". A remark that finds no room is kept until there is some, so the thought that wished it may be older than the first remark's last word: then it couldn't have been
+told, and what let it out later is to ask. Beside each: how long before it was said the thought had been asked, and whether the first had been said by then.
 **Bar, set before any run** (Quiet, 30 December, 21:05): at most 1 of 10 remarks says again what was said within the hour. Under ten remarks: too few to say. **It has to find what
 is known:** on 30 December at 16:38:46, 16:40:42 and 16:47:57 the lamp told of its full disk; fewer than two of those as said again, and the measure is no good for this record. It knows the plain words of English alone. *What it can't say:* whether saying it again was right: "it rings in a minute" and then "it rings now" is
 no repeat to anybody, a disk that fills up is by the second time."""
@@ -93,7 +95,7 @@ def remarks(bus):
 
 def given(folder, names):
     """{the thought's id: all it was given, None where a part of it isn't in the record}, and the same of the talk that said it"""
-    parts, out, talk = {}, {}, {}
+    parts, out, talk, asked_at = {}, {}, {}, {}
     for row in rows(folder):
         if row.get("what") == "part":
             parts[row["is"]] = row["text"]
@@ -109,7 +111,8 @@ def given(folder, names):
                 talk[wish] = None if whole is None or wish in talk and talk[wish] is None else talk.get(wish, "") + "\n" + whole
             else:
                 out[row["id"]] = whole
-    return out, talk
+                asked_at[row["id"]] = row.get("at_ms")
+    return out, talk, asked_at
 
 
 def was_told(first, whole):
@@ -120,18 +123,23 @@ def was_told(first, whole):
     return "told" if any(flat(line)[:40] in whole for line in first) else "never told"
 
 
-def count(all_, begin, whole, talk):
+def when(at, over, asked):
+    """(ms the thought was asked before its remark was said, whether that was before the last word of the first one)"""
+    return None if asked is None else (at - asked, asked < over)
+
+
+def count(all_, begin, whole, talk, asked_at=None):
     """[(ms, ms since the first, "the very same words" or "in other words", told?, the first's lines, its own)] of each remark from `begin` on that says again what one of the hour before did, the nearest."""
     out = []
     for n, (at, _, name, lines) in enumerate(all_):
         if at < begin:
             continue
-        for before, _, _, first in reversed(all_[:n]):
+        for before, over, _, first in reversed(all_[:n]):
             if at - before > HOUR:
                 break
             text, was = " ".join(lines), " ".join(first)
             if alike(text, was) or text.lower() == was.lower():
-                out.append((at, at - before, "the very same words" if text.lower() == was.lower() else "in other words", was_told(first, whole.get(name)), first, lines, was_told(first, talk.get(name))))
+                out.append((at, at - before, "the very same words" if text.lower() == was.lower() else "in other words", was_told(first, whole.get(name)), first, lines, was_told(first, talk.get(name)), when(at, over, (asked_at or {}).get(name))))
                 break
     return out
 
@@ -144,8 +152,10 @@ def tell(found, of_all):
         low = most
         print(f"| {name} | {len(its)} | " + " | ".join(str(sum(one[at] == what for one in its)) for at, what in ((2, "the very same words"), (2, "in other words"), (3, "told"), (3, "never told"), (3, "not known"))) + " |")
     clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M:%S")
-    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" for at, ago, how, told, _, _, talk in found) or "none"))
+    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" + ("" if wish is None else f", wished {wish[0] / 1000:.0f} s before, {'BEFORE the first was said' if wish[1] else 'after the first'}") for at, ago, how, told, _, _, talk, wish in found) or "none"))
     print("the talk that found the words: " + ", ".join(f"{what} {sum(one[6] == what for one in found)}" for what in ("told", "never told", "not known")) + f" · told neither there nor in the thought: {sum(one[3] == one[6] == 'never told' for one in found)}")
+    late = [one for one in found if one[7]]
+    print(f"wished before the first was said: {sum(one[7][1] for one in late)} of {len(late)} whose thought is in the record; of those never told in the thought: {sum(one[7][1] and one[3] == 'never told' for one in late)}")
     verdict = f"{len(found)} of {of_all} remarks said again what was said within the hour: "
     verdict += "too few to say" if of_all < 10 else "HELD" if 10 * len(found) <= of_all else "MISSED"
     print("\n" + verdict)
@@ -178,6 +188,10 @@ def test():
     talk = {"t-2": "Nothing of it.", "t-3": "you said: 'My disk is almost full, by the way.'"}
     found = count(all_, 0, whole, talk)
     assert [one[6] for one in found] == ["never told", "told"], found
+    # The third was wished half a minute before the first had been said, and waited for room; the second after it.
+    kept = count(all_, 0, whole, talk, {"t-2": at + 50_000, "t-3": at - 30_000})
+    assert [one[7] for one in kept] == [(10_000, False), (9 * 60_000 + 30_000, True)] and [one[7] for one in found] == [None, None], kept
+    tell(kept, 20)
     # Behind an hour it's no repeat any more, and an answer is none.
     assert [(ago // 60_000, how, told) for _, ago, how, told, *_ in found] == [(1, "the very same words", "told"), (8, "in other words", "never told")], found
     _record()
@@ -192,7 +206,7 @@ def _record():
             asked("talker", "d-2", "his line", cause="line", cause_id="l-1"), asked("stream", "t-9", "another"), asked("talker", "d-3", {"part": "gone"}, cause="moment", cause_id="t-3-0-again-1")]
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("".join(json.dumps(row) + "\n" for row in each))
-        assert given(folder, {"t-2", "t-3"}) == ({"t-2": "you are a lamp"}, {"t-2": "\nfirst\nand more", "t-3": None}), given(folder, {"t-2", "t-3"})
+        assert given(folder, {"t-2", "t-3"})[:2] == ({"t-2": "you are a lamp"}, {"t-2": "\nfirst\nand more", "t-3": None}), given(folder, {"t-2", "t-3"})
 
 
 def main():
@@ -221,7 +235,7 @@ def main():
     tell(found, len(own))
     if asked.pairs:
         with open(os.open(asked.pairs, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as to:
-            to.writelines(json.dumps({"at": at, "min": round(ago / 60_000, 1), "told": told, "talk": talk, "first": first, "again": lines}, ensure_ascii=False) + "\n" for at, ago, _, told, first, lines, talk in found)
+            to.writelines(json.dumps({"at": at, "min": round(ago / 60_000, 1), "told": told, "talk": talk, "first": first, "again": lines}, ensure_ascii=False) + "\n" for at, ago, _, told, first, lines, talk, _ in found)
     return None
 
 
