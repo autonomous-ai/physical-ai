@@ -526,7 +526,7 @@ thought begins by the first of these that holds:
 | `a talk` | a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`): its name misheard is none |
 | `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`) |
 | `turned` | somebody turned to it: since somebody arrived at most once for each who is there, and again one whom it knows as somebody else (`turns_anew`): whoever sits at the desk looks up some 360 times an hour, for a second, and a face lost and found is another visit, which counts for the same one (`are_told`) |
-| `own` | what a step had asked for failed or was cut, but by no other ask that took its place, its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
+| `own` | what a step had asked for failed or was cut, but not where another act took its place or it lay down to sleep (`is_outdone`): a hand or a "stop" does, its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
 | `a timer`, `a page`, `asked for` | a timer rings; a routine is due, something was asked of it, an account linked; whether what they wait for has happened got no answer |
 | **a name of its list** | **what a thought said it waits for** (`waits.rs`), below |
 | `looks up` | its own time is up |

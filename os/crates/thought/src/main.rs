@@ -530,6 +530,16 @@ fn spoke_first(why: &str) -> bool {
     [pai_mind::moment::quiet::SUPERSEDED, "user_interrupted"].contains(&why)
 }
 
+/// Whether another act took its place, or it lay down to sleep: nothing it has to understand. By the reason its part gives and not by which ask it was (`by_ask`): a light that took
+/// another's place names none, and what a person stopped names their stop.
+fn is_outdone(outcome: &RobotOutcome) -> bool {
+    matches!(outcome.outcome, Went::Cut | Went::Failed)
+        && matches!(
+            outcome.why.as_deref(),
+            Some("replaced" | "instead" | "outranked" | "asleep")
+        )
+}
+
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
 /// with what came of it.
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
@@ -552,7 +562,7 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if fresh.did.iter().any(|did| did.ask == outcome.ask) {
         return;
     }
-    if outcome.outcome == Went::Cut && outcome.by_ask.is_some() {
+    if is_outdone(outcome) {
         fresh.outdone.push(outcome.ask.clone());
     }
     let mut went = named(&outcome.outcome);
@@ -2978,5 +2988,46 @@ mod tests {
             Some("find")
         );
         assert!(reader.recv(Duration::ZERO).unwrap().is_none());
+    }
+
+    /// Another act in its place begins no thought, whether or not its end names that ask. What a person stopped does, though it names their stop, and so does what failed.
+    #[test]
+    fn only_an_act_that_came_to_nothing_is_something_to_understand() {
+        for (who, end, why, by, by_ask, outdone) in [
+            ("light", "cut", "replaced", Some("light"), None, true),
+            ("light", "cut", "outranked", Some("person"), None, true),
+            ("body", "cut", "outranked", Some("voice"), None, true),
+            ("body", "cut", "instead", Some("talk"), Some("d-1-m1"), true),
+            ("body", "cut", "asleep", None, None, true),
+            ("body", "failed", "asleep", None, None, true),
+            ("body", "cut", "stop", Some("person"), Some("stop-1"), false),
+            (
+                "body",
+                "cut",
+                "stopped",
+                Some("person"),
+                Some("stop-1"),
+                false,
+            ),
+            (
+                "body",
+                "cut",
+                "hand",
+                Some("person"),
+                Some("touch-1"),
+                false,
+            ),
+            ("body", "failed", "servo", None, None, false),
+        ] {
+            let end: RobotOutcome = serde_json::from_value(serde_json::json!({
+                "ask": "run-3-1", "who": who, "what": "x", "outcome": end, "why": why, "by": by,
+                "by_ask": by_ask, "at_us": 5, "took_ms": 1,
+            }))
+            .unwrap();
+            let mut fresh = Fresh::default();
+            outcome_told(&end, "run", 9, &mut fresh);
+            assert_eq!(fresh.outdone.len(), usize::from(outdone), "{why} by {by:?}");
+            assert_eq!(fresh.did.len(), 1, "{why}: told all the same");
+        }
     }
 }
