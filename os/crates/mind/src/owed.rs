@@ -1326,7 +1326,9 @@ impl Owed {
     /// It holds on its own too, once the answer has told them: then nothing more is said. Two that say so were worse. Asked
     /// about it, the talk told it at once 20 times of 40 with "if this answer doesn't tell them, you do", 25 of 40 with "now,
     /// if they ask about it, else …", and 35 of 40 with this one (Bench M2 on #12992, 26 Dec).
-    fn note(&self, world: &Value) -> Option<String> {
+    ///
+    /// Of what rings and has the voice already (`aloud`) that is untrue: it is said before this answer, not behind it.
+    fn note(&self, world: &Value, aloud: bool) -> Option<String> {
         const AFTER: &str =
             "You tell them that yourself, in a line of its own, once this answer is over.";
         if self.item["kind"] == PHOTO {
@@ -1390,6 +1392,13 @@ impl Owed {
                 .unwrap_or_default();
             format!("\n- {}: {what}{by}.", item["text"])
         });
+        if aloud {
+            return Some(format!(
+                "Due now:{} You are telling them that aloud right now, in a line of its own, before this answer: {}",
+                each.collect::<String>(),
+                json!(self.sent)
+            ));
+        }
         Some(format!(
             "Due now, and not told to its end yet:{} {AFTER}",
             each.collect::<String>()
@@ -2219,6 +2228,7 @@ impl Mind {
         self.let_go_of_done();
         let room = self.senses.world().unwrap_or_default();
         let speaker = self.sayer_of(line);
+        let at_voice = self.senses.voice_asks();
         let mut owed = self.owed.lock().ok()?;
         let mut notes = Vec::new();
         for one in owed
@@ -2284,7 +2294,8 @@ impl Mind {
                 }
             };
             if theirs {
-                notes.extend(one.note(&room));
+                let aloud = one.of.rings() && one.begun_us != 0 && !one.sent.is_empty();
+                notes.extend(one.note(&room, aloud && at_voice.contains(&one.request.id)));
                 one.told_in = Some(line.to_owned());
                 one.told_with = one.all();
             }
@@ -8210,6 +8221,29 @@ mod tests {
             told[0]
         );
         assert!(!told[1].contains("Due now"), "{}", told[1]);
+    }
+
+    /// "Is it time?", said as the voice has the reminder's words already: they are said before the answer to that line, whose model is told
+    /// so, with the words. Until then it is told that they come behind it.
+    #[tokio::test]
+    async fn a_line_is_told_what_is_said_to_them_before_its_answer() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        mind.due(&one(1));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        room.voice_asks.lock().unwrap().push(ask.id.clone());
+        let note = || mind.owed_note("l-1", To::Room).unwrap();
+        let behind = note();
+        assert!(behind.contains("once this answer is over"), "{behind}");
+        assert!(worded(&mind, &ask).await.said);
+        let before = note();
+        assert!(
+            before.contains("before this answer: \"Time to call Ana.\""),
+            "{before}"
+        );
+        assert!(!before.contains("is over"), "{before}");
+        // The voice has let go of them, and nobody has told the mind yet whether they were heard.
+        room.voice_asks.lock().unwrap().clear();
+        assert!(note().contains("once this answer is over"));
     }
 
     /// Words nobody heard any of are said at the next ask as they are, and the model isn't asked
