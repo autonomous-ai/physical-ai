@@ -167,6 +167,17 @@ root as before. Before this, one restart during the check failed the run with
 exit 2 ("voice unit changed during protection check", R11a on #12192:
 lamp-9e5f's 21233 to 24160 move); see
 `a_restart_during_the_check_is_looked_at_again_and_protects_both`.
+A unit that is not loaded (`LoadState=not-found`, no unit file, or `masked`)
+is a known state, not a refusal: systemctl gives it no `ExecStart` line even
+under `--all`, and with `ActiveState` inactive or failed, no main or control
+process, no job, no invocation and no control group, nothing of it is live.
+Its root's closed sessions are bounded as usual, and the process scan still
+protects any manually started voice writer. Such a unit with any live value
+refuses, and a loaded unit still needs every property and check above. Before
+this, a lamp with no pai-voice (first/brain-v3) failed every hourly run with
+exit 2, "missing manager property" (#13165, lamp-4ace); see
+`a_unit_that_is_not_loaded_protects_nothing_of_its_own` and
+`a_unit_that_is_not_loaded_still_protects_a_manual_voice`.
 The loaded command's binary is resolved through its links before it is
 compared with each process's `exe`, which the kernel gives resolved. A
 product unit names `/opt/pai/voice/current/pai-voice`, and its main

@@ -146,6 +146,10 @@ mod implementation {
         /// lamp refused (Twelve on lamp-cb94, 17 October). A link switched to
         /// another build while the old one still runs still disagrees.
         fn resolved(mut self, resolve: impl Fn(&Path) -> io::Result<PathBuf>) -> io::Result<Self> {
+            // A unit that is not loaded has no command to resolve.
+            if self.invocation.is_empty() {
+                return Ok(self);
+            }
             self.executable = resolve(&self.executable)?;
             if !self.executable.is_absolute()
                 || self.executable.file_name() != Some(OsStr::new("pai-voice"))
@@ -173,10 +177,38 @@ mod implementation {
                     return Err(refused("unknown or duplicate manager property"));
                 }
             }
+            let get = |key: &str| fields.get(key).map(String::as_str).unwrap_or_default();
+            // A unit with no unit file (not-found) or a masked one has no
+            // loaded command, and systemctl leaves its empty command list out
+            // even under --all, so ExecStart is missing. That is a known
+            // state, not an unknown answer: with no process, job or group,
+            // nothing of the unit is live. Its root is still scanned for
+            // manually started voice writers. Every check below stays for a
+            // loaded unit. Before, a lamp with no pai-voice (first/brain-v3)
+            // failed every hourly run with exit 2 (#13165).
+            if matches!(get("LoadState"), "not-found" | "masked") {
+                if get("Id") != unit
+                    || !matches!(get("ActiveState"), "inactive" | "failed")
+                    || ["MainPID", "ControlPID", "Job"]
+                        .iter()
+                        .any(|key| !matches!(get(key), "" | "0"))
+                    || ["InvocationID", "ControlGroup"]
+                        .iter()
+                        .any(|key| !get(key).is_empty())
+                {
+                    return Err(refused("a unit that is not loaded still has live state"));
+                }
+                return Ok(Self {
+                    invocation: String::new(),
+                    main_pid: 0,
+                    executable: PathBuf::new(),
+                    control_group: String::new(),
+                    fields,
+                });
+            }
             if fields.len() != expected.len() {
                 return Err(refused("missing manager property"));
             }
-            let get = |key: &str| fields.get(key).map(String::as_str).unwrap_or_default();
             if get("Id") != unit
                 || get("LoadState") != "loaded"
                 || get("Type") != "exec"
@@ -226,6 +258,14 @@ mod implementation {
                 fields,
             })
         }
+    }
+
+    /// The unit's invocation to protect: none for a unit that is not loaded.
+    fn invocation(snapshot: &Snapshot) -> impl Iterator<Item = String> + '_ {
+        Some(&snapshot.invocation)
+            .filter(|name| !name.is_empty())
+            .cloned()
+            .into_iter()
     }
 
     fn parse_pid(value: &str, zero_allowed: bool) -> io::Result<u32> {
@@ -974,7 +1014,7 @@ mod implementation {
     ) -> io::Result<BTreeSet<String>> {
         let proc_root = directory_at(rustix::fs::CWD, proc_root.as_os_str())?;
         let mut scan = Scan {
-            sessions: BTreeSet::from([snapshot.invocation.clone()]),
+            sessions: invocation(snapshot).collect(),
             main_found: snapshot.main_pid == 0,
             fds: 0,
         };
@@ -1038,7 +1078,7 @@ mod implementation {
         let mut sessions = BTreeSet::new();
         for attempt in 1..=ATTEMPTS {
             let before = snapshot()?;
-            sessions.insert(before.invocation.clone());
+            sessions.extend(invocation(&before));
             sessions.extend(inspect(&before)?);
             // A finite diagnostic child can be born while /proc is enumerated
             // and outlive its coordinator. A second pass catches a surviving
@@ -1047,7 +1087,7 @@ mod implementation {
             // both passes' sets.
             sessions.extend(inspect(&before)?);
             let after = snapshot()?;
-            sessions.insert(after.invocation.clone());
+            sessions.extend(invocation(&after));
             if before == after {
                 return Ok(sessions);
             }
@@ -1221,6 +1261,68 @@ mod implementation {
             ] {
                 assert!(Snapshot::parse(broken.as_bytes(), "pai-voice.service", root).is_err());
             }
+        }
+
+        /// `systemctl show --all` for a unit with no unit file: no ExecStart
+        /// line, every runtime value empty or zero (#13165, lamp-4ace).
+        const NOT_FOUND: &str = "Id=pai-voice.service\nLoadState=not-found\nActiveState=inactive\nSubState=dead\nInvocationID=\nMainPID=0\nControlPID=0\nJob=\nControlGroup=\nNeedDaemonReload=no\nType=simple\n";
+
+        #[test]
+        fn a_unit_that_is_not_loaded_protects_nothing_of_its_own() {
+            let root = Path::new("/sessions");
+            for text in [
+                NOT_FOUND.to_owned(),
+                NOT_FOUND.replace("not-found", "masked"),
+                NOT_FOUND.replace("ActiveState=inactive", "ActiveState=failed"),
+            ] {
+                let parsed = Snapshot::parse(text.as_bytes(), "pai-voice.service", root)
+                    .unwrap()
+                    .resolved(|_| unreachable!("a unit that is not loaded has no command"))
+                    .unwrap();
+                let result =
+                    guard_with(|| Ok(parsed.clone()), |_| Ok(BTreeSet::new()), || true).unwrap();
+                assert!(result.is_empty());
+            }
+            // Live state, another unit's answer, or a loaded unit missing a
+            // property still refuse.
+            for broken in [
+                NOT_FOUND.replace("ActiveState=inactive", "ActiveState=active"),
+                NOT_FOUND.replace("MainPID=0", "MainPID=123"),
+                NOT_FOUND.replace("ControlPID=0", "ControlPID=9"),
+                NOT_FOUND.replace("Job=\n", "Job=7\n"),
+                NOT_FOUND.replace("InvocationID=", &format!("InvocationID={CURRENT}")),
+                NOT_FOUND.replace(
+                    "ControlGroup=",
+                    "ControlGroup=/system.slice/pai-voice.service",
+                ),
+                NOT_FOUND.replace("Id=pai-voice.service", "Id=other.service"),
+                NOT_FOUND.replace("LoadState=not-found", "LoadState=loaded"),
+                NOT_FOUND.replace("LoadState=not-found", "LoadState=error"),
+                response(root).replace("ControlGroup=/system.slice/pai-voice.service\n", ""),
+            ] {
+                assert!(
+                    Snapshot::parse(broken.as_bytes(), "pai-voice.service", root).is_err(),
+                    "{broken}"
+                );
+            }
+        }
+
+        #[test]
+        fn a_unit_that_is_not_loaded_still_protects_a_manual_voice() {
+            let tree = Tree::new();
+            let root = tree.directory("sessions");
+            let manual = tree.directory(&format!("sessions/{MANUAL}"));
+            serve(&tree, 125, &manual, "/user.slice/manual.scope");
+            let parsed = Snapshot::parse(NOT_FOUND.as_bytes(), "pai-voice.service", &root).unwrap();
+            let got = scan_processes(
+                &tree.0.join("proc"),
+                &parsed,
+                &root,
+                Instant::now() + TOTAL_BUDGET,
+                &mut ProcessObservations::default(),
+            )
+            .unwrap();
+            assert_eq!(got, BTreeSet::from([MANUAL.to_owned()]));
         }
 
         #[test]
