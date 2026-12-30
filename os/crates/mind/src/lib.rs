@@ -3147,6 +3147,10 @@ impl Mind {
             correction_of =
                 (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
                     .then_some(said_from);
+            // From here on it has done or found something for them, and they hear of it (core-loop-m2, 30 Dec): no look any more.
+            if let Some(system) = ask.messages.first_mut() {
+                lately::has_to_say(system);
+            }
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({

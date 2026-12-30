@@ -31946,6 +31946,13 @@ async fn a_wish_that_was_not_kept_is_no_answer() {
     let told = model.asked()[1].messages.last().unwrap()["content"].clone();
     assert!(told.as_str().unwrap().contains(r#""ok":false"#), "{told}");
     assert!(!mind.has_begun(&decision.cause_id), "it has no answer yet");
+    // Behind a call it is offered no look: what was done, or wasn't, is said.
+    let offered = model
+        .asked()
+        .iter()
+        .map(|ask| ask.system.contains(ONLY_LOOK))
+        .collect::<Vec<_>>();
+    assert_eq!(offered[..2], [true, false]);
 }
 
 /// "You can talk to me again": the one they mean, theirs or the room's, though memory has both under
