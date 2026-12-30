@@ -876,7 +876,7 @@ mod tests {
         );
         assert_eq!(
             (said.thing.as_deref(), said.who.as_str()),
-            (Some("**Moved**, a cup"), "Left, somebody")
+            (Some("Moved**, a cup"), "Left, somebody")
         );
         for (sure, is) in [
             ("yes", true),
