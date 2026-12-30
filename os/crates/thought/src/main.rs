@@ -2173,7 +2173,7 @@ mod tests {
         assert_eq!(told("touch"), (one("touch"), vec![], vec![], true));
     }
 
-    /// A face that came, went or turned, and a line said facing the lamp, begin no thought by any door, and are told with the next. Who arrives does.
+    /// A face that came, went or turned, somebody nearer or further back, and a line said facing the lamp, begin no thought by any door, and are told with the next. Who arrives does.
     #[test]
     fn a_face_that_turned_begins_no_thought() {
         for (kind, begins) in [
@@ -2182,6 +2182,8 @@ mod tests {
             ("facing", false),
             ("facing_away", false),
             ("faced_line", false),
+            ("near", false),
+            ("moved_back", false),
             ("arrived", true),
             ("known", true),
             ("touch", true),
