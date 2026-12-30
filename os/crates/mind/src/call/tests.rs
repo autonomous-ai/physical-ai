@@ -3519,7 +3519,7 @@ fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
     }
 }
 
-/// In no line it stops nothing: with no words in its sound nobody spoke, and where it couldn't be read, or the model gave no
+/// In no line it stops nothing: with no words in its sound nobody spoke, and where it couldn't be read with nobody heard speaking in it, or the model gave no
 /// answer, nobody is known to have (contract 0.403: its own answer was cut off so, with nobody speaking). In a line, that
 /// line's own words tell then. Over a move, while the lamp says nothing, it is a stop all the same ([`what_nobody_can_judge_over_a_move_is_a_stop`]).
 #[test]
@@ -3554,6 +3554,33 @@ fn a_stop_words_sound_that_tells_nothing_is_no_stop_or_its_lines_to_tell() {
             call.settled_us(),
             if line { heard_us - 1 } else { heard_us }
         );
+    }
+}
+
+/// Offline, a person says "stop" over the lamp's trouble line: their line ends unread before the stop word is heard, and the
+/// word's own sound can't be read either (Kai, E25 night, 29 Dec: score 0.786, the answer played to its end). Somebody was heard
+/// speaking in that sound, and the lamp's own voice opens hardly any line: it was a stop. With no line in its sound it is none.
+#[test]
+fn an_unread_stop_word_where_somebody_was_heard_speaking_is_a_stop() {
+    let heard_us = 100 * S;
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..around(heard_us, None)
+    };
+    for (spoke, is) in [
+        (true, vec![(String::new(), false, Some(CallKind::Stop))]),
+        (false, vec![]),
+    ] {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 90 * S);
+        if spoke {
+            begun(&mut call, "l-1", heard_us - 1500 * MS);
+            call.turn("l-1", TurnState::Ended, heard_us - 500 * MS);
+            take(&mut call, heard_us - 400 * MS);
+        }
+        assert!(stop_heard(&mut call, None, heard_us));
+        assert!(!call.word_read(&unknown, heard_us + S));
+        assert_eq!(said(&mut call, heard_us + S), is, "spoke {spoke}");
     }
 }
 
@@ -4556,4 +4583,45 @@ fn a_near_name_in_a_line_nobody_could_read_calls() {
         let why = called.then_some(CalledWhy::Name);
         assert_eq!(settled.called.why, why, "{score} {words_unknown}");
     }
+}
+
+/// What `l-1` says over the lamp's words is over, a stop word was heard in it, and the word's own sound is unread, as offline. The name
+/// is heard at the word by `name`; `read` are the line's words, if they have come.
+fn an_unread_stop_word_over_its_words(name: Option<f32>, read: Option<&str>) -> bool {
+    let heard_us = 100 * S;
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..around(heard_us, None)
+    };
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    begun(&mut call, "l-1", heard_us - 1500 * MS);
+    if let Some(words_read) = read {
+        words(&mut call, "l-1", words_read, heard_us - 600 * MS);
+    }
+    call.turn("l-1", TurnState::Ended, heard_us - 500 * MS);
+    take(&mut call, heard_us - 400 * MS);
+    if let Some(score) = name {
+        call.heard(score, heard_us, 1);
+    }
+    stop_heard(&mut call, None, heard_us);
+    call.word_read(&unknown, heard_us + S);
+    let said = said(&mut call, heard_us + S);
+    said.iter()
+        .any(|(_, _, kind)| *kind == Some(CallKind::Stop))
+}
+
+/// "Hey" sounds much like a stop word: whoever calls the lamp by its name over its words says no stop (Reviewer 4 on #13179).
+#[test]
+fn an_unread_stop_word_in_which_the_name_was_heard_is_no_stop() {
+    assert!(!an_unread_stop_word_over_its_words(Some(0.95), None));
+}
+
+/// The words of the line are known and have no stop in them, though the word's own short sound couldn't be read (Reviewer 4 on #13179).
+#[test]
+fn an_unread_stop_word_in_words_that_were_read_is_no_stop() {
+    assert!(!an_unread_stop_word_over_its_words(
+        None,
+        Some("And then we went home.")
+    ));
 }
