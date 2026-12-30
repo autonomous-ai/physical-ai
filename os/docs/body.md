@@ -274,7 +274,12 @@ for up to 21 s, 7 times (Touch on #13165; 14 of 63 acts cut, PM 29 Dec). Their r
 (`touchs_seven_false_hands_are_lags_and_no_hand`, `a_pitch_lagging_47_to_51_counts_on_its_way_up_is_no_hand`,
 `a_head_lagging_on_its_way_up_is_no_hand_through_the_run`); a push against the motion and a move while the goal stands
 still are hands (`a_push_against_the_motion_or_a_move_while_the_goal_stands_is_a_hand`). A load over a joint's own bound
-is a rule of its own and is not changed by this.
+is a rule of its own and is not changed by this. A hand that holds a joint **still** while its goal goes on is in no
+hand by this test, but it is not pushed into: the tracking rule still tells the joint to stop pushing (off its track for
+six steps over its stall load and not turning toward its goal), and the load bound catches a harder hold. Held still on
+its way up in a played move, its load rising 160, 200, then 200 or 300, the head was given way to 497 ms after the hold
+began, the same as before this change for the same series
+(`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
 
 Two loads are the body's own, and never a hand:
 

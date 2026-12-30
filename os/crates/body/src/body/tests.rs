@@ -12674,7 +12674,10 @@ fn a_joint_turning_toward_its_goal_or_held_short_is_in_no_hand() {
         (1_745, 1_946),
     ]);
     assert!(ramping.iter().all(|h| !*h), "{ramping:?}");
-    // Caught partway and held, its reading jittering two counts back and forth: it lags, and lagging is no hand.
+    // Caught partway and held, its reading jittering two counts back and forth: it lags, and lagging is no hand by this
+    // test. A hand that holds it short is still not pushed into: the tracking rule tells it to stop pushing (`pushed`:
+    // off its track for `load_steps` over its stall load, not turning toward its goal), and the load bound past that
+    // (`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
     let mut held = vec![(2_215, 2_015), (2_215, 2_040), (2_215, 2_070)];
     for step in 0..10u16 {
         held.push((2_215, 2_095 + 2 * (step % 2)));
@@ -34652,4 +34655,50 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
             });
         }
     });
+}
+
+/// A hand that holds the head still on its way up in a played move while the move's goal goes on, its load rising as a
+/// hand's does (160, then 200 a fifth of a second later, then `top`, in place of what the servo reads): the report, and
+/// when it was given way to, from the hold's start (#13165, the Reviewer-lead's P2 on #13202).
+fn held_still_in_a_rise(top: u16) -> (BodyReport, Option<Duration>) {
+    let from = Duration::from_millis(14_850);
+    let ms = Duration::from_millis;
+    let waking = Limits {
+        wake: true,
+        ..gesture_limits()
+    };
+    let (report, seen) = held_lift_run_with(waking, Some(&HELD_LIFT_FAR), |lamp| {
+        lamp.heavy = None;
+        lamp.costs = Some((PITCH, 130.0, 0.29));
+        lamp.against = Some((from, Duration::from_secs(17), 0.0, 0.0));
+        lamp.strains = vec![
+            (from, from + ms(200), PITCH, 160),
+            (from + ms(200), from + ms(400), PITCH, 200),
+            (from + ms(400), Duration::from_secs(17), PITCH, top),
+        ];
+    });
+    let gave = seen
+        .iter()
+        .skip_while(|step| step.0 < from || step.1[0].abs_diff(step.2[0]) <= HAND_MOVED)
+        .find(|step| step.1[0].abs_diff(step.2[0]) <= STALL_SLACK)
+        .map(|step| step.0 - from);
+    (report, gave)
+}
+
+/// Held still while its goal goes on, the joint is in no hand by [`hand_on`], yet it is not pushed into the hand: the
+/// tracking rule tells it to stop pushing (`pushed`: off its track for `load_steps` over its stall load, not turning
+/// toward its goal), 497 ms after the hold began, under its load bound (top 200) and over it (top 300). first/brain-v3
+/// gave way to the same series at the same 497 ms, by the same rule (eased once, no stall), and the run goes on.
+#[test]
+fn a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before() {
+    for top in [200, 300] {
+        let (report, gave) = held_still_in_a_rise(top);
+        assert_eq!(report.stop, Stop::Cancelled, "{top}: {report:?}");
+        assert_eq!(report.eased[0], 1, "{top}: {report:?}");
+        assert_eq!(report.stalls[0], 0, "{top}: {report:?}");
+        assert!(
+            gave.is_some_and(|after| after <= Duration::from_millis(500)),
+            "{top}: {gave:?}"
+        );
+    }
 }

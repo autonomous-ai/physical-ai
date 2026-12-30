@@ -47,7 +47,11 @@ stop): đích chờ nó. Trên đèn thử ngày
 29 và 30/12, không có ai ở gần, trục gật trễ 47 đến 51 count khi đi lên (quá mức 50 mà trọng lượng được phép giữ thiếu) và
 trục nghiêng trễ 34 đến 38 count gần đỉnh, và bị báo là tay 7 lần, mỗi lần đến 21 giây (Touch trên #13165). Các bài phát lại
 của những trường hợp đó đều ra "không có tay"; đẩy ngược hướng chuyển động và dịch chuyển khi đích đứng yên đều ra "có tay".
-Tải vượt ngưỡng của chính khớp là một luật riêng và không đổi.
+Tải vượt ngưỡng của chính khớp là một luật riêng và không đổi. Tay giữ khớp **đứng yên** trong khi đích đi tiếp thì không có
+tay theo phép thử này, nhưng khớp không bị đẩy vào tay: luật bám đích vẫn bảo khớp ngừng đẩy (lệch đích sáu bước với tải trên
+ngưỡng kẹt và không xoay về phía đích), và ngưỡng tải bắt cú giữ mạnh hơn. Đầu bị giữ đứng yên khi đang nâng lên trong một động
+tác, tải tăng 160, 200, rồi 200 hoặc 300, được nhường sau 497 ms kể từ lúc bị giữ, giống hệt trước thay đổi này với cùng chuỗi
+(`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
 
 ## Tư thế đứng thấp (lamp body v2)
 
