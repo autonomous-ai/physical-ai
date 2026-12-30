@@ -6842,28 +6842,9 @@ impl Stream {
                 self.happens(now_us, at_us, What::Looked(A_NEW_PLACE.to_owned()));
             }
         }
-        // Where no thought was shown the place since, as the head had gone on by then or it was the lamp's own look, the next one is told what was there. A thought from before that look
-        // is none: what was put down between the two is in the first picture kept of the place, and no later look would find it new.
         self.saw_there.append(&mut fresh.met);
         keep_newest(&mut self.saw_there, MOST_KEPT);
-        for (at_us, pose, seen) in std::mem::take(&mut self.saw_there) {
-            let of_it = |(when, of): &(u64, Option<pai_msgs::head_settle::Pose>)| {
-                *when >= at_us && crate::describe::same_place(*of, pose)
-            };
-            let shown = self.shown_places.iter().any(of_it);
-            // Only the one under way has it: told is what stood in a thought that came whole, and they may speak to the lamp and end this one (Radio on #13270, 30 December).
-            if !shown && (self.running.as_ref()).is_some_and(|one| one.shown.iter().any(of_it)) {
-                self.saw_there.push((at_us, pose, seen));
-                continue;
-            }
-            if !shown {
-                let told = format!(
-                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
-                    quoted(&seen)
-                );
-                self.happens(now_us, at_us, What::Looked(told));
-            }
-        }
+        self.tells_what_looks_saw(now_us);
         for (at_us, looked) in std::mem::take(&mut fresh.looked) {
             self.happens(now_us, at_us, What::Looked(looked));
         }
@@ -7557,6 +7538,8 @@ impl Stream {
         }
         let stepped = matches!(out.last(), Some(Out::Step(..)));
         out.extend(self.theirs_first(view, now_us));
+        // The thought behind their words begins in this very look: it is told what only the one just let go was shown.
+        self.tells_what_looks_saw(now_us);
         // One turned to the lamp as the step ends has what it keeps at once.
         let turned = turned || !kept_before && view.faced;
         if !view.awake || view.pages_out {
@@ -7720,6 +7703,31 @@ impl Stream {
                 of_a_look: self.by_a_look.iter().any(|by| by == step),
             });
             keep_newest(&mut self.own_moves, MOST_KEPT);
+        }
+    }
+
+    /// Tells what looks without an older picture saw ([`Fresh::met`]).
+    ///
+    /// Where no thought was shown the place since, as the head had gone on by then or it was the lamp's own look, the next one is told what was there. A thought from before that look
+    /// is none: what was put down between the two is in the first picture kept of the place, and no later look would find it new.
+    fn tells_what_looks_saw(&mut self, now_us: u64) {
+        for (at_us, pose, seen) in std::mem::take(&mut self.saw_there) {
+            let of_it = |(when, of): &(u64, Option<pai_msgs::head_settle::Pose>)| {
+                *when >= at_us && crate::describe::same_place(*of, pose)
+            };
+            let shown = self.shown_places.iter().any(of_it);
+            // Only the one under way has it: told is what stood in a thought that came whole, and they may speak to the lamp and end this one (Radio on #13270, 30 December).
+            if !shown && (self.running.as_ref()).is_some_and(|one| one.shown.iter().any(of_it)) {
+                self.saw_there.push((at_us, pose, seen));
+                continue;
+            }
+            if !shown {
+                let told = format!(
+                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
+                    quoted(&seen)
+                );
+                self.happens(now_us, at_us, What::Looked(told));
+            }
         }
     }
 
