@@ -140,6 +140,7 @@ and each one holds 3 s:
 | `request` | the request shown over it while its `claim` holds. A call carries the colour and level to draw |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
+| `under` | the request under `request`, while that is a sign of the lamp's (it heard you, it thinks, it notices someone): the light it goes back to, without what it is drawn with. Absent under a sign: the person's own (contract 0.563) |
 | `more_at_ms` | when somebody last asked for the most light there is: a limit on the light whose window that word fell in lets it go until the window is over (contract 0.510) |
 
 **Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank

@@ -646,6 +646,20 @@ impl Requests {
         }
     }
 
+    /// The light under the sign shown at `now_us`, without what it is drawn with. None with no sign up, or over the
+    /// person's own.
+    pub fn under_a_sign(&self, now_us: u64) -> Option<LightRequest> {
+        let (Some(base), Some(_)) = self.layers(now_us) else {
+            return None;
+        };
+        Some(LightRequest {
+            pixels: None,
+            drawn: None,
+            gone: None,
+            ..self.held[base].request.clone()
+        })
+    }
+
     /// [`Requests::shown`] as the ring is to draw it now, with when its asker last asked for it: a
     /// drawn light as the pixels it has come to.
     pub fn shown_taken(&self, now_us: u64) -> Option<(LightRequest, u64)> {

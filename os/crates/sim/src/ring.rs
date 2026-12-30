@@ -1116,6 +1116,7 @@ mod tests {
                 request: Some(claim_of("skill:b", "blue", 20_000, &clock)),
                 taken_at_us: Some(1),
                 chosen: None,
+                under: None,
                 more_at_ms: None,
             },
         )

@@ -585,6 +585,7 @@ impl Asks {
             request,
             taken_at_us,
             chosen: (self.breathes.as_ref()).map(|(_, chosen, _)| chosen.clone()),
+            under: self.requests.under_a_sign(now_us),
             more_at_ms: self.more_at_ms,
         };
         if self.said.as_ref().is_some_and(|(said, at)| {
@@ -1786,6 +1787,13 @@ mod tests {
             let lifts = u8::from(asked.on && !source.starts_with(SDK));
             assert_eq!(level, asked.level + lifts, "{source}");
             assert_eq!(lifted.chosen, None);
+            // Under the call the light is told as it was chosen, by its own name and ask; the computer's has no sign over it.
+            let under = lifted
+                .under
+                .map(|under| (under.claim.source, under.id, under.light));
+            let own = (source.to_owned(), Some("t-1".to_owned()), asked.clone());
+            assert_eq!(under, (!source.starts_with(SDK)).then_some(own));
+            assert_eq!(said.under, None);
         }
         let _ = std::fs::remove_dir_all(&root);
     }

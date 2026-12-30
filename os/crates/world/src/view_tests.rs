@@ -4175,52 +4175,77 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
 
 /// The light's answer to a call, that it thinks, and that it notices someone, lie over a light and are nobody's: asked "what
 /// colour is your light?", the talk is told the one under them, at each ask and however long the
-/// sign is up. A light set while it is up is told at once.
+/// sign is up. A light set while it is up is told at once, by whomever: "a bit dimmer" is done while the lamp shows that it
+/// thinks, and told the light from before, the thinking dimmed it once more (Reviewer 5 on #13165, 30 Dec).
 #[test]
 fn a_sign_over_the_light_is_not_told_as_the_light() {
     let light_of = |colour: &str| json!({"on": true, "colour": colour, "level": 2});
-    let show = |under: &str, asked_ms: u64, over: Option<(&str, &str)>, taken: u64| {
-        let mut show = json!({"person": light_of(under), "person_at_ms": asked_ms});
-        if let Some((source, colour)) = over {
-            show["request"] = json!({"claim": {"source": source, "priority": "conversation",
-                "clock_id": "boot", "until_us": taken + 10 * S}, "light": light_of(colour), "id": "a1"});
-            show["taken_at_us"] = json!(taken);
-        }
-        show
+    let request = |(source, colour, id): (&str, &str, &str), at: u64| {
+        json!({"claim": {"source": source, "priority": "conversation", "clock_id": "boot", "until_us": at + 10 * S},
+            "light": light_of(colour), "id": id})
     };
-    let signs = [
-        Some(("expression-called", "white")),
-        Some(("expression-notice", "white")),
-    ];
     let (first, then) = (1_899_999_940_000_u64, 1_899_999_990_000_u64);
-    let skill = Some(("skill:calm", "green"));
+    let blue = Some(("blue", first));
+    let calm = Some(("skill:calm", "green", "s1"));
+    let signs = [
+        ("expression-called", "white", "c1"),
+        ("expression-notice", "white", "c2"),
+    ];
     for (under, whose, colour) in [
         (None, LightOwner::Person, "blue"),
-        (skill, LightOwner::Skill, "green"),
+        (calm, LightOwner::Skill, "green"),
     ] {
         let mut run = Replay::new();
+        let asked = json!({"id": "d-1-0", "asked_by": "l-1", "from": "talk", "kind": "light", "turn": "given", "at_us": T0});
+        run.feed(Input::Turns, "act", T0, asked);
         let mut at = T0 + 100 * S;
-        let mut told = |over, person: (&str, u64)| {
+        let mut told = |sign: Option<_>, under: Option<_>, person: Option<(&str, u64)>| {
             at += S;
-            run.feed(
-                Input::LightShow,
-                "light",
-                at,
-                show(person.0, person.1, over, at),
-            );
-            let light = run.world.view(at, false).lamp.unwrap().light.unwrap();
-            (light.whose, light.light.colour, light.since_us)
+            let mut show = json!({});
+            if let Some((colour, asked_ms)) = person {
+                show = json!({"person": light_of(colour), "person_at_ms": asked_ms});
+            }
+            if let Some(shown) = sign.or(under) {
+                show["request"] = request(shown, at);
+                show["taken_at_us"] = json!(at);
+            }
+            if let (Some(_), Some(under)) = (sign, under) {
+                show["under"] = request(under, at);
+            }
+            run.feed(Input::LightShow, "light", at, show);
+            assert_eq!(run.counts.unreadable, 0);
+            run.world.view(at, false).lamp.unwrap().light
         };
-        let before = told(under, ("blue", first));
-        assert_eq!((before.0, before.1.as_str()), (whose, colour));
+        let before = told(None, under, blue).unwrap();
+        assert_eq!(
+            (before.whose, before.light.colour.as_str()),
+            (whose, colour)
+        );
         for sign in signs.repeat(3) {
-            assert_eq!(told(sign, ("blue", first)), before);
+            assert_eq!(told(Some(sign), under, blue).as_ref(), Some(&before));
         }
-        let sign = signs[0];
-        let set = told(sign, ("red", then));
-        assert_eq!((set.0, set.1.as_str()), (LightOwner::Person, "red"));
-        assert_eq!(told(sign, ("red", then)), set);
-        assert_eq!(told(None, ("red", then)), set);
+        let sign = Some(signs[0]);
+        // The talk's, as a person asked.
+        let theirs = Some(("light-theirs", "pink", "d-1-0"));
+        let set = told(sign, theirs, blue).unwrap();
+        assert_eq!(
+            (set.whose, set.light.colour.as_str()),
+            (LightOwner::Lamp, "pink")
+        );
+        assert_eq!(set.asked_by.as_deref(), Some("l-1"));
+        assert!(set.since_us > before.since_us);
+        assert_eq!(told(sign, theirs, blue).as_ref(), Some(&set));
+        assert_eq!(told(None, theirs, blue).as_ref(), Some(&set));
+        // Over while the sign is up, it leaves the person's own; and so does one of the person's meanwhile.
+        for person in ["blue", "red"] {
+            let person = Some((person, if person == "red" { then } else { first }));
+            let set = told(sign, None, person).unwrap();
+            assert_eq!(set.whose, LightOwner::Person);
+            assert_eq!(Some(set.light.colour.as_str()), person.map(|one| one.0));
+            assert_eq!(told(None, None, person).as_ref(), Some(&set));
+        }
+        // Nobody has asked for one since the lamp started: nothing is told of whose it is.
+        assert_eq!(told(sign, None, None), None);
     }
 }
 

@@ -2707,7 +2707,7 @@ LEFT_OUT: dict[str, list[str]] = {
     "ScheduleDue": ["skill", "missed_skill", "yours"],
     "Mood": ["felt"],
     "LightRequest": ["gone"],
-    "LightShow": ["chosen", "more_at_ms"],
+    "LightShow": ["chosen", "under", "more_at_ms"],
     "Rules": ["no_start"],
     "SaidLine": ["private_read"],
 }
