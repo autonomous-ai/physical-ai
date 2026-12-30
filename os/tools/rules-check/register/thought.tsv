@@ -30,6 +30,7 @@ thought/stream.rs THOUGHT_TEMPERATURE	signal	how freely the model words a step: 
 thought/stream.rs WRITES_MOST	safety	the most tokens of a thought, of what it sees, a moment kept and the page of the day: it ends an answer that has no end and nothing else, as the other questions' lengths do; the longest thought of a day had 1,400 letters. Before it a clock ended those that were only slow
 thought/stream.rs Write what was in at most 150 words:	plumbing	The page's length, so that it fits the request. As before: only its name and its days changed.
 thought/stream.rs whole_minute::MINUTE	plumbing	The unit in which how long somebody has sat, and how long ago something was, is told to the question whether a skill fits, so the facts change with the minute and not at each look. Nothing is decided by it.
+thought/stream.rs you don't know what was in between	signal	a sentence the thinking is told: how long its eyes and ears were shut on purpose; it decides nothing and holds nothing back
 thought/taken.rs MOST	plumbing	Room in the question: the most of the skills done that are told, the newest. It decides nothing about whether one is picked.
 thought/waits.rs DAY_MIN	plumbing	the minutes of a day, to reckon how long it is till an hour a thought named
 thought/waits.rs HOURS_MOST	plumbing	how many of its own hours are kept, the first to come: a list a model writes needs an end; no thought of the counted ones named more than one
