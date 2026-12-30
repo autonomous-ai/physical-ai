@@ -11,8 +11,9 @@ its own (`speaker.stream`) is refused on brain-v3, so clips it is.
 It stops at a touch on the head, at the lamp's stop, at `stop_singing`, or when the song ends. A stop cancels the
 song at the server too, so the lines not yet sung are not paid for.
 
-Dev build: the server's address, key and voice come from the unit's environment (`entry.env`, on the lamp only).
-The release goes through the Autonomous relay with the lamp's own key."""
+Where it sings (`ROUTE`): the Autonomous AI relay with the lamp's own key, or the singing server itself as first
+tried. Its address, key and voice come from the unit's environment (`entry.env`, on the lamp only), never from this
+package."""
 
 import asyncio
 import difflib
@@ -29,12 +30,20 @@ from pathlib import Path
 
 RATE = 24_000
 WRITE_BYTES = 4_800  # 100 ms of the stream read at a time
-STEPS = 16  # the server's steps: fewer is faster and rougher
+STEPS = int(os.environ.get("SING_STEPS", "32"))  # the server's steps: fewer is faster and rougher; 32 is its own
 # The notes as written (C4 to A4): the server's own fit put this voice an octave down, which the lamp's small
 # speaker plays faint.
 TRANSPOSE = int(os.environ.get("SING_TRANSPOSE", "0"))
-API = os.environ.get("SING_API", "")
-KEY = os.environ.get("SING_KEY", "")
+# Where it sings. `relay` (the default): the Autonomous AI relay's singing, with the lamp's own key
+# (`SING_RELAY_API`, `SING_RELAY_KEY`). `direct`, kept as it was first tried: the singing server itself, with a key
+# of its own (`SING_API`, `SING_KEY`). The paths after the base are the same on both.
+ROUTE = os.environ.get("SING_ROUTE", "relay")
+if ROUTE == "direct":
+    API, KEY = os.environ.get("SING_API", ""), os.environ.get("SING_KEY", "")
+else:
+    API = os.environ.get("SING_RELAY_API", "https://campaign-api.autonomous.ai/api/v1/ai/v1/singing")
+    KEY = os.environ.get("SING_RELAY_KEY", "")
+# The sung voice; with none set, the first the server lists.
 VOICE = os.environ.get("SING_VOICE", "")
 SONGS = Path(__file__).with_name("songs")
 PARTS = ("whole", "chorus", "verse", "first_lines", "last_lines")
@@ -342,10 +351,7 @@ class Singer:
                 wait = next_at - time.monotonic()
                 if wait > 0:
                     await asyncio.sleep(wait)
-                waited = time.monotonic()
-                # the lamp's own few words about the song come first; a lost event doesn't hold the song for ever
-                while self.talking and time.monotonic() - waited < 15:
-                    await asyncio.sleep(0.1)
+                # `sound` is played by the voice once its own words are said: no wait of ours
                 if n == 1:
                     log(f"first sound at {time.monotonic() - t0:.2f} s")
                 await self.lamp.sound(name)
@@ -429,8 +435,16 @@ def wav_of(pcm: bytes) -> tuple[bytes, int]:
 async def main() -> None:
     from lampos import Lamp
 
-    if not (API and KEY and VOICE):
-        log("no singing server set (SING_API, SING_KEY, SING_VOICE)")
+    global VOICE
+    if not (API and KEY):
+        log(f"no singing server set for the {ROUTE} route")
+    elif not VOICE:
+        try:
+            voices = await asyncio.to_thread(lambda: json.load(request("GET", "/v1/voices", timeout=10)))
+            VOICE = (voices.get("data") or [{}])[0].get("id", "")
+            log(f"the {ROUTE} route's voice: {'found' if VOICE else 'none'}")
+        except Exception as error:
+            log(f"voices: {type(error).__name__}")
     async with await Lamp.connect_app() as lamp:
         singer = Singer(lamp)
 
@@ -469,10 +483,14 @@ async def main() -> None:
             log(f"queued {len(score['lines'])} lines")
             singer.start(score, song)
             return {"result": {"singing": said, "lines": len(score["lines"]),
-                               "note": "the lamp's singing voice sings it now, right after a few words of yours"}}
+                               "now": "the lamp's singing voice is singing it, words and all, the moment you finish",
+                               "your_reply": "a short lead-in, such as 'Here goes!'"}}
 
         async def on_touch(event: dict) -> None:
-            singer.stop(f"touch {event.get('kind')}")
+            # A hand laid on the head (`pet`, `hold`) stops it. A `tap` alone doesn't: on the test lamp the head felt
+            # taps nobody made while it sang and moved (30 Dec; the acts team's #13131 is that fault's mend).
+            if event.get("kind") in ("pet", "hold"):
+                singer.stop(f"touch {event.get('kind')}")
 
         def on_lamp(event: dict) -> None:
             state = event.get("lamp_state") or {}
