@@ -92,8 +92,10 @@ def told(case):
 
 
 def named(text, which):
-    """What it waits for as the program takes it, "" for nothing: all on one line, or behind the words shown the last line."""
+    """What it waits for as the program takes it, "" for nothing: all on one line, or behind the words shown the last line. "Nothing" first is none, whatever reason follows."""
     text = text.strip()
+    if text.lower().startswith("nothing"):
+        return ""
     text = (text.splitlines() or [""])[-1] if which == "shown" else text
     text = " ".join(text.split()).removeprefix("You are waiting for").strip(' ".')
     return "" if text.lower().startswith("nothing") else text
@@ -122,10 +124,11 @@ def main():
         assert all(len(set(cases)) == len(cases) for cases in CASES.values())
         assert named('"For how long?"\n\nhow long the timer is.', "shown") == "how long the timer is"
         assert named("Nothing.", "shown") == named("nothing", "today") == named("", "shown") == ""
+        assert named("nothing\nThe lamp only told something.", "shown") == named('"For how long?"\nnothing', "shown") == ""
         assert named("You are waiting for\ntheir guess.", "today") == "their guess"
         print("ok")
         return
-    count, wrong = collections.Counter(), collections.Counter()
+    count, wrong, right = collections.Counter(), collections.Counter(), collections.Counter()
     for _ in range(said.rounds):
         for kind, cases in CASES.items():
             for case in cases:
@@ -133,12 +136,17 @@ def main():
                     what = ask(case, which, system)
                     came = "failed" if isinstance(what, Exception) else "named" if what else "none"
                     count[kind, which, came] += 1
+                    if came == "named" and kind == "something open":
+                        right[which, case[1], what] += 1
                     if came != ("named" if kind == "something open" else "none"):
                         wrong[kind, which, case[1], type(what).__name__ if came == "failed" else what] += 1
     print("| | asked with | something named | none | failed |\n|---|---|---:|---:|---:|")
     for kind in CASES:
         for which in systems:
             print(f"| {kind} | {which} | " + " | ".join(str(count[kind, which, came]) for came in ("named", "none", "failed")) + " |")
+    # To be read by somebody: the words that asked, given alone, count as named too.
+    for (which, line, what), times in sorted(right.items()):
+        print(f"named, {which}, {times} times: {line} -> {what}")
     for (kind, which, line, what), times in sorted(wrong.items()):
         print(f"wrong, {kind}, {which}, {times} times: {line} -> {what or 'nothing'}")
 
