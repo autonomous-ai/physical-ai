@@ -800,6 +800,8 @@ pub struct Fresh {
     pub looked: Vec<(u64, String)>,
     /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up.
     pub new: bool,
+    /// Of what happened, as it is told: what is nothing new to weigh by itself, by the same measure.
+    pub slight: Vec<String>,
     /// Somebody came into its picture or went out of it ([`Self::saw`]).
     pub passed: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
@@ -2220,6 +2222,8 @@ pub struct Stream {
     stay: std::collections::BTreeMap<String, Option<String>>,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
     across: Vec<(u64, String)>,
+    /// What happened and is nothing new to weigh by itself ([`Fresh::slight`]), for as long as it is told of.
+    slight: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (Asked, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
@@ -2509,6 +2513,7 @@ impl Stream {
             came: Vec::new(),
             stay: std::collections::BTreeMap::new(),
             across: Vec::new(),
+            slight: Vec::new(),
             fitted: (None, 0),
             had: (None, Vec::new()),
             fits_asked_us: None,
@@ -4819,6 +4824,11 @@ impl Stream {
         (self.across.iter()).any(|(at, told)| *at == at_us && told == what)
     }
 
+    /// Whether what happened at `at_us`, told as `what`, is nothing new to weigh by itself ([`Fresh::slight`]).
+    fn is_slight(&self, at_us: u64, what: &str) -> bool {
+        (self.slight.iter()).any(|(at, told)| *at == at_us && told == what)
+    }
+
     /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
     /// known: asked before, it was asked again a second later, for each sentence in a room full of people.
     fn not_judged_yet(&self, past: &Happening) -> bool {
@@ -5200,7 +5210,10 @@ impl Stream {
     /// Lets the question go once the moment it was asked for is over: something [changed](Self::changed),
     /// somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
     /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. Time that passed
-    /// changes nothing, so an answer that takes long still counts while all is as it was.
+    /// changes nothing, so an answer that takes long still counts while all is as it was. Nor does what is nothing new to weigh
+    /// ([`crate::weigh::is_new`]): that a head turned to the lamp or away. The next question has it, and comes once this one is answered. With
+    /// each ending it, somebody at a desk who looked up every few seconds had 50 of 73 questions cut off before a word, in air that had long
+    /// been stuffy (Sixth on #13165, 30 Dec); one in five takes over ten seconds.
     fn fit_passed(&mut self, view: &View) {
         let Some(asking) = &self.fitting else {
             return;
@@ -5211,13 +5224,17 @@ impl Stream {
             }
             // Told while it waited for a step, it is on the list with the same time.
             What::World(ref what)
-                if !asking.events.contains(&past.at_us) && !self.is_across(past.at_us, what) =>
+                if !asking.events.contains(&past.at_us)
+                    && !self.is_across(past.at_us, what)
+                    && !self.is_slight(past.at_us, what) =>
             {
                 Some("over_it_happened")
             }
             _ => None,
         });
-        let waits = |(at_us, _): &(u64, String)| !asking.events.contains(at_us);
+        let waits = |(at_us, what): &(u64, String)| {
+            !asking.events.contains(at_us) && !self.is_slight(*at_us, what)
+        };
         let over = over.or_else(|| self.waiting_news().any(waits).then_some("over_it_happened"));
         let changed = || self.changed(view, asking.asked_us) != asking.moment;
         if let Some(why) = over.or_else(|| changed().then_some("over_facts_changed")) {
@@ -5906,6 +5923,10 @@ impl Stream {
         let far = (fresh.of_faces.into_iter()).filter(|(_, track)| !self.has_come(track));
         across.extend(far.map(|(told, _)| (now_us, told)));
         self.across = across;
+        let mut slight = std::mem::take(&mut self.slight);
+        slight.retain(told);
+        slight.extend(fresh.slight.into_iter().map(|told| (now_us, told)));
+        self.slight = slight;
         self.events
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events

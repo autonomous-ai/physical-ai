@@ -5653,6 +5653,44 @@ async fn the_record_says_what_ended_a_question() {
     }
 }
 
+/// Somebody at the desk looks up and down again every few seconds. A question that is out goes on through that and is answered, and the next
+/// one has it. By each turn of a head it began anew, and 50 of 73 were cut off before a word (Sixth on #13165, 30 Dec). A pat still ends it at once.
+#[tokio::test]
+async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
+    const S: u64 = 1_000_000;
+    for (told, slight, ended) in [
+        ("facing (f)", true, "whole"),
+        ("facing_away (f)", true, "whole"),
+        ("petted (head)", false, "over_it_happened"),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (model, stream) = Picks::stream(&["none", "none"], &[water]);
+        let mut stream = stream.marked("r1").recorded(hand, "qwen");
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        // Before its answer is read.
+        let turn = Fresh {
+            events: vec![told.into()],
+            slight: Vec::from_iter(slight.then(|| told.into())),
+            ..Fresh::default()
+        };
+        let _ = stream.poll(61 * S, &awake(), turn);
+        for later in 1..40 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let _ = stream.poll(61 * S + later * 100_000, &awake(), Fresh::default());
+        }
+        let ends: Vec<_> = (kept.try_iter())
+            .filter(|row| row.what == "answered" && row.id == "r1-1-fits")
+            .map(|row| row.facts["ended"].clone())
+            .collect();
+        assert_eq!(ends, [json!(ended)], "{told}");
+        // Once more, with what happened, and not a third time. The one let go had not reached the model.
+        let asked = model.asked();
+        assert_eq!(asked.len(), if slight { 2 } else { 1 }, "{told}: {asked:?}");
+        assert!(asked.last().unwrap().contains(told), "{asked:?}");
+    }
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]
