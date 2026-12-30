@@ -3030,7 +3030,7 @@ impl Mind {
             if answer.stopped.is_none()
                 && !looks
                 && answer.text[told..].trim().is_empty()
-                && let Some(say) = search::say_of(&calls)
+                && let Some(say) = search::say_of(&calls[..calls.len().min(Calls::MOST)])
             {
                 let mut bits = answer.marks.push(say);
                 bits.extend(answer.marks.finish());

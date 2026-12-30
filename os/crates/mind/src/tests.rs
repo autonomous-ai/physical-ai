@@ -5973,6 +5973,27 @@ async fn an_app_past_the_most_of_one_answer_takes_no_function_away() {
     assert_eq!(stage.asked().len(), 9);
 }
 
+/// A look that isn't done yet doesn't say that it looks: that is said once, by the round that does it.
+#[tokio::test]
+async fn a_look_past_the_most_of_one_answer_says_nothing_yet() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let mut calls: Vec<_> = (38..46)
+        .map(|id| ("cancel_reminder", json!({"id": id})))
+        .collect();
+    calls.push((
+        search::NAME,
+        json!({"query": "rain today", "say": "Let me look."}),
+    ));
+    let (mind, _, _, _) = acting(vec![streamed(&calls), Turn::says(&["All gone."])], stage);
+    let (_, out) = hear(&mind, line("l-38", "Cancel all of them, and will it rain?")).await;
+    assert_eq!(out.concat().trim(), "All gone.");
+}
+
 /// A stop is asked wherever it stands among them.
 #[tokio::test]
 async fn a_stop_past_the_most_of_one_answer_is_asked() {
