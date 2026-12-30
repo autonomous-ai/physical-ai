@@ -374,6 +374,9 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         let by = Instant::now() + Duration::from_secs(5);
         while !told("Look, a bird") {
             assert!(Instant::now() < by, "its next words were never told");
+            // Its own words begin no thought: they are told with the next.
+            thread::sleep(Duration::from_millis(150));
+            call("line-8");
             next_step(&mut steps, &mut program);
         }
         assert!(!told("I let the party go"));

@@ -238,6 +238,56 @@ impl Waits {
         self.again_us = again.or(self.again_us.filter(|at| *at > now_us));
     }
 
+    /// As it lies on disk over a new start of the program, its times by the wall's clock: none with nothing waited for.
+    pub fn kept(&self, now_us: u64, wall_ms: u64) -> Option<Value> {
+        if *self == Self::default() {
+            return None;
+        }
+        let wall = |at_us: u64| {
+            (wall_ms + at_us.saturating_sub(now_us) / 1_000)
+                .saturating_sub(now_us.saturating_sub(at_us) / 1_000)
+        };
+        let each = |wait: &Wait| json!([wait.on.name(), wall(wait.since_us), wait.stood]);
+        let hours = |hour: &Hour| json!([wall(hour.due_us), hour.minute, hour.about]);
+        Some(json!({
+            "at_ms": wall_ms,
+            "each": self.each.iter().map(each).collect::<Vec<_>>(),
+            "hours": self.hours.iter().map(hours).collect::<Vec<_>>(),
+            "again_ms": self.again_us.map(wall),
+        }))
+    }
+
+    /// Taken up again as [`Self::kept`] wrote it, whatever of it can be read: an hour that went by meanwhile is due.
+    pub fn taken_up(kept: &Value, now_us: u64, wall_ms: u64) -> Self {
+        let us = |at: &Value| {
+            let at_ms = at.as_u64()?;
+            let ahead = now_us + at_ms.saturating_sub(wall_ms) * 1_000;
+            Some(ahead.saturating_sub(wall_ms.saturating_sub(at_ms) * 1_000))
+        };
+        let list = |name: &str| kept[name].as_array().into_iter().flatten();
+        let each = list("each").filter_map(|one| {
+            Some(Wait {
+                on: On::named(one[0].as_str()?)?,
+                since_us: us(&one[1])?,
+                stood: one[2].clone(),
+            })
+        });
+        let hours = list("hours").filter_map(|one| {
+            Some(Hour {
+                due_us: us(&one[0])?,
+                minute: u16::try_from(one[1].as_u64()?)
+                    .ok()
+                    .filter(|at| u64::from(*at) < DAY_MIN)?,
+                about: one[2].as_str()?.to_owned(),
+            })
+        });
+        Self {
+            each: each.collect(),
+            hours: hours.take(HOURS_MOST).collect(),
+            again_us: us(&kept["again_ms"]),
+        }
+    }
+
     /// The camera, the memory or a person took back what it knew: the words of its hours may be theirs.
     pub fn forget(&mut self) {
         *self = Self::default();
@@ -412,6 +462,31 @@ mod tests {
             MIN,
         );
         assert_eq!(waits.come(&air("fresh"), |_| true), [On::Air]);
+    }
+
+    /// Over a new start, and a start of the whole lamp, whose own clock begins at nothing: what stood stands, and an hour that went by meanwhile is due.
+    #[test]
+    fn it_is_taken_up_again_after_a_new_start() {
+        let (mut waits, world, wall_ms) = (
+            Waits::default(),
+            json!({"room": "quiet"}),
+            1_800_000_000_000,
+        );
+        assert_eq!(waits.kept(5, wall_ms), None);
+        let line = read("the room; at 15:10 whether they are back; again in 30");
+        waits.told(&Came::default(), line, &world, Some(15 * 60), 100 * MIN);
+        let kept = waits.kept(102 * MIN, wall_ms).unwrap();
+        let again = Waits::taken_up(&kept, 7 * MIN, wall_ms + 3 * 60_000);
+        assert_eq!(again.come(&json!({"room": "busy"}), |_| false), [On::Room]);
+        assert!(again.come(&world, |_| false).is_empty());
+        assert!(!again.an_hour_is_due(12 * MIN - 1) && again.an_hour_is_due(12 * MIN));
+        assert!(!again.looks_up(32 * MIN - 1) && again.looks_up(32 * MIN));
+        let late = Waits::taken_up(&kept, 7 * MIN, wall_ms + 60 * 60_000);
+        assert!(late.an_hour_is_due(7 * MIN) && late.looks_up(7 * MIN));
+        assert_eq!(
+            Waits::taken_up(&json!({"each": [["the cat", 1, 2], 5], "hours": 3}), 1, 1),
+            Waits::default()
+        );
     }
 
     #[test]

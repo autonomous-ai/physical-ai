@@ -6883,6 +6883,18 @@ impl Stream {
         out
     }
 
+    /// What its thoughts wait for, to be kept over a new start ([`crate::waits::Waits::kept`]); none while it was told something no record may have.
+    pub fn waits_kept(&self, now_us: u64, wall_ms: u64) -> Option<Value> {
+        self.withheld
+            .is_none()
+            .then(|| self.waits_for.kept(now_us, wall_ms))?
+    }
+
+    /// Goes on waiting for what the one before this start had waited for.
+    pub fn takes_up_waits(&mut self, kept: &Value, now_us: u64, wall_ms: u64) {
+        self.waits_for = WaitsFor::taken_up(kept, now_us, wall_ms);
+    }
+
     /// What has come of what a thought waits for.
     fn come(&self, view: &View, now_us: u64) -> Vec<On> {
         use pai_msgs::SaidTo;

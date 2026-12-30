@@ -1226,6 +1226,11 @@ fn run(args: Args) -> Result<(), String> {
                 .inspect_err(|error| eprintln!("pai-thought: the day's descriptions: {error}"))
                 .ok()
         });
+        if let Some(wall_ms) = pai_mind::clock::wall_ms()
+            && let Some(kept) = seen.as_ref().and_then(|seen| seen.waited_for(wall_ms))
+        {
+            stream.takes_up_waits(&kept, pai_bus::monotonic_us(), wall_ms);
+        }
         // What each step was given and answered, handed to memory to keep for a day (contract 0.124).
         match DayRecord::open(&asks, SOURCE, |line| eprintln!("pai-thought: {line}")) {
             Ok(record) => stream = stream.recorded(record, &asked_model),
@@ -1844,6 +1849,12 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         let felt = step.felt.map(|felt| felt.kind);
                         mood = Some(pai_thought::seen::Felt::of(felt, &step.answers.mood));
+                        if let (Some(seen), Some(wall_ms)) = (&seen, pai_mind::clock::wall_ms())
+                            && let Err(error) =
+                                seen.waits_for(stream.waits_kept(now, wall_ms).as_ref())
+                        {
+                            eprintln!("pai-thought: what it waits for isn't kept: {error}");
+                        }
                         if let Some(note) = step
                             .actions
                             .iter()
