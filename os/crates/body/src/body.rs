@@ -1198,6 +1198,8 @@ pub struct Asked {
     pub called: bool,
     /// A fresh line settled in the lamp's favour, possibly after the first sign.
     pub addressed: bool,
+    /// That line had its name in the words.
+    pub named: bool,
     /// Stillness is asked: Expression holds the lamp still for someone
     /// working under it, or the lamp is paused. No shift at rest.
     pub still: bool,
@@ -1390,6 +1392,7 @@ impl Asked {
         expression: None,
         called: false,
         addressed: false,
+        named: false,
         still: true,
         paused: true,
         stand_share: None,
@@ -1436,6 +1439,7 @@ impl Asked {
         expression: None,
         called: false,
         addressed: false,
+        named: false,
         still: true,
         paused: false,
         stand_share: None,
@@ -6875,6 +6879,7 @@ pub(crate) fn run_looking(
         expression: None,
         called: false,
         addressed: false,
+        named: false,
         still: false,
         paused: false,
         stand_share: None,
@@ -9534,6 +9539,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             _ => {}
         }
         let company = faces_running >= COMPANY_SIGHTS;
+        // Asked down, it gets up for a line said to it by its name, or by somebody it sees. For one with neither it answers
+        // as it lies: in an office the judge takes talk between others for its own now and then, and in an empty room a noise
+        // (#13196: 5 of 5 risings in an empty hour had neither).
+        let raised_by_a_line = asked_now.addressed && (asked_now.named || company);
         let (mood, level) = match (leaving, heard) {
             (None, Some((mood, level, at))) if now.saturating_sub(at) < MOOD_STALE => (mood, level),
             _ => (Mood::Resting, 0),
@@ -9575,7 +9584,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A name can be a mention, and only a line said to the lamp undoes a fold somebody asked
         // for. A fold asked at the lowest rank is nobody's choice (`pai-act`'s while the mind can't
         // think): a call undoes it as it does a rest of the lamp's own, sound alone too.
-        let raised = asked_now.addressed
+        let raised = raised_by_a_line
             || (asked_now.called && chosen == Some(false) && turning_by == Priority::Idle);
         if limits.look_at_name
             && asked_now.called
