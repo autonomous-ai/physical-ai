@@ -60,6 +60,9 @@ def test():
         assert {"film", "url", "sha256", "license", "from_s", "to_s", "by"} <= set(one) and one["url"].startswith("https://") and len(one["sha256"]) == 64, one["film"]
         long = one["to_s"] - one["from_s"]
         assert 8 <= long <= 62, (one["film"], long)
+        # The sheets come a commit later, so that the second reader sees none before writing theirs.
+        if not (HERE / f"{one['film']}.csv").exists():
+            continue
         with open(HERE / f"{one['film']}.csv", newline="", encoding="utf-8") as file:
             head, *rows = csv.reader(file)
         assert head == HEAD, one["film"]
