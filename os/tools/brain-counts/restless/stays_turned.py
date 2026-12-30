@@ -10,7 +10,7 @@ Topics: body/joint_states body/gaze_command, and what `restless.py` reads to tel
   that mostly stays turned would call that home.* Is it there for less than a twentieth of that time there's no home to be told, and no verdict.
 - **An end** is a face it followed, then nothing for 15 s or more: `gaze.rs` lets go after at most 6 s and goes back at 60 counts a second, 8 s for the farthest. It counts if the base stood more than 8 degrees from home as the face went.
 - **It stays turned** if the base is still more than 8 degrees from home after these 15 s. How long: until it's nearer, or has something to follow again, or somebody asks for a move of 5 cm or more.
-- Left out: an end within whose 15 s somebody else asked for a move of 5 cm or more, as the base may stand where it was sent.
+- Left out: an end within whose 15 s somebody else asked for a move of 5 cm or more, as the base may stand where it was sent; and one where the joints aren't in the record as the 15 s are over.
 
 **Bars, before any run,** over ten ends: it stays turned in a fifth of them or more: that's a fault people see. In one of twenty or less: it isn't. *It can't say* that a glance of its own is the cause, nor whether anybody was looking. Counts alone: no word, no name."""
 import argparse, bisect, collections, datetime, os, statistics, sys
@@ -19,7 +19,7 @@ import how_big, restless, there_and_back  # noqa: E402
 from there_and_back import FACE, NONE, OWN  # noqa: E402
 
 YAW, DEGREE = how_big.idle.JOINTS.index("base_yaw"), 4096 / 360
-WAIT_S, FAR, STEP, MIDDLE = 15.0, 8.0, 2.0, 10.0
+WAIT_S, FAR, STEP, MIDDLE, HOLE_S = 15.0, 8.0, 2.0, 10.0, 1.0
 
 
 def home(parts, turned):
@@ -52,8 +52,12 @@ def ends(parts, moves, turned, at_home):
             continue
         until = min([at for at in others if at > due] + [now[1]])
         stays = turned[bisect.bisect_left(times, due):bisect.bisect_right(times, until)]
+        if not stays or stays[0][0] - due > HOLE_S:
+            # Where it stood then isn't in the record: that's no turning back (Echo).
+            left += 1
+            continue
         back = next((at for at, degrees in stays if abs(degrees - at_home) <= FAR), until)
-        out.append(max(0.0, back - due) if stays and abs(stays[0][1] - at_home) > FAR else 0.0)
+        out.append(max(0.0, back - due) if abs(stays[0][1] - at_home) > FAR else 0.0)
     return out, left
 
 
@@ -64,7 +68,7 @@ def show(parts, moves, seconds, turned):
     stayed, left = ends(parts, moves, turned, at_home)
     long = [s for s in stayed if s]
     print(f"joints for {seconds / 60:.1f} min · home is {at_home:.0f} degrees from the servo's middle, {100 * share:.0f} of 100 of the time it had nothing to follow\n\n"
-          f"a face it was turned to by more than {FAR:.0f} degrees was over, and nothing came for {WAIT_S:.0f} s: {len(stayed)} · left out, as somebody asked for a move: {left}\n"
+          f"a face it was turned to by more than {FAR:.0f} degrees was over, and nothing came for {WAIT_S:.0f} s: {len(stayed)} · left out, as somebody asked for a move or no joint is told: {left}\n"
           f"still turned after that: {len(long)}" + (f", for {statistics.median(long):.0f} s more in the middle, {max(long):.0f} at most, {sum(long) / 60:.1f} min together" if long else ""))
     said = "no home to be told" if share < 1 / 20 else "too few to say" if len(stayed) < 10 else "yes, a fault people see" if len(long) * 5 >= len(stayed) else "no" if len(long) * 20 <= len(stayed) else "now and then, no verdict"
     print(f"\n**It stays turned to an empty chair: {len(long)} of {len(stayed)}: {said}**")
@@ -89,6 +93,10 @@ def test():
     parts, moves, _, turned = lamp(lambda n: False, [(60, "thought"), (135, "thought")])
     stayed, left = ends(parts, moves, turned, at_home)
     assert left == 1 and stayed[0] < 7, (stayed, left)
+    # A hole in the joints just as the 15 s are over says nothing.
+    parts, moves, _, turned = lamp(lambda n: False)
+    stayed, left = ends(parts, moves, [one for one in turned if not (one[0] >= 60 and 5 < one[0] % 60 < 49)], at_home)
+    assert not stayed and left >= 18, (stayed, left)
     print("\ntest: green")
 
 
