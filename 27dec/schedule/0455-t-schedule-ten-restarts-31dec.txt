@@ -1,0 +1,16 @@
+94214eca09, over_a_restart.py, restarts of 31 Dec 4:07 to 4:25, build 9e7d172f76
+
+31 Dec 04:07:14 | silent 1.00 s | something set | list held against the one before | right
+31 Dec 04:09:14 | silent 0.60 s | something set | list held against the one before | right
+31 Dec 04:11:14 | silent 0.68 s | something set | list held against the one before | right
+31 Dec 04:13:14 | silent 0.47 s | something set | list held against the one before | right
+31 Dec 04:15:14 | silent 0.69 s | something set | list held against the one before | right
+31 Dec 04:17:14 | silent 0.29 s | something set | list held against the one before | right
+31 Dec 04:19:14 | silent 0.96 s | something set | list held against the one before | right
+31 Dec 04:21:14 | silent 1.01 s | nothing set | list held against the one before | right
+**`schedule/due`, begun anew:** 7 of 7 right with something set, 0 that lost something: too few. With nothing set 1 of 1. Left out: 0 on another memory, 0 whose first message isn't in the record
+
+the three timers, ms behind their time (9e7d172f76, by hand from speaker/played, act/progress, voice/line):
+timer 11 min: due 6, first sound 152, end told 3332, told once
+timer 13 min: due 37, first sound 184, end told 3365, told once
+timer 15 min: due 21, first sound 171, end told 3350, told once
