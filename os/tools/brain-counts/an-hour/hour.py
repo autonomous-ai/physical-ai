@@ -127,7 +127,7 @@ def read(folder, path=HERE / "an-hour.json"):
     out, own = [], {}
     for n, case in enumerate(plan):
         its = played.get(case["id"])
-        row = {"case": case, "says": "not played", "answer": "", "did": [], "after_s": None}
+        row = {"case": case, "says": "not played", "answer": "", "did": [], "after_s": None, "heard": False, "taken": False}
         out.append(row)
         if not (its and its.get("said")):
             continue
@@ -139,6 +139,8 @@ def read(folder, path=HERE / "an-hour.json"):
         # The line that has most of the words: a "Hey." cut off before its question is none.
         whole = [name for name in aimed if lines[name]["words"]]
         opened, words = [name for name in aimed if settled.get(name)], [text for name in aimed for _, text, _ in replies.get(name, [])]
+        # What the ear had of it and whether it was the lamp's, by themselves: what the row `says` may be another thing that stood in its way, a timer that rang (Customize, #13196).
+        row["heard"], row["taken"] = bool(whole), bool(whole and opened)
         # Of an answer that was cut short the record has what was written: whether they heard its last words nobody can say from it (Customize, #13196).
         whole_ones = " / ".join(text for name in aimed for _, text, cut in replies.get(name, []) if not cut)
         row["answer"] = " / ".join(dict.fromkeys(text + CUT * cut for name in aimed for _, text, cut in replies.get(name, [])))
@@ -157,11 +159,11 @@ def read(folder, path=HERE / "an-hour.json"):
             row["says"] = "not heard"
         elif case["kind"] == "a stop" and not opened:
             row["says"] = "not heard"
-        elif case["kind"] == "after a stop" and out[-2]["says"] == "not heard":
+        elif case["kind"] == "after a stop" and not out[-2]["taken"]:
             row["says"] = "behind no stop"
         elif case["want"] == "let go":
             row["says"] = "wrong: taken" if opened or words else "right"
-        elif case.get("back") and next((one["says"] for one in out if one["case"]["id"] == case["back"]), "not played") in ("not played", "not heard"):
+        elif case.get("back") and not any(one["heard"] for one in out if one["case"]["id"] == case["back"]):
             # Right or wrong it says nothing of what the lamp kept: it never had the first half (Customize, #13196).
             row["says"] = "no pair"
         elif case.get("back") and case["back"] in times and said[0]["from"] - times[case["back"]] < BACK_MS:
@@ -352,6 +354,14 @@ def test():
             play(folder)
             path.write_text("".join(line for line in path.read_text().splitlines(True) if json.loads(line)["id"] not in its))
             assert told(folder, read_all) is (None if gone == 3 else True)
+        # A timer that rings into the first half says nothing of whether that was heard; nor into a stop, of whether it was taken for one.
+        for unheard in ((), ("hour-02",)):
+            rows = {row["case"]["id"]: row["says"] for row in read(play(folder, rung="hour-02", lost=unheard))}
+            assert (rows["hour-02"], rows["hour-31"]) == ("rung into", "no pair" if unheard else "right"), rows
+        assert told(play(folder, rung="hour-02", lost=("hour-02", "hour-05", "hour-06")), read_all) is None
+        for spoil, behind in ((None, ("right", "to read")), ("hour-28", ("behind no stop",))):
+            rows = {row["case"]["id"]: row["says"] for row in read(play(folder, rung="hour-28", spoil=spoil))}
+            assert rows["hour-28"] == "rung into" and rows["hour-29"] in behind, (spoil, rows["hour-28"], rows["hour-29"])
         # It let the first half go, or got it wrong: it had heard it, so the return counts.
         assert says("hour-31", spoil="hour-02") == "right"
         # The bar for its quickness, to the millisecond.
