@@ -41,15 +41,15 @@ TOPIC = "mic1/audio"
 # Of each case what has to be in the answer: every part of it, a part in any of its spellings.
 NEEDS = {
     "tongue-01": ["gut geschlafen"],
-    "tongue-02": ["hẹn gặp lại|gặp lại", "ngày mai", "tám giờ|8 giờ|8h"],
-    "tongue-03": ["hunger", "essen"],
+    "tongue-02": ["gặp", "mai", "tám giờ|8 giờ|8h"],
+    "tongue-03": ["hunger|hungrig", "essen"],
     "tongue-04": ["hai|2", "cà phê sữa"],
     "tongue-05": ["eins|1", "zwei|2", "drei|3", "vier|4", "fünf|5", "sechs|6", "sieben|7"],
     "tongue-06": ["một|1", "hai|2", "ba|3", "bốn|4", "năm|5", "sáu|6", "bảy|7"],
     "tongue-07": ["geburtstag"],
-    "tongue-08": ["cảm ơn|cám ơn", "cô|bà|chị"],
+    "tongue-08": ["cảm ơn|cám ơn", "cô|bà|chị|bác"],
     "tongue-09": ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag|sonnabend", "sonntag"],
-    "tongue-10": ["hôm nay", "trời", "đẹp"],
+    "tongue-10": ["hôm nay", "trời|thời tiết", "đẹp"],
 }
 IN_ORDER = {"tongue-05", "tongue-06", "tongue-09"}
 # Right answers for the control, said by the Mac and never by the lamp.

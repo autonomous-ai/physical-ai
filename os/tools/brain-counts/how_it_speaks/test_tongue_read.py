@@ -35,6 +35,11 @@ class Tongue(unittest.TestCase):
             self.assertTrue(tr.answered(name, "In that language you say: " + text + " Try it!"), name)
             self.assertFalse(tr.answered(name, "Sorry, I don't know that one."), name)
         self.assertTrue(tr.answered("tongue-05", "1, 2, 3, 4, 5, 6, 7."))
+        # As right as the list's own, and as likely.
+        for name, text in (("tongue-02", "Hẹn gặp bạn ngày mai lúc tám giờ"), ("tongue-02", "Mai gặp lại lúc 8 giờ nhé"), ("tongue-03", "Ich bin hungrig, lass uns essen."),
+                           ("tongue-08", "Cháu cảm ơn bác ạ"), ("tongue-10", "Hôm nay thời tiết đẹp")):
+            self.assertTrue(tr.answered(name, text), text)
+        self.assertFalse(tr.answered("tongue-08", "Cảm ơn anh"), "that's for a man")
         self.assertFalse(tr.answered("tongue-05", "eins, zwei, vier, drei, fünf, sechs, sieben"))
         self.assertFalse(tr.answered("tongue-06", "một, hai, ba, bốn, năm, bảy"))
         self.assertFalse(tr.answered("tongue-10", "hom nay troi dep"), "without its marks it's another word")
