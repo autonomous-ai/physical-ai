@@ -649,9 +649,9 @@ impl Requests {
     /// The light under the sign shown at `now_us`, without what it is drawn with. None with no sign up, or over the
     /// person's own.
     pub fn under_a_sign(&self, now_us: u64) -> Option<LightRequest> {
-        let (Some(base), Some(_)) = self.layers(now_us) else {
-            return None;
-        };
+        let sign = |request: &LightRequest| LightOwner::is_a_sign(&request.claim.source);
+        self.shown(now_us).filter(|shown| sign(shown))?;
+        let base = self.shown_of(now_us, |request| !sign(request))?;
         Some(LightRequest {
             pixels: None,
             drawn: None,
@@ -1385,6 +1385,25 @@ mod tests {
         let shown = requests.shown(S).unwrap();
         assert_eq!(shown.claim.source, "expression-called");
         assert_eq!(requests.over_theirs(S), Some(&red));
+    }
+
+    /// That it noticed someone lies over what it feels, as both stand alike: the feeling's light is told under it.
+    #[test]
+    fn the_light_under_each_sign_is_told_and_not_the_calls_alone() {
+        for sign in [
+            "expression-notice",
+            "expression-startled",
+            "expression-waits_for_them",
+        ] {
+            let mut requests = Requests::new(BOOT);
+            let feels = request(LightRequest::FEELING, Priority::Idle, 9 * S, "pink");
+            requests.take(feels.clone(), S, false);
+            assert_eq!(requests.under_a_sign(S), None);
+            requests.take(request(sign, Priority::Idle, 3 * S, "warm"), S, false);
+            assert_eq!(requests.shown(S).unwrap().claim.source, sign);
+            assert_eq!(requests.under_a_sign(S), Some(feels.clone()), "{sign}");
+            assert_eq!(requests.under_a_sign(4 * S), None);
+        }
     }
 
     /// Renewed under its `id`, it is one ask: nothing is told until its
