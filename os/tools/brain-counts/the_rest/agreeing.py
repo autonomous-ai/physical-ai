@@ -2,7 +2,7 @@
 """An answer was cut off just now and they say "Sure." or "Great, thanks." Does it go on for the one and not for the other? The question `crates/mind/src/rest.md` as it stands, held against
 the same with one sentence wider (#13297, `5acec511bc`), asked of one model, both ways in which `rest.rs` asks it: thinking, and the quick word.
 
-    URL=… KEY=… MODEL=… python3 -B -I agreeing.py        688 short questions, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B -I agreeing.py        688 short questions, one at a time (AT_ONCE=4 by day; LAMP_SENSOR_RELAY_KEY alone will do)
     python3 -B -I agreeing.py --test                       no model
 
 The lines: the 132 of `just-cut-132.json` once, and 26 new ones, all invented, once each under two answers. On a lamp the talk's own model is asked where `25f1cd6dc0` is in, and not this one.
@@ -151,7 +151,7 @@ def main():
     asked, wordings = lines(), questions()
     jobs = [(filled(wording if not quick else wording.removesuffix(ONE_WORD) + SAYS_FIRST, line), quick) for quick in (False, True) for line in asked for wording in wordings]
     began = time.monotonic()
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("AT_ONCE") or 1)) as pool:
         said = list(pool.map(lambda job: ask(*job), jobs))
     half = 2 * len(asked)
     tell({False: list(zip(said[0:half:2], said[1:half:2])), True: list(zip(said[half::2], said[half + 1 :: 2]))}, asked)
