@@ -13,7 +13,8 @@ An answer that doesn't sound yet, or the next sentence of a long one, is no reas
 - *Due and heard* are `timers_heard.py`'s: the time it was set for, on the lamp's clock, and the first sample at the loudspeaker that isn't silent.
 - *A sentence of the lamp's* ends where `voice/saying` has the next one begin. Many records lack that: then a line whose words (`voice/line`) are one sentence is one, and in a line of several a silence of 0.3 s parts them.
   **That can take two sentences for one, and so be too mild: a case that is right only by it stands in a column of its own, to be looked at.**
-- *A person's last word* is `hearing/line`'s, final: `start_us` and `sound.for_ms`. Somebody was speaking and their line has no `sound`: not known. A typed line is nobody speaking.
+- *A person's last word* is `hearing/line`'s, final: `start_us` and `sound.for_ms`. Somebody was speaking and their line has no `sound`: not known. A typed line is nobody speaking, and so is the lamp's own voice,
+  heard by itself: a line whose last settled `call/verdict` says `own`. Somebody still speaking as it sounds is no excuse either; the bar has no word for that, so look at it by eye.
 - *Kept* is `board.py`'s, for the cases of its lists: set once as asked for, due once, there again the day after, begun anew in between. Whatever it finds wrong is wrong here.
 - Only what our own lines asked for is followed. What the lamp set by itself is in no kind (`board.py` shows it).
 - Which words it was told in isn't judged here: whose sound it is goes by the timer's number. `board.py` prints them.
@@ -36,7 +37,7 @@ import board
 import timers_heard
 
 SOON_S, PERSON_S, GAP_US, ENOUGH = 0.3, 1.5, 300_000, 10
-TOPICS = (*timers_heard.TOPICS, "voice/line", "hearing/line")
+TOPICS = (*timers_heard.TOPICS, "voice/line", "hearing/line", "call/verdict")
 ENDS = re.compile(r"[.!?…]+[\"'”’)]*(?=\s|$)")
 SECONDS, TWO, ANEW = "seconds", "two at once", "after a restart"
 LISTS = {row["id"]: row for row in board.LIST}
@@ -87,7 +88,7 @@ def spoken(found):
     """What sounded: [start, end, how soon behind it, sure], the lamp's sentences and people's lines until their last word; the lines of people whose last word isn't known, [start, end]; how far the record's clock is ahead."""
     ahead = statistics.median([at * 1000 - b["end_us"] for at, t, b in found if t == "speaker/played" and b.get("end_us")] or [0])
     played, said, words, tellings = collections.defaultdict(list), collections.defaultdict(dict), {}, set()
-    begun, over, last, typed = {}, {}, {}, set()
+    begun, over, last, nobody, own = {}, {}, {}, set(), {}
     for at, t, b in found:
         if t == "speaker/played" and b.get("end_us") and b["to"] > b["from"]:
             played[b["of"]].append((b["from"], b["to"], b["start_us"], b["end_us"]))
@@ -107,12 +108,17 @@ def spoken(found):
                 have = last.get(b["line"], (start, end))
                 last[b["line"]] = (min(have[0], start), max(have[1], end))
             elif (b.get("called") or {}).get("why") == "typed":
-                typed.add(b["line"])
+                nobody.add(b["line"])
             else:
                 last.setdefault(b["line"], None)
+        elif t == "call/verdict" and b.get("settled"):
+            own[b.get("line")] = b.get("said_to") == "own"      # The last holds.
+    nobody |= {line for line, its in own.items() if its}
     lamp = [[start, end, SOON_S, sure] for of, pieces in played.items() for start, end, sure in sentences(pieces, said[of], words.get(of), of in tellings)]
-    people = [[*one, PERSON_S, True] for one in last.values() if one]
-    return lamp + people, [[begun[line], over.get(line, begun[line])] for line, one in last.items() if one is None and line in begun and line not in typed], ahead
+    people = [[*one, PERSON_S, True] for line, one in last.items() if one and line not in nobody]
+    # No last word: a line without `sound`, or one that never comes to an end in the record. What ended with no line had no words.
+    unknown = [[start, over.get(line, float("inf"))] for line, start in begun.items() if line not in nobody and (last[line] is None if line in last else line not in over)]
+    return lamp + people, unknown, ahead
 
 
 def waited(due, heard, spoke, unknown=()):
@@ -269,6 +275,11 @@ def test():
         with tempfile.TemporaryDirectory() as folder:
             got = tell(made(folder, **how))
             assert got == {ANEW: want}, (how, got)
+    # The lamp's own voice, heard by itself; the last settled verdict holds. A line that never ends.
+    verdict = lambda to, settled=True: (12_100, "call/verdict", {"line": "l", "said_to": to, "settled": settled})
+    heard = line(sound={"for_ms": 1100})
+    assert spoken(heard + [verdict("own")])[:2] == ([], []) and len(spoken(heard + [verdict("own", False)])[0]) == len(spoken(heard + [verdict("own"), verdict("others")])[0]) == 1
+    assert spoken(line()[:1])[:2] == ([], [[9 * s, float("inf")]]) and spoken(line()[:2])[:2] == ([], [])
     # A daily reminder heard in time, there again the day after or not, whatever else the lamp said first.
     day, thing = LISTS["daily-01"], LISTS["daily-01"]["things"][0]
     with tempfile.TemporaryDirectory() as folder:
