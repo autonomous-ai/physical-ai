@@ -1,0 +1,18 @@
+e90613eec3, words_behind.py, the seven lists of print 2604 (340 lines), 29 Dec
+
+
+## Parakeet, the first words: 21 of 340 played lines have words behind them
+| the words behind | how many words | the next line | lines |
+|---|---|---|---:|
+| in another line of the lists | 1 word | had not | 5 |
+| in no line of the lists | 1 word | had not | 7 |
+| in no line of the lists | 2 and more | had begun | 1 |
+| in no line of the lists | 2 and more | had not | 8 |
+
+## pai-hear, the words that count: 19 of 340 played lines have words behind them
+| the words behind | how many words | the next line | lines |
+|---|---|---|---:|
+| in another line of the lists | 1 word | had not | 6 |
+| in no line of the lists | 1 word | had not | 4 |
+| in no line of the lists | 2 and more | had begun | 1 |
+| in no line of the lists | 2 and more | had not | 8 |
