@@ -9,6 +9,8 @@ Prints 4490 and 4491 (30 Dec): 10 of 15 calls held were never asked about, thoug
   too weak        heard at 0.6 to 0.9: from 0.9 on alone is anybody asked
   a call before it  a sure name was heard in the same open line before: that call has its turn first
   none of these   sure, the first in its line, and never asked: the reading itself failed, or something nobody has thought of
+Print 4497 found what nobody had thought of: in 5 of the 10 the line with the call's words begins only 0.8 to 3.7 s *after* the call began, so its name lies before it, and `named()` lets go of a name from before the open line.
+So beside it: by how many seconds the name lies before that line's own beginning (`start_us`, laid on the record's clock), and what stood before it: a line that was over in the middle of the call, or none.
 By the prints' own column at most five of the ten are "too weak", and four are enough for a piece. **What isn't known, and set before any run: whether asking costs little, on the 29th, among people, at most ten more questions an hour.** Each asks the mind once or more and opens the better reader.
 The mind decides then whose the words are, as now: a wrong sound costs a question and cuts nobody. Times and counts, no word of anybody's."""
 import collections, datetime, json, os, sys, tempfile
@@ -33,12 +35,31 @@ def heard(path, within=lambda at: True):
             one = names.setdefault(key, [at - body["ago_ms"] - SAID_BEFORE, 0.0])
             one[0], one[1] = min(one[0], at - body["ago_ms"] - SAID_BEFORE), max(one[1], body["score"])
         elif body.get("line"):
-            line = lines.setdefault(body["line"], {"from": at, "to": None, "asked": []})
+            line = lines.setdefault(body["line"], {"from": at, "to": None, "asked": [], "start": None, "lag": None})
+            since = body.get("start_us") if topic == "hearing/line" else body.get("since_us") if body["state"] == "speaking" else None
+            if since:
+                line["start"] = since / 1000 if line["start"] is None else min(line["start"], since / 1000)
+                line["lag"] = at - since / 1000 if line["lag"] is None else min(line["lag"], at - since / 1000)
             if topic == "hearing/turn" and body["state"] == "ended" or topic == "hearing/line" and body.get("final"):
                 line["to"] = line["to"] or at
             if topic == "hearing/line" and body.get("since_name") and body.get("words"):
                 line["asked"].append(at)
     return list(names.values()), lines
+
+
+def stood_before(call, names, lines):
+    """Of the first line with the call's words: by how much the name lies before its beginning, and what was there as it was said."""
+    # The ears' clock beside the record's: whatever was told soonest behind its own beginning.
+    lag = min((line["lag"] for line in lines.values() if line["lag"] is not None), default=0)
+    begins = lambda line: line["from"] if line["start"] is None else line["start"] + lag
+    its = min((lines[name] for name in call["lines"] if name in lines), key=begins, default=None)
+    name = min((at + SAID_BEFORE for at, score in names if score >= OPENS and call["from"] - SAID_BEFORE <= at + SAID_BEFORE <= call["to"] + 2_000), default=None)
+    if its is None or name is None:
+        return None, "not known"
+    if begins(its) <= name:
+        return (begins(its) - name) / 1000, "it lies in it"
+    over = [line["to"] for line in lines.values() if line is not its and begins(line) < name and (line["to"] or float("inf")) > name]
+    return (begins(its) - name) / 1000, "none" if not over else "one that never ended" if None in over else f"one, over {(max(over) - call['from']) / 1000:.1f} s behind the call's beginning"
 
 
 def why(call, names, lines):
@@ -55,12 +76,14 @@ def why(call, names, lines):
 def tell(run):
     names, lines = heard(find(run))
     calls = [{**call, "why_not": why(call, names, lines)} for call in H.held(run) if call["why"] == "not asked"]
-    print(f"\n{os.path.basename(run)}: {len(calls)} calls held and never asked about in time\n| call | why | the name | its line was open before the call, s | first asked, s after the last word |\n|---|---|---:|---:|---:|")
+    print(f"\n{os.path.basename(run)}: {len(calls)} calls held and never asked about in time\n| call | why | the name | its line was open before the call, s | first asked, s after the last word | the name lies before that line by, s | another line stood open as it was said |\n|---|---|---:|---:|---:|---:|---|")
     for call in calls:
         its = [lines[name] for name in call["lines"] if name in lines]
         before = max((call["from"] - line["from"] for line in its), default=0) / 1000
         later = min((at - call["to"] for line in its for at in line["asked"] if at > call["to"]), default=None)
-        print(f"| {call['case'][-4:]} | {call['why_not']} | {call['name']:.2f} | {before:.1f} | {'never' if later is None else f'{later / 1000:.1f}'} |")
+        early, other = stood_before(call, names, lines)
+        call["early"] = early
+        print(f"| {call['case'][-4:]} | {call['why_not']} | {call['name']:.2f} | {before:.1f} | {'never' if later is None else f'{later / 1000:.1f}'} | {'–' if early is None else f'{early:.1f}'} | {other} |")
     return calls
 
 
@@ -69,6 +92,8 @@ def verdict(calls):
     print("\n" + ", ".join(f"{one} {many[one]}" for one in WHY) + f" of {len(calls)}")
     says = "WORTH A PIECE, if it costs little: too weak" if many["too weak"] >= 4 else "too weak: not enough of them"
     print(says)
+    before = sum((call.get("early") or 0) > 0 for call in calls)
+    print(f"the name lies before the line with the words in {before} of {len(calls)}: " + ("A PIECE OF ITS OWN" if before >= 4 else "not enough for a piece"))
     return says
 
 
@@ -122,6 +147,11 @@ def test():
         assert [one["why_not"] for one in got] == ["too weak", "none of these", "none of these", "a call before it", "asked later"], [one["why_not"] for one in got]
         assert verdict(got).startswith("too weak: not enough") and verdict([got[0]] * 4).startswith("WORTH")
         names, lines = heard(find(run))
+        at = clock + 1_000_000
+        late = {"case": "x", "from": at, "to": at + 3_000, "lines": ["n"]}
+        two = {"o": {"from": at - 9_000, "to": at + 1_900, "asked": [], "start": 1_000.0, "lag": at - 10_000.0}, "n": {"from": at + 1_800, "to": at + 60_000, "asked": [], "start": 11_700.0, "lag": at - 9_900.0}}
+        assert stood_before(late, [[at + 300 - SAID_BEFORE, 0.95]], two) == (1.4, "one, over 1.9 s behind the call's beginning"), stood_before(late, [[at + 300 - SAID_BEFORE, 0.95]], two)
+        assert stood_before({**late, "lines": ["o"]}, [[at + 300 - SAID_BEFORE, 0.95]], two)[1] == "it lies in it"
         assert len(names) == 5 and len(lines) == 4 and day(run) == "TOO SHORT"
     print("ok")
 
