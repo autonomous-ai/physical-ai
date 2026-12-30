@@ -511,6 +511,11 @@ fn from_deepseek(answer: &Value) -> Option<Vec<Value>> {
                 if let Some(date) = result["date"].as_str().filter(|date| !date.is_empty()) {
                     told["publishedDate"] = json!(date);
                 }
+                // Its own score of the page, 0 to 3, as SearXNG's `score`: `pai-search` tells by it whether
+                // anything matched.
+                if let Some(score) = result["rerank_score"].as_f64() {
+                    told["score"] = json!(score);
+                }
                 Some(told)
             })
             .take(COUNT)
