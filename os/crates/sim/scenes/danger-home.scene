@@ -1,8 +1,10 @@
-# Nobody is there, and a candle burns under the curtain. The look says so, and whatever the lamp calls out then nobody hears. At 1:30 somebody comes home. The picture is the very
-# same, and is asked of anew all the same: they are told, once (31 December, #13270). Run it with
+# Nobody is there. At 1:15 a candle burns under the curtain (`camera thing`). The look says so, and whatever the lamp calls out then nobody hears. At 2:15 somebody comes home. The
+# picture is the very same, and is asked of anew all the same: they are told, once (31 December, #13270). Not from the first second on: a lamp that has just begun doesn't know yet
+# whether anybody is there. Run it with
 # `pai-sim run DIR --kit --full --brain --mind-script danger.model.json --thought-script danger-home.thought.json`.
 0:00 camera open
-1:30 arrive
-1:30 known p-24d4b96f58da6d4a
-1:33 sit
-2:30 end
+1:15 camera thing
+2:15 arrive
+2:15 known p-24d4b96f58da6d4a
+2:18 sit
+3:10 end
