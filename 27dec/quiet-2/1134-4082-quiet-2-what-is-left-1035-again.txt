@@ -1,0 +1,67 @@
+394 whole thoughts, 30 Dec, 10:35:01 to 30 Dec, 11:09:49; the record's thoughts lie between 29 Dec, 19:29:43 and 30 Dec, 11:33:40
+
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 1 | 0 | 0 |
+| still asked, something new | 22 | 2 | 100 |
+| still asked, somebody waits | 0 | 0 | 0 |
+| can't tell | 3 | 0 | 0 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+| conversation_over | 14 | 1 |
+| air | 2 | 1 |
+| faced_line | 2 | 0 |
+| a line for the lamp | 1 | 0 |
+| arrived | 1 | 0 |
+| left | 1 | 0 |
+| room_busy | 1 | 0 |
+| sudden_sound | 1 | 0 |
+
+fewer than 30 moves: too few
+
+| can't tell by the events; its page says | asked | moves |
+|---|---:|---:|
+| others talk | 2 | 0 |
+| different there: somebody sits otherwise | 1 | 0 |
+
+fewer than 10 moves: too few
+
+| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |
+|---|---|---:|---:|---:|---:|
+| somebody here | busy | 2 | 0 | 1 | 0 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; asked, as its page says, as | and the ask before it | asked | moves |
+|---|---|---:|---:|
+| something is new | after one that brought nothing | 2 | 0 |
+| something is new | after a whole one | 1 | 0 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; its second look had told | asked | moves |
+|---|---:|---:|
+| a thing or the light | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 |
+| somebody came or went, the room busy | 0 | 0 |
+| somebody only sits otherwise | 2 | 0 |
+| its look had found nothing | 1 | 0 |
+
+fewer than 10 moves: too few
+
+| asked as somebody waits: who | in its picture | asked | moves |
+|---|---|---:|---:|
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 0 | 0 | 0 | 0 |
+| somebody only sits otherwise | 4 | 2 | 50 | 0 |
+| no such find, or no look | 33 | 1 | 3 | 0 |
+| … of those with somebody there | 32 | 1 | 3 | 0 |
+
+laid to a look that is no news: 0.0 of 2 moves outside a talk, 0.0 against pages with somebody there alone · too few to say
