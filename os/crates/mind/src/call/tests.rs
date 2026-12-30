@@ -1006,7 +1006,9 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
     let start = Some(CallKind::Start);
     for (score, text, called) in [
         (0.85, "Hey, Lap, what time is it?", true),
-        (0.8, "Hey.", true),
+        // A greeting alone is said to anybody, and into a telephone: whom it is for is asked, however sure the sound.
+        (0.8, "Hey.", false),
+        (0.97, "Hello?", false),
         (0.79, "Hey, Lap, what time is it?", false),
         (0.85, "Hey man, what time is it?", false),
         (0.85, "Hello Max, what time is it?", false),

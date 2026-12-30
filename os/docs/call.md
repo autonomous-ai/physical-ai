@@ -107,9 +107,11 @@ A line is called, in this order:
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
-   then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
+   go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
    of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
-   answer. The same where "Hey Lamp" itself is
+   answer. A greeting with nothing behind it is asked about like any line: until
+   30 December it called too, and that won none of 542 played calls and took "Hello?" from
+   people (hear-m2, #13196). The same as with "Hey, Lap" where "Hey Lamp" itself is
    written behind other words: a reader makes one of a beep in front, "Yes. Hey Lamp, who am I?" (29 Dec). "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
    lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
    so is that of a line called by a tap with the name in it: the
