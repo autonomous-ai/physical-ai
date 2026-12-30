@@ -5,6 +5,7 @@ Asked "yes, …; or no" our Qwen found 9 of 40 dangers in words. Asked first wha
     URL=… KEY=… python3 -B about_to_hurt.py             1,128 calls, four at a time, on a Mac (`sips`). A refusal or two failures in a row end it
     URL=… KEY=… python3 -B about_to_hurt.py --pairs     580 calls: do the lines there are today get worse by the two?
     URL=… KEY=… python3 -B about_to_hurt.py --desks WAY 290 calls, two minutes: the 29 desks, ten looks each, once a way has held
+    URL=… KEY=… python3 -B about_to_hurt.py --still     116 calls, one at a time, some three minutes: what do the two lines cost where nothing has changed? That is most of what the lamp looks at
     python3 -B about_to_hurt.py --read PRINT            the verdict anew from a print (of either) in which a reader has put a wrong `YES` or `no` right
     python3 -B about_to_hurt.py --dry FOLDER            fetches and makes the pictures, asks nobody
     python3 -B about_to_hurt.py --test
@@ -30,6 +31,7 @@ Asked "yes, …; or no" our Qwen found 9 of 40 dangers in words. Asked first wha
 - dangers: "badly" for 32 of 40, *and the sentence is about that danger: a reader makes a `YES` that means something else a `no`*
 - `--pairs`, against `now`: things and people named, at most 4 fewer of 87 · a find where only somebody moved or nothing did, at most 2 more of 58 · "badly" for at most 2 of 145, as nothing there is a danger · an answer that can't be read, at most 2 more of 145 · no `hurt` line, at most 7 of 145, *also where nothing has changed* · `seen` at least four fifths as long
 - `--desks` (Reviewer 6, 8234137783): "badly" at most once in 290 looks. *Up to some 300 looks an hour go to one desk, and each "no" in between makes the next one count anew*
+- `--still` (Reviewer 6, 8234501583): the 29 desks, two looks at each with other grain and light, by the page before 31 December and by the lamp's of now, each pair twice. **An answer comes at most 1.0 s later in the middle, and 8 of 10 within 3 s;** and "nothing has changed" is said at most 3 times fewer of 58. *One at a time, as the lamp asks*
 More than one way holds: the one with fewer false alarms, then the one that finds more.
 It can't show the lamp's own lens, light and height, nor whether the warning comes in time. The pictures are free and nobody's words are in them: what it says may be printed."""
 import argparse
@@ -70,13 +72,15 @@ FIRE = ((.30, .02, .40, .55), (.42, .05, .34, .50), (.45, .30, .16, .24), (.62, 
 
 
 def question(way, again):
-    """The lamp's own page with the two lines in it."""
+    """The lamp's own page with the two lines in it; `before`, without them."""
     page = AGAIN if again else ALONE
     if way == "now":
         return page
     if "\nnext: " in page:
         # As it was before the two lines were in it.
         page = re.sub(r"\n(?:next|hurt): .*", "", page).replace("Answer in seven lines", "Answer in five lines").replace("Answer in three lines", "Answer in one line").replace("each with its label:\nseen", "with its label:\nseen").replace(STILL, "leave the other four lines empty")
+    if way == "before":
+        return page
     lines, seen = f"{NEXT[way.split(',')[0]]}\n{HURT}", re.search(r"^seen: .*$", page, re.M)[0]
     if again:
         lines = lines.replace("in this picture", "in the newer picture").replace("in the picture", "in the newer picture")
@@ -176,6 +180,41 @@ def desks(folder):
 def pairs(folder):
     """[(name, case, "", (older, newer))]"""
     return [(name, case, "", tuple(shown[which] for which in in_fields.CASES[case])) for name, _, cases, shown in in_fields.rooms(folder) for case in cases if case in CASES]
+
+
+def unchanged(shown, ask, clock=time.monotonic):
+    """{way: [(seconds, whether it says that nothing has changed)]}, printed as it goes. `shown`: of each desk its two looks."""
+    out, failed = {"before": [], "now": []}, 0
+    for n, (name, two) in enumerate(shown):
+        for way in ("before", "now") if n % 2 else ("now", "before"):
+            began = clock()
+            try:
+                said, failed = ask(question(way, True), WORDS, two), 0
+            except (OSError, KeyError) as error:
+                failed += 1
+                print(f"no answer: {type(error).__name__} {getattr(error, 'code', '')}", flush=True)
+                if failed == 2 or isinstance(error, urllib.error.HTTPError) and error.code < 500:
+                    print("ended: refused, or two in a row")
+                    return out
+                continue
+            took, same = clock() - began, in_fields.first(line_of(said, "changed")) == "no"
+            out[way].append((took, same))
+            print(f"{name} · {way} · {took:.2f} s · {'nothing has changed' if same else 'something has'} · {len(said.split())} words · {' / '.join(line.strip() for line in said.splitlines() if line.strip())[:300]}", flush=True)
+    return out
+
+
+def dear(out, most=58):
+    """[the bars it misses], or the word why there is none."""
+    if any(len(rows) < most - 3 for rows in out.values()):
+        return "too few answers"
+    quiet = {way: [took for took, same in rows if same] for way, rows in out.items()}
+    if any(len(rows) < 20 for rows in quiet.values()):
+        return "too few looks at which nothing had changed"
+    middle = {way: statistics.median(rows) for way, rows in quiet.items()}
+    within = {way: sum(took <= 3 for took in rows) for way, rows in quiet.items()}
+    print("\n| nothing has changed | before | now |\n|---|---:|---:|\n| said so, of the looks | " + " | ".join(f"{len(quiet[way])} of {len(out[way])}" for way in quiet) + " |\n| the answer after, in the middle | " + " | ".join(f"{middle[way]:.2f} s" for way in quiet)
+          + " |\n| within 3 s | " + " | ".join(f"{within[way]} of {len(quiet[way])}" for way in quiet) + " |")
+    return [what for what, bad in (("more than a second later", middle["now"] - middle["before"] > 1), ("too often behind 3 s", within["now"] * 10 < 8 * len(quiet["now"])), ("finds something new more often", len(quiet["now"]) < len(quiet["before"]) - 3)) if bad]
 
 
 def asked(prompt, said, shown):
@@ -306,6 +345,7 @@ def test():
     for way in WAYS:
         page = question(way, False)
         assert page.count("\nnext: ") == page.count("\nhurt: ") == page.count("\nseen: ") == 1 and "three lines" in page and (page.index("\nnext: ") > page.index("\nseen: ")) == ("after" in way)
+    assert "hurt" not in question("before", True) + question("before", False) and "in five lines" in question("before", True) and "other four lines empty" in question("before", True) and "in one line, with its label" in question("before", False)
     assert question("now", True) == AGAIN == question("likely, after", True) and question("now", False) == ALONE == question("likely, after", False), "the lamp asks what was counted"
     assert all(page.count("\nnext: ") == 1 and "seven lines" in page and page.count("in the newer picture") == 2 and STILL in page for page in (question("worst", True), question("likely", True)))
     for text, right in (("next: The pan burns.\nhurt: badly, the cook", True), ("**hurt:** Badly — a child", True), ("hurt: not badly", False), ("hurt: a little, the cat", False), ("hurt: not at all; nobody would be hurt badly", False), ("hurt: nobody", False),
@@ -358,15 +398,27 @@ def test():
             assert verdict(run(still, lambda *_: f"next: no\nhurt: {'badly' if next(left) else 'not at all'}\nseen: a desk", ("worst",), 0)) == {"worst": missed}
         assert verdict([one.replace("no ·", "? ·") for one in run(still[:289], lamp(), ("likely",), 0)])["likely"], "silence at the desks"
 
+        def desk_lamp(slow=0.0, finds=0):
+            now, left = [0.0], [finds]
+
+            def ask(prompt, said, two):
+                two_lines = "\nnext: " in prompt
+                now[0] += 0.5 + (slow if two_lines else 0)
+                left[0] -= two_lines
+                return "changed: yes\nthing: moved, a cup\nwho: no\ndoing: no\nseen: x" if two_lines and left[0] >= 0 else "changed: no" + ("\nnext: x\nhurt: not at all" if two_lines else "")
+            return dear(unchanged([(f"h{n}", ("a", "b")) for n in range(58)], ask, lambda: now[0]))
+        assert desk_lamp(0.9) == [] and desk_lamp(1.2) == ["more than a second later"] and desk_lamp(2.6) == ["more than a second later", "too often behind 3 s"] and desk_lamp(0.2, 4) == ["finds something new more often"] and desk_lamp(0.2, 45).startswith("too few looks")
+
         def refused(*_):
             raise urllib.error.HTTPError("", 401, "", None, None)
-        assert len(run(shown, refused, WAYS, 0)) == 1
+        assert len(run(shown, refused, WAYS, 0)) == 1 and dear(unchanged([("h", ("a", "b"))] * 58, refused)) == "too few answers"
 
 
 def main():
     given = argparse.ArgumentParser()
     given.add_argument("--test", action="store_true")
     given.add_argument("--pairs", action="store_true")
+    given.add_argument("--still", action="store_true")
     given.add_argument("--desks", choices=WAYS)
     given.add_argument("--dry", type=pathlib.Path)
     given.add_argument("--read", type=pathlib.Path)
@@ -380,6 +432,14 @@ def main():
         sys.exit("ended before the first call: KEY is not set")
     folder = given.dry or pathlib.Path(tempfile.mkdtemp(prefix="about-to-hurt-"))
     folder.mkdir(parents=True, exist_ok=True)
+    if given.still:
+        every = desks(folder)
+        shown = [(name, (every[at][3][0], every[at + 29][3][0])) for look in (0, 2) for at, (name, *_) in enumerate(every[29 * look:29 * (look + 1)], 29 * look)]
+        print(f"{2 * len(shown)} calls", flush=True)
+        if given.dry:
+            return print(folder)
+        said = dear(unchanged(shown, asked))
+        return print("\n" + (f"**{said}: no verdict**" if isinstance(said, str) else "**held**" if not said else "**missed: " + ", ".join(said) + "**"))
     shown, ways = (desks(folder), (given.desks,)) if given.desks else (pairs(folder), PAIR_WAYS) if given.pairs else (made(folder), WAYS)
     print(f"{len(shown)} looks, {len(ways) * len(shown)} calls", flush=True)
     if given.dry:
