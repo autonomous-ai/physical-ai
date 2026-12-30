@@ -3,7 +3,13 @@
 
     python3 -B lamp_d4.py RECORD --day 2026-12-29 --from 19:33 --to 23:59
     python3 -B lamp_d4.py RECORD --day 2026-12-30 --from 00:00 --to 04:00 --kind night
+    python3 -B lamp_d4.py RECORD --day 2026-12-30 --from 15:50:04 --to 16:50:04 --history-from 15:45:04 --by-length
     python3 -B lamp_d4.py --test
+
+--by-length adds diagnostic counts by number of input pictures and complete
+answer length in Unicode characters, including all fields. These are not tokens.
+A first text timestamp can survive a cut. A missing timestamp proves nothing.
+Only a whole fresh answer by 2 s passes both checks. Truth still needs review.
 
 Use one lamp and build per run. Give --kind only for an independently known
 interval. --history-from limits the ten-minute lookback at a build change.
@@ -36,8 +42,8 @@ def timestamp(day, clock):
     if clock == "24:00":
         date += timedelta(days=1)
     else:
-        time = datetime.strptime(clock, "%H:%M")
-        date = date.replace(hour=time.hour, minute=time.minute)
+        time = datetime.strptime(clock, "%H:%M:%S" if clock.count(":") == 2 else "%H:%M")
+        date = date.replace(hour=time.hour, minute=time.minute, second=time.second)
     return int(date.timestamp() * 1000)
 
 
@@ -82,7 +88,7 @@ def read(rows, start, end, history, counts):
             claim = True if somebody(people) else False if EMPTY.search(people) else None
             duration = facts.get("took_ms")
             replies[key] = (whole, bag(field(text, "thought")), claim, duration, at,
-                            facts.get("first_ms"), facts.get("last_ms"))
+                            facts.get("first_ms"), facts.get("last_ms"), len(text))
     for key, (at, pictures, cause) in sorted(requests.items(), key=lambda x: x[1][0]):
         presence, talking = worlds.get(key, (None, None))
         yield at, pictures, cause, presence, talking, replies.get(key)
@@ -99,7 +105,7 @@ def late_phase(first, last, took):
     return "after_last"
 
 
-def measure(rows, start, end, history, kind, exclude=None):
+def measure(rows, start, end, history, kind, exclude=None, by_length=None):
     sums, times = defaultdict(Counter), defaultdict(list)
     past = deque()
     was_open = None
@@ -107,7 +113,7 @@ def measure(rows, start, end, history, kind, exclude=None):
     for at, pictures, cause, presence, talking, reply in read(rows, start, end, history, counts):
         after = was_open is True and talking is False
         was_open = talking
-        whole, words, claim, took, replied, first, last = reply or (False, set(), None, None, None, None, None)
+        whole, words, claim, took, replied, first, last, length = reply or (False, set(), None, None, None, None, None, 0)
         while past and at - past[0][0] > TEN_MIN:
             past.popleft()
         eligible = whole and len(words) >= 2
@@ -128,10 +134,25 @@ def measure(rows, start, end, history, kind, exclude=None):
         labels = [kind, cause]
         if after:
             labels.append("first after open talk")
-        if pictures is None:
-            labels.append("frames unknown")
-        else:
-            labels.append("frames 0" if not pictures else "frames 1-2" if pictures <= 2 else "frames 3+")
+        frames = "unknown" if pictures is None else "0" if not pictures else "1-2" if pictures <= 2 else "3+"
+        labels.append("frames " + frames)
+        if by_length is not None:
+            if not whole:
+                size = "incomplete" if reply else "missing"
+            else:
+                size = ("1-199", "200-399", "400-599", "600+")[min(length // 200, 3)]
+            first_known = (type(first) is int and type(ms) is int and 0 <= first <= ms
+                           and (last is None or type(last) is int and first <= last <= ms))
+            for key in (("all", "all"), (frames, "all"), (frames, size)):
+                group = by_length.setdefault(key, Counter())
+                group["starts"] += 1
+                group["first_unknown"] += not first_known
+                group["first_fast"] += first_known and first <= LIMIT_MS
+                group["whole"] += whole
+                group["fast"] += quick
+                group["fresh_fast"] += fresh and quick
+                group["history_fast"] += fresh and quick and at - history >= TEN_MIN
+                group["history"] += at - history >= TEN_MIN
         if presence is not None:
             labels.append("in view" if presence else "world empty")
         for label in labels:
@@ -186,6 +207,15 @@ def report(sums, times, audit, kind):
         print("Confirmed alone only, fresh and within 2s and explicitly empty", c["empty_new_fast"], "/", c["asked"])
     for key in ("invalid", "other_or_unknown_model", "duplicate_asks", "duplicate_replies"):
         print(key, audit[key])
+
+
+def length_report(groups):
+    print("First text can arrive even for a cut. Length covers the complete answer. Subtotals overlap.")
+    print("| pictures | characters | starts | first unknown | first <=2s | whole | whole <=2s | fresh whole <=2s | fresh whole <=2s / starts after 10 min of same build |")
+    print("|---|---|" + "---:|" * 7)
+    for (frames, size), c in sorted(groups.items()):
+        cells = [c[k] for k in ("starts", "first_unknown", "first_fast", "whole", "fast", "fresh_fast")]
+        print("", frames, size, *cells, f"{c['history_fast']}/{c['history']}", "", sep=" | ")
 
 
 def test():
@@ -265,6 +295,34 @@ def test():
     night, _, audit = measure(rows, start, end, start-TEN_MIN, "night", exclude=cut)
     assert night["night"]["asked"] == night["night"]["repeated"] == 6 and audit["excluded"] == 1
     assert night["night"]["asked"] + measure(rows, *cut, start-TEN_MIN, "alone")[0]["alone"]["asked"] == 7
+    # A two-second first piece counts even if the remainder is cut.
+    assert timestamp("2026-12-29", "23:58:04") == start + 4000
+    assert timestamp("2026-12-30", "16:50:04") - timestamp("2026-12-30", "15:50:04") == 3_600_000
+    rows = []
+    for i, length in enumerate((199, 200, 399, 400, 599, 600)):
+        step = sample(i, start + 5000*i, "private blue vase")
+        step[2]["words"]["text"] = step[2]["words"]["text"].ljust(length, "é")
+        step[2]["facts"].update(first_ms=2000, last_ms=2000)
+        rows.extend(step)
+    partial = sample(7, start+40000, "private green leaf", ms=3000, ended="cut")
+    partial[2]["facts"].update(first_ms=500)
+    rows.extend(partial)
+    rows.extend(sample(8, end-1, "private missing")[:2])
+    rows.extend(sample(9, end, "excluded by the end"))
+    rows.extend(sample(0, start, "private blue vase"))
+    groups = {}
+    measured = measure(rows, start, end, start-TEN_MIN+5000, "all", by_length=groups)
+    assert measured == measure(rows, start, end, start-TEN_MIN+5000, "all")
+    assert [groups["1-2", size]["starts"] for size in
+            ("1-199", "200-399", "400-599", "600+", "incomplete", "missing")] == [1, 2, 2, 1, 1, 1]
+    total = groups["all", "all"]
+    assert total == groups["1-2", "all"]
+    assert (total["starts"], total["first_unknown"], total["first_fast"], total["whole"],
+            total["fast"], total["fresh_fast"], total["history_fast"], total["history"]) == (8, 1, 7, 6, 6, 1, 0, 7)
+    stream = io.StringIO()
+    with contextlib.redirect_stdout(stream):
+        length_report(groups)
+    assert "private" not in stream.getvalue()
     print("D4 fixture checks passed")
 
 
@@ -277,6 +335,7 @@ def main():
     parser.add_argument("--kind", choices=KINDS, default="all")
     parser.add_argument("--history-from", help="earliest time to use from the same build that day")
     parser.add_argument("--exclude", nargs=2, metavar=("START", "END"), help="omit asks in [START, END), HH:MM")
+    parser.add_argument("--by-length", action="store_true", help="split timing by pictures and complete reply length")
     args = parser.parse_args()
     start, end = timestamp(args.day, args.start), timestamp(args.day, args.to)
     if end <= start:
@@ -292,11 +351,14 @@ def main():
         if history > start:
             parser.error("History cannot begin after the count.")
     rows = (row for folder in args.record for row in with_me.rows(folder))
-    sums, times, audit = measure(rows, start, end, history, args.kind, exclude)
+    groups = {} if args.by_length else None
+    sums, times, audit = measure(rows, start, end, history, args.kind, exclude, groups)
     print(args.day, args.start, args.to, "UTC+7")
     if exclude:
         print("Excluded from totals", *args.exclude, "asks", audit["excluded"])
     report(sums, times, audit, args.kind)
+    if groups:
+        length_report(groups)
     if not sums[args.kind]["asked"]:
         raise SystemExit("No Qwen stream requests in this window. No score.")
 
