@@ -26265,6 +26265,75 @@ async fn the_first_mark_of_an_act_just_called_is_that_act() {
     }
 }
 
+/// "Make it warmer": the light it sets for them is the one they get. A light mark of the same answer lay over that for 25 s, warm at
+/// level 3 over orange at level 1 (8 of 28 such lines, the lamp, 28 to 30 Dec). So the first light mark names the light it has set,
+/// behind the call or before it. A story's marks go on, and so does one beside a light that was refused.
+#[tokio::test]
+async fn no_light_mark_lies_over_the_light_it_has_just_set_for_them() {
+    let warmer = || json!({"to": "warmer"});
+    for (first, then, taken, left, back) in [
+        // Behind the call.
+        ("", "[warm] Warmer it is.", true, vec![], 0),
+        ("", "[warm] There you go.", false, vec!["warm"], 0),
+        ("", "[nod] Sure. [warm] There.", true, vec!["nod"], 0),
+        // A ghost story behind it.
+        (
+            "",
+            "[warm] There. [dim] And it was night. [lift] A lamp!",
+            true,
+            vec!["dim", "lift"],
+            0,
+        ),
+        // Before the call: its words may still wait to be said, and so does the mark.
+        ("[warm] Warmer it is.", "", true, vec!["warm"], 1),
+        (
+            "[warm] Warmer it is.",
+            "[dim] And it was night.",
+            true,
+            vec!["warm", "dim"],
+            1,
+        ),
+        ("[nod] Sure.", "", true, vec!["nod"], 0),
+    ] {
+        let first_turn = match first {
+            "" => Turn::says(&[]),
+            _ => Turn::says(&[first]),
+        };
+        let model = Scripted::new(vec![
+            first_turn.calling("light", warmer()),
+            Turn::says(&[if then.is_empty() { "Okay." } else { then }]),
+        ]);
+        let reply = match taken {
+            true => Ok(json!({"ok": true, "result": {"ok": true}, "next": "Tell them."})),
+            false => Err("busy".to_owned()),
+        };
+        let stage = Stage {
+            settings: acts::settings(),
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let stage = stage.answering(ACT_CALL, reply).ending(
+            ACT_CALL,
+            Duration::from_millis(5),
+            Went::Did,
+            None,
+        );
+        let stage = Arc::new(stage);
+        let mind = bare(&model, &stage);
+        let heard = mind.hear_aloud(line("l-1", "make it warmer")).await;
+        assert!(heard.unwrap().decision.said);
+        let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
+        assert_eq!(asked, left, "{first} / {then} {taken}");
+        // What was marked before the call is taken back by its own name.
+        let marks = stage.requests.lock().unwrap();
+        let warm = marks.iter().filter(|one| one.action.what == "warm");
+        let warm: Vec<String> = warm.map(|one| format!("goal-{}", one.id)).collect();
+        let unsaid = stage.unsaid.lock().unwrap();
+        let taken_back = unsaid.iter().filter(|one| warm.contains(one)).count();
+        assert_eq!(taken_back, back, "{first} / {then} {taken}");
+    }
+}
+
 /// "Show me how happy you are": the call made the delight, and the feeling its words begin with makes no
 /// second one (Reviewer 6, 26 Dec). Refused, the feeling makes its own.
 #[tokio::test]
