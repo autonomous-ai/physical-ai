@@ -38,6 +38,11 @@ pai-world = { path = "../world" }
 # The scripted model on loopback, for the program test (tests only).
 pai-model-standin = { path = "../model-standin" }
 
+# A witness beside the lamp for a count (`examples/witness.rs`); its tests run with the crate's.
+[[example]]
+name = "witness"
+test = true
+
 [lints]
 workspace = true
 
