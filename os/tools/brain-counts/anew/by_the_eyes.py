@@ -7,6 +7,8 @@ that direction (`where_they_sat.py`, the second guess) the one they name?
 
 The witness is `humans/faces/tracked`: `again` says a passing id was here under another one, `unlike` that it is somebody else than those. It knows no names, and a print may err.
 What the eyes said at any time of the stretch counts, also long after the visit began; a passing id that was away for over a minute is taken for a new one.
+Match against the ids seen before the visit began. Judge the first later reassignment of its visible id against the lost visit the eyes linked it to.
+If several visits match, the eyes alone cannot tell which one was right.
 
 Reads what `where_they_sat.py` reads. Prints counts alone: no name, no id, no place.
 """
@@ -32,8 +34,9 @@ class ByTheEyes(where_they_sat.Sat):
     def __init__(self):
         super().__init__()
         self.tall, self.turn, self.seen_at = {}, collections.Counter(), {}  # an id -> how tall it is in this look; the how manieth it is under that name; when it was seen
-        self.up, self.unlike, self.said = {}, set(), set()  # an id -> the one it was before; two that are two people; ids of which `again` was said
-        self.under, self.met = collections.defaultdict(set), {}  # a visit -> the ids it was seen under; a visit begun anew -> its id, how tall, whom it may have been, whether `again` was said
+        self.up, self.unlike = {}, set()
+        self.under, self.met, self.early = collections.defaultdict(set), {}, {}
+        self.waiting, self.destination = {}, {}
 
     def key(self, name):
         return name, self.turn[name]
@@ -54,7 +57,6 @@ class ByTheEyes(where_they_sat.Sat):
             self.seen_at[name] = at
             self.tall[name] = face.get("ymax", 0) - face.get("ymin", 0)
         for name, before in (body.get("again") or {}).items():
-            self.said.add(self.key(name))
             a, b = self.top(self.key(name)), self.top(self.key(before))
             if a != b:
                 self.up[a] = b
@@ -65,52 +67,89 @@ class ByTheEyes(where_they_sat.Sat):
         at, was = int(world.get("at_ms") or 0) * 1000, len(self.born)
         people = {(one.get("visit") or {}).get("id"): one for one in world.get("people") or []}
         people.pop(None, None)
-        lost = [v for v, t in self.last.items() if v not in people and at - t < STAY]
         super().take(world)
-        for visit, one in people.items():
-            self.under[visit] |= {self.key(i) for i in {one.get("track"), *(one.get("ids") or [])} if i in self.tall}
-        for visit, *_ in self.born[was:]:
-            name = people[visit].get("track")
-            self.met[visit] = self.key(name), self.tall.get(name, 0), lost, self.key(name) in self.said
+        # Use the face in this look. A track can be a guess, with aliases
+        # from earlier looks that belong to other people.
+        visible = {}
+        for v, one in people.items():
+            ids = (one.get("face") or {}).get("ids") or one.get("ids") or [one.get("track")]
+            here = [i for i in ids if i in self.tall]
+            if len(here) == 1:
+                visible[v] = here[0]
+        # Freeze the evidence before adding this look. A later reassignment
+        # by World must never supply the eyes' own evidence for that match.
+        for visit, way, _ in self.born[was:]:
+            if way not in TWO or visit not in visible:
+                continue
+            name = visible[visit]
+            mine = self.key(name)
+            lost = {v: frozenset(self.under[v]) for v, t in self.last_seen.items() if v not in people and 0 <= at - t < STAY}
+            self.early[visit] = set().union(*self.under.values())
+            self.met[visit] = mine, self.tall[name], lost, self.matches(mine, lost)
+        for v, name in visible.items():
+            key = self.key(name)
+            self.under[v].add(key)
+            previous = self.waiting.get(key)
+            if previous is not None and previous != v:
+                self.destination.setdefault(previous, v)
+                del self.waiting[key]
+            if v in self.met and self.met[v][0] == key and v not in self.destination:
+                self.waiting[key] = v
+
+    def matches(self, mine, lost):
+        """Two distinct passing ids must be linked by the eyes themselves."""
+        me = self.top(mine)
+        return [v for v, ids in lost.items() if any(one != mine and self.top(one) == me for one in ids)]
 
     def who(self, visit):
         """What the eyes say of whoever began this visit, and which of the lost ones' visits it is."""
         mine, _, lost, _ = self.met[visit]
         me = self.top(mine)
-        same = [v for v in lost if any(self.top(one) == me for one in self.under[v])]
-        apart = [v for v in lost if self.under[v] and any(frozenset((me, self.top(one))) in self.apart for one in self.under[v])]
+        same = self.matches(mine, lost)
+        apart = [v for v, ids in lost.items() if any(frozenset((me, self.top(one))) in self.apart for one in ids)]
         if same:
             return ("both" if set(same) & set(apart) else "lost"), same
-        if any(self.top(one) == me for one in self.early[visit]):
+        if any(one != mine and self.top(one) == me for one in self.early[visit]):
             return "before", []
-        return ("other" if len(apart) == len(lost) else "some" if apart else "nothing"), []
+        return ("other" if lost and len(apart) == len(lost) else "some" if apart else "nothing"), []
 
     def says(self):
         self.apart = {frozenset((self.top(a), self.top(b))) for a, b in self.unlike}
-        born = [visit for visit, way, _ in self.born if way in TWO and visit in self.met]
+        eligible = [visit for visit, way, _ in self.born if way in TWO]
+        born = [visit for visit in eligible if visit in self.met]
         ways = {visit: way for visit, way, _ in self.born}
-        order = {visit: n for n, visit in enumerate(self.first)}
-        self.early = {visit: {one for v, ones in self.under.items() if order[v] < order[visit] for one in ones} for visit in born}
         word = {visit: self.who(visit) for visit in born}
         near = {visit: self.met[visit][1] >= NEAR for visit in born}
         table = collections.Counter((word[v][0], ways[v], near[v]) for v in born)
-        out = [f"{len(born)} visits begun anew with somebody lost; {sum(near.values())} of them by a face near the lamp", ""]
+        out = [f"{len(eligible)} visits begun anew with somebody lost, {len(eligible) - len(born)} without a unique visible id",
+               f"{len(born)} checked, {sum(near.values())} of them by a face near the lamp", ""]
         out += ["| by their prints it is | " + " | ".join(f"{way}, near | far" for way in TWO) + " | all, near | far |", "|---|" + "---:|" * 8]
         for what, says in SAYS.items():
             row = [table[what, way, close] for way in TWO for close in (True, False)]
             out.append(f"| {says} | " + " | ".join(map(str, row)) + f" | {sum(row[::2])} | {sum(row[1::2])} |")
-        when = collections.Counter((self.met[v][3], v in self.was, near[v]) for v in born if word[v][0] == "lost")
+        when = collections.Counter()
+        for v, (what, same) in word.items():
+            if what != "lost":
+                continue
+            if len(same) > 1:
+                result = "several"
+            elif v not in self.destination:
+                result = "none"
+            else:
+                result = "right" if self.destination[v] in same else "different"
+            when[bool(self.met[v][3]), result, near[v]] += 1
         out += ["", "| the eyes know them as one of the lost | near | far |", "|---|---:|---:|"]
         for knew, says in ((True, "had said so before the visit began"), (False, "said so only later")):
-            for mended, then in ((True, "the lamp put it right later"), (False, "the lamp never did")):
+            for mended, then in (("right", "the lamp put it right later"), ("different", "the lamp went to a different visit"),
+                                 ("none", "no reassignment seen"), ("several", "several lost visits match")):
                 out.append(f"| {says}; {then} | {when[knew, mended, True]} | {when[knew, mended, False]} |")
         guess = collections.Counter()
         for v in born:
             who, there = self.newest.get(v, (None, 0))
             what, same = word[v]
-            if who is None or what == "both":
+            if who is None or what == "both" or len(same) > 1:
                 continue
-            apart = any(frozenset((self.top(self.met[v][0]), self.top(one))) in self.apart for one in self.under[who])
+            apart = any(frozenset((self.top(self.met[v][0]), self.top(one))) in self.apart for one in self.met[v][2].get(who, ()))
             guess["right" if who in same else "another" if same else "other" if apart else "open", min(there, 3)] += 1
         out += ["", "| the one seen last in that direction, by the eyes | one was there | two | three and more |", "|---|---:|---:|---:|"]
         for what, says in (("right", "is them"), ("another", "isn't: it's another of the lost"), ("other", "isn't: it's somebody else"), ("open", "nobody can say")):
@@ -141,12 +180,30 @@ def test():
     # Two are lost and two come. The eyes know both at once, c the near one and d the far one, and the lamp goes on with neither.
     told = play((0, {}, a, b), (3, {}), (5, {"again": {"c": "a", "d": "b"}}, c, d), (80, {}, c, d))
     assert row(told, SAYS["lost"]) == ["1", "1", "0", "0", "0", "0", "1", "1"], told
-    assert row(told, "had said so before the visit began; the lamp never did") == ["1", "1"], told
+    assert row(told, "had said so before the visit began; no reassignment seen") == ["1", "1"], told
     assert row(told, "is them") == ["2", "0", "0"] and "**2 right, 0 wrong**: under 20" in told, told
     # They say so two seconds later, and the lamp puts c under a's visit.
     told = play((0, {}, a, b), (3, {}), (5, {}, c, d), (7, {"again": {"c": "a"}}, ("a", o, 0.3, 0.3, "c"), d))
     assert row(told, "said so only later; the lamp put it right later") == ["1", "0"], told
     assert row(told, SAYS["nothing"])[-2:] == ["0", "1"], told
+    # World can assign c to a visit even when the eyes never made a match.
+    # Only a match to the visit actually taken over supports the correction.
+    for early, late, when in (({}, {}, None), ({"again": {"c": "a"}}, {}, "had said so before the visit began"),
+                              ({}, {"again": {"c": "a"}}, "said so only later")):
+        for target in ("a", "b"):
+            told = play((0, {}, a, b), (3, {}), (5, early, c), (7, late, (target, o, 0.3, 0.3, "c")))
+            if when is None:
+                assert row(told, SAYS["nothing"])[-2:] == ["1", "0"], told
+            else:
+                result = "the lamp put it right later" if target == "a" else "the lamp went to a different visit"
+                assert row(told, f"{when}; {result}") == ["1", "0"], told
+    # c is first linked to a face outside the lost pair. Only the later
+    # link from that face to a establishes which lost visit to check.
+    told = play((0, {}, a, b), (3, {}), (5, {"again": {"c": "e"}}, c),
+                (7, {"again": {"e": "a"}}, ("a", o, 0.3, 0.3, "c")))
+    assert row(told, "said so only later; the lamp put it right later") == ["1", "0"], told
+    told = play((0, {}, a, b), (3, {}), (5, {"again": {"c": "a", "b": "a"}}, c))
+    assert row(told, "had said so before the visit began; several lost visits match") == ["1", "0"], told
     # They changed places: c sits where a sat, and is b.
     told = play((0, {}, a, b), (3, {}), (5, {"again": {"c": "b"}}, c, d))
     assert row(told, "isn't: it's another of the lost") == ["1", "0", "0"], told
