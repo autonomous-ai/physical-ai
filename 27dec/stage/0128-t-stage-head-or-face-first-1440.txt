@@ -1,0 +1,8 @@
+b3d7467b31, head_or_face_first.py, 30 Dec from 1440
+
+| stood up | the last near look, s before it | the head began to turn, s from that look | at rest, s from that look | by, degrees | **first** | their place as it was said |
+|---|---:|---:|---:|---:|---|---|
+| no. 1 | 2.3 | -9.8 | 3.7 | 41 | **the head** | in the picture |
+| no. 2 | 2.3 | -4.2 | 7.3 | 51 | **the head** | in the picture |
+
+the head first: 2 · the face first: 0 · no turn: 0

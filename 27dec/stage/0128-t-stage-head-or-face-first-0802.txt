@@ -1,0 +1,12 @@
+b3d7467b31, head_or_face_first.py, 30 Dec from 0802
+
+| stood up | the last near look, s before it | the head began to turn, s from that look | at rest, s from that look | by, degrees | **first** | their place as it was said |
+|---|---:|---:|---:|---:|---|---|
+| no. 1 | 2.2 | -2.4 | 2.2 | 42 | **the head** | in the picture |
+| no. 2 | 2.2 | -4.3 | 2.1 | 22 | **the head** | in the picture |
+| no. 3 | 2.3 | -1.2 | 7.7 | 17 | **the head** | in the picture |
+| no. 4 | 2.8 | -2.5 | 5.6 | 45 | **the head** | out of it |
+| no. 5 | 2.4 | -2.5 | 1.1 | 28 | **the head** | in the picture |
+| no. 6 | 2.3 | -1.3 | 0.6 | 5 | **the head** | in the picture |
+
+the head first: 6 · the face first: 0 · no turn: 0
