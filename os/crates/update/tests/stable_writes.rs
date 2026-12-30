@@ -133,6 +133,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
         " --camera-helper /run/pai-eyes-camera/camera.sock ",
         " --camera-helper on ",
     ),
+    // #13050: the eyes' folder is emptied after a stop but for the run's
+    // stop note, which exit-note (run after the unit's own ExecStopPost=)
+    // takes into the crash report; the next start empties it with the rest.
+    (
+        "product/pai-eyes.service",
+        "# outlives the run that wrote it. As lampos, its owner.\n\
+         ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n\
+         ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n",
+        "# outlives the run that wrote it. As lampos, its owner. After a stop the run's stop note (stop-note.json, cloud.md,\n\
+         # \"Health and crash reports\") is left for exit-note, which runs after this line; the next start empties it with the rest.\n\
+         ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n\
+         ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 ! -name stop-note.json -delete\n",
+    ),
     // #10152: pai-control asks `pose` and `status` on the bus's npu/app, so
     // pai-npu takes no --socket and serves no npu.sock.
     (
