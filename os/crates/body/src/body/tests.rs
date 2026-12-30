@@ -12610,7 +12610,42 @@ fn a_head_blocked_on_its_way_up_gives_way_and_does_not_end_the_run() {
         .iter()
         .map(|g| g.positions[0].saturating_sub(g.goals[0]));
     assert!(apart.max() > Some(WAKE_SETTLE), "it was never blocked");
-    assert!(seen.iter().any(|g| g.hand), "{report:?}");
+    // It gives way; whether somebody is there is for the head's pads to say, as a head that sticks reads the same (#13202).
+    assert!(report.eased[0] > 0, "{report:?}");
+}
+
+/// A hand holds the head gently 60 counts short of the top as it wakes, and the head lags its goal by 34, 45 or 49 (the laptop team's
+/// bench on #13202): its goal comes back to the hand and stays there, instead of pushing on from 59 counts past it for the whole time.
+#[test]
+fn a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently() {
+    let ms = Duration::from_millis;
+    for lag in [34.0, 45.0, 49.0] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.servos[PITCH].load = 40;
+        lamp.short = Some((PITCH, lag));
+        let hand = f32::from(HOME[0] - 80) + 60.0;
+        lamp.floor = Some((PITCH, hand, 200));
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0] - 80, HOME[1], HOME[2]]),
+            rest_then_listen(&time),
+            |g| seen.push(*g),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "lag {lag}: {report:?}");
+        assert!(report.eased[0] > 0, "lag {lag}: never held");
+        let beyond = |g: &&Glimpse| g.positions[0].saturating_sub(g.goals[0]) > HAND_MOVED;
+        let last = seen.iter().rev().take_while(|g| clock_of(g) > ms(10_000));
+        assert_eq!(last.filter(beyond).count(), 0, "lag {lag}: it pushes on");
+    }
 }
 
 /// Its weight pulls one way: it can keep the head below its goal, never above it (Reviewer 5 on #12964).

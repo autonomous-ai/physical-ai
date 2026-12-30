@@ -14339,6 +14339,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // renews; 06c1's head pushed at 300 from its rest of 130
                 // reads its weight again.
                 let still = is.position.abs_diff(held_from[index]) <= HAND_MOVED;
+                let hand = judge_hand(&mut made_way[index], (written[index], is.position));
                 held_still[index] = match held_still[index] {
                     (at, steps) if at.abs_diff(is.position) <= HAND_MOVED => {
                         (at, steps.saturating_add(1))
@@ -14356,10 +14357,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // quiet read among them (a servo whose goal is where it is
                 // reads little) is not the hand gone, and a joint sent home
                 // with the hand still on it pushes into it and jerks.
-                if !worn && (is.load > bound || is.position.abs_diff(written[index]) > HAND_MOVED) {
+                if !worn
+                    && (is.load > bound
+                        || hand && is.position.abs_diff(written[index]) > HAND_MOVED)
+                {
                     easing[index] = easing[index].max(HAND_STEPS);
                 }
-                if worn {
+                if worn || !hand && is.load <= bound {
                     in_hand[index] = 0;
                 } else if let Some(moved) = in_hand_after(
                     &mut in_hand[index],
@@ -14466,10 +14470,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         load: is.load,
                     });
                 } else {
-                    commanded[index] = f32::from(is.position).clamp(
-                        low[index].min(commanded[index]),
-                        high[index].max(commanded[index]),
-                    );
+                    // A hand may have moved it off its goal; one that only lags or stopped short is alone (#13165). Judged
+                    // by its own bound, not the higher one a gesture allows: a hand at 400 on a gesture is one.
+                    let alone = !touched && !hand && is.load <= limits.load[index];
+                    // One alone waits where it is, past the reach of a stand still rising or not: held at the edge of
+                    // that reach it went on pushing, 59 counts past a hand that held it gently (#13202).
+                    commanded[index] = if alone {
+                        f32::from(is.position)
+                    } else {
+                        f32::from(is.position).clamp(
+                            low[index].min(commanded[index]),
+                            high[index].max(commanded[index]),
+                        )
+                    };
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
                     // Where it stood: one that has not moved since it last
@@ -14480,10 +14493,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // A joint that gave way because a hand had already moved
                     // it off its goal ([`hand_on`]) was moved from there, not
                     // from where it gave: a light head lifted 40 counts gives
-                    // at 30. One that only lags or stopped short is alone
-                    // (#13165). Judged by its own bound, not the higher one a
-                    // gesture allows: a hand at 400 on a gesture is one.
-                    let alone = !touched && !hand && is.load <= limits.load[index];
+                    // at 30.
                     // Where it is held now, which is where it is but for one a hand has outside its window: brought
                     // back into that by the body itself, it was still said to be in a hand, for good (#12964). One alone
                     // gave where it is, though its goal stays ahead of it in a rise: judged from that goal, a pitch 49
@@ -14535,6 +14545,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     held_from[index] = if pushed && hand {
                         written[index]
+                    } else if alone {
+                        is.position
                     } else {
                         commanded[index].round() as u16
                     };

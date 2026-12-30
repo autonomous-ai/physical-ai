@@ -280,6 +280,12 @@ six steps over its stall load and not turning toward its goal), and the load bou
 its way up in a played move, its load rising 160, 200, then 200 or 300, the head was given way to 497 ms after the hold
 began, the same as before this change for the same series
 (`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
+A joint told to stop pushing with nobody's hand on it (`alone`) takes where it **is** as its goal, also where that lies
+past the reach of a stand still rising; its hold begins there and is made longer only by a hand or by a load over its
+bound. Held at the edge of that reach, the goal stayed 59 counts beyond a hand that held a lagging head gently, for as
+long as the hand was there (`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Such a hand is given way
+to and not told: a head that sticks reads the same to the motors, and the head's pads say who is there. Stopped twice
+at the same place, the joint keeps it as how far it goes (`reach_stops`), so it may stay short of where it was wanted.
 
 Two loads are the body's own, and never a hand:
 

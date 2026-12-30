@@ -52,6 +52,12 @@ tay theo phép thử này, nhưng khớp không bị đẩy vào tay: luật bá
 ngưỡng kẹt và không xoay về phía đích), và ngưỡng tải bắt cú giữ mạnh hơn. Đầu bị giữ đứng yên khi đang nâng lên trong một động
 tác, tải tăng 160, 200, rồi 200 hoặc 300, được nhường sau 497 ms kể từ lúc bị giữ, giống hệt trước thay đổi này với cùng chuỗi
 (`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
+Khớp được bảo ngừng đẩy mà không có tay (`alone`) lấy đúng chỗ nó **đang ở** làm đích, kể cả khi chỗ đó nằm ngoài tầm của
+tư thế đứng còn đang nâng lên; lần giữ bắt đầu từ đó và chỉ được kéo dài khi có tay hoặc tải vượt ngưỡng. Trước đây đích
+bị giữ ở mép tầm đó và nằm quá tay 59 count suốt thời gian tay còn giữ nhẹ một cái đầu bị trễ
+(`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Tay như vậy được nhường nhưng không được báo: với động
+cơ, đầu bị rít cũng cho số đọc giống hệt, còn cảm ứng trên đầu mới cho biết có ai ở đó. Dừng hai lần ở cùng một chỗ thì
+khớp nhớ đó là mức nó đi được (`reach_stops`), nên có thể nằm thiếu so với chỗ được yêu cầu.
 
 ## Tư thế đứng thấp (lamp body v2)
 
