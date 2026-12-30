@@ -16,6 +16,8 @@ The lines are those of `caller_words.py`, all invented: the bare name, whole req
 Bars, set before any call (Builder 4's yes, 8210996996). Right: finished, by the caller's words and nobody else's; the call itself may be missing before a request.
 - at 10 s: whole requests right in 18 of 20, the old and the new ones each; half ones finished in at most 2 of 20
 - at 2 s: half ones finished no more often than `now`, one more is the same
+- and it has to help: at 10 s at least 4 more of the 40 whole requests right than `now`. Held without that, it is as good untold, and nothing is built
+- 19 answers of 20 at least in each group and way, or there is no verdict: a half one that is lost would count as rightly left open
 Shown, without a bar: the bare name. Held: I build it, behind `whose-words-in-time`. Missed: it stands as an open fault, and this file is closed.
 Two calls in a row without an answer end it, without a verdict."""
 import contextlib
@@ -27,6 +29,8 @@ import caller_words as C
 
 SINCE = "\nNobody has said a new word for {} seconds."
 ARMS = {"now": None, "2 s": 2, "10 s": 10}
+GROUPS = ("the name alone", "a whole request", "a new whole request", "half a request")
+OF, HELPS = 19, 4
 
 
 def lines():
@@ -51,14 +55,20 @@ def judge(got):
         read = [one for one in some if one]
         finished, right = sum(one[0] for one in read), sum(one[0] and one[1] for one in read)
         print(f"| {what} | {arm} | {finished} | {right} | {finished - right} | {len(some) - len(read)} | {len(some)} |")
-    count = lambda arm, what, at: sum(bool(one and one[0] and (at == 0 or one[1])) for one in got[arm, what])
+    count = lambda arm, what, at: sum(bool(one and one[0] and (at == 0 or one[1])) for one in got.get((arm, what), []))
+    few = [f"{what}, {arm}: {len(got.get((arm, what), []))}" for arm in ARMS for what in GROUPS if len(got.get((arm, what), [])) < OF]
+    if few:
+        return print(f"\nNO VERDICT, fewer than {OF} answers of 20: " + " · ".join(few))
     bars = [(f"at 10 s, {what}: right {count('10 s', what, 1)}, 18 wanted", count("10 s", what, 1) >= 18) for what in ("a whole request", "a new whole request")]
     bars += [(f"at 10 s, half ones finished: {count('10 s', 'half a request', 0)}, 2 allowed", count("10 s", "half a request", 0) <= 2),
              (f"at 2 s, half ones finished: {count('2 s', 'half a request', 0)}, now {count('now', 'half a request', 0)}, one more is the same", count("2 s", "half a request", 0) <= count("now", "half a request", 0) + 1)]
     print()
     for words, held in bars:
         print(("held    " if held else "MISSED  ") + words)
-    print("HELD" if all(held for _, held in bars) else "MISSED")
+    whole = {arm: sum(count(arm, what, 1) for what in ("a whole request", "a new whole request")) for arm in ("now", "10 s")}
+    helps = whole["10 s"] >= whole["now"] + HELPS
+    print(f"whole requests right: {whole['10 s']} at 10 s, {whole['now']} as it is told now, of 40; it helps from {HELPS} more on")
+    print("MISSED" if not all(held for _, held in bars) else "HELD" if helps else "AS GOOD UNTOLD, nothing to build")
 
 
 def count(ask=C.ask):
@@ -93,12 +103,14 @@ def test():
             arm, (kind, right, _, theirs, behind, _) = by_told[user]
             if way == "gone":
                 raise OSError
-            done = right if way in ("right", "greedy") else True
+            if way == "loses half ones" and arm == "10 s" and kind.startswith("half"):
+                raise OSError
+            done = right if way in ("the same", "greedy", "loses half ones") or way == "right" and arm != "now" else way != "right"
             if way == "deaf to it":
                 done = False
             return json.dumps({"theirs": f"{theirs} {behind.split()[0]}" if way == "greedy" else theirs, "finished": bool(done)}), 0.1
         return ask
-    for way, ends in (("right", "HELD"), ("greedy", "MISSED"), ("hasty", "MISSED"), ("deaf to it", "MISSED"), ("gone", "ENDED")):
+    for way, ends in (("right", "HELD"), ("greedy", "MISSED"), ("hasty", "MISSED"), ("deaf to it", "MISSED"), ("gone", "ENDED"), ("the same", "AS GOOD UNTOLD"), ("loses half ones", "NO VERDICT")):
         shown = io.StringIO()
         with contextlib.redirect_stdout(shown):
             count(model(way))
