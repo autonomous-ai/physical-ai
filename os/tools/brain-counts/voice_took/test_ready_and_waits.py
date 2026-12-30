@@ -167,6 +167,31 @@ class Ready(unittest.TestCase):
         self.assertIn("said that another's voice goes on beside in 1, 2.3 s after", out.getvalue())
         self.assertIn("before that line began in 1, later in 1, by 2.2 s", out.getvalue())
 
+    def test_each_line_stands_under_the_first_thing_that_was_missing(self):
+        verdict = lambda line, at: (at, "call/verdict", {"line": line, "settled": True, "called": {"open": False}, "at_us": int(at * S)})
+        line = lambda line, at, voice, **more: (at, "hearing/line", {"line": line, "words": "x", "final": True, "sound": {"voice": voice}, **more})
+        name = {"called": {"open": True, "why": "name"}}
+        long_ask = [turn("l-1", "speaking", 7), turn("l-1", "ended", 9.6)]
+        other = lambda until, *more: [turn("l-2", "speaking", 10.2), *more, turn("l-2", "ended", until), line("l-2", until + 0.1, 2), verdict("l-2", until + 0.5)]
+        why = lambda heard, told: [(one["why"], one["asked"] and round(one["asked"], -1)) for one in day(10.3, heard, told)["stood_for"]]
+        its = line("l-1", 9.8, 1)
+        self.assertEqual(why(12.0, [its, *other(11.2)]), [("too little speech in it", None)])
+        # 1.3 s and a pause is enough.
+        self.assertEqual(why(13.0, [its, *other(12.2, turn("l-2", "pausing", 11.5), turn("l-2", "resumed", 11.9))]), [("both numbers there, and not said", 1300)])
+        self.assertEqual(why(13.9, [line("l-1", 13.0, 1), *other(13.2)]), [("the asker has no number yet", 1800)])
+        self.assertEqual(why(13.9, [its, *long_ask, *other(13.2)]), [("more than the first 1.8 s in the asker's line", 1800)])
+        # As long, and it opens with a call.
+        self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name), *long_ask, *other(13.2)]), [("both numbers there, and not said", 1800)])
+        self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name, words_before_name=True), *long_ask, *other(13.2)]), [("more than the first 1.8 s in the asker's line", 1800)])
+        (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
+        self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
+
+    def test_what_the_sorting_says(self):
+        one = lambda why: {"stood_for": [{"why": why, "by": "another's", "ms": 900, "from_asked": 300, "said_after": None}]}
+        with contextlib.redirect_stdout(io.StringIO()):
+            says = [R.tell_sorted([one("a")] * a + [one("b")] * b) for a, b in ((11, 9), (10, 10), (19, 0))]
+        self.assertEqual(says, ["THE PIECE: a", "NO ONE PIECE", "TOO FEW"])
+
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
         spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))

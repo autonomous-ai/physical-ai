@@ -33,6 +33,7 @@ V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 V.TOPICS = (*V.TOPICS, "call/pause")
 S, STEP = 1_000_000, 10_000
+ASKED, LEAST = 1_800_000, 1_200_000         # `WhoseVoice`, in microseconds of speech
 AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 WHY = ("they talk", "the asker", "not judged", "its own", "nothing")
 middle = V.middle
@@ -142,6 +143,23 @@ def read(told, finds=False):
             now += next(([line] for line in reversed(order[:here - 1]) if not goes_on_now(line, moment)), [])
         return called + [line for line in now if line in waits and line not in called and not there_already(line, moment, its)]
 
+    # A call by name with nothing read before it: then the first voice in that line is the asker's, however much more is said.
+    opened = {body["line"] for _, body in of["hearing/line"] if (body.get("called") or {}).get("why") == "name" and not body.get("words_before_name")}
+
+    def speech(line):
+        return sum(to - since for since, to, of_, _ in talk if of_ == line)
+
+    def asks_from(line):
+        """When the line had its first 1.8 s of speech, or paused after 1.2 s of it: only then can it have a number of its own (`WhoseVoice`). None where it never had."""
+        had = 0
+        for since, to, of_, _ in sorted(one for one in talk if one[2] == line):
+            if had + to - since >= ASKED:
+                return since + ASKED - had
+            had += to - since
+            if had >= LEAST:
+                return to
+        return None
+
     def read_a_word(line, moment):
         return any(some for since, some in read_so[line] if since <= moment) or any(since <= moment for since in calls.get(line, ()))
 
@@ -222,7 +240,13 @@ def read(told, finds=False):
                      "its verdict": [settled[line][0] for _ in range(line in settled and not settled[line][1])]}
             facts = {name: min(some) for name, some in facts.items() if some}
             its_number = min((numbered[one] for one in its if one in numbered), default=None)
-            stood_for.append({"first": min(facts, key=facts.get) if facts else "nothing", "beside": (facts["the voice goes on beside"] - began[line]) / 1000 if "the voice goes on beside" in facts else None,
+            # In the order of `pai-hear` (`another_goes_on`): when it could first have asked whose voice the line is, and what it lacked then.
+            asked = asks_from(line)
+            beside = facts.get("the voice goes on beside")
+            why = "said" if beside is not None else "too little speech in it" if asked is None or asked > min(over.get(line, heard), heard) else "the asker has no number yet" if its_number is None or its_number > asked + S // 2 \
+                else "more than the first 1.8 s in the asker's line" if any(speech(one) > ASKED and one not in opened for one in its) else "both numbers there, and not said"
+            stood_for.append({"why": why, "asked": None if asked is None else (asked - began[line]) / 1000, "said_after": None if beside is None or asked is None else (beside - asked) / 1000,
+                              "from_asked": 0 if asked is None else max(0, min(over.get(line, heard), heard) - max(asked, ready)) / 1000, "first": min(facts, key=facts.get) if facts else "nothing", "beside": (facts["the voice goes on beside"] - began[line]) / 1000 if "the voice goes on beside" in facts else None,
                               "askers_number": None if its_number is None else (its_number - began[line]) / 1000, "its_number": (numbered[line] - began[line]) / 1000 if line in numbered else None,
                               "ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
                               "for": "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"})
@@ -256,6 +280,23 @@ def tell_why(found):
     late = lambda key: [line[key] / 1000 for line in some if line[key] is not None]
     print(f"the asker's number was on the bus before that line began in {sum(one <= 0 for one in late('askers_number'))}, later in {sum(one > 0 for one in late('askers_number'))}, by {middle([one for one in late('askers_number') if one > 0] or [0]):.1f} s, middle; "
           f"the line's own {middle(late('its_number') or [0]):.1f} s after it began, middle; longer than 1.8 s were {sum(line['lasted'] > 1800 for line in some)}")
+
+
+def tell_sorted(found):
+    """The same lines, each under the first thing that was missing. Set before any run, over 20 lines: one of them behind more than half is the piece; else there is no one piece."""
+    some = [line for one in found if one for line in one["stood_for"] if line["ms"] > 200 and line["by"] == "another's"]
+    many = collections.Counter(line["why"] for line in some)
+    print("\n| why the ear hadn't said that it's another's | lines | stood still, s, all | of that behind the moment it could have asked |\n|---|---:|---:|---:|")
+    for why, count in many.most_common():
+        of = [line for line in some if line["why"] == why]
+        print(f"| {why} | {count} | {sum(line['ms'] for line in of) / 1000:.1f} | {sum(line['from_asked'] for line in of) / 1000:.1f} |")
+    after = [line["said_after"] / 1000 for line in some if line["said_after"] is not None]
+    if after:
+        print(f"where it said so: {middle(after):.1f} s after it could have asked, middle; nine in ten {middle(after, 0.9):.1f}")
+    print("*Who else is in a line is known to the ear alone: it's within the last two rows.* The asker's number counts as there if it's on the bus within half a second; the ear has it sooner.")
+    says = "TOO FEW" if len(some) < 20 else f"THE PIECE: {many.most_common(1)[0][0]}" if many.most_common(1)[0][1] * 2 > len(some) else "NO ONE PIECE"
+    print(says)
+    return says
 
 
 def tell_words(found):
@@ -321,6 +362,7 @@ def main():
     if args.whose:
         tell_whose(found)
         tell_why(found)
+        tell_sorted(found)
         tell_words(found)
 
 
