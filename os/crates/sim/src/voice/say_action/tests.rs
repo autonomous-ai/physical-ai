@@ -759,6 +759,72 @@ fn what_is_due_never_goes_before_an_answer() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// "Careful, the curtain!", as the mind asks for it: at `skill`, and it answers nobody. It is said at once, though people talk, an
+/// answer is owed and what a person asked to be told of waits: `pai-speak`'s `Desk::may` and `Desk::quiet`. A remark isn't.
+#[test]
+fn the_minds_warning_waits_for_nobody() {
+    let wait = Duration::from_secs(10);
+    for warns in [true, false] {
+        let (root, bus, mut mind) = door(if warns { "warns" } else { "remarks" });
+        let mut lines = bus
+            .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+            .unwrap();
+        let mut world = bus
+            .publisher("world/state", pai_bus::Kind::Latest, "world")
+            .unwrap();
+        world
+            .publish_json(pai_bus::monotonic_us(), &json!({"someone_talking": true}))
+            .unwrap();
+        let mut asks = |id: &str, more: &[(&str, Value)]| {
+            let mut body = minds_words("d-1", minds_claim("skill", 20_000_000), 8_000_000);
+            body["answers"] = json!(false);
+            for (what, value) in more {
+                body[*what] = value.clone();
+            }
+            first_goal(&mut mind, id, &body)
+        };
+        let the_warning = [
+            ("text", json!("Careful, the curtain!")),
+            (ActRequest::WARNS, json!(warns)),
+        ];
+        // They talk.
+        assert!(asks("d-1-s1", &the_warning).is_ok());
+        let said = lines.recv(Duration::from_millis(1_500)).unwrap();
+        assert_eq!(said.is_some(), warns, "while they talk");
+        // What a person asked to be told of waits for them, at a higher rank.
+        let due = [
+            ("text", json!("Your train leaves.")),
+            ("claim", minds_claim("person", 20_000_000)),
+        ];
+        assert!(asks("due-1", &due).is_ok());
+        let answered = asks("d-1-s2", &the_warning);
+        assert_eq!(answered.is_ok(), warns, "{answered:?}");
+        // An answer is owed.
+        let mut told = bus
+            .subscribe_typed(VoiceNow::TOPIC, "test", VoiceNow::TYPE)
+            .unwrap();
+        let now_us = || bus.now().monotonic_us;
+        let verdict = json!({"line": "h-6", "called": {"open": true, "why": "name"}, "waited_ms": 9,
+            "at_us": 9, "settled": true});
+        bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+            .unwrap()
+            .publish_json(now_us(), &verdict)
+            .unwrap();
+        while !(told.recv(wait).unwrap().unwrap())
+            .parse::<VoiceNow>()
+            .unwrap()
+            .owed
+        {}
+        let answered = asks("d-1-s3", &the_warning);
+        if warns {
+            assert!(answered.is_ok(), "{answered:?}");
+        } else {
+            assert_eq!(answered.unwrap_err(), VoiceNow::ANSWER_FIRST);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
 /// A stop ends a talk whose words are still being written, though nothing sounds: `pai-speak`'s `Desk::stop`. What is asked
 /// after it is said. Beginning to speak is no stop.
 #[test]
