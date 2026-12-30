@@ -1,0 +1,9 @@
+World clock resets 0
+| first direct link per new id | near | far |
+|---|---:|---:|
+| gap at most one minute | 227 | 22 |
+| id lifetimes overlap or tie | 18 | 2 |
+| visit already under way beside old id | 4 | 0 |
+| visit began a minute or more later | 40 | 3 |
+| visit began within the gap | 2 | 0 |
+All direct links 318

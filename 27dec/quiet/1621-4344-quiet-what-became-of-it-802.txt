@@ -1,0 +1,45 @@
+| `stuffy-air`, last done by what it's told | questions | picked | none, or another | let go |
+|---|---:|---:|---:|---:|
+| never told as done | 3076 | 9 | 1062 | 2005 |
+| not on offer | 55 | 0 | 22 | 33 |
+| under 10 min | 14 | 0 | 8 | 6 |
+
+| picked at | how the act stood, one after the other |
+|---|---|
+| 09:08:04 | never told |
+| 09:30:25 | never told |
+| 10:09:03 | never told |
+| 10:16:44 | never told |
+| 10:19:54 | never told |
+| 10:21:56 | never told |
+| 10:52:11 | never told |
+| 10:53:02 | never told |
+| 11:06:00 | never told |
+
+ended as: never told 9
+- 09:08:06 Done: say: refused (others_are_talking)
+- 09:30:28 Done: say: refused (others_are_talking)
+- 10:09:05 Done: say: refused (others_are_talking)
+- 10:16:45 Done: say: refused (others_are_talking)
+- 10:19:55 Done: say: refused (others_are_talking)
+- 10:20:03 Done: say: refused (others_are_talking)
+- 10:20:25 Done: say: refused (on_a_call)
+- 10:20:27 Done: say: refused (on_a_call)
+- 10:20:43 Done: say: refused (others_are_talking)
+- 10:22:04 Done: say: dropped (user_interrupted)
+- 10:53:04 Done: say: refused (others_are_talking)
+- 10:55:47 Done: say: refused (others_are_talking)
+- 11:00:46 Done: say: refused (others_are_talking)
+- 11:01:07 Done: say: refused (others_are_talking)
+- 11:06:02 Done: say: dropped (others_are_talking)
+- 11:07:04 Done: say: refused (others_are_talking)
+- 11:22:55 Done: say: refused (others_are_talking)
+- 11:27:16 Done: say: refused (others_are_talking)
+- 11:28:25 Done: say: refused (others_are_talking)
+- 11:32:04 Done: say: refused (their_turn)
+- 11:58:58 Done: say: refused (on_a_call)
+- 11:59:00 Done: say: refused (on_a_call)
+- 12:15:23 Done: say: refused (others_are_talking)
+- 12:24:38 Done: say: refused (their_turn)
+- 12:29:38 Done: say: refused (their_turn)
+- 12:54:34 Done: say: refused (others_are_talking)
