@@ -14,6 +14,7 @@ the paragraph with the question alone is another; the list, the examples, the da
 **Bars, set before any call** (Quiet, 18:28):
 - `one by one` agrees at 0.6 or more, and at least 0.2 better than `today`. Else it isn't built, and no third wording is tried on these same moments
 - it names a skill at least half as often as `today`: one that always says "none" agrees with itself as well
+- and at most half as often again: one that sees the same hint due at every moment agrees with itself too, and nags (Quiet 2, #13196)
 - more than 1 in 20 without an answer, or without its last line: no verdict
 What it can't say: whether an answer is *right*. That's for two readers, before anything goes on a lamp."""
 import argparse, collections, datetime, itertools, re, sys  # noqa: E401
@@ -78,6 +79,8 @@ def tell(said):
     better = kappa["one by one"] >= 0.6 and kappa["one by one"] - (kappa["today"] or 0) >= 0.2
     if not better:
         return "NOT BUILT: it is a throw as well"
+    if share["one by one"] > 1.5 * share["today"]:
+        return "NOT BUILT: it names one far more often than today"
     return "HELD: two readers next" if share["one by one"] >= share["today"] / 2 else "NOT BUILT: it hardly names one any more"
 
 
@@ -98,6 +101,7 @@ def test():
     throws, sure, none = [["a", "", "", "", "a"]] * 40, [["a"] * 5] * 12 + [[""] * 5] * 28, [[""] * 5] * 39 + [["a"] * 5]
     assert tell({"today": throws, "one by one": sure}).startswith("HELD") and tell({"today": throws, "one by one": throws}).startswith("NOT BUILT: it is a throw")
     assert tell({"today": throws, "one by one": none}).startswith("NOT BUILT: it hardly") and tell({"today": sure, "one by one": sure}).startswith("NOT BUILT")
+    assert tell({"today": throws, "one by one": [["a"] * 5] * 38 + [[""] * 5] * 2}).startswith("NOT BUILT: it names one far more")
     assert tell({"today": throws, "one by one": [[None] * 5] * 5 + sure[5:]}).startswith("NO VERDICT") and tell({"today": throws, "one by one": [[""] * 5] * 40}).startswith("NOT BUILT: it always")
 
 
