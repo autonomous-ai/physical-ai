@@ -9,12 +9,13 @@ it been told that? Told and said again is one fault, never told is another. No m
 A remark is one of the thinking's that was said and began to sound (`lost_remarks.said`), with all its lines. **The same thing** goes by the words that carry it (`alike`): at least two of them in common, and half of
 the shorter one's. It's a measure for this count and nothing for a lamp. On thirty pairs made up by hand before any record was read it is right in as many as the first line of the print says: it takes two remarks about one thing for
 the same, whatever each says of it, and misses one that shares no word with the first. So `--pairs FILE` writes the words of each pair found, for a reader **on the Mac the record lies on**; only its user can read that file.
-**Told:** the first remark's words stood in what the thought behind the second was given (at least the first forty letters of one of its lines).
+**Told:** the first remark's words stood in what the thought behind the second was given (at least the first forty letters of one of its lines). And in what the *talk* was given that found the words for it, as a line of its own: a thought says what
+about, the talk says how, and one that knows of the first says "still" or leaves it (Echo).
 
 **Bar, set before any run** (Quiet, 30 December, 21:05): at most 1 of 10 remarks says again what was said within the hour. Under ten remarks: too few to say. **It has to find what
 is known:** on 30 December at 16:38:46, 16:40:42 and 16:47:57 the lamp told of its full disk; fewer than two of those as said again, and the measure is no good for this record. It knows the plain words of English alone. *What it can't say:* whether saying it again was right: "it rings in a minute" and then "it rings now" is
 no repeat to anybody, a disk that fills up is by the second time."""
-import argparse, collections, datetime, json, os, pathlib, re, sys  # noqa: E401
+import argparse, collections, datetime, json, os, pathlib, re, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import lost_remarks  # noqa: E402
@@ -91,15 +92,24 @@ def remarks(bus):
 
 
 def given(folder, names):
-    """{the thought's id: all it was given, None where a part of it isn't in the record}"""
-    parts, out = {}, {}
+    """{the thought's id: all it was given, None where a part of it isn't in the record}, and the same of the talk that said it"""
+    parts, out, talk = {}, {}, {}
     for row in rows(folder):
         if row.get("what") == "part":
             parts[row["is"]] = row["text"]
-        elif row.get("what") == "asked" and row.get("id") in names and row["id"] not in out:
+            continue
+        if row.get("what") != "asked":
+            continue
+        # The talk's own rows name the wish they are for. All its rounds are one.
+        wish = lost_remarks.step(of(row, "facts", "cause_id")) if row.get("by") == "talker" and of(row, "facts", "cause") == "moment" else None
+        if wish in names or row.get("id") in names and row["id"] not in out:
             each = [text_of(one.get("content"), parts) for one in of(row, "words", "messages") or []]
-            out[row["id"]] = None if None in each or not each else "\n".join(each)
-    return out
+            whole = None if None in each or not each else "\n".join(each)
+            if wish in names:
+                talk[wish] = None if whole is None or wish in talk and talk[wish] is None else talk.get(wish, "") + "\n" + whole
+            else:
+                out[row["id"]] = whole
+    return out, talk
 
 
 def was_told(first, whole):
@@ -110,7 +120,7 @@ def was_told(first, whole):
     return "told" if any(flat(line)[:40] in whole for line in first) else "never told"
 
 
-def count(all_, begin, whole):
+def count(all_, begin, whole, talk):
     """[(ms, ms since the first, "the very same words" or "in other words", told?, the first's lines, its own)] of each remark from `begin` on that says again what one of the hour before did, the nearest."""
     out = []
     for n, (at, _, name, lines) in enumerate(all_):
@@ -121,7 +131,7 @@ def count(all_, begin, whole):
                 break
             text, was = " ".join(lines), " ".join(first)
             if alike(text, was) or text.lower() == was.lower():
-                out.append((at, at - before, "the very same words" if text.lower() == was.lower() else "in other words", was_told(first, whole.get(name)), first, lines))
+                out.append((at, at - before, "the very same words" if text.lower() == was.lower() else "in other words", was_told(first, whole.get(name)), first, lines, was_told(first, talk.get(name))))
                 break
     return out
 
@@ -134,7 +144,8 @@ def tell(found, of_all):
         low = most
         print(f"| {name} | {len(its)} | " + " | ".join(str(sum(one[at] == what for one in its)) for at, what in ((2, "the very same words"), (2, "in other words"), (3, "told"), (3, "never told"), (3, "not known"))) + " |")
     clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M:%S")
-    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}" for at, ago, how, told, *_ in found) or "none"))
+    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" for at, ago, how, told, _, _, talk in found) or "none"))
+    print("the talk that found the words: " + ", ".join(f"{what} {sum(one[6] == what for one in found)}" for what in ("told", "never told", "not known")) + f" · told neither there nor in the thought: {sum(one[3] == one[6] == 'never told' for one in found)}")
     verdict = f"{len(found)} of {of_all} remarks said again what was said within the hour: "
     verdict += "too few to say" if of_all < 10 else "HELD" if 10 * len(found) <= of_all else "MISSED"
     print("\n" + verdict)
@@ -164,11 +175,24 @@ def test():
     all_ = remarks(bus)
     assert [name for *_, name, _ in all_] == ["t-1", "t-2", "t-3", "t-4", "t-6"], all_
     whole = {"t-2": 'you said: "My disk is almost full, by the way."', "t-3": "nothing of it"}
-    found = count(all_, 0, whole)
+    talk = {"t-2": "Nothing of it.", "t-3": "you said: 'My disk is almost full, by the way.'"}
+    found = count(all_, 0, whole, talk)
+    assert [one[6] for one in found] == ["never told", "told"], found
     # Behind an hour it's no repeat any more, and an answer is none.
     assert [(ago // 60_000, how, told) for _, ago, how, told, *_ in found] == [(1, "the very same words", "told"), (8, "in other words", "never told")], found
+    _record()
     assert tell(found, len(all_)).endswith("too few to say") and tell(found, 20).endswith("HELD") and tell(found, 19).endswith("MISSED")
-    assert was_told(["x"], None) == "not known" and count(all_, at + 5 * 60_000, whole) == found[1:]
+    assert was_told(["x"], None) == "not known" and count(all_, at + 5 * 60_000, whole, talk) == found[1:]
+
+
+def _record():
+    """What the thought and the talk were given, out of the record's own rows."""
+    asked = lambda by, name, words, **facts: {"what": "asked", "by": by, "id": name, "facts": facts, "words": {"messages": [{"content": words}]}}
+    each = [{"what": "part", "is": "p", "text": "you are a lamp"}, asked("stream", "t-2", {"part": "p"}), asked("talker", "d-1", "first", cause="moment", cause_id="t-2-0"), asked("talker", "d-1", "and more", cause="moment", cause_id="t-2-0"),
+            asked("talker", "d-2", "his line", cause="line", cause_id="l-1"), asked("stream", "t-9", "another"), asked("talker", "d-3", {"part": "gone"}, cause="moment", cause_id="t-3-0-again-1")]
+    with tempfile.TemporaryDirectory() as folder:
+        pathlib.Path(folder, "day.1.jsonl").write_text("".join(json.dumps(row) + "\n" for row in each))
+        assert given(folder, {"t-2", "t-3"}) == ({"t-2": "you are a lamp"}, {"t-2": "\nfirst\nand more", "t-3": None}), given(folder, {"t-2", "t-3"})
 
 
 def main():
@@ -192,12 +216,12 @@ def main():
     own = [one for one in all_ if one[0] >= begin]
     if not own:
         sys.exit("NOTHING READ: no remark of its own in that time")
-    found = count(all_, begin, given(asked.record, {one[2] for one in own}))
+    found = count(all_, begin, *given(asked.record, {one[2] for one in own}))
     print(how_good()[1] + "\n")
     tell(found, len(own))
     if asked.pairs:
         with open(os.open(asked.pairs, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as to:
-            to.writelines(json.dumps({"at": at, "min": round(ago / 60_000, 1), "told": told, "first": first, "again": lines}, ensure_ascii=False) + "\n" for at, ago, _, told, first, lines in found)
+            to.writelines(json.dumps({"at": at, "min": round(ago / 60_000, 1), "told": told, "talk": talk, "first": first, "again": lines}, ensure_ascii=False) + "\n" for at, ago, _, told, first, lines, talk in found)
     return None
 
 
