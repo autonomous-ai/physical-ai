@@ -20,7 +20,7 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 
 **With `--bus`** (world/doing world/state) a second table (Quiet 2, #13196, set on 30 Dec, 18:55, before any run). Two things are read off the lamp's senses and no longer off its thoughts:
 - *somebody works* is also whoever the eyes read as working or reading just then (`world/doing`, which holds for 3 s), though others talk behind them. Until then a word anywhere in the room within half a minute made a talk of it, and five hours of an office had five such occasions.
-- **what goes on between two thoughts** is read off `world/state` as well, one a 10 s, by the same table (30 Dec, 22:55, before any run behind the door; Arena's twelve talks with a quiet between them were three, 8226067622 on #13270). A scene is over once it was another kind for a minute, whether a thought fell into that or not; and a talk that no thought fell into is one: what comes after it is *right after a talk*, one occasion for each talk. **Where nothing was recorded nobody knows, and that begins no scene and ends none; so with `world/state` missing for more than a tenth of the time there is no table, nor one without `world/doing` where somebody was in view**
+- **what goes on between two thoughts** is read off `world/state` as well, every reading of it, by the same table (30 Dec, 22:55, before any run behind the door; Arena's twelve talks with a quiet between them were three, 8226067622 on #13270). A scene is over once it was another kind for a minute, whether a thought fell into that or not; and a talk that no thought fell into is one: what comes after it is *right after a talk*, one occasion for each talk. **Where nothing was recorded nobody knows, and that begins no scene and ends none; so with `world/state` missing for more than a tenth of the time there is no table, nor one without `world/doing` where somebody was in view**
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
 **A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, thoughts that came to nothing counted as well (`goes_on`), for *a sound* with each
@@ -81,23 +81,21 @@ def goes_on(last, at, seen, lost):
 
 
 def senses(files):
-    """([(when, whether they work)] by the eyes, [(when, whether anybody is in view)] and [(when, the kind that lasts)], one a 10 s, and the talks with it to the moment), of the bus."""
+    """([(when, whether they work)] by the eyes, [(when, whether anybody is in view)] one a 10 s, and to the moment the kinds that last (`runs`) and the talks with it), of the bus."""
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "restless"))
     import real_talk
     real_talk.WANTED = ("world/doing", "world/state")
-    works, there, open_at = [], {}, []
+    works, there, worlds = [], {}, []
     for name in files:
         for at, topic, body in real_talk.rows(name):
             if topic == "world/doing":
                 works.append((at, body.get("kind") in ("working", "reading")))
             else:
-                if body.get("conversation_open"):
-                    open_at.append(at)
-                # A talk that was open for a moment of the ten seconds was open.
-                was = there.get(at // 10_000, (0, {}))[1]
-                there[at // 10_000] = at, {name: body.get(name) for name in ("people_in_view", "heard", "here")} | {"conversation_open": bool(body.get("conversation_open") or was.get("conversation_open"))}
-    works, there = sorted(works), [there[slot] for slot in sorted(there)]
-    return works, [(at, (world["people_in_view"] or 0) > 0) for at, world in there], [(at, lasting(world, at, works)) for at, world in there], talks(sorted(open_at))
+                there[at // 10_000] = at, (body.get("people_in_view") or 0) > 0
+                worlds.append((at, {name: body.get(name) for name in ("people_in_view", "heard", "here", "conversation_open")}))
+    works.sort()
+    worlds.sort(key=lambda one: one[0])
+    return works, sorted(there.values()), runs((at, lasting(world, at, works)) for at, world in worlds), talks(at for at, world in worlds if world["conversation_open"])
 
 
 def at_work(works, at):
@@ -121,20 +119,30 @@ def lasting(world, at, works):
     return "somebody works" if seen else BESIDE[1] if with_me.of(world, "here", "someone") is not False else "nobody there"
 
 
+def runs(readings):
+    """[[from, to, kind]] of (when, kind), in order: each kind for as long as it lasted, till the reading that says another. Over a hole of more than 20 s nobody knows, and none lasts across it."""
+    out = []
+    for at, kind in readings:
+        if out and at - out[-1][1] <= 20_000:
+            out[-1][1] = at
+            if out[-1][2] == kind:
+                continue
+        out.append([at, at, kind])
+    return out
+
+
 def was_otherwise(last, at, kind, lasts):
-    """Whether the senses show, between `last` and `at`, a minute of anything but `kind`. What they don't know is neither."""
-    run = None
-    for when, other in lasts[bisect.bisect_right(lasts, (last, "~")):bisect.bisect_left(lasts, (at, ""))]:
+    """Whether the senses show, between `last` and `at`, a minute of anything but `kind`, to the moment: by one reading in ten seconds 55 s were a minute or none as the clock's tens fell (Arena, 8227767310). What they don't know is neither."""
+    since = until = None
+    for begin, end, other in lasts[max(0, bisect.bisect_right(lasts, [last, 10**16]) - 1):bisect.bisect_left(lasts, [at])]:
+        begin, end = max(begin, last), min(end, at)
         if other == kind:
-            run = None
-        elif other == UNKNOWN:
-            continue
-        elif run is None or when - run[1] > 20_000:
-            run = when, when
-        else:
-            run = run[0], when
-        if run and run[1] - run[0] >= MINUTE - 10_000:
-            return True
+            since = None
+        elif other != UNKNOWN and end >= begin:
+            since = begin if since is None or begin - until > 20_000 else since
+            until = end
+            if until - since >= MINUTE:
+                return True
     return False
 
 
@@ -324,7 +332,7 @@ def test():
     # A door that lets fifty thoughts an hour through: by the senses the still hour is one scene again, and whoever was out of view for a while begins a new one. A minute of talk between is a scene between.
     few = [(at, 0, 0, 0, {**one, "heard": {"spoke_ms_ago": 1_000 if talks else 90_000}}, "thought: a grey sky", 0) for at, talks in ((n * 72_000, False) for n in range(50))]
     view = [(at, True) for at in range(0, 3_600_000, 10_000)]
-    as_kinds = lambda its: [(at, "somebody works" if yes else "nobody there") for at, yes in its]  # noqa: E731
+    as_kinds = lambda its: runs((at, "somebody works" if yes else "nobody there") for at, yes in its)  # noqa: E731
     gone = [(at, not 1_000_000 < at < 1_200_000) for at, _ in view]
     say = [(*few[21][:4], {**one, "heard": {"spoke_ms_ago": 1_000}}, *few[21][5:]) if n == 21 else each for n, each in enumerate(few)]
     works = lambda these, **more: count(kinds(these, {}, **more))[2]["somebody works"]  # noqa: E731
@@ -339,7 +347,7 @@ def test():
         of, _, occasions = count(kinds(speech, {}, works=given, lasts=as_kinds(view)))
         assert (of["somebody works"], occasions["somebody works"], of["people talk"], of[UNKNOWN]) == (thoughts, scenes, 0, 50 - thoughts), (of, occasions)
     # A "no" of the eyes is one: they talk.
-    assert {kind for _, _, kind, _ in kinds(speech, {}, works=[(at, False) for at, _ in eyes], lasts=[(at, "people talk") for at, _ in view])} == {"people talk"}
+    assert {kind for _, _, kind, _ in kinds(speech, {}, works=[(at, False) for at, _ in eyes], lasts=runs((at, "people talk") for at, _ in view))} == {"people talk"}
     # Arena's: half the recording is missing, or all of it is another hour's. That nobody knows is no scene, and it is said.
     half = [one for one in view if one[0] < 1_800_000]
     assert works(few, lasts=as_kinds(half)) == 6 and round(missing(half, 0, 3_600_000), 1) == 0.5 and missing(view, 0, 3_600_000) == 0
@@ -369,6 +377,9 @@ def test():
     for later in range(10):
         of, _, occasions = scenes(180, open_until=5, thinks=(6, 8), every=180, later=later)
         assert (of["right after a talk"], sum(of.values()), occasions["right after a talk"]) == (24, 24, 12), (later, of, occasions)
+    # Whether a quiet lasted a minute doesn't hang on where the clock's tens fall (Arena, 8227767310): speech till 35 s is one till 65, so of 120 there are 55 left, and of 125 a minute.
+    for later in range(10):
+        assert [scenes(65, every=every, later=later)[2]["people talk"] for every in (120, 124, 125)] == [3, 3, 12], later
     # The thoughts in one talk are one, though they lie minutes apart; and a quiet of under a minute ends nothing.
     assert scenes(0, open_until=120)[2]["in a talk"] == 3 and scenes(0, open_until=80, thinks=(5, 70))[2]["in a talk"] == 3
     # Over a boundary it counts once in both windows together.
