@@ -435,7 +435,7 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
         fresh.faced_lines.extend(event.r#ref.clone());
     }
     if event.kind == WorldEventKind::Muted {
-        fresh.is_hushed(event.at_us, "they muted you");
+        fresh.is_hushed(event.at_us, stream::MUTED);
     }
     // Whether anything was said in it the stream knows.
     fresh.talk_over |= event.kind == WorldEventKind::ConversationOver;
@@ -536,6 +536,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
     }
 }
 
+/// `pai-mind` asked twice whether a warning tells of a danger, and it was clearly none.
+const NO_DANGER: &str = "no_danger";
+
 /// Whether it was left unsaid as somebody spoke first.
 fn spoke_first(why: &str) -> bool {
     [pai_mind::moment::quiet::SUPERSEDED, "user_interrupted"].contains(&why)
@@ -613,6 +616,12 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         if (outcome.why.as_deref()).is_some_and(spoke_first) {
             fresh.gave_way.push(outcome.ask.clone());
         }
+    }
+    let unsaid = own && what == "talk" && matches!(outcome.outcome, Went::Dropped | Went::Failed);
+    let is_settled = (outcome.why.as_deref())
+        .is_some_and(|why| [pai_mind::moment::quiet::ALREADY_SAID, NO_DANGER].contains(&why));
+    if unsaid && !is_settled {
+        fresh.unsaid.push(outcome.ask.clone());
     }
     // A skill's run of which nothing was begun, for the same reason: it is kept too ([`Stream::skill_for_room`]).
     let its_run = own && (outcome.who, outcome.outcome) == (Actor::Skills, Went::Dropped);
@@ -1837,6 +1846,11 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                // Behind what it found, which it is told with; and also of a place where nothing has changed.
+                if let Some(hurt) = describer.sees_hurt() {
+                    fresh.hurts(&hurt);
+                }
+                fresh.safe.extend(describer.sees_no_more());
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
@@ -2898,6 +2912,26 @@ mod tests {
             talk.heard = heard;
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
+        }
+        // What wasn't said is told as that by whatever word it was dropped with, a new one too: a warning among them is kept.
+        for (how, why, unsaid) in [
+            ("dropped", "held", true),
+            ("dropped", "not_for_lamp", true),
+            ("dropped", "a_word_nobody_knows_yet", true),
+            ("failed", "voice", true),
+            ("dropped", "already_said", false),
+            ("dropped", "no_danger", false),
+            ("did", "x", false),
+        ] {
+            let mut fresh = Fresh::default();
+            let why = Some(why).filter(|_| how != "did");
+            outcome_told(
+                &ended("run-5-7", "voice", "talk", how, why),
+                "run",
+                9,
+                &mut fresh,
+            );
+            assert_eq!(!fresh.unsaid.is_empty(), unsaid, "{how} {why:?}");
         }
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
         for (ask, how, why, told) in [
