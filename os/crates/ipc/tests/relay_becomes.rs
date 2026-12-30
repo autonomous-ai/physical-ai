@@ -51,41 +51,67 @@ fn the_next_program_without_a_guard_says_its_lines_and_ends_well() {
     );
 }
 
+/// The part becomes a program that does not exist, says a line, gives it time to go and ends with 7, if it still can.
+fn goes_on_after_no_such_program() -> ! {
+    let _log = log_relay::guard();
+    let error = log_relay::replace_with(&mut Command::new("/no/such/program"));
+    eprintln!("still here: {error}");
+    log_relay::finish(Duration::from_millis(300));
+    std::process::exit(if error.kind() == std::io::ErrorKind::NotFound {
+        7
+    } else {
+        1
+    });
+}
+
+/// How the part `test` ends with `log` for its log: its code, or none if a signal ended it or it stands still.
+fn ends(test: &str, log: UnixStream) -> Option<i32> {
+    let mut part = as_role(test, "guarded")
+        .stdout(Stdio::null())
+        .stderr(OwnedFd::from(log))
+        .spawn()
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < until {
+        if let Some(status) = part.try_wait().unwrap() {
+            return status.code();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    part.kill().unwrap();
+    part.wait().unwrap();
+    None
+}
+
+/// Past the relay its line would wait for good.
 #[test]
 fn a_program_that_cannot_be_started_leaves_the_guard_on() {
-    const NAME: &str = "a_program_that_cannot_be_started_leaves_the_guard_on";
     if role().is_some() {
-        let _log = log_relay::guard();
-        let error = log_relay::replace_with(&mut Command::new("/no/such/program"));
-        // Past the relay this line would wait for good.
-        eprintln!("still here: {error}");
-        std::process::exit(if error.kind() == std::io::ErrorKind::NotFound {
-            7
-        } else {
-            1
-        });
+        goes_on_after_no_such_program();
     }
-    // A log that takes no more, and its other end, which nobody reads.
     let (_unread, mut full) = UnixStream::pair().unwrap();
     full.set_nonblocking(true).unwrap();
     while full.write(&[b'\n'; 1_024]).is_ok() {}
     full.set_nonblocking(false).unwrap();
-    let mut part = as_role(NAME, "guarded")
-        .stdout(Stdio::null())
-        .stderr(OwnedFd::from(full))
-        .spawn()
-        .unwrap();
-    let until = Instant::now() + Duration::from_secs(20);
-    let ended = loop {
-        if let Some(status) = part.try_wait().unwrap() {
-            break status.code();
-        }
-        if Instant::now() > until {
-            part.kill().unwrap();
-            part.wait().unwrap();
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    assert_eq!(ended, Some(7));
+    assert_eq!(
+        ends("a_program_that_cannot_be_started_leaves_the_guard_on", full),
+        Some(7)
+    );
+}
+
+/// As where the journal began again: an `exec` that failed leaves SIGPIPE at its default, and the next line would end it.
+#[test]
+fn a_program_that_cannot_be_started_leaves_it_safe_from_a_broken_log() {
+    if role().is_some() {
+        goes_on_after_no_such_program();
+    }
+    let (gone, broken) = UnixStream::pair().unwrap();
+    drop(gone);
+    assert_eq!(
+        ends(
+            "a_program_that_cannot_be_started_leaves_it_safe_from_a_broken_log",
+            broken
+        ),
+        Some(7)
+    );
 }

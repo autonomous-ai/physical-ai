@@ -165,17 +165,34 @@ pub fn finish(longest: Duration) {
 
 /// Become `program`, as its `exec` does, with the stderr this process was given back in its place: the relay ends with this
 /// process, and the next one's first line would go into a pipe nobody reads. The last lines are given half a second first.
-/// Returns only if `program` cannot be started, with why; the relay is in place again then.
+/// Returns only if `program` cannot be started, with why; the relay is in place again then, and a broken pipe ends this
+/// process no more than before. A line of another thread's in between goes straight to the journal, and waits if that is full.
 pub fn replace_with(program: &mut Command) -> io::Error {
     let Some(relay) = RELAY.get() else {
-        return program.exec();
+        return exec(program);
     };
     finish(LAST_LINES);
     if let Err(error) = rustix::stdio::dup2_stderr(&relay.real) {
         return error.into();
     }
-    let error = program.exec();
+    let error = exec(program);
     let _ = rustix::stdio::dup2_stderr(&relay.write);
+    error
+}
+
+/// `program`'s `exec`, which sets SIGPIPE to its default for the next program and leaves it so when that cannot be started:
+/// a write into a journal's stream that broke would then end this process. What stood before is put back.
+#[allow(unsafe_code)]
+fn exec(program: &mut Command) -> io::Error {
+    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
+    let ignore = SigAction::new(SigHandler::SigIgn, SaFlags::empty(), SigSet::empty());
+    // SAFETY: no handler of ours is set, the signal is only ignored, as the runtime of a Rust program has it from its start.
+    let before = unsafe { sigaction(Signal::SIGPIPE, &ignore) };
+    let error = program.exec();
+    if let Ok(before) = before {
+        // SAFETY: what is set stood there before, as the kernel gave it.
+        let _ = unsafe { sigaction(Signal::SIGPIPE, &before) };
+    }
     error
 }
 
