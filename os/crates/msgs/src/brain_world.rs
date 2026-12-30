@@ -1043,6 +1043,9 @@ pub enum WorldEventKind {
     /// Someone began to talk, to the lamp or not.
     Talking,
     TalkingOver,
+    /// People who talked to each other or into a phone have stopped: a while after the last such line, with nobody in the middle of
+    /// one. Once for each talk; `since_us` is when that line ended.
+    OthersQuiet,
     /// A talk with the lamp opened.
     Conversation,
     ConversationOver,
@@ -1128,6 +1131,7 @@ impl WorldEventKind {
             | Self::Paused
             | Self::Talking
             | Self::TalkingOver
+            | Self::OthersQuiet
             | Self::FacedLine
             | Self::Heard
             | Self::Judged
@@ -1155,7 +1159,7 @@ impl WorldEventKind {
     pub fn is_speech_edge(self) -> bool {
         matches!(
             self,
-            Self::Talking | Self::TalkingOver | Self::Paused | Self::FacedLine
+            Self::Talking | Self::TalkingOver | Self::OthersQuiet | Self::Paused | Self::FacedLine
         )
     }
 
@@ -1213,6 +1217,7 @@ impl WorldEventKind {
             self,
             Self::Talking
                 | Self::TalkingOver
+                | Self::OthersQuiet
                 | Self::Paused
                 | Self::Conversation
                 | Self::ConversationOver

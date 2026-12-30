@@ -53,6 +53,7 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::FacedLine
         | Kind::Talking
         | Kind::TalkingOver
+        | Kind::OthersQuiet
         | Kind::Paused
         | Kind::Heard
         | Kind::Judged => false,

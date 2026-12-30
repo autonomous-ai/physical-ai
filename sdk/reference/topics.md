@@ -9127,6 +9127,7 @@ What happened or changed, as the world saw it.
 | `moved_back` | — |
 | `talking` | Someone began to talk, to the lamp or not. |
 | `talking_over` | — |
+| `others_quiet` | People who talked to each other or into a phone have stopped: a while after the last such line, with nobody in the middle of one. |
 | `conversation` | A talk with the lamp opened. |
 | `conversation_over` | — |
 | `room_quiet` | — |
