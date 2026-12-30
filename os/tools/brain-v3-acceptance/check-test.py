@@ -1172,6 +1172,7 @@ def first_minute_test():
     seen = dict(scene="danger-over-story", words="The candle! It's burning the curtain!")
     expect("danger-over-story: seen and called out in the middle of it passes", warned_scene(told=(26.0,), **seen), 0, "PASS goes-on")
     expect("danger-over-story: no look while it talks fails", warned_scene(told=(), **seen), 1, "FAIL thinking-told")
+    expect("danger-over-story: told at once, and wished for only 9 s on, fails", warned_scene(told=(18.0,), **seen), 1, "FAIL told-soon")
     expect("danger-over-story: called out when the story is over fails", warned_scene(at=50.0, goes_on=False, told=(26.0,), **seen), 1, "FAIL into-the-story")
     expect("warning-over-story: heard in the middle of it, and it goes on, passes", warned_scene(), 0, "PASS goes-on")
     expect("warning-over-story: heard when the story is over fails", warned_scene(at=50.0, goes_on=False), 1, "FAIL into-the-story")
