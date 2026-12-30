@@ -87,6 +87,19 @@ def kinds(found, named, whoever=COMES):
         yield at, words, kind, first
 
 
+def who_came(found, named, whoever=COMES):
+    """(when, came or went, whether a face was in view and the world had somebody here within the minute around it) of each new one, as a thought first had it. A person who comes to a real lamp is seen or heard by it at some time in that minute."""
+    known, out, there = None, [], []
+    for at, _, _, _, world, _, _ in found:
+        there.append((at, (world.get("people_in_view") or 0) > 0, with_me.of(world, "here", "someone") is True))
+        told = [named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or []]
+        entries = {(one.get("n"), one.get("kind"), one.get("at_us")) for one in told}
+        out += [(at, kind) for _, kind, _ in sorted(entries - (entries if known is None else known), key=str) if kind in whoever]
+        known = entries if known is None else known | entries
+    near = lambda at, n: any(one[n] for one in there if abs(one[0] - at) <= MINUTE)  # noqa: E731
+    return [(at, kind, near(at, 1), near(at, 2)) for at, kind in out]
+
+
 def count(found, without=()):
     late, of, new, occasions = collections.deque(), collections.Counter(), collections.Counter(), collections.Counter()
     for at, words, kind, first in found:
@@ -157,6 +170,9 @@ def test():
     # Ten who come and go 90 s apart are ten, however close each minute lies to the next.
     comers = [(at, "a grey sky", {**one, "happened": {"entries": [{"n": n, "kind": ("arrived", "left")[n % 2], "at_us": n} for n in range(at // 90 + 1)]}}) for at in range(0, 990, 5)]
     assert day(comers)[1][2]["somebody comes or goes"] == 10, day(comers)[1][2]
+    world = lambda n, seen: {"people_in_view": seen, "here": {"someone": bool(seen)}, "happened": {"entries": [{"n": k, "kind": "arrived", "at_us": k} for k in range(n)]}}  # noqa: E731
+    found = [(at * 1_000, 0, 0, 0, world(n, seen), "", 0) for at, n, seen in ((0, 1, 0), (10, 2, 0), (100, 2, 0), (200, 3, 0), (230, 3, 1))]
+    assert who_came(found, {}) == [(10_000, "arrived", False, False), (200_000, "arrived", True, True)], who_came(found, {})
     # An hour alone is six of ten minutes, and whoever is gone for over a minute has begun anew.
     alone = [(n * 20, f"q{n}", empty) for n in range(180)]
     assert day([(at, "a grey sky", world) for at, _, world in alone])[1][2]["nobody there"] == 6
@@ -176,5 +192,10 @@ if __name__ == "__main__":
         found = list(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")))
         named = events(sys.argv[1])
         tell(*count(kinds(found, named), out))
+        since = sees.clock("--from", "2026-01-01 00:00")
+        print("\nEach who came or left, and whether within a minute of it a face was in view, and the world had somebody here:\n\n| when | | a face | somebody here |\n|---|---|---|---|")
+        for at, kind, face, here in who_came(found, named):
+            if at >= since and not any(a <= at < b for a, b in out):
+                print(f"| {sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE):%d., %H:%M:%S} | {kind} | {'yes' if face else 'no'} | {'yes' if here else 'no'} |")
         print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")
         tell(*count(kinds(found, named, FACES_TOO), out))
