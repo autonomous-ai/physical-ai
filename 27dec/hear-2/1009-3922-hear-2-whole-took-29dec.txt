@@ -1,0 +1,28 @@
+2645 whole readings: read 500, given up 1798, not read 347 ; second tries 28
+of those read: the middle 1.33 s, nine in ten 2.27 s, the longest 9.23 s
+
+| mean s | readings | connected | sent | answered | read |
+|---|---:|---:|---:|---:|---:|
+| under 1.2 s | 193 | 0.07 | 0.02 | 0.84 | 0.00 |
+| 1.2 s and more | 307 | 0.16 | 0.11 | 1.56 | 0.00 |
+the largest part of the 307 slow ones: {'answered': 304, 'connected': 3} ; second tries among them 0
+
+| the line is | readings | in all, s: the middle | nine in ten | given up or not read |
+|---|---:|---:|---:|---:|
+| under 3 s | 179 | 1.10 | 1.55 | 438 |
+| 3 to 6 s | 113 | 1.28 | 1.89 | 303 |
+| 6 to 12 s | 86 | 1.50 | 2.10 | 363 |
+| 12 s and more | 122 | 1.89 | 2.92 | 1041 |
+
+| hour | readings | with a new connection | which took, s: the middle | nine in ten | answered, lines under 3 s | the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 08 | 13 | 8 | 0.131 | 0.444 | 6 | 1.125 | 1.489 |
+| 09 | 90 | 59 | 0.144 | 0.204 | 42 | 1.036 | 1.457 |
+| 10 | 33 | 20 | 0.158 | 0.214 | 17 | 1.067 | 1.337 |
+| 11 | 82 | 64 | 0.148 | 0.197 | 21 | 1.094 | 1.468 |
+| 12 | 26 | 16 | 0.144 | 0.182 | 22 | 1.001 | 1.290 |
+| 13 | 18 | 12 | 0.151 | 0.181 | 11 | 1.056 | 1.371 |
+| 14 | 45 | 34 | 0.163 | 0.217 | 12 | 0.973 | 1.289 |
+| 15 | 41 | 24 | 0.177 | 0.223 | 12 | 0.572 | 0.926 |
+| 16 | 58 | 38 | 0.158 | 0.208 | 20 | 1.081 | 1.389 |
+| 17 | 94 | 69 | 0.173 | 0.214 | 16 | 0.997 | 1.552 |
