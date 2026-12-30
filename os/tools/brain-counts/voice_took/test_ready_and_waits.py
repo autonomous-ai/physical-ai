@@ -189,11 +189,14 @@ class Ready(unittest.TestCase):
         for told, says in (([now(11.9, "l-0"), now(12.5, None)], no), ([now(11, None)], no), ([now(11.9, None), now(13.3, "l-1")], no), ([now(10, "l-0"), now(11.9, "l-1")], yes), ([now(11.9, "l-0"), now(12.5, "l-1")], yes),
                            ([now(9.5, "l-1")], yes), ([], unknown), ([now(8, None)], unknown), ([now(8, "l-0")], unknown), ([now(8, "l-1")], unknown), ([now(9.5, None)], unknown), ([now(12.4, None)], unknown), ([now(13.3, None)], unknown)):
             self.assertEqual(why(13.9, [its, *other(13.2), *told]), [(says, 1800)], told)
+        kind = lambda *told: day(10.3, 13.9, [*told, *other(13.2)])["stood_for"][0]["asker"]
+        self.assertEqual([kind(its), kind(line("l-1", 9.8, 1, **name), *long_ask), kind(line("l-1", 9.8, 1, **name, words_before_name=True), *long_ask), kind(its, *long_ask)],
+                         ["short", "long, opens with its name", "long, words before its name", "long, no name in it"])
         (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
         self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
 
     def test_what_the_sorting_says(self):
-        one = lambda why: {"stood_for": [{"why": why, "by": "another's", "ms": 900, "from_asked": 300, "said_after": None}]}
+        one = lambda why: {"stood_for": [{"why": why, "by": "another's", "ms": 900, "from_asked": 300, "said_after": None, "asked": 1800}]}
         with contextlib.redirect_stdout(io.StringIO()):
             says = [R.tell_sorted([one("a")] * a + [one("b")] * b) for a, b in ((11, 9), (10, 10), (19, 0))]
         self.assertEqual(says, ["THE PIECE: a", "NO ONE PIECE", "TOO FEW"])

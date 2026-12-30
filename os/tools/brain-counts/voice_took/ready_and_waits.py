@@ -264,7 +264,11 @@ def read(told, finds=False):
             why = "said" if beside is not None else "too little speech in it" if asked is None or asked > min(over.get(line, heard), heard) else "the asker has no number yet" if its_number is None or its_number > asked + S // 2 \
                 else "more than the first 1.8 s in the asker's line" if any(speech(one) > ASKED and one not in opened for one in its) \
                 else {True: "both numbers there, and not said", False: "the voice didn't name the asker's line", None: "not known whom the voice named"}[names(its, asked, min(over.get(line, heard), heard))]
-            stood_for.append({"why": why, "asked": None if asked is None else (asked - began[line]) / 1000, "said_after": None if beside is None or asked is None else (beside - asked) / 1000,
+            # What the asker's own line was like, whatever the ear said: is the label "more in it" the ear's own?
+            named_in = [body for _, body in of["hearing/line"] if body["line"] in its and (body.get("called") or {}).get("why") == "name"]
+            asker = "short" if not any(speech(one) > ASKED for one in its) else "long, opens with its name" if any(one in opened for one in its) \
+                else "long, words before its name" if any(body.get("words_before_name") for body in named_in) else "long, no name in it"
+            stood_for.append({"why": why, "asker": asker, "asked": None if asked is None else (asked - began[line]) / 1000, "said_after": None if beside is None or asked is None else (beside - asked) / 1000,
                               "from_asked": 0 if asked is None else max(0, min(over.get(line, heard), heard) - max(asked, ready)) / 1000, "first": min(facts, key=facts.get) if facts else "nothing", "beside": (facts["the voice goes on beside"] - began[line]) / 1000 if "the voice goes on beside" in facts else None,
                               "askers_number": None if its_number is None else (its_number - began[line]) / 1000, "its_number": (numbered[line] - began[line]) / 1000 if line in numbered else None,
                               "ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
@@ -312,6 +316,11 @@ def tell_sorted(found):
     after = [line["said_after"] / 1000 for line in some if line["said_after"] is not None]
     if after:
         print(f"where it said so: {middle(after):.1f} s after it could have asked, middle; nine in ten {middle(after, 0.9):.1f}")
+    print("\n| the asker's own line | lines | the ear said that it's another's | it didn't |\n|---|---:|---:|---:|")
+    for asker in ("short", "long, opens with its name", "long, words before its name", "long, no name in it"):
+        of = [line for line in some if line.get("asker") == asker and line["asked"] is not None]
+        print(f"| {asker} | {len(of)} | {sum(line['why'] == 'said' for line in of)} | {sum(line['why'] != 'said' for line in of)} |")
+    print("*By the ear's own rule it says nothing in the last two. Where it did, the label here is wrong.*")
     print("*Who else is in a line is known to the ear alone: it's within the last two rows.* The asker's number counts as there if it's on the bus within half a second; the ear has it sooner.")
     # What isn't known could be either of the two beside it: a majority is one only if it stands whichever it was, and there is none only if none could be.
     unknown = many.pop("not known whom the voice named", 0)
