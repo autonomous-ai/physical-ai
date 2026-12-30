@@ -86,6 +86,8 @@ const NOT_TOLD: &[(&str, &str)] = &[
     ("schedule/due", "yours"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
     (WorldState::TOPIC, "self.light.asked_by"),
+    // A light that went with its words says that it had some.
+    (WorldState::TOPIC, "self.light.as_it_spoke"),
     // The light as the lamp chose it stays on the lamp.
     (LightShow::TOPIC, "chosen"),
     (LightShow::TOPIC, "more_at_ms"),

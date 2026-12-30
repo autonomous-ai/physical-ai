@@ -4153,7 +4153,23 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
         at,
         over("pai-act", Some("s-3-0"), at),
     );
-    assert_eq!(light(&mut run, at).unwrap().asked_by, None);
+    let own = light(&mut run, at).unwrap();
+    assert_eq!((own.asked_by, own.as_it_spoke), (None, false));
+    // Marked in its words: it is another light than its own of before, though it looks the same, and nobody is said to
+    // have asked.
+    let at = at + S;
+    let spoke = over(pai_msgs::LightRequest::SAID, Some("a-4-0"), at);
+    run.feed(Input::LightShow, "light", at, spoke);
+    let marked = light(&mut run, at).unwrap();
+    assert_eq!(
+        (
+            marked.whose,
+            marked.asked_by,
+            marked.as_it_spoke,
+            marked.since_us
+        ),
+        (LightOwner::Lamp, None, true, Some(at))
+    );
     // Each asker by its name, in this one place.
     for (source, whose) in [
         ("pai-act", LightOwner::Lamp),

@@ -389,6 +389,10 @@ pub struct WorldLight {
     /// known to have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// The lamp marked it in its words, so it went with what it said ([`crate::LightRequest::SAID`], contract 0.564).
+    /// Whether anybody had wanted it, nobody knows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub as_it_spoke: bool,
     /// Since when it has been this light for this asker, on the lamp's
     /// monotonic clock; for the person's own, when they asked. Absent when
     /// that was before the lamp started, which isn't known.

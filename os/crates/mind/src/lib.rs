@@ -914,6 +914,8 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
         (LightOwner::Lamp, _) if light.asked_by.is_some() => {
             "the light a person asked you for".to_owned()
         }
+        // Marked in the words of its voice: told as one it asked for, the thinking took it for its own idea.
+        (LightOwner::Lamp, _) if light.as_it_spoke => "the light you set as you spoke".to_owned(),
         (LightOwner::Lamp, _) => "the light you asked for".to_owned(),
         (LightOwner::Mood, _) => "your mood's glow".to_owned(),
         (LightOwner::Skill, Some(skill)) => format!("the light of the skill {skill}"),

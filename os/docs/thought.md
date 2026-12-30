@@ -337,7 +337,7 @@ product owner heard "you're back" after he had been there a while).
 **What the light shows now** is told too, with whose it is and since when: `Your light now: warm at
 level 3, the light you asked for, since 40 s ago.` It comes from `world/state`'s `self.light`
 (contract 0.115), and the words are `pai_mind::light_now`'s, which the talker is told too: the
-person's own light, the light you asked for, your mood's glow, the light of a skill by its name, of a
+person's own light, the light you asked for, the light you set as you spoke (marked in the voice's words, contract 0.564), your mood's glow, the light of a skill by its name, of a
 paired computer, of the app, or of another part. A colour or a level there isn't gives no words. The
 since is the picture's: it changes only when the light or whose it is does, so the stream knows it
 already has the light it would ask for (the PM's 16:51 on #12464: 686 light asks in 30 minutes, most

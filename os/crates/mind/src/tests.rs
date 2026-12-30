@@ -14439,6 +14439,13 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
         told(wished),
         "\nYour light now: warm at level 3 of 5, the light a person asked you for, since 40 s ago."
     );
+    // Marked in its words: who wanted it nobody knows, and it says no more than that.
+    let mut spoke = lit("lamp");
+    spoke["as_it_spoke"] = json!(true);
+    assert_eq!(
+        told(spoke),
+        "\nYour light now: warm at level 3 of 5, the light you set as you spoke, since 40 s ago."
+    );
     let mut dance = lit("skill");
     dance["skill"] = json!("dance");
     dance["pattern"] = json!("breathe");

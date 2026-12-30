@@ -1894,6 +1894,7 @@ impl World {
                 whose: LightOwner::of(source),
                 skill: source.strip_prefix("skill:").and_then(to_code),
                 asked_by: (request.id.as_ref()).and_then(|id| self.grown.happened.asked_by(id)),
+                as_it_spoke: source == pai_msgs::LightRequest::SAID,
                 ask: request.id.clone(),
                 since_us: Some(at_us),
                 drawn: false,
@@ -1925,6 +1926,7 @@ impl World {
                 skill: None,
                 ask: None,
                 asked_by: None,
+                as_it_spoke: false,
                 since_us: Some(since_us),
                 drawn: false,
             })
@@ -2387,6 +2389,7 @@ impl World {
                         skill: None,
                         ask: None,
                         asked_by: None,
+                        as_it_spoke: false,
                         since_us: None,
                         drawn: false,
                     })
