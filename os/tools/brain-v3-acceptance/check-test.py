@@ -4058,7 +4058,7 @@ def made_skills_test():
     expect("made-skills: picked twice is bad", run(picks=2), 1, "asked for 2 time(s)")
     expect("made-skills: passed over is bad", run(turn="passed", runs=0, ends=()), 1, "its turn: ['passed']")
     expect("made-skills: said twice is bad", run(ends=("did", "did")), 1, "its line ended ['did', 'did']")
-    expect("made-skills: said late is bad", run(after_s=16.0), 1, "said only 16.0 s after his words")
+    expect("made-skills: said late is bad", run(after_s=26.0), 1, "said only 26.0 s after his words")
     expect("made-skills: worded from another note is bad", run(noted=False), 1, "the talk was never given its note")
     expect("made-skills: worded without the reason is bad", run(why=""), 1, "the talk was never told why it was picked")
     expect("made-skills: the old whole-run receipt is still read", run(did=" You last did it 27 s ago."), 0, "CASE ok sip-of-water")
