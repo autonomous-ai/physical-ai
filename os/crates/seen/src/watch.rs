@@ -267,12 +267,10 @@ impl Readings {
         }
     }
 
-    /// The gate's inputs at `now_us`, with the opt-in and whether its on
-    /// line has begun as given.
-    pub fn inputs(&self, opted_in: bool, said_on: bool, now_us: u64) -> Inputs {
+    /// The gate's inputs at `now_us`, with the opt-in as given.
+    pub fn inputs(&self, opted_in: bool, now_us: u64) -> Inputs {
         Inputs {
             opted_in,
-            said_on,
             privacy_open: fresh(self.privacy, PRIVACY_LAST_US, now_us).flatten(),
             someone: fresh(self.presence, PRESENCE_LAST_US, now_us).flatten(),
             faces: self.count(now_us),
@@ -376,7 +374,7 @@ mod tests {
             S,
         );
         assert_eq!(readings.on_track(S).track, None);
-        assert_eq!(readings.inputs(true, true, S).faces, Some(1));
+        assert_eq!(readings.inputs(true, S).faces, Some(1));
         readings.faces(
             &Faces {
                 faces: vec![face("f1")],
@@ -392,10 +390,9 @@ mod tests {
     #[test]
     fn nothing_heard_is_nothing_known() {
         assert_eq!(
-            Readings::default().inputs(true, true, 5 * S),
+            Readings::default().inputs(true, 5 * S),
             Inputs {
                 opted_in: true,
-                said_on: true,
                 ..Inputs::default()
             }
         );
@@ -403,10 +400,7 @@ mod tests {
 
     #[test]
     fn fresh_readings_open_the_gate() {
-        assert_eq!(
-            may_request(&all_clear(S).inputs(true, true, S + 10_000)),
-            Ok(())
-        );
+        assert_eq!(may_request(&all_clear(S).inputs(true, S + 10_000)), Ok(()));
     }
 
     #[test]
@@ -414,15 +408,15 @@ mod tests {
         let readings = all_clear(S);
         // The gate's word first: then not known.
         assert_eq!(
-            may_request(&readings.inputs(true, true, S + PRIVACY_LAST_US + 1)),
+            may_request(&readings.inputs(true, S + PRIVACY_LAST_US + 1)),
             Err(Closed::PrivacyUnknown)
         );
-        let inputs = readings.inputs(true, true, S + 10 * S);
+        let inputs = readings.inputs(true, S + 10 * S);
         assert_eq!(inputs.someone, None);
         assert_eq!(inputs.faces, None);
         assert_eq!(inputs.asleep, None);
         // A reading from the future (another clock) is not taken.
-        assert_eq!(readings.inputs(true, true, S - 1).privacy_open, None);
+        assert_eq!(readings.inputs(true, S - 1).privacy_open, None);
     }
 
     #[test]
@@ -430,7 +424,7 @@ mod tests {
         let mut readings = all_clear(S);
         readings.privacy(&senses(false), S);
         assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
+            may_request(&readings.inputs(true, S)),
             Err(Closed::PrivacyClosed)
         );
         // An invalid word is not known, never open.
@@ -441,7 +435,7 @@ mod tests {
         };
         readings.privacy(&bad, S);
         assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
+            may_request(&readings.inputs(true, S)),
             Err(Closed::PrivacyUnknown)
         );
     }
@@ -460,17 +454,11 @@ mod tests {
             S,
             S,
         );
-        assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
-            Err(Closed::Nobody)
-        );
+        assert_eq!(may_request(&readings.inputs(true, S)), Err(Closed::Nobody));
 
         let mut readings = all_clear(S);
         readings.faces(&Faces { faces: Vec::new() }, S);
-        assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
-            Err(Closed::Nobody)
-        );
+        assert_eq!(may_request(&readings.inputs(true, S)), Err(Closed::Nobody));
 
         // Two faces, or a face nobody remembers: no stranger check, open.
         let mut readings = all_clear(S);
@@ -480,7 +468,7 @@ mod tests {
             },
             S,
         );
-        assert_eq!(may_request(&readings.inputs(true, true, S)), Ok(()));
+        assert_eq!(may_request(&readings.inputs(true, S)), Ok(()));
         assert_eq!(readings.on_track(S).track, None);
     }
 
@@ -500,11 +488,11 @@ mod tests {
         let mut readings = all_clear(S);
         readings.presence(&presence(true, 0), 2 * S, 2 * S);
         readings.presence(&presence(false, 6), 3 * S, 3 * S);
-        assert_eq!(readings.inputs(true, true, 3 * S).someone, Some(true));
+        assert_eq!(readings.inputs(true, 3 * S).someone, Some(true));
         readings.presence(&presence(false, 19), 4 * S, 4 * S);
-        assert_eq!(readings.inputs(true, true, 4 * S).someone, Some(true));
+        assert_eq!(readings.inputs(true, 4 * S).someone, Some(true));
         readings.presence(&presence(false, 20), 5 * S, 5 * S);
-        assert_eq!(readings.inputs(true, true, 5 * S).someone, Some(false));
+        assert_eq!(readings.inputs(true, 5 * S).someone, Some(false));
     }
 
     #[test]
@@ -518,7 +506,7 @@ mod tests {
             },
             S + 20,
         );
-        assert_eq!(may_request(&readings.inputs(true, true, S + 30)), Ok(()));
+        assert_eq!(may_request(&readings.inputs(true, S + 30)), Ok(()));
         assert_eq!(
             readings.on_track(S + 30).track.map(|track| track.id),
             Some("f2".to_owned())
@@ -529,20 +517,17 @@ mod tests {
     fn asleep_is_read_from_expression() {
         let mut readings = all_clear(S);
         readings.expression(&state(Some(true)), S);
-        assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
-            Err(Closed::Asleep)
-        );
+        assert_eq!(may_request(&readings.inputs(true, S)), Err(Closed::Asleep));
         // Expression planning no idle layer this step says nothing of sleep:
         // awake by its word.
         readings.expression(&state(None), S);
-        assert_eq!(may_request(&readings.inputs(true, true, S)), Ok(()));
+        assert_eq!(may_request(&readings.inputs(true, S)), Ok(()));
         // A disabled Expression says nothing of sleep: not known.
         let mut off = state(Some(false));
         off.enabled = false;
         readings.expression(&off, S);
         assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
+            may_request(&readings.inputs(true, S)),
             Err(Closed::SleepUnknown)
         );
     }

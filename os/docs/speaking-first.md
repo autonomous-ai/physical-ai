@@ -1043,7 +1043,6 @@ the voice says only whose the say is, and its output is speech, so `own`,
 | Whose say | Who, by the unit the kernel names | Held? |
 |---|---|---|
 | A person's | `pai-cloud` and `pai-control` (the app), the voice's own parts, or a claim at `person` from `pai-mind` (the line said to the lamp) or `pai-controls` | never |
-| Owed | `pai-seen` (the opt-in said back) | never |
 | Weighed already | `pai-skills`, which weighs each run before it begins, and `pai-mind` at `skill`, whose go the choice weighed | not here |
 | The lamp's own | every other: `pai-body`'s seat line, `pai-mind` at any other priority | by `own`, `all` or `speak` |
 
