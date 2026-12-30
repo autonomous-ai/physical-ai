@@ -149,7 +149,7 @@ pub struct Said {
 
 impl Said {
     /// This one, with what the same question said beside the last still picture. A new thing is what that one says: only a clear no takes it back, and what can't be read, or
-    /// never came, loses nothing. One that is gone, moved or changed stays, as the still picture may be from before it came; what is new beside that is told with it: with a box put
+    /// never came, loses nothing. One that is gone, moved or changed stays, as the still picture may be from before it came; what is different beside that is told with it: with a box put
     /// down behind it the first answer spoke of the hand alone in 4 of 30 (Look-up on #13270, 30 December).
     fn with(mut self, again: Option<Self>) -> Self {
         let Some(again) = again else {
@@ -162,7 +162,7 @@ impl Said {
         };
         if self.names_new() {
             self.thing = Some(thing);
-        } else if is_new(&thing) {
+        } else if !thing.is_empty() && self.thing.as_deref() != Some(&thing) {
             let first = self.thing.unwrap_or_default();
             self.thing = Some(format!("{first}; {thing}"));
         }
@@ -1034,9 +1034,14 @@ mod tests {
             "gone, a hand; new, a box"
         );
         assert_eq!(
-            thing("gone, a cup", Some(said("gone, a pen"))),
+            thing("gone, a hand", Some(said("moved, a box"))),
+            "gone, a hand; moved, a box"
+        );
+        assert_eq!(
+            thing("gone, a cup", Some(said("gone, a cup"))),
             "gone, a cup"
         );
+        assert_eq!(thing("gone, a cup", Some(said("no"))), "gone, a cup");
     }
 
     /// Ana sits in the still picture. She is made out in none of those taken as she goes, the head turns away and the room is empty. Hers doesn't go out beside a guest's.
