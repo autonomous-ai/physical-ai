@@ -14856,3 +14856,35 @@ async fn a_television_keeps_nobody_talking() {
     }
     assert_eq!(came, [0, 0, 1, 0, 0, 0, 0, 0]);
 }
+
+/// With no event of a face, whoever comes to an empty desk begins a thought by the fact that somebody is here, and the last to go another (Mirror PM, 30 December).
+#[tokio::test]
+async fn whoever_comes_to_an_empty_desk_begins_a_thought_and_the_last_to_go() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let here = |someone: bool| {
+        let world = json!({"at_ms": 1_000, "people_in_view": u8::from(someone), "here": {"someone": someone, "since_us": 1}});
+        crate::stream::view(Some(&world), Some(true))
+    };
+    for (at_s, someone, asked, what) in [
+        (10, false, 1, "the first"),
+        (50, false, 0, "nobody is there"),
+        (90, true, 1, "somebody comes"),
+        (130, true, 0, "they are there still"),
+        (170, false, 1, "they have gone"),
+        (210, false, 0, "nobody is there"),
+    ] {
+        let view = here(someone);
+        let got = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 30),
+            &view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(got, asked, "{what}: {:?}", stream.take_news());
+        stream.take_news();
+    }
+}
