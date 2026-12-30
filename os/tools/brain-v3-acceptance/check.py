@@ -613,6 +613,17 @@ def tells_its_end(was, now, cuts):
     return rest(was) == rest(now) and (whole == left if before.get("cut") else whole.startswith(left) if played is None else left == upto(whole, played))
 
 
+def takes_its_verdict(was, now, verdicts):
+    """Whether `now` is `was` with the word on whom that line was for, as its own entry had it: in a full list that entry gives way and the line's says it from
+    then on (`one_gives_way`). `verdicts`: what those entries told, by line."""
+    word = verdicts.get(now.get("ref"))
+    heard = {**(now.get("heard") or {})}
+    if not word or not was.get("heard") or was["heard"].get("called") is not None or (heard.pop("called", None), now.get("said_to"), now.get("to_the_lamp")) != word:
+        return False
+    rest = lambda entry, heard: {**{k: v for k, v in entry.items() if k not in ("said_to", "to_the_lamp")}, "heard": heard}
+    return still_says(rest(was, {k: v for k, v in was["heard"].items() if k != "called"}), rest(now, heard))
+
+
 def happened_once(messages, report):
     """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
     end is on it once, with the words it had, and an entry keeps its number and what it says (`still_says`), but for a line's better reading and the end of
@@ -624,7 +635,7 @@ def happened_once(messages, report):
         if views:
             report.check(False, "happened-once", "`pai-world` says the world and no list of what happened in it")
         return
-    told, changed, unordered, ended_later = {}, {}, [], set()
+    told, changed, unordered, ended_later, verdicts = {}, {}, [], set(), {}
     # A line read once more, whole: its words are put right under the same number (`os/docs/world.md`).
     read_again = {m.payload.get("line"): m.payload.get("words") or "" for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")}
     cuts = {m.payload.get("ask"): m.payload for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "cut"}
@@ -644,10 +655,13 @@ def happened_once(messages, report):
         if numbers != sorted(set(numbers)) or (numbers and listed.get("n", 0) < numbers[-1]):
             unordered.append(m)
         for e in entries:
+            if e.get("judged") is not None:
+                verdicts[e.get("ref")] = (e["judged"], e.get("said_to"), e.get("to_the_lamp"))
+        for e in entries:
             before = told.get(e.get("n"), e)
             if tells_its_end(before, e, cuts):
                 ended_later.add(e.get("ref"))
-            elif not still_says(before, e) and not reads_better(before, e) and not forgets(before, e, m.at_us):
+            elif not still_says(before, e) and not reads_better(before, e) and not forgets(before, e, m.at_us) and not takes_its_verdict(before, e, verdicts):
                 parts = sorted(k for k in {**before, **e} if before.get(k) != e.get(k))
                 changed.setdefault(e.get("n"), f"{e.get('kind')} {e.get('n')} in its {', '.join(parts)}")
             told[e.get("n")] = e
