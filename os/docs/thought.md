@@ -476,7 +476,7 @@ own line. `steps.md` goes by it: with somebody the curious kid, else the cat on 
 other event of the world's but its own doing, any line with words, whoever it is for, a sign-in, a stop. In a room with people
 that would leave no rhythm; in an empty one, whatever happens is news. It goes by who was there as the last step *began*: whoever
 speaks from behind is somebody there from their first word on. That somebody is there now is a change too, if the event that says so
-was lost. The next step begins as the last one ends, as ever, so today this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
+was lost. Its `cause_id` is the event's ref when that is an id (`WorldEventKind::ref_is_an_id`): `air` and `health` carry their new value there (`stuffy`), and a step they start keeps the id before. The next step begins as the last one ends, as ever, so today this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
 as a talk in the next room would else ask a model that is down at each word. With somebody there nothing is different.
 
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
