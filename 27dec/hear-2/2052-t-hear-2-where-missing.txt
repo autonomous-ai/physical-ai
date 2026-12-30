@@ -1,0 +1,17 @@
+35b25cfd88, where_missing.py, soft15q before and after
+
+| call | before: missing in front · between · at the end | after |
+|---:|---|---|
+| 2 | 0 · 0 · 6 of 7 | 0 · 1 · 0 of 7 |
+| 4 | 0 · 0 · 0 of 8 | 0 · 1 · 0 of 8 |
+| 5 | 0 · 1 · 0 of 9 | 0 · 0 · 0 of 9 |
+| 6 | 0 · 0 · 2 of 6 | 0 · 1 · 2 of 6 |
+| 8 | 1 · 0 · 0 of 8 | 2 · 0 · 0 of 8 |
+| 9 | 0 · 2 · 0 of 10 | 0 · 0 · 0 of 10 |
+| 11 | 5 · 0 · 5 of 11 | none of it read |
+| 12 | 0 · 0 · 0 of 8 | 0 · 1 · 0 of 8 |
+| 13 | 0 · 0 · 0 of 7 | 2 · 0 · 0 of 7 |
+| 15 | 0 · 0 · 0 of 9 | 0 · 1 · 0 of 9 |
+
+read in both plays, at least in part: 10. Of these the last words are missing in 2 before and 1 after
+NOT BY THE EAR'S END, as far as this shows
