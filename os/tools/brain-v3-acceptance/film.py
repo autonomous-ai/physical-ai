@@ -99,6 +99,8 @@ def script(answers):
         {"first": FIRST, "again": True, "first_ms": 500, "every_ms": 1, "say": "seen: a room"},
         {"first": THEM, "again": True, "first_ms": 300, "every_ms": 1, "say": "them: no"},
         {"first": "these are your skills, each with what it is for", "again": True, "first_ms": 300, "say": "none"},
+        # By its own words, as the virtual lamp puts answers of its own before the turns that have none, and a reader counts them.
+        {"first": STEP, "again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING},
         {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}]
 
 
@@ -175,7 +177,7 @@ def test():
                {"film": "a", "at": 22.0, "came": 23.0, "by": "look", "text": "changed: no"}, {"film": "a", "at": 11.0, "came": 12.0, "by": "thought", "text": "actions: none"}]
     turns = script(answers)
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 12.0, 1200), (FIRST, None, 1000), (STEP, 12.0, 1000)], turns[:3]
-    assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
+    assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
     assert [(one["from"], one["until"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, 7.0, "came"), (7.0, 15.0, "left"), (15.0, 21.0, "came"), (21.0, None, "left")] and moments_of("not written yet") == []
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
     # The questions are told apart by words that are on the pages.
