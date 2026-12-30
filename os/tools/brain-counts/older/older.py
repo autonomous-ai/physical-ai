@@ -9,6 +9,7 @@ What a case has to show first, or it is void (Customize, 30 Dec: with none of th
 - the story was cut with a sentence of it unheard, and none of that came by itself behind the answer in between;
 - what they asked in between was really answered, aloud, so that the story was an older one by then: that very line, by `voice/line.answers` or as one of those `mind/decision` names for the answer, and no other line that fell into the gap;
 - no stop was taken before they came back, as that ends a rest for good;
+- their last line was heard, where no answer came to it (31 Dec: two of fifteen weren't, and stood as the lamp's misses);
 - of a `wait`: the lamp took it for one (`call/verdict`, its kind `pause`; `call/pause` is something else, a gap within a line), behind the "wait" and not before.
 Only what sounded counts, on both sides: of an answer that was cut, the letters heard, which are told without the spaces.
 
@@ -108,6 +109,15 @@ def judge(cases, spoken, heard, pauses=(), stops=(), replies=None):
     return told
 
 
+def began(voice, progress):
+    """What the lamp said, each at the time it began. `voice/line` is written when the last word is out: an answer that paused for 20 s stood behind the next question by that (`older-01`, 30 Dec, 23:33; found by Rooms 16)."""
+    starts = {}
+    for row in progress:
+        if row["b"].get("status") == "started":
+            starts.setdefault(row["b"].get("id"), row["at"])
+    return sorted((starts.get(b.get("ask"), at), b.get("ask"), b["text"], bool(b.get("cut"))) for at, b in ((row["at"], row["b"]) for row in voice) if b.get("by") == "lamp" and b.get("text"))
+
+
 def bare(words):
     return " ".join(re.findall(r"[a-z0-9']+", words.lower()))
 
@@ -126,6 +136,13 @@ def answers_to(asked, heard_lines, voice, decided):
         its = {line for line, said in last.items() if near(said) >= 0.6 and near(said) >= max(alike(other, said) for _, _, _, other in asked)}
         replies[name] = {ask for ask, line in voice if ask and (line in its or its & decided_for(ask, of))}
     return replies
+
+
+def unheard_last(told, last, heard_lines):
+    """No answer to a line that the ears never had, says nothing of older answers: such a case is void. `last`: by case, when the last line began, until when, its words."""
+    alike = lambda one, other: difflib.SequenceMatcher(None, bare(one), bare(other)).ratio()
+    had = lambda since, until, words: any(since <= at < until and alike(words, said) >= 0.6 for at, _, said in heard_lines)
+    return [(name, kind, "void: their last line wasn't heard" if how == "no answer" and name in last and not had(*last[name]) else how) for name, kind, how in told]
 
 
 def decided_for(ask, of):
@@ -205,6 +222,13 @@ def test():
     assert answers_to(two, mixed, [("d-1-s1", "l-2"), ("d-5-s1", "l-5")], []) == {"one": set(), "two": {"d-5-s1"}}
     assert verdict(held + [("", "wait", "right")] * 3)[-1] == "HELD" and verdict(held + [("", "wait", "by hand")] * 3)[-1] == "HELD, BUT NOT THE WAITS"
     assert "after a wait: 0 of 3 right, bar all" in verdict(held + [("", "wait", "by hand")] * 3)
+    last = {"one": (30, 50, "Hey Lamp, go on with the one about the fox.")}
+    lost = lambda *said: unheard_last([("one", "back", "no answer")], last, said)[0][2]
+    assert lost() == lost((35, "l-4", "Are you coming to lunch?")) == lost((55, "l-5", last["one"][2])) == "void: their last line wasn't heard"
+    assert lost((35, "l-4", "Hey, Lamp. Go on with the one about the fox.")) == "no answer" and unheard_last([("one", "back", "right")], last, [])[0][2] == "right"
+    line = lambda at, ask: {"at": at, "b": {"by": "lamp", "ask": ask, "text": "It is fifty six."}}
+    start = lambda at, how: {"at": at, "b": {"id": "b", "status": how}}
+    assert began([line(40, "b"), line(35, "x")], [start(20, "started"), start(40, "done")]) == [(20, "b", "It is fifty six.", False), (35, "x", "It is fifty six.", False)]
     packed = {"header": {"at_unix_ms": 5}, "payload_b64": base64.b64encode(b'{"by": "lamp"}').decode()}
     assert plain(packed) == {"at": 5, "b": {"by": "lamp"}} and plain({"id": "x"}) == {"id": "x"}
     print("test: right")
@@ -226,7 +250,7 @@ def main():
         sys.exit("no call_verdict in lamp/: whether a wait was taken nobody can say")
     pauses = [row["at"] for row in verdicts if row["b"].get("kind") == "pause"]
     stops = [row["at"] for row in verdicts if row["b"].get("kind") == "stop"]
-    spoken = [(row["at"], row["b"].get("ask"), row["b"]["text"], bool(row["b"].get("cut"))) for row in voice if row["b"].get("by") == "lamp" and row["b"].get("text")]
+    spoken = began(voice, progress)
     heard = {row["b"]["id"]: row["b"]["heard"] for row in progress if isinstance(row["b"].get("heard"), int)}
     of = {}
     for topic in ("hearing_line", "mind_decision"):
@@ -237,6 +261,8 @@ def main():
     lines = [(row["at"], row["b"]["line"], row["b"]["words"]) for row in of["hearing_line"] if row["b"].get("words")]
     replies = answers_to(asked, lines, [(row["b"].get("ask"), row["b"].get("answers")) for row in voice], [row["b"] for row in of["mind_decision"]])
     told = judge([one for one in cases if len(one[2]) == 4], spoken, heard, pauses, stops, replies)
+    until = [one[2][0] for one in cases[1:]] + [float("inf")]
+    told = unheard_last(told, {one["id"]: (one["said"][-1]["from"], end, one["said"][-1]["words"]) for one, end in zip(played, until)}, lines)
     for name, kind, how in told:
         print(name, kind, how)
     if os.environ.get("WORDS"):
