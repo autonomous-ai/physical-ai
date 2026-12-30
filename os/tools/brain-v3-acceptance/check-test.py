@@ -1096,6 +1096,22 @@ def first_minute_test():
     expect("door-said: a thought by their end fails", door("door-said", [(20.1, "laughed"), (23.1, "your talk")], wish, end), 1, "FAIL none-by-its-end")
     expect("door-said: a thought as they begin fails", door("door-said", [(20.1, "laughed"), (21.6, "your talk")], wish, end), 1, "FAIL none-by-its-beginning")
     expect("door-said: words that never ended don't make the case", door("door-said", [(20.1, "laughed")], wish), 1, "FAIL said-whole")
+    asked = [(20.0, "voice/heard", {"text": "Hey Lamp, just nod.", "finished": True}),
+             (21.0, "robot/outcome", {"ask": "d1-m1", "cause": "l1", "who": "body", "what": "act.nod", "outcome": "did"}), (41.0, "world/events", {"kind": "conversation_over"})]
+    whose = "1 s ago, your act: act.nod (did, by your voice, for what they had said)"
+    expect("door-nod: told whose nod it was, passes", door("door-nod", [(41.2, whose)], *asked), 0, "PASS told-whose")
+    expect("door-nod: a nod told with nothing of whose fails", door("door-nod", [(41.2, "1 s ago, your act: act.nod (did)")], *asked), 1, "FAIL told-whose")
+    expect("door-nod: a second nod fails", door("door-nod", [(41.2, whose)], *asked, (44.0, "robot/outcome", {"ask": "run-3-0", "who": "body", "what": "act.nod", "outcome": "did"})), 1, "FAIL one-nod")
+    expect("door-nod: a thought in the talk fails", door("door-nod", [(30.0, whose), (41.2, whose)], *asked), 1, "FAIL talk-asks-nobody")
+    late = [(at + 18, topic, body) if topic == "robot/outcome" else (at, topic, body) for at, topic, body in asked]
+    expect("door-nod: a nod 19 s behind the line fails", door("door-nod", [(41.2, whose)], *late), 1, "FAIL nods-soon")
+    expect("door-nod: a nod and a word fails", door("door-nod", [(41.2, whose)], *asked, (21.5, "voice/line", {"text": "Okay."})), 1, "FAIL just-a-nod")
+    expect("door-nod: the mark of the nod is no word", door("door-nod", [(41.2, whose)], *asked, (20.9, "voice/line", {"text": "[nod]"})), 0, "PASS just-a-nod")
+    expect("door-nod: told a second time with nothing of whose fails", door("door-nod", [(41.2, whose + "\n2 s ago, your act: act.nod (did)")], *asked), 1, "FAIL told-whose")
+    before = (15.0, "world/events", {"kind": "conversation_over"})
+    expect("door-nod: a talk that was over before it is no matter", door("door-nod", [(41.2, whose)], before, *asked), 0, "PASS told-whose")
+    expect("door-nod: a thought in the talk fails, a talk before it or not", door("door-nod", [(30.0, whose), (41.2, whose)], before, *asked), 1, "FAIL talk-asks-nobody")
+    expect("door-nod: no thought behind the talk fails", door("door-nod", [], *asked), 1, "FAIL thought-behind-it")
     expect("door-still: a thinking that never thought is no still one", door("door-still", []), 1, "FAIL it-thinks")
     out = (40.0, "voice/line", {"text": "Whose green umbrella is that?"})
     keeps = "you keep this until there is room for it"
