@@ -1,6 +1,7 @@
 """Did each message of these topics get to whom it is for, in order and in time, by what a real lamp wrote down itself (the PM, 29 December 2026, #13122)?
 usage: python3 -B delivered.py RECORD... [--from WHEN] [--to WHEN] [--drops FILE] [--without WHEN-WHEN ...] [--thinned TOPIC ...]
 RECORD: a folder with one file a topic, or such files, as `pai-bus record` writes them: only there each message still has its writer's own number. WHEN as in every_ask.py.
+One lamp a call: two lamps' records of one time are refused, as each lamp's programs number by themselves.
 FILE: what `pai-bus drops` printed on that lamp: for each reader how many messages the bus could not hand it since its writer began. It needs no lamp to be read here.
 --without: while somebody laid a build or began programs anew by hand.
 --thinned: the recorder itself kept this topic only now and then, so its numbers say nothing here.
@@ -272,6 +273,22 @@ def numbers_of(topic):
     return sent, recorded, sent - recorded, back, sorted({source for _, source, _ in topic.numbers})
 
 
+def twice_at_once(topic):
+    """The programs that say this topic by two rows of numbers at the same time. One alone may have opened it twice; are there several, these are two lamps."""
+    spans = collections.defaultdict(dict)
+    for (_, source, boot), its in topic.when.items():
+        first, last = spans[source].get(boot, (its[0], its[0]))
+        spans[source][boot] = min(first, *its), max(last, *its)
+    # A clock put right may move the end of one start a little past the begin of the next.
+    ordered = {source: sorted(starts.values()) for source, starts in spans.items()}
+    return {source for source, its in ordered.items() if any(before[1] - after[0] > APART_S for before, after in zip(its, its[1:]))}
+
+
+def refuse_two(sources):
+    if len(sources) > 1:
+        sys.exit(f"two lamps in one count: {', '.join(sorted(sources))} each run twice at the same time. Each lamp by itself, please, with its own folder")
+
+
 def own_holes(topic):
     """(how many have a count of their own, [(how many are missing, when the one before was said, when the one behind)])."""
     holes = []
@@ -324,6 +341,7 @@ def main(args):
         sys.exit("nothing in this record")
     topics, asks, told, touches, felt, turns, going = read(names, when(begins, first) if begins else first, when(ends, first) + 60 if ends else float("inf"),
                                              [(when(a, first), when(b, first) + 60) for a, b in without])
+    refuse_two(set().union(*map(twice_at_once, topics.values())))
     if not topics:
         sys.exit("none of these topics here as `pai-bus record` writes them, so no number can be told")
     every = [at for one in topics.values() for its in one.times.values() for at in its]

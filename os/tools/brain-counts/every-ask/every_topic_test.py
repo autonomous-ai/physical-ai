@@ -156,6 +156,20 @@ class EveryTopic(unittest.TestCase):
         self.assertIn("| 1000 ms | 0 | 1.0 s", printed(files, "--without", "10:00-10:05"))
         self.assertIn("| thinned | 100 | - | - |", printed(files, "--thinned", "a/b"))
 
+    def test_two_lamps_are_refused_and_a_program_begun_anew_is_not(self):
+        both = lambda topic, source: steady(topic, 200, source=source) + steady(topic, 200, source=source, boot="b2")
+        with self.assertRaises(SystemExit) as refused:
+            printed({"A/a_b.jsonl": (STEADY, both("a/b", "p")), "A/b_c.jsonl": (STEADY, both("b/c", "q"))})
+        self.assertIn("two lamps in one count: p, q", str(refused.exception))
+        # One program that opened its topic twice is no second lamp: it is told of, and counted.
+        text = printed({"a_b.jsonl": (STEADY, both("a/b", "p")), "b_c.jsonl": (STEADY, steady("b/c", 200, source="q"))})
+        self.assertIn("Twice at the same time: p, on `a/b`", text)
+        self.assertIn("| `a/b` | p, 2 starts | 400 | 400 |", text)
+        again = lambda topic, source: steady(topic, 100, source=source) + steady(topic, 100, source=source, boot="b2", since=103)
+        text = printed({"a_b.jsonl": (STEADY, again("a/b", "p")), "b_c.jsonl": (STEADY, again("b/c", "q"))})
+        self.assertNotIn("Twice at the same time", text)
+        self.assertIn("**2 whole and in order, 0 not.**", text)
+
 
 if __name__ == "__main__":
     unittest.main()

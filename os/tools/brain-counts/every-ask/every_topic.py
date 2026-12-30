@@ -1,6 +1,6 @@
 """Of every topic in a real lamp's record: is each message there, in order and in time, by its writer's own numbers and its own declaration (the PM, 30 December 2026, #13165)?
 usage: python3 -B every_topic.py RECORD... [--from WHEN] [--to WHEN] [--without WHEN-WHEN ...] [--thinned TOPIC ...] [--only TOPIC ...] [--build BUILD]
-RECORD, WHEN, --without and --thinned as in delivered.py. --build: print a ROW and a SCORE line for each topic as well.
+RECORD, WHEN, --without and --thinned as in delivered.py; one lamp a call. --build: print a ROW and a SCORE line for each topic as well.
 
 - **missing**: a writer numbers what it sends from its start on; a number that isn't here never reached the recorder, one reader of the topic more. Whether the topic's own readers
   got it isn't in a record: `pai-bus drops` tells that. One the bus refused leaves no hole (see delivered.py), nor does what came before the first or behind the last.
@@ -22,6 +22,7 @@ LATE = 2  # `Declaration::period_ms`: "a subscriber calls the topic late when no
 HOLES_SHOWN = 4
 GOING = ("hearing/turn", "act/progress")
 LONG = "eight hours on end"
+TWICE = "Twice at the same time: "
 KINDS = (*delivered.KINDS, LONG)
 
 
@@ -134,6 +135,7 @@ def told(job):
         for (source, boot), its in writers.items():
             topic.numbers["", source, boot] = sorted(its)
             topic.when["", source, boot] = [its[number] for number in sorted(its)]
+        notes += [f"{TWICE}{source}, on `{name}`: opened twice, or two lamps in one count" for source in delivered.twice_at_once(topic)]
         sent, recorded, missing, _, who = delivered.numbers_of(topic)
         times = sorted({at for its in topic.when.values() for at in its})
         period = periods.get(name)
@@ -200,6 +202,7 @@ def main(args):
     for _, (its, said) in done:
         topics.update(its)
         notes += said
+    delivered.refuse_two({note[len(TWICE):].split(",")[0] for note in notes if note.startswith(TWICE)})
     here = {name: one for name, one in sorted(topics.items()) if "who" in one}
     if not here:
         sys.exit("nothing in this stretch")

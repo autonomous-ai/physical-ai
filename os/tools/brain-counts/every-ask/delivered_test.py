@@ -254,6 +254,14 @@ class Delivered(unittest.TestCase):
                 delivered.main([folder])
             self.assertIn("no number can be told", str(end.exception))
 
+    def test_two_lamps_are_refused(self):
+        lamp = lambda boot: [world(n + 1, n, boot) for n in range(200)] + [said("act/request", "thought", n + 1, n * 20, {"id": f"{boot}-{n}", "action": {"kind": "act", "what": "x"}}, boot)
+                                                                         for n in range(10)]
+        with self.assertRaises(SystemExit) as refused:
+            printed(lamp("b1") + lamp("b2"))
+        self.assertIn("two lamps in one count: lamp_world, thought", str(refused.exception))
+        self.assertIn("| `world/state` | lamp_world, 1 starts | 200 |", printed(lamp("b1")))
+
 
 if __name__ == "__main__":
     unittest.main()
