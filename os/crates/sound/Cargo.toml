@@ -17,8 +17,6 @@ pai-bus = { path = "../bus" }
 pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
-# How loud a stretch was, on the scale of the ring's face.
-pai-ring-loop = { path = "../ring-loop" }
 # The speaker's volume, on a thread of its own.
 pai-volume = { path = "../volume" }
 serde_json.workspace = true

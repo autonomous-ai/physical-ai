@@ -52,7 +52,7 @@ struct Stretch {
 }
 
 fn level(samples: &[i16]) -> f32 {
-    f32::from(pai_ring_loop::ring_face::level_of(samples)) / 255.0
+    f32::from(pai_msgs::VoiceLevel::of(samples)) / 255.0
 }
 
 fn us(frames: usize) -> u64 {

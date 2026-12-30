@@ -3914,7 +3914,6 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
- "pai-ring-loop",
  "pai-volume",
  "serde_json",
  "signal-hook",
