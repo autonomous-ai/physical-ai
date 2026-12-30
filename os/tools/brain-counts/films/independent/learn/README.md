@@ -4,7 +4,7 @@ Keep this folder out of the scored set. Each CSV here records one independent vi
 
 ## Look-up
 
-The cuts are the 13 in [the source list at b2e77dfeec](https://github.com/autonomous-ai/physical-ai/blob/b2e77dfeec80f57b096890312a7bf3fe78f785ba/os/tools/brain-counts/films/look-up/films.jsonl). Keep the two different crops of the tree footage. Times are relative to the cut, including any shot changes. The whole cut was reviewed without sound, using a timeline, the largest change in each second across the decoded frames and closer views around events. No model answers were used.
+The cuts are the 19 in [the source list at 8a5b888718](https://github.com/autonomous-ai/physical-ai/blob/8a5b88871812513dfa2e9eca25e760110e82238f/os/tools/brain-counts/films/look-up/films.jsonl). Keep the two different crops of the tree footage. Times are relative to the cut, including any shot changes. The whole cut was reviewed without sound, using a timeline, the largest change in each second across the decoded frames and closer views around events. No model answers were used.
 
 To compare on the original cuts, run from `os/tools/brain-counts/films` after placing the first viewer’s CSVs and original manifest together in `look-up/`. Give the second viewer’s name on a temporary copy of the manifest.
 
@@ -17,3 +17,5 @@ python3 -BI truth.py "$work/both.jsonl" --sheets look-up --second independent/le
 ```
 
 Open any flagged interval together before using it to judge the lamp. A camera cut can look like a person entering. An edit is never an arrival.
+
+The first 13 were recorded at `407c71ebe0` before reading the first viewer’s sheets. The next six were viewed separately. Several training films move the camera or change shot. Keep them separate from the fixed-camera count. In particular, the kitchen floor clip moves down a hallway and the hall clip cuts between views. The garden, pan, roof, paper and doorway clips also switch shots. The cooking clip and the oil demonstration pan across the scene. The child on the floor and the instructor with a mannequin are reframed. Use the tree crops for a fixed-view fire comparison.
