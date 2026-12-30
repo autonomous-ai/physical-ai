@@ -877,9 +877,9 @@ pub struct Face {
     /// the median of its gaze's angles from the camera over the last second:
     /// `true` at 16 degrees or less, `false` above (docs/eyes.md, "Whether a
     /// face looks at the lamp", #10529), each gaze voted from the look after
-    /// it. A face that stops being the largest keeps it for up to that
-    /// second, from its last gazes. Absent is unknown (too few looks, or not
-    /// read), not away. A line's `faced` goes by it, else by `facing`
+    /// it. Where the eyes can't be read now, what they said last stands
+    /// until the head itself turns to the lamp or from it. Absent is unknown
+    /// (never read, or the head can't be measured either), not away. A line's `faced` goes by it, else by `facing`
     /// ([`FacedLooks`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,

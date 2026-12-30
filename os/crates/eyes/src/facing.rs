@@ -78,6 +78,12 @@ pub fn allowed_deg(from_middle: f32) -> f32 {
     (MAX_YAW_DEG * (1.0 + (EDGE_SCALE - 1.0) * from_middle.clamp(0.0, 1.0))).min(90.0)
 }
 
+/// Whether a head turned this far is turned to the lamp itself, and not only roughly its way: by the eyes' own line
+/// ([`crate::gaze::LOOKING_AT_MOST_DEG`]), with as much more toward the picture's edge as [`allowed_deg`] has.
+pub fn straight(yaw_deg: f32, from_middle: f32) -> bool {
+    yaw_deg <= crate::gaze::LOOKING_AT_MOST_DEG * allowed_deg(from_middle) / MAX_YAW_DEG
+}
+
 /// One look at one face: is it facing the lamp. A face too small to
 /// measure never counts, for or against, and that is the caller's to
 /// leave out of the vote: here it is simply not facing.

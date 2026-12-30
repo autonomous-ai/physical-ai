@@ -689,6 +689,9 @@ fn message_observed(
     let numbers = ids.of(&boxes, now_us);
     // A track gone takes its gazes with it.
     ids.gaze.keep_only(&numbers, now_us);
+    let seen = &ids.seen;
+    ids.gaze
+        .keep_words(|id| seen.iter().any(|(held, ..)| *held == id));
     // PAI_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
     // to be someone at the lamp, if exactly one is, and who the eyes take it
     // to be of those they lost: by its print, else by where it was found.
@@ -742,9 +745,15 @@ fn message_observed(
             if !ids.matched(id) {
                 return None;
             }
+            let turned =
+                turn.map(|degrees| facing::facing(Some(degrees), width_share, from_middle));
+            let head = turn.zip(turned).map(|(degrees, facing)| gaze::Head {
+                straight: facing::straight(degrees, from_middle),
+                facing,
+            });
             Some(Face {
                 pitch: None,
-                looking: ids.gaze.looking(id, now_us),
+                looking: ids.gaze.told(id, now_us, head),
                 speaking,
                 follows: ids.followed(id).map(|old| format!("f{old}")),
                 id: format!("f{id}"),
@@ -755,7 +764,7 @@ fn message_observed(
                 confidence: face.score.clamp(0.0, 1.0),
                 yaw: turn
                     .map(|degrees| degrees.to_radians() * if to_the_right { 1.0 } else { -1.0 }),
-                facing: turn.map(|degrees| facing::facing(Some(degrees), width_share, from_middle)),
+                facing: turned,
             })
         })
         .collect::<Vec<Face>>();
@@ -1627,8 +1636,8 @@ mod tests {
             look(&mut ids, Some((13.0, 3_100_000)), 3_350_000),
             Some(true)
         );
-        // No gaze for a second: no `looking`.
-        assert_eq!(look(&mut ids, None, 4_500_000), None);
+        // No gaze for a second, and the head as it was: what the eyes said last.
+        assert_eq!(look(&mut ids, None, 4_500_000), Some(true));
         // A look without the face: its gazes go with its track.
         message(&[], &[], PICTURE, &mut ids, 4_600_000);
         assert!(ids.gaze.looking(number, 4_600_000).is_none());
@@ -1636,6 +1645,101 @@ mod tests {
             tracked(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
             None
         );
+    }
+
+    /// Somebody sits half turned to the lamp and looks at a screen beside it. Each time their eyes couldn't be read the head's
+    /// 60 degrees said that they look at the lamp, and nobody had moved (Light on #13196, 30 Dec).
+    #[test]
+    fn what_the_eyes_said_last_stands_until_the_head_itself_turns() {
+        const LOOK: u64 = 250_000;
+        struct Lamp {
+            ids: Ids,
+            at: u64,
+        }
+        impl Lamp {
+            /// Looks at a head turned this far, a gaze of so many degrees read in each, and what the last one says.
+            fn sees(
+                &mut self,
+                turned: f32,
+                gaze: Option<f32>,
+                looks: usize,
+            ) -> (Option<bool>, Option<bool>) {
+                let mut said = (None, None);
+                for _ in 0..looks {
+                    let nose = turned.to_radians().sin() / 2.0;
+                    let one = [face(240.0, 120.0, 160.0, 200.0, nose)];
+                    self.at += LOOK;
+                    let seen = message(&one, &[], PICTURE, &mut self.ids, self.at).faces;
+                    said = seen
+                        .first()
+                        .map_or((None, None), |f| (f.looking, f.turned_to_lamp()));
+                    if let Some(angle_deg) = gaze {
+                        self.ids.gazed(&[gaze::Read {
+                            id: 1,
+                            at_us: self.at,
+                            angle_deg,
+                        }]);
+                    }
+                }
+                said
+            }
+        }
+        let lamp = || Lamp {
+            ids: Ids::default(),
+            at: 0,
+        };
+        let (yes, no) = ((Some(true), Some(true)), (Some(false), Some(false)));
+        // Eyes never read: the head decides, as before.
+        assert_eq!(lamp().sees(35.0, None, 8), (None, Some(true)));
+        // At a screen: no, and no it stays with the eyes unread, for as long as the head is as it was.
+        let mut one = lamp();
+        assert_eq!(one.sees(35.0, Some(40.0), 8), no);
+        assert_eq!(one.sees(35.0, None, 400), no);
+        // The head turns to the lamp itself: they look at it, unread as they are, and still do a little turned.
+        assert_eq!(one.sees(5.0, None, 1), yes);
+        assert_eq!(one.sees(35.0, None, 8), yes);
+        // Turned away altogether, and back at the screen: no.
+        assert_eq!(one.sees(75.0, None, 1), no);
+        assert_eq!(one.sees(35.0, None, 8), no);
+        // Whatever the eyes themselves say comes first.
+        assert_eq!(one.sees(35.0, Some(5.0), 8), yes);
+        assert_eq!(one.sees(35.0, None, 8), yes);
+        assert_eq!(one.sees(5.0, Some(40.0), 8), no);
+        // Straight to the lamp with the eyes on something else: no turn of the head, so no.
+        assert_eq!(one.sees(5.0, None, 8), no);
+        assert_eq!(one.sees(35.0, None, 2), no);
+        assert_eq!(one.sees(5.0, None, 1), yes);
+        // It turned to the lamp as the eyes were read for the last time: the second's gazes still say no, and then it's yes.
+        let mut last = lamp();
+        assert_eq!(last.sees(35.0, Some(40.0), 8), no);
+        assert_eq!(last.sees(5.0, None, 1), no);
+        assert_eq!(last.sees(5.0, None, 8), yes);
+        // Too narrow to measure how the head is turned: a no stands, a yes doesn't.
+        let small = |lamp: &mut Lamp| {
+            lamp.at += 5 * LOOK;
+            let mut narrow = face(300.0, 170.0, 40.0, 100.0, 0.0);
+            narrow.marks[0].0 = -1.0;
+            let ids = &mut lamp.ids;
+            ids.seen[0].1 = edges(&narrow, PICTURE);
+            message(&[narrow], &[], PICTURE, ids, lamp.at).faces[0].looking
+        };
+        for (gaze, stands) in [(40.0, Some(false)), (5.0, None)] {
+            let mut lamp = lamp();
+            lamp.sees(5.0, Some(gaze), 8);
+            assert_eq!(small(&mut lamp), stands, "{gaze}");
+        }
+        // One look that misses them forgets nothing; gone for longer than their number is kept, they are nobody's.
+        let mut gone = lamp();
+        assert_eq!(gone.sees(35.0, Some(40.0), 8), no);
+        gone.at += LOOK;
+        message(&[], &[], PICTURE, &mut gone.ids, gone.at);
+        assert_eq!(gone.sees(35.0, None, 4), no);
+        gone.at += 2_000_000;
+        assert_eq!(gone.sees(35.0, None, 4), (None, Some(true)));
+        assert!(gone.ids.gaze.kept_words() == 0);
+        // At the picture's edge the lens turns a straight face: the mark is as much wider there.
+        assert!(facing::straight(16.0, 0.0) && !facing::straight(17.0, 0.0));
+        assert!(facing::straight(23.0, 1.0) && !facing::straight(25.0, 1.0));
     }
 
     #[test]

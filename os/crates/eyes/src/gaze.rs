@@ -653,6 +653,28 @@ fn largest_eigenvector(mut a: [[f64; 4]; 4]) -> Option<[f64; 4]> {
 #[derive(Debug, Default)]
 pub struct Votes {
     kept: HashMap<u32, VecDeque<(u64, f32)>>,
+    /// What each face's eyes said last, for the looks in which they can't be read.
+    words: HashMap<u32, Word>,
+}
+
+/// How a face's head is turned in one look, where that could be measured.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Head {
+    /// To the lamp itself ([`crate::facing::straight`]).
+    pub straight: bool,
+    /// Roughly its way ([`crate::facing::facing`]): somebody at a screen beside it, too.
+    pub facing: bool,
+}
+
+/// What a face's eyes said last: it stands until they are read again, or the head itself turns.
+#[derive(Clone, Copy, Debug)]
+struct Word {
+    looks: bool,
+    /// The newest look whose gaze was read.
+    read_us: u64,
+    straight: Option<bool>,
+    /// When the head last came to be turned to the lamp itself.
+    came_us: Option<u64>,
 }
 
 impl Votes {
@@ -696,6 +718,57 @@ impl Votes {
         } else {
             None
         }
+    }
+
+    /// Whether the face looks at the lamp, as it is told: by its eyes ([`Self::looking`]), and where they can't be read now by
+    /// what they said last. The head allows 60 degrees, a screen beside the lamp too, so with the eyes unread for a moment it
+    /// made a look at the lamp out of their "no", and nobody had moved (Light on #13196, 30 Dec). So a "no" stands until the
+    /// head comes to be turned to the lamp itself, and a "yes" until it is turned from it altogether. `None` for a face whose
+    /// eyes were never read, and for a "yes" whose head can't be measured: somebody turned right away has no marks to read.
+    pub fn told(&mut self, id: u32, now_us: u64, head: Option<Head>) -> Option<bool> {
+        let read = self.looking(id, now_us);
+        let newest_us = (self.kept.get(&id)).and_then(|window| window.back().map(|(at, _)| *at));
+        if let Some(looks) = read {
+            let word = self.words.entry(id).or_insert(Word {
+                looks,
+                read_us: 0,
+                straight: None,
+                came_us: None,
+            });
+            word.looks = looks;
+        }
+        let word = self.words.get_mut(&id)?;
+        word.read_us = word.read_us.max(newest_us.unwrap_or(0));
+        if let Some(head) = head {
+            if head.straight && word.straight == Some(false) {
+                word.came_us = Some(now_us);
+            } else if !head.straight {
+                word.came_us = None;
+            }
+            word.straight = Some(head.straight);
+        }
+        if read.is_some() {
+            return read;
+        }
+        let Some(head) = head else {
+            return (!word.looks).then_some(false);
+        };
+        if word.came_us.is_some_and(|came| came > word.read_us) {
+            word.looks = true;
+        } else if !head.facing {
+            word.looks = false;
+        }
+        Some(word.looks)
+    }
+
+    /// What a face's eyes said last is kept as long as its id is, also through a look that misses it.
+    pub fn keep_words(&mut self, held: impl Fn(u32) -> bool) {
+        self.words.retain(|id, _| held(*id));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn kept_words(&self) -> usize {
+        self.words.len()
     }
 
     /// Only these ids are in view at `now_us`: every other track's gazes
