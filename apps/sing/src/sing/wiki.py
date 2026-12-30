@@ -32,7 +32,7 @@ def get(params: dict, timeout: float) -> dict:
 def free(wikitext: str, categories: list[str]) -> bool:
     """Whether the article shows the song is free to sing: a category of old or traditional songs, or a year of
     first publication before 1930 in its infobox."""
-    if any(FREE_CATEGORIES.search(c) for c in categories):
+    if any(FREE_CATEGORIES.search(c.replace("_", " ")) for c in categories):
         return True
     years = [int(y) for _, value in YEAR_FIELDS.findall(wikitext[:6000]) for y in re.findall(r"\b(1[0-9]{3})\b", value)]
     return bool(years) and min(years) < FREE_BEFORE
@@ -76,12 +76,18 @@ def melody(music: str) -> tuple[list, int, float]:
     # leave out what isn't notes: commands with their arguments, strings, chords' names
     music = re.sub(r"\\(key\s+\S+\s+\\\w+|time\s+\S+|tempo[^\n}]*?\d+\s*=\s*\d+|tempo\s+\"[^\"]*\"|clef\s+\S+|bar\s+\"[^\"]*\"|partial\s+\S+|set\s+\S+\s*=\s*\S+|override\s+\S+\s*=\s*\S+|mark\s+\S+|autoBeamOff|autoBeamOn|repeat\s+\w+\s+\d+)", " ", music)
     music = music.replace("\\break", " BREAK ")
+    # a \\relative inside the tune starts again from its own note
+    music = re.sub(r"\\relative\s+([a-g](?:is|es)*[',]*)", r" RELATIVE_\1 ", music)
     music = re.sub(r"\"[^\"]*\"", " ", music)
-    tokens = re.findall(r"BREAK|[a-gr](?:is|es|s)*[',]*\d*\.*~?|\(|\)|\\addlyrics|\\lyricmode|\\new|\\\w+|[{}<>|]", music)
+    tokens = re.findall(r"BREAK|RELATIVE_\S+|[a-gr](?:is|es|s)*[',]*\d*\.*~?|\(|\)|\\addlyrics|\\lyricmode|\\new|\\\w+|[{}<>|]", music)
     notes, duration, slur, depth = [], 1.0, False, 0
     for token in tokens:
         if token in ("\\addlyrics", "\\lyricmode"):
             break
+        if token.startswith("RELATIVE_"):
+            m = re.match(r"RELATIVE_([a-g])((?:is|es)*)([',]*)", token)
+            previous = pitch_of(m.group(1), m.group(2), m.group(3).count("'") - m.group(3).count(","), None)[1]
+            continue
         if token == "BREAK":
             if notes:
                 notes[-1][5] = True
@@ -118,6 +124,9 @@ def syllables(lyrics: str) -> list[tuple[str, bool]]:
     """The lyrics' syllables in order: (the word it belongs to, whether it starts that word); `_` is a melisma (the
     word goes on), `--` joins syllables, `__` extends."""
     lyrics = re.sub(r"%.*", "", lyrics)
+    # settings with their values (`\set stanza = #"1. "`) and Scheme values are not words
+    lyrics = re.sub(r"\\(?:set|override)\s+[\w.]+(?:\s*\.\s*[\w-]+)*\s*=\s*(?:#?\"[^\"]*\"|#'?\S+|\S+)", " ", lyrics)
+    lyrics = re.sub(r"#\"[^\"]*\"|##\w+|#'\S+", " ", lyrics)
     lyrics = re.sub(r"\\\w+(\s*=\s*\S+)?|\{|\}|\"", " ", lyrics)
     tokens = lyrics.split()
     out, word_parts = [], []
@@ -163,19 +172,34 @@ COMMON = {"the", "and", "you", "i", "a", "my", "of", "to", "in", "is", "me", "we
 def english(words: list) -> bool:
     """Words that read as English: plain letters, and a few of its commonest words among them."""
     plain = [w.lower() for w, starts in words if starts and w != "_"]
-    return bool(plain) and all(c.isascii() for w in plain for c in w) and sum(w in COMMON for w in plain) >= 3
+    # three of its commonest words, or two in a short song ("London Bridge is falling down ... my fair lady")
+    want = min(3, max(2, len(plain) // 8))
+    return bool(plain) and all(c.isascii() for w in plain for c in w) and sum(w in COMMON for w in plain) >= want
 
 
 def song_of(block: str, title: str) -> dict | None:
-    """A catalogue song from one `<score>` block with English words under its tune, or None."""
+    """A catalogue song from one `<score>` block with English words under its tune, or None. The tune is the first
+    `\\relative` block, or with none (absolute pitches) the braced block before the words with the most notes."""
     relative = re.search(r"\\relative\s+[a-h](?:is|es)*[',]*\s*\{", block)
-    lyric_starts = [m.start() for m in re.finditer(r"\\(?:addlyrics|lyricmode|lyricsto\s*\"[^\"]*\")\s*\{", block)]
-    if not relative or not lyric_starts:
+    lyric_starts = [m.start() for m in re.finditer(r"\\(?:addlyrics|lyricmode|lyricsto\s*\"?[\w-]*\"?)\s*\{", block)]
+    if not lyric_starts:
         return None
-    head = block[relative.start(): relative.end() - 1]
-    body, _ = braced(block, relative.end() - 1)
     language = re.search(r'\\language\s+"\w+"', block)
-    notes, bpm, _ = melody((language.group(0) + " " if language else "") + head + " { " + body + " }")
+    language = language.group(0) + " " if language else ""
+    if relative:
+        head = block[relative.start(): relative.end() - 1]
+        body, _ = braced(block, relative.end() - 1)
+        notes, bpm, _ = melody(language + head + " { " + body + " }")
+    else:
+        notes, bpm, at = [], 100, 0
+        while (at := block.find("{", at)) != -1 and at < lyric_starts[0]:
+            body, end = braced(block, at)
+            # a block of settings (`\header {`, `\layout {`) is no tune
+            if not re.search(r"\\(?:header|layout|paper|midi|context|with)\s*$", block[:at]):
+                found, tempo, _ = melody(language + "{ " + body + " }")
+                if len(found) > len(notes):
+                    notes, bpm = found, tempo
+            at = end + 1
     words = []
     for start in lyric_starts:
         text, _ = braced(block, start)
@@ -183,6 +207,15 @@ def song_of(block: str, title: str) -> dict | None:
         if english(words):
             break
         words = []
+    if re.search(r"melismaBusyProperties\s*=\s*#'\(\)", block):  # slurs set no melisma: a syllable each note
+        notes = [[p, b, tie, False, False, brk] for p, b, tie, _, _, brk in notes]
+    return build(notes, words, bpm, title)
+
+
+def build(notes: list, words: list, bpm: int, title: str, found: str = "wikipedia") -> dict | None:
+    """A catalogue song from a tune (`melody`'s notes) and its syllables (`syllables`' form), one syllable a note
+    save the notes tied or slurred to the one before and those `_` holds; a line ends at a `\\break`, a rest of a beat
+    or more, or every 16 beats. None when nothing is sung."""
     if not notes or not words:
         return None
     lines, line, wi, last_word, tied, in_slur = [], [], 0, None, False, False
@@ -222,9 +255,19 @@ def song_of(block: str, title: str) -> dict | None:
         while l and l[0].get("rest"):
             l.pop(0)
     lines = [l for l in lines if any("word" in n for n in l)]
+    joined = []  # a word's notes stay on its line, and a line of less than a bar goes with the line before
+    for l in lines:
+        if joined:
+            lead = next((i for i, n in enumerate(l) if not n.get("continue")), len(l))
+            joined[-1], l = joined[-1] + l[:lead], l[lead:]
+            if l and sum(n["beats"] for n in joined[-1]) < 4:
+                joined[-1], l = joined[-1] + l, []
+        if l:
+            joined.append(l)
+    lines = joined
     if not lines:
         return None
-    return {"title": title, "bpm": max(40, min(240, bpm)), "found": "wikipedia", "lines": [{"notes": l} for l in lines]}
+    return {"title": title, "bpm": max(40, min(240, bpm)), "found": found, "lines": [{"notes": l} for l in lines]}
 
 
 def find(wanted: str, timeout: float = 3.0, deadline: float | None = None,

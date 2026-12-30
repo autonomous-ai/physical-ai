@@ -247,7 +247,7 @@ def fitted(lines: list, bpm: int) -> tuple[list, int]:
 FOUND: dict = {}
 # What `score_of` says of a name that is none of its songs: to be looked up.
 LOOK_UP = "look it up"
-LOOKUP_S = 6.0  # the whole lookup: MusicBrainz's name, then Wikipedia
+LOOKUP_S = 9.0  # the whole lookup: MusicBrainz's name, then Wikipedia, the Open Hymnal, Wikisource and Wikibooks
 NAMES_S = 1.5  # MusicBrainz's part of it
 
 
@@ -282,9 +282,10 @@ def keep(song: dict, wanted: str) -> str:
 def look_up(wanted: str) -> tuple[dict | None, str, dict | None]:
     """The song a name means, not among its own: (the song or None, what came of it, MusicBrainz's answer or None).
     MusicBrainz first (`names.resolve`) for the title it is written under and its year: a work it dates 1930 or
-    later is not fetched ("protected"). Then its own songs by that title ("have"), then Wikipedia (`wiki.find`) by
-    that title and, if no tune is found, by the name as said ("found")."""
-    from sing import names, wiki
+    later is not fetched ("protected"). Then its own songs by that title or the name as said ("have"), then each
+    source in turn by that title and then the name as said ("found"): Wikipedia (`wiki.find`), the Open Hymnal
+    (`sources.hymnal`), Wikisource and Wikibooks (`sources.sister`)."""
+    from sing import names, sources, wiki
 
     deadline = time.monotonic() + LOOKUP_S
     try:
@@ -298,18 +299,31 @@ def look_up(wanted: str) -> tuple[dict | None, str, dict | None]:
     if plain(wanted) not in [plain(q) for q in queries]:
         queries.append(wanted)
     songs = {**catalog(), **FOUND}
-    why = "no tune with words found for it"
     for query in queries:
         key = find(songs, query)
         if key:
             return songs[key], "have", resolved
-        try:
-            song, why = wiki.find(query, 4.0, deadline, known_free=bool(resolved and resolved["free"]))
-        except Exception as error:
-            song, why = None, type(error).__name__
-        if song or why != "no tune with words found for it":
-            break
-    return song, ("found" if song else why), resolved
+    known_free = bool(resolved and resolved["free"])
+    not_found = "no tune with words found for it"
+    finders = [("wikipedia", lambda q: wiki.find(q, 4.0, deadline, known_free=known_free)),
+               ("openhymnal", lambda q: sources.hymnal(q, deadline)),
+               ("wikisource/wikibooks", lambda q: sources.sister(q, deadline, known_free))]
+    why = not_found
+    for source, finder in finders:
+        for query in queries:
+            try:
+                song, said = finder(query)
+            except Exception as error:  # a source slow, down or changed: the next is asked, while time is left
+                if deadline - time.monotonic() < 0.3:
+                    return None, why, resolved
+                log(f"{source}: {type(error).__name__}")
+                break
+            if song:
+                return song, "found", resolved
+            if said != not_found:  # a page said it isn't free: kept as the answer unless another source has it
+                why = said
+                break
+    return None, why, resolved
 
 
 def score_of(args: dict) -> tuple[dict | None, str]:
