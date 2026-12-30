@@ -48,11 +48,15 @@ fn stands(view: &WorldView) -> [(WorldFact, Stands); 4] {
                 cannot => Some((cannot.is_some(), Some(now.since_us))),
             }
         });
-    let lamp = view.lamp.as_ref();
+    let (lamp, heard) = (view.lamp.as_ref(), view.heard.as_ref());
     [
         (
             WorldFact::Music,
-            (view.heard.as_ref()).map(|heard| (heard.music_playing_s.is_some(), None)),
+            // Nothing heard yet is no music: the first of the day has begun, too.
+            Some((
+                heard.is_some_and(|heard| heard.music_playing_s.is_some()),
+                None,
+            )),
         ),
         (
             WorldFact::InNeed,

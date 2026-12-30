@@ -11000,6 +11000,16 @@ fn a_fact_that_turns_is_in_the_list_and_a_start_is_no_turn() {
     assert_eq!(turned(hears), [(Fact::CannotHear, false)]);
     assert_eq!(turned(json!({"in_need_us": 5})), [(Fact::InNeed, true)]);
     assert_eq!(turned(json!({})), [(Fact::InNeed, false)]);
+    // The first music since the start, before which nothing was heard at all.
+    let mut facts = crate::turned::Facts::default();
+    let mut view = Replay::new().world.view(T0, false);
+    assert!(view.heard.is_none() && facts.turned(&view).is_empty());
+    view.heard = Some(serde_json::from_value(json!({"music_playing_s": 12})).unwrap());
+    let music = FactTurned {
+        fact: Fact::Music,
+        so: true,
+    };
+    assert_eq!(facts.turned(&view)[0].0, music);
 }
 
 /// Thirteen starts of `pai-world` in a day on the lamp, each with an empty list and 20 s without a word: what was told goes on, with
