@@ -8,7 +8,8 @@ Same page selection and clocks as page_lines. Like its with_whom table, use
 the last reported turn and voice through page +300 ms. Also show if a line
 changed in that allowance. At the first report of this turn, and just before
 the voice began its current state, look for a named answer in voice/now.
-An unsettled opening is only a candidate. No words, times of day or ids.
+An unsettled opening is only a candidate. Show its lifetime for this line
+and the preceding turn in order of first receipt. No words, times of day or ids.
 """
 import argparse
 import bisect
@@ -53,7 +54,7 @@ class Bus(p.Bus):
                 self.first_turn[line] = min(at, self.first_turn.get(line, at))
         if line and topic in (ta.LINE, ta.TURN, ta.VERDICT, ta.PAUSE):
             safe = {k: b[k] for k in ("line", "state", "since_us", "final", "start_us", "settled",
-                                     "called", "kind", "said_to", "to_others", "at_us") if k in b}
+                                     "called", "kind", "again", "said_to", "to_others", "at_us") if k in b}
             self.events[line].append((topic, at, safe))
             if topic == ta.VERDICT:
                 opened = bool((b.get("called") or {}).get("open")) and b.get("kind") not in ("stop", "pause")
@@ -72,6 +73,8 @@ class Bus(p.Bus):
             self.log[key].sort(key=lambda x: x[0])
             self.times[key] = [t for t, _ in self.log[key]]
         self.opens.sort(key=lambda x: x[0])
+        turns = sorted((k for k in self.first_turn if k), key=self.first_turn.get)
+        self.prior = dict(zip(turns[1:], turns))
 
     def index(self, key, at):
         return bisect.bisect_right(self.times[key], at) - 1
@@ -82,10 +85,69 @@ class Bus(p.Bus):
             return None
         return self.log[key][pos][1]
 
+    def timeline(self, line, at, start):
+        """From each tentative opening to its own next no, even after settlement.
+        Keep a first settled yes in between, so a reread isn't an early no.
+        """
+        calls = sorted(((t, b) for k, t, b in self.events[line] if k == ta.VERDICT),
+                       key=lambda row: row[0])
+        spans = []
+        opened = yes = None
+        for when, b in calls:
+            if (b.get("called") or {}).get("open"):
+                if b.get("settled"):
+                    if opened is not None and yes is None:
+                        yes = when
+                elif opened is None:
+                    opened = when
+            elif opened is not None:
+                kind = ("reread" if b.get("again") else "settled") if b.get("settled") else "early"
+                if ta.address(b) == "lamp":
+                    kind = "stop or pause"
+                spans.append((opened, yes, when, kind))
+                opened = yes = None
+        if opened is not None:
+            spans.append((opened, yes, None, ""))
+        if not spans:
+            return "no tentative opening"
+
+        def show(row):
+            began, settled, closed, how = row
+            status = f"opened {(began - at) / 1000:+.3f} s from page"
+            if settled is not None:
+                status += f", settled yes after {(settled - began) / 1000:.3f} s"
+            if closed is None:
+                return status + ", no closure in record"
+            close = "closed" if how in ("stop or pause", "early") else "no"
+            during = "unknown" if start is None else began <= start < closed
+            return (status + f", {how} {close} after {(closed - began) / 1000:.3f} s"
+                    f" ({(closed - at) / 1000:+.3f} s from page), spans turn start: {during}")
+
+        # An early close leaves the eventual addressee unknown at that time.
+        # Preserve the time to the settled no even if an early close came first.
+        first = spans[0][0]
+        no = next((t for t, b in calls if t >= first and b.get("settled")
+                   and ta.address(b) != "lamp"), None)
+        result = " / ".join(map(show, spans))
+        if no is not None and spans[0][2] != no:
+            result += f", first opening to settled no {(no - first) / 1000:.3f} s"
+        return result
+
+    def openings(self, ref, at):
+        start = self.first_turn.get(ref)
+        current = self.timeline(ref, at, start)
+        if start is None:
+            return f"Current: {current}. Previous unknown."
+        prior = self.prior.get(ref)
+        if not prior:
+            return f"Current: {current}. No earlier turn recorded."
+        return (f"Current: {current}. Previous turn {self.number(prior)} ({self.verdict(prior)}): "
+                f"{self.timeline(prior, at, start)}.")
+
     def verdict(self, line):
         calls = [(t, ta.address(b)) for k, t, b in self.events[line]
                  if k == ta.VERDICT and b.get("settled")]
-        return max(calls, key=lambda row: row[0])[1] if calls else "unknown"
+        return sorted(calls, key=lambda row: row[0])[-1][1] if calls else "unknown"
 
     def relation(self, line, ref):
         return f"{'same' if line == ref else 'different'} {self.number(line)} / {self.verdict(line)}"
@@ -164,7 +226,8 @@ def describe(bus, at):
     details = ta.report(bus.events[ref], at, state)
     return ref, (f"{name}, {prior} at page, {state} at +300 ms (line changed: {changed}). {details}\n"
                  f"Voice when turn first seen: {opening}. At page: {label(bus.latest(VOICE, at, LIFE))}. At page +300 ms: {voice}, {bus.answer(through, ref)}. "
-                 f"Before that state: {bus.previous(through, ref)}. Last world (open, turn in talk): {world}.")
+                 f"Before that state: {bus.previous(through, ref)}. Last world (open, turn in talk): {world}.\n"
+                 f"{bus.openings(ref, at)}")
 
 
 def show(bus, pages):
@@ -240,6 +303,9 @@ def test():
 
     for n in range(-50, 8):
         send(n * 1000, "gate/senses", open=True)
+    send(-46000, ta.TURN, line=old, state="speaking")
+    send(-45000, ta.VERDICT, line=old, called=dict(open=True))
+    send(-44500, ta.VERDICT, line=old, called=dict(open=True))
     send(-44000, ta.VERDICT, line=old, called=dict(open=True), settled=True)
     send(-3600, NOW, answers=old)
     send(-3500, VOICE, state="thinking")
@@ -257,6 +323,7 @@ def test():
     send(301, NOW, answers=ref)
     send(302, VOICE, state="listening")
     send(400, "thought/step", id="private-1")
+    send(405, ta.VERDICT, line=old, called=dict(open=False), again="had", settled=True)
     send(410, ta.TURN, state="speaking", line=old)
     send(4450, VOICE, state="resting")
     send(8000, VOICE, state="resting")
@@ -269,19 +336,23 @@ def test():
     assert bus.answer(t + 3301, ref) == "no fresh voice/now, early openings 0"
     assert bus.previous(t + 8000, old) == "gap"
     assert bus.previous(t + 4450, old) == "unknown"
-    assert describe(bus, t - 8000)[0] is None
+    assert describe(bus, t - 48000)[0] is None
     text = 'A new moment.\nThe picture: {"conversation_open":true}'
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         show(bus, [(t - 100, text), (t, text), (t + 10, "A new moment.")])
     result = buf.getvalue()
-    for want in ("pausing at page, ended at +300 ms", "4.100 s", "thinking, named different L2 / lamp",
+    for want in ("pausing at page, ended at +300 ms", "4.100 s", "thinking, named different L2 / not lamp / unspecified",
                  "resting holds, unnamed, early openings 0", "thinking holds, unnamed, one early opening same L1",
-                 "(True, True), 10 ms earlier", "last turn there: speaking same L1", "3 2 2 1"):
+                 "(True, True), 10 ms earlier", "last turn there: speaking same L1", "settled no after 3.200 s", "spans turn start: False", "Previous turn L2",
+                 "settled yes after 1.000 s, reread no after 45.405 s", "spans turn start: True", "3 2 2 1"):
         assert want in result, (want, result)
     assert "private" not in result and "named same" not in result
     assert "named same L1 / not lamp / phone" == bus.answer(t + 301, ref)
     assert "line changed: True" in describe(bus, t + 120)[1]
+    bus.events[ref].append((ta.VERDICT, t - 500, dict(line=ref, called=dict(open=False))))
+    trace = bus.timeline(ref, t, t - 3400)
+    assert "early closed after 2.500 s" in trace and "first opening to settled no 3.200 s" in trace
     assert label(" private-data") == label(" ") == "unknown"
 
     with tempfile.TemporaryDirectory() as folder:
