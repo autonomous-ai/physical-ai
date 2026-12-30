@@ -416,7 +416,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
         }
         "product/pai-speak.service" => {
-            Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
+            Some("038e125447581e483ca64616871f5c5373faa3453004ce5691ece47cf7ea1320")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
@@ -832,7 +832,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai-thought\n",
         "InaccessiblePaths=-/var/lib/pai-thought\n\
          # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
-         InaccessiblePaths=-/var/lib/pai-speak\n",
+         InaccessiblePaths=-/var/lib/pai-speak -/run/pai-speak\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
