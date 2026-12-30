@@ -16,6 +16,8 @@ counts: no word, no id, no time.
   nothing would be one more thing to be asked at.
 - **Only the thinking's:** nothing else moved in that part. *Those are the lines that would have nothing.* What would come in its place, no record can say: so it's the most it can cost.
 
+With a second lamp in the room everything is told twice, with its lines and without (`where_it_looked.py`).
+
 It says how much moves, not whether that looks alive: that is for people to say, before two films. The light isn't counted.
 
 **Bar, written before any run:** after a line for the lamp, at most 1 in 5 would be left without any move; the same for what only later thoughts asked for. More: then the piece needs something in its place before it's built. Fewer than 20 lines say nothing."""
@@ -153,7 +155,11 @@ def main():
     begin, end = (int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000) for time in (given.begin, given.to))
     end += 86_400_000 * (end < begin)     # past midnight
     rows = sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])
-    show([one for run in where_it_looked.runs_of(rows) for one in parts(run)])
+    left, its = where_it_looked.without_second(rows)
+    if its:
+        show([one for run in where_it_looked.runs_of(rows) for one in parts(run)])
+        print(f"\n**The same without {its} lines of a second lamp in the room:**\n")
+    show([one for run in where_it_looked.runs_of(left) for one in parts(run)])
 
 
 if __name__ == "__main__":

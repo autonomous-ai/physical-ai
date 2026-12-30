@@ -23,6 +23,8 @@ FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetre
 **Bars, written before any run.** My first guess at a calm colleague, for an hour, of what nobody asked for; somebody who sat beside it has the last word.
 - 5 cm or more: at most 12 times · 15 cm or more: at most 2 times · faster than 30 cm a second: at most 4 times · all together at most 3 m
 - **Thoughts a minute** (`thought/step`), beside the joints' time: a lamp that thinks less often moves less, and that's no calm (the PM, 30 December).
+- **A second lamp in the room** (30 December): its trouble sentences are told by hear-m2's measure of the words, for sorting a count alone and never for the lamp. The unasked moves within 15 s of one of them,
+  before it or behind, are taken out with their time, and what's left is told beside the whole.
 - **Up and down:** the moves of 5 cm or more during most of which the lamp rose or folded, by `world/state`, and who had asked. They are the largest an empty room sees.
 - **How it stood,** by `restless.py`: a lamp that lies folded is calm for another reason, so the hours standing are the ones to hold against each other. Since 29 December, 17:00, a look up
   at a call that was for the lamp is asked for here too, as in `restless.py`.
@@ -141,6 +143,24 @@ def meanwhile(found, moves):
         far = [max(one) - min(one) for one in zip(*where)]
         out.append((at, held_s.most_common(1)[0][0] if held_s else SAID[-1], idle.JOINTS[far.index(max(far))] if far else "no joint"))
     return out
+
+
+TROUBLE = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+
+
+def second_lamps(words):
+    """Whether a line is one of the other lamp's trouble sentences, by its words (hear-m2's `their_lines.py`, as Quiet 2's `calm.py` has it)."""
+    said = re.findall(r"[a-z']+", (words or "").lower())
+    return bool(said) and sum(word in TROUBLE for word in said) / len(said) >= 0.75 and bool({"sorry", "again", "slow", "answer", "thoughts", "ask"} & set(said))
+
+
+def without_second(found, moves, seconds):
+    """(how many lines were the second lamp's, the hours of joints more than 15 s from any of them, the unasked moves of `SEEN_CM` or more that began in these)"""
+    its = sorted({at // 1000 for at, topic, body in found if topic == "hearing/line" and body.get("final") and second_lamps(body.get("words"))})
+    near = {s for at in its for s in range(at - 15, at + 16)}
+    joined = {at // 1000 for at, topic, _ in found if topic == JOINTS}
+    left = [one for one in moves if one[1] not in ASKED and one[3] >= SEEN_CM and int(one[0]) not in near]
+    return len(its), (seconds - len(joined & near)) / 3600, len(left)
 
 
 def names():
@@ -274,7 +294,7 @@ def called(name, known):
     return name if name.rsplit(".", 1)[-1] in known else name.split(".")[0] + ", one of somebody's own"
 
 
-def show(moves, seconds, breath, still, minutes, stance, updown, thoughts, since, known, said, without):
+def show(moves, seconds, breath, still, minutes, stance, updown, second, thoughts, since, known, said, without):
     hours = seconds / 3600
     print(f"joints for {seconds / 60:.1f} min, {60 * thoughts / seconds:.1f} thoughts a minute\n\n| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     whose = collections.defaultdict(list)
@@ -304,6 +324,8 @@ def show(moves, seconds, breath, still, minutes, stance, updown, thoughts, since
            "metres": sum(one[4] for one in unasked) / 100}
     says = {"seen": f"{SEEN_CM} cm or more", "big": f"{BIG_CM} cm or more", "quick": f"faster than {QUICK} cm/s", "metres": "metres"}
     print("\n- **Unasked, an hour:** " + " · ".join(f"{says[kind]} {n / hours:.0f} (bar {BARS[kind]}{'' if n / hours <= BARS[kind] else ', missed'})" for kind, n in has.items()))
+    if second[0]:
+        print(f"- **A second lamp was in the room, {second[0]} lines of its:** without the 15 s around each, 5 cm or more {second[2] / max(second[1], 1e-9):.0f} an hour, in {60 * second[1]:.0f} min. *Neither held nor missed on such a day.*")
     print(f"- **The breath between them:** {share(breath, .5):.1f} cm within 6 s in the middle, 9 of 10 under {share(breath, .9):.1f}. *No move is counted for it.*")
     print("- **The nod:** " + ("the joints' goals aren't in this record" if still is None else f"its goal stood still for {sum(b - a for a, b, _ in still) / 60_000:.1f} of {seconds / 60:.1f} min, the longest {max((b - a for a, b, _ in still), default=0) / 1000:.0f} s"))
     if still:
@@ -355,10 +377,12 @@ def test():
     long = [body(n * 80, yaw(min(n * 0.08, 39)) - yaw(0)) for n in range(2_300)] + [(n * 500, "world/state", "with it" if n < 130 else "nobody") for n in range(480)]
     found = still_minutes(long, [(20, "thought", "x", 18, 20, 9, 2), (70, "thought", "x", 2, 2, 1, 1), (130, restless.PERSON, "x", 18, 20, 9, 2)])
     assert dict(found) == {"with it": [1, 0, 1], "nobody": [2, 2, 0]}, found
+    spoke = [(at * 1000, JOINTS, {}) for at in range(100)] + [(50_000, "hearing/line", {"final": True, "words": "Sorry, my thoughts are slow just now."}), (90_000, "hearing/line", {"final": True, "words": "Sorry, can you ask Anna about the train?"})]
+    assert without_second(spoke, [(20, "thought", "x", 18, 20, 9, 2), (60, "thought", "x", 18, 20, 9, 2), (90, restless.PERSON, "x", 18, 20, 9, 2)], 100) == (1, 69 / 3600, 1)
     lies = [(at * 1_000, "stand", "folded" if at >= 60 else "standing") for at in range(121)]
     lay = stood(lies, [(20, "thought", "x", 18, 20, 9, 2), (30, "thought", "x", 2, 2, 1, 1), (40, restless.CALL, "x", 18, 20, 9, 2), (70, "thought", "x", 18, 20, 9, 2), (300, "thought", "x", 18, 20, 9, 2)])
     assert ([(stand, round(its), many) for stand, its, many in lay[0]], lay[1]) == ([("standing", 1, 1), ("folded", 1, 1)], 1), lay
-    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, lay, up_and_down([(20_500, "stand", "rising"), (21_000, "stand", "rising")], moves), 12, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", "itself"), ("move.look_up", "nothing")])
+    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, lay, up_and_down([(20_500, "stand", "rising"), (21_000, "stand", "rising")], moves), (1, 1 / 60, 0), 12, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", "itself"), ("move.look_up", "nothing")])
     assert nodless(ran, [(19_000, 30_000, 2)], moves) == [("move.look_up", "itself")] and nodless(ran, [(21_000, 30_000, 2)], moves) == nodless(ran, None, moves) == []
     assert nodless(ran, [(19_000, 30_000, 2)], moves[1:]) == [("move.look_up", "nothing")], "told, and no joint went"
     other = [(*moves[0][:1], "attention", "move.look_at_face", *moves[0][3:])]
@@ -387,7 +411,7 @@ def main():
     given = given.parse_args()
     if given.test:
         return test()
-    restless.TOPICS = tuple({*restless.TOPICS, JOINTS, BODY, GAZE})
+    restless.TOPICS = tuple({*restless.TOPICS, JOINTS, BODY, GAZE, "hearing/line"})
     files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
     if not files:
         sys.exit("no file")
@@ -406,7 +430,7 @@ def main():
     for topic in (BODY, "world/state", "thought/step"):
         if not any(row[1] == topic for row in found):
             print(f"*Not one `{topic}` in this record: what hangs on it isn't known.*\n")
-    show(moves, seconds, breath, still, still_minutes([row for row in found if row[0] >= begin], moves), stood([row for row in found if row[0] >= begin], moves), up_and_down(found, moves), sum(row[0] >= begin and row[1] == "thought/step" for row in found), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known, meanwhile(found, moves), nodless(found, still, moves))
+    show(moves, seconds, breath, still, still_minutes([row for row in found if row[0] >= begin], moves), stood([row for row in found if row[0] >= begin], moves), up_and_down(found, moves), without_second(found, moves, seconds), sum(row[0] >= begin and row[1] == "thought/step" for row in found), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known, meanwhile(found, moves), nodless(found, still, moves))
 
 
 if __name__ == "__main__":

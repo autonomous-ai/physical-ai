@@ -54,6 +54,12 @@ def runs_of(rows):
     return runs
 
 
+def without_second(rows):
+    """(the rows without the lines of a second lamp in the room, how many lines those were), by `how_big.py`'s `second_lamps`."""
+    its = {body["line"] for _, topic, body in rows if topic == LINE and body.get("final") and how_big.second_lamps(body.get("words"))}
+    return [row for row in rows if row[1] != LINE or row[2].get("line") not in its], len(its)
+
+
 def count_all(rows):
     did, why, runs = collections.Counter(), collections.Counter(), runs_of(rows)
     for run in runs:
@@ -186,6 +192,8 @@ def test():
     did, why = count_all(first + second)
     assert (did["runs of the lamp"], did["lines for the lamp"], did["the eyes didn't look"], did["the head had turned away"], why[THING]) == (2, 2, 0, 2, 2), did
     assert count(first + second)[0]["lines for the lamp"] == 1, "the old way loses one"
+    said = lambda line, words: (0, LINE, {"line": line, "final": True, "words": words})
+    assert without_second([said("a", "Ask me again in a moment."), said("b", "Ask her again tomorrow")]) == ([said("b", "Ask her again tomorrow")], 1)
     print("\ntest: green")
 
 
@@ -203,7 +211,12 @@ def main():
     files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
     begin, end = (int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000) for time in (given.begin, given.to))
     end += 86_400_000 * (end < begin)     # past midnight
-    show(*count_all(sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])))
+    rows = sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])
+    left, its = without_second(rows)
+    if its:
+        show(*count_all(rows))
+        print(f"\n**The same without {its} lines of a second lamp in the room:**\n")
+    show(*count_all(left))
 
 
 if __name__ == "__main__":
