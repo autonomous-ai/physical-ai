@@ -827,7 +827,7 @@ the day.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
-- **What is read of the answer:** its `changed:`, `new:`, `thing:`, `who:` and `seen:` lines alone. On `changed: no` nothing is
+- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:` and `seen:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
@@ -840,9 +840,7 @@ the day.
   there, so what came to an empty desk is new, and goes once they have left and somebody else is there. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
   only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`). *That one is known again will seldom be seen:* of 825 first looks
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
-- **Of what kind it is** the model says beside it, with a yes or a no each: `thing:` whether a thing came, is gone, lies somewhere else or is
-  open, lit or done now, `who:` whether somebody came into the picture or went out of it. Asked for a line of words for each kind it wrote the same
-  thing into two of them, 12 of 12 (29 December). All is told as before. What is a reason to ask the
+- **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
   thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
   goes lays something bare; how somebody sits, never. In an
   office on 28 December 53 of 66 differences an hour were about somebody. In 18 an hour they only sat otherwise and nothing else was new, and in 31
@@ -851,7 +849,9 @@ the day.
   *Counted on pairs of real pictures,* 320 wide (29 December, `os/tools/brain-counts/thing-or-somebody`, two runs of nine people each): somebody who only
   moved asked for nothing in 16 of 18, for 4 of 18 before, and a thing that came or was lit was taken for one in 36 of 36. **A thing that is gone it
   overlooks in 3 of 18:** then it isn't told of either.
-- **What the stream is told of it:** `new:` alone, what is different there, once, among what happened since
+- **What it can't tell:** whether a thing is gone or only behind a hand. Asked for it as `covered`, for whether it was sure and for whether it was news (30 December, 175 looks), it called 1 of 15 hidden things covered,
+  wasn't sure of 6 of 12 people who came or left, and called what was gone no news in 20 of 27. So none of it is asked.
+- **What the stream is told of it:** the words of `thing:`, `who:` and `doing:`, what is different there, once, among what happened since
   the last moment, at the time its picture was taken and with how long before it had last looked there, also where that
   look found nothing new. A step's own older picture is of the same place as its newest too, or there is none. It is the lamp's own look: it
   starts no step, and is no news from the room, so no question is asked anew for it or let go. A thing that came while the lamp looked elsewhere
