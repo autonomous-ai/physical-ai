@@ -4093,13 +4093,11 @@ impl Stream {
             return None;
         }
         // What gave way to their words is weighed with these by its voice ([`Self::gave_way`]).
-        if self.only_waited && !gave_way {
-            if !self.is_still_so(view, chosen_us, now_us)? {
-                let kept = self.for_room.take()?;
-                self.not_in_us = 0;
-                self.lets_go(kept.say.id, "it is no longer so", now_us);
-                return None;
-            }
+        if self.only_waited && !gave_way && !self.is_still_so(view, chosen_us, now_us)? {
+            let kept = self.for_room.take()?;
+            self.not_in_us = 0;
+            self.lets_go(kept.say.id, "it is no longer so", now_us);
+            return None;
         }
         let ForRoom {
             mut say, to, again, ..
@@ -4141,9 +4139,13 @@ impl Stream {
             now.push_str("Nobody is in view.\n");
         }
         now.push_str(&self.facts(view, now_us, &[]));
-        let since: String = (self.happened(Some(chosen_us), now_us, ANSWERS_NOW, &[]).iter())
-            .map(|(at_us, what)| format!("  - {}, {what}\n", ago(now_us.saturating_sub(*at_us))))
-            .collect();
+        let since: String = (self
+            .happened(Some(chosen_us), now_us, ANSWERS_NOW, &[])
+            .iter())
+        // That it wished for it, and that there was no room, is no news to it.
+        .filter(|(_, told)| !told.contains(quoted(&what).as_str()))
+        .map(|(at_us, what)| format!("  - {}, {what}\n", ago(now_us.saturating_sub(*at_us))))
+        .collect();
         let came = ago(now_us.saturating_sub(chosen_us));
         let ask = crate::still::ask(quoted(&what).as_ref(), &came, &now, &since);
         let asking = StillAsking {

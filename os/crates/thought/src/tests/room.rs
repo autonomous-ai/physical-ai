@@ -17,7 +17,14 @@ async fn asks_seen(script: &[(u64, bool)], room_from: u64, call_until: u64) -> (
     stream.poll(1_000_000, &among(true), Fresh::default());
     until_said(&mut stream, 2_000_000, &among(true)).await;
     stream.poll(6_000_000, &among(script[0].1), no_room("1-0"));
-    let thoughts = model.asked().len();
+    // Whether it is still so is asked as there is room, and is no thought.
+    let thought = || {
+        let asked = model.asked().into_iter();
+        asked
+            .filter(|one| !one.words.starts_with("What came to your mind to say"))
+            .count()
+    };
+    let thoughts = thought();
     let speaks = script
         .iter()
         .flat_map(|(s, speaks)| std::iter::repeat_n(*speaks, 10 * *s as usize));
@@ -39,7 +46,7 @@ async fn asks_seen(script: &[(u64, bool)], room_from: u64, call_until: u64) -> (
         }
         tokio::time::sleep(Duration::from_micros(200)).await;
     }
-    (at, model.asked().len() - thoughts)
+    (at, thought() - thoughts)
 }
 
 /// Two take turns for two minutes, with so many seconds between their sentences, and stop. No gap of theirs is room: it's asked for once, behind them.

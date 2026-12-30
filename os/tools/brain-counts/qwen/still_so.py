@@ -87,6 +87,7 @@ CASES = {
         ("ask if they need help, as they cut their finger", 180, "What you saw before, 4 s ago: \"a woman holds a cloth around her hand\"", [(120, "somebody came")]),
     ],
 }
+TALK = ("And what did she say then?", "I'd do the second one first.", "No, that was in March, I think.", "Shall we ask him tomorrow?", "It was much too long, wasn't it?")
 RIGHT = {"passed": "passed", "still": "still", "danger": "still"}
 
 
@@ -94,9 +95,18 @@ def ago(seconds):
     return f"{seconds} s ago" if seconds < 120 else f"{seconds // 60} minutes ago"
 
 
+def told(came, at, happened):
+    """As `Stream::happened` tells it: a look is held against the one from before the remark came to mind (`describe::New::told`), and "talked" is a line of theirs."""
+    if happened.startswith("you saw: "):
+        return f'you looked where you had looked {ago(came - at + 60).removesuffix(" ago")} before, and this is different there now: "{happened[9:]}"'
+    if happened == "they talked with each other":
+        return f'said to somebody else: "{TALK[(came + at) % len(TALK)]}"'
+    return happened.replace("you heard, said to each other: ", "said to somebody else: ")
+
+
 def asked(case):
     what, came, now, since = case
-    lines = "\n".join(f"  - {ago(at)}, {happened}" for at, happened in since)
+    lines = "\n".join(f"  - {ago(at)}, {told(came, at, happened)}" for at, happened in since)
     return [{"role": "system", "content": QUESTION.read_text(encoding="utf-8").strip()},
             {"role": "user", "content": f'What came to your mind to say, {ago(came)}: "{what}"\n\n{now}\nWhat has happened since, oldest first:\n{lines}'}]
 
@@ -134,6 +144,8 @@ def ask(job, call=waits_for.call):
 def test():
     assert [len(cases) for cases in CASES.values()] == [24, 24, 8] and len(jobs()) == 112
     assert all(at <= came for cases in CASES.values() for _, came, _, since in cases for at, _ in since), "it has happened since it came to mind"
+    sent = [asked(case)[1]["content"] for cases in CASES.values() for case in cases]
+    assert not any("you saw:" in text or "said to each other" in text for text in sent) and sum("this is different there now" in text for text in sent) >= 15
     assert QUESTION.read_text(encoding="utf-8").strip().endswith("passed or still.")
     assert [word_of(text) for text in ("Passed.", " still", "", "maybe")] == ["passed", "still", "neither", "neither"]
 

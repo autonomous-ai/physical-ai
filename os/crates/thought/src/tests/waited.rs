@@ -1774,3 +1774,63 @@ async fn a_thought_without_a_picture_leaves_a_new_place_to_the_next() {
         0
     );
 }
+
+/// A remark waited while they talked, and what it was about has passed by the time there is room: it isn't said, and that is told. Asked once, with what has happened since. If it is still
+/// so, or no answer comes, or one that says neither, its voice is asked as before.
+#[tokio::test]
+async fn a_remark_that_waited_is_said_only_while_it_is_still_so() {
+    const WISHES: &str = "seeing: two people\nlistening: nothing\nwaits for: nothing; again in 60\nactions:\n- talk: ask whose umbrella that is";
+    for (answer, says) in [
+        (Turn::says(&["passed"]), false),
+        (Turn::says(&["still"]), true),
+        (Turn::says(&["I can't tell"]), true),
+        (Turn::says(&[]), true),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[WISHES]),
+            answer,
+            waiting("nothing; again in 60"),
+            waiting("nothing; again in 60"),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        stream.poll(1_000_000, &among(true), Fresh::default());
+        until_said(&mut stream, 2_000_000, &among(true)).await;
+        stream.poll(3_000_000, &among(true), no_room("run-1-0"));
+        let gone = Fresh {
+            looked: vec![(6_000_000, "you saw: the umbrella is gone".into())],
+            ..Fresh::default()
+        };
+        assert!(said(&stream.poll(6_000_000, &among(true), gone)).is_empty());
+        let mut asked = Vec::new();
+        for at_s in 7..50 {
+            asked.extend(goes_on(&mut stream, at_s, &among(false)).await);
+        }
+        let of_it: Vec<_> = (model.asked().into_iter())
+            .filter(|one| one.words.contains("What came to your mind to say"))
+            .collect();
+        assert_eq!(of_it.len(), 1, "one question for one silence");
+        assert!(
+            of_it[0].words.contains("ask whose umbrella that is")
+                && of_it[0].words.contains("the umbrella is gone"),
+            "{}",
+            of_it[0].words
+        );
+        assert_eq!(asked.len(), usize::from(says), "{asked:?}");
+        assert!(
+            !of_it[0].words.contains("your act: talk"),
+            "{}",
+            of_it[0].words
+        );
+        // It is told with the next thought.
+        let bang = Fresh {
+            events: vec!["sudden_sound".into()],
+            begins: true,
+            ..Fresh::default()
+        };
+        thoughts_in(&mut stream, &model, (60, 5), &among(false), false, bang).await;
+        let told = all_told(&stream, &model);
+        assert_eq!(told.contains("let go, it is no longer so"), !says, "{told}");
+    }
+}
