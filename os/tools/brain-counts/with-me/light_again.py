@@ -26,6 +26,7 @@ No model, no word anybody said: names of lights and counts. A thought's light th
 - of *its own is over it already*: is that light the *talk's*, by the ask's id? Then the page calls theirs the thinking's own
 *A `dimmer` at the lowest level changes nothing, and stands among "not told yet" too.*
 **From the build on in which a step goes from the light the thought was told of** (`from_what_it_saw`) the thinking's come as a level or a colour, and "2" once more behind a `dimmer` to 2 is no step further. So one of those is *the same way* only where it leads beyond where theirs did, by the light the world had before theirs. *Without this the count would have read none of them, and the mend as whole.*
+**And of those not told yet, the straight question** (Reviewer 5, 8204693882): the thought began before their light went · the world had it, by the ask's id, and the page not · the world didn't have it yet, though it had gone.
 **What it can't show:** whether the ring really changed: another light may lie over it, and at the lowest step `dimmer` does nothing."""
 import bisect
 import collections
@@ -130,19 +131,19 @@ def count(found):
         began_us = steps.get(cause)
         n = bisect.bisect_right(stood, (began_us / 1000 + ahead + 1, False, "")) - 1 if began_us is not None and ahead is not None else -1
         if n < 0 or began_us / 1000 + ahead - stood[n][0] > 3_000:
-            return None, None
-        return stood[n][1], asks[stood[n][2]][1] if stood[n][2] in asks else None
+            return None, None, None, None
+        return stood[n][1], asks[stood[n][2]][1] if stood[n][2] in asks else None, began_us / 1000 + ahead, stood[n][2]
     count.before = before
-    talk = sorted((went[name], what) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
+    talk = sorted((went[name], what, name) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
     own = sorted((went.get(name), at, what, cause) for name, (at, by, what, cause) in asks.items() if by == "thought" and name in went)
     asked = sorted((at, what, cause) for at, by, what, cause in asks.values() if by == "thought")
     out, spans = [], theirs(found)
     kept = lambda at: any(since <= at < until for since, until in spans)  # noqa: E731
     count.all = [kept(at) for at, _, _ in asked]
     count.again, count.cases = [], []
-    for n, (at, what) in enumerate(talk):
+    for n, (at, what, name) in enumerate(talk):
         # Till the next light that they ask for: what comes behind that is behind that.
-        until = min([at + LATELY] + [later for later, _ in talk[n + 1:n + 2]])
+        until = min([at + LATELY] + [later for later, _, _ in talk[n + 1:n + 2]])
         shown = bisect.bisect_left(showed, (at, -1, "")) - 1
         old = showed[shown][1:] if shown >= 0 else (None, None)
         same = lambda own: own == what or beyond(what, own, old)  # noqa: B023,E731
@@ -150,7 +151,7 @@ def count(found):
         wished = [one for one in asked if at - 2_000 <= one[0] < until and same(one[1])]
         began = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and same(one[2])]
         starts = {one[1] for one in began}
-        count.cases += [(at, one[0], one[2], one[0] in starts) for one in wished if what in STEPS]
+        count.cases += [(at, name, one[2], one[0] in starts) for one in wished if what in STEPS]
         knew = collections.Counter()
         for _, _, _, cause in began:
             began_us = steps.get(cause)
@@ -160,9 +161,9 @@ def count(found):
         count.again += [kept(one[1]) for one in began + back]
         out.append((what, len(wished), len(began), knew, undone))
     # Chance: over all else of the files, one stretch behind the other, how many had a light by the thinking that way; "that way" as the talk's lights were spread.
-    ways, stretches = collections.Counter(what for _, what in talk), []
+    ways, stretches = collections.Counter(what for _, what, _ in talk), []
     if found:
-        starts = [at for at, _ in talk]
+        starts = [at for at, _, _ in talk]
         for since in range(int(found[0][0]), int(found[-1][0]), LATELY):
             n = bisect.bisect_right(starts, since + LATELY) - 1
             if n < 0 or since - starts[n] >= LATELY:
@@ -209,7 +210,7 @@ def saw(record, cases):
         elif row.get("by") == "stream" and row.get("what") == "asked" and row.get("id") in wanted and row["facts"].get("round") == 1:
             messages = with_me.of(row, "words", "messages") or []
             pages[row["id"]] = (row["at_ms"], with_me.told(messages[-1].get("content"), parts) or "" if messages else "")
-    for went, _, cause, began in cases:
+    for went, talks, cause, began in cases:
         if cause not in pages:
             out["no page in the record", began] += 1
             continue
@@ -220,9 +221,10 @@ def saw(record, cases):
         since = at - int(n) * (60_000 if unit == "min" else 1_000) if n else 0
         name = WHOSE.get(whose, "another light is over it") if since >= went - 1_500 else "not told yet"
         out[name, began] += 1
-        sign, light = count.before(cause)
+        sign, light, since_ms, ask = count.before(cause)
         if name == "not told yet":
             out["sign", sign] += 1
+            out["which", None if since_ms is None else "before" if since_ms < went else "page" if ask == talks else "world"] += 1
         elif name == "its own is over it already":
             out["light", light] += 1
     return out
@@ -240,6 +242,8 @@ def show(out):
     up, none, unknown = (out["sign", one] for one in (True, False, None))
     print(f"- as that thought began, of those not told yet: a sign was up on the ring {up} · none was {none} · not known {unknown}: " + ("fewer than ten, too few to say" if up + none < 10 else "**the sign hides it**" if 2 * up >= up + none else "**not the sign**"))
     print(f"- of its own that is over it already, by the ask's id: the talk's {out['light', 'talk']} · the thinking's {out['light', 'thought']} · not known {out['light', None]}")
+    print(f"- and the thought began before their light went {out['which', 'before']} · the world had it and the page not {out['which', 'page']} · the world didn't have it yet {out['which', 'world']} · not known {out['which', None]}")
+    show.which = {name: out["which", name] for name in ("before", "page", "world")}
     show.sign = None if up + none < 10 else 2 * up >= up + none
     return said
 
@@ -308,7 +312,12 @@ def test():
     old = "Your light now: warm at level 3 of 5, the person's own light, since 3 min ago."
     assert [(page(old, sign=sign), show.sign)[1] for sign in (True, False, None)] == [True, False, None]
     page(lit("the light you asked for", "0 s"), sign=False, ask=True)
-    assert count.before("s0-3000") == (False, "talk")
+    assert count.before("s0-3000")[:2] == (False, "talk")
+    page(old, sign=False)
+    assert show.which == {"before": 20, "page": 0, "world": 0}, show.which
+    behind = day(2, 1) + [(1_000_000 + k * 200_000 + 900, "world/state", {"self": {"light": {"ask": f"t{k}" if k < 5 else None}}}) for k in range(25)]
+    count(sorted(behind, key=lambda one: one[0]))
+    assert [count.before(f"s{k}-3000")[3] for k in (0, 6)] == ["t0", None] and count.before("s0-3000")[2] == 1_001_000 > count.cases[0][0]
     assert show(saw("/nonexistent", count.cases[:3])).startswith("fewer")
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder, "bus.jsonl")
