@@ -1366,8 +1366,9 @@ impl Ear {
             return not_read("the name began before the line");
         }
         // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
-        // The first sign comes when most of "Hey Lamp" is said, so its greeting began well before it. What was said within the piece
-        // stands in its words, and those are judged: only what was said before the piece is somebody else's.
+        // The first sign comes when most of "Hey Lamp" is said, so its greeting began well before it: only what was said before the piece
+        // is taken for somebody else's. What was said within the piece stands in its words, but a greeting with the name passes as a call
+        // whatever stands before it.
         if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::BEFORE_US)) {
             return not_read("words before it");
         }
