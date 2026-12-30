@@ -11,6 +11,10 @@ Played over two hours of 30 Dec (8219987007 on #13196), a line heard was the lar
 - *with a talk open*: `world/state`'s `conversation_open` as it was asked. Then to look at who speaks is what one does, whoever they mean, so the bar leaves these out
 - *far*: the face more than half way from the middle to the side of the picture, by `attention/focus`' aim
 **Bars, set before any run,** over 30 turns for a line with no talk open: three quarters and more weren't the lamp's: then turning before a word is known mostly turns to others' talk, and the question is by what it could know sooner. Half and fewer: leave it. Between: said, and no more.
+
+**Used to a voice** (the PM, 8222280392: "a friend looks up at a voice, and after the tenth time at the same desk no longer"). Behind each line the lamp learns whom it was for. So *it knew*: the last line of the same person (the focus' track) that was settled before this one began was somebody else's, and since then they said none to the lamp, didn't call it, and hadn't gone from the world's `people`. No number and no time in it.
+- *falls away*: turns for a line that it would leave out by that · *loses its look*: of these, those whose line then was the lamp's after all. A call by the name turns the head by itself (`called`) and isn't among them
+**Bars, set before any run,** over 30 turns with no talk open: half and more fall away, and of the lines that were the lamp's at most 1 in 10 loses its look: worth building. Under a third, or over 1 in 5: not so. Between: said, and no more.
 **What it can't say:** whether the turn was seen, or welcome: somebody who speaks beside it may like to be looked at. That's no number."""
 import argparse
 import bisect
@@ -25,6 +29,8 @@ ASK, VERDICT = "act/request", "call/verdict"
 WHOSE = ("the lamp's", "somebody else's", "no person's", "nobody could tell")
 OTHERS, NONE = ("person", "phone", "self", "pet"), ("radio", "own", "nobody")
 FAR = 0.25
+# A person the world told of and then not for so long has gone (it holds them itself; this is only its message left out).
+AWAY = 2_000
 
 
 def whose(verdict):
@@ -37,29 +43,54 @@ def whose(verdict):
 
 
 def turns(rows):
-    """[{why, whose, talk, far}] of each turn asked for"""
-    verdicts, talk, aims, asked, seen = {}, [], [], [], set()
+    """[{why, whose, talk, far, knew}] of each turn asked for"""
+    verdicts, talk, aims, asked, seen, by, tracks, state, here = {}, [], [], [], set(), {}, [], [], {}
     for at, topic, body in rows:
         if topic == VERDICT and body.get("line"):
             verdicts[body["line"]] = body
+            if body.get("settled") or (body.get("called") or {}).get("open"):
+                state.append((at, body["line"], whose(body)))
         elif topic == gl.WORLD:
+            for one in body.get("people") or []:
+                if one.get("track"):
+                    if at - here.get(one["track"], (at, 0))[1] > AWAY:
+                        here[one["track"]] = (at, at)
+                    here[one["track"]] = (here.get(one["track"], (at, at))[0], at)
             if not talk or talk[-1][1] != bool(body.get("conversation_open")):
                 talk.append((at, bool(body.get("conversation_open"))))
         elif topic == gl.FOCUS:
             aims.append((at, (body.get("aim") or {}).get("x")))
+            tracks.append((at, body.get("track")))
+            if body.get("line") and body.get("track"):
+                by.setdefault(body["line"], body["track"])
+            if body.get("why") == "called" and body.get("track"):
+                state.append((at, None, body["track"]))
         elif topic == ASK and body.get("from") == "attention" and body.get("id") not in seen:
             seen.add(body.get("id"))
             args = (body.get("action") or {}).get("args") or {}
-            asked.append((at, args.get("why"), args.get("line")))
+            asked.append((at, args.get("why"), args.get("line"), dict(here)))
 
     def then(some, at):
         n = bisect.bisect_right([one[0] for one in some], at)
         return some[n - 1][1] if n else None
+
+    def knew(at, track, came):
+        """Whether the last that was settled of them, since they came, was said to somebody else."""
+        for then_at, line, what in reversed(state):
+            if then_at >= at or then_at < came:
+                continue
+            if line is None:
+                if what == track:
+                    return False
+            elif by.get(line) == track and what != WHOSE[3]:
+                return what == WHOSE[1]
+        return False
     out = []
-    for at, why, line in asked:
+    for at, why, line, there in asked:
         # The focus is said in the same breath, just behind the ask or before it.
         x = then(aims, at + 150)
-        out.append({"why": why, "line": line, "whose": whose(verdicts.get(line)) if line else None, "talk": bool(then(talk, at)), "far": x is not None and abs(x - 0.5) > FAR})
+        track = by.get(line) or then(tracks, at + 150)
+        out.append({"knew": bool(line) and track is not None and knew(at, track, there.get(track, (0, 0))[0]), "why": why, "line": line, "whose": whose(verdicts.get(line)) if line else None, "talk": bool(then(talk, at)), "far": x is not None and abs(x - 0.5) > FAR})
     return out
 
 
@@ -74,12 +105,16 @@ def tell(found, hours):
     for name in WHOSE:
         its = [one for one in quiet if one["whose"] == name]
         print(f"| {name} | {len(its)} | {sum(one['far'] for one in its)} | {sum(one['whose'] == name for one in lines) - len(its)} |")
+    away, mine = [one for one in quiet if one["knew"]], [one for one in quiet if one["whose"] == WHOSE[0]]
+    lost = sum(one["knew"] for one in mine)
+    used = "too few to say" if len(quiet) < 30 else "worth building" if 2 * len(away) >= len(quiet) and 10 * lost <= len(mine) else "not so" if 3 * len(away) < len(quiet) or 5 * lost > len(mine) else "between"
+    print(f"\n- used to a voice, no talk open: {len(away)} of {len(quiet)} turns fall away ({len(away) / hours:.0f} an hour, {sum(one['far'] for one in away) / hours:.0f} of them far) · {lost} of the {len(mine)} lines that were the lamp's lose their look · **{used}**")
     told = [one for one in quiet if one["whose"] != WHOSE[3]]
     others = sum(one["whose"] != WHOSE[0] for one in told)
     share = others / len(told) if told else 0
     said = "too few to say" if len(told) < 30 else "mostly others' talk" if share >= 0.75 else "leave it" if share <= 0.5 else "between"
     print(f"\n- no talk open: {others} of {len(told)} that anybody could tell weren't the lamp's · **{said}**")
-    return said
+    return said, used
 
 
 def test():
@@ -88,15 +123,30 @@ def test():
         for n in range(mine + others):
             at, line = 1_000 + 10_000 * n, f"l{n}"
             rows += [(at, ASK, {"id": f"a{n}", "from": "attention", "action": {"kind": "body", "what": "look", "args": {"why": "heard", "line": line}}}),
-                     (at + 50, gl.FOCUS, {"track": "a", "why": "heard", "aim": {"x": x, "y": 0.5}}),
+                     (at + 50, gl.FOCUS, {"track": "a", "why": "heard", "line": line, "aim": {"x": x, "y": 0.5}}),
                      (at + 900, VERDICT, {"line": line, "called": {"open": True}}),
                      (at + 3_000, VERDICT, {"line": line, "called": {"open": n < mine}, "said_to": None if n < mine else "person", "settled": True})]
         return rows
-    assert tell(turns(lamp(5, 35)), 1) == "mostly others' talk" and tell(turns(lamp(25, 15)), 1) == "leave it" and tell(turns(lamp(15, 25)), 1) == "between"
-    assert tell(turns(lamp(5, 35, talk=True)), 1) == "too few to say", "in a talk it's no question"
+    assert tell(turns(lamp(5, 35)), 1)[0] == "mostly others' talk" and tell(turns(lamp(25, 15)), 1)[0] == "leave it" and tell(turns(lamp(15, 25)), 1)[0] == "between"
+    assert tell(turns(lamp(5, 35, talk=True)), 1)[0] == "too few to say", "in a talk it's no question"
+    # One person: the first of the others' lines still turns it, the rest don't; five to the lamp first lose none.
+    assert sum(one["knew"] for one in turns(lamp(5, 35))) == 34 and tell(turns(lamp(5, 35)), 1)[1] == "worth building"
+
+    def said(*lines, away=()):
+        """Lines of (person, whose), ten seconds apart, everybody in the world's list but for those `away` before a line."""
+        rows = []
+        for n, (who, mine) in enumerate(lines):
+            at = 10_000 * n
+            rows += [(at + 1_000 * s, gl.WORLD, {"conversation_open": False, "people": [{"track": one} for one in {"a", "b"} if not (one, n) in away]}) for s in range(10)]
+            rows += [(at + 9_500, ASK, {"id": f"a{n}", "from": "attention", "action": {"args": {"why": "heard", "line": f"l{n}"}}}), (at + 9_550, gl.FOCUS, {"track": who, "why": "heard", "line": f"l{n}"}),
+                     (at + 9_900, VERDICT, {"line": f"l{n}", "called": {"open": mine}, "said_to": None if mine else "person", "settled": True})]
+        return [one["knew"] for one in turns(sorted(rows, key=lambda one: one[0]))]
+    assert said(("a", False), ("a", False), ("a", True), ("a", False)) == [False, True, True, False], "one to the lamp, and the next is looked at again"
+    assert said(("a", False), ("b", False), ("a", False)) == [False, False, True], "each by themselves"
+    assert said(("a", False), ("b", False), ("a", False), away={("a", 1)}) == [False, False, False], "they had gone and came back"
     # The last verdict counts, an ask said twice is one, and another part's look is none of these.
     one = turns([*lamp(0, 1), *lamp(0, 1)[1:2], (9_000, ASK, {"id": "b", "from": "thought", "action": {"what": "look"}})])
-    assert one == [{"why": "heard", "line": "l0", "whose": WHOSE[1], "talk": False, "far": True}], one
+    assert one == [{"knew": False, "why": "heard", "line": "l0", "whose": WHOSE[1], "talk": False, "far": True}], one
     assert not turns(lamp(1, 0, x=0.6))[0]["far"]
     assert [whose(one) for one in (None, {"called": {"open": False}, "said_to": "radio"}, {"called": {}, "said_to": "not_known"}, {"called": {"open": False}, "said_to": "self"})] == [WHOSE[3], WHOSE[2], WHOSE[3], WHOSE[1]]
     print("\ntest: green")
