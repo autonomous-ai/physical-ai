@@ -4420,7 +4420,9 @@ def within_limits(messages, report, since_us=0):
     bounds = {j["name"]: (j["min"], j["max"]) for j in limits[-1].payload.get("joints", [])}
     spans = move_spans(messages)
     widest, out, found, before = {}, [], {}, states[0].recv_us
-    for m in sorted(states, key=lambda m: m.recv_us):
+    # Of two that came in the same microsecond the one that was recorded first: the scene says the body's newest reading once more five times a second, and behind
+    # a fresh one the older of the two seemed to be a head turned aside after its move was over.
+    for m in sorted(states, key=lambda m: (m.recv_us, m.n)):
         # The last reading taken in a move may arrive after its end, so one counts for all the time since the reading before.
         playing = max((span for span in spans if span[0] - ROUNDING_US <= m.recv_us and before <= span[1] + ROUNDING_US), default=None)
         before = m.recv_us
