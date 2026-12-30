@@ -43,7 +43,7 @@ def said_alone(moment):
     for line in before.split("\n"):
         if re.match(r"At \d\d:\d\d\b", line):
             head = re.sub(r"(: nothing new.*|:)$", ":", line)
-        elif re.match(r"\s+- (?:you said|they said to you)\b", line):
+        elif re.match(r"\s+- (?:you said|they said to you|said to you, to stop or to wait)\b", line):
             kept += [head] if head else []
             kept, head = [*kept, line], None
     return ("Your day so far, oldest first:\n" + "\n".join(kept) + "\n" + now if kept else "Now:\n") + after
@@ -94,10 +94,10 @@ def tell(said, pages, letters):
 
 
 def test():
-    day = 'Your day so far, oldest first:\nAt 09:10 on Tuesday:\n  - you said: "Have a sip?"\n  - your act: light warm (did)\nAt 09:12 on Tuesday, 4 moments alike: nothing new.\nAt 09:14 on Tuesday:\n  - they said to you: "Not now."\n  - said to somebody else: "x"'
+    day = 'Your day so far, oldest first:\nAt 09:10 on Tuesday:\n  - you said: "Have a sip?"\n  - your act: light warm (did)\nAt 09:12 on Tuesday, 4 moments alike: nothing new.\nAt 09:14 on Tuesday:\n  - said to you, to stop or to wait: "Not now."\n  - said to somebody else: "x"'
     moment = day + "\n\nNow:\nIt is 10:00.\n"
     assert without(moment) == "Now:\nIt is 10:00.\n" and without("Now:\nIt is 10:00.\n") is None and said_alone("Now:\nx\n") is None
-    assert said_alone(moment) == 'Your day so far, oldest first:\nAt 09:10 on Tuesday:\n  - you said: "Have a sip?"\nAt 09:14 on Tuesday:\n  - they said to you: "Not now."\n\nNow:\nIt is 10:00.\n', said_alone(moment)
+    assert said_alone(moment) == 'Your day so far, oldest first:\nAt 09:10 on Tuesday:\n  - you said: "Have a sip?"\nAt 09:14 on Tuesday:\n  - said to you, to stop or to wait: "Not now."\n\nNow:\nIt is 10:00.\n', said_alone(moment)
     assert said_alone("Your day so far, oldest first:\nAt 09:12 on Tuesday: nothing new.\n\nNow:\nx\n") == "Now:\nx\n"
     page = "skills:\n- sip: a hint. You last did it 12 min ago.\n- stand-up: a hint. You last did it 2 h ago.\n- posture: x. Last run 40 s ago, speech completed.\n- nap: x"
     assert [lately(page, name) for name in ("sip", "stand-up", "posture", "nap", "gone")] == [True, False, True, False, False]
