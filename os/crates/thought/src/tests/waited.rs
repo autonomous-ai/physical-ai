@@ -769,3 +769,30 @@ async fn another_person_means_somebody_more() {
             .contains("What you were waiting for has come: another person")
     );
 }
+
+/// Two walked by with somebody at the desk. Whoever sits down beside them an hour later is another person all the same, and a head that turned for a while is none.
+#[tokio::test]
+async fn those_who_walked_by_hide_nobody_who_comes_later() {
+    let model = Scripted::new(vec![waiting("another person"); 6]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let came = || Fresh {
+        came: vec![crate::waits::On::Another],
+        ..Fresh::default()
+    };
+    let pair = desk(json!({"people": [{"track":"t-1"},{"track":"t-2"}]}));
+    let three = desk(json!({"people": [{"track":"t-1"},{"track":"t-2"},{"track":"t-3"}]}));
+    for (at, view, fresh, expected) in [
+        (10, plain(), Fresh::default(), 1),
+        (20, three, came(), 1),
+        (30, plain(), Fresh::default(), 0),
+        (330, pair.clone(), came(), 0),
+        (340, plain(), Fresh::default(), 0),
+        (700, plain(), Fresh::default(), 0),
+        (3_600, pair, came(), 1),
+    ] {
+        let count = thoughts_in(&mut stream, &model, (at, 5), &view, false, fresh).await;
+        assert_eq!(count, expected, "{at}: {:?}", stream.take_news());
+    }
+}
