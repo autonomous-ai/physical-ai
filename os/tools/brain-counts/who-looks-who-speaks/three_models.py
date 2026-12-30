@@ -173,7 +173,8 @@ class Day:
                     if one["of"] in self.lines:
                         self.lines[one["of"]]["voice"], self.moved[one["of"]] = one.get("voice"), True
             elif topic == VERDICT:
-                if body.get("settled", True):
+                # One that names no line, a stop heard before any had begun, tells the clock alone.
+                if body.get("settled", True) and body.get("line"):
                     said_to = body.get("said_to")
                     if body.get("kind") == "start" and (body.get("called") or {}).get("open"):
                         self.calls.setdefault(body["line"], at)

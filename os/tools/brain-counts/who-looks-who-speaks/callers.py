@@ -42,7 +42,7 @@ def read(rows):
             # The better words of a second reading count, and when it was said is the first's.
             lines[body["line"]] = (*first[:2], bool(WRITTEN.search(body["words"])))
         elif topic == day_of.VERDICT:
-            if body.get("settled", True):
+            if body.get("settled", True) and body.get("line"):
                 called = body.get("called") or {}
                 why[body["line"]] = called.get("why") if called.get("open") else None
             offset.append(at * 1000 - body["at_us"])

@@ -59,7 +59,13 @@ def test():
         rows.append((at + 2100, day.VERDICT, {"line": name, "at_us": (at + 2100) * 1000 - host, "settled": True, "called": {"open": True, "why": "name"}, "kind": "start"}))
         rows.append((at + 2200, day.WORLD, {"people": [{"track": "f1", "ids": ["f1"]}], "said": {name: ("face", "f1")}}))
     rows.sort(key=lambda row: row[0])
-    assert every(rows)
+    counted = why_unread.read(rows)[0]
+    # A stop can be heard before any line has begun: its verdict names none, and all five fell for it (30 Dec, the hour before the day).
+    for n in (0, 7, 29):
+        at = zero + n * 5000 + 2150
+        rows.append((at, day.VERDICT, {"at_us": at * 1000 - host, "settled": True, "called": {"open": n == 7, **({"why": "name"} if n == 7 else {})}, "kind": "stop"}))
+    rows.sort(key=lambda row: row[0])
+    assert every(rows) and why_unread.read(rows)[0] == counted
     # The lamp begins anew: its clock, its lines' times and its numbers begin at nothing. Both pieces read as two whole ones.
     later = [(at + 900_000, topic, three_models.moved(topic, body, -900_000_000 - 1_000_000_000, 0) if topic != day.WORLD else body) for at, topic, body in rows]
     later = [(at, topic, {**body, "at_us": body["at_us"] + 900_000_000} if body.get("at_us") else {**body, "start_us": body["start_us"] + 900_000_000, "line": "b" + body["line"]} if topic == day.LINE else body)
