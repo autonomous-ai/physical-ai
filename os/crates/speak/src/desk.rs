@@ -274,7 +274,7 @@ impl Desk {
         // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
         // would have the voice's turn, for which that answer waits. What a person set to sound at its time is said now, and the
         // answer behind it, but for the answer of a care turn, to its end.
-        let first = |owed: &Owed| owed.settled && (!ask.rings || owed.care);
+        let first = |owed: &Owed| if ask.rings { owed.care } else { owed.settled };
         let care = self.asks.iter().any(|one| one.care);
         if ask.answers_nobody && (self.owed.as_ref().is_some_and(first) || ask.rings && care) {
             return Err(VoiceNow::ANSWER_FIRST);
@@ -638,7 +638,8 @@ impl Desk {
         }
         if !here && !self.answered.contains(&verdict.line) {
             self.owes(verdict);
-            if let Some(owed) = (self.owed.as_mut()).filter(|owed| owed.line == verdict.line) {
+            // Or that of a newer line, which is answered with this one.
+            if let Some(owed) = self.owed.as_mut() {
                 owed.care = true;
             }
         }
@@ -690,11 +691,15 @@ impl Desk {
             owed.line != verdict.line && (after || newest)
         };
         if !self.owed.as_ref().is_some_and(newer) {
+            // One line more behind it: the mind answers both in one. The answer to the first may be here and ends by this line: they
+            // haven't had it.
+            let owed = self.owed.as_ref().is_some_and(|owed| owed.care);
+            let care = owed || self.asks.iter().any(|one| one.care);
             self.owed = Some(Owed {
                 line: verdict.line.clone(),
                 settled: verdict.settled,
                 ended_us,
-                care: false,
+                care,
             });
         }
     }
