@@ -8540,101 +8540,109 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     }
 }
 
-/// Its head comes to rest pointing elsewhere and no act turned it there: that is a move as an act is. A breath, a turn still
-/// under way, and where an act leaves it are none.
+/// That it moved is what its joints say, whoever made it: a nod of the head and a lamp that gets up as well as a turn of the base, once each, and to
+/// its end. A breath is none, nor where it stands after a silence of the body's. By its acts and its base alone 83 of 743 pages said "you haven't
+/// moved" of a lamp that had (the test lamp, 30 Dec, #13196).
 #[tokio::test]
-async fn a_look_elsewhere_is_a_move() {
+async fn what_its_joints_did_is_a_move_whoever_made_it() {
+    use crate::turning::Moves;
     const S: u64 = 1_000_000;
+    let joints = |at: [f64; 5]| pai_msgs::JointState {
+        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+            .map(String::from)
+            .to_vec(),
+        position: at.to_vec(),
+        velocity: vec![],
+        effort: vec![],
+        commanded: vec![],
+    };
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 40]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let still = View {
         nobody_here: true,
         ..awake()
     };
-    let mut acts = still.clone();
-    acts.now.doing = vec![("body".into(), "act.lean".into(), S, true)];
-    let frames = |at_us: u64, yaws: &[f64], shoulder: f64| Fresh {
-        frames: (0..)
-            .zip(yaws)
-            .map(|(n, base_yaw)| Frame {
-                at_us: at_us + n * 300_000,
-                jpeg: vec![1],
-                changed_pct: None,
-                large: None,
-                pose: Some(pai_msgs::head_settle::Pose {
-                    base_yaw: *base_yaw,
-                    shoulder,
-                    elbow: 0.0,
-                    head_roll: 0.0,
-                    head_pitch: 0.0,
-                }),
-            })
-            .collect(),
-        ..Fresh::default()
-    };
-    let moved = Fresh {
-        moved: vec![60 * S],
-        ..frames(60 * S, &[0.5, 0.5], 0.0)
-    };
-    for (at_s, view, fresh, told) in [
-        (
-            10,
-            &still,
-            frames(9 * S, &[0.0, 0.0], 0.0),
-            "you haven't moved.",
-        ),
-        // It breathes, and its base trembles.
-        (
-            20,
-            &still,
-            frames(19 * S, &[0.0, 0.002, 0.0], 0.12),
-            "you haven't moved.",
-        ),
-        // On the way it hasn't looked yet; there it has, once.
-        (
-            30,
-            &still,
-            frames(29 * S, &[0.1, 0.25, 0.4], 0.0),
-            "you haven't moved.",
-        ),
-        (
-            32,
-            &still,
-            frames(31 * S, &[0.7, 0.7, 0.7], 0.0),
-            "you have moved once, last 0 s ago.",
-        ),
-        (
-            40,
-            &still,
-            frames(35 * S, &[0.0, 0.0], 0.0),
-            "you have moved 2 times, last 4 s ago.",
-        ),
-        // An act turns it, and leaves it elsewhere: that is the act.
-        (
-            50,
-            &acts,
-            frames(49 * S, &[0.0, 0.9, 0.9], 0.0),
-            "you have moved 2 times, last 14 s ago.",
-        ),
-        // Taken while the act still held the head aside, and come after its end.
-        (
-            52,
-            &still,
-            frames(49 * S + 500_000, &[0.9, 0.9], 0.0),
-            "you have moved 2 times, last 16 s ago.",
-        ),
-        (62, &still, moved, "you have moved 3 times, last 2 s ago."),
+    let mut moves = Moves::default();
+    let mut at = [0.0; 5];
+    // From when to when, which joint, and how far it turns in that time; and what the moment says at the end of it.
+    for (from_s, to_s, joint, by, told) in [
+        (1, 10, 0, 0.0, "you haven't moved."),
+        // It breathes, down in two seconds by less than anybody calls a move.
+        (10, 12, 1, 0.05, "you haven't moved."),
+        (12, 14, 1, -0.05, "you haven't moved."),
+        (20, 21, 4, 0.4, "you have moved once, last 0 s ago."),
+        (21, 26, 4, 0.0, "you have moved once, last 4 s ago."),
+        // It gets up, slowly and for long: one move, and until its end.
+        (30, 38, 1, 1.6, "you have moved 2 times, last 0 s ago."),
+        (38, 50, 1, 0.0, "you have moved 2 times, last 11 s ago."),
+        (60, 61, 0, 0.7, "you have moved 3 times, last 0 s ago."),
     ] {
-        stream.poll(at_s * S, view, fresh);
-        until_said(&mut stream, at_s * S, view).await;
-        until_said(&mut stream, at_s * S, view).await;
+        let mut fresh = Fresh::default();
+        let steps = (to_s - from_s) * 10;
+        for step in 1..=steps {
+            at[joint] += by / steps as f64;
+            let at_us = from_s * S + step * S / 10;
+            fresh.body_says(at_us, moves.told(at_us, &joints(at)));
+        }
+        stream.poll(to_s * S, &still, fresh);
+        until_said(&mut stream, to_s * S, &still).await;
+        until_said(&mut stream, to_s * S, &still).await;
         let words = model.asked().last().unwrap().words.clone();
         let line = words.lines().find(|line| line.contains("time to yourself"));
         assert!(
             line.is_some_and(|line| line.ends_with(told)),
-            "{at_s}: {line:?}"
+            "{to_s}: {line:?}"
         );
     }
+    // A move that was under way as its own time began counts in it.
+    let faced = View {
+        faced: true,
+        ..awake()
+    };
+    stream.poll(62 * S, &faced, Fresh::default());
+    let going = Fresh {
+        moves_us: Some(63 * S),
+        ..Fresh::default()
+    };
+    stream.poll(64 * S, &still, going);
+    until_said(&mut stream, 64 * S, &still).await;
+    until_said(&mut stream, 64 * S, &still).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(
+        words.contains("In that time you have moved once, last 1 s ago."),
+        "{words}"
+    );
+}
+
+/// A body that was silent for longer than a second, and stands elsewhere: when it went there nobody knows, and it is no move that anybody saw.
+#[test]
+fn where_it_stands_after_a_silence_of_its_body_is_no_move() {
+    use crate::turning::{Moved, Moves};
+    let at = |yaw: f64| pai_msgs::JointState {
+        name: vec!["base_yaw".into()],
+        position: vec![yaw],
+        velocity: vec![],
+        effort: vec![],
+        commanded: vec![],
+    };
+    let mut moves = Moves::default();
+    let said = [
+        (0, 0.0),
+        (100, 0.0),
+        (1_500, 0.9),
+        (1_600, 0.9),
+        (1_700, 1.1),
+        (1_800, 1.1),
+        (2_800, 1.1),
+    ];
+    let told: Vec<_> = said
+        .map(|(ms, yaw)| moves.told(ms * 1_000, &at(yaw)))
+        .to_vec();
+    use Moved::{Begins, GoesOn, Stands};
+    assert_eq!(
+        told,
+        [Stands, Stands, Stands, Stands, Begins, GoesOn, Stands]
+    );
 }
 
 /// The body's posture in words, so the lamp knows it is sitting low (the PM's 18:08 on #12464,

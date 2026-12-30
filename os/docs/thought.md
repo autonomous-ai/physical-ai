@@ -503,8 +503,9 @@ in the moment and in the time so far.
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
 you or talking with you" (where the eyes can't tell which way somebody is turned, in the dark, out of the picture or with the slide shut, "nobody here is
-talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by whoever's wish, its head come to rest pointing elsewhere with no act under way among them, by its base in the pictures (`OwnTime::stood`); an act counts once,
-and not again for what it is drawn with. A time that was so already as the program started is told as "at least". While its voice owes somebody
+talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by what its joints say (`turning::Moves`, `body/joint_states`): one of them stands elsewhere
+than within the last second by as much as a move of the head takes, some six degrees, and it is one move to its end, whoever wished it. A breath is under that. Until 30 December it was an act that had ended, or its base at rest elsewhere: a nod for somebody's
+face and a lamp that got up were none, and of 743 pages that said "you haven't moved" 83 were wrong, on a morning on which it took itself for stuck (#13196). A time that was so already as the program started is told as "at least". While its voice owes somebody
 an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
 own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
 
