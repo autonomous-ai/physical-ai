@@ -11224,6 +11224,7 @@ fn in_a_full_list_what_is_of_the_moment_gives_way_first() {
     assert_eq!(list.to_the_lamp(&line), before);
     // The newest of every kind is always there.
     assert_eq!(list.entries.last().unwrap().n, list.n);
+}
 
 /// "Everybody has left" is told once the lamp has looked at their place for long enough with nobody at it, and not because it looked elsewhere: who sits
 /// at the edge of the picture is out of it by a small turn of the head (Bench M2's; the test lamp, 30 December: three of four who were told as gone sat there).
