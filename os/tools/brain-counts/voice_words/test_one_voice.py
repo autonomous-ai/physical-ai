@@ -19,11 +19,11 @@ def reads(change=None):
     return out
 
 
-def report(change=None, heard=None, asks=None):
+def report(change=None, heard=None, asks=None, played=None):
     asks = {case["id"]: "yes" for case in PLAN if case["kind"] == "question"} if asks is None else asks
     with redirect_stdout(io.StringIO()) as out:
-        one_voice.report(reads(change), heard or {}, asks)
-    return out.getvalue().splitlines()[len(PLAN):]
+        one_voice.report(reads(change), heard or {}, asks, {case["id"] for case in PLAN} if played is None else played)
+    return out.getvalue().splitlines()[len(PLAN) if played is None else len(played):]
 
 
 class OneVoice(unittest.TestCase):
@@ -44,7 +44,11 @@ class OneVoice(unittest.TestCase):
         less = lambda one: (lamp_pair.words(text[one])[1:], times)
         hole = lambda one, ms: (lamp_pair.words(text[one]), dict(times, largest_step_ms=ms))
         self.assertEqual(report()[0], "a plain line: 10 of 10, no 0, open 0: HELD")
-        self.assertIn("first sound within 200 ms: 0 of 20", report()[2])
+        self.assertIn("the middle 420 ms, the last 420, of 20", report()[2])
+        # Nine that were played are too few, though all of them are right (Rebrand).
+        self.assertEqual(report(played=set(plain[:9]))[0], "a plain line: 9 of 9, no 0, open 0: too few")
+        # An ear's no stands, also where the reader had each word.
+        self.assertEqual(report(heard={plain[0]: "wrong"})[0], "a plain line: 9 of 10, no 1, open 0: HELD")
         # A word read otherwise is for an ear, and open until then.
         one, two = plain[:2]
         self.assertEqual(report({one: less(one)})[0], "a plain line: 9 of 10, no 0, open 1: HELD")
@@ -74,10 +78,20 @@ class OneVoice(unittest.TestCase):
                 one_voice.ear(folder, "laugh", input, print)
             with redirect_stdout(io.StringIO()) as out:
                 one_voice.laughs(folder)
-            # Eight nobody has heard are open, and no yes.
-            self.assertEqual(out.getvalue(), "a laugh: 1 of 10, no 1, open 8: open\n")
+            self.assertEqual(out.getvalue(), "a laugh: 1 of 2, no 1, open 0: too few\n")
             with self.assertRaises(SystemExit):
                 one_voice.ear(folder, "asks", input, print)
+            # Nine laughs that sounded aren't ten.
+            (folder / "laugh.json").write_text(json.dumps({f"laugh-{n:02}": "yes" for n in range(1, 10)}))
+            with redirect_stdout(io.StringIO()) as out:
+                one_voice.laughs(folder)
+            self.assertEqual(out.getvalue(), "a laugh: 9 of 9, no 0, open 0: too few\n")
+            # A plain line the reader read otherwise: heard first, then shown.
+            (folder / f"{PLAN[0]['id']}.wav").write_bytes(b"x")
+            shown = []
+            with redirect_stdout(io.StringIO()) as out:
+                one_voice.ear(folder, "words", lambda question: shown.append(question) or "n", lambda clip: shown.append(clip.stem))
+            self.assertEqual((shown[0], PLAN[0]["text"] in shown[1], out.getvalue()), (PLAN[0]["id"], True, f"--heard {PLAN[0]['id']}=wrong\n"))
 
     def test_marks(self):
         self.assertEqual(one_voice.marks(["105=said"], ("said", "wrong")), {"105": "said"})
@@ -109,6 +123,10 @@ class OneVoice(unittest.TestCase):
             clips = list(folder.iterdir())
             self.assertEqual([clip.stem for clip in clips], [PLAN[10]["id"]])
             self.assertAlmostEqual(clips[0].stat().st_size, 44 + 3200, delta=80)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(one_voice.cut(run, bus, Path(root) / "plain", [PLAN[0]["id"]]), 1)
+            with self.assertRaises(SystemExit):
+                one_voice.cut(run, bus, Path(root) / "other", ["01"])
 
 
 if __name__ == "__main__":
