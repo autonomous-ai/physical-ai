@@ -679,6 +679,10 @@ look-up's id in their place, and `pai-mind` reads the pages by it on `thought/fo
 words them as it words its own finds. So one place says what the web says, by the newest page's date. Words no look-up
 has, or one that found nothing, are left out of the talk, which goes as any other. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
 
+**A warning brings along what the look saw** (contract 0.578): each `talk` of a thought that was told of a danger has the look's two sentences in its `args`, as `hurts`, for whoever may hold it back on its way (`pai-act`, `pai-mind`).
+The program puts them there, and takes out what the model writes by that name. Is there no room for all of it beside the talk's other `args`, it is cut, and never the talk refused for it (`brings_the_danger`).
+Such a talk is no answer to whatever somebody has just said, names no line, and waits for nobody to turn to the lamp (`is_said_for_itself`): as the answer to "what time is it?" it was left to the talk, which knows of no danger. While it waits for room no remark takes its place.
+
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,
 24 Dec, #12831): it hears the same line, answers it and does what they asked, so the stream asks for

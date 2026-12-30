@@ -1989,6 +1989,164 @@ async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening(
     assert!(told.contains("my exam is at nine"), "{told}");
 }
 
+/// What a look said of a danger goes along with what the thought that was told of it says, and with no other: also where the one before it broke off, and as the program has it, not as the
+/// model writes it. Is it longer than a talk may bring along, it is cut, and the talk goes out.
+#[tokio::test]
+async fn a_warning_brings_along_what_the_look_said() {
+    let says = |what: &str| {
+        let args = r#"{"hurts": "made up"}"#;
+        format!("listening: nobody spoke\nthought: x\nactions:\n- talk: {what} {args}\n")
+    };
+    let long = "Ổ ấm đổ ở kệ. ".repeat(30);
+    for (next, breaks_off) in [
+        ("the plaster comes down", false),
+        ("the plaster comes down", true),
+        (long.as_str(), false),
+    ] {
+        let mut turns = vec![waiting("nothing; again in 60")];
+        turns.extend(breaks_off.then(|| Turn::says(&["x"]).ending(End::Failed)));
+        turns.push(Turn::says(&[&says("Get out from under it!")]));
+        turns.extend(vec![Turn::says(&[&says("Hello again.")]); 9]);
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        let hurt = crate::describe::Hurt {
+            at_us: 20_000_000,
+            next: next.into(),
+            who: format!("who sits under it, {next}"),
+            anew: true,
+        };
+        let mut said = Vec::new();
+        for at_s in 10..60_u64 {
+            let at_us = at_s * 1_000_000;
+            let mut fresh = Fresh::default();
+            if at_s == 20 {
+                fresh.hurts(&hurt);
+            }
+            if at_s == 40 {
+                (fresh.events, fresh.begins) = (vec!["arrived (t-1)".into()], true);
+            }
+            fresh.frames = vec![a_desk(at_us, at_s as usize % 4, false)];
+            let mut out = stream.poll(at_us, &plain(), fresh);
+            for later in 1..4 {
+                tokio::time::sleep(Duration::from_millis(3)).await;
+                out.extend(stream.poll(at_us + later, &plain(), Fresh::default()));
+            }
+            for out in out {
+                let Out::Step(step, _) = out else { continue };
+                step.check().unwrap();
+                said.extend(
+                    crate::stream::act_requests(&step, at_us)
+                        .into_iter()
+                        .filter(|act| act.action.kind == Kind::Talk),
+                );
+            }
+        }
+        let brings = |what: &str| {
+            let ask = said.iter().find(|ask| ask.action.what.starts_with(what));
+            let action = &ask.expect(what).action;
+            action.check().unwrap();
+            assert!(action.args.contains_key(pai_msgs::MindTalk::CHOSEN_US));
+            let hurts = action.args.get(pai_msgs::MindTalk::HURTS);
+            hurts.map(|hurts| hurts.as_str().unwrap().to_owned())
+        };
+        let hurts = brings("Get out").unwrap();
+        match next == long {
+            true => assert!(
+                hurt.told().starts_with(&hurts) && hurts.len() > 900,
+                "{hurts}"
+            ),
+            false => assert_eq!(hurts, hurt.told()),
+        }
+        assert_eq!(brings("Hello again."), None);
+    }
+}
+
+/// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
+/// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
+#[tokio::test]
+async fn a_warning_is_no_answer_to_what_somebody_has_just_said() {
+    let says = |listening: &str| {
+        let talk = r#"- talk: Get out from under it! {"when": "they turn to you"}"#;
+        format!("listening: {listening}\nthought: x\nactions:\n{talk}\n")
+    };
+    for (listening, danger) in [
+        ("for me: what time is it", true),
+        ("not for me, a television", true),
+        ("for me: what time is it", false),
+    ] {
+        let says = says(listening);
+        let model = Scripted::new(vec![Turn::says(&[&says]); 9]);
+        let mut stream = Stream::new(model, "opening".into()).marked("run");
+        let mut fresh = worded(1_000_000, "What time is it?");
+        if danger {
+            fresh.hurts(&crate::describe::Hurt {
+                at_us: 900_000,
+                next: "the plaster comes down".into(),
+                who: String::new(),
+                anew: true,
+            });
+        }
+        stream.poll(1_000_000, &awake(), fresh);
+        let out = until_said(&mut stream, 2_000_000, &awake()).await;
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let acts = crate::stream::act_requests(step.expect("a step"), 2_000_000);
+        let talk = acts.iter().find(|act| act.action.kind == Kind::Talk);
+        assert_eq!(talk.is_some(), danger, "{listening}");
+        let Some(talk) = talk else { continue };
+        assert_eq!((&talk.asked_by, &talk.action.answers), (&None, &None));
+        let brings = |arg: &str| talk.action.args.contains_key(arg);
+        assert!(brings(pai_msgs::MindTalk::HURTS), "{listening}");
+        assert!(!brings(pai_msgs::MindTalk::HEARD) && !brings(crate::record::Action::WHEN));
+    }
+}
+
+/// There is one place for what found no room. A remark that comes behind a warning doesn't take it, and a warning takes a newer remark's.
+#[tokio::test]
+async fn a_warning_that_waits_for_room_gives_way_to_no_remark() {
+    let ask = |id: &str, at_us: u64, warns: bool| {
+        let hurts = (pai_msgs::MindTalk::HURTS.to_owned(), json!("a fall"));
+        pai_msgs::ActRequest {
+            id: id.into(),
+            at_us,
+            action: crate::record::Action {
+                kind: Kind::Talk,
+                what: format!("say {id}"),
+                answers: None,
+                args: warns.then_some(hurts).into_iter().collect(),
+            },
+            ..skill_act()
+        }
+    };
+    for (first, second, kept) in [
+        (("1-0", true), ("2-0", false), "1-0"),
+        (("1-0", false), ("2-0", true), "2-0"),
+        (("1-0", false), ("2-0", false), "2-0"),
+        (("1-0", true), ("2-0", true), "2-0"),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 9]);
+        let mut stream = Stream::new(model, "opening".into());
+        stream.keeps_for_room(ask(first.0, 63_000_000, first.1));
+        stream.keeps_for_room(ask(second.0, 64_000_000, second.1));
+        let talking = stale(true, "stuffy");
+        let _ = picked(&mut stream, 70_000_000, &talking, Fresh::default()).await;
+        let mut asked = Vec::new();
+        for _ in 0..20 {
+            for out in stream.poll(90_000_000, &stale(false, "stuffy"), Fresh::default()) {
+                if let Out::Say(say) = out {
+                    asked.push(say.id.clone());
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(asked.len() == 1 && asked[0].starts_with(kept), "{asked:?}");
+    }
+}
+
 /// A look sees that somebody is about to be hurt: a thought begins by that before anything else, writes its actions first and is told it word for word. Seen once more at the same place it begins none.
 #[tokio::test]
 async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {

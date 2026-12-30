@@ -814,6 +814,8 @@ pub struct Fresh {
     /// What its second look found new in a place, and when that picture was taken
     /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
     pub looked: Vec<(u64, String)>,
+    /// What a look said of a danger that wasn't there before, by when its picture was taken: it stands in [`Self::looked`] as well.
+    pub dangers: Vec<(u64, String)>,
     /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up.
     pub new: bool,
     /// Of what happened, as it is told: what is nothing new to weigh by itself, by the same measure.
@@ -872,6 +874,9 @@ impl Fresh {
     pub fn hurts(&mut self, hurt: &crate::describe::Hurt) {
         self.danger |= hurt.anew;
         let told = hurt.told();
+        if hurt.anew {
+            self.dangers.push((hurt.at_us, told.clone()));
+        }
         match self
             .looked
             .last_mut()
@@ -1065,8 +1070,8 @@ enum What {
     /// What the world said that a step was already told as new.
     World(String),
     /// What it saw itself when it looked at its picture beside an older one: told, and no news from the
-    /// room, so no question is asked anew for it or let go.
-    Looked(String),
+    /// room, so no question is asked anew for it or let go. With what it said of a danger that wasn't there before.
+    Looked(String, Option<String>),
     Heard(Heard),
     Said(Said),
     Act(Act),
@@ -1141,7 +1146,7 @@ impl Happening {
     fn is_news(&self) -> bool {
         match &self.what {
             What::Said(said) => !said.own,
-            What::Left { .. } | What::Looked(_) => false,
+            What::Left { .. } | What::Looked(..) => false,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
             What::World(_) | What::Heard(_) | What::Found(_) => true,
         }
@@ -1153,7 +1158,7 @@ impl Happening {
         match &self.what {
             What::Act(act) => self.is_news() || !act.did.went.starts_with("did"),
             What::Left { .. } => false,
-            What::Said(_) | What::World(_) | What::Looked(_) | What::Heard(_) | What::Found(_) => {
+            What::Said(_) | What::World(_) | What::Looked(..) | What::Heard(_) | What::Found(_) => {
                 true
             }
         }
@@ -1163,7 +1168,7 @@ impl Happening {
     fn size(&self) -> usize {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
         match &self.what {
-            What::World(what) | What::Looked(what) | What::Left { what, .. } => size(what),
+            What::World(what) | What::Looked(what, _) | What::Left { what, .. } => size(what),
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
@@ -2229,6 +2234,8 @@ struct Running {
     /// Something other than their words began it ([`BESIDE_THEIR_WORDS`]).
     beside: bool,
     seen: crate::handover::Seen,
+    /// What a look that it was told of said of a danger that wasn't there before, the newest such ([`pai_msgs::MindTalk::HURTS`]).
+    hurts: Option<String>,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
     id: u64,
@@ -3315,7 +3322,7 @@ impl Stream {
                 || !change.matches(&said.text),
                 |id| exchanges.contains_key(id) && !replies_go.contains(id),
             ),
-            What::World(text) | What::Looked(text) => !change.matches(text),
+            What::World(text) | What::Looked(text, _) => !change.matches(text),
             What::Left { line, what } => exchanges.contains_key(line) && !change.matches(what),
             What::Act(act) => {
                 !change.matches(&act.did.what)
@@ -3387,7 +3394,7 @@ impl Stream {
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
-            What::World(_) | What::Looked(_) | What::Found(_) | What::Left { .. } => false,
+            What::World(_) | What::Looked(..) | What::Found(_) | What::Left { .. } => false,
             What::Act(act) => !act.did.ask.is_empty(),
             _ => true,
         });
@@ -3703,7 +3710,7 @@ impl Stream {
     fn keeps_newest_looks(&mut self) {
         let since = self.conversation.until_us();
         let waits = |past: &Happening| {
-            matches!(past.what, What::Looked(_)) && since.is_none_or(|after| past.came_us > after)
+            matches!(past.what, What::Looked(..)) && since.is_none_or(|after| past.came_us > after)
         };
         let all = self.past.iter().filter(|past| waits(past)).count();
         let mut old = all.saturating_sub(MOST_PER_MOMENT);
@@ -3734,7 +3741,7 @@ impl Stream {
         // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none. Nor does an act that no step asked
         // for: a head that turned to a face, in 30 of 40 such thoughts of an hour (Reviewer 1 on #13196, 30 December). All are told with the next.
         let begun = match &what {
-            What::World(_) | What::Heard(_) | What::Looked(_) => true,
+            What::World(_) | What::Heard(_) | What::Looked(..) => true,
             What::Act(act) => !self.has_asked(&act.did.ask),
             _ => false,
         };
@@ -4129,11 +4136,15 @@ impl Stream {
         spoke && self.keeps_newest(say, to, true)
     }
 
-    /// Keeps `say`, unless what it keeps already was chosen later. True when it is kept.
+    /// Keeps `say`, unless what it keeps already was chosen later, or is a warning and this is none. True when it is kept.
     fn keeps_newest(&mut self, say: pai_msgs::ActRequest, to: Who, gave_way: bool) -> bool {
         let chosen_us = |say: &pai_msgs::ActRequest| {
-            let chosen = say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
-            chosen.and_then(Value::as_u64).unwrap_or(say.at_us)
+            let args = &say.action.args;
+            let chosen = args.get(pai_msgs::MindTalk::CHOSEN_US);
+            (
+                args.contains_key(pai_msgs::MindTalk::HURTS),
+                chosen.and_then(Value::as_u64).unwrap_or(say.at_us),
+            )
         };
         let before = self.for_room.take();
         if let Some(newer) = before.filter(|kept| chosen_us(&kept.say) > chosen_us(&say)) {
@@ -4307,13 +4318,7 @@ impl Stream {
     /// Keeps `say` as what found no room.
     #[cfg(test)]
     pub(crate) fn keeps_for_room(&mut self, say: pai_msgs::ActRequest) {
-        self.for_room = Some(ForRoom {
-            say,
-            to: Who::default(),
-            again: 0,
-            stepped: false,
-            gave_way: false,
-        });
+        self.keeps_newest(say, Who::default(), false);
     }
 
     fn skill_begins(&mut self, fit: Fit, to: Who, chosen_us: u64) {
@@ -4383,7 +4388,7 @@ impl Stream {
             What::Heard(heard) => Some(&heard.line),
             What::Said(said) => said.answers.as_ref(),
             What::Left { line, .. } => Some(line),
-            What::World(_) | What::Looked(_) | What::Act(_) | What::Found(_) => None,
+            What::World(_) | What::Looked(..) | What::Act(_) | What::Found(_) => None,
         };
         line.is_some_and(|line| self.left.contains(line))
     }
@@ -4413,7 +4418,7 @@ impl Stream {
             let news = past.is_news();
             let line = |what: String| Line::of(past.at_us, what);
             let told = match &past.what {
-                What::World(what) | What::Looked(what) => line(what.clone()),
+                What::World(what) | What::Looked(what, _) => line(what.clone()),
                 What::Found(found) => line(found.told()),
                 What::Heard(heard) if new.contains(&heard.line) => continue,
                 What::Heard(heard) => {
@@ -6593,7 +6598,15 @@ impl Stream {
         let asked = self.is_asked(view, now_us);
         let began = Instant::now();
         let came = self.waits_for.begins(self.come(view), now_us);
+        let since_us = self.conversation.until_us();
+        let hurts = (self.past.iter().rev())
+            .filter(|past| since_us.is_none_or(|after| past.came_us > after))
+            .find_map(|past| match &past.what {
+                What::Looked(_, hurts) => hurts.clone(),
+                _ => None,
+            });
         self.running = Some(Running {
+            hurts,
             came: (came, self.came_since.len()),
             turned: turned_to_it(&view.world),
             world: view.world.clone(),
@@ -7037,7 +7050,9 @@ impl Stream {
         keep_newest(&mut self.saw_there, MOST_KEPT);
         self.tells_what_looks_saw(now_us);
         for (at_us, looked) in std::mem::take(&mut fresh.looked) {
-            self.happens(now_us, at_us, What::Looked(looked));
+            let hurts = fresh.dangers.iter().find(|(of_us, _)| *of_us == at_us);
+            let hurts = hurts.map(|(_, told)| told.clone());
+            self.happens(now_us, at_us, What::Looked(looked, hurts));
         }
         self.keeps_newest_looks();
         self.keep_to_room();
@@ -7314,6 +7329,9 @@ impl Stream {
                         if let Some(asked) = running.asked_of {
                             self.weigh.answered(asked);
                         }
+                        if running.hurts.is_some() {
+                            is_said_for_itself(&mut record);
+                        }
                         // What went out early has its number, and so have those behind it.
                         let mut passed = Vec::new();
                         if running.early.as_ref().is_none_or(Vec::is_empty)
@@ -7351,6 +7369,7 @@ impl Stream {
                         // Still about a line that an earlier moment told: the talk knows what became of it.
                         if matches!(said, Some(Listened::ForMe(_)))
                             && running.line_ids.is_empty()
+                            && running.hurts.is_none()
                             && let Some(line) = self.heard_last(running.at_us)
                         {
                             name_the_line(&mut record, line);
@@ -7393,6 +7412,7 @@ impl Stream {
                             if let Some(id) = named.and_then(|words| found_by(&self.past, words)) {
                                 action.args.insert(looked_up.into(), json!(id));
                             }
+                            action.args.remove(pai_msgs::MindTalk::HURTS);
                             if action.what != pai_msgs::MindTalk::WAKE_AGAIN {
                                 return true;
                             }
@@ -7504,6 +7524,10 @@ impl Stream {
                             let mut actions = record.actions;
                             for action in &mut actions {
                                 may_tell(action, &running.visits);
+                                // The last, as it gives way to all else.
+                                if let Some(hurts) = &running.hurts {
+                                    brings_the_danger(action, hurts);
+                                }
                             }
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
@@ -7977,7 +8001,7 @@ impl Stream {
                     "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
                     quoted(&seen)
                 );
-                self.happens(now_us, at_us, What::Looked(told));
+                self.happens(now_us, at_us, What::Looked(told, None));
             }
         }
     }
@@ -8661,6 +8685,45 @@ fn its_own(
     (record, theirs, talks)
 }
 
+/// What it says once it was told of a danger is about no line, whoever has spoken meanwhile, and waits for nobody to turn to it. Taken for the answer to "what time is it?" a warning was left
+/// to the talk, which knows nothing of it, and nobody ever heard it; by the line of a television `pai-act` lets it go (Reviewer 5 and Light on #13270, 31 December).
+fn is_said_for_itself(record: &mut record::Record) {
+    for action in &mut record.actions {
+        if action.kind == record::Kind::Talk {
+            action.answers = None;
+            action.args.remove(record::Action::WHEN);
+        }
+    }
+}
+
+/// What a look said of a danger, beside what the thought it was told to would say ([`pai_msgs::MindTalk::HURTS`]). It gives way to all else a talk
+/// brings along, when it was chosen too: a talk with more than an action may have is refused, and the warning would be lost by it.
+fn brings_the_danger(action: &mut record::Action, hurts: &str) {
+    if action.kind != ActionKind::Talk || action.what == pai_msgs::MindTalk::WAKE_AGAIN {
+        return;
+    }
+    let mut whole = action.clone();
+    let chosen = pai_msgs::MindTalk::CHOSEN_US.to_owned();
+    whole.args.insert(chosen, json!(u64::MAX));
+    let mut end = hurts.len();
+    while end > 0 {
+        let kept = json!(&hurts[..end]);
+        whole
+            .args
+            .insert(pai_msgs::MindTalk::HURTS.to_owned(), kept.clone());
+        let mut now = action.clone();
+        now.args.insert(pai_msgs::MindTalk::HURTS.to_owned(), kept);
+        if whole.check().is_ok() && now.check().is_ok() {
+            *action = now;
+            return;
+        }
+        end = hurts[..end]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(at, _)| at);
+    }
+}
+
 /// `line` in each thing `record` would say that names none yet ([`pai_msgs::MindTalk::HEARD`]).
 fn name_the_line(record: &mut record::Record, line: &str) {
     for action in &mut record.actions {
@@ -9090,7 +9153,7 @@ mod stream_state {
             large: None,
             pose: None,
         });
-        stream.happens(S, S, What::Looked(NEW.to_owned()));
+        stream.happens(S, S, What::Looked(NEW.to_owned(), None));
         assert_eq!(told(&stream, S), [true, false, false]);
         stream.look_failed(2 * S);
         assert_eq!(told(&stream, 3 * S), [true, true, false]);
