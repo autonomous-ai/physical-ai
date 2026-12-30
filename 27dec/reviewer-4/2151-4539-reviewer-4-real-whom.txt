@@ -1,0 +1,11 @@
+ok; lines 78 · wrong 29 · right 9 · let go 40 · calls 312
+| | asked | taken today, round 1 · 2 | told whom, 1 · 2 |
+|---|---:|---:|---:|
+| wrong to take | 29 | 19 · 20 | 23 · 23 |
+| wrong to take, the same to the byte | 24 | 17 · 17 | 19 · 18 |
+| right to take | 9 | 8 · 8 | 7 · 8 |
+| right to take, the same to the byte | 6 | 5 · 5 | 4 · 5 |
+
+right ones lost, by number: [11] · another word in the second round: {'without': 15, 'told': 10} · missing 0
+taken anew of the 40 let go: 0 · 1
+rounds: MISSED, MISSED -> MISSED
