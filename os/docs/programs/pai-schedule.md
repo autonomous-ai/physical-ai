@@ -53,7 +53,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - From `os/` run `cargo test --locked -p pai-schedule --lib`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `due-no-model`, `held-at-the-last`, `light-at-its-lowest`, `power-gone`, `reminder`, `asked-at-a-pause`, `reminder-asked`, `rings-on-the-phone`, `skill-light-out`, `sleeps-and-rings`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `yours-later`
+- **Scenes that check a topic it writes:** `act-two-marks`, `asked-at-a-pause`, `due-no-model`, `held-at-the-last`, `light-at-its-lowest`, `need-as-it-rings`, `power-gone`, `reminder`, `reminder-asked`, `rings-on-the-phone`, `skill-light-out`, `sleeps-and-rings`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `yours-later`
 
 <!-- /facts -->
 
