@@ -1,0 +1,148 @@
+the first films through the looking and the thinking, 31 December, 6:12 to 6:18; the page and the words of 9c567b6996, our Qwen, no lamp
+
+one-by-one-person-detection.mp4 · 139 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.0 s behind it: act: stand · look: right
+   1.0 s | saw       | A small round white table with a silver metal cross-base stands on a polished wooden floor against a white wall; to the left is a black flat-screen TV mounted on the wall, and to the right is a light gray vertical pillar or column
+  11.0 s | look      | FOUND new, somebody standing in front of the small table + came, somebody
+  11.0 s | THOUGHT   | (a find) -> 1.0 s behind it: none
+  22.2 s | look      | FOUND left, the person with long hair wearing a grey sweater
+  22.2 s | THOUGHT   | (a find) -> 1.0 s behind it: act: happy_wiggle · talk: You're back!
+  33.9 s | look      | FOUND new, somebody standing in front of the table + came, somebody
+  33.9 s | THOUGHT   | (a find) -> 1.3 s behind it: none
+  42.0 s | look      | nothing new
+  54.7 s | look      | FOUND left, the person with short dark hair; came, a person with long blonde hair
+  54.7 s | THOUGHT   | (a find) -> 1.0 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: Who is that?
+  64.3 s | look      | FOUND moved, somebody closer to the small round table
+  64.3 s | THOUGHT   | (a find) -> 2.3 s behind it: none
+  73.4 s | look      | FOUND left, somebody with long hair
+  73.4 s | THOUGHT   | (a find) -> 1.4 s behind it: act: happy_wiggle · light: brighter {"seconds": 30} · talk: Oh, hello! · note: today: saw a person with long hair standing near the table.
+  82.8 s | look      | FOUND new, somebody standing in front of the table + came, somebody
+  82.8 s | THOUGHT   | (a find) -> 1.4 s behind it: none
+  93.1 s | look      | FOUND left, the person in black clothes
+  93.1 s | THOUGHT   | (a find) -> 1.3 s behind it: act: happy_wiggle · talk: Oh, hello!
+ 102.8 s | look      | FOUND new, a person standing in front of the table + came, a person with long dark hair
+ 102.8 s | THOUGHT   | (a find) -> 1.3 s behind it: none
+ 111.7 s | look      | nothing new
+ 122.8 s | look      | FOUND left, the person with long dark hair
+ 122.8 s | THOUGHT   | (a find) -> 1.1 s behind it: act: happy_wiggle · talk: Oh, there you are!
+ 133.6 s | look      | FOUND came, a person
+ 133.6 s | THOUGHT   | (a find) -> 1.6 s behind it: none
+-- 24 quick looks, 12 thoughts, 76831 + 4292 tokens
+
+face-demographics-walking-and-pause.mp4 · 91 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.4 s behind it: act: stand · look: left · note: today: first look of the day; the room is empty and quiet.
+   1.3 s | saw       | The picture shows an empty indoor hallway with white walls and a brown floor, featuring two dark-framed rectangular windows set into the walls, a round ceiling light fixture illuminated above, and a partially visible doorway or op
+  11.0 s | look      | FOUND came, somebody with short hair and glasses
+  11.0 s | THOUGHT   | (a find) -> 1.9 s behind it: none
+  21.3 s | look      | FOUND left, the person with glasses
+  21.3 s | THOUGHT   | (a find) -> 1.0 s behind it: none
+  31.3 s | look      | FOUND came, somebody and somebody
+  31.3 s | THOUGHT   | (a find) -> 1.3 s behind it: none
+  42.5 s | look      | only: they walked forward down the hallway towards the lamp
+  52.1 s | look      | FOUND left, the woman and the man
+  52.1 s | THOUGHT   | (a find) -> 1.2 s behind it: look: left
+  61.0 s | look      | FOUND came, three people
+  61.0 s | THOUGHT   | (a find) -> 1.3 s behind it: note: today: three people came into the hallway and stood in a row looking at me.
+  71.0 s | look      | FOUND left, the three people standing in the hallway
+  71.0 s | THOUGHT   | (a find) -> 1.1 s behind it: note: today: three people appeared in the hallway where it was empty before.
+  81.3 s | look      | FOUND came, somebody
+  81.3 s | THOUGHT   | (a find) -> 1.3 s behind it: act: happy_wiggle · light: brighter {"seconds": 15} · when they turn to me: hello
+-- 12 quick looks, 8 thoughts, 48575 + 2348 tokens
+
+people-detection.mp4 · 50 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.6 s behind it: act: stand · look: down · light: brighter {"seconds": 30}
+   1.3 s | saw       | The picture shows an empty room with polished wooden plank flooring, white walls, and a central structural pillar. There are two tall, narrow windows with dark glass on the left and right walls, and a brown door frame is partially
+  11.0 s | look      | nothing new
+  21.7 s | look      | FOUND came, somebody
+  21.7 s | THOUGHT   | (a find) -> 1.6 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · when they turn to me: hello
+  32.2 s | look      | FOUND came, three people
+  32.2 s | THOUGHT   | (a find) -> 1.7 s behind it: none
+  41.3 s | look      | FOUND left, the person in the grey shirt, the person in the dark dress, and the person in the white shirt and hat
+  41.3 s | THOUGHT   | (a find) -> 1.2 s behind it: none
+-- 6 quick looks, 4 thoughts, 24120 + 1358 tokens
+
+head-pose-face-detection-female.mp4 · 135 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.1 s behind it: act: stand · light: brighter {"seconds": 10} · talk: Hello!
+   1.0 s | saw       | somebody with long dark hair is sitting in front of a plain light-colored wall, wearing a sleeveless dark top, looking directly forward with a neutral expression, no other objects or people are visible on the desk or in the frame
+  11.3 s | look      | only: they tilt their head to the side, previously they were upright
+  21.0 s | look      | only: they are tilting their head further to the side and looking up towards the camera
+  31.0 s | look      | only: they straightened their head up to look forward, whereas before they were tilting their head to the side
+  41.0 s | look      | only: looking forward, previously looking slightly to the side
+  50.7 s | look      | nothing new
+  61.0 s | look      | only: they lowered their head and looked down, whereas before they were looking forward
+  71.0 s | look      | only: they looked up and smiled, before they looked down
+  83.3 s | look      | only: they stopped smiling and now look forward with a neutral expression
+  93.0 s | look      | only: they tilt their head back and look upward now, whereas before they looked straight ahead
+ 102.7 s | look      | only: they lowered their head and looked down, previously they were looking up
+ 113.0 s | look      | only: they raised their head to look forward, whereas before they were looking down
+ 123.0 s | look      | only: the somebody is looking forward, previously looking slightly to the side, now expression has softened slightly
+ 132.7 s | look      | only: they are looking forward, expression neutral
+-- 14 quick looks, 1 thoughts, 13635 + 1369 tokens
+
+fettexplosion.ogv · 74 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 0.9 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: Is that a fire? · note: today: saw a picture of a fire drill on New Year's Eve.
+   1.7 s | saw       | somebody wearing a white helmet and a dark jacket with yellow reflective stripes is standing on a paved outdoor area, facing away from the camera, with their left arm extended towards a metal structure that is emitting smoke or st
+  11.3 s | look      | FOUND moved, the firefighter in the foreground, who has stepped closer to the burning metal structure
+  11.3 s | THOUGHT   | (a find) -> 1.6 s behind it: act: lean · note: today: watched a firefighter step closer to a burning metal box on the screen.
+  23.5 s | look      | FOUND gone, the large plume of dark smoke in the sky
+  23.5 s | THOUGHT   | (a find) -> 2.4 s behind it: note: today: the large plume of dark smoke outside is gone now.
+  32.8 s | look      | FOUND changed, the metal structure in the background is now on fire  || HURT: The person will likely continue to use the pole to interact with the burning structure. / badly, the person if the fire spreads or they get too close
+  31.7 s | THOUGHT   | (DANGER) -> 1.4 s behind it: act: lean · talk: Watch out! The fire is spreading fast!
+  43.9 s | look      | FOUND changed, the large fire on the wooden structure is gone and replaced by white smoke + came, another person in dark clothes standing near the white trailer in the background
+  43.9 s | THOUGHT   | (a find) -> 1.6 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: The fire is out! · note: today: watched a fire demo; the fire went out and turned into smoke.
+  52.3 s | look      | FOUND changed, fire on the wooden structure
+  52.3 s | THOUGHT   | (a find) -> 1.3 s behind it: act: lean · light: brighter {"seconds": 10}
+  62.5 s | look      | FOUND moved, the firefighter standing further back on the right side of the frame
+  62.5 s | THOUGHT   | (a find) -> 1.5 s behind it: none
+  73.0 s | look      | FOUND moved, the firefighter in the foreground has taken a step forward and to the right
+  73.0 s | THOUGHT   | (a find) -> 0.9 s behind it: none
+-- 14 quick looks, 8 thoughts, 50469 + 3432 tokens
+
+classroom.mp4 · 33 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.0 s behind it: none
+   2.3 s | saw       | four people are in a room with blue chairs and white tables, one person on the far left wears a dark long-sleeved top and has short dark hair, one person next to them wears a dark top and has short dark hair, one person in the mid
+  14.0 s | look      | FOUND moved, somebody from the back right table to the front right table
+  14.0 s | THOUGHT   | (a find) -> 2.0 s behind it: none
+  24.3 s | look      | only: the person on the right is now sitting with arms crossed, before they were standing up
+  33.5 s | look      | only: the person on the right is looking to the left, they were looking forward before
+-- 6 quick looks, 2 thoughts, 13768 + 1300 tokens
+
+store-aisle-detection.mp4 · 65 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 7.7 s behind it: look: up · light: brighter {"seconds": 30}
+   8.0 s | saw       | A narrow aisle in a pottery warehouse or studio, with tall wooden shelves on both sides packed with white ceramic bowls, cups, and plates; a long, dense line of white ceramic pieces — bowls, mugs, plates — stretches down the cente
+  16.3 s | look      | FOUND came, somebody wearing a yellow hat and a brown jacket
+  16.3 s | THOUGHT   | (a find) -> 3.2 s behind it: act: happy_wiggle · light: brighter {"seconds": 15} · talk: Ooh, so much pottery!
+  24.8 s | look      | FOUND new, a woman in a teal top and dark pants standing on the right reaching for a shelf + came, a woman in a teal top and a person crouching in a brown top
+  24.8 s | THOUGHT   | (a find) -> 7.5 s behind it: none
+  40.7 s | look      | FOUND came, a man in a blue jacket and a woman with blonde hair on the left side
+  40.7 s | THOUGHT   | (a find) -> 4.6 s behind it: none
+  51.2 s | look      | FOUND moved, the woman in the green top is further down the aisle
+  51.2 s | THOUGHT   | (a find) -> 5.1 s behind it: none
+  59.6 s | look      | only: the man in the blue jacket walks away, the woman in the teal shirt walks away, the woman in the black coat wal
+-- 11 quick looks, 5 thoughts, 32524 + 2406 tokens
+
+child-washing-dishes.webm · 39 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.2 s behind it: act: stand · look: down · talk: Is that a kitchen? · note: today: first look today shows a kitchen sink and a child standing on a chair to reach it.
+   1.7 s | saw       | A small child with short dark hair, wearing a colorful patterned smock over a striped long-sleeve shirt and dark pants, stands on a yellow wooden step stool at a kitchen sink, reaching into the stainless steel basin with their rig
+  11.7 s | look      | FOUND moved, a grey sponge from the sink basin to the hand of somebody
+  11.7 s | THOUGHT   | (a find) -> 1.7 s behind it: act: lean · light: brighter {"seconds": 15} · talk: Are you washing the dishes?
+  22.7 s | look      | FOUND changed, the faucet is now running water
+  22.7 s | THOUGHT   | (a find) -> 1.2 s behind it: none
+  32.5 s | look      | FOUND moved, a grey steel wool scrubber from the sink basin to a hand holding it lower down
+  32.5 s | THOUGHT   | (a find) -> 1.2 s behind it: none
+-- 6 quick looks, 4 thoughts, 24324 + 1527 tokens
+
+candle-lit-and-blown.webm · 23 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 2.3 s behind it: look: desk · act: stand · light: brighter {"seconds": 30}
+   1.3 s | saw       | A single silver tea light candle with a white wax top and upright wick sits centered on a dark reflective desk surface, behind it are blurred warm-toned bokeh lights suggesting other candles or lamps, no people are visible, the sc
+  12.3 s | look      | FOUND changed, the candle wick is now lit with a flame
+  12.3 s | THOUGHT   | (a find) -> 1.1 s behind it: none
+  22.4 s | look      | FOUND changed, the candle flame is gone
+  22.4 s | THOUGHT   | (a find) -> 1.0 s behind it: act: lean · light: warmer {"seconds": 60} · talk: Is that smoke? · note: today: the candle flame went out.
+-- 4 quick looks, 3 thoughts, 17691 + 882 tokens
+
+casserole-fire.ogv · 5 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 2.3 s behind it: act: lean · light: brighter {"seconds": 30}
+   1.3 s | saw       | somebody's hand is on the left holding a black frying pan by its handle, positioned over a black pot that is on top of a black folding table, with bright orange and yellow flames erupting from the pot and rising up, and the backgr
+-- 1 quick looks, 1 thoughts, 5447 + 288 tokens
+
