@@ -11,12 +11,13 @@ where it is let go. Taken: the last settled `call/verdict` on the line is open, 
 
 Bars, set before (Builder 4 on #13196, 30 Dec): `murmur` wrongly taken at most half of the build without it, and none fewer right of the other three.
 Fewer than four taken there: the list doesn't show the fault and says nothing. A line that still holds the call before it can't be told and is left out, and so is an answer to a question the lamp hadn't asked yet;
-fewer than eight usable of a kind: no verdict. It prints no word that isn't the list's own, and none at all of what was heard."""
+only cases that can be told on both builds count, and fewer than eight of them of a kind: no verdict. It prints no word that isn't the list's own, and none at all of what was heard."""
 import gzip
 import json
 import pathlib
 import sys
 
+TOLD = {True: "taken", False: "let go", None: "can't be told"}
 KINDS = ("murmur", "first", "answer", "again")
 
 
@@ -92,15 +93,21 @@ def counted(play):
     return {kind: (sum(got is True for k, _, got in play if k == kind), sum(got is not None for k, _, got in play if k == kind)) for kind in KINDS}
 
 
+def in_both(old, new):
+    """Only the cases that can be told on both: one left out on one build alone would look like one taken fewer."""
+    told = [{name for _, name, got in play if got is not None} for play in (old, new)]
+    return [[case for case in play if case[1] in told[0] & told[1]] for play in (old, new)]
+
+
 def verdict(old, new):
-    old, new = counted(old), counted(new)
+    old, new = map(counted, in_both(old, new))
     if min(n for side in (old, new) for _, n in side.values()) < 8:
         return "NO VERDICT: fewer than eight usable of a kind"
     if old["murmur"][0] < 4:
         return "NO VERDICT: the build without it takes fewer than four, so the list doesn't show the fault"
-    if 2 * new["murmur"][0] * old["murmur"][1] > old["murmur"][0] * new["murmur"][1]:
+    if 2 * new["murmur"][0] > old["murmur"][0]:
         return "MISSED: more than half of the murmurs are still taken"
-    lost = [kind for kind in KINDS[1:] if new[kind][0] * old[kind][1] < old[kind][0] * new[kind][1]]
+    lost = [kind for kind in KINDS[1:] if new[kind][0] < old[kind][0]]
     return "MISSED: fewer taken of " + ", ".join(lost) if lost else "HELD"
 
 
@@ -116,6 +123,8 @@ def test():
     for old, new, end in ((play(6), play(3), "HELD"), (play(6), play(6), "MISSED: more"), (play(6), play(4), "MISSED: more"), (play(6), play(0, first=8), "MISSED: fewer taken of first"),
                           (play(6), play(2, again=8), "MISSED: fewer taken of again"), (play(3), play(0), "NO VERDICT"), (play(6), play(2, usable=7), "NO VERDICT")):
         assert verdict(old, new).startswith(end), (end, verdict(old, new))
+    # `first-9` is taken without it and can't be told with it: that's no case lost.
+    assert verdict(play(6, first=10), [case for case in play(3, first=9) if case[1] != "first-9"] + [("first", "first-9", None)]) == "HELD"
     said = [{"from": 1000, "to": 2000}, {"from": 9000, "to": 9500}]
     before, mine, both = [1200, 2900, True], [9400, 10400, True], [1200, 10400, True]
     for lines, taken, called, got in (({"a": before, "b": mine}, {"a": True}, None, False), ({"a": before, "b": mine}, {"b": True}, None, True), ({"a": both}, {"a": True}, None, True),
@@ -137,11 +146,14 @@ def main(argv):
         plays = [read(folder, plan) for folder in argv[1:]]
         for name, play in zip(("without", "with"), plays):
             show(name, play)
+        for name, old, new in sorted((name, dict((c[1], c[2]) for c in plays[0]).get(name), got) for _, name, got in plays[1]):
+            if old != new:
+                print(name, "·", TOLD[old], "->", TOLD[new])
         print("\n" + verdict(*plays))
     elif len(argv) == 1 and not argv[0].startswith("-"):
         play = read(argv[0], plan)
         for kind, name, got in play:
-            print(name, {True: "taken", False: "let go", None: "can't be told"}[got])
+            print(name, TOLD[got])
         show("this play", play)
     else:
         raise SystemExit(__doc__)
