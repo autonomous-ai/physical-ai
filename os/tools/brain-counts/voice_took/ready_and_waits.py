@@ -33,6 +33,7 @@ V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 V.TOPICS = (*V.TOPICS, "call/pause", "voice/now")
 S, STEP = 1_000_000, 10_000
+GOOD_FOR = 3 * S
 ASKED, LEAST = 1_800_000, 1_200_000         # `WhoseVoice`, in microseconds of speech
 AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 WHY = ("they talk", "the asker", "not judged", "its own", "nothing")
@@ -151,10 +152,17 @@ def read(told, finds=False):
     named_at = [at for at, _ in named]
 
     def names(its, since, until):
-        """Whether it named one of the asker's lines at any moment of that; None with nothing told of it."""
-        first = bisect.bisect_right(named_at, since) - 1
-        told = [line for _, line in named[max(0, first):bisect.bisect_left(named_at, until)]]
-        return any(line in its for line in told) if told else None
+        """Whether it named one of the asker's lines at any moment of that; None where that isn't known. It says it once a second, and each is good for three (`VoiceNow::GOOD_FOR`):
+        one that is older says nothing, and a "no" wants the whole time covered (Rebrand on #13196, 30 December, 13:00)."""
+        told = named[max(0, bisect.bisect_right(named_at, since) - 1):bisect.bisect_left(named_at, until)]
+        if any(line in its and min(at + GOOD_FOR, until) > since for at, line in told):
+            return True
+        covered = since
+        for at, _ in told:
+            if at > covered:
+                return None
+            covered = max(covered, at + GOOD_FOR)
+        return False if covered >= until else None
 
     def speech(line):
         return sum(to - since for since, to, of_, _ in talk if of_ == line)
@@ -255,13 +263,13 @@ def read(told, finds=False):
             beside = facts.get("the voice goes on beside")
             why = "said" if beside is not None else "too little speech in it" if asked is None or asked > min(over.get(line, heard), heard) else "the asker has no number yet" if its_number is None or its_number > asked + S // 2 \
                 else "more than the first 1.8 s in the asker's line" if any(speech(one) > ASKED and one not in opened for one in its) \
-                else "the voice didn't name the asker's line" if names(its, asked, min(over.get(line, heard), heard)) is False else "both numbers there, and not said"
+                else {True: "both numbers there, and not said", False: "the voice didn't name the asker's line", None: "not known whom the voice named"}[names(its, asked, min(over.get(line, heard), heard))]
             stood_for.append({"why": why, "asked": None if asked is None else (asked - began[line]) / 1000, "said_after": None if beside is None or asked is None else (beside - asked) / 1000,
                               "from_asked": 0 if asked is None else max(0, min(over.get(line, heard), heard) - max(asked, ready)) / 1000, "first": min(facts, key=facts.get) if facts else "nothing", "beside": (facts["the voice goes on beside"] - began[line]) / 1000 if "the voice goes on beside" in facts else None,
                               "askers_number": None if its_number is None else (its_number - began[line]) / 1000, "its_number": (numbered[line] - began[line]) / 1000 if line in numbered else None,
                               "ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
                               "for": "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"})
-        out.append({"named": bool(named), "by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        out.append({"by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "wordless": [(ms, sure[line]) for line, ms in stood.items() if ms > 200 and worded.get(line) is False],
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
@@ -305,9 +313,11 @@ def tell_sorted(found):
     if after:
         print(f"where it said so: {middle(after):.1f} s after it could have asked, middle; nine in ten {middle(after, 0.9):.1f}")
     print("*Who else is in a line is known to the ear alone: it's within the last two rows.* The asker's number counts as there if it's on the bus within half a second; the ear has it sooner.")
-    if not any(one.get("named") for one in found if one):
-        print("no `voice/now` in it: whether the voice named the asker's line can't be told, and it's within the last row")
-    says = "TOO FEW" if len(some) < 20 else f"THE PIECE: {many.most_common(1)[0][0]}" if many.most_common(1)[0][1] * 2 > len(some) else "NO ONE PIECE"
+    # What isn't known could be either of the two beside it: a majority is one only if it stands whichever it was, and there is none only if none could be.
+    unknown = many.pop("not known whom the voice named", 0)
+    (first, most), either = (many.most_common(1) or [("nothing", 0)])[0], ("both numbers there, and not said", "the voice didn't name the asker's line")
+    says = "TOO FEW" if len(some) < 20 else f"THE PIECE: {first}" if most * 2 > len(some) \
+        else "NOT KNOWN: what isn't told of the voice could decide it" if any((many[one] + unknown) * 2 > len(some) for one in either) and unknown else "NO ONE PIECE"
     print(says)
     return says
 

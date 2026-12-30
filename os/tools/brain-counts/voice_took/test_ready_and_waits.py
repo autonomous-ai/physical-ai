@@ -177,16 +177,17 @@ class Ready(unittest.TestCase):
         its = line("l-1", 9.8, 1)
         self.assertEqual(why(12.0, [its, *other(11.2)]), [("too little speech in it", None)])
         # 1.3 s and a pause is enough.
-        self.assertEqual(why(13.0, [its, *other(12.2, turn("l-2", "pausing", 11.5), turn("l-2", "resumed", 11.9))]), [("both numbers there, and not said", 1300)])
+        self.assertEqual(why(13.0, [its, *other(12.2, turn("l-2", "pausing", 11.5), turn("l-2", "resumed", 11.9))]), [("not known whom the voice named", 1300)])
         self.assertEqual(why(13.9, [line("l-1", 13.0, 1), *other(13.2)]), [("the asker has no number yet", 1800)])
         self.assertEqual(why(13.9, [its, *long_ask, *other(13.2)]), [("more than the first 1.8 s in the asker's line", 1800)])
         # As long, and it opens with a call.
-        self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name), *long_ask, *other(13.2)]), [("both numbers there, and not said", 1800)])
+        self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name), *long_ask, *other(13.2)]), [("not known whom the voice named", 1800)])
         self.assertEqual(why(13.9, [line("l-1", 9.8, 1, **name, words_before_name=True), *long_ask, *other(13.2)]), [("more than the first 1.8 s in the asker's line", 1800)])
-        # The voice names another's line, or nobody's, all the while; or the asker's, as said last before that.
+        # From 12.0 s, when it could have been asked about, to 13.2: the voice names another's line or nobody's all the while, or the asker's at some time, or it isn't known.
         now = lambda at, line: (at, "voice/now", {"at_us": int(at * S), "answers": line})
-        for told, says in (([now(10, "l-1"), now(11.9, "l-0"), now(12.5, None)], "the voice didn't name the asker's line"), ([now(10, "l-0"), now(11.9, "l-1")], "both numbers there, and not said"),
-                           ([now(11.9, "l-0"), now(12.5, "l-1")], "both numbers there, and not said"), ([now(11.9, None), now(13.3, "l-1")], "the voice didn't name the asker's line")):
+        no, yes, unknown = "the voice didn't name the asker's line", "both numbers there, and not said", "not known whom the voice named"
+        for told, says in (([now(11.9, "l-0"), now(12.5, None)], no), ([now(11, None)], no), ([now(11.9, None), now(13.3, "l-1")], no), ([now(10, "l-0"), now(11.9, "l-1")], yes), ([now(11.9, "l-0"), now(12.5, "l-1")], yes),
+                           ([now(9.5, "l-1")], yes), ([], unknown), ([now(8, None)], unknown), ([now(8, "l-0")], unknown), ([now(8, "l-1")], unknown), ([now(9.5, None)], unknown), ([now(12.4, None)], unknown), ([now(13.3, None)], unknown)):
             self.assertEqual(why(13.9, [its, *other(13.2), *told]), [(says, 1800)], told)
         (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
         self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
@@ -196,6 +197,10 @@ class Ready(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             says = [R.tell_sorted([one("a")] * a + [one("b")] * b) for a, b in ((11, 9), (10, 10), (19, 0))]
         self.assertEqual(says, ["THE PIECE: a", "NO ONE PIECE", "TOO FEW"])
+        no, yes, unknown = "the voice didn't name the asker's line", "both numbers there, and not said", "not known whom the voice named"
+        with contextlib.redirect_stdout(io.StringIO()):
+            says = [R.tell_sorted([one(why) for why, many in kinds.items() for _ in range(many)]) for kinds in ({no: 10, yes: 9, unknown: 1}, {no: 11, yes: 4, unknown: 5}, {"a": 11, unknown: 9}, {"a": 9, no: 3, yes: 5, unknown: 3}, {unknown: 20})]
+        self.assertEqual([one[:9] for one in says], ["NOT KNOWN", "THE PIECE", "THE PIECE", "NO ONE PI", "NOT KNOWN"])
 
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
