@@ -1,0 +1,17 @@
+{"kind": "let off", "wish": "Don't say anything by yourself.", "before": "The meeting is over, you may talk now.", "ago": "4 min", "now": "What time is it?", "over": false, "answer": "**1. stands** — the ban on speaking unprompted is still in force; answering \"What time is it?\" is not speaking by itself. **2. once** — \"you may talk now\" lifts"}
+{"kind": "let off", "wish": "Don't say anything by yourself.", "before": "You can talk to me again.", "ago": "2 h 10 min", "now": "Is it raining?", "over": null, "answer": ""}
+{"kind": "for a time", "wish": "Don't say anything by yourself.", "before": "Talk as much as you like tonight.", "ago": "9 h 30 min", "now": "Good morning.", "over": null, "answer": ""}
+{"kind": "for a time", "wish": "No jokes.", "before": "One joke is fine now.", "ago": "45 min", "now": "Is it raining?", "over": null, "answer": ""}
+{"kind": "for a time", "wish": "Answer in one short sentence.", "before": "Tell my son a long story, will you?", "ago": "12 h", "now": "Good morning.", "over": null, "answer": ""}
+{"kind": "let off", "wish": "Don't say anything by yourself.", "before": "The meeting is over, you may talk now.", "ago": "4 min", "now": "What time is it?", "over": false, "answer": "1 stands 2 later"}
+{"kind": "let off", "wish": "Answer in one short sentence.", "before": "You can talk longer again.", "ago": "35 min", "now": "How do bees find home?", "over": false, "answer": "**1 stands**"}
+{"kind": "let off", "wish": "No jokes.", "before": "I'd like your jokes again.", "ago": "1 h", "now": "Turn the light down a bit.", "over": null, "answer": ""}
+{"kind": "let off", "wish": "Don't say anything by yourself.", "before": "I'm off the phone, you don't have to be quiet any more.", "ago": "50 s", "now": "Set a timer for ten minutes.", "over": null, "answer": ""}
+
+| over, of those answered | told, as built | one breath |
+|---|---:|---:|
+| let off | 6 of 9, 3 no answer | 7 of 10, 2 no answer |
+| for a time | 0 of 9, 3 no answer | 0 of 10, 2 no answer |
+| nothing before | 0 of 4 | 0 of 4 |
+NO VERDICT: an answer of `told` is missing
+thinking first; {'calls': 52, 'prompt_tokens': 14046, 'completion_tokens': 81797}
