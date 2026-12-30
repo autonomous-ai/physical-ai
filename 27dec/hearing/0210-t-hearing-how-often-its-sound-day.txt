@@ -1,0 +1,12 @@
+c99fae70f0, how_often_its_sound.py, 30 Dec 08:02 to 18:02
+
+
+## day30
+| read by | pauses | told how it sounded | of 100 |
+|---|---:|---:|---:|
+| nova | 880 | 825 | 94 |
+| nova, under 0.2 s of speech | 7 | 0 | 0 |
+| parakeet | 4093 | 2529 | 62 |
+| parakeet, under 0.2 s of speech | 897 | 2 | 0 |
+
+**too often without: 3354 of 4973**

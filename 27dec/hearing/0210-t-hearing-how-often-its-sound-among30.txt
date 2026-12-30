@@ -1,0 +1,12 @@
+c99fae70f0, how_often_its_sound.py, t1230n-among-30, build b7896042ca
+
+
+## t1230n-among-30
+| read by | pauses | told how it sounded | of 100 |
+|---|---:|---:|---:|
+| nova | 132 | 128 | 97 |
+| nova, under 0.2 s of speech | 1 | 0 | 0 |
+| parakeet | 52 | 45 | 87 |
+| parakeet, under 0.2 s of speech | 1 | 0 | 0 |
+
+**too often without: 173 of 184**
