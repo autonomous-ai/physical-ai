@@ -9,7 +9,7 @@ What a case has to show first, or it is void (Customize, 30 Dec: with none of th
 - the story was cut with a sentence of it unheard, and none of that came by itself behind the answer in between;
 - what they asked in between was really answered, aloud, so that the story was an older one by then: that very line, by `voice/line.answers` or as one of those `mind/decision` names for the answer, and no other line that fell into the gap;
 - no stop was taken before they came back, as that ends a rest for good;
-- their last line was heard (31 Dec: three of fifteen weren't, and two of them stood as the lamp's misses);
+- their last line was heard (30 Dec, 23:32: two of fifteen weren't, and one of them stood as the lamp's miss);
 - of a `wait`: the lamp took it for one (`call/verdict`, its kind `pause`; `call/pause` is something else, a gap within a line), behind the "wait" and not before.
 Only what sounded counts, on both sides: of an answer that was cut, the letters heard, which are told without the spaces.
 
