@@ -865,6 +865,14 @@ fn hand_on(from: (u16, u16), now: (u16, u16)) -> bool {
     way == 0 || toward(is, was) != way
 }
 
+/// Whether a joint that gave way at `from`, moved by no hand until then, slips on by itself: it is at `is` now, on its way to the `goal` it was pushing at and no
+/// farther. One that sticks breaks loose as it is told to stop, by the tension it has: the test lamp's roll went 11 to 33 counts within 0.2 s of that, and
+/// was said as a hand each time (30 Dec, #13196). Turned back, or past that goal, it is moved by something else.
+fn slips_on(from: u16, goal: u16, is: u16) -> bool {
+    let way = toward(goal, from);
+    is.abs_diff(from) > STALL_SLACK && toward(is, from) == way && toward(goal, is) != -way
+}
+
 /// One step of [`hand_on`] for a joint in the step loop: whether it is in a hand now (its goal and position) since it last
 /// made way toward its goal (`made_way`, moved on to now whenever it does). Not since it was last on its track: a hand
 /// that takes a joint at rest 33 counts off was inside its tracking for most of the way.
@@ -9018,6 +9026,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // second, `gave_at` follows the hand, and a hand that keeps a joint off
     // its rest, pressing under its bound, is still one.
     let mut gave_first = [0u16; 3];
+    // The goal a joint was pushing at as it was told to stop, moved by no hand until then, while it is held ([`slips_on`]).
+    let mut gave_up: [Option<u16>; 3] = [None; 3];
     // The step each joint was last held on: one that gives way again within
     // a hold's length (`EASE_STEPS`) of it is the same push, and keeps where
     // it first gave. On lamp-52e6 on 2026-10-27 a hand turned the base about
@@ -14159,6 +14169,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
+                gave_up[index] = None;
+            }
+            // Slipping on by itself, it has given way where it is now, and its goal goes along: held back at where it stood it is pulled back.
+            if let Some(goal) = gave_up[index]
+                && slips_on(gave_first[index], goal, is.position)
+            {
+                (gave_at[index], gave_first[index]) = (is.position, is.position);
+                (held_from[index], made_way[index]) = (is.position, (is.position, is.position));
+                commanded[index] = f32::from(is.position);
             }
             // A move lags, so it may be farther off. What it costs is taken off its load already, so the load is
             // judged as at rest: a bound raised for the move was one no hand could reach (#12964).
@@ -14500,9 +14519,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // A hand may have moved it off its goal; one that only lags or stopped short is alone (#13165). Judged
                     // by its own bound, not the higher one a gesture allows: a hand at 400 on a gesture is one.
                     let alone = !touched && !hand && is.load <= limits.load[index];
-                    // One alone waits where it is, past the reach of a stand still rising or not: held at the edge of
-                    // that reach it went on pushing, 59 counts past a hand that held it gently (#13202).
-                    commanded[index] = if alone {
+                    // Moved by no hand it waits where it is, past the reach of a stand still rising or not: held at the
+                    // edge of that reach it went on pushing, 59 counts past a hand that held it gently (#13202), and one
+                    // over its load bound until the run ended. So it is said as a hand only if it is moved from there, or its load
+                    // stays over that bound with its goal where it is.
+                    let unmoved = !touched && !hand;
+                    commanded[index] = if unmoved {
                         f32::from(is.position)
                     } else {
                         f32::from(is.position).clamp(
@@ -14522,13 +14544,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // from where it gave: a light head lifted 40 counts gives
                     // at 30.
                     // Where it is held now, which is where it is but for one a hand has outside its window: brought
-                    // back into that by the body itself, it was still said to be in a hand, for good (#12964). One alone
+                    // back into that by the body itself, it was still said to be in a hand, for good (#12964). One no hand moved
                     // gave where it is, though its goal stays ahead of it in a rise: judged from that goal, a pitch 49
                     // counts short "moved" 49 and was said as a hand (#13165).
-                    gave_at[index] = if pushed && !alone {
-                        written[index]
-                    } else if alone {
+                    gave_at[index] = if unmoved {
                         is.position
+                    } else if pushed {
+                        written[index]
                     } else {
                         commanded[index].round() as u16
                     };
@@ -14583,13 +14605,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             tried,
                         });
                     }
-                    held_from[index] = if pushed && hand {
-                        written[index]
-                    } else if alone {
+                    held_from[index] = if unmoved {
                         is.position
+                    } else if pushed && hand {
+                        written[index]
                     } else {
                         commanded[index].round() as u16
                     };
+                    // Also over its load bound: stuck, the test lamp's roll reads up to 300 where that is 150.
+                    gave_up[index] = unmoved.then_some(written[index]);
                     if last_held[index].is_none_or(|at| report.steps - at > u64::from(EASE_STEPS)) {
                         gave_first[index] = gave_at[index];
                     }

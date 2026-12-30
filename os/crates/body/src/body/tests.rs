@@ -96,6 +96,11 @@ struct Lamp {
     sticks: Option<(f32, f32)>,
     /// Whether it is loose now, and which way it last turned.
     loose: (bool, f32),
+    /// With `sticks`: its goal taken back while it is stuck, it breaks loose all the same and slips this share of the way it was pushing, within
+    /// some 60 ms (the head's roll on the test lamp, 30 Dec: 11 to 33 of 37 to 71 counts, nobody near).
+    slips: Option<f32>,
+    /// How far ahead its goal was last, and what is left of a slip.
+    strung: (f32, f32),
     /// What the head's motor reads as it goes down onto a hand (`against`); `None`, its rest, as without one.
     held_below: Option<f32>,
     uneven: f32,
@@ -266,6 +271,8 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             load_cap: None,
             arm_lags: 0.0,
             sticks: None,
+            slips: None,
+            strung: (0.0, 0.0),
             loose: (false, 0.0),
             held_below: None,
             uneven: 0.0,
@@ -501,7 +508,17 @@ impl Lamp {
                     if !self.loose.0 {
                         moved = 0.0;
                         load += gap.abs() * per;
+                        if let Some(share) = self.slips
+                            && gap.abs() + 15.0 < self.strung.0.abs()
+                        {
+                            self.strung.1 = self.strung.0 * share;
+                        }
+                        self.strung.0 = gap;
                     }
+                    let most = 500.0 * step;
+                    let slipped = self.strung.1.clamp(-most, most);
+                    self.strung.1 -= slipped;
+                    moved += slipped;
                 }
                 if let Some((_, _, more, share)) = self
                     .against
@@ -34900,4 +34917,94 @@ fn a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_be
             "{top}: {gave:?}"
         );
     }
+}
+
+/// The head's roll sticks on its way, is told to stop pushing, and breaks loose in that moment by the tension it has: it slips on the way it was going
+/// itself. On the test lamp nine of the ten hands left over by [`hand_on`] on 30 December were that, with nobody at the pads. It is no hand, and it goes on
+/// from there. By how hard it pushed it gives way for being off its track or for its load, over the 150 of its bound.
+#[test]
+fn a_joint_that_slips_on_as_it_is_told_to_stop_is_in_no_hand() {
+    for (way, per) in [(1.0f32, 2.5), (-1.0, 2.5), (1.0, 4.0), (-1.0, 4.0)] {
+        let (seen, report) = roll_that_slips(way, per, None);
+        let case = format!("{way} {per}: {report:?}");
+        assert_eq!(report.stop, Stop::Cancelled, "{case}");
+        let stop = seen.iter().position(|step| step.eased > 0).expect("a stop");
+        let (at, slid) = (seen[stop].at, seen[stop + 12].at);
+        assert!(slid.abs_diff(at) > HAND_MOVED, "{case}: {at} to {slid}");
+        assert_eq!(seen.iter().filter(|step| step.hand).count(), 0, "{case}");
+        // Its goal has gone along, and nothing pulls it back.
+        let after = &seen[stop + 12..stop + 60];
+        for step in after {
+            assert!(
+                step.goal.abs_diff(step.at) <= STALL_SLACK && step.at == slid,
+                "{case}: {step:?}"
+            );
+        }
+    }
+}
+
+/// Turned back the way it came as it is held there, or carried past the goal that it had given up, it is in a hand all the same.
+#[test]
+fn a_joint_turned_back_or_carried_past_its_goal_as_it_is_held_is_in_a_hand() {
+    for (by, hand) in [(-40.0, true), (90.0, true)] {
+        let (seen, report) = roll_that_slips(1.0, 2.5, Some(by));
+        let stop = seen.iter().position(|step| step.eased > 0).expect("a stop");
+        let soon = &seen[stop..stop + 100];
+        assert_eq!(soon.iter().any(|step| step.hand), hand, "{by}: {report:?}");
+    }
+}
+
+/// One step of a roll that sticks: its goal, where it is, the stops so far and whether it is said to be in a hand.
+#[derive(Clone, Copy, Debug)]
+struct RollStep {
+    goal: u16,
+    at: u16,
+    eased: u16,
+    hand: bool,
+}
+
+/// A wake that turns the roll by 80 counts `way`, stuck until 100 counts of tension, reading `per` for each. Told to stop it slips half of the way it was
+/// pushing; `pushed`, a hand turns it by so much half a second after the first stop.
+fn roll_that_slips(way: f32, per: f32, pushed: Option<f32>) -> (Vec<RollStep>, BodyReport) {
+    let run_with = |event| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        lamp.costs = Some((ROLL, 0.0, 0.0));
+        lamp.sticks = Some((100.0, per));
+        lamp.slips = Some(0.5);
+        lamp.event = event;
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let home = (lamp.servos[ROLL].position + way * 80.0) as u16;
+        let (mut seen, mut stopped) = (Vec::new(), None);
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0], home, HOME[2]]),
+            rest_then_listen(&time),
+            |g| {
+                if g.eased[1] > 0 {
+                    stopped.get_or_insert(clock_of(g));
+                }
+                seen.push(RollStep {
+                    goal: g.goals[1],
+                    at: g.positions[1],
+                    eased: g.eased[1],
+                    hand: g.hand,
+                });
+            },
+        );
+        (seen, report, stopped)
+    };
+    let (seen, report, stopped) = run_with(None);
+    let Some(by) = pushed else {
+        return (seen, report);
+    };
+    let at = stopped.expect("a stop") + Duration::from_millis(500);
+    let (seen, report, _) = run_with(Some((at, ROLL, Event::Push(by))));
+    (seen, report)
 }

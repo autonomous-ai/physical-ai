@@ -280,7 +280,7 @@ six steps over its stall load and not turning toward its goal), and the load bou
 its way up in a played move, its load rising 160, 200, then 200 or 300, the head was given way to 497 ms after the hold
 began, the same as before this change for the same series
 (`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
-A joint told to stop pushing with nobody's hand on it (`alone`) takes where it **is** as its goal, also where that lies
+A joint told to stop pushing that no hand has moved until then takes where it **is** as its goal, also where that lies
 past the reach of a stand still rising; its hold begins there and is made longer only by a hand or by a load over its
 bound. Held at the edge of that reach, the goal stayed 59 counts beyond a hand that held a lagging head gently, for as
 long as the hand was there (`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Such a hand is given way
@@ -289,6 +289,13 @@ at the same place, the joint keeps it as how far it goes (`reach_stops`), and tr
 there by then: 2, 5, 9, 17, 33 s and so on, five minutes at the most. So a hand that held it for seven seconds and has gone
 is followed by the head some 7 s later (`a_head_held_and_let_go_comes_back_soon`), and a real end is pushed at 5 times
 in the first minute (`a_head_that_cannot_lift_to_its_pose_tries_it_ever_more_rarely`).
+
+**A joint that slips is in no hand either (`slips_on`).** One that sticks on its way, as the test lamp's head roll does, breaks loose as it is told to
+stop pushing, by the tension it has: 11 to 33 counts within 0.2 s, toward the goal it was pushing at. The joint keeps that goal while it is held; on its
+way there, and no farther, it is said as no hand, and where it gave way and its own goal go along, so that it isn't pulled back. Turned back, or past
+that goal, it is in a hand (`a_joint_turned_back_or_carried_past_its_goal_as_it_is_held_is_in_a_hand`). This holds however hard it had pushed: over its
+load bound it is a hand only if the load stays there once its goal is where it stands. On 30 December 9 of the 10 hands that the rule above had left over
+in two hours, with nobody at the pads, were such slips.
 
 Two loads are the body's own, and never a hand:
 
