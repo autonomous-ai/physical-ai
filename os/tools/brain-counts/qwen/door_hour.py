@@ -10,6 +10,7 @@ Each window is read by `meter.py`, with what it says of them: whole or not, how 
 - *thoughts* are those begun, as in the page's own 435 and 682 an hour (prints 4300, 4360): one that was cut has cost its asking. How many came whole, were cut, or have no end in the record stands beside
 - *tokens* are those told for each answered ask. One let go is reckoned at the mean of its kind, as in `meter.py`. **An ask that didn't tell its own is no saving:** it's reckoned as many as it had bytes, which no text can be over. With a picture there is no such bound: then the bar is missed if what's known is over it already, and else "not known" (dev.sh, 8219091242)
 - A window that isn't whole, or has less than half of its time good, gives no verdict
+- *asked for each answer*: a question that's let go is asked again, so a kind may cost three asks for one answer with no thought more (Reviewer 5, 8219576842). 1.0 is one for one
 **What it can't say:** whether the lamp still notices, and is as alive. Without those rows this one says nothing: a lamp that never asks holds all three."""
 import argparse
 import collections
@@ -59,7 +60,7 @@ def window(side, how=None):
         bound += sum(most or 0 for most in missing)
     how = how or collections.Counter()
     return {"sha": side["sha"], "hours": side["hours"], "good": good, "failed": fair["failed"], "steps": fair["steps"], "wrong": side["wrong"], "thoughts": begun.get(STEP, 0), "asks": sum(begun.values()),
-            "tokens": known, "untold": untold, "open": open_, "most": None if open_ else known + bound, "clock": side["all"]["begun"] * side["hours"], "kinds": begun, "ends": how}
+            "tokens": known, "untold": untold, "open": open_, "most": None if open_ else known + bound, "clock": side["all"]["begun"] * side["hours"], "kinds": begun, "answered": {what: len(fair["read"][what]) for what in begun}, "ends": how}
 
 
 def pooled(windows):
@@ -67,6 +68,7 @@ def pooled(windows):
     out["most"] = None if any(one["most"] is None for one in windows) else sum(one["most"] for one in windows)
     out["wrong"] = [f"window {n}: {what}" for n, one in enumerate(windows, 1) for what in one["wrong"]] + [f"window {n}: under half of its time was good" for n, one in enumerate(windows, 1) if 2 * one["good"] < one["hours"]]
     out["ends"] = sum((collections.Counter(one["ends"]) for one in windows), collections.Counter())
+    out["answered"] = sum((collections.Counter(one["answered"]) for one in windows), collections.Counter())
     out["kinds"] = sum((collections.Counter(one["kinds"]) for one in windows), collections.Counter())
     return out
 
@@ -93,9 +95,10 @@ def tell(olds, news):
         totals.append(all_)
         print(f"| **{name}, together** | | {60 * all_['hours']:.0f}, {60 * all_['good']:.0f} | {all_['failed']} of {all_['steps']} | **{show(all_['thoughts'], all_['good'])}** | {how(all_)} | **{show(all_['asks'], all_['good'])}** | **{tokens(all_)}** | {show(all_['clock'], all_['hours'])} |")
     old, new = totals
-    print("\n| asks, a good hour, by kind | before | door |\n|---|---:|---:|")
+    print("\n| asks, a good hour, by kind | before | door | asked for each answer, before · door |\n|---|---:|---:|---:|")
+    each = lambda one, what: f"{one['kinds'][what] / one['answered'][what]:.1f}" if one["answered"][what] else "–"  # noqa: E731
     for what in sorted(set(old["kinds"]) | set(new["kinds"]), key=lambda what: -max(old["kinds"][what], new["kinds"][what])):
-        print(f"| {what} | {show(old['kinds'][what], old['good'])} | {show(new['kinds'][what], new['good'])} |")
+        print(f"| {what} | {show(old['kinds'][what], old['good'])} | {show(new['kinds'][what], new['good'])} | {each(old, what)} · {each(new, what)} |")
     for name, one in (("before", old), ("door", new)):
         for what in one["wrong"]:
             print(f"\n- **{name}, {what}**")
@@ -108,7 +111,7 @@ def tell(olds, news):
 
 def test():
     def made(**more):
-        return {"sha": "x" * 40, "hours": 1.0, "good": 1.0, "failed": 0, "steps": 50, "wrong": [], "thoughts": 50, "asks": 300, "tokens": 700_000, "untold": 0, "open": 0, "clock": 300, "most": 700_000, "kinds": {STEP: 50, "what it sees": 250}, "ends": {"whole": 50}, **more}
+        return {"sha": "x" * 40, "hours": 1.0, "good": 1.0, "failed": 0, "steps": 50, "wrong": [], "thoughts": 50, "asks": 300, "tokens": 700_000, "untold": 0, "open": 0, "clock": 300, "most": 700_000, "kinds": {STEP: 50, "what it sees": 250}, "answered": {STEP: 50, "what it sees": 100}, "ends": {"whole": 50}, **more}
     before = made(thoughts=560, asks=1_600, tokens=8_300_000, most=8_300_000, steps=600, clock=1_600, kinds={STEP: 560, "what it sees": 1_040})
     held = dict.fromkeys(("thoughts", "asks", "tokens"), True)
     assert tell([before], [made()]) == held and verdict(pooled([before])) == dict.fromkeys(held, False)
@@ -149,7 +152,7 @@ def test():
         assert (round(old["thoughts"]), round(new["thoughts"]), new["tokens"], new["most"]) == (360, 60, 720_000, 721_000) and tell([old], [new]) == held, new
         # dev.sh's first: a start every 40 s, every third interrupted. All 90 were asked; 60 came whole, and that's shown.
         cut = play("c", 40, ended=lambda n: "interrupted" if n % 3 == 2 else "whole")
-        assert (round(cut["thoughts"]), cut["ends"]) == (90, {"whole": 60, "cut": 30}) and verdict(pooled([cut]))["thoughts"] is False, cut
+        assert (round(cut["thoughts"]), cut["ends"]) == (90, {"whole": 60, "cut": 30}) and cut["answered"][STEP] == 60 and verdict(pooled([cut]))["thoughts"] is False, cut
         assert play("d", 60, ended=lambda n: None if n == 5 else "whole")["ends"] == {"whole": 59, "no end told": 1}
         # His second: 59 thoughts told 30,000 each, and one didn't.
         dear = play("e", 60, tokens=lambda n: 30_000 if n else None, also=[("what it sees", small, 500, 1)])
