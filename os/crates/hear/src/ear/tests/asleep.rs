@@ -643,3 +643,42 @@ fn awake_a_weak_name_behind_other_words_is_told_as_such() {
         "{told:?}"
     );
 }
+
+/// A call wakes the lamp while others talk who never pause, and somebody calls behind it, in the same line. Each call is cut out in its
+/// turn, as in a lamp that was awake: whose the words are is asked, and not only once they are all silent.
+#[test]
+fn who_calls_again_in_the_line_that_woke_it_is_asked_about() {
+    let mut found = Vec::new();
+    for (name, settled) in [("again-early", false), ("again-settled", true)] {
+        let mut with = called_beside::WithRadio::new(name);
+        with.room.voice = called_beside::CALLER;
+        let until_us = with.room.pricks_up(0.95);
+        (with.room)
+            .slept_through(
+                until_us,
+                &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+            )
+            .unwrap();
+        with.speaks(called_beside::CALLER, 1_500);
+        let line = with.room.line().unwrap().line;
+        // By its name it is called at once; for good only once the line is over.
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"},
+            "waited_ms": 1, "at_us": monotonic_us(), "settled": settled});
+        (with.room.verdicts)
+            .publish_json(monotonic_us(), &called)
+            .unwrap();
+        with.speaks(called_beside::RADIO, 3_000);
+        with.calls(called_beside::CALLER, 2_000);
+        with.speaks(called_beside::RADIO, 6_000);
+        let until = Instant::now() + Duration::from_secs(3);
+        let mut asked = 0;
+        while Instant::now() < until {
+            if let Some(message) = with.room.lines.recv(Duration::from_millis(50)).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                asked += usize::from(line.since_name);
+            }
+        }
+        found.push((name, asked > 0));
+    }
+    assert_eq!(found, [("again-early", true), ("again-settled", true)]);
+}

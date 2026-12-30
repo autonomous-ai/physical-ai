@@ -79,7 +79,7 @@ fn count(line: &HearingLine) -> String {
 const CATCHES_UP: Duration = Duration::from_secs(30);
 
 impl WithRadio {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         Self::with_readers(name, false)
     }
 
@@ -101,7 +101,7 @@ impl WithRadio {
     }
 
     /// `voice` speaks for `ms`, slowly enough for each answer to come.
-    fn speaks(&mut self, voice: u8, ms: u64) {
+    pub fn speaks(&mut self, voice: u8, ms: u64) {
         self.room.voice = voice;
         for _ in 0..ms / 100 {
             self.room.hears(100, true);
@@ -110,7 +110,7 @@ impl WithRadio {
     }
 
     /// `voice` says "Hey Lamp" and goes on, for `ms` in all. Gives when the name was said.
-    fn calls(&mut self, voice: u8, ms: u64) -> u64 {
+    pub fn calls(&mut self, voice: u8, ms: u64) -> u64 {
         self.speaks(voice, 1_000);
         let said_us = self.room.clock.unwrap() - 500_000;
         self.name(said_us, true);
