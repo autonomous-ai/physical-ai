@@ -1,7 +1,7 @@
 //! When it asks its model: to understand something new, or to decide about something it was waiting for (the product owner, 30 December, #13196). The page is in
 //! `os/docs/when-it-thinks.md`; the cases are Radio's and those of whoever found one.
 use super::*;
-use crate::stream::Did;
+use crate::stream::{Did, Heard, Said};
 
 fn waiting(line: &str) -> Turn {
     let record = RECORD.replace("actions:", &format!("waits for: {line}\nactions:"));
@@ -45,6 +45,19 @@ async fn waits(line: &str) -> (std::sync::Arc<Scripted>, Stream) {
     .await;
     assert_eq!(first, 1);
     (model, stream)
+}
+
+fn an_answer() -> Said {
+    Said {
+        answers: Some("line-0".into()),
+        at_us: 1,
+        text: "It's half past three.".into(),
+        cut: false,
+        heard: None,
+        ask: None,
+        own: true,
+        due: false,
+    }
 }
 
 fn an_end(ask: &str, went: &str) -> Fresh {
@@ -146,8 +159,29 @@ async fn what_is_always_waited_for_begins_one_thought_each() {
     };
     let over = Fresh {
         own: vec!["conversation_over".into()],
-        begins: true,
+        talk_over: true,
+        said: vec![an_answer()],
         ..Fresh::default()
+    };
+    let misheard = Fresh {
+        own: vec!["conversation_over".into()],
+        talk_over: true,
+        ..Fresh::default()
+    };
+    let called = Fresh {
+        talk_over: true,
+        heard: vec![Heard {
+            at_us: 1,
+            line: "line-1".into(),
+            text: "Hey Lamp, are you there?".into(),
+            read: "Hey Lamp, are you there?".into(),
+            to_lamp: Some(true),
+        }],
+        ..Fresh::default()
+    };
+    let outdone = Fresh {
+        outdone: vec!["run-3-1".into()],
+        ..an_end("run-3-1", "cut, outranked, by dance, your ask")
     };
     let due = desk(json!({"signals": {"due": {"id": 7}}}));
     let mut asked = plain();
@@ -165,6 +199,8 @@ async fn what_is_always_waited_for_begins_one_thought_each() {
         ("somebody else turns to it", &another, Fresh::default(), 1),
         ("a look has found a thing", &plain(), looked, 1),
         ("a talk is over", &plain(), over, 1),
+        ("its name was misheard", &plain(), misheard, 0),
+        ("it was called and said nothing", &plain(), called, 1),
         ("a timer rings", &due, Fresh::default(), 1),
         ("they have stopped it", &plain(), Fresh::default(), 0),
         ("something is asked of it", &asked, Fresh::default(), 1),
@@ -172,6 +208,13 @@ async fn what_is_always_waited_for_begins_one_thought_each() {
             "what it had asked for failed",
             &asked,
             an_end("run-3-0", "failed, stuck, your ask"),
+            1,
+        ),
+        ("its own next act took its place", &asked, outdone, 0),
+        (
+            "a hand stopped it",
+            &asked,
+            an_end("run-3-2", "cut, stopped, your ask"),
             1,
         ),
     ] {
@@ -493,7 +536,7 @@ async fn who_came_and_is_out_of_sight_is_told_so() {
     );
 }
 
-/// A remark found no room and is kept: it goes out by itself once nobody has spoken for longer, with no thought between, and is not tried again and again in one long silence.
+/// A remark found no room and is kept: it goes out by itself once they have stopped, with no thought between, and is not tried again and again in one long silence.
 #[tokio::test]
 async fn what_found_no_room_goes_out_by_itself() {
     let (model, mut stream) = air_waits_for_room().await;
@@ -513,11 +556,7 @@ async fn what_found_no_room_goes_out_by_itself() {
         tried.extend(out.iter().map(|fit| (at_s, fit.act_request().unwrap().id)));
     }
     let at: Vec<u64> = tried.iter().map(|(at, _)| *at).collect();
-    assert!((3..=9).contains(&at.len()), "{at:?}");
-    assert!(
-        at.windows(3).all(|at| at[2] - at[1] >= at[1] - at[0]),
-        "each longer than the last: {at:?}"
-    );
+    assert_eq!(at, [79], "once they have rested, and once in this silence");
     assert_eq!(
         model.steps.lock().unwrap().len(),
         before,

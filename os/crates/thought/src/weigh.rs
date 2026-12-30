@@ -63,6 +63,7 @@ pub fn is_new(kind: WorldEventKind) -> bool {
 /// bang, a talk that is over, work that has ended, and that it may see and hear again. Its own touch once the hand is off it, and a turn to it once in a visit,
 /// are told apart by the stream ([`Fresh::touched`](crate::stream::Fresh::touched)). Everything else that happens is told with the next thought, and begins one
 /// only while a thought waits for it ([`crate::waits`]): a face that comes or goes, a laugh, the air, how loud it is. That it was shut on purpose is no news.
+/// That a talk with it is over is for the stream to weigh, by whether anything was said in it ([`crate::stream::Fresh::talk_over`]).
 pub fn always(kind: WorldEventKind) -> bool {
     use WorldEventKind as Kind;
     matches!(
@@ -72,7 +73,6 @@ pub fn always(kind: WorldEventKind) -> bool {
             | Kind::Known
             | Kind::HandRaised
             | Kind::SuddenSound
-            | Kind::ConversationOver
             | Kind::TaskEnded
             | Kind::Unmuted
             | Kind::SlideOpen

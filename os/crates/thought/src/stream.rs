@@ -757,6 +757,10 @@ pub struct Fresh {
     pub stirred_id: Option<String>,
     /// Those of `events` and `own` that are of a face alone, that it came, went or turned: as told, and the face's track.
     pub of_faces: Vec<(String, String)>,
+    /// A talk with the lamp is over.
+    pub talk_over: bool,
+    /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
+    pub outdone: Vec<String>,
     /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
     /// told as new, and not again among what has happened.
     pub once: Vec<String>,
@@ -2410,6 +2414,8 @@ pub struct Stream {
     turned_told: std::collections::VecDeque<String>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
+    /// When a talk was last over.
+    talk_over_us: u64,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
     /// So has something to weigh that comes with no event: what somebody was seen to do ([`crate::weigh::Deeds`]), the room as its eyes open, or the word
@@ -2685,6 +2691,7 @@ impl Stream {
             touch_waits: false,
             turned_told: std::collections::VecDeque::new(),
             event_waits: false,
+            talk_over_us: 0,
             find_waits: false,
             weigh_waits: false,
             own: 0,
@@ -4546,6 +4553,19 @@ impl Stream {
         )
     }
 
+    /// Whether its voice has answered a line since `since_us`, or one was said to it, as far as is known by now.
+    fn has_talked(&self, since_us: u64) -> bool {
+        (self.past.iter().rev())
+            .take_while(|past| past.came_us > since_us)
+            .any(|past| match &past.what {
+                What::Said(said) => said.answers.is_some(),
+                What::Heard(heard) => {
+                    (self.said_to_it(&heard.line)).unwrap_or(heard.to_lamp == Some(true))
+                }
+                _ => false,
+            })
+    }
+
     /// Whether the line `id` was said to the lamp, once that is known for good or its name was heard in it.
     fn said_to_it(&self, id: &String) -> Option<bool> {
         let (_, called) = self.called.iter().find(|(line, _)| line == id)?;
@@ -6258,7 +6278,12 @@ impl Stream {
                 did.went.push_str(", so you keep it until there is room");
             }
             self.saying.retain(|say| say.ask != did.ask);
+            // Cut by its own next act or by another part of the lamp: 21 in two hours, and nothing it has to understand (Reviewer 1 on #13196, 30 December).
+            let (broke, outdone) = (self.broke, fresh.outdone.contains(&did.ask));
             self.keep_act(now_us, did);
+            if outdone {
+                self.broke = broke;
+            }
         }
         let looks = Vec::<pai_msgs::TalkLook>::deserialize(&view.world["signals"]["looking"]);
         let looks = looks.unwrap_or_default().into_iter().map(|look| look.line);
@@ -6390,6 +6415,12 @@ impl Stream {
         self.words_us = words.max(self.spoke_us).max(self.voice_us).or(Some(began));
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
+        }
+        // One in which nothing was said, by it or to it, was its name misheard, 23 of 33 in two hours. That it was called and never answered is one all the same (the PM on
+        // #13196, 30 December).
+        if fresh.talk_over {
+            let since = std::mem::replace(&mut self.talk_over_us, now_us);
+            self.event_waits |= self.has_talked(since);
         }
         self.keep_to_room();
         self.lines
@@ -6990,6 +7021,14 @@ impl Stream {
         };
         crate::day_rows::given(&about, now_us, &given, ask);
         Some(about)
+    }
+
+    /// What it waited for was of something that is forgotten: it goes, and so does a thought that was told of it.
+    pub fn forget_waits(&mut self) -> Option<Out> {
+        self.waits_for.forget();
+        self.came_since.clear();
+        self.thought_of = None;
+        (self.running.take()).map(|running| running.cut("fresh_start"))
     }
 
     /// What its thoughts wait for, to be kept over a new start ([`crate::waits::Waits::kept`]); none while it was told something no record may have.

@@ -427,6 +427,8 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if event.kind == WorldEventKind::Muted {
         fresh.is_hushed(event.at_us, "they muted you");
     }
+    // Whether anything was said in it the stream knows.
+    fresh.talk_over |= event.kind == WorldEventKind::ConversationOver;
     if event.kind.is_of_a_line() {
         fresh.once.push(event_told(event, no_start));
     }
@@ -545,6 +547,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     // An end can be told twice (contract 0.336), and it is one act.
     if fresh.did.iter().any(|did| did.ask == outcome.ask) {
         return;
+    }
+    if outcome.outcome == Went::Cut && outcome.by_ask.is_some() {
+        fresh.outdone.push(outcome.ask.clone());
     }
     let mut went = named(&outcome.outcome);
     if let Some(effect) = outcome.effect.and_then(pai_msgs::Effect::in_words) {
@@ -1526,6 +1531,13 @@ fn run(args: Args) -> Result<(), String> {
                 mood = None;
             }
             let missed = mark.filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
+            // The waits were taken up from the disk before memory's mark was known: what was forgotten while this program was down goes here (Reviewer 1 on #13196, 30 December).
+            if missed.is_some()
+                && !reset
+                && let Some(Out::Cut(id)) = stream.forget_waits()
+            {
+                eprintln!("pai-thought: step {id}: cut by a forget");
+            }
             if reset || missed.is_some() {
                 people.forget();
                 ready_for_jobs = false;
