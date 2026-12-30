@@ -70,6 +70,7 @@ SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("warning-over-story", "thought-gave-way", "thought-waited", "seam-tap-stop")
+SCENES += ("warning-talked-into",)
 SCENES += ("thought-no-room",)
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
@@ -4658,6 +4659,41 @@ def said_over_the_story(messages, report, word, seen_us=None):
     report.check(0 <= known <= 8, "told-soon", f"heard {known:.1f} s after the thinking was told of it, at most 8")
     rest = [part for part in story if part["start_us"] >= call[-1]["end_us"]]
     report.check(bool(rest), "goes-on", "the story goes on after it" if rest else "nothing of the story was told after it")
+
+
+def scene_warning_talked_into(messages, report, args, requests):
+    """Somebody asks the lamp something into its warning: the warning is said to its end, and the answer comes behind it."""
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill")]
+    warned = [m for m in lines if GAVE_WAY in (m.payload.get("text") or "").lower() and not m.payload.get("answers")]
+    if not need(report, warned, "warned", "the warning, told once it is over"):
+        return
+
+    def played(line):
+        return [m.payload for m in on(messages, "speaker/played") if line.payload.get("ask") and m.payload.get("of") == line.payload["ask"]
+                and m.payload.get("to", 0) > m.payload.get("from", 0)]
+    call = played(warned[0])
+    if not report.check(bool(call), "warning-sounds", f"{len(call)} pieces of the warning sounded"):
+        return
+    begun, over = call[0]["start_us"], call[-1]["end_us"]
+    judged = [m for m in on(messages, "call/verdict") if m.payload.get("settled") and (m.payload.get("called") or {}).get("open")
+              and m.payload.get("ended_us")]
+    # Its line is told whole either way: how it ended the voice says on `act/progress`.
+    ended = [m.payload for m in on(messages, "act/progress") if m.payload.get("id") == warned[0].payload.get("ask")][-1:]
+    whole = any(e.get("status") == "done" for e in ended)
+    # What counts is that it was said into it. One that broke the warning off may itself be over a moment later; behind a whole one it was said into nothing.
+    into = [m for m in judged if begun < m.payload["ended_us"] and (m.payload["ended_us"] < over or not whole)]
+    if not need(report, into, "their-line", "a line of theirs to the lamp, over once the warning had begun"):
+        return
+    spoke = (into[0].payload["ended_us"] - begun) / 1e6
+    how = " ".join(str(e.get(what)) for e in ended for what in ("status", "why", "by") if e.get(what)) or "nobody says how"
+    report.check(whole, "warned-whole",
+                 f"{(over - begun) / 1e6:.1f} s of it, their line over {spoke:.1f} s into it; it ended: {how}")
+    answers = [m for m in lines if m.payload.get("answers") == into[0].payload.get("line")]
+    if not report.check(bool(answers), "answered", f"{len(answers)} answer(s) to their line"):
+        return
+    behind = played(answers[0])
+    report.check(bool(behind) and behind[0]["start_us"] >= over, "answer-behind-it",
+                 f"{(behind[0]['start_us'] - over) / 1e6:.1f} s behind it" if behind else "it never sounded")
 
 
 NO_ROOM = "green umbrella"   # the remark of thought-no-room
