@@ -1,0 +1,114 @@
+ab905d906b, by_itself.py --empty, 30 Dec 01:26 to 02:26. THE RECORD HAS NO body/now AND NO body/gaze_command: acts and looks stand under other kinds
+
+read: body/joint_states 44758, body/posture 5234, body/now 0, act/progress 265, body/gaze_command 0, world/state 3577
+60 minutes, 60 of them with nobody there
+
+| what it was | nobody there | an hour | somebody there |
+|---|---:|---:|---:|
+| getting up | 40 | 40.2 | 0 |
+| lying down | 40 | 40.2 | 0 |
+| an act | 0 | 0.0 | 0 |
+| it follows | 0 | 0.0 | 0 |
+| told to stop, and slipped | 2 | 2.0 | 0 |
+| moved with its goal still | 0 | 0.0 | 0 |
+| the way home from a look | 0 | 0.0 | 0 |
+| its own goal turned | 9 | 9.0 | 0 |
+| *tries at a stop, nobody sees them* | 680 | 683.6 | 0 |
+
+nobody there, by what stood beside it: lying down, an ask: 18; getting up, a thought: 17; lying down, a thought: 16; getting up, an ask: 13; getting up, a line: 5; lying down, nothing in 10 s before: 5; getting up, a verdict on a line: 4; lying down, nobody is there any more: 1; getting up, nobody is there any more: 1
+
+| at | s | joint | degrees | what it was | beside it |
+|---|---:|---|---:|---|---|
+| 01:26:20 | 2.4 | head_pitch | 8 | getting up | an ask |
+| 01:26:23 | 1.6 | shoulder | 4 | getting up | a thought |
+| 01:26:36 | 5.1 | shoulder | 50 | lying down | an ask |
+| 01:34:36 | 5.5 | shoulder | 50 | getting up | a line |
+| 01:34:43 | 2.3 | shoulder | 15 | lying down | nobody is there any more |
+| 01:34:48 | 4.3 | shoulder | 14 | its own goal turned |  |
+| 01:34:58 | 1.3 | elbow | 8 | getting up | a line |
+| 01:35:02 | 1.2 | shoulder | 3 | getting up | a verdict on a line |
+| 01:35:24 | 4.9 | shoulder | 49 | lying down | nothing in 10 s before |
+| 01:46:36 | 8.9 | shoulder | 50 | getting up | an ask |
+| 01:46:56 | 1.1 | base_yaw | 6 | getting up | a thought |
+| 01:47:00 | 3.8 | base_yaw | 11 | getting up | a thought |
+| 01:47:05 | 0.9 | base_yaw | 4 | its own goal turned |  |
+| 01:47:08 | 0.9 | base_yaw | 9 | its own goal turned |  |
+| 01:47:14 | 1.0 | base_yaw | 9 | its own goal turned |  |
+| 01:47:41 | 1.0 | base_yaw | 3 | its own goal turned |  |
+| 01:47:47 | 1.0 | base_yaw | 5 | its own goal turned |  |
+| 01:48:24 | 6.2 | shoulder | 50 | lying down | an ask |
+| 02:03:52 | 16.3 | elbow | 75 | getting up | an ask |
+| 02:04:09 | 2.7 | shoulder | 17 | lying down | an ask |
+| 02:04:15 | 1.7 | shoulder | 4 | lying down | an ask |
+| 02:04:18 | 1.6 | shoulder | 4 | getting up | a thought |
+| 02:04:20 | 1.4 | shoulder | 4 | lying down | a thought |
+| 02:04:23 | 1.4 | shoulder | 4 | getting up | a thought |
+| 02:04:26 | 1.4 | shoulder | 4 | lying down | a thought |
+| 02:04:28 | 11.3 | elbow | 76 | lying down | an ask |
+| 02:04:45 | 0.8 | head_pitch | 4 | its own goal turned |  |
+| 02:04:48 | 5.4 | shoulder | 50 | getting up | an ask |
+| 02:04:55 | 2.4 | shoulder | 14 | lying down | an ask |
+| 02:05:09 | 7.3 | base_yaw | 49 | getting up | an ask |
+| 02:05:19 | 4.1 | shoulder | 24 | lying down | a thought |
+| 02:05:26 | 1.4 | shoulder | 4 | lying down | a thought |
+| 02:05:29 | 1.7 | shoulder | 5 | getting up | a thought |
+| 02:05:31 | 1.7 | shoulder | 4 | lying down | a thought |
+| 02:05:34 | 1.3 | shoulder | 4 | getting up | a thought |
+| 02:05:37 | 1.4 | shoulder | 4 | lying down | a thought |
+| 02:05:39 | 1.3 | shoulder | 4 | getting up | a thought |
+| 02:05:42 | 1.7 | shoulder | 4 | lying down | a thought |
+| 02:05:45 | 1.4 | shoulder | 4 | getting up | a thought |
+| 02:05:47 | 1.3 | shoulder | 4 | lying down | an ask |
+| 02:05:50 | 1.4 | shoulder | 4 | getting up | an ask |
+| 02:05:52 | 1.8 | shoulder | 4 | lying down | an ask |
+| 02:05:55 | 1.4 | shoulder | 4 | getting up | nobody is there any more |
+| 02:05:57 | 1.4 | shoulder | 4 | lying down | a thought |
+| 02:06:00 | 1.2 | shoulder | 4 | getting up | a thought |
+| 02:06:03 | 1.4 | shoulder | 4 | lying down | a thought |
+| 02:06:05 | 1.4 | shoulder | 4 | getting up | a thought |
+| 02:06:08 | 1.4 | shoulder | 4 | lying down | a thought |
+| 02:06:11 | 1.4 | shoulder | 4 | getting up | a thought |
+| 02:06:13 | 1.5 | shoulder | 4 | lying down | a thought |
+| 02:06:16 | 1.1 | shoulder | 4 | getting up | an ask |
+| 02:06:18 | 1.4 | shoulder | 4 | lying down | an ask |
+| 02:06:21 | 1.3 | shoulder | 4 | getting up | an ask |
+| 02:06:23 | 1.5 | shoulder | 4 | lying down | an ask |
+| 02:06:26 | 8.5 | base_yaw | 40 | lying down | nothing in 10 s before |
+| 02:08:35 | 1.8 | head_pitch | 5 | told to stop, and slipped |  |
+| 02:08:38 | 5.3 | shoulder | 50 | getting up | a line |
+| 02:08:44 | 3.1 | base_yaw | 8 | lying down | an ask |
+| 02:08:47 | 0.9 | shoulder | 3 | getting up | an ask |
+| 02:08:49 | 11.1 | elbow | 50 | getting up | an ask |
+| 02:09:01 | 2.9 | shoulder | 17 | lying down | an ask |
+| 02:09:05 | 3.0 | base_yaw | 12 | getting up | a thought |
+| 02:09:19 | 2.5 | base_yaw | 11 | lying down | nothing in 10 s before |
+| 02:09:24 | 1.6 | shoulder | 4 | lying down | nothing in 10 s before |
+| 02:09:27 | 1.8 | shoulder | 5 | getting up | a verdict on a line |
+| 02:09:31 | 1.3 | base_yaw | 4 | lying down | a thought |
+| 02:09:35 | 1.6 | elbow | 13 | getting up | a thought |
+| 02:09:37 | 4.6 | shoulder | 7 | lying down | a thought |
+| 02:09:42 | 0.9 | shoulder | 4 | getting up | a thought |
+| 02:09:46 | 1.1 | base_yaw | 7 | its own goal turned |  |
+| 02:09:58 | 1.0 | base_yaw | 7 | its own goal turned |  |
+| 02:10:35 | 16.9 | elbow | 57 | getting up | a line |
+| 02:10:53 | 2.4 | shoulder | 18 | lying down | a thought |
+| 02:11:01 | 1.3 | shoulder | 12 | getting up | a thought |
+| 02:11:04 | 4.8 | shoulder | 45 | lying down | an ask |
+| 02:13:17 | 5.4 | shoulder | 50 | getting up | a verdict on a line |
+| 02:13:23 | 1.4 | elbow | 10 | lying down | a thought |
+| 02:15:30 | 8.2 | shoulder | 38 | getting up | a line |
+| 02:15:38 | 3.8 | elbow | 30 | getting up | an ask |
+| 02:15:43 | 3.8 | elbow | 26 | told to stop, and slipped |  |
+| 02:15:47 | 3.4 | elbow | 30 | lying down | an ask |
+| 02:15:51 | 1.3 | shoulder | 4 | getting up | an ask |
+| 02:15:53 | 1.7 | shoulder | 10 | lying down | an ask |
+| 02:16:03 | 11.4 | head_roll | 42 | getting up | a verdict on a line |
+| 02:16:15 | 6.6 | shoulder | 48 | lying down | an ask |
+| 02:22:33 | 4.5 | shoulder | 50 | getting up | an ask |
+| 02:22:38 | 1.8 | shoulder | 11 | lying down | an ask |
+| 02:22:50 | 3.9 | elbow | 7 | lying down | an ask |
+| 02:23:47 | 4.8 | head_pitch | 16 | getting up | a thought |
+| 02:23:53 | 3.4 | elbow | 15 | lying down | a thought |
+| 02:25:19 | 4.4 | shoulder | 39 | lying down | nothing in 10 s before |
+
+nobody there, by the body itself 11.1 an hour, bar 2: MISSED; tries 683.6 an hour, bar 4: MISSED
