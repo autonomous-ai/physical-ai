@@ -1,0 +1,152 @@
+[
+ {
+  "list": "greets20",
+  "case": "greets-01",
+  "played": "Good morning, Lamp.",
+  "read": "Good morning, said Lynn."
+ },
+ {
+  "list": "greets20",
+  "case": "greets-04",
+  "played": "Morning, Lamp, how many legs does a spider have?",
+  "read": "Warning. Lamp, how many lights does a spider have?"
+ },
+ {
+  "list": "greets20",
+  "case": "greets-06",
+  "played": "Good afternoon, Lamp, how do you spell necessary?",
+  "read": "Good afternoon, replied. Land. How do you spell necessary?"
+ },
+ {
+  "list": "greets20",
+  "case": "greets-07",
+  "played": "Good night, Lamp.",
+  "read": "Good night, Len."
+ },
+ {
+  "list": "greets20",
+  "case": "greets-09",
+  "played": "Good evening, Lamp.",
+  "read": "Good evening. Plan."
+ },
+ {
+  "list": "greets20",
+  "case": "greets-10",
+  "played": "Okay, good morning, Lamp, which planet is the largest?",
+  "read": "Okay. Good morning, Lan. Which planet is the largest?"
+ },
+ {
+  "list": "yes-and-behind",
+  "case": "behind-08",
+  "played": "Even warmer.",
+  "read": "Even"
+ },
+ {
+  "list": "yes-and-behind",
+  "case": "end-2",
+  "played": "Hey Lamp, put your light back to how it always is.",
+  "read": "Hey Lamp, put your life back to how it always is."
+ },
+ {
+  "list": "whose-40",
+  "case": "answer-02",
+  "played": "At seven.",
+  "read": "I'm seven."
+ },
+ {
+  "list": "whose-40",
+  "case": "answer-03",
+  "played": "Of the washing, at six.",
+  "read": "Of the wash up at six."
+ },
+ {
+  "list": "whose-40",
+  "case": "answer-06",
+  "played": "Half past six.",
+  "read": "Five past six."
+ },
+ {
+  "list": "whose-40",
+  "case": "first-07",
+  "played": "What is the opposite of up?",
+  "read": "What is the opposite about?"
+ },
+ {
+  "list": "whose-40",
+  "case": "again-07",
+  "played": "What do bees make?",
+  "read": "What do these nights?"
+ },
+ {
+  "list": "whose-40",
+  "case": "answer-08",
+  "played": "A fox.",
+  "read": "A thought."
+ },
+ {
+  "list": "whose-40",
+  "case": "again-10",
+  "played": "What is the capital of Portugal?",
+  "read": "What is the capital of Fort Chittel?"
+ },
+ {
+  "list": "about-30",
+  "case": "to-it-01",
+  "played": "What is the capital of Norway, Lamp?",
+  "read": "What is the capital of Norway? Land."
+ },
+ {
+  "list": "about-30",
+  "case": "to-it-02",
+  "played": "So, Lamp, what is seven times six?",
+  "read": "So, ma'am, what is seven times six?"
+ },
+ {
+  "list": "about-30",
+  "case": "to-it-03",
+  "played": "How many days are in March, Lamp?",
+  "read": "How many days are in March land?"
+ },
+ {
+  "list": "about-30",
+  "case": "to-it-05",
+  "played": "Can you tell me a joke, Lamp?",
+  "read": "Can you tell me a land?"
+ },
+ {
+  "list": "about-30",
+  "case": "to-it-07",
+  "played": "How far away is the moon, Lamp?",
+  "read": "How far away is the moon? Land."
+ },
+ {
+  "list": "about-30",
+  "case": "to-it-08",
+  "played": "And you, Lamp, which animal is the fastest?",
+  "read": "A new man. Which animal is the fastest?"
+ },
+ {
+  "list": "about-30",
+  "case": "to-it-10",
+  "played": "Lamp, what colour is an emerald?",
+  "read": "Ma'am, what color is an emerald?"
+ },
+ {
+  "list": "greets20",
+  "case": "greets-01",
+  "played": "Good morning, Lamp.",
+  "read": "Good morning. Land."
+ },
+ {
+  "list": "greets20",
+  "case": "greets-03",
+  "played": "Morning, Lamp.",
+  "read": "Morning land."
+ },
+ {
+  "list": "greets20",
+  "case": "greets-04",
+  "played": "Morning, Lamp, how many legs does a spider have?",
+  "read": "Warning. Lamp, how many legs does a spider have?"
+ }
+]
