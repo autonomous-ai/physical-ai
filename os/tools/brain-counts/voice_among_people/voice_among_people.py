@@ -18,7 +18,7 @@ The bars, written before any run, for a day among people:
   4. at the lamp's own microphone louder than the room was right before by 6 dB: 19 of 20. That is the lamp's side: whoever sits further
      away hears it softer against the room, so missed here it is certainly drowned, and held here it needn't be heard
   5. a hole of a tenth of a second and more in a sentence, with nobody holding it: at most 1 in 50"""
-import argparse, base64, bisect, collections, datetime, glob, gzip, json, os, re
+import argparse, base64, bisect, collections, datetime, glob, gzip, json, os, re, sys
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("act/progress", "call/verdict", "hearing/line", "hearing/turn", "mind/decision", "speaker/played", "voice/saying", "ears/level", "speaker/volume")
@@ -27,7 +27,44 @@ SOUNDS = 0.02           # of speaker/played's level: under it are its own pauses
 bare = lambda text: re.findall(r"\w+", text.lower())
 
 
+# Counts of 30 December alone: a second lamp stood in the room, and ours answered it. With this word anywhere behind the script's name every script that reads through `rows` leaves those answers out.
+LEAVE_OUT = "--without-the-other-lamp"
+WITHOUT = LEAVE_OUT in sys.argv[1:]
+if WITHOUT:
+    sys.argv.remove(LEAVE_OUT)
+# Its trouble sentences, by their words: hear-m2's `their_lines.py`, 8 of 2,988 lines of a day without it.
+ITS = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+KEY = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
+
+
+def whose(words):
+    """`its` where three words in four are of those sentences, `perhaps` where half are: a scrap of it, or a person by chance."""
+    all_ = re.findall(r"[a-z']+", words.lower())
+    part = sum(one in ITS for one in all_) / len(all_) if all_ else 0
+    return "its" if part >= 0.75 and KEY & set(all_) else "perhaps" if part >= 0.5 else "others"
+
+
 def rows(name):
+    """All messages of a record. Without the other lamp: what was decided behind its lines alone is no answer to a line any more, so it's in no count of answers. Its lines stay, as they were heard."""
+    if not WITHOUT:
+        yield from messages(name)
+        return
+    all_ = list(messages(name))
+    said = {body["line"]: whose(body["words"]) for _, topic, body in all_ if topic == "hearing/line" and body.get("final") and body.get("words")}
+    left = collections.defaultdict(set)
+    for at, topic, body in all_:
+        if topic == "mind/decision" and body["cause"] == "line":
+            to = {said.get(line, "others") for line in (body["cause_id"], *body.get("also", []))}
+            if "others" not in to:
+                if body.get("said"):
+                    # It's told again as it is over.
+                    left["its" if "its" in to else "perhaps"].add(body["id"])
+                body = {**body, "cause": "the other lamp"}
+        yield at, topic, body
+    print(f"left out: {len(left['its'])} times it answered the other lamp, {len(left['perhaps'])} times what may have been a scrap of it")
+
+
+def messages(name):
     names, seen = [name], set()
     if os.path.isdir(name):
         # All of it: beside a `bus.jsonl` some topics may lie in files of their own, and what lies in both is one message.
