@@ -9,8 +9,8 @@ For each push, from the moment it is first told:
 - **the stand** (`body/posture`): folded, standing or between, how far up in percent, and how that had changed in the 6 s before. Up or down by 5 or more
   is "getting up" and "lying down": the lamp's own way, unless a hand did it (`by_hand`).
 - **its own move:** what each joint was *asked* to do (`commanded`) in the second before. Asked to turn by a degree or more, it was moving itself.
-- **the joint that is most behind:** the largest gap between where a joint is and where it was asked to be, in degrees, with how hard it worked. A hand
-  at rest leaves a gap in a joint nobody had asked to turn; a joint that can't follow its own move leaves one in the joint it was turning.
+- **the joint that worked hardest,** of the three that can say "hand" (pitch, roll, base; `pai-body`, `Glimpse::hand`), with how far it was behind where it was
+  asked to be, in degrees. Until 30 Dec this was the one furthest behind of all five: mostly the elbow, which can't say it.
 - how long the push lasted.
 - **which joint the body took for held:** only the head's pitch and roll and the base can say "hand" (`pai-body`, `Glimpse::hand`). Such a joint is told
   to stop pushing, so what is asked of it jumps to where it is, or stops there. A second table has the three from 0.6 s before each push to 0.4 s
@@ -81,9 +81,10 @@ class Arm:
                 asked = [math.degrees(row["commanded"][n]) for row in rows]
                 if max(asked) - min(asked) >= ASKED_DEG:
                     out["asked"][name] = asked[-1] - asked[0]
-            gaps = [max((math.degrees(row["position"][n] - row["commanded"][n]) for row in rows), key=abs) for n in range(len(now["name"]))]
-            most = max(range(len(gaps)), key=lambda n: abs(gaps[n]))
-            out["joint"] = (now["name"][most], gaps[most], max((row["effort"][most] for row in rows if row.get("effort")), default=None))
+            hard = {n: max((abs(row["effort"][n]) for row in rows if row.get("effort")), default=0.0) for n, name in enumerate(now["name"]) if name in MAY_SAY_HAND}
+            if hard:
+                most = max(hard, key=hard.get)
+                out["joint"] = (now["name"][most], max((math.degrees(row["position"][most] - row["commanded"][most]) for row in rows), key=abs), hard[most])
         return out
 
 
@@ -114,7 +115,7 @@ def gave(push):
 
 def show(arm):
     print(f"{nobody.clock(arm.first)} to {nobody.clock(arm.last)}, {(arm.last - arm.first) / 60:.1f} min; rows: " + ", ".join(f"{t} {arm.topics[t]}" for t in (nobody.HAND, JOINTS, POSTURE)))
-    print("| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | most behind | how hard | in its own move |\n|---|---:|---|---|---|---|---:|---|")
+    print("| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | of pitch, roll, base the one that worked hardest, and how far behind | how hard | in its own move |\n|---|---:|---|---|---|---|---:|---|")
     for one in arm.pushes:
         joint, gap, hard = one["joint"] or ("not known", 0, None)
         asked = ", ".join(f"{name} {deg:+.1f}" for name, deg in one["asked"].items()) or "none"
@@ -127,7 +128,7 @@ def show(arm):
     print(f"\n{n} pushes, {mine} in a joint that its own move was turning; " + ", ".join(f"{way} {k}" for way, k in collections.Counter(p["way"] for p in arm.pushes).most_common()))
     longest = max((p["s"] or 0 for p in arm.pushes), default=0)
     print(f"what it cost: {sum(p['s'] or 0 for p in arm.pushes):.0f} s of \"a hand\", the longest {longest:.1f} s; acts that ended for a hand {len(arm.lost)}, at most {max(collections.Counter(int(at // 60) for at in arm.lost.values()).values(), default=0)} in one minute")
-    print("which joint gave way (its gap closed as the push came): " + (", ".join(f"{name} {k}" for name, k in collections.Counter(gave(p) for p in arm.pushes).most_common()) or "none"))
+    print("which joint worked hardest: " + ", ".join(f"{name} {k}" for name, k in collections.Counter((p["joint"] or ("not known",))[0] for p in arm.pushes).most_common()) + "; which gave way, its gap closed as the push came: " + (", ".join(f"{name} {k}" for name, k in collections.Counter(gave(p) for p in arm.pushes).most_common()) or "none"))
     if arm.looked:
         print(f"by chance: some joint was asked to turn in {100 * arm.moved / arm.looked:.0f} of 100 of the time")
     return 0
@@ -147,12 +148,12 @@ def test():
     say(-1, nobody.STATE, {"session_id": "s", "enabled": True, "sources": []})
     for n in range(300):
         s = n / 10
-        up = min(max(s - 5, 0), 5) * 10  # It gets up from second 5 to 10: the shoulder is asked to turn, and stays behind from 8 on.
+        up = min(max(s - 5, 0), 5) * 10  # It gets up from second 5 to 10: the pitch is asked to turn, and stays behind from 8 on. The elbow is behind much further, and it can't say "hand".
         asked, is_at = up / 2, up / 2 if s < 8 else min(up / 2, 15)
         pushed = 8.5 <= s < 9 or 20 <= s < 21
         roll = 6.0 if 19.5 <= s < 21 else 0.0  # A hand at rest: a joint nobody had asked.
-        say(s, JOINTS, {"name": ["shoulder", "head_roll"], "position": [math.radians(is_at if s < 10 else 25), math.radians(roll)], "velocity": [0, 0], "effort": [0.6, 0.2],
-                        "commanded": [math.radians(asked), math.radians(roll) if pushed and s >= 20.1 else 0.0]})  # It gives way.
+        say(s, JOINTS, {"name": ["elbow", "head_pitch", "head_roll"], "position": [0.5, math.radians(is_at if s < 10 else 25), math.radians(roll)], "velocity": [0, 0, 0], "effort": [0.9, 0.6 if s < 10 else 0.1, 0.2],
+                        "commanded": [0.0, math.radians(asked), math.radians(roll) if pushed and s >= 20.1 else 0.0]})  # It gives way.
         say(s, POSTURE, {"stand": "standing" if s > 10 else "folded", "share": round(up), "moving": 5 < s < 10, "by_hand": False})
         if n in (201, 203, 205):
             say(s, PROGRESS, {"id": f"a{n // 204}", "status": "stopped", "why": "hand"})
@@ -163,7 +164,7 @@ def test():
                 print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
         arm = read([folder])
     first, second = arm.pushes
-    assert (own(first), first["way"], first["joint"][0], round(first["s"], 1)) == (True, "getting up", "shoulder", 0.5), first
+    assert (own(first), first["way"], first["joint"][0], round(first["s"], 1)) == (True, "getting up", "head_pitch", 0.5), first
     assert (own(second), second["way"], second["joint"][0], second["asked"]) == (False, "as it was", "head_roll", {}), second
     of = three(second)["head_roll"]
     assert (round(of["behind"]), of["hard"], [round(gap) for gap in of["gap"]]) == (6, 0.2, [6, 0]), of
