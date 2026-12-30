@@ -38,6 +38,9 @@ class Home(unittest.TestCase):
         change = patch.object(lamp, "PARTS", self.parts)
         change.start()
         self.addCleanup(change.stop)
+        change = patch.object(host, "CACHE", self.root / "cache")
+        change.start()
+        self.addCleanup(change.stop)
         # Only the tests of the backup itself copy anything.
         self.backup = lamp.backup
         change = patch.object(lamp, "backup")
@@ -112,7 +115,7 @@ class Home(unittest.TestCase):
     def test_trial_requests_the_motor_and_refuses_a_build_without_it(self):
         def command(argv, **kwargs):
             if argv[0] == "gh":
-                (self.root / "build" / "TREE").write_text("tree")
+                (argv[-1] / "TREE").write_text("tree")
 
         with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
                 patch.object(host.arm, "plan", return_value=("script", ["pai-act"], [])) as plan, \
@@ -122,12 +125,67 @@ class Home(unittest.TestCase):
         remote.assert_not_called()
 
     def test_bad_source_tree_never_connects(self):
-        def download(*args, **kwargs):
-            (self.root / "build" / "TREE").write_text("other tree")
+        def download(argv, **kwargs):
+            if argv[0] == "gh":
+                (argv[-1] / "TREE").write_text("other tree")
         with patch.object(subprocess, "run", side_effect=download), patch.object(host, "git", return_value="tree"), \
                 patch.object(host, "remote") as remote, self.assertRaises(host.arm.Refused):
             host.prepare(self.root, host.TESTED, "tip", 1, "lamp-7071")
         remote.assert_not_called()
+
+    def test_second_arm_of_a_build_downloads_nothing_and_a_corrupt_cache_is_fetched_again(self):
+        binary = b"body"
+        model_bytes = b"weights"
+        spec = dict(url="https://example.invalid/m.bin", bytes=len(model_bytes),
+                    sha256=hashlib.sha256(model_bytes).hexdigest(), path="/opt/pai/models/m.bin")
+        calls = []
+
+        def command(argv, **kwargs):
+            calls.append(argv[0] if argv[0] != "git" else argv[3])
+            if argv[0] == "gh":
+                (argv[-1] / "TREE").write_text("tree")
+                (argv[-1] / "pai-body").write_bytes(binary)
+                (argv[-1] / "pai-act").write_bytes(b"act")
+                (argv[-1] / "SHA256SUMS").write_text(hashlib.sha256(binary).hexdigest() + "  pai-body\n")
+            elif argv[0] == "git":
+                kwargs["stdout"].write(b"source")
+            elif argv[0] == "tar":
+                (argv[-1] / host.arm.PRODUCT).mkdir(parents=True)
+                (argv[-1] / host.arm.PRODUCT / "models.json").write_text(json.dumps({"models": [spec]}))
+
+        def fetched(*args, **kwargs):
+            calls.append("urlopen")
+            return io.BytesIO(model_bytes)
+
+        def arm_once(n):
+            tmp = self.root / f"run{n}"
+            tmp.mkdir()
+            with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
+                    patch.object(host.arm, "plan", return_value=("script", ["pai-act", "pai-body"],
+                                                                 [spec["sha256"] + " models/m.bin"])), \
+                    patch.object(host.urllib.request, "urlopen", side_effect=fetched), \
+                    patch.object(host, "remote", return_value=b"[]"), contextlib.redirect_stdout(io.StringIO()):
+                return host.prepare(tmp, host.TESTED, "tip", 1, "lamp-7071")
+
+        arm_once(1)
+        self.assertEqual(calls, ["gh", "archive", "tar", "urlopen"])
+        calls.clear()
+        bundle = arm_once(2)
+        self.assertEqual(calls, ["tar"])
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        # A cached file that fails its check is fetched again, never sent.
+        cache = self.root / "cache" / "tip"
+        (cache / "build" / "pai-body").write_bytes(b"bad!")
+        (cache / "models" / "m.bin").write_bytes(b"bad!bad")
+        calls.clear()
+        bundle = arm_once(3)
+        self.assertEqual(calls, ["gh", "tar", "urlopen"])
+        self.assertEqual((cache / "build" / "pai-body").read_bytes(), binary)
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("pai-body").read(), binary)
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        self.assertEqual(sorted(p.name for p in cache.iterdir()), ["build", "models", "source.tar"])
 
     def test_archive_and_its_member_are_both_verified(self):
         buf = io.BytesIO()

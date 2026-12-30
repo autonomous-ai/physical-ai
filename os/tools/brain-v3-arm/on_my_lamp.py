@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -21,6 +22,8 @@ REPO = "autonomous-ai/physical-ai"
 TESTED = "first/brain-v3-lamp"
 NEWEST = "first/brain-v3"
 ACTS_LATER = "os/acts/later.json"
+# What is the same for every lamp of one build: its artifact, source and fetched models, by sha.
+CACHE = Path(os.environ.get("ON_MY_LAMP_CACHE", "~/.cache/lampos-brain-v3-arm")).expanduser()
 
 
 def git(*args):
@@ -80,22 +83,69 @@ def checked(path, spec):
 def model(entry, dest):
     """Only a listed, verified file ever goes to the lamp. Archives are verified twice."""
     spec = entry.get("archive", entry)
-    raw = dest.with_suffix(dest.suffix + ".download")
+    raw = dest.with_suffix(dest.suffix + f".{os.getpid()}.download")
+    part = dest.with_suffix(dest.suffix + f".{os.getpid()}.part")
     if not entry["url"].startswith("https://"):
         raise arm.Refused("expected an HTTPS model URL")
     with urllib.request.urlopen(entry["url"], timeout=120) as src, raw.open("wb") as out:
         shutil.copyfileobj(src, out)
     checked(raw, spec)
     if "archive" in entry:
-        with tarfile.open(raw) as archive, dest.open("wb") as out:
+        with tarfile.open(raw) as archive, part.open("wb") as out:
             member = archive.getmember(spec["member"])
             if not member.isfile() or member.size != entry["bytes"]:
                 raise arm.Refused(f"invalid member for {dest.name}")
             shutil.copyfileobj(archive.extractfile(member), out)
         raw.unlink()
     else:
-        raw.rename(dest)
-    checked(dest, entry)
+        raw.rename(part)
+    checked(part, entry)
+    part.rename(dest)  # Only a verified file ever has the final name.
+
+
+def cached_model(entry, cache, dest):
+    """A cached model is used only once it passes the same check, else it is fetched again."""
+    try:
+        checked(cache, entry)
+    except (OSError, arm.Refused):
+        model(entry, cache)
+    shutil.copyfile(cache, dest)
+
+
+def intact(build):
+    """Every file the cached artifact's SHA256SUMS lists is there with its hash."""
+    try:
+        names = [line.split()[1].lstrip("*") for line in (build / "SHA256SUMS").read_text().splitlines()
+                 if line.strip()]
+        arm.sums(build, names)
+        return True
+    except (OSError, IndexError, arm.Refused):
+        return False
+
+
+def artifact(cache, sha, run):
+    """The build's artifact, downloaded once; a partial download never takes the final name."""
+    build = cache / "build"
+    if not intact(build):
+        shutil.rmtree(build, ignore_errors=True)
+        part = Path(tempfile.mkdtemp(dir=cache, prefix="build."))
+        subprocess.run(["gh", "run", "download", str(run), "-R", REPO, "-n", "lampos-arm64-" + sha,
+                        "-D", part], check=True)
+        part.rename(build)
+    return build
+
+
+def source(cache, sha):
+    """The chosen commit's product files, archived once without changing the developer's checkout."""
+    tar = cache / "source.tar"
+    if not tar.is_file():
+        part = cache / f"source.tar.{os.getpid()}"
+        with part.open("wb") as out:
+            subprocess.run(["git", "-C", ROOT, "archive", sha, arm.PRODUCT, arm.INSTALL, arm.SDK_LIST,
+                            arm.BRIEFS, "os/crates/tasks/script-helper", "sdk/python/src/pai", "skills"],
+                           check=True, stdout=out)
+        part.replace(tar)
+    return tar
 
 
 def remote(lamp, command, *args, data=None, capture=False):
@@ -109,18 +159,14 @@ def remote(lamp, command, *args, data=None, capture=False):
 
 def prepare(tmp, branch, sha, run, lamp):
     src, art = tmp / "source", tmp / "build"
+    cache = CACHE / sha
+    (cache / "models").mkdir(parents=True, exist_ok=True)
     src.mkdir()
-    art.mkdir()
-    subprocess.run(["gh", "run", "download", str(run), "-R", REPO, "-n", "lampos-arm64-" + sha,
-                    "-D", art], check=True)
+    # This run writes its lamp's script and files beside the binaries, so it works on a copy.
+    shutil.copytree(artifact(cache, sha, run), art)
     if (art / "TREE").read_text().strip() != git("rev-parse", sha + "^{tree}"):
         raise arm.Refused("the artifact was built from a different source tree")
-    # Use the chosen commit's product files without changing the developer's checkout.
-    with (tmp / "source.tar").open("wb") as out:
-        subprocess.run(["git", "-C", ROOT, "archive", sha, arm.PRODUCT, arm.INSTALL, arm.SDK_LIST,
-                        arm.BRIEFS, "os/crates/tasks/script-helper", "sdk/python/src/pai", "skills"],
-                       check=True, stdout=out)
-    subprocess.run(["tar", "-xf", tmp / "source.tar", "-C", src], check=True)
+    subprocess.run(["tar", "-xf", source(cache, sha), "-C", src], check=True)
     script, binaries, required = arm.plan(art, src, take=("pai-body",), home=True)
     if not {"pai-body", "pai-act"}.issubset(binaries):
         raise arm.Refused("the trial requires both pai-act and pai-body from this build")
@@ -136,7 +182,8 @@ def prepare(tmp, branch, sha, run, lamp):
         digest, path = row.split()
         if digest not in found:
             print("Fetching", Path(path).name, flush=True)
-            model(entries[path], files / Path(path).name)
+            name = Path(path).name
+            cached_model(entries[path], cache / "models" / name, files / name)
     info = {"branch": branch, "sha": sha, "run": run, "date": git("show", "-s", "--format=%cI", sha)}
     (art / "build.json").write_text(json.dumps(info))
     shutil.copyfile(HERE / "lamp_side.py", art / "lamp_side.py")
