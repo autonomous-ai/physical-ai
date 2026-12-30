@@ -77,17 +77,23 @@ pub struct New {
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
     pub within_us: u64,
+    /// By its senses nobody has been here since the older picture ([`Describer::senses`]): nothing can have come, gone or moved, whatever the model says.
+    pub nobody_since: bool,
 }
 
 impl New {
     /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
-        format!(
-            "you looked where you had looked {} before, and this is different there now: \"{}\"",
-            for_how_long(self.within_us),
-            quoted(&self.what)
-        )
+        let (before, what) = (for_how_long(self.within_us), quoted(&self.what));
+        match self.nobody_since {
+            false => format!(
+                "you looked where you had looked {before} before, and this is different there now: \"{what}\""
+            ),
+            true => format!(
+                "you looked where you had looked {before} before and took this for different, but nobody has been here in between, so you may well be wrong: \"{what}\""
+            ),
+        }
     }
 }
 
@@ -325,6 +331,17 @@ struct Place {
     still: Option<Still>,
 }
 
+/// What the senses say of who is here, and since when.
+#[derive(Clone, Copy)]
+struct Here {
+    /// When somebody was last here, or nobody could say.
+    somebody_us: u64,
+    /// When it last changed how many faces are in view or whether anybody is here, or nobody could say.
+    changed_us: u64,
+    /// How many faces, and whether nobody is here. None while the world isn't known.
+    now: Option<(u8, bool)>,
+}
+
 struct Still {
     frame: Frame,
     who: Who,
@@ -354,6 +371,8 @@ pub struct Describer {
     /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
     somebody: bool,
+    /// What its senses say of who is here ([`Self::senses`]).
+    here: Option<Here>,
     /// Who is turned to it by their visit, since when, and whether a look was wished for them ([`Self::turns`]).
     turned: Vec<(String, u64, bool)>,
     /// Since when a look at one of them is wished for, and a picture of it that came while another look was under way: that one is asked of behind it.
@@ -384,6 +403,7 @@ impl Describer {
             unasked: None,
             who: Who::default(),
             somebody: false,
+            here: None,
             turned: Vec::new(),
             wished_us: None,
             held: None,
@@ -429,6 +449,25 @@ impl Describer {
             place.left &= !back;
         }
         (self.who, self.somebody) = (who, somebody);
+    }
+
+    /// What its senses say at `now_us` of who is here, at every look, also while the world isn't known. In its first empty room the model found something in 7 of 16 looks, a mouse that had
+    /// moved and somebody who came, and by each a thought began (the PM on #13270, 31 December). By the world's own word and the faces: a faint body comes and goes in an empty room as well.
+    pub fn senses(&mut self, view: &View, now_us: u64) {
+        let now = (!view.world.is_null()).then_some((view.people, view.nobody_here));
+        let mut here = self.here.unwrap_or(Here {
+            somebody_us: 0,
+            changed_us: now_us,
+            now,
+        });
+        if now.is_none_or(|(faces, nobody)| faces > 0 || !nobody) {
+            here.somebody_us = now_us;
+        }
+        if now.is_none() || now != here.now {
+            here.changed_us = now_us;
+        }
+        here.now = now;
+        self.here = Some(here);
     }
 
     /// Who is turned to it at `now_us`. Somebody who looks at the lamp for [`TURNED`] is looked at, once for each time they turn: the eyes can't tell a smile, nor a glance at the
@@ -698,6 +737,17 @@ impl Describer {
             }
             (Ok(mut said), _) if said.seen.is_some() => {
                 let at_us = frame.at_us;
+                let since = (beside.as_ref()).zip(self.here).map(|(beside, here)| {
+                    (
+                        here.somebody_us < beside.of_us,
+                        here.changed_us < beside.of_us,
+                    )
+                });
+                let (nobody_since, nobody_passed) = since.unwrap_or_default();
+                // Who comes or goes is told by a sense as well. By the look alone nobody does.
+                if nobody_passed {
+                    said.who.clear();
+                }
                 self.met = beside.is_none().then_some((at_us, frame.pose));
                 self.unwritten
                     .retain(|(pose, ..)| !same_place(*pose, frame.pose));
@@ -750,6 +800,7 @@ impl Describer {
                         who: !said.who.is_empty(),
                         at_us,
                         within_us: beside.within_us,
+                        nobody_since,
                     }),
                 }
             }
@@ -1322,6 +1373,58 @@ mod tests {
                 (false, true, what("gone, a coat; left, somebody")),
             ]
         );
+    }
+
+    /// Nobody has been here since the older picture: then the mouse hasn't moved and nobody has come, whatever the look says. It begins no thought, and is told as what may be wrong. Somebody
+    /// at the desk may have moved it, but nobody comes or goes by the look alone. And while nobody can say who is here, it counts as ever.
+    #[tokio::test]
+    async fn in_an_empty_room_nothing_moves_and_nobody_comes_by_a_look_alone() {
+        let view = |faces: u8, nobody: bool| View {
+            people: faces,
+            nobody_here: nobody,
+            world: json!({"here": {"someone": !nobody}}),
+            ..View::default()
+        };
+        let empty = view(0, true);
+        let one = view(1, false);
+        // What was so at the older picture, what in between, and what as it answers.
+        for (then, between, now, thing, who) in [
+            (&empty, &empty, &empty, false, false),
+            (&one, &one, &one, true, false),
+            (&empty, &one, &one, false, true),
+            (&empty, &one, &empty, false, true),
+            (&empty, &View::default(), &empty, false, true),
+        ] {
+            let (_model, mut describer) = describer(&[
+                "seen: A desk.",
+                "changed: yes\nthing: moved, the grey mouse\nwho: came, somebody\nseen: Somebody and a mouse.",
+            ]);
+            for at_s in 0..60 {
+                describer.senses(then, at_s * S);
+            }
+            assert!(describer.show(&frame(60 * S, 1), 60 * S, 1));
+            ended(&mut describer).await;
+            describer.senses(then, 61 * S);
+            describer.senses(between, 90 * S);
+            describer.senses(now, 119 * S);
+            assert!(describer.show(&frame(120 * S, 2), 120 * S, 2));
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            let mut fresh = crate::stream::Fresh::default();
+            fresh.saw(&new.unwrap());
+            assert_eq!(
+                (fresh.new, fresh.passed, fresh.finds),
+                (thing, who, thing || who)
+            );
+            let (_, told) = fresh.looked.pop().unwrap();
+            assert_eq!(told.contains("came, somebody"), who, "{told}");
+            assert_eq!(
+                told.contains("nobody has been here in between"),
+                !thing && !who,
+                "{told}"
+            );
+        }
     }
 
     /// Only what is said in the question's own form is a thing or somebody, however else it says that there is none.

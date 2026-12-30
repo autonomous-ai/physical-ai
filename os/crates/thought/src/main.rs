@@ -1733,6 +1733,7 @@ fn run(args: Args) -> Result<(), String> {
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
             view.on_a_call = on_a_call(&bus);
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
+            describer.senses(&view, now);
             if !view.world.is_null() {
                 describer.in_view(&view);
                 let turned = describer.turns(&view, now);

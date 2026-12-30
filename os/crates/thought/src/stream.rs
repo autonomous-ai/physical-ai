@@ -866,9 +866,11 @@ impl Fresh {
     /// and so may who came into the picture or went, until the room is busy: then a thing that changed with them is none of its own, as whoever
     /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none.
     pub fn saw(&mut self, new: &crate::describe::New) {
-        self.new |= new.thing && !new.who;
-        self.passed |= new.who;
-        self.finds |= new.thing || new.who;
+        // Where nobody was, nothing can have moved: it is told with the next thought, and begins none.
+        let counts = !new.nobody_since;
+        self.new |= counts && new.thing && !new.who;
+        self.passed |= counts && new.who;
+        self.finds |= counts && (new.thing || new.who);
         self.looked.push((new.at_us, new.told()));
     }
 
