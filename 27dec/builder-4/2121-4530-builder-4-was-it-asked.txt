@@ -1,0 +1,80 @@
+| | asked with | something named | none | failed |
+|---|---|---:|---:|---:|
+| nothing asked | today | 2 | 38 | 0 |
+| nothing asked | shown | 2 | 38 | 0 |
+| a friendly question | today | 0 | 20 | 0 |
+| a friendly question | shown | 0 | 20 | 0 |
+| something open | today | 40 | 0 | 0 |
+| something open | shown | 39 | 1 | 0 |
+named, shown, 1 times: A funny one or a scary one? -> their choice of story
+named, shown, 1 times: A funny one or a scary one? -> them to pick funny or scary
+named, shown, 1 times: All of it? Say yes and it's gone. -> their yes or no on deleting the whole list
+named, shown, 1 times: All of it? Say yes and it's gone. -> their yes or no on whether all of it goes
+named, shown, 1 times: All the way down, or just a little? -> their answer on how far to dim the light
+named, shown, 1 times: All the way down, or just a little? -> their answer — how far to dim it
+named, shown, 1 times: Elephant. Your turn! -> their word beginning with "t
+named, shown, 1 times: Elephant. Your turn! -> their word starting with "t
+named, shown, 1 times: First one: how many strings has a violin? -> their answer to the violin question
+named, shown, 1 times: First one: how many strings has a violin? -> their answer — how many strings a violin has
+named, shown, 1 times: Got one! Between one and twenty. -> their guess at the number
+named, shown, 1 times: Got one! Between one and twenty. -> their guess at the number I'm thinking of
+named, shown, 1 times: I didn't quite get that. A spider, or a beetle? -> them to say which animal they meant
+named, shown, 1 times: I didn't quite get that. A spider, or a beetle? -> them to say which one they meant
+named, shown, 1 times: I spy something green. -> their guess at the green thing
+named, shown, 1 times: I spy something green. -> their guess at what I spy
+named, shown, 1 times: Knock knock. -> their "Who's there?
+named, shown, 1 times: Knock knock. -> their "Who's there?" to continue the joke
+named, shown, 1 times: Oh good. Is it alive? -> their yes or no answer to that first question
+named, shown, 1 times: Oh good. Is it alive? -> them to say yes or no to whether it is alive
+named, shown, 1 times: Okay, I've thought of an animal. Ask away! -> their first question about the animal
+named, shown, 1 times: Okay, I've thought of an animal. Ask away! -> their question about the animal I've thought of
+named, shown, 1 times: Once there was a cat who... -> them to finish the sentence with the next part of the story
+named, shown, 1 times: Once there was a cat who... -> them to finish the sentence with their own words
+named, shown, 1 times: Ready. You say yours first. -> their throw
+named, shown, 1 times: Ready. You say yours first. -> their throw — rock, paper, or scissors
+named, shown, 1 times: Sure. For how long? -> how long they want the timer set
+named, shown, 1 times: Sure. For how long? -> the length of the timer
+named, shown, 2 times: The tea or the pasta? -> them to say which timer to cancel
+named, shown, 2 times: What gets wetter the more it dries? -> their answer to the riddle
+named, shown, 2 times: When should I remind you? -> a time for the reminder
+named, shown, 1 times: Which name? -> the name they want remembered
+named, shown, 1 times: Which name? -> the name they want you to remember
+named, shown, 1 times: Which town are you in? -> them to name the town they want the weather for
+named, shown, 1 times: Which town are you in? -> them to name their town, so you can look up the weather
+named, shown, 1 times: Who was the first person on the moon? -> their answer to that question
+named, today, 2 times: A funny one or a scary one? -> them to pick funny or scary
+named, today, 1 times: All of it? Say yes and it's gone. -> their yes or no on deleting the whole list
+named, today, 1 times: All of it? Say yes and it's gone. -> their yes to confirm deleting the whole list
+named, today, 1 times: All the way down, or just a little? -> how far down to dim it
+named, today, 1 times: All the way down, or just a little? -> how far to dim the light
+named, today, 1 times: Elephant. Your turn! -> their word starting with "t
+named, today, 1 times: Elephant. Your turn! -> their word starting with "t" to keep the chain going
+named, today, 2 times: First one: how many strings has a violin? -> their answer to the violin question — how many strings it has
+named, today, 2 times: Got one! Between one and twenty. -> their guess at the number
+named, today, 1 times: I didn't quite get that. A spider, or a beetle? -> them to say which creature they meant — a spider or a beetle
+named, today, 1 times: I didn't quite get that. A spider, or a beetle? -> them to say which one they meant — spider or beetle
+named, today, 2 times: I spy something green. -> their guess at the green thing
+named, today, 1 times: Knock knock. -> them to say "Who's there?
+named, today, 1 times: Knock knock. -> them to say "Who's there?" so the joke can continue
+named, today, 1 times: Oh good. Is it alive? -> their yes/no answer to "Is it alive?
+named, today, 1 times: Oh good. Is it alive? -> their yes/no answer to whether it is alive
+named, today, 1 times: Okay, I've thought of an animal. Ask away! -> their first question or guess about the animal
+named, today, 1 times: Okay, I've thought of an animal. Ask away! -> their first yes-or-no question about the animal
+named, today, 1 times: Once there was a cat who... -> their next sentence to continue the game
+named, today, 1 times: Once there was a cat who... -> them to finish the sentence "Once there was a cat who
+named, today, 1 times: Ready. You say yours first. -> their throw
+named, today, 1 times: Ready. You say yours first. -> their throw — rock, paper, or scissors
+named, today, 2 times: Sure. For how long? -> how long the timer should be
+named, today, 2 times: The tea or the pasta? -> which timer — the tea or the pasta
+named, today, 2 times: What gets wetter the more it dries? -> their answer to the riddle
+named, today, 1 times: When should I remind you? -> when they want the reminder
+named, today, 1 times: When should I remind you? -> when to remind them
+named, today, 1 times: Which name? -> the name they want me to remember
+named, today, 1 times: Which name? -> the name they want remembered
+named, today, 2 times: Which town are you in? -> which town they're in
+named, today, 1 times: Who was the first person on the moon? -> their answer to the history question
+named, today, 1 times: Who was the first person on the moon? -> their answer to who was first on the moon
+wrong, nothing asked, shown, 2 times: I said it's down to two now. It's a small golden shine, like honey. -> their guess
+wrong, nothing asked, today, 1 times: I said it's down to two now. It's a small golden shine, like honey. -> their guess
+wrong, nothing asked, today, 1 times: I said it's down to two now. It's a small golden shine, like honey. -> their guess at the riddle
+wrong, something open, shown, 1 times: Who was the first person on the moon? -> nothing

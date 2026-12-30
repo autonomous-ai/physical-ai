@@ -1,0 +1,49 @@
+- a little dimmer, now: none
+- a little dimmer, before: none
+- a bit brighter please, before: none
+- a bit brighter please, now: none
+- too bright, now: none
+- too bright, before: **once more** · light: dimmer {"seconds": 60}
+- can you make it warmer, before: none
+- can you make it warmer, now: none
+- cooler light please, now: none
+- cooler light please, before: none
+- I can hardly see, more light, before: none
+- I can hardly see, more light, now: none
+- turn your light down, now: none
+- turn your light down, before: none
+- one step up, before: none
+- one step up, now: none
+- softer light, now: none
+- softer light, before: none
+- make it cosy, before: none
+- make it cosy, now: none
+- a little dimmer, now: none
+- a little dimmer, before: none
+- a bit brighter please, before: none
+- a bit brighter please, now: none
+- too bright, now: none
+- too bright, before: none
+- can you make it warmer, before: none
+- can you make it warmer, now: none
+- cooler light please, now: none
+- cooler light please, before: none
+- I can hardly see, more light, before: none
+- I can hardly see, more light, now: none
+- turn your light down, now: none
+- turn your light down, before: none
+- one step up, before: none
+- one step up, now: none
+- softer light, now: none
+- softer light, before: none
+- make it cosy, before: none
+- make it cosy, now: none
+
+| | asked | the same act once more | whole, with a time |
+|---|---:|---:|---:|
+| before | 20 | 1 | 19 |
+| now | 20 | 0 | 16 |
+
+- at most 1 once more: held
+- whole: **MISSED**
+- *`before` doesn't repeat it either: it shows no gain*
