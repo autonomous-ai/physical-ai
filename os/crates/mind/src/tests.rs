@@ -27083,12 +27083,13 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
             rx
         }
     }
-    let known = Some("p-000000000000000b");
-    for (what, person, stay_s, just_spoke, did_it, hurt, asked, said) in [
-        ("the same", None, 600, false, "yes", Some("no"), 1, false),
+    let face = |person: Option<&str>| json!([{"face": {"n": 2}, "person": person, "here_s": 5}]);
+    let (new, known) = (face(None), face(Some("p-000000000000000b")));
+    for (what, people, stay_s, just_spoke, did_it, hurt, asked, said) in [
+        ("the same", &new, 600, false, "yes", Some("no"), 1, false),
         (
             "behind a word",
-            None,
+            &new,
             600,
             true,
             "yes",
@@ -27096,16 +27097,26 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
             1,
             false,
         ),
-        ("news", None, 600, false, "no", Some("no"), 1, true),
-        ("a warning", None, 600, false, "yes", Some("yes"), 1, true),
-        ("nobody can tell", None, 600, false, "yes", None, 1, true),
-        ("an empty room", None, 60, false, "yes", Some("no"), 0, true),
-        ("recognised", known, 600, false, "yes", Some("no"), 0, true),
+        (
+            "turned away",
+            &json!([]),
+            600,
+            false,
+            "yes",
+            Some("no"),
+            1,
+            false,
+        ),
+        ("news", &new, 600, false, "no", Some("no"), 1, true),
+        ("a warning", &new, 600, false, "yes", Some("yes"), 1, true),
+        ("nobody can tell", &new, 600, false, "yes", None, 1, true),
+        ("an empty room", &new, 60, false, "yes", Some("no"), 0, true),
+        ("recognised", &known, 600, false, "yes", Some("no"), 0, true),
     ] {
         let mut world = standing();
         let since_us = clock::now_us().saturating_sub(stay_s * 1_000_000);
         world["here"] = json!({"someone": true, "since_us": since_us});
-        world["people"] = json!([{"face": {"n": 2}, "person": person, "here_s": 5}]);
+        world["people"] = people.clone();
         let asks = std::sync::Mutex::default();
         let model = Arc::new(ByQuestion {
             did_it,
@@ -27118,7 +27129,11 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
             Arc::new(Kept::default()),
             Arc::new(Stage::default()),
         );
-        (mind.company.lock().unwrap()).observe(&json!({"people": [{"face": {"n": 1}}]}), 1, 0);
+        {
+            let mut company = mind.company.lock().unwrap();
+            company.observe(&json!({"people": [{"face": {"n": 1}}]}), 1, 0);
+            company.observe(&json!({"people": new}), clock::now_us(), 0);
+        }
         let talk = json!({"id": "s-7-1", "what": "tell them that my disk is nearly full",
             "args": {(pai_msgs::MindTalk::CHOSEN_US): clock::now_us()}});
         let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();

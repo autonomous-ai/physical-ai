@@ -354,7 +354,8 @@ impl Mind {
 
     /// The lamp's own last lines of before `since` that nobody here is known to have heard, who are here `together` only for so
     /// long, where nobody is recognised and the room has not been empty since: whoever is here may be the same as then. Who
-    /// came into an empty room, or is recognised and heard none, is told all as new.
+    /// came into an empty room, or is recognised and heard none, is told all as new. A head turned away is no face in view, and
+    /// whoever it is is here all the same (`here.someone`).
     fn said_here(
         &self,
         own: &[crate::Own],
@@ -364,9 +365,7 @@ impl Mind {
         together: Duration,
     ) -> Vec<crate::lately::Line> {
         let people = world.and_then(|world| world["people"].as_array());
-        if people
-            .is_none_or(|here| here.is_empty() || here.iter().any(|one| one["person"].is_string()))
-        {
+        if people.is_some_and(|here| here.iter().any(|one| one["person"].is_string())) {
             return Vec::new();
         }
         let here = world.map(|world| &world["here"]);

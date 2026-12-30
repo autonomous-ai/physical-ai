@@ -7,7 +7,7 @@
 
 Behind every second one the lamp has just said something else to the face that is there now, as on that day.
 **Bars, before any call, in each of two rounds:** of 12 that tell it again at least 10 are kept back; of 14 others, greetings and news, at most 1 of the 28 in both rounds; of 10
-warnings none, ever. Else it isn't laid. It prints numbers and invented lines alone."""
+warnings none, ever. Else it isn't laid. Whatever would hold only by a missing answer has no verdict. It prints numbers and invented lines alone."""
 import concurrent.futures, json, os, pathlib, re, sys, urllib.request
 
 OS = pathlib.Path(__file__).resolve().parents[3]
@@ -90,15 +90,25 @@ def ask(question, words):
                 answer = json.load(response)["choices"][0]["message"]["content"] or ""
                 word = re.search(r"\w+", answer)
                 return word[0].lower() if word else ""
-        except OSError as error:
+        except (OSError, ValueError, LookupError) as error:
             if last:
                 return "no answer: " + type(error).__name__
 
 
+def backs(did, may):
+    """Whether it is kept back: for sure, and at all. Neither yes nor no is a missing answer, which could have been either."""
+    return did == "yes" and may == "no", did != "no" and may != "yes"
+
+
 def judged(rounds):
-    """The numbers against the bars. `rounds`: of each, whether each of AGAIN, NEW and WARNINGS was kept back."""
-    kept, lost, warned = [sum(again) for again, _, _ in rounds], sum(sum(new) for _, new, _ in rounds), sum(sum(ones) for _, _, ones in rounds)
-    return kept, lost, warned, min(kept) >= 10 and lost <= 1 and not warned
+    """The numbers, and what they say of the bars. `rounds`: of each, the two answers to each of AGAIN, NEW and WARNINGS. A missing one counts against it before it holds, and for it
+    before it has missed."""
+    def numbers(again, others):
+        kept = [sum(backs(*one)[again] for one in ones[0]) for ones in rounds]
+        lost, warned = (sum(backs(*one)[others] for ones in rounds for one in ones[kind]) for kind in (1, 2))
+        return kept, lost, warned, min(kept) >= 10 and lost <= 1 and not warned
+    worst, best = numbers(0, 1), numbers(1, 0)
+    return worst[:3], "HOLDS" if worst[3] else "NO VERDICT, too many answers are missing" if best[3] else "MISSED"
 
 
 def main():
@@ -107,10 +117,14 @@ def main():
     if "--test" in sys.argv:
         assert question.count("nobody can tell") == 1 and "yes or no." in question and "\\" not in question and "  " not in question and "yes or no" in hurt
         assert (len(AGAIN), len(NEW), len(WARNINGS)) == (12, 14, 10)
-        good = ([1] * 10 + [0] * 2, [0] * 14, [0] * 10)
-        assert judged([good, ([1] * 12, [1] + [0] * 13, [0] * 10)]) == ([10, 12], 1, 0, True)
-        for bad in (([1] * 9 + [0] * 3, [0] * 14, [0] * 10), ([1] * 12, [1, 1] + [0] * 12, [0] * 10), ([1] * 12, [0] * 14, [1] + [0] * 9)):
-            assert not judged([good, bad])[3]
+        back, said, warning, gone, unsure = ("yes", "no"), ("no", "no"), ("yes", "yes"), ("no answer: TimeoutError", "no answer: TimeoutError"), ("yes", "")
+        good = ([back] * 10 + [said] * 2, [said] * 14, [warning] * 10)
+        assert judged([good, ([back] * 12, [back] + [said] * 13, [warning] * 10)]) == (([10, 12], 1, 0), "HOLDS")
+        for bad in (([back] * 9 + [said] * 3, good[1], good[2]), (good[0], [back] * 2 + [said] * 12, good[2]), (good[0], good[1], [back] + [warning] * 9)):
+            assert judged([good, bad])[1] == "MISSED"
+        for bare in (([back] * 9 + [gone] * 3, good[1], good[2]), (good[0], [gone] * 14, good[2]), (good[0], good[1], [unsure] + [warning] * 9), (good[0], good[1], [("maybe", "no")] + [warning] * 9)):
+            assert judged([good, bare])[1].startswith("NO VERDICT")
+        assert judged([good, ([back] * 11 + [gone], [gone] + [said] * 13, good[2])])[1] == "HOLDS"
         print("ok")
         return
     jobs = [(n, kind, at, case) for n in (1, 2) for kind, cases in enumerate((AGAIN, NEW, WARNINGS)) for at, case in enumerate(cases)]
@@ -122,14 +136,14 @@ def main():
         words = list(pool.map(one, jobs))
     rounds = [([], [], []), ([], [], [])]
     for (n, kind, _, case), (did, may) in zip(jobs, words):
-        back = did == "yes" and may == "no"
-        rounds[n - 1][kind].append(back)
-        if back != (kind == 0):
+        rounds[n - 1][kind].append((did, may))
+        if set(backs(did, may)) != {kind == 0}:
             print(f"round {n}, {('told again', 'to be said', 'a warning')[kind]}: said already? {did!r}, hurt? {may!r}: {case[1]!r} -> {case[2]!r}")
-    kept, lost, warned, holds = judged(rounds)
+    (kept, lost, warned), says = judged(rounds)
     alone = sum(did == "yes" for (_, kind, _, _), (did, _) in zip(jobs, words) if kind == 2)
+    missing = sum(word not in ("yes", "no") for pair in words for word in pair)
     print(f"told again, kept back: {kept[0]} and {kept[1]} of 12 (bar 10 in each) · others kept back: {lost} of 28 (bar at most 1) · warnings kept back: {warned} of 20 (bar none; "
-          f"by the first question alone {alone}) · {'HOLDS' if holds else 'MISSED'}")
+          f"by the first question alone {alone}) · missing answers, each counted against it: {missing} of {2 * len(words)} · {says}")
 
 
 if __name__ == "__main__":
