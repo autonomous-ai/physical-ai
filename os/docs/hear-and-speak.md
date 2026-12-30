@@ -94,6 +94,17 @@ on it held 30 of 67 answers for over half a second, and none of those lines was 
 No played list shows the first row: in these nobody who asked goes on. So whoever takes the wait away counts a day of real people first. **What sets an answer free sooner** is a fact about that line, and no time: "to others", "goes on beside", "no word", or
 that it leaves this answer alone.
 
+**How a friend does it: not how long decides, but whose voice it is.** What is there today beside it (30 December, #13270):
+
+| who talks while the answer is ready | a friend | the lamp |
+|---|---|---|
+| whoever asked goes on | waits, however long | the same |
+| two others, to each other | answers at once, turned to the one who asked | waits until it is known that the line isn't for it. A line of others is told as that 2.2 s after its first message in the middle, and lasts 2.4 s, so that it seldom helps |
+| somebody has answered in its place | leaves it, or adds a word | says it all the same |
+| it can't tell | looks at the one who asked, so that they know, and takes the next breath | waits, and shows nothing of its own while it does |
+
+So what is missing in the second row is knowing whose voice it is, sooner; a time after which it began anyway would run into the first.
+
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
 `pai-sound` compares the microphone with speaker playback. `pai-hear` uses the
