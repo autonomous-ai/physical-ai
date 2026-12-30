@@ -190,6 +190,15 @@ async fn what_is_always_waited_for_begins_one_thought_each() {
     };
     let facing = faces("v-1", None);
     let (ana, ben) = (faces("v-2", Some("p-ana")), faces("v-4", Some("p-ben")));
+    let two = |first: &str, second: &str| {
+        let face = |track: &str, visit: &str| json!({"track": track, "visit": {"id": visit}, "facing": true});
+        desk(json!({"people": [face("t-1", first), face("t-2", second)]}))
+    };
+    let found = || Fresh {
+        finds: true,
+        looked: vec![(1, "new: a blue pen".into())],
+        ..Fresh::default()
+    };
     let came = Fresh {
         events: vec!["arrived (t-2)".into()],
         begins: true,
@@ -243,6 +252,26 @@ async fn what_is_always_waited_for_begins_one_thought_each() {
         (
             "their face was lost and found: another visit",
             &faces("v-3", None),
+            Fresh::default(),
+            0,
+        ),
+        // Each of these thoughts sees them turned to it in another visit, and they are one all the same.
+        (
+            "a look, with their face found anew",
+            &faces("v-5", None),
+            found(),
+            1,
+        ),
+        ("and once more", &faces("v-6", None), found(), 1),
+        (
+            "a second one beside them turns to it",
+            &two("v-6", "v-7"),
+            Fresh::default(),
+            1,
+        ),
+        (
+            "both faces were lost and found",
+            &two("v-8", "v-9"),
             Fresh::default(),
             0,
         ),

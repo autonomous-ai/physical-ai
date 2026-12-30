@@ -1373,6 +1373,35 @@ fn turns_anew(world: &Value, told: &[(String, Option<String>)]) -> bool {
         })
 }
 
+/// A whole thought with `world` before it was told that `turned` had turned to it. A face lost and found is another visit of the same one: it stands in the place of the
+/// visit that is gone, unless more are there than were told of. Counted as one more each time, one person was as many as their face had been lost, and a second who
+/// sat down beside them and turned to it was no news.
+fn are_told(
+    told: &mut Vec<(String, Option<String>)>,
+    turned: Vec<(String, Option<String>)>,
+    world: &Value,
+) {
+    let people = world["people"].as_array().into_iter().flatten();
+    let there: Vec<_> = people
+        .filter_map(|one| one["visit"]["id"].as_str())
+        .collect();
+    for (visit, person) in turned {
+        let may_be = |(of, knew): &(String, Option<String>)| {
+            !there.contains(&of.as_str()) && (knew.is_none() || person.is_none())
+        };
+        let same = (told.iter().position(|(of, _)| *of == visit))
+            .or_else(|| (told.iter()).position(|(_, knew)| knew.is_some() && *knew == person))
+            .or_else(|| (there.len() <= told.len()).then(|| told.iter().position(may_be))?);
+        match same {
+            Some(n) => {
+                let knew = told[n].1.take();
+                told[n] = (visit, person.or(knew));
+            }
+            None => told.push((visit, person)),
+        }
+    }
+}
+
 /// What a thought is told from their pages and not by the world: routines that are due, what they asked for, and what is linked.
 fn pages(view: &View) -> [Vec<String>; 3] {
     let linked = view.linked.clone().unwrap_or_default();
@@ -6871,11 +6900,7 @@ impl Stream {
                             let said = record.waits.unwrap_or_default();
                             self.waits_for
                                 .told(came, said, &running.world, clock, now_us);
-                            for one in running.turned {
-                                if !self.turned_told.contains(&one) {
-                                    self.turned_told.push(one);
-                                }
-                            }
+                            are_told(&mut self.turned_told, running.turned, &running.world);
                             keep_newest(&mut self.turned_told, MOST_KEPT);
                             // One without pictures leaves it at what an earlier one was shown.
                             if running.seeing {
