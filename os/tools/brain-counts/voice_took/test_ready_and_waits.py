@@ -152,6 +152,21 @@ class Ready(unittest.TestCase):
         self.assertIn("1 answers stood still over 0.2 s for 3 lines; for more than one line: 1", out.getvalue())
         self.assertIn("| another's | 1 | 2.4 | 0 | 1 | 0 | 0 | 1.5 | 2.5 | 0 |", out.getvalue())
 
+    def test_why_another_voice_was_waited_for(self):
+        """l-1's number comes with its end; l-2, another's, begins at 10.2 and gets its own at a pause at 12.3: the ear could have said it then, and says it at 12.5. In l-3 it never does, as l-1's came late."""
+        verdict = lambda line, at: (at, "call/verdict", {"line": line, "settled": True, "called": {"open": False}, "at_us": int(at * S)})
+        line = lambda line, at, voice, **more: (at, "hearing/line", {"line": line, "words": "x", "sound": {"voice": voice}, **more})
+        told = [line("l-1", 9.8, 1, final=True), turn("l-2", "speaking", 10.2), line("l-2", 12.3, 2, until_us=1), turn("l-2", "goes_on", 12.5), turn("l-2", "ended", 14.0), line("l-2", 14.1, 2, final=True), verdict("l-2", 14.5)]
+        (one,) = day(10.3, 12.6, told)["stood_for"]
+        self.assertEqual((one["first"], round(one["beside"]), round(one["askers_number"]), round(one["its_number"])), ("the voice goes on beside", 2300, -400, 2100))
+        late = [turn("l-3", "speaking", 10.2), turn("l-3", "ended", 12.2), line("l-3", 12.4, 2, final=True, voices=[{"of": "l-1", "voice": 1}]), verdict("l-3", 12.8)]
+        (two,) = day(10.3, 12.9, late)["stood_for"]
+        self.assertEqual((two["by"], two["first"], two["beside"], round(two["askers_number"])), ("another's", "its verdict", None, 2200))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            R.tell_why([{"stood_for": [one, two]}, None])
+        self.assertIn("said that another's voice goes on beside in 1, 2.3 s after", out.getvalue())
+        self.assertIn("before that line began in 1, later in 1, by 2.2 s", out.getvalue())
+
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
         spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))

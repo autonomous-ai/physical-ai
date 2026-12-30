@@ -105,6 +105,14 @@ def read(told, finds=False):
     worded = {body["line"]: bool(body.get("words")) for _, body in of["hearing/line"] if body.get("final")}
     sure = {body["line"]: body.get("person_sure") for _, body in of["hearing/line"] if body.get("final")}
     voice = {body["line"]: body["sound"]["voice"] for _, body in of["hearing/line"] if body.get("final") and (body.get("sound") or {}).get("voice") is not None}
+    # When a line's number was first on the bus, at a pause, with its end or with a later line.
+    numbered = {}
+    for at, body in of["hearing/line"]:
+        if (body.get("sound") or {}).get("voice") is not None:
+            numbered.setdefault(body["line"], lamp(at))
+        for known in body.get("voices", []):
+            if known.get("voice") is not None:
+                numbered.setdefault(known["of"], lamp(at))
     # Known better by what came later (contract 0.512).
     for _, body in of["hearing/line"]:
         for known in body.get("voices", []):
@@ -208,7 +216,15 @@ def read(told, finds=False):
             # By the same facts as the wait itself (Rebrand on #13196, 30 December, 10:58).
             known = [since for since, goes_on in was[line] if goes_on] + [since for since, others in for_others[line] if others] + [since for since, some in read_so[line] if not some] \
                 + [since for since, stays in leaves[line] if stays in its] + [settled[line][0] for _ in range(line in settled and not settled[line][1])]
-            stood_for.append({"ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
+            # Which fact said it first; and when the ear had told both voices' numbers, without which it can't say "another's goes on" (contract 0.531).
+            facts = {"the voice goes on beside": [since for since, goes_on in was[line] if goes_on], "to others, by its words so far": [since for since, others in for_others[line] if others],
+                     "no word, at a pause": [since for since, some in read_so[line] if not some], "it leaves this answer": [since for since, stays in leaves[line] if stays in its],
+                     "its verdict": [settled[line][0] for _ in range(line in settled and not settled[line][1])]}
+            facts = {name: min(some) for name, some in facts.items() if some}
+            its_number = min((numbered[one] for one in its if one in numbered), default=None)
+            stood_for.append({"first": min(facts, key=facts.get) if facts else "nothing", "beside": (facts["the voice goes on beside"] - began[line]) / 1000 if "the voice goes on beside" in facts else None,
+                              "askers_number": None if its_number is None else (its_number - began[line]) / 1000, "its_number": (numbered[line] - began[line]) / 1000 if line in numbered else None,
+                              "ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
                               "for": "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"})
         out.append({"by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "wordless": [(ms, sure[line]) for line, ms in stood.items() if ms > 200 and worded.get(line) is False],
@@ -227,6 +243,19 @@ def tell_whose(found):
             known = [line["known"] / 1000 for line in some if line["known"] is not None]
             print(f"| {by} | {len(some)} | {sum(line['ms'] for line in some) / 1000:.1f} | " + " | ".join(str(sum(line["for"] == end for line in some)) for end in ("for the lamp", "for somebody else", "no words", "never judged"))
                   + f" | {middle([line['lasted'] / 1000 for line in some]):.1f} | {f'{middle(known):.1f}' if known else '–'} | {sum(line['lasted'] < 1200 for line in some)} |")
+
+
+def tell_why(found):
+    """Of the lines in another's voice: what freed the answer, and what was missing for the ear to say sooner that it's another's. It asks for a number once there are 1.8 s of speech, or 1.2 s and a pause."""
+    some = [line for one in found if one for line in one["stood_for"] if line["ms"] > 200 and line["by"] == "another's"]
+    if not some:
+        return
+    print(f"\nof the {len(some)} lines in another's voice, freed first by: " + ", ".join(f"{name} {many}" for name, many in collections.Counter(line["first"] for line in some).most_common()))
+    beside = [line["beside"] / 1000 for line in some if line["beside"] is not None]
+    print(f"the ear said that another's voice goes on beside in {len(beside)}" + (f", {middle(beside):.1f} s after the line began, middle" if beside else ""))
+    late = lambda key: [line[key] / 1000 for line in some if line[key] is not None]
+    print(f"the asker's number was on the bus before that line began in {sum(one <= 0 for one in late('askers_number'))}, later in {sum(one > 0 for one in late('askers_number'))}, by {middle([one for one in late('askers_number') if one > 0] or [0]):.1f} s, middle; "
+          f"the line's own {middle(late('its_number') or [0]):.1f} s after it began, middle; longer than 1.8 s were {sum(line['lasted'] > 1800 for line in some)}")
 
 
 def tell_words(found):
@@ -291,6 +320,7 @@ def main():
     tell(found, "finds" if args.finds else "answers")
     if args.whose:
         tell_whose(found)
+        tell_why(found)
         tell_words(found)
 
 
