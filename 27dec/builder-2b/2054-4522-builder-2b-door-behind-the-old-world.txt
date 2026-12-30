@@ -1,0 +1,17 @@
+| | 15:51-16:50 | 14:40-15:35 |
+|---|---:|---:|
+| **thoughts an hour** | **75** | **114** |
+| looked | 30 | 42 |
+| the air | 14 | 14 |
+| a talk | 8 | 6 |
+| turned | 7 | 12 |
+| another person | 4 | 2 |
+| their talk | 3 | 6 |
+| let go before | 2 | 4 |
+| event | 2 | 15 |
+| their call | 2 | 4 |
+| first | 1 | 1 |
+| own | 1 | 6 |
+| other questions | {"the day so far": 3, "whether a skill fits": 104} | {"the day so far": 4, "whether a skill fits": 146} |
+events: {'second': {'conversation_over,left': 1, 'arrived': 1}, 'first': {'arrived': 6, 'left': 5, 'sudden_sound': 3}}
+{'second': {'let_go': 2, 'minutes': 59.0, 'seconds_without_a_world': 0, 'turned_with_nobody_arrived_since_the_last': 5}, 'first': {'let_go': 4, 'minutes': 55.0, 'seconds_without_a_world': 0, 'turned_with_nobody_arrived_since_the_last': 7}}
