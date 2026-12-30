@@ -70,8 +70,8 @@ def ends_of(began):
     return [began[0], began[1], began[-2], began[-1]] if len(began) >= 3 else began
 
 
-def judge(cases, spoken, heard, pauses=(), stops=(), replies=None):
-    """`cases`: (id, kind, `ends_of` when each line began), `spoken`: (when, ask, text, cut), `heard`: the letters heard of a cut answer, by ask. `pauses`, `stops`: when one was taken. `replies`: by case, the asks whose answer is to what they asked in between; None where that isn't looked at."""
+def judge(cases, spoken, heard, pauses=(), stops=(), replies=None, bore=None):
+    """`cases`: (id, kind, `ends_of` when each line began), `spoken`: (when, ask, text, cut), `heard`: the letters heard of a cut answer, by ask. `pauses`, `stops`: when one was taken. `replies`: by case, the asks whose answer is to what they asked in between; None where that isn't looked at. `bore` is filled: by case, the asks that carry it, behind the last line: those that said what was left unheard, and for a `not` whatever sounded."""
     # What of an answer sounded. A cut one of which nobody knows how much was heard counts as unheard.
     sounded = {one: split(one[2], heard.get(one[1], 0))[0] if one[3] else one[2] for one in spoken}
     told, unheard = [], []
@@ -93,6 +93,8 @@ def judge(cases, spoken, heard, pauses=(), stops=(), replies=None):
         # What an earlier case left unheard, of every answer that was cut there: also of a story told once more and cut again.
         others = {part for one in within(float("-inf"), first) if one[3] and one[1] in heard for part in sentences(split(one[2], heard[one[1]])[1])}
         others -= {part for one in within(first, last) for part in sentences(one[2])}
+        if bore is not None:
+            bore[name] = {one[1] for one in within(last, until) if (sounded[one].strip() if kind == "not" else any(part in said([one]) for part in left))}
         if not left:
             told.append((name, kind, "void: not cut, or nothing left"))
         elif any(one in said(between) for one in left):
@@ -157,14 +159,14 @@ def heard_as(line, heard_lines):
     return {its for its, said in final.items() if held(said) >= 0.6}
 
 
-def untied_last(told, last, heard_lines, voice, decided, sounded):
+def untied_last(told, last, heard_lines, voice, decided, bore):
     """A right one needs an answer to that very last line, aloud: a remark to nobody, or one more answer to the question before, is none (Customize, 31 Dec: four of four such stood as right, and the list as HELD).
-    `voice`: (ask, line it answers), `sounded`: the asks of which anything was heard. A story that came back tied to nothing may have come by itself: it's read by hand."""
+    `voice`: (ask, line it answers), `bore`: by case, the asks that carry it (`judge`): "Sure" to them and the story to somebody else is no story to them (Customize again). A story that came back tied to nothing may have come by itself: it's read by hand."""
     of = links(decided)
 
     def tied(name):
         its = heard_as(last[name], heard_lines)
-        return any(ask in sounded and (line in its or its & decided_for(ask, of)) for ask, line in voice if ask)
+        return any(ask in bore.get(name, ()) and (line in its or its & decided_for(ask, of)) for ask, line in voice if ask)
 
     return [(name, kind, how if how != "right" or name not in last or tied(name) else NOT_TO_IT if kind == "not" else "by hand") for name, kind, how in told]
 
@@ -268,11 +270,20 @@ def test():
     assert lost((35, "l-4", last["one"][2]), (36, "l-4", "Are you coming to lunch?")) == "void: their last line wasn't heard"
     # The last line heard, and then: its own answer, one decided for it, one that takes it along; a remark, an answer to the question before, its own answer unheard.
     lately = [(12, "l-2", "What is seven times eight?"), (35, "l-4", last["one"][2])]
-    ends = lambda kind, line, cause=None, also=(), heard=("d-9-s1",): untied_last([("one", kind, "right")], last, lately, [("d-9-s1", line)], [{"id": "d-9", "cause_id": cause, "also": list(also)}], set(heard))[0][2]
+    ends = lambda kind, line, cause=None, also=(), heard=("d-9-s1",): untied_last([("one", kind, "right")], last, lately, [("d-9-s1", line)], [{"id": "d-9", "cause_id": cause, "also": list(also)}], {"one": set(heard)})[0][2]
     assert [ends("not", "l-4"), ends("not", None, "l-4"), ends("not", "l-2", "l-2", ["l-4"])] == ["right"] * 3
     assert [ends("not", None), ends("not", "l-2", "l-2"), ends("not", "l-4", heard=())] == [NOT_TO_IT] * 3 and ends("back", None) == "by hand" and ends("back", "l-4") == "right"
-    assert untied_last([("one", "not", "wrong")], last, lately, [], [], set())[0][2] == "wrong"
+    assert untied_last([("one", "not", "wrong")], last, lately, [], [], {})[0][2] == "wrong"
     assert verdict(held + [("", "not", NOT_TO_IT)] * 4)[-1] == "HELD, BUT 4 WHO ASKED SOMETHING ELSE GOT NO ANSWER"
+    # Both sound behind the last line: "Sure", and by another ask the rest of the story. Whose is the story?
+    def whose(kind, *tied, said=left):
+        bore = {}
+        told = judge([("one", kind, ends_of([0, 10, 18, 30]))], spoken((32, "ack", "Sure, gladly.", False), (42, "tale", said, False)), {"a": 70}, pauses=[11], bore=bore)
+        return untied_last(told, last, lately, [(ask, "l-4" if ask in tied else None) for ask in ("ack", "tale")], [], bore)[0][2]
+
+    for kind in ("back", "wait"):
+        assert [whose(kind, *tied) for tied in ((), ("ack",), ("tale",), ("ack", "tale"))] == ["by hand", "by hand", "right", "right"], kind
+    assert [whose("not", *tied, said="It is Wednesday.") for tied in ((), ("ack",), ("tale",))] == [NOT_TO_IT, "right", "right"]
     line = lambda at, ask: {"at": at, "b": {"by": "lamp", "ask": ask, "text": "It is fifty six."}}
     start = lambda at, how: {"at": at, "b": {"id": "b", "status": how}}
     assert began([line(40, "b"), line(35, "x")], [start(20, "started"), start(40, "done")]) == [(20, "b", "It is fifty six.", False), (35, "x", "It is fifty six.", False)]
@@ -307,12 +318,12 @@ def main():
     asked = [(one["id"], one["said"][-2]["from"], one["said"][-1]["from"], one["said"][-2]["words"]) for one in played if len(one["said"]) >= 3]
     lines = [(row["at"], row["b"]["line"], row["b"]["words"]) for row in of["hearing_line"] if row["b"].get("words")]
     replies = answers_to(asked, lines, [(row["b"].get("ask"), row["b"].get("answers")) for row in voice], [row["b"] for row in of["mind_decision"]])
-    told = judge([one for one in cases if len(one[2]) == 4], spoken, heard, pauses, stops, replies)
+    bore = {}
+    told = judge([one for one in cases if len(one[2]) == 4], spoken, heard, pauses, stops, replies, bore)
     until = [one[2][0] for one in cases[1:]] + [float("inf")]
     last = {one["id"]: (one["said"][-1]["from"], end, one["said"][-1]["words"]) for one, end in zip(played, until)}
     told = unheard_last(told, last, lines)
-    sounded = {ask for _, ask, _, cut in spoken if not cut or heard.get(ask, 0) > 0}
-    told = untied_last(told, last, lines, [(row["b"].get("ask"), row["b"].get("answers")) for row in voice], [row["b"] for row in of["mind_decision"]], sounded)
+    told = untied_last(told, last, lines, [(row["b"].get("ask"), row["b"].get("answers")) for row in voice], [row["b"] for row in of["mind_decision"]], bore)
     for name, kind, how in told:
         print(name, kind, how)
     if os.environ.get("WORDS"):
