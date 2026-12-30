@@ -37,9 +37,11 @@ def events(rows, start, end):
     """[(told, kind, since when it was so)], and until when the record goes."""
     out, last = [], None
     for at, topic, body in rows:
-        if not start - LATE <= at <= end + LATE:
+        if at < start - LATE:
             continue
-        last = at  # of any topic: the world tells of nobody for hours
+        last = at  # of any topic, and past the stretch as well: the world tells of nobody for hours, and the record may go on
+        if at > end + LATE:
+            continue
         if topic == "world/events" and body.get("kind") in KINDS:
             out.append((at, body["kind"], at - (body["at_us"] - (body.get("since_us") or body["at_us"])) / 1000))
     return out, last
@@ -152,6 +154,9 @@ def test():
         sheet.write(head + f"\n1,a,b,include,both,{s(1)},,{s(1)},500,eyes,arrival,film,act,,\n2,a,,exclude,no,{s(2)},,{s(2)},500,eyes,departure,film,no,,\n3,a,b,include,both,{s(3)},,{s(3)},,eyes,laugh,film,no,,\n")
         sheet.flush()
         assert marks(sheet.name) == [(s(1), 500, "arrival")]
+    # Until when the record goes, also where it goes on past what is wanted of it.
+    faces = [(s(n), "humans/faces/tracked", {}) for n in range(0, 9_000, 7)]
+    assert events(faces, t0, end)[1] >= end + LATE and events(faces[:900], t0, end)[1] < end + LATE and events([], t0, end) == ([], None)
     assert not re.search(r"\d\d:\d\d", one_stays)
     print("ok")
 
