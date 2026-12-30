@@ -223,6 +223,14 @@ fn why_stopped(by: StopBy) -> &'static str {
     }
 }
 
+/// The line a stop was said in, as the gate names it; none of a press, or of a word that no mind judged.
+fn line_of(stop: &GateStop) -> Option<&str> {
+    let line = stop.id.strip_prefix("wait-").unwrap_or(&stop.id);
+    let no_line =
+        stop.by == StopBy::Touch || ["heard-", "said-"].iter().any(|no| line.starts_with(no));
+    (!no_line).then_some(line)
+}
+
 impl Desk {
     /// The first of an ask's words. Refused, nothing is told of it: its asker has the answer.
     pub fn ask(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
@@ -372,7 +380,7 @@ impl Desk {
         let why = why_stopped(stop.by);
         self.owed.take_if(|owed| owed.care);
         for saying in &mut self.asks {
-            if saying.meant_by(stop.said()) {
+            if saying.meant_by(stop.said(), line_of(stop)) {
                 saying.end(why, Some(PERSON.to_owned()));
             }
         }
@@ -688,7 +696,11 @@ impl Desk {
         self.owed.take_if(|owed| owed.care);
         // What was asked since they said it isn't what they stopped.
         let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
-        for saying in self.asks.iter_mut().filter(|one| one.meant_by(said_us)) {
+        for saying in self
+            .asks
+            .iter_mut()
+            .filter(|one| one.meant_by(said_us, Some(&verdict.line)))
+        {
             saying.end(why_stopped(by), Some(PERSON.to_owned()));
         }
     }
@@ -1124,11 +1136,15 @@ impl Saying {
         }
     }
 
-    /// Whether a stop said at `said_us` was meant for it. What was asked since isn't; nor is a warning they hadn't heard any of by
-    /// then: it was the story they wanted stopped.
-    fn meant_by(&self, said_us: u64) -> bool {
-        let unheard = self.begun.is_none_or(|us| us > said_us);
-        self.ask.asked_us <= said_us && !(self.ask.warns && unheard)
+    /// Whether a stop said at `said_us`, in `line`, was meant for it. What was asked since isn't; nor is a warning they hadn't
+    /// heard any of as they began to say it: it was the story they wanted stopped. When a line was judged tells nothing of that.
+    /// A press, or a word heard while no mind is there, has its own time and no line.
+    fn meant_by(&self, said_us: u64, line: Option<&str>) -> bool {
+        let heard = || match line {
+            Some(line) => self.over_it.iter().any(|one| one == line),
+            None => self.begun.is_some_and(|us| us <= said_us),
+        };
+        self.ask.asked_us <= said_us && (!self.ask.warns || heard())
     }
 
     /// Nothing more of it is said. The first to end it is who ended it.
