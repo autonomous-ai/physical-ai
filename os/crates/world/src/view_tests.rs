@@ -10664,3 +10664,106 @@ fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() 
         }
     }
 }
+<<<<<<< HEAD
+=======
+
+/// Two sit there and are lost in one look. They are found under numbers no print was read of, one of them is lost once more after over a minute, and
+/// then their print says who it is: `again` names a number last seen 74 s ago. They have been there all the time, and it is one visit (Mirror PM on #13196).
+#[test]
+fn a_number_without_a_print_in_between_ends_no_visit() {
+    let mut run = Replay::new();
+    let mut visit = |s: u64, faces: &[&str], again: Value| {
+        let now = T0 + s * S;
+        let faces: Vec<Value> = faces
+            .iter()
+            .map(|id| face_json(id, 0.3, false, None))
+            .collect();
+        run.feed(
+            Input::Faces,
+            "eyes",
+            now,
+            json!({"faces": faces, "again": again}),
+        );
+        run.presence(now, !faces.is_empty(), 0);
+        let view = run.world.view(now, false);
+        let told = |one: &pai_msgs::WorldPerson| {
+            (
+                one.ids.last().cloned().unwrap(),
+                one.visit.clone().unwrap().id,
+            )
+        };
+        view.people
+            .iter()
+            .map(told)
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let mut first = None;
+    for s in 1..100 {
+        let told = match s {
+            1..20 => visit(s, &["f1", "f2"], json!({})),
+            20..22 => visit(s, &[], json!({})),
+            93 => visit(s, &["f4"], json!({})),
+            22..93 => visit(s, &["f3", "f4"], json!({})),
+            94 => visit(s, &["f4", "f5"], json!({"f5": "f1"})),
+            _ => visit(s, &["f4", "f5"], json!({})),
+        };
+        if s == 1 {
+            first = told.get("f1").cloned();
+        }
+        if s >= 94 {
+            assert_eq!(told.get("f5"), first.as_ref(), "{s}: {told:?}");
+        }
+    }
+    // Whoever really was away for longer than a stay holds has come anew, though the print knows them.
+    for s in 100..180 {
+        visit(s, &["f4"], json!({}));
+    }
+    let told = visit(180, &["f4", "f6"], json!({"f6": "f5"}));
+    assert_ne!(told.get("f6"), first.as_ref());
+}
+
+/// Somebody sat at the lamp, and went. Twenty walk by across the room, of whom no print is ever read. The eyes still know who sat there, and say so
+/// as they are back: they are the one from before, and no new face.
+#[test]
+fn who_sat_there_is_not_forgotten_for_those_who_walk_by() {
+    let mut run = Replay::new();
+    let mut look = |s: u64, faces: Vec<Value>, again: Value| {
+        let now = T0 + s * S;
+        let here = !faces.is_empty();
+        run.feed(
+            Input::Faces,
+            "eyes",
+            now,
+            json!({"faces": faces, "again": again}),
+        );
+        run.presence(now, here, 0);
+        let people = run.world.view(now, false).people;
+        people
+            .into_iter()
+            .map(|one| (one.track, one.away_s))
+            .collect::<Vec<_>>()
+    };
+    for s in 1..30 {
+        look(s, vec![face_json("f1", 0.3, true, None)], json!({}));
+    }
+    for n in 0..20 {
+        let far = face_json(&format!("f{}", n + 2), 0.05, false, None);
+        look(40 + n * 3, vec![far], json!({}));
+        look(41 + n * 3, vec![], json!({}));
+    }
+    for s in 110..180 {
+        look(s, vec![], json!({}));
+    }
+    let back = look(
+        180,
+        vec![face_json("f30", 0.3, true, None)],
+        json!({"f30": "f1"}),
+    );
+    assert_eq!(
+        back.iter()
+            .map(|(track, _)| track.as_str())
+            .collect::<Vec<_>>(),
+        ["f1"]
+    );
+}
+>>>>>>> 862718ca65 (world: who walks by across the room takes no place of one who was near)
