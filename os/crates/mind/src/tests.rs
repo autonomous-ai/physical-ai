@@ -27023,8 +27023,8 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
 
 /// The eyes lost a face and found it again under a new number (30 Dec: "my disk is nearly full" three times in nine minutes).
 /// Whether whoever is here heard it nobody can tell: the question is told so, also when it has just said something else to that
-/// face, and its "yes" keeps the remark. A warning goes out all the same, and so does one that nobody could tell of. Somebody
-/// recognised who wasn't there for it is told it, and nobody asks.
+/// face, and its "yes" keeps the remark. A warning goes out all the same, and so does one that nobody could tell of. Who
+/// came into an empty room, or is recognised and wasn't there for it, is told it, and nobody asks.
 #[tokio::test]
 async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
     struct Desk(Value, bool);
@@ -27084,32 +27084,27 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
         }
     }
     let known = Some("p-000000000000000b");
-    for (what, person, just_spoke, did_it, hurt, asked, said) in [
-        ("the same", None, false, "yes", Some("no"), 1, false),
+    for (what, person, stay_s, just_spoke, did_it, hurt, asked, said) in [
+        ("the same", None, 600, false, "yes", Some("no"), 1, false),
         (
-            "behind a word to them",
+            "behind a word",
             None,
+            600,
             true,
             "yes",
             Some("no"),
             1,
             false,
         ),
-        ("news", None, false, "no", Some("no"), 1, true),
-        ("a warning", None, false, "yes", Some("yes"), 1, true),
-        ("nobody can tell", None, false, "yes", None, 1, true),
-        (
-            "somebody recognised",
-            known,
-            false,
-            "yes",
-            Some("no"),
-            0,
-            true,
-        ),
+        ("news", None, 600, false, "no", Some("no"), 1, true),
+        ("a warning", None, 600, false, "yes", Some("yes"), 1, true),
+        ("nobody can tell", None, 600, false, "yes", None, 1, true),
+        ("an empty room", None, 60, false, "yes", Some("no"), 0, true),
+        ("recognised", known, 600, false, "yes", Some("no"), 0, true),
     ] {
         let mut world = standing();
-        world["here"] = json!({"someone": true, "since_us": clock::now_us()});
+        let since_us = clock::now_us().saturating_sub(stay_s * 1_000_000);
+        world["here"] = json!({"someone": true, "since_us": since_us});
         world["people"] = json!([{"face": {"n": 2}, "person": person, "here_s": 5}]);
         let asks = std::sync::Mutex::default();
         let model = Arc::new(ByQuestion {

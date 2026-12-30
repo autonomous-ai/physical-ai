@@ -353,7 +353,8 @@ impl Mind {
     }
 
     /// The lamp's own last lines of before `since` that nobody here is known to have heard, who are here `together` only for so
-    /// long, where nobody is recognised: whoever is here may be the same as then. Somebody recognised who heard none is told all.
+    /// long, where nobody is recognised and the room has not been empty since: whoever is here may be the same as then. Who
+    /// came into an empty room, or is recognised and heard none, is told all as new.
     fn said_here(
         &self,
         own: &[crate::Own],
@@ -368,7 +369,13 @@ impl Mind {
         {
             return Vec::new();
         }
-        let mut lines = self.lines_since(own, now, world, Duration::MAX);
+        let here = world.map(|world| &world["here"]);
+        let here = here.filter(|here| here["someone"] == true);
+        let Some(since_us) = here.and_then(|here| here["since_us"].as_u64()) else {
+            return Vec::new();
+        };
+        let stay = Duration::from_micros(crate::clock::now_us().saturating_sub(since_us));
+        let mut lines = self.lines_since(own, now, world, stay);
         lines.retain(|line| {
             !line.theirs
                 && line.ago > together
