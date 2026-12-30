@@ -1300,6 +1300,8 @@ const OTHERS_REST_US: u64 = 10_000_000;
 /// For how long as many as were seen together stand for who is around: a head that turns takes a face away for less, and who is gone for longer has left. A stay lasts a day in an
 /// office, and three who walked by in the morning would else hide whoever sits down beside somebody in the afternoon.
 const TOGETHER_US: u64 = 10 * 60 * 1_000_000;
+/// So long after the last word of anybody in the room a radio or a television that is heard says that they have stopped: `pai-world`'s own minute, after which a talk is over.
+const RADIO_ALONE_US: u64 = 60_000_000;
 
 /// What the last thought had before it, to tell whether anything is new since ([`Stream::what_is_new`]).
 struct ThoughtOf {
@@ -2517,6 +2519,9 @@ pub struct Stream {
     /// When the eyes saw them on the phone last.
     seen_on_a_call_us: Option<u64>,
     they_talk: bool,
+    /// When a line of theirs was last judged, and whether only a radio has been heard for a while since ([`RADIO_ALONE_US`]).
+    theirs_us: u64,
+    radio_alone: bool,
     /// When a talk was last over.
     talk_over_us: u64,
     /// So has something its second look found ([`Fresh::finds`]).
@@ -2804,6 +2809,8 @@ impl Stream {
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
+            theirs_us: 0,
+            radio_alone: false,
             talk_over_us: 0,
             find_waits: false,
             weigh_waits: false,
@@ -6395,7 +6402,16 @@ impl Stream {
             }
         }
         for (id, to) in std::mem::take(&mut fresh.said_to) {
-            use pai_msgs::SaidTo::{Person, Pet, Phone, Themselves};
+            use pai_msgs::SaidTo::{Person, Pet, Phone, Radio, Themselves};
+            match to {
+                Person | Pet | Phone | Themselves => {
+                    (self.theirs_us, self.radio_alone) = (now_us, false);
+                }
+                Radio => {
+                    self.radio_alone = now_us.saturating_sub(self.theirs_us) >= RADIO_ALONE_US;
+                }
+                _ => {}
+            }
             self.on_the_phone |= to == Phone;
             // One sentence in a quiet room is no talk yet.
             self.they_talk |=
@@ -7279,9 +7295,11 @@ impl Stream {
     /// Whether their call or their talk with each other is over by now, by what the world makes of the lines: a call once nobody has said a word for a minute, as who is on the
     /// phone listens too; a talk once the room is quiet, so that two who go on behind a sip of tea have had one. Each once, and also where a thought in the middle of it was told all their lines.
     /// By ten seconds of silence it was 20 and 21 an hour (30 December, #13196).
+    ///
+    /// To the world a television talks as they do: with one on the room is never quiet, and no talk or call beside it would ever be over (Stage and Mirror PM on the head before the door, Reviewer 5 here).
     fn they_stopped(&mut self, view: &View) -> Vec<On> {
-        let nobody = view.world["voices_recent"] == 0;
-        let quiet = view.world["room"] == "quiet";
+        let nobody = self.radio_alone || view.world["voices_recent"] == 0;
+        let quiet = self.radio_alone || view.world["room"] == "quiet";
         // Whoever only listens says nothing for minutes. What the eyes see makes a call longer, and says of none that it was there: a line of theirs does.
         let on_it = self.is_on_a_call(self.polled_us);
         let call = nobody && !on_it && std::mem::take(&mut self.on_the_phone);
