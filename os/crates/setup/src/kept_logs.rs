@@ -4,6 +4,10 @@
 //! (contract 0.297; the PM's privacy calls on #5342 and #5358). They also go by themselves after 72 hours,
 //! and with a reset. The old voice did this, and goes.
 //!
+//! The old voice's session traces (`/var/lib/pai/voice/sessions`, root's) go with them: what it heard
+//! and said was written there, nothing on this build writes or reads them, and since the voice and its
+//! cleaner were retired nothing else removes them (#13092). The folder itself stays for a put-back.
+//!
 //! The mind asks for it at `pai-setup change`. The helper's own unit may not write there, and is not made
 //! wider for it: `pai-setup forget-journal` runs as a unit of its own (`change::forget_journal`).
 //!
@@ -15,6 +19,8 @@ use std::{io, path::Path};
 
 /// Where the keep links them for journalctl.
 pub const LINKS: &str = "/run/log/journal";
+/// The old voice's session traces, one folder per run of it.
+pub const VOICE_SESSIONS: &str = "/var/lib/pai/voice/sessions";
 /// This boot's id, as the keep reads it.
 pub const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 /// The setup's folder among them, and its mark.
@@ -49,8 +55,9 @@ pub fn answer(forget: Result<(), String>) -> Value {
 }
 
 /// Removes every copy under `kept` and their links in `links`, leaving the
-/// keep's marks. Whether any was there; no folder is nothing to forget.
-pub fn forget(kept: &Path, links: &Path, boot_id: &Path) -> io::Result<bool> {
+/// keep's marks, and all in the old voice's `sessions`. Whether any was
+/// there; no folder is nothing to forget.
+pub fn forget(kept: &Path, links: &Path, boot_id: &Path, sessions: &Path) -> io::Result<bool> {
     // During a layout change both copies can exist. Try both even on a
     // partial failure. Never create a second tree or follow a redirected root.
     let primary = match std::fs::symlink_metadata(kept) {
@@ -69,16 +76,39 @@ pub fn forget(kept: &Path, links: &Path, boot_id: &Path) -> io::Result<bool> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     };
-    let mut any = primary? | copied?;
+    let traces = empty_sessions(sessions);
+    // The links go whatever else failed: none is left pointing at a copy gone.
+    let mut linked = false;
     if let Ok(entries) = std::fs::read_dir(links) {
         for entry in entries {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
             if LINK_PREFIXES.iter().any(|prefix| name.starts_with(prefix)) {
                 std::fs::remove_file(entry.path())?;
-                any = true;
+                linked = true;
             }
         }
+    }
+    Ok(primary? | copied? | traces? | linked)
+}
+
+/// Everything in `sessions` removed, the folder left. Never through a link.
+fn empty_sessions(sessions: &Path) -> io::Result<bool> {
+    match std::fs::symlink_metadata(sessions) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return Err(io::Error::other("invalid voice sessions directory")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    }
+    let mut any = false;
+    for entry in std::fs::read_dir(sessions)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
+        }
+        any = true;
     }
     Ok(any)
 }
@@ -138,6 +168,7 @@ mod tests {
         root: PathBuf,
         kept: PathBuf,
         links: PathBuf,
+        sessions: PathBuf,
     }
 
     impl Lamp {
@@ -148,6 +179,7 @@ mod tests {
             let lamp = Self {
                 kept: root.join("var/lib/pai-journal"),
                 links: root.join("run"),
+                sessions: root.join("var/lib/pai/voice/sessions"),
                 root,
             };
             std::fs::create_dir_all(lamp.links.join("0123456789abcdef")).unwrap();
@@ -182,7 +214,12 @@ mod tests {
         }
 
         fn forget(&self, kept: &Path) -> io::Result<bool> {
-            forget(kept, &self.links, &self.root.join("boot_id"))
+            forget(
+                kept,
+                &self.links,
+                &self.root.join("boot_id"),
+                &self.sessions,
+            )
         }
     }
 
@@ -242,6 +279,38 @@ mod tests {
         std::fs::write(keeper, "").unwrap();
         lamp.forget(&pai_env::kept_journal(&lamp.root)).unwrap();
         assert!(!lamp.kept.exists());
+    }
+
+    /// The old voice's traces of what it heard go with the kept logs, through no link, and their folder
+    /// stays (#13092).
+    #[test]
+    fn the_old_voices_session_traces_go_and_their_folder_stays() {
+        let lamp = Lamp::new("voice");
+        let metadata = lamp.sessions.join("0f1e2d3c/metadata");
+        std::fs::create_dir_all(&metadata).unwrap();
+        let heard = r#"{"kind":"transcript","text":"my pin is 4417"}"#;
+        std::fs::write(metadata.join("events-0.jsonl"), heard).unwrap();
+        std::fs::write(lamp.sessions.join("stray"), "").unwrap();
+        let outside = lamp.root.join("outside");
+        std::fs::write(&outside, "kept").unwrap();
+        std::os::unix::fs::symlink(&outside, lamp.sessions.join("link")).unwrap();
+        assert!(lamp.forget(&lamp.kept).unwrap());
+        assert!(names(&lamp.sessions).is_empty());
+        assert_eq!(std::fs::read(&outside).unwrap(), b"kept");
+        assert!(!lamp.forget(&lamp.kept).unwrap());
+        // Traces alone are something forgotten.
+        std::fs::create_dir_all(&metadata).unwrap();
+        std::fs::write(metadata.join("events-1.jsonl"), heard).unwrap();
+        assert!(lamp.forget(&lamp.kept).unwrap());
+        assert!(names(&lamp.sessions).is_empty());
+        // A folder put in their place through a link is never emptied.
+        std::fs::remove_dir(&lamp.sessions).unwrap();
+        let elsewhere = lamp.root.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("kept"), "").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &lamp.sessions).unwrap();
+        assert!(lamp.forget(&lamp.kept).is_err());
+        assert_eq!(names(&elsewhere), ["kept"]);
     }
 
     /// One that can't be removed is never told as gone.

@@ -4135,7 +4135,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     P2 on #5365; a reset started in place empties the journal itself). The
     owner's own "forget everything about
     me" removes them with the setup's (`pai-mind` asks `pai-setup change`:
-    `kept_logs::forget`), with their links, and leaves
+    `kept_logs::forget`), with their links and the old voice's session
+    traces in `/var/lib/pai/voice/sessions` (what it heard and said, which
+    nothing on this build writes, reads or removes otherwise; the folder
+    stays, #13092), and leaves
     `.forgotten-boot` holding this boot's id
     (`/proc/sys/kernel/random/boot_id`), so this boot's shutdown keeps
     nothing of it, even with nothing kept yet; at the next boot's shutdown the mark is spent and the

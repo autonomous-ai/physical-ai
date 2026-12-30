@@ -80,8 +80,8 @@ usage: pai-setup COMMAND [OPTIONS]
       the voice rests (45 s at most), or `shutdown` is started.
       Without --enable every request is refused.
   forget-journal
-      Remove the logs the image keeps past a restart, with their links, and
-      keep nothing of this boot. What `change` starts, in a unit of its own,
+      Remove the logs the image keeps past a restart, with their links,
+      and the old voice's session traces; keep nothing of this boot. What `change` starts, in a unit of its own,
       once a person asked the lamp to forget everything about them.
   wifi --config FILE [--enable]
       Root's helper for the Wi-Fi changed after setup (#1959): one request
@@ -315,6 +315,7 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
             &kept,
             Path::new(kept_logs::LINKS),
             Path::new(kept_logs::BOOT_ID),
+            Path::new(kept_logs::VOICE_SESSIONS),
         )?;
         eprintln!("pai-setup: the kept logs are gone (there were any: {any})");
         return Ok(true);

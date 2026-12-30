@@ -3,7 +3,10 @@
 > This page documents the old cleaner for rollback. Current builds retire
 > the hourly timer and its service with the old voice. An upgrade leaves
 > `/var/lib/pai/voice/sessions` intact. Keep those diagnostics unless the
-> owner explicitly agrees to their deletion. No reply means keep them.
+> owner explicitly agrees to their deletion. No reply means keep them. The
+> owner's own "forget everything about me", once they said yes, is that
+> agreement: `pai-setup forget-journal` empties the folder with the kept logs
+> (`kept_logs.rs`, #13092).
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 

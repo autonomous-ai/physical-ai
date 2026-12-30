@@ -84,7 +84,8 @@ const EVERYBODYS: &str = "every day you wrote down, every picture you kept and w
 /// These go besides when it is the one who set the lamp up.
 const WORK: &str = "what your agent and they worked on";
 const TOWN: &str = "the town they set in the app";
-const LOGS: &str = "the logs you kept of your last days";
+/// With them goes what the old voice wrote down of what it heard and said (`pai-setup`'s `kept_logs`, #13092).
+const LOGS: &str = "the logs you kept of your last days, with what your old voice wrote down of what it heard and said";
 
 /// What doesn't go.
 const STAYS: &str = "Their face and their name";
@@ -147,7 +148,7 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
     }
     if kept["owner"] != true {
         told["not_theirs_to_forget"] =
-            "the town set in the app, what your agent worked on and the logs of your last days: whoever set you up can"
+            "the town set in the app, what your agent worked on and the logs of your last days with your old voice's: whoever set you up can"
                 .into();
     }
     if !not_gone.is_empty() {
