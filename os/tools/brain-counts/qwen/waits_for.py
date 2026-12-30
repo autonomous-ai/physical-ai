@@ -73,7 +73,7 @@ def field(text, label):
 
 SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
-UNITS = {**dict.fromkeys(("h", "hr", "hrs", "hour", "hours"), 60), **dict.fromkeys(("m", "min", "mins", "minute", "minutes"), 1), **dict.fromkeys(("s", "sec", "secs", "second", "seconds"), 1 / 60), "quarters": 15}
+UNITS = {**dict.fromkeys(("h", "hr", "hrs", "hour", "hours"), 60), **dict.fromkeys(("m", "min", "mins", "minute", "minutes"), 1), **dict.fromkeys(("s", "sec", "secs", "second", "seconds"), 1 / 60), "quarters": 15, **dict.fromkeys(("d", "day", "days"), 1440), **dict.fromkeys(("week", "weeks"), 10080)}
 
 
 def number(words):
@@ -92,7 +92,7 @@ def minutes(text):
     while words and words[0] in ("about", "around", "maybe", "perhaps", "some", "the", "next"):
         words.pop(0)
     if words[:1] in (["a"], ["an"]):
-        if words[1:2] and words[1] in ("hour", "minute", "min", "second"):
+        if words[1:2] and words[1] in ("hour", "minute", "min", "second", "day", "week"):
             words[0] = "one"
         else:
             words.pop(0)

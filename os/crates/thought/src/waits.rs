@@ -235,7 +235,7 @@ fn minutes(text: &str) -> Option<u32> {
             "half" => (Some(0.5), &words[2..]),
             "quarter" => (Some(0.25), &words[2..]),
             // "A while" is no time.
-            "hour" | "minute" | "min" | "second" => (Some(1.0), &words[1..]),
+            "hour" | "minute" | "min" | "second" | "day" | "week" => (Some(1.0), &words[1..]),
             _ => (None, &words[1..]),
         },
         _ => match number(&words) {
@@ -251,6 +251,8 @@ fn minutes(text: &str) -> Option<u32> {
     let each = match unit.map(|(_, word)| *word) {
         Some("h" | "hr" | "hrs" | "hour" | "hours") => 60.0,
         Some("s" | "sec" | "secs" | "second" | "seconds") => 1.0 / 60.0,
+        Some("d" | "day" | "days") => DAY_MIN as f64,
+        Some("week" | "weeks") => 7.0 * DAY_MIN as f64,
         Some("quarters") => 15.0,
         Some("m" | "min" | "mins" | "minute" | "minutes") => 1.0,
         // "Again in 10, if they aren't back": but half of nothing is no time.
@@ -269,10 +271,12 @@ fn hour(part: &str) -> Option<(u16, String)> {
     let (hour, minute) = clock.split_once(':')?;
     let (hour, minute): (u16, u16) = (hour.parse().ok()?, minute.parse().ok()?);
     let about = about.trim();
-    let small = about.to_lowercase();
+    // "Pm" may stand before a comma.
+    let half = about.split(|c: char| !c.is_alphabetic()).next();
+    let half = half.unwrap_or_default().to_lowercase();
     let hour = match hour {
-        1..=11 if small == "pm" || small.starts_with("pm ") => hour + 12,
-        12 if small == "am" || small.starts_with("am ") => 0,
+        1..=11 if half == "pm" => hour + 12,
+        12 if half == "am" => 0,
         hour => hour,
     };
     (hour < 24 && minute < 60).then(|| (hour * 60 + minute, about.to_owned()))
@@ -558,6 +562,10 @@ mod tests {
                 "whether both of them, or one, are back",
             ),
             ("the air; at 17:50 the bus; the cat; again in 10", "the bus"),
+            (
+                "the air; at 5:50 pm, whether they are back, or one is; again in 10",
+                "pm, whether they are back, or one is",
+            ),
         ] {
             let said = read(line);
             assert_eq!((said.names, said.again), (vec![On::Air], Some(10)));
@@ -596,6 +604,9 @@ mod tests {
             ("again in half a minute", Some(1)),
             ("again in ten", Some(10)),
             ("again in a few minutes", None),
+            ("again in a day", Some(1440)),
+            ("again in 2 days", None),
+            ("again in 1 week", None),
             ("again in the morning", None),
             ("again in -5", Some(5)),
             ("again in NaN minutes", None),
