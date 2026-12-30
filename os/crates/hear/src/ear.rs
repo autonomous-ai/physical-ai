@@ -909,7 +909,7 @@ impl Ear {
                 Heard::Named(of, read) => {
                     use pai_msgs::address::{has_name, needs_judge};
                     self.readings.retain(|reading| reading.line != line);
-                    // No word of it: what came of the piece, and whether its line still stood open for it.
+                    // No word of it: what came of the piece, and whether that came in time for its line.
                     let came = match &read {
                         Read::Words(words) if !has_name(words) => "read, without the name",
                         Read::Words(words) if needs_judge(words) => "read, the lamp but no call",
@@ -917,8 +917,12 @@ impl Ear {
                         Read::Nothing => "read, no word in it",
                         Read::Early(_) | Read::Failed => "not read, the reading failed",
                     };
-                    let open = self.lines.open() == Some(of.as_str());
-                    let stands = if open { "open" } else { "over" };
+                    let stands = match self.lines.open() == Some(of.as_str()) {
+                        true => "open",
+                        // The name still goes with it.
+                        false if self.lines.waits(&of) => "over, its words to come",
+                        false => "told already",
+                    };
                     log(&format!("the name's piece: {came}, its line {stands}"));
                     if came == "read, with the name" {
                         self.lines.named(&of);
