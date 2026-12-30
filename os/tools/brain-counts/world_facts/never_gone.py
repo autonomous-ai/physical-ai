@@ -8,14 +8,32 @@ The judge finds the sitter again by place alone: the near face within REACH of i
 passing id, which stays the same "for as long as this face stays in view", nor where the head points. So for each `room/stood_up`, by its number: in how many looks of the GONE seconds before it a near face stood that
 had been there before those, by its id; how far that face had jumped at most from one look to the next, in its own heights; how far the head turned from one of these looks to the other; and whether that id was there still AFTER
 seconds behind the word. **A face of the same id through those two seconds hadn't gone;** were there two before, it may be the other one's. Reads `room/stood_up`, `humans/faces/tracked`, `body/joint_states`. Numbers alone, no ids, no clock times: prints are public.
+Its last line holds the signs of the head's turns against the record itself, and no page: from one look to the next a face goes mostly the way the turning head sends it. *Up and down, and then left and right, were the wrong way round here on 31 December, by the page.*
 """
 import argparse, bisect, datetime, glob, heapq, math, re, sys
 
 import before_it_stood_up
-from looked_there import ICT, joints, turn
+from looked_there import ICT, joints, turn, turned_to
 
 NEAR, REACH = 0.14, 1.0  # the judge's own
 GONE, LOST, BACK, AFTER = 2_000, 1_000, 5_000, 5_000  # ms: `STOOD_GONE_US`; the loss itself falls into the second ahead of that; how long before it is looked at; and behind the word
+
+
+def signs(looks, pointed):
+    """Of the moves of a face from a look to the next that a turning head explains by a hundredth of the picture or more: how many went that way, across and up or down."""
+    went = {"across": [0, 0], "up or down": [0, 0]}
+    for (one, was), (two, now) in zip(looks, looks[1:]):
+        if two - one > 500 or not (pointed(one) and pointed(two)):
+            continue
+        for name in set(was) & set(now):
+            # `looks` has them in heights of the picture: back to its shares.
+            (x, y, _), (a, b, _) = was[name], now[name]
+            there = turned_to(x * 3 / 4, y, pointed(one), pointed(two))
+            for way, by_head, moved in (("across", there[0] - x * 3 / 4, (a - x) * 3 / 4), ("up or down", there[1] - y, b - y)) if there else ():
+                if abs(by_head) >= 0.01 and moved:
+                    went[way][0] += by_head * moved > 0
+                    went[way][1] += 1
+    return " · ".join(f"{way} {same} of {many}" for way, (same, many) in went.items())
 
 
 def count(rows, start, end):
@@ -57,7 +75,7 @@ def count(rows, start, end):
         still = any(known & set(faces) for when, faces in looks if at + AFTER <= when <= at + 2 * AFTER)
         others = sum(bool(faces) and not known & set(faces) for _, faces in gone)
         out.append(f"| no. {number} | {len(known)} | {len(gone)} | **{len(same)}** | {others} | {jump:.1f} | {'–' if turned is None else format(turned, '.0f')} | {'yes' if still else 'no'} |")
-    return "\n".join(out + ["", f"In half of the looks or more of those two seconds the same face was there: **{never} of {len(ups)}**. The judge's reach is {REACH:.0f} height."])
+    return "\n".join(out + ["", f"In half of the looks or more of those two seconds the same face was there: **{never} of {len(ups)}**. The judge's reach is {REACH:.0f} height.", f"The faces went the way the head sent them: {signs(looks, pointed)}"])
 
 
 def test():
@@ -77,6 +95,16 @@ def test():
     assert lines[0] == "| no. 1 | 1 | 20 | **20** | 0 | 2.0 | 30 | yes |", told
     assert lines[1].startswith("| no. 2 | 1 | 20 | **0** | 0 |") and lines[2].startswith("| no. 3 | 1 | 20 | **0** | 20 |") and lines[3].startswith("| no. 4 | 1 | 20 | **0** | 0 |"), told
     assert "**1 of 4**" in told and not re.search(r"\d\d:\d\d", told), told
+    # The head turns left and up, and somebody who sits still goes right and down in the picture.
+    moved = [(0, 0, 0), (100, 3, 0), (200, 3, 4)]
+    still = []
+    for at, left, up_by in moved:
+        x, y = turned_to(0.5, 0.5, (0, 0), (left, up_by))
+        still.append((t0 + at, {"a": (x * 4 / 3, y, 0.2)}))
+    assert still[1][1]["a"][0] > still[0][1]["a"][0] and still[2][1]["a"][1] > still[1][1]["a"][1]
+    where = {t0 + at: (left, up_by) for at, left, up_by in moved}
+    assert signs(still, where.get) == "across 1 of 1 · up or down 1 of 1"
+    assert signs(still, lambda at: tuple(-one for one in where[at])) == "across 0 of 1 · up or down 0 of 1"
     print("ok")
 
 

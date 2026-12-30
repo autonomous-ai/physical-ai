@@ -8,7 +8,7 @@ For each `left`: where the last face stood of somebody near (its middle across t
 place where they had sat was in the picture at all, by the head's turn and the lens; how much of it the head pointed
 within SAME degrees of that, how far off it was in the middle and at most, and how long at a stretch it looked there. A face at the edge is lost by a small turn, and one in the middle by a large one.
 Whether they had gone no script can say. Reads `world/events`, `humans/faces/tracked`, `body/joint_states`. Numbers alone.
-Not `body/posture`: its `pitch_rad` is the head's joint alone, which counts downwards, though its contract says up, and the arm turns the camera as well.
+Not `body/posture`: its `yaw_rad` and `pitch_rad` are the joints as they count, to the right and downwards, though its contract says left and up, and the arm turns the camera as well (Learn on #13270).
 """
 import argparse, base64, bisect, datetime, glob, gzip, heapq, json, math, re, sys
 
@@ -22,11 +22,11 @@ STEP = 0.5  # degrees: less than this is the same pointing, told once a second
 
 
 def pointing(joints):
-    """Where the camera points, (left, up) in degrees, as `aim()` in `os/crates/msgs/src/head_settle.rs` has it: about the base, and down in the arm's plane, the head's pitch and the shoulder less the elbow."""
+    """Where the camera points, (left, up) in degrees, as `aim()` in `os/crates/msgs/src/head_settle.rs` has it: about the base, and down in the arm's plane, the head's pitch and the shoulder less the elbow. All of them count to the right and downwards."""
     at = dict(zip(joints.get("name") or [], joints.get("position") or []))
     if not all(name in at for name in ("base_yaw", "shoulder", "elbow", "head_pitch")):
         return None
-    return math.degrees(at["base_yaw"]), -math.degrees(at["head_pitch"] + at["shoulder"] - at["elbow"])
+    return -math.degrees(at["base_yaw"]), -math.degrees(at["head_pitch"] + at["shoulder"] - at["elbow"])
 
 
 def turn(aims, at, joints):
@@ -160,12 +160,12 @@ def count(rows, start, end, clocks=False):
 
 
 def joints(yaw, up=0.0, arm=0.0):
-    """For tests: a body that points there, with `arm` degrees of it by the shoulder."""
-    return {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"], "position": [math.radians(one) for one in (yaw, arm, 0, 0, -up - arm)]}
+    """For tests: a body that points there, left and up positive, with `arm` degrees of it by the shoulder."""
+    return {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"], "position": [math.radians(one) for one in (-yaw, arm, 0, 0, -up - arm)]}
 
 
 def test():
-    assert [round(one, 6) for one in pointing(joints(5, 20, 7))] == [5, 20] and pointing({"name": ["base_yaw"], "position": [0]}) is None
+    assert [round(one, 6) for one in pointing(joints(5, 20, 7))] == [5, 20] and pointing({"name": ["base_yaw", "shoulder", "elbow", "head_pitch"], "position": [0.1, 0, 0, 0.1]})[0] < 0 and pointing({"name": ["base_yaw"], "position": [0]}) is None
     # The elbow turns the other way to the shoulder: both rising alike carry the head up and turn nothing.
     assert round(pointing({"name": ["base_yaw", "shoulder", "elbow", "head_pitch"], "position": [0, 0.4, 0.4, 0]})[1], 6) == 0
     t0, rows = 1_798_600_000_000, []
