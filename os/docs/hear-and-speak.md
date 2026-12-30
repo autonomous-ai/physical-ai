@@ -246,6 +246,14 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
+- **Silence inside an ask is told in the journal too** (#13224), once it ends, in one line:
+  `pai-sound: <ask> ended with silence in it: N ms never came, in K stretch(es), the first M ms in; N ms paused with
+  nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
+  ask ends `failed`). *Paused* is silence while nothing more was in hand and the ask wasn't over: its sound came too late,
+  or the voice stood still on purpose (somebody talked); `pai-speak`'s journal beside it says which. That one ends
+  `whole`. Silence before an ask's first sample isn't counted, and an ask without either leaves no line. Until
+  30 December only the running total of the first kind was kept (`speaker_lost_samples`), and the second nowhere.
+
 - **A lost message can't keep the lamp talking.** Each piece goes once, as the bus says whether it arrived. What
   `speaker/played` told last holds for 200 ms, and it tells more all the while something sounds. Only once it holds no
   longer and the ask has no end, `pai-speak` says its newest (a piece, `last` or `drop`) again, and `pai-sound` answers each of them with `ended` again. An ask it

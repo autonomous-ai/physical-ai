@@ -144,6 +144,39 @@ fn a_lost_block_is_silence_of_its_length_and_was_not_heard() {
     card.play(4);
     assert_eq!(card.ends(), [(Some("a"), PlayedEnd::Failed); 2]);
     assert_eq!(card.player.lost, 480);
+    // The journal is told once, with how long and where (#13224).
+    let ms = |samples: u64| samples * 1_000 / u64::from(pai_audio::RENDER_RATE);
+    assert_eq!(
+        card.player.told_silences,
+        [format!(
+            "a ended with silence in it: {} ms never came, in 1 stretch(es), the first {} ms in",
+            ms(480),
+            ms(480)
+        )]
+    );
+}
+
+/// Nothing more in hand and the ask not over: the card plays silence and waits. That ends `Whole`, and is told too, as the
+/// likeliest break in a word: sound that came too late (#13224).
+#[test]
+fn a_pause_inside_an_ask_is_told_once_it_ends_whole() {
+    let mut card = Card::default();
+    card.player.take(say("a", 0), sound(0, 480));
+    card.play(4);
+    card.player.take(say("a", 480), sound(480, 240));
+    card.player.take(last("a", 720), Vec::new());
+    card.play(4);
+    assert_eq!(card.ends(), [(Some("a"), PlayedEnd::Whole)]);
+    assert_eq!(card.player.lost, 0);
+    let ms = |samples: u64| samples * 1_000 / u64::from(pai_audio::RENDER_RATE);
+    assert_eq!(
+        card.player.told_silences,
+        [format!(
+            "a ended with silence in it: {} ms paused with nothing in hand, in 1 stretch(es), the first {} ms in",
+            ms(480),
+            ms(480)
+        )]
+    );
 }
 
 /// The same at the end, where only `last` tells of it: with no sound of its own, and for a block that didn't fit in
@@ -162,6 +195,9 @@ fn a_block_lost_at_the_end_is_silence_of_its_length_too() {
     let (gap, whole) = (PlayedEnd::Failed, PlayedEnd::Whole);
     assert_eq!(card.ends(), [(Some("a"), gap), (Some("b"), whole)]);
     assert_eq!(card.player.lost, 480);
+    // Only the ask with silence in it is told, not the whole one.
+    assert_eq!(card.player.told_silences.len(), 1);
+    assert!(card.player.told_silences[0].starts_with("a ended with "), "{:?}", card.player.told_silences);
 
     let mut player = Player::default();
     let most = MOST_IN_HAND as u64;

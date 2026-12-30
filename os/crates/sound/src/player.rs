@@ -11,6 +11,38 @@ const MOST_IN_HAND: usize = RENDER_RATE as usize * 10;
 /// A stretch on `speaker/played`, 20 ms.
 const STRETCH: usize = (RENDER_RATE as u128 * SpeakerPlayed::STRETCH.as_millis() / 1_000) as usize;
 
+/// One kind of silence written into an ask that had begun, for the journal line at its end (#13224).
+#[derive(Default)]
+struct Silences {
+    samples: u64,
+    stretches: u32,
+    /// The ask's sample where the first began.
+    first: Option<u64>,
+}
+
+impl Silences {
+    /// `samples` more at the ask's sample `at`; `goes_on` when they follow the last without sound between.
+    fn add(&mut self, at: u64, samples: usize, goes_on: bool) {
+        if !goes_on || self.stretches == 0 {
+            self.stretches += 1;
+        }
+        self.first.get_or_insert(at);
+        self.samples += samples as u64;
+    }
+
+    fn told(&self, what: &str) -> Option<String> {
+        let ms = |samples: u64| samples * 1_000 / u64::from(RENDER_RATE);
+        (self.samples > 0).then(|| {
+            format!(
+                "{} ms {what}, in {} stretch(es), the first {} ms in",
+                ms(self.samples),
+                self.stretches,
+                ms(self.first.unwrap_or(0))
+            )
+        })
+    }
+}
+
 /// An ask whose sound is still to come or to play.
 struct Ask {
     of: Arc<str>,
@@ -20,6 +52,15 @@ struct Ask {
     total: Option<u64>,
     /// Whether a sample of it was lost.
     gap: bool,
+    /// Stretches in the middle that never came, a later one being there: the ask ends `Failed`.
+    lost: Silences,
+    /// Silence while nothing more was in hand and the ask wasn't over: its sound came too late, or the voice stood still
+    /// on purpose. The ask still ends `Whole`.
+    paused: Silences,
+    /// The last block for the card ended in such a pause.
+    pausing: bool,
+    /// Where the last lost stretch ended.
+    lost_end: u64,
     /// In order, with the place of each block's first sample.
     blocks: VecDeque<(u64, Vec<i16>)>,
     in_hand: usize,
@@ -89,6 +130,9 @@ pub struct Player {
     heard: Option<Stretch>,
     /// Samples lost on the way, or not taken.
     pub lost: u64,
+    /// A line for each ask that ended with silence written inside it, for the journal (#13224): until then a break in
+    /// a word left no trace there of which answer it was in, or where.
+    pub told_silences: Vec<String>,
 }
 
 impl Player {
@@ -145,6 +189,10 @@ impl Player {
                         next: 0,
                         total: None,
                         gap: false,
+                        lost: Silences::default(),
+                        paused: Silences::default(),
+                        pausing: false,
+                        lost_end: 0,
                         blocks: VecDeque::new(),
                         in_hand: 0,
                         last: None,
@@ -197,6 +245,13 @@ impl Player {
             };
             if ask.blocks.is_empty() && next <= ask.next {
                 let ask = self.asks.pop_front().expect("the first ask");
+                let parts: Vec<String> = [ask.lost.told("never came"), ask.paused.told("paused with nothing in hand")]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                if !parts.is_empty() {
+                    self.told_silences.push(format!("{} ended with silence in it: {}", ask.of, parts.join("; ")));
+                }
                 let how = if ask.gap {
                     PlayedEnd::Failed
                 } else {
@@ -211,7 +266,10 @@ impl Player {
             if next > ask.next {
                 let gap = (next - ask.next).min(room as u64) as usize;
                 block[at..at + gap].fill(0);
+                ask.lost.add(ask.next, gap, ask.lost_end == ask.next);
                 ask.next += gap as u64;
+                ask.lost_end = ask.next;
+                ask.pausing = false;
                 ask.gap = true;
                 self.lost += gap as u64;
                 self.made.push_back(Part::Silence(gap));
@@ -233,9 +291,19 @@ impl Player {
             *from += frames as u64;
             ask.next = *from;
             ask.in_hand -= frames;
+            ask.pausing = false;
             at += frames;
         }
         if at < block.len() {
+            // An ask that has begun, with nothing in hand and not over, waits for its sound: a pause inside it.
+            if let Some(ask) = self.asks.front_mut()
+                && ask.next > 0
+                && ask.blocks.is_empty()
+                && ask.total.is_none()
+            {
+                ask.paused.add(ask.next, block.len() - at, ask.pausing);
+                ask.pausing = true;
+            }
             block[at..].fill(0);
             self.made.push_back(Part::Silence(block.len() - at));
         }
