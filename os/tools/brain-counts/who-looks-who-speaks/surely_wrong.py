@@ -17,7 +17,8 @@ always alike and no person's, so a yes says little of people and a no says much.
 
 **With `--played FOLDER`** (30 Dec, once for each list): the lines a list played aloud while somebody sat in view (`played_lines.py`). A loudspeaker said them and nobody in view, so the same count and the same bar go for them: at most 1 in 10
 with a face beside them at the end, from twenty on ten occasions. An occasion is a case of the list: each has a sentence and a talk of its own, and by the minute it would hang on
-the pauses of the player whether thirty of them are one or thirty (Look-up, 8209917462 on #13196); that number stands beside it. Fewer than half of the plays found among the lines: no verdict, as the clocks may lie apart. Beside it how many had one at any moment. And the table without them, as they were nobody's to name. A voice from a loudspeaker isn't a person's behind the sofa, but the words are
+the pauses of the player whether thirty of them are one or thirty (Look-up, 8209917462 on #13196); that number stands beside it. And on how many sittings and beside how many faces they fell: under three
+sittings the verdict says that it was beside few people alone. Fewer than half of the plays found among the lines: no verdict, as the clocks may lie apart. Beside it how many had one at any moment. And the table without them, as they were nobody's to name. A voice from a loudspeaker isn't a person's behind the sofa, but the words are
 new each time and somebody sits there who may be moving their lips.
 
 **Bar, from before any run:** the first two together on at most 1 in 10 of the lines on which a face was told; under twenty such lines nothing is said. **It can show that the row is missed and never that it is
@@ -34,7 +35,7 @@ import other_lamp
 import played_lines
 import three_models as day_of
 
-ENOUGH, APART_MS, OCCASIONS = 20, 60_000, 10
+ENOUGH, APART_MS, OCCASIONS, SITTINGS = 20, 60_000, 10, 3
 
 
 def faces_told(names, since, until):
@@ -102,7 +103,7 @@ def of_the_other(rows, told, theirs=None):
                 if name in theirs:
                     last[name] = [(at, how[1] if how[0] == "face" else None)]
     if day.offset is None:
-        return [], []
+        return {}, []
     seen = {}
     for name, span in spans.items():
         begin, end = ((us + day.offset) / 1000 for us in span)
@@ -111,18 +112,30 @@ def of_the_other(rows, told, theirs=None):
     return seen, [name for name in seen if last[name] and last[name][0][1]]
 
 
+def beside(rows, seen):
+    """(sittings, faces) that the lines of `seen` fell on: a sitting ends with a minute in which no face was seen, and the faces are those in view as each line began, one person under several ids once."""
+    rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
+    day, looks = day_of.Day(rows), [(at, body["faces"]) for at, topic, body in rows if topic == day_of.FACES and body.get("faces")]
+    times = [at for at, _ in looks]
+    first = {name: bisect.bisect_left(times, at) for name, at in seen.items()}
+    faces = {day.who(one["id"], times[n]) for n in first.values() for one in looks[n][1]}
+    return occasions([times[n] for n in first.values()], times), len(faces)
+
+
 def ever(rows, told, theirs):
     """Of `theirs`, those with a face beside them at any moment."""
     entries = {name for _, topic, body in rows if topic == day_of.WORLD and body for name, how in (body.get("said") or {}).items() if how[0] == "face"}
     return {name for name in theirs if name in entries or any(face for _, face in told.get(name, ()))}
 
 
-def show_other(seen, wrong, whose="the other lamp's lines", cases=None, found=True):
-    """`seen`: {line: ms}. `cases`: {line: the list's case}, for a list's lines."""
+def show_other(seen, wrong, whose="the other lamp's lines", cases=None, found=True, sat=None):
+    """`seen`: {line: ms}. `cases`: {line: the list's case}, for a list's lines. `sat`: what `beside` says: thirty cases beside one person are one person still (Stage, 8210133221 on #13196)."""
     minutes = occasions(seen.values())
     many = minutes if cases is None else len({cases[name] for name in seen})
     few = len(seen) < ENOUGH or many < OCCASIONS
     verdict = "no verdict, fewer than half of the plays found" if not found else "too few" if few else "missed" if len(wrong) * 10 > len(seen) else "held, for this voice alone"
+    if sat:
+        verdict += f"; on {sat[0]} sittings, {sat[1]} faces" + (", so beside few people alone" if sat[0] < SITTINGS and verdict.startswith(("held", "missed")) else "")
     print(f"\n{whose} with a face in view: {len(seen)}, on {many} occasions{'' if cases is None else f' ({minutes} by the minute)'}; a face beside them at the end, surely wrong: {len(wrong)}: {verdict}")
     return verdict
 
@@ -171,6 +184,12 @@ def test():
     assert [show_other(far, wrong) for wrong in ([1, 2], [1, 2, 3])] == ["held, for this voice alone", "missed"]
     assert [show_other(near, [1, 2, 3]), show_other(near, [1, 2, 3], cases={n: n for n in near}), show_other(near, [1, 2, 3], cases={n: n // 3 for n in near}), show_other(near, [], cases={n: n for n in near}, found=False)] == [
         "too few", "missed", "too few", "no verdict, fewer than half of the plays found"]
+    each = {n: n for n in near}
+    assert [show_other(near, [], cases=each, sat=sat) for sat in ((2, 2), (3, 4))] == ["held, for this voice alone; on 2 sittings, 2 faces, so beside few people alone", "held, for this voice alone; on 3 sittings, 4 faces"]
+    # One person under two ids stays through two lines; another comes when a minute was empty; the last look of the record has no line.
+    look = lambda at, name: (at, day_of.FACES, {"faces": [{"id": name, "ymin": .1, "ymax": .4, "yaw": 0}]})
+    rows = [(0, day_of.ACT, {"at_us": 0}), (1, day_of.WORLD, say()), *(look(n * 1_000, "f1" if n < 45 else "f1b") for n in range(1, 90)), look(160_000, "f2"), look(400_000, "f3")]
+    assert (beside(rows, {"a": 2_000, "b": 80_000}), beside(rows, {"a": 2_000, "b": 80_000, "c": 159_500}), beside(rows, {})) == ((1, 1), (2, 2), (0, 0)), beside(rows, {"a": 2_000, "b": 80_000, "c": 159_500})
     # Played aloud beside somebody: the line of the list, one with somebody's own words in it, a typed one, a person's own, and one heard a minute later.
     said = "Hey Lamp, how far is the moon from here?"
     heard = [("p1", 2_000, "Hey Lamp how far is the moon from here"), ("p2", 102_000, "Hey Lamp how far is no I told them Tuesday would be fine"), ("p3", 202_000, said), ("p4", 302_000, "Shall we have lunch?"), ("p5", 460_000, said)]
@@ -211,7 +230,8 @@ def main():
         theirs = played_lines.lines(rows, played, day_of.LINE, day_of.VERDICT)
         print(f"\n## Without the {len(theirs)} lines that a list played, of {len(played)} plays\n")
         show(count([row for row in rows if not (row[1] == day_of.LINE and row[2] and row[2].get("line") in theirs)], told))
-        show_other(*of_the_other(rows, told, theirs), whose="a list's lines, played aloud,", cases=theirs, found=2 * len(theirs) >= len(played))
+        seen, wrong = of_the_other(rows, told, theirs)
+        show_other(seen, wrong, whose="a list's lines, played aloud,", cases=theirs, found=2 * len(theirs) >= len(played), sat=beside(rows, seen))
         print(f"with a face beside them at any moment: {len(ever(rows, told, theirs))} of {len(theirs)}")
 
 
