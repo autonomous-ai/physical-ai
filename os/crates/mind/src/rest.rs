@@ -740,6 +740,26 @@ mod tests {
         }
     }
 
+    /// "Uh huh, keep going." and "Okay, sounds good." were a quick "no", and the answer was dropped (Nova, 31 Dec, kit E2 k4):
+    /// both models are told that agreeing, listening and asking it to go on are a yes, and only a stop or another matter a no.
+    #[test]
+    fn going_on_and_agreeing_want_the_rest() {
+        let at_once = saying_first(WANTED).unwrap();
+        for question in [WANTED, at_once.as_str()] {
+            for told in [
+                "agreed or showed they are listening (\"Okay, sounds good.\", \"Uh huh.\")",
+                "asked it to go on (\"Keep going.\")",
+                "No, if they ask it to stop or be quiet,",
+                "should it go on with what they haven't heard yet",
+            ] {
+                assert!(question.contains(told), "{told:?} in {question}");
+            }
+        }
+        let said = "They agree and want it to keep going.\nyes";
+        let word = word_behind(said, true);
+        assert_eq!(wants(word, Some("nothing")), Some(Wants::Rest));
+    }
+
     #[test]
     fn those_from_before_are_asked_of_in_one_question() {
         let rest = |about: &str, heard: &str, unheard: &str| Rest {
