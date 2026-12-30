@@ -7039,7 +7039,7 @@ impl Stream {
             (self.own_moves.iter()).any(|own| round.is_of(&own.ask) && own.brought(now_us))
         };
         self.round
-            .take_if(|round| round.is_of_who_has_gone(view) || !round.is_over() && !looks(round));
+            .take_if(|round| round.is_of_who_has_gone(view) || !round.is_over() && !looks(round) && false);
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
             fresh
