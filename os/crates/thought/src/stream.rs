@@ -2341,7 +2341,7 @@ pub struct Stream {
     heard_us: Option<u64>,
     /// Since when it can't think, and whether for want of the world: else it can't reach its model.
     gap: Option<(u64, bool)>,
-    /// Since when its eyes and ears are shut on purpose, and when they opened last: nobody knows what was said or done in between.
+    /// Since when its eyes and ears are shut, and when they opened last: nobody knows what was said or done in between.
     shut_us: Option<u64>,
     opened_us: Option<u64>,
     /// The history's length when a summary last failed: tried again only once it grows.
@@ -4628,7 +4628,7 @@ impl Stream {
         }
     }
 
-    /// Its eyes and ears were shut because somebody wanted it so, and are open again. That is told as it is: without a word on it an hour asleep read
+    /// Its eyes and ears were shut, by a person or as the gate begins anew, and are open again. That is told as it is: without a word on it an hour asleep read
     /// "nothing has been said for 1 h" (Welcome on #13196, 30 Dec).
     fn opens_again(&mut self, closed: bool, now_us: u64, fresh: &mut Fresh) {
         if closed {
@@ -4645,7 +4645,7 @@ impl Stream {
         self.opened_us = Some(now_us);
         if self.last_whole_us.is_some() {
             fresh.own.push(format!(
-                "for {long} your eyes and ears were shut, as somebody wanted it: you don't know what was in between"
+                "for {long} your eyes and ears were shut: you don't know what was in between"
             ));
         }
     }
