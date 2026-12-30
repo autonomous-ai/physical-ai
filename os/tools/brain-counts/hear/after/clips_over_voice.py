@@ -2,6 +2,7 @@
 """What we played into the lamp's own speech, cut out for `hear/first_words.py` (laptop team): CLIPS.tsv and one record a play.
 
     clips_over_voice.py OUT RUN…      # RUN/cases.jsonl(.gz), RUN/lamp/{hearing_line,speaker_played,voice_saying,mic2_over_voice}.jsonl(.gz)
+OUT/QUIET.tsv: the same for what was said into its silence. Read it with the same reader first: a word it doesn't get there says nothing over the voice either.
 OUT/CLIPS.tsv: name, record, what was said, what the lamp was saying, the line's id. OUT/<run>.jsonl.gz: `mic2/over_voice` and `hearing/line` of that play in one file, as first_words.py reads one.
 The line: open from the clip's beginning to 2 s behind its end, the one with the most of its words; a clip without a line stands in no row and is counted.
 OUT holds sound and words: it's made readable for its owner alone and stays on the Mac. Printed are counts, no word."""
@@ -13,7 +14,7 @@ def rows(p):
         try: d = json.loads(l); yield d["header"]["at_us"], json.loads(base64.b64decode(d["payload_b64"]))
         except (ValueError, KeyError, TypeError): continue
 W = lambda s: re.findall(r"[a-z0-9']+", (s or "").lower())
-os.umask(0o077); out = sys.argv[1]; os.makedirs(out, exist_ok=True); made = []
+os.umask(0o077); out = sys.argv[1]; os.makedirs(out, exist_ok=True); made, still = [], []
 for r in sys.argv[2:]:
     r = os.path.expanduser(r.rstrip("/")); run = os.path.basename(r); N = collections.Counter()
     sound = path(r + "/lamp", "mic2_over_voice")
@@ -31,13 +32,13 @@ for r in sys.argv[2:]:
         for n, s in enumerate(c["said"]):
             if not s.get("from") or not s.get("words"): continue
             a, z = s["from"] * 1000 - off, s["to"] * 1000 - off
-            if not any(a - 1e6 <= t <= a + 1.5e6 for t, _ in on): N["into its silence"] += 1; continue
-            N["into its voice"] += 1; near = [(k, x) for k, x in L.items() if x["a"] < z + 2e6 and x["z"] > a and x["a"] > a - 3e7]
+            over = any(a - 1e6 <= t <= a + 1.5e6 for t, _ in on); N["into its voice" if over else "into its silence"] += 1; near = [(k, x) for k, x in L.items() if x["a"] < z + 2e6 and x["z"] > a and x["a"] > a - 3e7]
             best = max(near, key=lambda k: (len(k[1]["w"] & set(W(s["words"]))), k[1]["a"]), default=None)
-            if not best: N["of these without a line"] += 1; continue
+            if not best: N["without a line, " + ("into its voice" if over else "into its silence")] += 1; continue
             told = " ".join(t for at, t in say if a - 2e7 <= at <= z + 1e6)
-            made.append((f"{run}-{c['id']}-{n + 1}", f"{os.path.abspath(out)}/{run}.jsonl.gz", s["words"], re.sub(r"\s+", " ", told), best[0]))
+            (made if over else still).append((f"{run}-{c['id']}-{n + 1}", f"{os.path.abspath(out)}/{run}.jsonl.gz", s["words"], re.sub(r"\s+", " ", told), best[0]))
     with gzip.open(f"{out}/{run}.jsonl.gz", "wt", compresslevel=4) as f:
         for p in (sound, path(r + "/lamp", "hearing_line")): f.writelines(l for l in opened(p) if '"payload_b64"' in l)
     print(run, dict(N))
-open(out + "/CLIPS.tsv", "w").writelines("\t".join(m) + "\n" for m in made); print("rows in CLIPS.tsv:", len(made))
+open(out + "/CLIPS.tsv", "w").writelines("\t".join(m) + "\n" for m in made)
+open(out + "/QUIET.tsv", "w").writelines("\t".join(m) + "\n" for m in still); print("rows in CLIPS.tsv:", len(made), "| in QUIET.tsv:", len(still))
