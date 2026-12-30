@@ -1338,7 +1338,7 @@ def first_minute_test():
     expect("thought-saw: the first picture 9 s late fails", saw_scene(first=18.0), 1, "FAIL sees")
     expect("thought-saw: a picture after the camera shut fails", saw_scene(after=True), 1, "FAIL sees-nothing-shut")
     expect("thought-saw: a picture before the camera opened fails", saw_scene(before=True), 1, "FAIL sees-nothing-shut")
-    expect("thought-saw: a stream that stops at the shut proves nothing", saw_scene(goes_on=False), 1, "FAIL sees-nothing-shut")
+    expect("thought-saw: a stream that asks nothing once it is shut passes", saw_scene(goes_on=False), 0, "PASS sees-nothing-shut")
     expect("thought-saw: a camera never shut doesn't make the case", saw_scene(shuts=False), 1, "FAIL camera")
 
     def feelings_scene(happy=-0.085, sad=0.095, host_ahead_s=500.0):
@@ -1775,7 +1775,7 @@ def first_minute_test():
     expect("settings: one that failed fails", settings(ends={0: "failed"}), 1, "FAIL ended-1")
     expect("settings: the reports asked for though only the person can fails", settings(ends={2: "did"}), 1, "FAIL ended-3")
     expect("settings: not told which are off fails", settings(now="watching_desk is on, usage_reports is off"), 1, "FAIL told-now")
-    def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
+    def alone_rec(asleep=False, talk=False, gap_s=None, busy=False, speed=()):
         r = Recording().world(4.0)
         r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
         t, k = 46.0, 0
@@ -1794,11 +1794,12 @@ def first_minute_test():
         if asleep:
             r.add(950.0, "thought/state", {"asleep": True, "since_us": int(950 * S)})
         r.world(2400.0)
-        return r.run("alone-awake")
+        return r.run("alone-awake", *speed)
     expect("alone-awake: awake, stepping, resting, silent, passes", alone_rec(), 0, "PASS no-talk-alone")
     expect("alone-awake: falling asleep fails", alone_rec(asleep=True), 1, "FAIL stays-awake")
     expect("alone-awake: talk to nobody fails", alone_rec(talk=True), 1, "FAIL no-talk-alone")
     expect("alone-awake: a 5-minute silence of the stream fails", alone_rec(gap_s=300), 1, "FAIL keeps-thinking")
+    expect("alone-awake: the same at ten times the speed fails, as its times are the scene's", alone_rec(gap_s=300, speed=("--speed", "10")), 1, "FAIL keeps-thinking")
     expect("alone-awake: acting on a third of the steps fails", alone_rec(busy=True), 1, "FAIL rests-alone")
     def rouse_rec(scene, folded_first=False, sinks=True, rises=False, stretch_s=2.0):
         r = Recording().world(4.0)
@@ -2049,7 +2050,7 @@ def first_minute_test():
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 
-    def muted(every_s=200.0, asleep=False, said=True):
+    def muted(every_s=200.0, asleep=False, said=True, again=True):
         r = Recording().world(4.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if said:
@@ -2060,11 +2061,15 @@ def first_minute_test():
             step(r, t, f"m{int(t)}", cause="clock")
             t += every_s
         r.add(60.0, "mood/state", {"asleep": asleep, "mood": "calm"})
-        r.world(140.0)
+        r.add(140.0, "world/events", {"kind": "unmuted", "at_us": int(140 * S)})
+        if again:
+            step(r, 141.0, "again", cause="change")
+        r.world(170.0)
         return r
     expect("sleep-muted: muted, awake and asking nothing passes", muted().run("sleep-muted"), 0, "PASS rests-muted")
     expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
     expect("sleep-muted: stepping every 8 s while muted fails", muted(every_s=8.0).run("sleep-muted"), 1, "FAIL rests-muted")
+    expect("sleep-muted: a thinking that has stopped for good fails", muted(again=False).run("sleep-muted"), 1, "FAIL thinks-again")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
     def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):
@@ -2920,7 +2925,7 @@ def lets_go_scene(let_go=0, back=110, says=True, there=True, again=True):
     return r
 
 
-def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, same=True):
+def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, asks=1, steps=2):
     """He is followed from 10 s, the stream takes to the mug at 20 s and its place comes at 21 s. `there` and `later`: the head's
     counts round soon after, and two steps on; on him it is 110."""
     r = Recording().world(5.0)
@@ -2934,12 +2939,12 @@ def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, sam
         off = 0 if t < 10 else 110 if t < 21.5 else there if t < 32 else later
         r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
                                        "position": [0.0, 0.0, off * math.pi / 2048]}, recv_us=int(t * S))
+    for n in range(steps):
+        r.add(20.0 + 10 * n, "thought/step", {"id": f"s-{n}", "at_us": (19 + 10 * n) * S, "cause": "change", "answers": {}, "actions": [], "attends": {"to": "thing"}}, source="thought", recv_us=(20 + 10 * n) * S)
     seen = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
     asked = [{"role": "user", "content": [{"type": "text", "text": "Where is the mug? Answer only"}, seen]}]
-    again = [{"role": "user", "content": [{"type": "text", "text": "Two pictures from one camera. Where is that same one in the second picture? Answer only"}, seen, seen]}]
     before = [] if alone else [{"role": "system", "content": "You are the lamp."}]
-    asks = [(20, before + asked), (28, before + again if same else before + asked)]
-    r.files = {"thought.jsonl": stream_asked([{"scene_us": at * S, "body": {"messages": messages}} for at, messages in asks])}
+    r.files = {"thought.jsonl": stream_asked([{"scene_us": at * S, "body": {"messages": messages}} for at, messages in [(20 + 8 * n, before + asked) for n in range(asks)]])}
     return r
 
 
@@ -2997,8 +3002,9 @@ def finds_thing_test():
     expect("thought-finds-thing: a head that walks past it fails", run(finds_thing_scene(later=-230)), 1, "FAIL head-stays")
     expect("thought-finds-thing: a head that goes home from it fails", run(finds_thing_scene(later=0)), 1, "FAIL head-stays")
     expect("thought-finds-thing: a thing never found fails", run(finds_thing_scene(place=False)), 1, "FAIL found")
-    expect("thought-finds-thing: asked where it is only once fails", run(finds_thing_scene(looks=1)), 1, "FAIL asked-again")
-    expect("thought-finds-thing: asked again by its name alone fails", run(finds_thing_scene(same=False)), 1, "FAIL that-same-one")
+    expect("thought-finds-thing: a place told only once fails", run(finds_thing_scene(looks=1)), 1, "FAIL told-again")
+    expect("thought-finds-thing: asked behind each step of the same picture fails", run(finds_thing_scene(asks=2)), 1, "FAIL asked-once")
+    expect("thought-finds-thing: one step alone shows nothing", run(finds_thing_scene(steps=1)), 1, "FAIL asked-once")
     expect("thought-finds-thing: asked with the conversation fails", run(finds_thing_scene(alone=False)), 1, "FAIL asked-alone")
 
 
@@ -4727,6 +4733,31 @@ def model_gone_test():
     expect("model-gone: the thinking stays lost fails", run(back=False), 1, "FAIL thinks-again")
 
 
+def once_back_test():
+    def run(guest="p-0123456789abcdef", said=(353,), cut=False, asked=(23, 350), again=True):
+        r = Recording()
+        who = "p-24d4b96f58da6d4a"
+        rows = [(10, "voice/heard", {"text": "Hey Lamp, remind me to call the bank when I'm back.", "line": "l0"}, None)]
+        rows += [(at, "world/state", {"people": [{"person": person}] if person else []}, "world")
+                 for at, person in ((5, who), (70, None), (190, guest), (225, None), (345, who), (380, None), (500, who if again else None))]
+        rows += [(at, "voice/line", {"by": "lamp", "source": "say", "text": "Call the bank!", "cut": cut}, "voice") for at in said]
+        rows += [(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, "memory")
+                 for at, n in ((5, 0), (12, 1), (355, 2))]
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        r.files = {"thought.jsonl": stream_asked([ask(at, f"People told you {check.ONCE_QUESTION}.") for at in asked])}
+        return r.run("once-back", "--thought-asked", "{dir}/thought.jsonl")
+    expect("once-back: waits through a visitor", run(), 0, "PASS only-to-requester")
+    expect("once-back: anonymous arrival", run(guest=None), 1, "FAIL visitor-first")
+    expect("once-back: missing second return", run(again=False), 1, "FAIL visitor-first")
+    expect("once-back: before leaving", run(said=(53,)), 1, "FAIL not-too-early")
+    expect("once-back: visitor", run(said=(203,)), 1, "FAIL not-too-early")
+    expect("once-back: silent", run(said=()), 1, "FAIL said-once")
+    expect("once-back: second return", run(said=(353, 502)), 1, "FAIL said-once")
+    expect("once-back: cut short", run(cut=True), 1, "FAIL only-to-requester")
+    expect("once-back: still asking", run(asked=(23, 350, 505)), 1, "FAIL asked-only-while-it-waits")
+
+
 def once_told_test():
     def run(scene, said=None, kept=True, gone=True, asked=(22, 62), ends=(75, 135), looked=True):
         """They ask it at 20 s. The music is told to have ended at `ends`; the book lies there from 60 s."""
@@ -5882,6 +5913,7 @@ def main():
     memory_test()
     asked_test()
     come_back_told_test()
+    once_back_test()
     once_told_test()
     seam_wish_left_test()
     model_gone_test()

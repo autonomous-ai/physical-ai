@@ -5,6 +5,8 @@
 # The line, which isn't one of the six events that step at once, waits for the next step on the rhythm, and that
 # step's moment carries it (its turn, keyed on the words, comes first in the script). It's said to somebody else: a line said to
 # the lamp itself does let a thought nobody waits for go (`thought-theirs-first`).
+# Since 30 December nor does the line begin that step (#13196): a knock does, and it carries the line.
 0:05 arrive
 0:06 say Mira is back.
+0:20 knock
 0:40 end
