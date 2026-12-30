@@ -1382,6 +1382,8 @@ fn how_they_sounded_goes_with_the_words_at_a_pause() {
         let mut room = Room::new(name);
         let bus = Bus::new(&room.root).unwrap();
         let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        // How it sounded is known by the time its words are read.
+        room.voice = TAKES_ITS_TIME;
         room.senses(true);
         room.hears(1_000, true);
         room.hears(1_000, false);
