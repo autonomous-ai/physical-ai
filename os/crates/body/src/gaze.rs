@@ -174,7 +174,7 @@ const FACE_SIDE: f32 = 0.1;
 const RETURN: f32 = 60.0;
 /// Resting this long after the last listening, thinking or speaking, the
 /// gaze lets go even with the face still in view: a person who sits there
-/// quietly is not stared at. Thinking is not the end of a talk: the lamp
+/// quietly is not stared at. While they are there it only looks past them ([`Gaze::looks_past`]). Thinking is not the end of a talk: the lamp
 /// looks at them while it thinks and answers.
 const LET_GO_US: u64 = 2_500_000;
 #[derive(Clone, Debug)]
@@ -379,12 +379,22 @@ impl Gaze {
         {
             self.thing_at = None;
         }
-        if (lost || !awake || done) && self.thing_at.is_none() {
+        let past = !lost && awake && self.looks_past();
+        if (lost || !awake || done && !past) && self.thing_at.is_none() {
             for offset in &mut self.offset {
                 *offset -= offset.clamp(-RETURN * step, RETURN * step);
             }
         }
         self.offset
+    }
+
+    /// Whether whoever is in view is no longer in the middle, by the sights that count: far enough aside to be no stare. The head stays there, as somebody who sits beside you looks past
+    /// you and not at the far wall. All the way home and out again to the same face were 42 of 85 large moves in two hours, and 37 of the 42 were still in view (#13270, 30 December).
+    fn looks_past(&self) -> bool {
+        // Across alone: of a face that is only lower or higher the head turns aside all the same.
+        let mut across = self.recent.map(|sight| sight[0]);
+        across.sort_by(f32::total_cmp);
+        self.sights >= SIGHTS && across[across.len() / 2].abs() > NEAR[0]
     }
 
     /// One step while the gate holds the head still: nothing turns, and nothing is measured for a
@@ -735,6 +745,44 @@ mod tests {
         gaze.let_go(false);
         let (_, offset, _) = at_rest_eyes(&mut gaze, there, None, 25.0, 4.0, true);
         assert!(offset[0] > 100.0, "{offset:?}");
+    }
+
+    /// They were looked at, and sit there still: the head turns only so far that they are no longer in its middle, and stays. The next look is a small move and not a swing. Once they
+    /// have gone it goes home.
+    #[test]
+    fn it_looks_past_somebody_who_is_still_there_and_home_once_they_have_gone() {
+        let mut gaze = Gaze::new(LOOKING);
+        let mut now = 0;
+        let mut run = |gaze: &mut Gaze, bearing: Option<[f32; 2]>, seconds: f32| {
+            let mut offset = gaze.offset;
+            for step in 0..(seconds * 50.0) as u64 {
+                now += 20_000;
+                let seen = (step % 12 == 0).then(|| match bearing {
+                    Some(bearing) => shown(bearing, offset).unwrap(),
+                    None => Seen { face: None },
+                });
+                offset = gaze.step_placed(seen, Mood::Resting, true, 0, now, true);
+            }
+            offset
+        };
+        let there = Some([250.0, 0.0]);
+        let off = |offset: [f32; 2]| ((250.0 - offset[0]) / LOOKING.turn[0]).abs();
+        run(&mut gaze, there, 1.0);
+        gaze.look_asked();
+        let at_them = run(&mut gaze, there, 4.0);
+        assert!(off(at_them) <= NEAR[0], "{at_them:?}");
+        gaze.let_go(true);
+        let past = run(&mut gaze, there, 20.0);
+        assert!(off(past) > NEAR[0] && off(past) < 2.0 * NEAR[0], "{past:?}");
+        assert_eq!(run(&mut gaze, there, 60.0), past, "it goes on");
+        // They lean into its middle: it looks past them there too.
+        let leant = Some([past[0], 0.0]);
+        let aside = run(&mut gaze, leant, 20.0);
+        assert!(
+            (past[0] - aside[0]) / LOOKING.turn[0] > NEAR[0],
+            "{aside:?}"
+        );
+        assert_eq!(run(&mut gaze, None, 20.0), [0.0; 2]);
     }
 
     /// Someone comes to a folded lamp, and `pai-attention` asks a look at them
@@ -1091,39 +1139,25 @@ mod tests {
 
     #[test]
     fn it_lets_go_a_moment_after_the_talk_even_with_the_person_still_there() {
-        let face = Some(Seen {
-            face: Some(Sight {
-                x: 0.6,
-                y: 0.0,
-                size: 0.2,
-                turned: 0.0,
-            }),
-        });
+        let bearing = [205.0, 0.0];
         let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
         let mut offset = [0.0; 2];
-        for _ in 0..3 {
-            now += 150_000;
-            offset = gaze.step(face, Mood::Listening, true, 5_000_000, now);
-        }
-        assert!(offset[0] > 100.0, "{offset:?}");
+        let mut steps = |gaze: &mut Gaze, mood, steps| {
+            for _ in 0..steps {
+                now += 150_000;
+                offset = gaze.step(shown(bearing, offset), mood, true, 5_000_000, now);
+            }
+            offset
+        };
+        let off = |offset: [f32; 2]| (bearing[0] - offset[0]) / LOOKING.turn[0];
+        let turned = steps(&mut gaze, Mood::Listening, 12);
+        assert!(off(turned) <= NEAR[0], "{turned:?}");
         // Thinking, as long as it takes, is still looking at them.
-        for _ in 0..60 {
-            now += 150_000;
-            offset = gaze.step(face, Mood::Thinking, true, 5_000_000, now);
-        }
-        assert!(offset[0] > 100.0, "{offset:?}");
-        // At rest the head stays a moment, then goes back, face or not.
-        let turned = offset[0];
-        for _ in 0..10 {
-            now += 150_000;
-            offset = gaze.step(face, Mood::Resting, true, 5_000_000, now);
-        }
-        assert_eq!(offset[0], turned, "not at once");
-        for _ in 0..40 {
-            now += 150_000;
-            offset = gaze.step(face, Mood::Resting, true, 5_000_000, now);
-        }
-        assert_eq!(offset, [0.0; 2]);
+        assert_eq!(steps(&mut gaze, Mood::Thinking, 60), turned);
+        // At rest the head stays a moment, then turns aside, face or not, and no farther.
+        assert_eq!(steps(&mut gaze, Mood::Resting, 10), turned, "not at once");
+        let past = steps(&mut gaze, Mood::Resting, 40);
+        assert!(off(past) > NEAR[0] && off(past) < 2.0 * NEAR[0], "{past:?}");
     }
 }
 
