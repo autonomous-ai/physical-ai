@@ -2160,6 +2160,8 @@ pub struct Glimpse {
     /// map keeps it, while the map holds): what a holder's look is judged
     /// against (lamp-75c9, 7 Nov: a resting head stopped 17 short).
     pub wanted: [u16; 3],
+    /// The same with the move laid over it, while one plays.
+    pub moving: [Option<u16>; 3],
     pub positions: [u16; 3],
     pub loads: [u16; 3],
     /// What each of the three joints' temperature register reads.
@@ -13569,6 +13571,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 wanted.map(|wanted| wanted.round().clamp(0.0, 4_095.0) as u16)
             },
+            moving: std::array::from_fn(|index| moving_of(&wanted_of, index)),
             positions: COMMANDED.map(|joint| samples[joint.index()].position),
             loads: COMMANDED.map(|joint| samples[joint.index()].load),
             temperatures: COMMANDED.map(|joint| samples[joint.index()].temperature),
