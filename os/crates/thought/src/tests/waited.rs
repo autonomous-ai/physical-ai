@@ -1434,10 +1434,10 @@ async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
 }
 
 /// Somebody comes to a new place, a thought begins by it, and before that is whole they speak to the lamp and its head turns to them: that thought was told to nobody. What its small look
-/// had seen there is told with a later one, once. A thought that came whole has seen it, and nothing more is told.
+/// had seen there is told with a later one, once. A thought that came whole has seen it, and nothing more is told. Nor is it where the camera's slide was what ended the thought.
 #[tokio::test]
 async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
-    for cut in [true, false] {
+    for (cut, slide) in [(true, false), (false, false), (true, true)] {
         let slow = Turn::says(&["seeing: a", " man"]).every(Duration::from_secs(5));
         let mut turns = vec![waiting("nothing; again in 60")];
         turns.push(if cut { slow } else { Turn::says(&[RECORD]) });
@@ -1464,6 +1464,9 @@ async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
         let mut met = Fresh::default();
         met.met(30_000_000, None, "A shelf with a red box.");
         thoughts_in(&mut stream, &model, (32, 1), &plain(), false, met).await;
+        if slide {
+            assert!(stream.eyes_closed().is_some());
+        }
         // From here on the head looks elsewhere.
         let line = by_name("l-1");
         let mut said = Fresh {
@@ -1486,6 +1489,10 @@ async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
         let times = (told.iter())
             .filter(|words| words.contains("A shelf with a red box."))
             .count();
-        assert_eq!(times, usize::from(cut), "cut: {cut}, {told:#?}");
+        assert_eq!(
+            times,
+            usize::from(cut && !slide),
+            "cut: {cut}, by the slide: {slide}, {told:#?}"
+        );
     }
 }
