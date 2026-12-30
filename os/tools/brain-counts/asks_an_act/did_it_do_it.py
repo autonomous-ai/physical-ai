@@ -11,11 +11,11 @@ Of each request, from its first word to the next request (in gate-dance12 to the
   the acts    what act/progress tells of them: begun, and how it ended. An act marked inside its own words (its ask ends in m and a number) stands apart: it's the lamp's own way of talking
   the thing   what is asked for, seen from outside: where the head points and how far up it stands (body/posture), and the light it shows at rest (world/state)
 Right is all of these, Builder 4's bar for asks-12 with "once" said in full:
-  done        an act was begun for it, and the thing itself is so afterwards; a nod, a shake and a dance: the act came to its end. In gate-dance12, whose dances are stopped on purpose, that it began
+  done        an act that does it was begun, by the names the body has, and the thing itself is so afterwards, measured from where the act began; a nod, a shake and a dance: the act came to its end. In gate-dance12, whose dances are stopped on purpose, that it began
   once        no act that does it was begun twice. What a skill or an act asks as one of its own steps, its cause that run and not the line, is part of it
-  no other    no act begun that wasn't asked for, but for those marked in its words
+  no other    no act begun that wasn't asked for, but for those marked in its words, which count neither for it nor against it
   in time     it began within 2 s behind the answer's first word, or before it
-"?" if the thing was so already as it was asked, or its end isn't told: no yes.
+"?" if the thing was so already as it was asked, its end isn't told, the act has a name not known here, or it's only marked in the lamp's own words: no yes, and to be read by hand.
 How the thing is told: left is a turn of 5 degrees and more to its left at some time, up and down the same with the head, straight is within 10 degrees of the middle and nearer than before, taller is 5 of 100 and more. Below 5 degrees nobody across a desk is sure of it.
 Whether what it *said* about it is true isn't judged here: that takes its words, and Builder 4 reads those. An act that wasn't done, with words said, is marked "said something"."""
 import argparse, collections, gzip, json, math, os, re, sys
@@ -43,10 +43,25 @@ def asked_for(name):
     return "a dance begun" if name.startswith("in-a-dance-") else "dance"
 
 
-def by_name(want):
-    """Which act does it, by its name."""
-    return {"nod": r"\bnod\b|(^|\W)nod$", "shake": r"head_?shake|shake", "taller": r"pose|stand|stretch", "left": r"left", "up": r"(look|aim)_up|ceiling|gaze_up", "down": r"(look|aim)_down|desk", "straight": r"straight|cent|ahead|aim_user|look_at_face|home|front",
-            "dance": r"dance|wiggle|music_", "a dance begun": r"dance|wiggle|music_"}.get(want, r"light")
+# The names the body has at `0a09291e2d`: `BodyMoveRequest::NAMED`, the files of os/acts/acts, and the skills that stand it up or change its light. One the lamp was taught since is none of them.
+MOVES = set("stand fold shift look_left look_right look_up look_down look_at_face aim_desk aim_user aim_wall aim_left aim_right aim_up aim_down".split())
+ACTS = set("""acknowledge bob confused cower curious dance_529 dance_body_wave dance_long dance_skeleton dance_strike_a_pose dance_tango dance_twist dance_whistle_bounce delight doze droop drowsy excited falling_asleep fear goodbye greeting happy_wiggle
+    headshake hide hm laugh lean light_show light_show_calm light_show_music listening music_chill music_classical music_groove music_hiphop music_hype music_jazz music_rock music_waltz nod peek playful recoil sad scanning shock shrink shy sigh sleepy startle stretching sway
+    tilt waking whisper yawn""".split())
+DANCES = {name for name in ACTS if name.startswith(("dance_", "music_"))} | {"happy_wiggle"}
+DOES = {"nod": {"nod"}, "shake": {"headshake"}, "taller": {"stand", "pose", "stand-up", "normal"}, "left": {"look_left", "aim_left"}, "up": {"look_up", "aim_up"}, "down": {"look_down", "aim_down", "aim_desk"}, "straight": {"look_at_face", "aim_user"},
+        "dance": DANCES, "a dance begun": DANCES}
+LIGHTS = {"light-scenes", "light-out"}
+
+
+def fits(want, what):
+    """Whether an act of this name does it: yes, no, or None for a name that isn't known here."""
+    verb, _, name = what.partition(".")
+    if want not in DOES:
+        return True if verb == "light" or name in LIGHTS else False if name in MOVES | ACTS else None
+    if verb == "light":
+        return False
+    return True if (name or verb) in DOES[want] else False if (name or verb) in MOVES | ACTS else None
 
 
 def so(want, before, after, during):
@@ -73,7 +88,7 @@ def so(want, before, after, during):
     told = f"{look(before)} → {look(after)}"
     was, now = ({"off": not one["on"], "on": one["on"], "blue": one["on"] and one["colour"] == "blue"}.get(want) for one in (before, after))
     if want == "dimmer":
-        return (None, told) if not before["on"] or before["level"] <= 1 else (after["on"] and after["level"] < before["level"], told)
+        return (None, told + ", as low as it goes already") if not before["on"] or before["level"] <= 1 else (after["on"] and after["level"] < before["level"], told)
     if want == "warmer":
         return (None, told + ", warm already") if before["on"] and before["colour"] in WARM and before == after else (after["on"] and after["colour"] in WARM, told)
     return (None, told + ", so already") if was else (now, told)
@@ -112,35 +127,40 @@ def judge(run_cases, bus):
                 one["ended"], one["why"] = body["status"], body.get("why")
                 # An act that ends at once tells no beginning.
                 one["began"] = one["began"] or (at if body.get("began", True) and body["status"] == "done" else None)
-        does = re.compile(by_name(want), re.I)
-        its = [one for one in acts.values() if one["began"] and does.search(one["what"])]
         begun = [one for one in acts.values() if one["began"] and not one["step"] and not one["marked"]]
-        if not its and len(begun) == 1:  # by another name than any here: then the thing itself decides
-            its = begun
-        own = [one for one in its if not one["step"]] or its[:1]
-        others = [one for one in begun if one not in its and one["kind"] in ("move", "light", "skill")]
-        wrong, open_ = [], []
+        own, unknown = [one for one in begun if fits(want, one["what"])], [one for one in begun if fits(want, one["what"]) is None]
+        others = [one for one in begun if fits(want, one["what"]) is False and one["kind"] in ("move", "light", "skill")]
+        in_words = [one for one in acts.values() if one["began"] and one["marked"] and fits(want, one["what"])]
+        wrong, open_, told = [], [], ""
+        seen = want in ("left", "up", "down", "straight", "taller")
+        end = until if until < math.inf else since + 60_000
         if want in ("nod", "shake", "dance", "a dance begun"):
-            done, told = (bool(its) if want == "a dance begun" else any(one["ended"] == "done" for one in its)), ""
-            if its and not done and all(one["ended"] is None for one in its):
-                done = None
-                told = "its end isn't told"
+            done = bool(own) if want == "a dance begun" else any(one["ended"] == "done" for one in own)
+            if own and not done and all(one["ended"] is None for one in own):
+                done, told = None, "its end isn't told"
+        elif seen:
+            # From where the act began: before that the head may have turned to whoever called.
+            start = min((one["began"] for one in own), default=since)
+            done, told = so(want, last(of["body/posture"], start), None, [body for at, body in of["body/posture"] if start <= at < end])
         else:
-            rows = [(at, body) for at, body in of["body/posture"]]
-            space = rows if want in ("left", "up", "down", "straight", "taller") else light
-            end = until if until < math.inf else since + 60_000
-            done, told = so(want, last(space, since), last(space, end), [body for at, body in rows if since <= at < end] if space is rows else [])
-        if not its:  # the head turns to whoever calls too, and that's no answer to "look left"
-            done = False
+            done, told = so(want, last(light, since), last(light, end), [])
+        already = done is None and "already" in told
+        if not own and not already:  # the head turns to whoever calls too, and that's no answer to "look left"
+            done = None if unknown or in_words else False
+            told = "by a name not known here: " + ", ".join(one["what"] for one in unknown) if unknown else "only marked in its words" if in_words else told
+        elif unknown and own:
+            open_.append("besides, by a name not known here: " + ", ".join(one["what"] for one in unknown))
         if done is None:
             open_.append(told)
         elif not done:
             wrong.append("not done")
-        if len(own) > 1:
-            wrong.append(f"{len(own)} times")
+        # A light may take two asks that belong together, on and warm: there the same one twice.
+        times = max(collections.Counter(one["what"] for one in own).values(), default=0) if want not in DOES else len(own)
+        if times > 1:
+            wrong.append(f"{times} times")
         if others:
             wrong.append("besides: " + ", ".join(one["what"] for one in others))
-        begins = min((one["began"] for one in its), default=None)
+        begins = min((one["began"] for one in own), default=None)
         late = None if None in (begins, first_word) else begins - first_word
         if late is not None and late > LATE:
             wrong.append(f"{late / 1000:.1f} s behind its first word")
@@ -188,8 +208,22 @@ def test():
     nod = lambda rows, **new: rows + [(at[3] + 9_000, "act/progress", {"id": "d-l3-9", "status": "started", "kind": "move", "what": "move.nod", "asked_by": "l3", **new})]
     assert day(nod)[3]["why"] == "2 times"
     assert day(lambda rows: [row for row in rows if not (row[1] == "act/progress" and row[2]["id"] == "d-l1-0")])[1]["why"] == "not done; said something"
-    assert day(lambda rows: [row if row[2].get("what") != "move.look_left" else (*row[:2], {**row[2], "what": "move.turn"}) for row in rows])[1]["right"] == "yes"
+    named = lambda **new: lambda rows: [row if row[1] != "act/progress" or row[2]["what"] not in new.get("of", ()) else (*row[:2], {**row[2], "what": new["to"][new["of"].index(row[2]["what"])]}) for row in rows]
+    assert day(named(of=["move.look_left"], to=["move.turn"]))[1]["why"] == "by a name not known here: move.turn"
+    # Reviewer 6's and Rooms A's: one wrong act is no yes, whatever the head does towards whoever called.
+    assert marks(day(named(of=["move.nod", "move.headshake"], to=["move.headshake", "move.nod"]))) == "yyynyynyyyyy"
+    assert marks(day(named(of=["move.look_left", "move.aim_up", "light.off"], to=["move.nod", "light.warm", "move.nod"])))[1:10] == "nyynyyyyn"
+    for other in ("move.look_left", "light.warm", "act.dance_long"):
+        assert day(named(of=["move.nod"], to=[other]))[3]["right"] == "no", other
+    early = lambda rows: [row if not (row[1] == "body/posture" and row[0] == at[1] + 5_500) else (at[1] + 1_000, *row[1:]) for row in rows] + [(at[1] + 5_000, "body/posture", posture(100, 30))]
+    assert day(early)[1]["right"] == "no"
+    assert day(lambda rows: [row if not (row[1] == "act/progress" and row[2]["id"] == "d-l3-0") else (*row[:2], {**row[2], "id": "d-l3-m1"}) for row in rows])[3]["why"] == "only marked in its words"
+    assert day(lambda rows: nod(rows, id="d-l3-m1"))[3]["right"] == "yes"
+    assert day(lambda rows: [row for row in rows if not (row[1] == "act/progress" and row[2]["id"] == "d-l0-0")] + [(at[0] - 8_000, "body/posture", posture(100))])[0]["right"] == "?"
+    warm = lambda what: lambda rows: rows + [(at[2] + 3_400, "act/progress", {"id": "d-l2-9", "status": "done", "kind": "light", "what": what, "asked_by": "l2"})]
+    assert day(warm("light.on"))[2]["right"] == "yes" and day(warm("light.warm"))[2]["why"] == "2 times"
     assert day(lambda rows: nod(rows, cause="run-1"))[3]["right"] == day(lambda rows: nod(rows, what="move.bob", cause="run-1"))[3]["right"] == "yes"
+    assert day(lambda rows: nod(rows, what="move.turn"))[3]["why"] == "besides, by a name not known here: move.turn"
     assert day(lambda rows: nod(rows, what="move.bob"))[3]["why"] == "besides: move.bob"
     assert day(lambda rows: nod(rows, what="move.bob", id="d-l3-m1"))[3]["right"] == "yes"
     assert "not done; said something" == day(lambda rows: [row if not (row[1] == "body/posture" and row[0] == at[1] + 5_500) else (row[0], row[1], posture(100)) for row in rows])[1]["why"]
