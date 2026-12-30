@@ -587,10 +587,14 @@ impl Mind {
         })
     }
 
-    /// What was said since `oldest` began, before `line`, without the answers to be `told` of themselves. Any other that was cut is told here.
+    /// What was said since `oldest` began, before `line`, without the answers to be `told` of themselves. Any other that was cut is told here,
+    /// but none whose words are told to nobody again ([`Mind::untold`]): a sign-in's code, cut by this very line.
     fn since(&self, oldest: &Rest, told: &[Rest], line: &Line) -> String {
         let mut own = self.senses.own_lines();
-        own.retain(|own| own.theirs || !told.iter().any(|rest| own.of.contains(&rest.line)));
+        own.retain(|own| {
+            let asked_of = told.iter().any(|rest| own.of.contains(&rest.line));
+            own.theirs || !asked_of && self.untold(&own.of).is_none()
+        });
         let world = self.senses.world();
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
