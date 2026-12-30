@@ -9389,6 +9389,35 @@ fn air_nobody_knew_of_has_not_changed() {
     assert_eq!(kept, [90, 106], "fresh, and stuffy after it");
 }
 
+/// A change of a fact with a value says the new value: on Kai on 29 Dec the stream read only "air" when the desk turned
+/// stuffy, and couldn't tell stuffy from fresh (#13110).
+#[test]
+fn the_air_turning_says_how_it_feels_now() {
+    let mut run = Replay::new();
+    let mut told = Vec::new();
+    for n in 0..8u64 {
+        let at = T0 + n * 5 * S;
+        let (feel, co2) = if n < 3 {
+            ("fine", 1_100)
+        } else {
+            ("stuffy", 1_300)
+        };
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
+                          "co2_ppm": co2, "feel": feel });
+        run.feed(Input::Air, "air", at, air);
+        run.world.view(at, false);
+        let news = run.world.take_events();
+        told.extend((news.into_iter()).filter(|one| one.kind == WorldEventKind::Air));
+    }
+    let told: Vec<Option<&str>> = told.iter().map(|one| one.r#ref.as_deref()).collect();
+    assert_eq!(told, [Some("stuffy")]);
+    let kept = run.world.happened().entries;
+    let kept: Vec<Option<&str>> = (kept.iter().filter(|one| one.kind == WorldEventKind::Air))
+        .map(|one| one.r#ref.as_deref())
+        .collect();
+    assert_eq!(kept, [Some("stuffy")]);
+}
+
 /// A sign of the ring's (contract 0.487): told while it shows, beside the light under it, and once it is over with from when to
 /// when. One that came of an ask is that act's, whichever is told first.
 #[test]

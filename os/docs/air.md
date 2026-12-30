@@ -152,11 +152,20 @@ were. Where the sensor sits in the base is the hardware team's question
 
 | Topic | Type | Kind | What |
 |---|---|---|---|
-| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), `dust` (PM2.5 alone) and `feel` (CO2 alone): fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown |
+| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), `dust` (PM2.5 alone) and `feel` (CO2 alone): fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown; a feel turns better only 150 ppm under its edge (`AirFeel::BAND_PPM`) |
 | `diagnostics` | `Diagnostic` | every second | `air`: ok, or a warning with why the sensor does not answer ("the sensor does not answer: …" in its first three looks; then, for a sensor that has never answered since `pai-air` started, an **`ok`** report, `not fitted: no air sensor has answered since start` (the sensor is optional, so a lamp without one is well; the journal keeps `no air sensor answers on I2C bus 0 (…); looked for again every 10 min`), or `the air sensor answered but gives no reading on I2C bus 0 (…)` for one that has, by name or with a reading that failed its CRC. The self-test reads these words, kept as `watch::LOOKING`, `NOT_FITTED` (and `ABSENT`) and `NO_READING`: the first is `not_checked`, the second `not_fitted`, the third a `fail` (#1324)); the feel, CO2 and PM2.5 |
 
 The `feel` bands follow carbon dioxide because that is what a person at the desk
 feels as a stuffy room; they are round figures, not a standard.
+A feel turns worse at the edge, at once, and better only 150 ppm under it
+(`AirFeel::BAND_PPM`, V1's CO2 comfort hysteresis in
+`robots/lamp/docs/environment-sensing.md`): stuffy from 1,200 ppm is fine
+again under 1,050, very stuffy from 2,000 is stuffy under 1,850. On Kai on
+29 Dec readings every 5 s around 1,200 ppm went fine, stuffy, fine, stuffy
+within a minute; now 1,190, 1,210, 1,195, 1,205 ppm are one change
+(`watch::tests::noise_at_the_stuffy_edge_is_one_change`). `AirState::check`
+takes a feel within that band as following its CO2. The state is
+`pai-air`'s, and starts again with an unknown reading.
 
 ### What the talk and the thinking know
 

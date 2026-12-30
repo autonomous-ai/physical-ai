@@ -6116,7 +6116,7 @@ Fields of `WorldEvent` (`crates/msgs/src/brain_world.rs`):
 |---|---|---|---|
 | `kind` | string, see [`WorldEventKind`](#type-worldeventkind) | — | — |
 | `at_us` | integer | µs | — |
-| `ref` | string (may be absent) | — | What it is about: a track, an outcome's ask. |
+| `ref` | string (may be absent) | — | What it is about: a track, an outcome's ask, or the new value of `air` (its feel, `stuffy`) or `health` (its code). |
 | `since_us` | integer (may be absent) | µs | When it began to be so, on the same clock as `at_us` and never after it (contract 0.115): some changes are told only once they have held a while, and `left` a minute and more after the last sign of… |
 
 Example values (made up from the type, not from a lamp):
