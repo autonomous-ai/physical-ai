@@ -1,0 +1,10 @@
+# The same line, and the better reading has the same words: it is answered.
+model lamp turn that down
+line a
+wait 600
+first Turn that down.
+wait 900
+better Turn that down.
+wait 3000
+expect answered yes
+expect called yes

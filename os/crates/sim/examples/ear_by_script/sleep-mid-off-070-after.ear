@@ -1,0 +1,14 @@
+# The same at 0.70.
+gated
+offline
+wait 1200
+line a
+wait 1500
+wait 10
+sleep-now
+wait 500
+sounds 0.70
+wait 3000
+unread
+wait 2500
+expect woken no

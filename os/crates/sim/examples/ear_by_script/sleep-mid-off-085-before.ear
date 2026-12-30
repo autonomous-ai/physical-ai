@@ -1,0 +1,14 @@
+# The same, the sound before the hand put it to sleep: that hand came later and is what holds.
+gated
+offline
+wait 1200
+line a
+wait 1500
+sounds 0.85
+sleep-now
+wait 500
+wait 10
+wait 3000
+unread
+wait 2500
+expect woken no

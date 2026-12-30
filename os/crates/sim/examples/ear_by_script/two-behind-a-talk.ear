@@ -1,0 +1,34 @@
+# The lamp has answered, and just behind that two others talk to each other for twenty seconds, with half a sentence at each pause. The talk with the lamp
+# is over soon all the same, and none of them is answered (Reviewer 6 and Builder 4, 29 Dec).
+model person the car
+model lamp what time is it
+finished done that was all
+finished middle the car
+line a
+wait 300
+sounds 0.97
+wait 600
+pause Hey Lamp, what time is it?
+wait 600
+over Hey Lamp, what time is it?
+wait 1500
+line b
+says 1600 So can you bring the car
+quiet 1400
+says 1600 and put the car
+quiet 1400
+says 1600 and then the car
+quiet 1400
+says 1600 because the car
+quiet 1400
+says 1600 but if the car
+quiet 1400
+says 1600 so that the car
+quiet 1400
+says 1600 and with the car
+quiet 1400
+says 1000 the car, that was all.
+quiet 3000
+wait 9000
+expect talk-open 25000
+expect answers 1

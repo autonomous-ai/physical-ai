@@ -1,0 +1,14 @@
+# The same with the internet there.
+gated
+wait 10
+wait 1200
+line a
+wait 1500
+wait 10
+sleep-now
+wait 500
+sounds 0.85
+wait 3000
+unread
+wait 2500
+expect woken no

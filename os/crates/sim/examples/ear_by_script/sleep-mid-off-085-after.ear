@@ -1,0 +1,14 @@
+# Put to sleep in the middle of somebody's line, no internet, a sound of 0.85 behind it, nothing read: it sleeps on.
+gated
+offline
+wait 1200
+line a
+wait 1500
+wait 10
+sleep-now
+wait 500
+sounds 0.85
+wait 3000
+unread
+wait 2500
+expect woken no
