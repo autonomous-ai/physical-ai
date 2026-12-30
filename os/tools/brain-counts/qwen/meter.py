@@ -13,6 +13,7 @@ RECORD: the folder of the thinking's day.*.jsonl of that build's memory. JOURNAL
 - "–" is not known, and a sum with something unknown in it has a ≥; no saving is said of either
 - *pictures*: as they were sent. By the record for the steps; for the others by the journal's own number where the build writes it, else "–"
 - which questions go to our Qwen: all of pai-thought's by their names, and of pai-mind's those whose answer doesn't tell how much was known from before: the talk's service always tells it. The table names them all, so a wrong one can be seen
+- *in good time*: a thought that fails is followed by a wait, and nothing sent in it is no saving (Reviewer 1, 8217051637: 19.8 of 59.7 minutes). So the last table leaves out all the time from a failed thought's start to the next one's start, with what was sent in it, on both sides alike. **This is the one to go by**
 **No verdict in it.** It says "not whole" where a journal or a record doesn't cover the window, or all journals together have a hole of over two minutes, and then no saving is said."""
 import argparse, collections, gzip, hashlib, pathlib, re, sys, tempfile  # noqa: E401
 
@@ -58,12 +59,12 @@ def journal(names, since, until):
                 if not found:
                     gone = GIVEN_UP.search(text)
                     if gone:
-                        given_up.append((gone["what"] or "no name", int(sent[1]) if sent else None, gone["what"] is None and int(gone["ms"] or 0) >= NAMELESS_MS))
+                        given_up.append((gone["what"] or "no name", int(sent[1]) if sent else None, gone["what"] is None and int(gone["ms"] or 0) >= NAMELESS_MS, at))
                     continue
                 one = found.groupdict()
                 what = one["what"] or "no name"
                 ours = what in THOUGHTS or one["read"] is not None and one["known"] is None
-                out.append((what, one["read"] and int(one["read"]), one["wrote"] and int(one["wrote"]), int(sent[1]) if sent else None, ours))
+                out.append((what, one["read"] and int(one["read"]), one["wrote"] and int(one["wrote"]), int(sent[1]) if sent else None, ours, at))
         previous |= copies
         seen.append([at for at in times if since <= at < until])
     # They are fetched together, so what is missing is missing in all of them. One alone may be still for long: that is what a lamp that asks less does.
@@ -139,6 +140,27 @@ def minutes(names, since, until):
     return sum(told.values()), len(told)
 
 
+def behind_failed(record, since, until):
+    """([(from, to)] of the time behind a thought that failed, till the next one began; {question of the record: [when it was asked]}; how many thoughts failed, of how many)"""
+    steps, failed, asked, ids = {}, set(), collections.defaultdict(list), set()
+    for row in changes.with_me.rows(record):
+        facts, name = row.get("facts") or {}, row.get("id")
+        if row.get("by") != "stream" or not name:
+            continue
+        if row.get("what") == "answered" and facts.get("ended") == "failed" and facts.get("round", 1) == 1:
+            failed.add(name)
+        elif row.get("what") == "asked" and (name, facts.get("round", 1)) not in ids:
+            ids.add((name, facts.get("round", 1)))
+            if facts.get("cause") in ("clock", "change") and facts.get("round", 1) == 1:
+                steps[name] = row["at_ms"]
+            what = picture_meter.QUESTIONS.get(facts.get("cause")) or (picture_meter.QUESTIONS["skills"] if facts.get("round") == 2 else None)
+            if what and "qwen" in str(facts.get("model") or "qwen").lower() and since <= row["at_ms"] < until:
+                asked[what].append(row["at_ms"])
+    order = sorted((at, name) for name, at in steps.items())
+    spans = [(max(at, since), min(after, until)) for (at, name), (after, _) in zip(order, [*order[1:], (until, None)]) if name in failed and at < until and after > since]
+    return spans, asked, sum(name in failed and since <= at < until for at, name in order), sum(since <= at < until for at, _ in order)
+
+
 def side(sha, since, until, record, names, other=None):
     begun = picture_meter.read_record(record, since, until)
     asks, given_up, wrong = journal(names, since, until)
@@ -148,15 +170,17 @@ def side(sha, since, until, record, names, other=None):
         wrong.append("the journals have not one ask")
     exact = any(one[3] is not None for one in asks) or any(one[1] is not None for one in given_up)
     shares, rows, elsewhere = anew(record, since, until), {}, collections.Counter()
-    kinds, gone = collections.defaultdict(list), collections.defaultdict(list)
+    kinds, gone, when = collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
     for one in asks:
         if one[4]:
             kinds[one[0]].append(one)
+            when[one[0]].append(one[5])
         else:
             elsewhere[one[0]] += 1
-    for what, sent, waited in given_up:
+    for what, sent, waited, at in given_up:
         if waited if what == "no name" else what in THOUGHTS or what in kinds:
             gone[what].append(sent)
+            when[what].append(at)
         else:
             elsewhere[what] += 1
     for what in set(kinds) | set(gone) | set(begun.asks) | set(begun.retries):
@@ -176,9 +200,13 @@ def side(sha, since, until, record, names, other=None):
             pictures = 0
         read = None if mean is None else begun.rate(mean * many)
         rows[what] = {"mean": mean, "begun": begun.rate(many), "answered": begun.rate(len(its)), "read": read, "anew": None if read is None else read * shares.get(what, 1.0), "wrote": None if wrote is None else begun.rate(wrote), "pictures": None if pictures is None else begun.rate(pictures)}
+    spans, asked, failed, steps = behind_failed(record, since, until)
+    good = (until - since - sum(b - a for a, b in spans)) / 3_600_000
+    outside = {what: sum(not any(a <= at < b for a, b in spans) for at in (asked.get(what, []) if what in RECORDED else when[what])) for what in rows}
+    fair = {"hours": good, "failed": failed, "steps": steps, "begun": {what: n / good if good else 0 for what, n in outside.items()}}
     every = {key: sum(row[key] or 0 for row in rows.values()) for key in KEYS}
     unknown = {key for key in KEYS if any(row[key] is None for row in rows.values())}
-    return {"sha": sha, "rows": rows, "all": every, "unknown": unknown, "wrong": wrong, "elsewhere": elsewhere, "news": news(record, since, until), "minutes": minutes(names, since, until), "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000, "record": begun}
+    return {"sha": sha, "rows": rows, "all": every, "unknown": unknown, "wrong": wrong, "fair": fair, "elsewhere": elsewhere, "news": news(record, since, until), "minutes": minutes(names, since, until), "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000, "record": begun}
 
 
 def tell(sides):
@@ -209,6 +237,19 @@ def tell(sides):
             print(f"| {name} | {one['sha'][:10]} | " + " | ".join(cells) + " | " + " | ".join("" if not n else "–" if saved[key] is None else f"{100 * saved[key]:.0f} of 100" for key in saved) + " |")
             if n:
                 said[what] = saved["read"]
+    print("\n**In good time, without what lies behind a failed thought:** " + " · ".join(f"{one['sha'][:10]} {60 * one['fair']['hours']:.1f} of {60 * one['hours']:.1f} min, {one['fair']['failed']} of {one['fair']['steps']} thoughts failed" for one in sides))
+    print("\n| our Qwen, a good hour | build | begun | less by | tokens read | less by |\n|---|---|---:|---:|---:|---:|")
+    for what in [*order, None]:
+        was = None
+        for one in sides:
+            of = [what] if what is not None else [name for name in one["rows"]]
+            sent = sum(one["fair"]["begun"].get(name, 0) for name in of)
+            read = None if any(one["fair"]["begun"].get(name) and one["rows"][name]["mean"] is None for name in of) else sum(one["fair"]["begun"][name] * one["rows"][name]["mean"] for name in of if one["fair"]["begun"].get(name))
+            saved = lambda now, then: "" if was is None else "–" if not whole or now is None or not then else f"{100 * (1 - now / then):.0f} of 100"  # noqa: B023,E731
+            if what is None or max(side["fair"]["begun"].get(what, 0) for side in sides) >= 100:
+                print(f"| {'**all**' if what is None else what} | {one['sha'][:10]} | {show(sent)} | {saved(sent, was and was[0])} | {show(read)} | {saved(read, was and was[1])} |")
+            was = was or (sent, read)
+            one["fair"].setdefault("all", {})[what] = (sent, read)
     print("\nOn the talk's service, not counted: " + " · ".join(f"{one['sha'][:10]} {sum(one['elsewhere'].values()) / one['hours']:.0f} an hour" for one in sides))
     print("\n## What became of those in the record (dev.sh)\n")
     picture_meter.compare([(one["sha"], one["record"]) for one in sides])
@@ -297,6 +338,20 @@ def test():
         said = measured("words", folder, name)
         assert said["news"] == {"picture": 120, "line": 60} and said["minutes"] == (3, 4) and round(said["rows"]["no name"]["begun"]) == 1 and said["elsewhere"]["no name"] == 1, (said["news"], said["minutes"], said["elsewhere"])
         tell([old, said])
+        # Every fourth thought fails, and nothing at all is sent till the next: in good time as many as before.
+        folder, name = play(os.path.join(top, "g"), 20)
+        kept = [json.loads(line) for line in (folder / "day.1.jsonl").read_text().splitlines()]
+        lost = {f"s{s}" for s in range(0, 3_600, 80)}
+        gone = [(base + s * 1000 + 20_000, base + s * 1000 + 40_000) for s in range(0, 3_600, 80)]
+        kept = [row for row in kept if not any(a <= row["at_ms"] < b for a, b in gone)]
+        kept += [{"by": "stream", "what": "answered", "id": row["id"], "at_ms": row["at_ms"] + 10_000, "facts": {"round": 1, "ended": "failed" if row["id"] in lost else "whole"}} for row in kept if (row.get("facts") or {}).get("cause") == "clock"]
+        (folder / "day.1.jsonl").write_text("\n".join(map(json.dumps, kept)))
+        failing = measured("failing", folder, name)
+        assert failing["fair"]["failed"] == 45 and failing["fair"]["steps"] == 135 and round(60 * failing["fair"]["hours"]) == 30, failing["fair"]
+        whole = measured("whole", *play(os.path.join(top, "h"), 20))
+        tell([whole, failing])
+        assert round(whole["fair"]["begun"]["a step"]) == round(failing["fair"]["begun"]["a step"]) == 180 and round(failing["rows"]["a step"]["begun"]) == 135
+        assert whole["fair"]["hours"] == 1 and round(whole["fair"]["all"]["a step"][1]) == round(whole["rows"]["a step"]["read"])
         broken = measured("hole", *play(os.path.join(top, "c"), 20, hole=True))
         assert broken["wrong"] and tell([old, broken])[None] is None
         still = os.path.join(top, "still.txt")
