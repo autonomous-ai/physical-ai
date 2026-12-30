@@ -1,0 +1,12 @@
+4d0f876f8d, before-nine/before_nine.py, 30 Dec 08:00 to 14:15, every world/state
+
+line prior-kind gap-s intervening-lines uncertain-lines different-voice unknown-voice
+136f54eb3e45d607-line-520 reply-question 329.648 0 0 0 0
+136f54eb3e45d607-line-620 reply-question 0.791 0 0 0 0
+136f54eb3e45d607-line-736 reply-question 23.132 0 0 0 0
+f878d403d5a19600-line-35 reply-question 21.027 0 0 0 0
+f878d403d5a19600-line-338 reply-question 5.632 0 0 0 0
+c9aa3c26d156979d-line-522 reply-question 24.381 0 0 0 0
+c9aa3c26d156979d-line-567 reply-question 21.574 0 0 0 0
+2ca488e445bb09b0-line-8 own-question 22.943 0 0 0 0
+2ca488e445bb09b0-line-192 reply-question 0.374 0 0 0 0
