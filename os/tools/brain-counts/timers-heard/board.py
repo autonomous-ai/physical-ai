@@ -6,7 +6,7 @@ minutes, a clock time, every day, after a restart. (`timers12`, `pairs12.json` a
     python3 -B board.py --test
 
 **To be typed, with two things a list has not needed before:** `{clock}` in a line is the next whole minute at least 45 s away as the line is typed, said as `4:12 pm`; and in `again-1` to `-3`
-**`pai-schedule` alone is begun anew `restart` seconds into the case.** The case then keeps {"at": ms, "t": "restarted", "b": {}}; without it those four are not known.
+**`pai-schedule` alone is begun anew `restart` seconds into the case.** The record shows it by itself, as `schedule/due` numbers its messages from 1 on (`over_a_restart.py`); a {"at": ms, "t": "restarted", "b": {}} in the case goes before that. Without either those four are not known.
 Each pause in `say` counts from the end of the line before it, and a case goes on until the lamp has been quiet for `quiet` seconds, longer than the longest wait for a ring, or until `max`.
 **To be kept:** schedule/next, schedule/due, voice/line, and what was asked: the case's own `said`, [{from: ms, words}], as the player keeps it. A line in writing is never in voice/heard
 (`timers12` typed, 30 Dec); that is read only where a case has no `said`, and there a line nobody of us said leaves the case not known.
@@ -30,6 +30,8 @@ import pathlib
 import re
 import sys
 import tempfile
+
+from over_a_restart import FIRST_FEW, begun_anew
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIST = [row for name in ("board23.json", "again7.json") for row in json.loads((HERE / name).read_text(encoding="utf-8"))]
@@ -81,6 +83,9 @@ def judge(row, played):
     # A reminder told in its own words, when the model has none in time, is signed by `pai-mind` as a skill's line (30 Dec, 6:33).
     said = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/line" and one["b"].get("text") and (one["b"].get("by", "lamp") == "lamp" or one["b"].get("own") == "reminder")]
     restart = next((one["at"] for one in events if one["t"] == "restarted"), None)
+    if restart is None:
+        # On the same memory, and with its first message there: else it's a change of memory or a gap in the record.
+        restart = next((after["at"] for before, after in begun_anew(events) if after["b"]["stamp"]["sequence"] <= FIRST_FEW and after["b"].get("store_id") == before["b"].get("store_id")), None)
     dues = [(one["at"], one["b"].get("oldest")) for one in events if one["t"] == "schedule/due"]
     old = {item["id"] for item in next((items for at, items in reversed(lists) if lines and at <= lines[0][0]), [])}
 
@@ -175,7 +180,7 @@ def tell(*folders):
 def test():
     assert [asked_minute(text) for text in ("at 4:12 pm to", "at 12:05 am", "at 12:05 PM", "at four")] == ["16:12", "00:05", "12:05", None]
 
-    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=(), only=None, pile=(), later=0, signed=None):
+    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=(), only=None, pile=(), later=0, signed=None, numbered=False):
         rows, number = [], 100
         for n, row in enumerate(LIST):
             zero, its, things = (n + 1 + later) * 1_000_000, [], []
@@ -196,6 +201,9 @@ def test():
                         items += [{**items[-1], "id": number_ + 500}] * (row["id"] in twice)
                 if row["id"] in cut and s > 60:
                     continue
+                if numbered:
+                    fresh = s >= row.get("restart", 1_000)
+                    its.append({"at": zero + s * 1000 - 5, "t": "schedule/due", "b": {"store_id": "b" if fresh and numbered == "other" else "a", "stamp": {"sequence": (s - row["restart"] + 1 if fresh else s + 500) + 40 * (fresh and numbered == "gap")}}})
                 hidden = row["id"] in pile and s < 30
                 its.append({"at": zero + s * 1000, "t": "schedule/next", "b": {"more": 1 if hidden else 0, "items": items[:1] if hidden else items}})
                 for number_, thing, _, due in things:
@@ -237,6 +245,8 @@ def test():
                           ({"mute": ("again-1",)}, {"after a restart": (9, 10, "held")}), ({"mute": ("again-1", "again-7")}, {"after a restart": (8, 10, "missed")}), ({"nameless": ("clock-02", "clock-03")}, clocks(8, "missed")),
                           ({"gone_tomorrow": ("daily-04",)}, {"every day": (9, 10, "held")}), ({"off": ("clock-05",)}, clocks(9, "held")),
                           ({"twice": ("daily-06",)}, {"every day": (9, 10, "held")}), ({"restarted": False}, {"after a restart": (0, 10, "no word on it")}),
+                          # The new start by the program's own numbers alone; not on another memory, and not where its first message is missing.
+                          ({"restarted": False, "numbered": True}, {}), ({"restarted": False, "numbered": "other"}, {"after a restart": (0, 10, "no word on it")}), ({"restarted": False, "numbered": "gap"}, {"after a restart": (0, 10, "no word on it")}),
                           # Mirror PM's five (8188419416), and the pile on the lamp (8199050963).
                           ({"silent_first": ("daily-01", "daily-02")}, {"every day": (8, 10, "missed")}), ({"behind": 10}, nothing), ({"before_it": "It is noon."}, nothing), ({"says": "Pre{}s."}, nothing),
                           ({"tomorrow": ("clock-01", "clock-02", "clock-03")}, clocks(7, "missed")), ({"pile": ("again-2",)}, {"after a restart": (9, 10, "no word on it")}),
