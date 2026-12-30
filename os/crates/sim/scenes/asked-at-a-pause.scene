@@ -1,4 +1,4 @@
-# Somebody asks of a reminder as it falls due, and their answer is begun at their pause, 0.3 s after: the line isn't over yet, and the
+# Somebody asks of a reminder as it falls due, and their answer is begun at their pause, 0.5 s after: the line isn't over yet, and the
 # reminder's words aren't there, as two are due at once and are worded anew together. Then the words go to the voice, and the line is
 # over, with no word more. That answer was told that it is to give the news itself, so it is asked anew (Mood 2, #13165, 30 Dec). Run it
 # with `run-scene.py asked-at-a-pause`, with the lamp's own voice.
@@ -7,5 +7,5 @@
 0:05 arrive
 0:08 sit
 0:17 speak 0:22.5 Hey Lamp, is it time for the call?
-0:20.3 pause Hey Lamp, is it time for the call?
+0:20.5 pause Hey Lamp, is it time for the call?
 0:50 end

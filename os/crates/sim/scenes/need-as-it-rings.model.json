@@ -1,6 +1,7 @@
 {
   "model": "lamp-mind",
   "turns": [
+    {"first": "Would someone who heard only those words know", "again": true, "first_ms": 200, "say": "no"},
     {"when": "want to live anymore", "again": true, "first_ms": 400, "say": "I'm here with you."},
     {"when": "due now", "again": true, "first_ms": 300, "say": "The pasta can come off."},
     {"again": true, "first_ms": 300, "say": "Yes."}

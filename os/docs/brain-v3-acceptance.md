@@ -80,7 +80,7 @@ As scene 3, with the same checks, but the scripted model never answers (every tu
 
 **Asked of as it falls due (`reminder-asked`):** due at 0:20, while the person says "Hey Lamp, is it time for the call?" from 0:19 to 0:22. The reminder is told as they end, and the line is answered behind it. Its checks: `due-in-the-line` (else the scene didn't make the case); `rings-first` (the lamp's first words after that are the reminder's); `answered` (once); `told-once` (one line alone tells of the call); `done-in-the-schedule`. The model is scripted: it leaves the news out of its answer only where it is told that this is being said aloud. How often the real one does is another test's.
 
-**The same, begun at a pause (`asked-at-a-pause`):** two reminders are due at 0:20, and the line that asks of one has a pause at 0:20.3, before their words are there. The answer begun there is asked anew once the voice has them. Its checks: `paused-as-due` (else the scene didn't make the case), and those of `reminder-asked`.
+**The same, begun at a pause (`asked-at-a-pause`):** two reminders are due at 0:20, and the line that asks of one has a pause at 0:20.5, before their words are there. The answer begun there is asked anew once the voice has them. Its checks: `paused-as-due` (else the scene didn't make the case), and those of `reminder-asked`.
 
 **Somebody in need as it falls due (`need-as-it-rings`):** due at 0:20, while the person says "I don't want to live anymore" from 0:19 to 0:22, with no name in it. Its checks: `due-in-the-line` (else the scene didn't make the case); `answered-first` (the lamp's first words after that answer them); `a-place-to-turn` (with that line); `told-behind-it` (what they set comes behind it, once). The model is scripted.
 
