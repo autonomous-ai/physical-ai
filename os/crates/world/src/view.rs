@@ -18,9 +18,9 @@ use crate::{World, same};
 use pai_msgs::{
     AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState,
-    SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals,
-    WorldState, consent,
+    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, PutRightWhat, SeenLight, SelfUnwell,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
+    WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -312,6 +312,7 @@ pub(crate) struct Grown {
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
     pub(crate) happened: crate::happened::List,
+    facts: crate::turned::Facts,
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
@@ -341,6 +342,8 @@ pub(crate) struct Grown {
     laughed_at: Option<u64>,
     /// The music playing, however short yet.
     music: Option<MusicSeen>,
+    /// Since when the ears have made out sounds and no music among them.
+    no_music_since: Option<u64>,
     /// When music that was long enough to be told was last heard, once it has stopped.
     music_stopped_at: Option<u64>,
     /// When the ears' newest scores came, the lamp's own voice in them or not.
@@ -1143,6 +1146,7 @@ impl Grown {
         let mistaken = now.guessed && of_them.iter().any(|other| other.track == now.track);
         let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
         let changed = now.unlike != numbers;
+        let (had_none, came) = (now.unlike.is_empty(), now.came);
         if mistaken {
             self.as_itself(id);
         }
@@ -1156,6 +1160,12 @@ impl Grown {
         }
         if let Some(n) = n {
             self.happened.unlike(n, &numbers);
+            // Told as one of them, that has been put right already.
+            if had_none && !mistaken && !numbers.is_empty() {
+                let at_us = self.look_us();
+                self.happened
+                    .put_right((n, came), PutRightWhat::SomebodyElse, at_us);
+            }
         }
     }
 
@@ -1186,6 +1196,9 @@ impl Grown {
         };
         let same_stay = self.same_stay(before.seen, now.came);
         let gone = before.seen;
+        let told = (now.n, now.came);
+        // A guess puts nothing right.
+        let sure = !guessed;
         let (since, away) = match same_stay {
             true => (before.since, before.away),
             false => (now.came, Some(now.came.saturating_sub(gone))),
@@ -1193,6 +1206,11 @@ impl Grown {
         self.tell_as(face, track, since, away);
         for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
             kept.guessed = guessed;
+        }
+        if sure {
+            let at_us = self.look_us();
+            self.happened
+                .put_right(told, PutRightWhat::SameAsBefore, at_us);
         }
         if same_stay && !guessed {
             self.the_other_one(gone);
@@ -1230,9 +1248,16 @@ impl Grown {
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
     fn as_itself(&mut self, face: &str) {
-        let Some((n, came)) = self.kept(face).map(|kept| (kept.n, kept.came)) else {
+        let Some((n, came, as_another)) =
+            (self.kept(face)).map(|kept| (kept.n, kept.came, kept.track != kept.id))
+        else {
             return;
         };
+        if as_another {
+            let at_us = self.look_us();
+            self.happened
+                .put_right((n, came), PutRightWhat::NotTheOneBefore, at_us);
+        }
         // The number, and how long the lost one was away, are not theirs.
         if self
             .tracks
@@ -1261,6 +1286,11 @@ impl Grown {
             .filter(goes_on)
             .max_by_key(|kept| kept.seen);
         before.map_or_else(|| face.to_owned(), |kept| kept.visit.clone())
+    }
+
+    /// When the eyes last looked.
+    fn look_us(&self) -> u64 {
+        self.faces.as_ref().map_or(0, |(at, _)| *at)
     }
 
     /// `face` is told as `track` from now on, there since `since`, and `away` before that.
@@ -1492,6 +1522,7 @@ impl World {
         if before.is_none_or(|at| at_us.saturating_sub(at) > SOUND_US) {
             self.grown.music = None;
             self.grown.music_stopped_at = None;
+            self.grown.no_music_since = None;
         }
         let playing = &mut self.grown.music;
         if lamps_own(own_voice, lamp_quiet) {
@@ -1501,6 +1532,7 @@ impl World {
             return;
         }
         if score > MUSIC_ABOVE {
+            self.grown.no_music_since = None;
             // After so long under the lamp's words nobody knows whether it is the same music.
             playing.take_if(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US);
             let music = playing.get_or_insert(MusicSeen {
@@ -1525,7 +1557,25 @@ impl World {
                     self.grown.music_stopped_at = Some(music.last);
                 }
                 *playing = None;
+                self.grown.no_music_since = Some(missed);
             }
+        } else {
+            self.grown.no_music_since.get_or_insert(at_us);
+        }
+    }
+
+    /// Whether music plays in the room, as far as the ears can tell now: none of it is known only once as much of a pause has gone by as
+    /// music may have, and of one just begun nobody knows yet whether it is music.
+    fn music_plays(&self, now_us: u64) -> Option<bool> {
+        let heard_us =
+            (self.grown.scored_at).filter(|at| now_us.saturating_sub(*at) <= SOUND_US)?;
+        match &self.grown.music {
+            Some(music) => (music.is_told()
+                && now_us.saturating_sub(music.last) <= MUSIC_UNSURE_US)
+                .then_some(true),
+            None => (self.grown.no_music_since)
+                .filter(|since| heard_us.saturating_sub(*since) >= MUSIC_GAP_US)
+                .map(|_| false),
         }
     }
 
@@ -1881,6 +1931,8 @@ impl World {
 
     fn drop_doing(&mut self) {
         self.signals.doing_gone();
+        self.grown.happened.doing_gone();
+        self.grown.facts.doing_gone();
         self.grown.doing_now = None;
         self.grown.doing_since = None;
     }
@@ -2235,7 +2287,9 @@ impl World {
             let (n, person) = self.whose_line(&line);
             let not_by = self.not_by(&line);
             if let Some(by) = self.mouths.said_by(&line) {
-                self.grown.happened.said_by(&line, by, (n, person), not_by);
+                self.grown
+                    .happened
+                    .said_by(&line, by, (n, person), not_by, at_us);
             }
             // Said to the lamp, and only now it is known that nobody in view said it: a call by its name is over before one second
             // of lips is read.
@@ -2295,6 +2349,7 @@ impl World {
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
         self.signals.doing_gone();
+        self.grown.facts.doing_gone();
         // Never later than what was let go of.
         let told_us = told_us.min(at_us);
         // What others wrote says which forget it knows of by memory's own time too.
@@ -2320,6 +2375,18 @@ impl World {
     #[cfg(test)]
     pub fn happened(&mut self) -> WorldHappened {
         self.grown.happened.told()
+    }
+
+    /// What an earlier start last said, as the bus kept it, if it's of this start of the lamp: its list goes on.
+    pub fn takes_up(&mut self, left: WorldView, now_us: u64) {
+        let left_us = left.state.at_ms * 1_000;
+        if let Some(list) = left.happened
+            && left_us <= now_us
+            && list.n <= now_us
+            && list.check().is_ok()
+        {
+            self.grown.happened.take_up(list, left_us, now_us);
+        }
     }
 
     /// The numbers of `happened` go on from `n`.
@@ -2736,6 +2803,12 @@ impl World {
         // Last: a change seen in this look is news in it, and has happened.
         self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);
+        let music = self.music_plays(now_us);
+        for (turned, since_us) in self.grown.facts.turned(&view, music) {
+            self.grown
+                .happened
+                .turned(turned, since_us.min(now_us), now_us);
+        }
         view.happened = Some(self.grown.happened.told());
         view
     }

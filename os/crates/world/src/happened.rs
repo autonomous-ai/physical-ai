@@ -1,19 +1,22 @@
 //! `world/state`'s `happened` (#12831): what happened, each once and in order, with the words.
-//! It is put together here and judged nowhere. The entries are in memory alone; a forget takes out
+//! It is put together here and judged nowhere. The entries are in memory and in the bus's last picture; a forget takes out
 //! what was said before it.
 use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, ReadAgain,
-    RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened,
-    WorldPerson, WorldPicture,
+    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, PutRightWhat,
+    PutsRight, ReadAgain, RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went,
+    WorldEventKind, WorldHappened, WorldPerson, WorldPicture,
 };
 use std::collections::VecDeque;
 
 /// The lines remembered by their ids, without a word: to tell one once, and to know its judgment
 /// and whether an answer to it may still be told. More than the entries kept.
 const LINES_KEPT: usize = 128;
+
+/// How many of the entries that are of the moment stay in a full list, of its 64.
+const OF_THE_MOMENT_KEPT: usize = 16;
 
 /// What is known of a line beside its words.
 #[derive(Debug, Default)]
@@ -30,6 +33,23 @@ struct Line {
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
     to_the_lamp: Option<bool>,
+}
+
+/// Who said a line as its entry has it, to hold against what is known of it later: the face's id alone, as whose it is comes
+/// and goes with memory.
+#[derive(Debug, PartialEq, Eq)]
+enum WhoSaid {
+    Face(String),
+    NobodyInView,
+    CantTell,
+}
+
+fn said_by(line: &HappenedLine) -> WhoSaid {
+    match line.said_by() {
+        pai_msgs::SaidBy::Somebody { face, .. } => WhoSaid::Face(face.to_owned()),
+        pai_msgs::SaidBy::NobodyInView => WhoSaid::NobodyInView,
+        pai_msgs::SaidBy::CantTell => WhoSaid::CantTell,
+    }
 }
 
 /// The list, and what came since it was last told.
@@ -82,6 +102,8 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         went: None,
         sign: None,
         unlike: Vec::new(),
+        rights: None,
+        turned: None,
     }
 }
 
@@ -136,6 +158,25 @@ impl List {
     /// The numbers go on from `n`.
     pub(crate) fn after(&mut self, n: u64) {
         self.n = self.n.max(n);
+    }
+
+    /// The list an earlier start left, last told at `left_us`, is taken up again, and that nobody knows what was in between is an
+    /// entry. Without a word: a forget may have come meanwhile, and nobody could tell which it takes. And without whoever was
+    /// there: each has another number from now on, and the one from before would stand beside them as a stranger.
+    pub(crate) fn take_up(&mut self, left: WorldHappened, left_us: u64, now_us: u64) {
+        let keeps = |told: &Happened| {
+            use WorldEventKind::{Arrived, Heard, Judged, Left, PutRight, Said};
+            let of_words_or_somebody =
+                matches!(told.kind, Heard | Judged | Said | PutRight | Arrived | Left)
+                    || told.face.is_some()
+                    || told.kind.is_of_a_face();
+            let speech = told.went.as_ref().is_some_and(HappenedAct::is_speech);
+            !of_words_or_somebody && !speech
+        };
+        self.after(left.n);
+        self.entries = left.entries.into_iter().filter(keeps).collect();
+        self.new
+            .push(entry(WorldEventKind::Anew, now_us, left_us, None));
     }
 
     pub(crate) fn picture(&mut self, at_us: u64) {
@@ -194,6 +235,40 @@ impl List {
             // The other way: a turn of its own once it has held.
             (Some(_), _) => {}
         }
+    }
+
+    /// A fact turned ([`crate::turned`]).
+    pub(crate) fn turned(&mut self, turned: pai_msgs::FactTurned, since_us: u64, at_us: u64) {
+        self.new.push(Happened {
+            turned: Some(turned),
+            ..entry(WorldEventKind::Turned, at_us, since_us, None)
+        });
+    }
+
+    /// What was told of the face `n` since it `came` is put right, if anything was: the last entry about them, by its number.
+    /// What isn't told yet says it itself, and the number may have been another's before.
+    pub(crate) fn put_right(&mut self, (n, came): (u64, u64), what: PutRightWhat, at_us: u64) {
+        let of_them = |told: &&Happened| {
+            told.face.is_some_and(|face| face.n == n)
+                && told.kind != WorldEventKind::PutRight
+                && told.heard.is_none()
+                && told.at_us >= came
+        };
+        let told = self.entries.iter().rev().find(of_them);
+        if let Some((entry, face)) = told.map(|told| (told.n, told.face)) {
+            self.rights(PutsRight { n: entry, what }, at_us, face);
+        }
+    }
+
+    pub(crate) fn rights(&mut self, rights: PutsRight, at_us: u64, face: Option<HappenedFace>) {
+        if self.new.iter().any(|new| new.rights == Some(rights)) {
+            return;
+        }
+        self.new.push(Happened {
+            rights: Some(rights),
+            face,
+            ..entry(WorldEventKind::PutRight, at_us, at_us, None)
+        });
     }
 
     /// The face `n` is plainly none of `others`: each entry of it says so.
@@ -326,12 +401,15 @@ impl List {
         by: &SaidBy,
         (face_n, person): (Option<u64>, Option<String>),
         not_by: Vec<u64>,
+        at_us: u64,
     ) {
+        let mut put_right = None;
         let mut its = (self.entries.iter_mut().chain(&mut self.new))
             .filter(|told| told.r#ref.as_deref() == Some(line));
         if let Some(entry) = its.find(|told| told.heard.is_some())
             && let Some(heard) = &mut entry.heard
         {
+            let was = said_by(heard);
             heard.unseen = matches!(by, SaidBy::Unseen(_));
             heard.not_by = not_by;
             heard.seen_by = by.told();
@@ -341,6 +419,17 @@ impl List {
             };
             heard.person = person;
             entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
+            let is = said_by(heard);
+            let what = match was {
+                WhoSaid::CantTell => PutRightWhat::WhoSaidIt,
+                _ => PutRightWhat::NotWhoSaidIt,
+            };
+            // Not numbered yet, it isn't told yet either.
+            put_right =
+                (was != is && entry.n > 0).then_some((PutsRight { n: entry.n, what }, entry.face));
+        }
+        if let Some((rights, face)) = put_right {
+            self.rights(rights, at_us, face);
         }
     }
 
@@ -628,6 +717,13 @@ impl List {
         }
     }
 
+    /// The yes to see what somebody does at the desk is gone, and what they were seen at with it.
+    pub(crate) fn doing_gone(&mut self) {
+        let seen_at = |told: &Happened| told.turned.is_some_and(|turned| turned.fact.is_seen_at());
+        self.entries.retain(|told| !seen_at(told));
+        self.new.retain(|told| !seen_at(told));
+    }
+
     /// The forget told at `told_us` is one of those let go for.
     pub(crate) fn knows(&mut self, told_us: u64) {
         self.knows_us = self.knows_us.max(Some(told_us));
@@ -639,6 +735,13 @@ impl List {
 
     /// Said before the last forget, or about a line that was.
     fn is_forgotten(&self, told: &Happened) -> bool {
+        let of_somebody = told
+            .turned
+            .is_some_and(|turned| turned.fact.is_of_somebody())
+            || told.rights.is_some_and(|rights| rights.what.is_of_a_line());
+        if of_somebody {
+            return told.at_us <= self.forgot_us;
+        }
         let line = match (&told.said, told.kind) {
             (Some(_), _) if told.since_us <= self.forgot_us => return true,
             (Some(said), _) => said.answers.as_ref(),
@@ -658,6 +761,37 @@ impl List {
                 .is_some_and(|ask| self.cut.contains(ask))
         };
         went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
+    }
+
+    /// The list is full. How somebody stood to the lamp, whom a line was for and an act of the lamp's own idea that went as it was
+    /// meant to are of the moment, and some two thirds of all entries at a full desk: the oldest of them goes before what somebody
+    /// did or said, but for the newest [`OF_THE_MOMENT_KEPT`]. Faces stay with the comings and goings they belong to.
+    fn one_gives_way(&mut self) {
+        let of_the_moment = |told: &Happened| match told.kind {
+            WorldEventKind::Facing
+            | WorldEventKind::FacingAway
+            | WorldEventKind::Near
+            | WorldEventKind::MovedBack
+            | WorldEventKind::Judged => true,
+            WorldEventKind::Outcome => (told.went.as_ref())
+                .is_some_and(|went| went.outcome == Went::Did && went.asked_by.is_none()),
+            _ => false,
+        };
+        let mut theirs = (self.entries.iter().enumerate()).filter(|(_, told)| of_the_moment(told));
+        let oldest = theirs.next().map(|(at, _)| at);
+        let at = oldest.filter(|_| theirs.count() >= OF_THE_MOMENT_KEPT);
+        let Some(gone) = self.entries.remove(at.unwrap_or(0)) else {
+            return;
+        };
+        // The line it was of stays, and says itself now whom it was for.
+        if let Some(called) = gone.judged
+            && let Some(line) = (self.entries.iter_mut())
+                .find(|told| told.heard.is_some() && told.r#ref == gone.r#ref)
+            && let Some(heard) = &mut line.heard
+        {
+            heard.called = Some(called);
+            (line.said_to, line.to_the_lamp) = (gone.said_to, gone.to_the_lamp);
+        }
     }
 
     /// The list now: what is new is numbered in the order of its time.
@@ -686,9 +820,10 @@ impl List {
         }
         let words =
             |entries: &VecDeque<Happened>| entries.iter().map(Happened::words).sum::<usize>();
-        while self.entries.len() > WorldHappened::ENTRIES_MOST
-            || (self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST)
-        {
+        while self.entries.len() > WorldHappened::ENTRIES_MOST {
+            self.one_gives_way();
+        }
+        while self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST {
             self.entries.pop_front();
         }
         WorldHappened {
