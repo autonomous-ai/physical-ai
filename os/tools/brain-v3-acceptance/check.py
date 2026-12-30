@@ -7729,6 +7729,8 @@ def scene_made_skills(messages, report, args, requests):
         # gesture or a light alone doesn't tell the next pick that we spoke.
         ran = told and ("speech completed" in told.split("last run ", 1)[1]
                         if "last run " in told else "you last did it" in told)
+        # A skill has one turn in a moment, so the newest may not be on the list again: then it is told as the most recent of them (Welcome on #13270, 30 December).
+        ran = ran or any(f"the most recent of these was {skill}," in text for ask in asks for text in texts(ask, newest=True))
         if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
         # Its movement and its light, as its file has them: done by the body and the light themselves. What the skill tells of
