@@ -553,7 +553,7 @@ SCENES = {
     "slide-look": dict(file="slide-look.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_LOOK)),
     "slide-job": dict(file="slide-job.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "15", "--mind-script", SLIDE_JOB)),
-    "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain",)),
+    "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain", "--thought-script", os.path.join(SCENE_FILES, "alone-awake.thought.json"))),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
     "first-hold-silent": dict(file="first-hold-silent.scene", at="10:00", speed=1,

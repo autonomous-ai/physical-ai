@@ -2,8 +2,10 @@
 # no word named (`stop sound`: `stop/heard` with no `word`), and nobody spoke. The lamp is held at once (`gate/hold` move),
 # and goes on as soon as the ears have decided that no line began there, not when a clock runs out. Run it with
 # `pai-sim run DIR --brain --mind-script first-pause.model.json`.
+# A laugh behind it begins a thought, whose nod shows that the body goes on (#13196, 30 December).
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, tell me about the history of lamps.
 0:22 stop sound
-0:40 end
+0:30 laugh 0:31
+0:45 end

@@ -1,0 +1,11 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: nobody\nlistening: nothing\nthe people: nobody\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: nothing; again in 2\nactions: nothing"
+    }
+  ]
+}
