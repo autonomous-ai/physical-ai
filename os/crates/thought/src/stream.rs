@@ -2463,8 +2463,10 @@ pub struct Stream {
     slight: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (Asked, u64),
-    /// A thought has come whole since then ([`Self::fits`]).
+    /// A thought has come whole since then, or somebody has said something that wasn't for the lamp ([`Self::fits`]).
     fit_owed: bool,
+    /// Somebody has said something to somebody else, and they haven't stopped yet: then it is owed.
+    fit_rests: bool,
     /// How many of these questions failed one after another, and when the last did.
     fit_failed: (u32, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment. What is [slight](Self::is_slight) begins none.
@@ -2812,6 +2814,7 @@ impl Stream {
             slight: Vec::new(),
             fitted: (None, 0),
             fit_owed: false,
+            fit_rests: false,
             fit_failed: (0, 0),
             had: (None, Vec::new()),
             fits_asked_us: None,
@@ -5749,10 +5752,11 @@ impl Stream {
         out
     }
 
-    /// Asks whether one of the skills fits ([`crate::fits`]), once a thought has come whole and something [changed](Self::changed)
-    /// or happened since it was last asked. One question at a time, and one for each thought at most. Asked by each change, it was the
-    /// second largest thing the model was asked, and mostly a throw: the same moment asked five times named the skill it had picked 36 times
-    /// in 175, and where it had picked none one in 25 of 170 (30 Dec, #13196). What is due stays so, and is asked about behind the next thought.
+    /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed) or happened since it was last asked, and either a thought has come whole or
+    /// somebody has said something that wasn't for the lamp: by the measure of [`Self::a_line_counts`], at once where it was to themselves, and else as they have stopped. Such words
+    /// begin no thought, and "I sat over those papers since nine" is just what a skill is for: behind thoughts alone 1 of 15 came (`made-skills`, 30 Dec, #13270).
+    /// One question at a time, and one for each of these at most. Asked by each change, it was the second largest thing the model was asked, and mostly a throw: the same moment asked
+    /// five times named the skill it had picked 36 times in 175, and where it had picked none one in 25 of 170 (30 Dec, #13196). What is due stays so, and is asked about behind the next of them.
     fn fits(&mut self, now_us: u64, view: &View) {
         if view.closed || self.fitting.is_some() || self.skills.0.is_empty() || !self.fit_owed {
             return;
@@ -6342,6 +6346,10 @@ impl Stream {
         if view.awake && !view.pages_out {
             self.fit_passed(view);
             out.extend(self.fit_found(now_us, view));
+            let rested = (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
+            if rested && !self.is_on_a_call(now_us) {
+                self.fit_owed |= std::mem::take(&mut self.fit_rests);
+            }
             self.fits(now_us, view);
             out.extend(self.once_found(now_us, view));
             self.once(now_us, view);
@@ -6530,9 +6538,16 @@ impl Stream {
             match to {
                 Person | Pet | Phone | Themselves => {
                     (self.theirs_us, self.radio_alone) = (now_us, false);
+                    self.fit_owed |= to == Themselves;
+                    self.fit_rests |= to != Themselves;
                 }
                 Radio => {
-                    self.radio_alone = now_us.saturating_sub(self.theirs_us) >= RADIO_ALONE_US;
+                    let rested_us = now_us.saturating_sub(self.theirs_us);
+                    self.radio_alone = rested_us >= RADIO_ALONE_US;
+                    // Whoever is on the phone beside it listens for longer than that.
+                    if rested_us >= OTHERS_REST_US && !self.is_on_a_call(now_us) {
+                        self.fit_owed |= std::mem::take(&mut self.fit_rests);
+                    }
                 }
                 _ => {}
             }
