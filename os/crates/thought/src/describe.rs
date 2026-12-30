@@ -859,7 +859,7 @@ impl Describer {
     }
 
     /// Whether anybody has been here since `at_us`, and whether the eyes have seen somebody else since, or more or fewer. Of what it hasn't known all the while: yes.
-    fn since(&self, at_us: u64) -> (bool, bool) {
+    pub fn since(&self, at_us: u64) -> (bool, bool) {
         let known = self.senses.as_ref().filter(|now| now.from_us <= at_us);
         known.map_or((true, true), |now| {
             let since = |last: Option<u64>| last.is_some_and(|last| last >= at_us);
