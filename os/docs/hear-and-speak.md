@@ -100,8 +100,7 @@ that it leaves this answer alone.
 |---|---|---|
 | whoever asked goes on | waits, however long | the same |
 | two others, to each other | answers at once, turned to the one who asked | waits until it is known that the line isn't for it. A line of others is told as that 2.2 s after its first message in the middle, and lasts 2.4 s, so that it seldom helps |
-| somebody has answered in its place | leaves it, or adds a word | says it all the same |
-| it can't tell | looks at the one who asked, so that they know, and takes the next breath | waits, and shows nothing of its own while it does |
+| it can't tell | looks at the one who asked, so that they know, and takes the next breath | waits; its light shows that it thinks (`voice/state`). Whether it had turned to them first isn't counted |
 
 So what is missing in the second row is knowing whose voice it is, sooner; a time after which it began anyway would run into the first.
 
