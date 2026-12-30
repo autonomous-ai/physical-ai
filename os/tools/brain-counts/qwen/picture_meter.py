@@ -42,6 +42,9 @@ class Sample:
     sizes: Counter = field(default_factory=Counter)
     missing: Counter = field(default_factory=Counter)
     causes: Counter = field(default_factory=Counter)
+    outcomes: dict = field(default_factory=dict)
+    skill_bytes: Counter = field(default_factory=Counter)
+    retries: Counter = field(default_factory=Counter)
     audit: Counter = field(default_factory=Counter)
 
     def rate(self, total):
@@ -72,6 +75,9 @@ def records(folder, audit):
                     if not isinstance(row, dict):
                         audit["bad rows"] += 1
                         continue
+                    if row.get("what") == "part":
+                        yield row
+                        continue
                     if type(row.get("at_ms")) is not int:
                         if row.get("by") == "stream" and row.get("what") == "asked":
                             audit["bad asks"] += 1
@@ -79,18 +85,60 @@ def records(folder, audit):
                     yield row
 
 
+def encoded(value):
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def skill_sizes(row):
+    """fits::asked has exactly two text messages. Store sizes and part keys only."""
+    words = row.get("words")
+    messages = words.get("messages") if isinstance(words, dict) else None
+    if not isinstance(messages, list) or len(messages) != 2:
+        return None
+    sizes = []
+    for role, msg in zip(("system", "user"), messages):
+        if not isinstance(msg, dict) or msg.get("role") != role:
+            return None
+        value = msg.get("content")
+        if isinstance(value, str):
+            sizes.append(encoded(value))
+        elif isinstance(value, dict) and isinstance(value.get("part"), str):
+            sizes.append(value["part"])
+        else:
+            return None
+    return sizes
+
+
+# As in model::sized, each serialized message counts once, without list brackets.
+SKILL_BASE = sum(encoded({"role": role, "content": ""}) - 2 for role in ("system", "user"))
+
+
 def read_record(folder, start_ms, end_ms):
     """Read measurements only. Retain no text, frames or per-person data."""
     if end_ms <= start_ms:
         raise ValueError("End must follow start")
     result = Sample(start_ms, end_ms)
-    seen = {}
+    seen, parts, sizes, ends = {}, {}, {}, {}
     for row in records(folder, result.audit):
+        if row.get("what") == "part":
+            if isinstance(row.get("is"), str) and isinstance(row.get("text"), str):
+                parts[row["is"]] = encoded(row["text"])
+            continue
         at = row["at_ms"]
         if result.first is None or at < result.first:
             result.first = at
         if result.last is None or at > result.last:
             result.last = at
+        # Join by request id even if its answer came after the end or in an earlier file.
+        if row.get("by") == "stream" and row.get("what") == "answered" and at >= start_ms:
+            key, facts = row.get("id"), row.get("facts")
+            if isinstance(key, str) and isinstance(facts, dict) and facts.get("round", 1) == 1:
+                ended = facts.get("ended")
+                state = (ended if ended in ("whole", "failed") else
+                         "other end" if ended else "unknown end")
+                if key in ends and ends[key] != state:
+                    result.audit["conflicts"] += 1
+                ends[key] = state
         if not start_ms <= at < end_ms:
             continue
         result.hours.add(at // 3_600_000)
@@ -119,6 +167,8 @@ def read_record(folder, start_ms, end_ms):
         if turn <= 0:
             result.audit["bad asks"] += 1
             continue
+        if cause == "skills" or turn == 2:
+            sizes[key, turn] = skill_sizes(row)
         if turn != 1:
             result.audit["other rounds"] += 1
             continue
@@ -132,6 +182,23 @@ def read_record(folder, start_ms, end_ms):
             result.missing[name] += 1
         else:
             result.sizes[name] += size
+    for (key, turn), (_, cause, service, _) in seen.items():
+        if turn != 1 or service != "Qwen" or cause not in QUESTIONS:
+            continue
+        name = QUESTIONS[cause]
+        state = ends.get(key, "unmatched")
+        result.outcomes.setdefault(name, Counter())[state] += 1
+        if cause != "skills":
+            continue
+        if (key, 2) in seen:
+            result.retries[name] += 1
+        for index in range(1, 3 if (key, 2) in seen else 2):
+            values = sizes.get((key, index))
+            lengths = [parts.get(n) if isinstance(n, str) else n for n in (values or [])]
+            if len(lengths) != 2 or None in lengths:
+                result.skill_bytes["unknown"] += 1
+            else:
+                result.skill_bytes[state] += SKILL_BASE + sum(lengths)
     expected = (end_ms - 1) // 3_600_000 - start_ms // 3_600_000 + 1
     if expected > len(result.hours):
         result.audit["empty hours"] = expected - len(result.hours)
@@ -180,6 +247,19 @@ def compare(samples):
                 saved = f"{100 * (1 - rate / baseline):+.1f}%"
             size = f"{rate:.1f}" if available else "–"
             print(f"| {question} | {label} | {n} | {s.rate(n):.1f} | {s.missing[question]} | {size} | {saved} |")
+    print("| question | build | whole | failed | other end | no known end | second asks |")
+    print("|---|---|---:|---:|---:|---:|---:|")
+    for label, s in samples:
+        for name, c in sorted(s.outcomes.items()):
+            print(f"| {name} | {label} | {c['whole']} | {c['failed']} | {c['other end']} | "
+                  f"{c['unknown end'] + c['unmatched']} | {s.retries[name]} |")
+    for label, s in samples:
+        if s.causes["skills"]:
+            b = s.skill_bytes
+            total = sum(v for k, v in b.items() if k != "unknown")
+            print(f"\n{label} skill checks, recorded message bytes including second asks: "
+                  f"{total} known, {b['other end']} on other ends, {b['failed']} failed, "
+                  f"{b['unmatched'] + b['unknown end']} without known ends. Missing sizes: {b['unknown']}.\n")
     print("Recorded first asks only. KiB is rounded down per ask. Check continuous capture independently.")
 
 

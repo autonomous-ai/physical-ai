@@ -70,6 +70,45 @@ class TestPictureMeter(unittest.TestCase):
             self.assertNotIn("%", output.getvalue())
             self.assertNotIn("PRIVATE", output.getvalue())
 
+    def test_skill_checks_include_dropped_unanswered_and_second_calls(self):
+        def skill(key, at, turn=1):
+            row = ask(key, at, 0, "skills", turn=turn)
+            if turn == 2:
+                row["facts"] = {"round": 2}
+            row["words"] = {"messages": [
+                {"role": "system", "content": {"part": "ref"}},
+                {"role": "user", "content": "PRIVATE\n🚦"},
+            ]}
+            return row
+
+        def end(key, how):
+            return {"id": key, "at_ms": 4_000_000, "by": "stream", "what": "answered",
+                    "facts": {"ended": how, "round": 1}}
+        content = "PRIVATE answer"
+        rows = [end("gone", "over_it_happened"), end("done", "whole"), end("fail", "failed"),
+                skill("done", 2, 2), skill("gone", 0), skill("gone", 0),
+                skill("done", 1), skill("fail", 4), skill("missing", 9),
+                {"what": "part", "is": "ref", "text": content}]
+        s = self.sample(rows)
+        name = "whether a skill fits"
+        self.assertEqual((s.asks[name], s.retries[name]), (4, 1))
+        self.assertEqual(s.outcomes[name], {"whole": 1, "other end": 1, "failed": 1, "unmatched": 1})
+        messages = skill("a", 0)["words"]["messages"]
+        messages[0]["content"] = content
+        amount = sum(meter.encoded(msg) for msg in messages)
+        self.assertEqual(s.skill_bytes, {"whole": 2 * amount, "other end": amount,
+                                        "failed": amount, "unmatched": amount})
+        self.assertEqual(self.sample(rows[:-1]).skill_bytes["unknown"], 5)
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            meter.compare([("old", s)])
+        self.assertNotIn("PRIVATE", captured.getvalue())
+
+    def test_empty_hour_is_flagged(self):
+        s = self.sample([ask("a", 0), ask("end", 7_200_000)], 7_200_000)
+        self.assertFalse(s.usable())
+        self.assertEqual(s.audit["empty hours"], 1)
+
     def test_image_bound(self):
         self.assertEqual(meter.image_bound("where a thing is", 130, 0), (130, "upper"))
         for kind in ("what it sees", "a moment kept", "a step"):
