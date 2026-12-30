@@ -528,3 +528,43 @@ fn the_fifth_word_is_said_while_its_writer_looks() {
         )
     );
 }
+
+/// The sentence is made in two parts and the service breaks off within the second. Somebody speaks as that one sounds: the first isn't said again, as what
+/// follows it would break off at the same place.
+#[test]
+fn a_sentence_that_broke_off_is_not_begun_once_more() {
+    let mut talk = Talk::new("t");
+    talk.part("Let me check the ".to_owned());
+    talk.part("weather for you.".to_owned());
+    (talk.asked, talk.written) = (2, Some(true));
+    talk.sound(0, &[1; 4_800]);
+    talk.sounded(0);
+    talk.sound(1, &[2; 4_800]);
+    talk.lost(1);
+    let mut heard = Vec::new();
+    let mut plays = |talk: &mut Talk, to: u64| {
+        while talk.way.sent < to
+            && let Some(block) = talk.way.due()
+        {
+            let samples = block.samples.chunks_exact(2);
+            heard.extend(samples.map(|s| i16::from_le_bytes([s[0], s[1]])));
+            talk.way.taken(block);
+            let sent = talk.way.sent;
+            talk.played(&SpeakerPlayed {
+                of: Some("t".to_owned()),
+                from: 0,
+                to: sent,
+                start_us: 0,
+                end_us: 1,
+                level: 0.0,
+                coming: Vec::new(),
+                ended: None,
+            });
+        }
+    };
+    plays(&mut talk, 7_200);
+    talk.once_more();
+    plays(&mut talk, u64::MAX);
+    let count = |of: i16| heard.iter().filter(|v| **v == of).count();
+    assert_eq!((count(1), count(2)), (4_800, 4_800));
+}
