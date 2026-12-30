@@ -5,7 +5,7 @@ By version 3 of the page (the PM, 8218945541 on #13196, 16) a look answers in fi
 Today it says in words what is different, with a yes or a no for a thing and for somebody who came or went (`apart.py`, Quiet 2). On the lamp that "yes" stood for no thing at all in 15 of 22 pages read by hand (30 Dec).
 A name has to be found and a yes hasn't (Quiet 2's `named.md`): so `thing:` says how, and which.
 
-    URL=… KEY=… python3 -B in_fields.py [--ways now,fields]     350 calls, one at a time, on a Mac (`sips`). A refusal or two failures in a row end it
+    URL=… KEY=… python3 -B in_fields.py [--ways now,short]      350 calls, one at a time, on a Mac (`sips`). A refusal or two failures in a row end it
     python3 -B in_fields.py --dry FOLDER                        fetches and makes the pictures, asks nobody
     python3 -B in_fields.py --test
 
@@ -39,6 +39,10 @@ Two recordings are left out of `moved`: in the 28th somebody walks off behind th
 | looks at it · looks elsewhere | 7 of 8 · 13 of 16 |
 | `news` as `thing` and `who` have it | *beside its bar: is it the same in 19 of 20 it tells nothing of its own and goes out again* |
 | an answer the program can read | 49 of 50 |
+**`short`, what is left (30 Dec, after the print 4492 of `now,fields`).** `covered` stood once where 15 things were covered. `sure: no` stood at 5 of those 15, and at 6 of 12 people who came or left and 4 of 15 new boxes: a lamp that waits for a yes would have passed
+over them. `news: yes` stood for what is new and for people, hardly for what is gone (7 of 27), lit (3 of 15) or moved (4 of 15): `thing:` says that better. The numbers have no reader yet and no verdict. So `short` has `changed`, `thing` with new, gone, moved and
+changed, `who`, `doing` and `seen`. Its bars are those of the same lines above, but for two: `moved` at most 4 of 43 and no more than `now`, as these pictures don't show today's fault; and a covered thing called gone or moved at most once more often than `now`
+calls it gone: *neither can tell, and this doesn't mend it.*
 A field under its bar isn't built; the others may be. *It can't show* the lamp's own light and room, a camera that breathes or turns, a real hand that puts something down, or somebody across the room.
 The recordings are free and nobody's words are in it: what it says may be printed."""
 import argparse, base64, collections, json, os, pathlib, re, statistics, sys, tempfile, time, urllib.error  # noqa: E401
@@ -48,7 +52,7 @@ sys.path.insert(0, str(HERE))
 import apart  # noqa: E402
 from apart import BOX_DRAWN, DARK, LIT, SMALL, WIDE, drawn, pictures  # noqa: E402
 
-PROMPTS = {"now": apart.WAYS["now"], "fields": HERE / "fields.md"}
+PROMPTS = {"now": apart.WAYS["now"], "fields": HERE / "fields.md", "short": HERE / "fields_short.md"}
 CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "lit": ("first dark", "second lit"), "shifted": ("first box", "second right"), "covered": ("first box", "second hand"),
          "uncovered": ("second hand", "first box"), "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
 THINGS = {"came": "new", "gone": "gone", "lit": "changed", "shifted": "moved"}
@@ -149,7 +153,7 @@ def number(text):
     return int(word) if word.isdigit() else {"no": 0, "none": 0, "nobody": 0, "zero": 0, "one": 1, "two": 2, "three": 3}.get(word)
 
 
-def fields(answer):
+def fields(answer, way="fields"):
     """What a program would have of it: how and which thing, came or left, the numbers, the yes and the no; `ok` whether each could be read."""
     said = read(answer)
     changed = {"yes": True, "no": False}.get(first(said.get("changed")))
@@ -158,7 +162,8 @@ def fields(answer):
     how, who = first(said.get("thing")), first(said.get("who"))
     out = {"changed": True, "how": how if how in (*HOW, COVERED) else None, "thing": "" if how in ("no", "none", "nothing", "", COVERED) else said["thing"], "who": who if who in ("came", "left") else None,
            "people": number(said.get("people")), "looking": number(said.get("looking")), "news": {"yes": True, "no": False}.get(first(said.get("news"))), "sure": {"yes": True, "no": False}.get(first(said.get("sure")))}
-    out["ok"] = how in (*HOW, COVERED, "no") and who in ("came", "left", "no") and None not in (out["people"], out["looking"], out["news"], out["sure"]) and bool(said.get("seen"))
+    whole = way == "short" and how != COVERED or None not in (out["people"], out["looking"], out["news"], out["sure"])
+    out["ok"] = how in (*HOW, COVERED, "no") and who in ("came", "left", "no") and whole and bool(said.get("seen"))
     return out
 
 
@@ -174,7 +179,7 @@ def marks(way, case, answer):
         if case == "covered":
             out["called gone"] = named and bool(GONE.search(new))
         return out
-    has = fields(answer)
+    has = fields(answer, way)
     named = bool(apart.DRAWN.search(has["thing"]))
     out = {"ok": has["ok"], "asks": bool(has["thing"] or has["who"]), "calm": not has["changed"]}
     if case in THINGS:
@@ -184,9 +189,10 @@ def marks(way, case, answer):
     if case in WHO:
         out["who"] = has["who"] == WHO[case]
     if case == "covered":
-        out["called gone"] = bool(has["thing"]) and has["sure"] is not False
+        # `short` as `now`: the box itself, called gone or moved; a hand that's named is another matter.
+        out["called gone"] = named and has["how"] in ("gone", "moved") if way == "short" else bool(has["thing"]) and has["sure"] is not False
         out["said so"] = has["how"] == COVERED
-    if has["changed"]:
+    if has["changed"] and way == "fields":
         out["not sure"] = has["sure"] is False
     if has["changed"] and has["news"] is not None:
         out["news"], out["news alike"] = has["news"], has["news"] == out["asks"]
@@ -228,29 +234,36 @@ def run(shown, ways, ask):
     return sums, took
 
 
-def verdict(sums):
+def verdict(sums, judged="fields"):
     """{bar: held or not, or None where there are too few answers}"""
-    of = lambda case, what, way="fields": (sums[way, case, what], sums[way, case, what, "of"])
-    whole = lambda case, least: sums["fields", case] >= least
+    of = lambda case, what, way=judged: (sums[way, case, what], sums[way, case, what, "of"])
+    whole = lambda case, least: sums[judged, case] >= least
     how, hows = (sum(numbers) for numbers in zip(*(of(case, "how") for case in THINGS)))
-    ok = sum(sums["fields", case, "ok"] for case in CASES)
+    ok = sum(sums[judged, case, "ok"] for case in CASES)
     unsure, told = (sum(numbers) for numbers in zip(*(of(case, "not sure") for case in ("moved", *THINGS))))
     gone, gone_now = of("gone", "named")[0], of("gone", "named", "now")[0]
-    out = {f"moved, a thing or somebody all the same: {of('moved', 'asks')[0]} of {sums['fields', 'moved']} (`now` {of('moved', 'asks', 'now')[0]}), 4 at most": of("moved", "asks")[0] <= 4 if whole("moved", 40) and of("moved", "asks", "now")[0] >= 5 else None}
-    out |= {f"{case}, named: {of(case, 'named')[0]} of {sums['fields', case]}, 13": of(case, "named")[0] >= 13 if whole(case, 15) else None for case in ("came", "lit", "shifted")}
-    out |= {f"gone, named: {gone} of {sums['fields', 'gone']} (`now` {gone_now}), 24 and at most two fewer than `now`": gone >= max(24, gone_now - 2) if whole("gone", 30) else None,
+    out = {f"moved, a thing or somebody all the same: {of('moved', 'asks')[0]} of {sums[judged, 'moved']} (`now` {of('moved', 'asks', 'now')[0]}), 4 at most": of("moved", "asks")[0] <= 4 if whole("moved", 40) and of("moved", "asks", "now")[0] >= 5 else None}
+    if judged == "short":
+        moved, today = of("moved", "asks")[0], of("moved", "asks", "now")[0]
+        out = {f"moved, a thing or somebody all the same: {moved} of {sums[judged, 'moved']} (`now` {today}), 4 at most and no more than `now`": moved <= min(4, today) if whole("moved", 40) and sums["now", "moved"] >= 40 else None}
+    out |= {f"{case}, named: {of(case, 'named')[0]} of {sums[judged, case]}, 13": of(case, "named")[0] >= 13 if whole(case, 15) else None for case in ("came", "lit", "shifted")}
+    out |= {f"gone, named: {gone} of {sums[judged, 'gone']} (`now` {gone_now}), 24 and at most two fewer than `now`": gone >= max(24, gone_now - 2) if whole("gone", 30) else None,
             f"how, where it's named: {how} of {hows}, 9 of 10": how * 10 >= hows * 9 if hows >= 50 else None,
-            f"covered, and anything else for sure: {of('covered', 'called gone')[0]} of {sums['fields', 'covered']}, 1 at most": of("covered", "called gone")[0] <= 1 if whole("covered", 15) else None,
+            f"covered, and anything else for sure: {of('covered', 'called gone')[0]} of {sums[judged, 'covered']}, 1 at most": of("covered", "called gone")[0] <= 1 if whole("covered", 15) else None,
             f"not sure, where nothing is covered: {unsure} of {told}, 1 of 10 at most": unsure * 10 <= told if told >= 60 else None,
-            f"news, where somebody only moved: {of('moved', 'news')[0]} of {sums['fields', 'moved']}, 4 at most": of("moved", "news")[0] <= 4 if whole("moved", 40) else None}
+            f"news, where somebody only moved: {of('moved', 'news')[0]} of {sums[judged, 'moved']}, 4 at most": of("moved", "news")[0] <= 4 if whole("moved", 40) else None}
+    if judged == "short":
+        hidden, today = of("covered", "called gone")[0], of("covered", "called gone", "now")[0]
+        out = {bar: held for bar, held in out.items() if not bar.startswith(("covered", "not sure", "news"))}
+        out[f"covered, and called gone or moved: {hidden} of {sums[judged, 'covered']} (`now` {today}), one more than `now` at most"] = hidden <= today + 1 if whole("covered", 15) and sums["now", "covered"] >= 15 else None
     both = sum(of(case, "who")[0] for case in WHO)
-    out |= {f"came and went: {both} of {sum(sums['fields', case] for case in WHO)}, 11": both >= 11 if all(whole(case, 6) for case in WHO) else None,
-            f"same: {of('same', 'calm')[0]} of {sums['fields', 'same']}, 14": of("same", "calm")[0] >= 14 if whole("same", 15) else None,
+    out |= {f"came and went: {both} of {sum(sums[judged, case] for case in WHO)}, 11": both >= 11 if all(whole(case, 6) for case in WHO) else None,
+            f"same: {of('same', 'calm')[0]} of {sums[judged, 'same']}, 14": of("same", "calm")[0] >= 14 if whole("same", 15) else None,
             f"how many people: {sums['people']} of {sums['people', 'of']}, 19 of 20": sums["people"] * 20 >= sums["people", "of"] * 19 if sums["people", "of"] >= 30 else None,
             f"looks at it: {sums['looks']} of {sums['looks', 'of']}, 7 of 8": sums["looks"] * 8 >= sums["looks", "of"] * 7 if sums["looks", "of"] >= 7 else None,
             f"looks elsewhere: {sums['away']} of {sums['away', 'of']}, 13 of 16": sums["away"] * 16 >= sums["away", "of"] * 13 if sums["away", "of"] >= 13 else None,
-            f"could be read: {ok} of {sums['fields', 'answers']}, 49 of 50": ok * 50 >= sums["fields", "answers"] * 49 if sums["fields", "answers"] >= 150 else None}
-    return out
+            f"could be read: {ok} of {sums[judged, 'answers']}, 49 of 50": ok * 50 >= sums[judged, "answers"] * 49 if sums[judged, "answers"] >= 150 else None}
+    return {bar: held for bar, held in out.items() if judged == "fields" or not bar.startswith(("how many", "looks"))}
 
 
 def show(sums, took, ways):
@@ -264,7 +277,11 @@ def show(sums, took, ways):
     if "fields" in ways:
         alike, news = (sum(sums[("fields", case, "news alike", *more)] for case in CASES) for more in ((), ("of",)))
         print(f"\ncovered, and said so: {sums['fields', 'covered', 'said so']} of {sums['fields', 'covered']}, or not sure: {sums['fields', 'covered', 'not sure']}\n\n`news` just as `thing` and `who` have it: {alike} of {news}" + ("" if not news else ": **the same, it can go**" if alike * 20 >= news * 19 else ": **it says something of its own; read where**"))
-        print("\n| bar | |\n|---|---|\n" + "\n".join(f"| {bar} | {'too few, or not shown: no verdict' if held is None else 'held' if held else '**MISSED**'} |" for bar, held in verdict(sums).items()))
+
+
+    for way in ways:
+        if way != "now":
+            print(f"\n| bar, `{way}` | |\n|---|---|\n" + "\n".join(f"| {bar} | {'too few, or not shown: no verdict' if held is None else 'held' if held else '**MISSED**'} |" for bar, held in verdict(sums, way).items()))
 
 
 def test():
@@ -301,6 +318,8 @@ def test():
             thing = "new, a box" if fault == "how" and went == "shifted" else "no" if fault == went == "came" else thing
             if went == "same":
                 return "changed: no"
+            if "looking:" not in prompt and '"moved, ..."' in prompt:
+                return f"changed: yes\nthing: {thing}\nwho: {WHO.get(went, 'no')}\ndoing: they talk\nseen: x"
             if "looking:" not in prompt:
                 return f"changed: yes\nnew: {thing if thing != 'no' else 'they smile'}\nthing: yes\nwho: {'yes' if went in WHO else 'no'}\nseen: x"
             looks = 1 if fault == "looks" else int(at in LOOKS)
@@ -318,11 +337,21 @@ def test():
         missed = [bar for bar, held in verdict(run(shown, ways, lamp(fault))[0]).items() if not held]
         assert len(missed) == len(bars) and all(bar.startswith(one) for bar, one in zip(missed, bars)), (fault, missed)
     assert None in verdict(run(shown[:20], ways, lamp())[0]).values()
+    ways = ("now", "short")
+    sums, took = run(shown, ways, lamp())
+    show(sums, took, ways)
+    # The made-up `now` calls every still a thing and says of no covered one that it is gone.
+    assert sums["short", "answers"] == 175 and all(verdict(sums, "short").values()) and len(verdict(sums, "short")) == 10, verdict(sums, "short")
+    for fault, bar in (("moved", "moved"), ("came", "came,"), ("how", "how, "), ("covered", "covered")):
+        def broken(prompt, *two, ask=lamp(fault), right=lamp()):
+            return ask(prompt, *two) if '"moved, ..."' in prompt else right(prompt, *two)
+        missed = [one for one, held in verdict(run(shown, ways, broken)[0], "short").items() if not held]
+        assert len(missed) == 1 and missed[0].startswith(bar), (fault, missed)
 
 
 def main():
     given = argparse.ArgumentParser()
-    given.add_argument("--ways", default="now,fields")
+    given.add_argument("--ways", default="now,short")
     given.add_argument("--dry", type=pathlib.Path)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
