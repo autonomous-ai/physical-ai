@@ -6387,6 +6387,8 @@ impl Stream {
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
         (self.look_waits, self.place_waits) = (false, false);
+        let early: Vec<_> = (self.seen_round().iter()).map(|side| (side.at_us, side.pose)).collect();
+        self.shown_places.extend(early);
         if ![A_LOOK, A_PLACE].contains(&new) {
             // Something else has happened since, and what it does about that is no going on.
             self.own_moves.retain(|own| own.ended_us.is_none());
