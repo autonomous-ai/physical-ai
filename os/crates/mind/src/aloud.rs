@@ -1694,6 +1694,7 @@ impl Mind {
                         left.text.push_str("... ");
                     } else {
                         instead = Some(line);
+                        self.publish_soon(talk.begins());
                     }
                     left.text.push_str(&words);
                     left.trouble = Some(Trouble::Line(line));
@@ -2216,6 +2217,29 @@ struct Talk<'a> {
     /// Every line it answers.
     lines: &'a [String],
     marks: Option<WordMarks>,
+}
+
+impl Talk<'_> {
+    /// Told as the lamp's own sentence goes in place of an answer that never began, as any answer's first words tell it
+    /// (`Answer::begun`): so the voice names this line, and `pai-act` keeps its turn for it. With nothing told, a newer
+    /// line was named, whose answer waited for this one: "Sorry, my thoughts are slow" was held for 10 s and then let go (31 Dec).
+    fn begins(&self) -> Decision {
+        let also = self.lines.iter().filter(|line| *line != self.answers);
+        Decision {
+            id: self.id.to_owned(),
+            cause: "line".to_owned(),
+            cause_id: self.answers.to_owned(),
+            also: also.cloned().collect(),
+            acts: Vec::new(),
+            models: Vec::new(),
+            said: true,
+            says: Vec::new(),
+            quiet: None,
+            withheld: None,
+            over: None,
+            about: None,
+        }
+    }
 }
 
 /// What is left to say of a talk: written and not given to the voice, or still being written.

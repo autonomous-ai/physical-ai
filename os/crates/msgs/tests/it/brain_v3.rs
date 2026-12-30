@@ -1271,14 +1271,26 @@ fn a_mind_decision_names_acts_and_never_words() {
         said,
         acts: acts.to_vec(),
         quiet: quiet.map(str::to_owned),
+        models: vec!["a-model".to_owned()],
         ..read.clone()
     };
     assert!(line(true, &[], None).model_answered());
+    // "Sorry, my thoughts are slow just now": the lamp's own, as no model answered.
+    let own = MindDecision {
+        models: Vec::new(),
+        ..line(true, &[], None)
+    };
+    assert_eq!(own.check(), Ok(()));
+    assert!(
+        !own.model_answered() && own.answered(),
+        "they were told something"
+    );
     assert!(line(false, &read.acts, Some("acted")).model_answered());
-    assert!(!line(false, &[], Some("model_failed")).model_answered());
+    let nothing = line(false, &[], Some("model_failed"));
+    assert!(!nothing.model_answered() && !nothing.answered());
     let moment = MindDecision {
         cause: pai_msgs::MindCause::Moment,
-        ..read.clone()
+        ..line(true, &[], None)
     };
     assert!(!moment.model_answered());
     let act = read.acts[1].clone();
