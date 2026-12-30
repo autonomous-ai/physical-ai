@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which lines of a day's record were clips that a list of ours played? Whoever counts what people said takes those out first (#13196, 30 Dec: 17 of 64 marked lines were ours).
 
-  played_by_us.py LINE OUT.json LIST…    LINE: the day's hearing/line, .jsonl or .jsonl.gz; LIST: the folders of that day's lists, each with its cases
+  played_by_us.py LINE OUT.json LIST…    LINE: the day's hearing/line, .jsonl or .jsonl.gz; LIST: the folders of that day's lists, each with its cases, and of its loudness runs, each with its plan.json
   played_by_us.py --test
 
 OUT: {line's id: "played" | "beside" | "nobody"}, without a word of it. "played": it lies on a clip, and at least half of the shorter one's words are the other's.
@@ -31,6 +31,11 @@ def rows(path):
 def clips(folders):
     out = []
     for folder in folders:
+        plan = f"{folder}/plan.json"  # A run that tries the loudness has no cases, but says when it played what.
+        if os.path.exists(plan):
+            with open(plan) as file:
+                out += [(1000 * row["begin"], 1000 * row["end"], row.get("q") or "") for row in json.load(file)["rows"] if row.get("begin") and row.get("end")]
+            continue
         path = next((p for p in (f"{folder}/cases.jsonl", f"{folder}/cases.jsonl.gz") if os.path.exists(p)), None)
         if path is None:
             print("no cases in", os.path.basename(folder.rstrip("/")), file=sys.stderr)
@@ -59,6 +64,10 @@ def main(argv):
             with open(f"{folder}/cases.jsonl", "w") as file:
                 file.write(json.dumps({"said": [{"from": 1, "to": 2, "words": "typed", "voice": "in writing"}, {"from": 3, "to": 4, "words": "aloud", "voice": "Samantha"}, {"from": 5, "to": 6, "words": "no voice named"}]}))
             assert [clip[2] for clip in clips([folder])] == ["aloud", "no voice named"]
+        with tempfile.TemporaryDirectory() as folder:
+            with open(f"{folder}/plan.json", "w") as file:
+                json.dump({"rows": [{"q": "aloud", "begin": 2.5, "end": 4.0}, {"q": "never played"}]}, file)
+            assert clips([folder]) == [(2500.0, 4000.0, "aloud")]
         print("ok")
         return
     source, out, *folders = argv
