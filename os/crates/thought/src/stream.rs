@@ -2294,6 +2294,8 @@ pub struct Stream {
     /// was gone and back within three seconds again and again in an afternoon in an office, and each time was asked anew. That they
     /// have left is an event of its own.
     stay: std::collections::BTreeMap<String, Option<String>>,
+    /// Most people seen together at a thought or a face arrival during this stay. Tracks and visits can change when a head turns.
+    most_together: usize,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
     across: Vec<(u64, String)>,
     /// What happened and is nothing new to weigh by itself ([`Fresh::slight`]), for as long as it is told of.
@@ -2610,6 +2612,7 @@ impl Stream {
             fitting: None,
             came: Vec::new(),
             stay: std::collections::BTreeMap::new(),
+            most_together: 0,
             across: Vec::new(),
             slight: Vec::new(),
             fitted: (None, 0),
@@ -3018,6 +3021,7 @@ impl Stream {
         self.thought_of = None;
         self.waits_for.forget();
         self.came_since.clear();
+        self.most_together = 0;
         self.views.forget();
         self.last_aware = None;
         self.last_people = None;
@@ -5123,6 +5127,7 @@ impl Stream {
         if view.world["here"]["someone"] == false {
             self.came.clear();
             self.stay.clear();
+            self.most_together = 0;
         }
         for one in view.world["people"].as_array().into_iter().flatten() {
             let visit = visit_of(one);
@@ -5141,6 +5146,18 @@ impl Stream {
                 }
             }
         }
+    }
+
+    /// A new track alone cannot tell us another person came. A larger group can, even without a name.
+    /// The first arrival and a face recognised by the lamp have their own events. Keep every face event in the account.
+    fn more_together(&mut self, view: &View) -> bool {
+        if view.world["here"]["someone"] == false {
+            return false;
+        }
+        let together = view.world["people"].as_array().map_or(0, Vec::len);
+        let more = together > self.most_together;
+        self.most_together = self.most_together.max(together);
+        more && together > 1
     }
 
     fn has_come(&self, name: &str) -> bool {
@@ -5850,6 +5867,7 @@ impl Stream {
             about
         });
         *self.news.entry(new).or_default() += 1;
+        self.more_together(view);
         self.thought_of = Some(ThoughtOf {
             world: ToldWorld::of(&view.world),
             pages: pages(view),
@@ -6266,6 +6284,9 @@ impl Stream {
         self.event_waits |= fresh.begins;
         self.touch_waits |= fresh.touched;
         self.waits_for.sees(&view.world);
+        if fresh.came.contains(&On::Another) && !self.more_together(view) {
+            fresh.came.retain(|on| *on != On::Another);
+        }
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
