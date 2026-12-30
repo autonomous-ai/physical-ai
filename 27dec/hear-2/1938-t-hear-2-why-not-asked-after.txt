@@ -1,0 +1,10 @@
+4e1e1b103c, hear/after/why_not_even_asked.py
+
+
+t1230y-loud12-many: 0 calls held and never asked about in time
+| call | why | the name | its line was open before the call, s | first asked, s after the last word | the name lies before that line by, s | another line stood open as it was said |
+|---|---|---:|---:|---:|---:|---|
+
+asked later 0, too weak 0, a call before it 0, none of these 0 of 0
+too weak: not enough of them
+the name lies before the line with the words in 0 of 0: not enough for a piece
