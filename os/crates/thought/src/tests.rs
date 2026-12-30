@@ -8680,6 +8680,41 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
         Now::of(&pushed).words(now),
         "Your body: folding, 60% up.\nA hand is pushing your body, for 4 s.\n"
     );
+    // That it is over is said too, and how its last move went: its own note "my head is stuck" had nothing on the page against it, and it told somebody
+    // so twice as it turned to them (30 Dec, #13196). A move that never began, or that an act is drawn with, says nothing of the body.
+    let since = |s: u64| now - s * 1_000_000;
+    let went = |ago: u64, who: &str, what: &str, how: &str| json!({"at_us": since(ago), "went": {"who": who, "what": what, "outcome": how}});
+    let over = |entries: Vec<serde_json::Value>| {
+        let world = json!({"self": {"hand": {"pushed": false, "since_us": since(41 * 60)}}, "happened": {"entries": entries}});
+        Now::of(&world).words(now)
+    };
+    let did = || went(9, "body", "move.nod", "did");
+    let free = "No hand is pushing your body, for 41 min";
+    assert_eq!(over(vec![]), format!("{free}.\n"));
+    let moved = |ago: u64| format!("{free}, and your last move went as asked, {ago} s ago.\n");
+    assert_eq!(over(vec![did()]), moved(9));
+    let others = ["move.drawn", "act.listening"].map(|what| went(5, "body", what, "dropped"));
+    let light = went(4, "light", "light.warm", "failed");
+    assert_eq!(
+        over([vec![did(), light], others.to_vec()].concat()),
+        moved(9)
+    );
+    assert_eq!(
+        over(vec![did(), went(3, "body", "move.drawn", "failed")]),
+        moved(9)
+    );
+    // One that didn't go says so where it is told, and no "went as asked" stands beside it.
+    assert_eq!(
+        over(vec![did(), went(3, "body", "move.nod", "cut")]),
+        format!("{free}.\n")
+    );
+    assert_eq!(
+        over(vec![
+            went(3, "body", "move.nod", "failed"),
+            went(2, "body", "move.nod", "did")
+        ]),
+        moved(2)
+    );
     // How long it has sat the same way (contract 0.148), as `pai-world` passes it on.
     let signals = pai_msgs::WorldSignals {
         sits_since_us: Some(now - 12 * 60 * 1_000_000),
@@ -8691,8 +8726,8 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
         Now::of(&sits).words(now),
         "Your body: folded, 0% up.\nYou have sat the same way for 12 min.\n"
     );
-    let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
-    assert_eq!(Now::of(&let_go).words(now), "");
+    // A body that says nothing of a hand is told of none.
+    assert_eq!(Now::of(&json!({"self": {"hand": null}})).words(now), "");
 }
 
 /// Only the deed has a place in Thought's history. The bread is a separate countdown.

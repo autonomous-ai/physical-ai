@@ -173,6 +173,10 @@ pub struct Now {
     pub gate_open: bool,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
+    /// Since when none pushes it, by the body's own word.
+    pub free: Option<u64>,
+    /// When the body last ended a move that went as it was asked, while none has ended otherwise since.
+    pub moved: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
@@ -207,6 +211,20 @@ pub struct Waiting {
     /// Whether a person asked for it, not the lamp by itself.
     pub asked: bool,
     pub since_us: u64,
+}
+
+/// When the last move of the body's ended, if that one went as it was asked: by whomever, a reflex too. Moves that never began say nothing of the
+/// body, and what an act is drawn with is no move of its own.
+fn last_move(world: &Value) -> Option<u64> {
+    let ended = world["happened"]["entries"].as_array()?.iter().rev();
+    let mut moves = ended.filter(|one| {
+        let went = &one["went"];
+        went["who"] == "body" && went["what"] != "move.drawn" && went["outcome"] != "dropped"
+    });
+    let last = moves.next()?;
+    (last["went"]["outcome"] == "did")
+        .then(|| last["at_us"].as_u64())
+        .flatten()
 }
 
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.
@@ -288,9 +306,9 @@ impl Now {
             by_hand: lamp["posture"]["by_hand"].as_bool() == Some(true),
             waits_for_hand: lamp["posture"]["waits_for_hand"].as_bool() == Some(true),
         });
-        let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
-            .then(|| since(&lamp["hand"]))
-            .flatten();
+        let pushed = lamp["hand"]["pushed"].as_bool();
+        let hand = since(&lamp["hand"]).filter(|_| pushed == Some(true));
+        let free = since(&lamp["hand"]).filter(|_| pushed == Some(false));
         Self {
             here,
             unwatched: world["here"]["unwatched"] == true,
@@ -307,6 +325,8 @@ impl Now {
             eyes_shut: serde_json::from_value(world["signals"]["eyes_shut"].clone()).ok(),
             gate_open: world["signals"]["camera"] == true,
             hand,
+            free,
+            moved: last_move(world),
             light: crate::light_of(world),
             sign: serde_json::from_value(lamp["sign"].clone()).ok(),
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
@@ -564,6 +584,22 @@ impl Now {
                 "A hand is pushing your body, for {}.\n",
                 long(since)
             ));
+        }
+        // That it is over is told as well, for as long as it is so. With nothing on the page against its own note that its head was stuck, 209 of the
+        // 752 thoughts behind a push of two minutes went on saying so, and it told somebody twice that it couldn't turn, as it turned (30 Dec, #13196).
+        if let Some(since) = self.free {
+            text.push_str(&format!(
+                "No hand is pushing your body, for {}",
+                long(since)
+            ));
+            if let Some(at) = self.moved {
+                let ago = std::time::Duration::from_micros(now_us.saturating_sub(at));
+                text.push_str(&format!(
+                    ", and your last move went as asked, {}",
+                    crate::ago(ago)
+                ));
+            }
+            text.push_str(".\n");
         }
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
         let unwell = self.unwell.iter().filter(|one| !its_own(one));
