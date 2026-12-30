@@ -11,6 +11,7 @@ numbers and times are taken off. The day's history isn't looked at. Then what ca
 **One at a time** is reckoned by a replay of the same questions: a soft reason (a turned head and the like, a line for somebody else) that comes while a question is out doesn't end it and goes along with the next,
 asked as that one is answered; every other reason ends it, as today. A question takes as long as the whole ones of that stretch did, each in turn. No news is left unasked, so no pick is lost by it, but one can come
 later: by how much is said.
+**The bar for the next run** (Reviewer 5 and Quiet 2, 30 December, 13:01): of the picks with something new behind them at most 1 in 20 lost, those by the dice shown apart and not counted.
 **The same moment again:** a pick is by chance where a whole answer in the minute before had said "none" and only soft reasons had come since.
 It goes by the words: a verdict that came later on the same line is a new entry here as it is there. "Nothing told" has no difference in the words: a pick just before, a line let go, or a fact under its own number."""
 import argparse, collections, datetime, json, re, sys  # noqa: E401
@@ -127,17 +128,17 @@ def one_at_a_time(found, soft, waited=lambda one: one[2] == PICK):
 
 
 def by_chance(found):
-    """Of the picks, how many came though "none" had been said within a minute, and only soft reasons since."""
-    none_at, n = None, 0
+    """The times of the picks that came though "none" had been said within a minute, and only soft reasons since."""
+    none_at, dice = None, set()
     for at, reasons, how, took in sorted(found, key=lambda one: one[0]):
         if not reasons <= SOFT:
             none_at = None
         if how == PICK:
-            n += none_at is not None and at - none_at <= 60_000
+            dice |= {at} if none_at is not None and at - none_at <= 60_000 else set()
             none_at = None
         elif how == NONE:
             none_at = at + took
-    return n
+    return dice
 
 
 def show(found, hours):
@@ -148,7 +149,7 @@ def show(found, hours):
         touched = one_at_a_time(replay, soft, lambda one: any(why.startswith("event ") or why == "a line for it" for why in one[1]))[2]
         waits = touched[9 * len(touched) // 10] / 1000 if touched else 0
         replayed.append(f"| {name} | {asks / hours:.0f} | {100 - 100 * asks / len(found):.0f} of 100 | {gone / hours:.0f} | {middle / 1000:.1f} · {ninth / 1000:.1f} | {waits:.1f} |")
-    chance, found = by_chance(found), [one[:3] for one in found]
+    dice, found = by_chance(found), [one[:3] for one in found]
     print(f"{len(found)} questions in {60 * hours:.0f} min, {len(found) / hours:.0f} an hour: " + " · ".join(f"{how} {n}" for how, n in collections.Counter(how for *_, how in found).most_common()))
     single, among = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
     for _, reasons, how in found:
@@ -159,15 +160,16 @@ def show(found, hours):
     print("\n| what was new | questions | it alone | let go | none | a skill |\n|---|---:|---:|---:|---:|---:|")
     for reason, how in sorted(among.items(), key=lambda one: -sum(one[1].values())):
         print(f"| {reason} | {sum(how.values())} | {sum(single[reason].values())} | {how[LET_GO]} | {how[NONE]} | {how[PICK]} |")
-    print("\n| asked where there is | an hour | fewer | picks | lost at most |\n|---|---:|---:|---:|---:|")
+    print("\n| asked where there is | an hour | fewer | picks | lost at most, with something new behind them | … and by the dice |\n|---|---:|---:|---:|---:|---:|")
     for name, way in WAYS.items():
         left = [how for _, reasons, how in found if way(reasons)]
         picks = sum(how == PICK for *_, how in found)
-        print(f"| {name} | {len(left) / hours:.0f} | {100 - 100 * len(left) / len(found):.0f} of 100 | {left.count(PICK)} | {picks - left.count(PICK)} of {picks} |")
+        gone = [at in dice for at, reasons, how in found if how == PICK and not way(reasons)]
+        print(f"| {name} | {len(left) / hours:.0f} | {100 - 100 * len(left) / len(found):.0f} of 100 | {left.count(PICK)} | {gone.count(False)} of {picks - len(dice)} | {gone.count(True)} of {len(dice)} |")
     print("\n| one at a time, every news asked | an hour | fewer | let go, an hour | a pick later by, s, middle · nine in ten | what they said to it or did, later by, nine in ten |\n|---|---:|---:|---:|---:|---:|\n" + "\n".join(replayed))
-    print(f"\nthe same moment again: {chance} of {picks} picks came within a minute of a \"none\", with nothing since but a turned head or a line for somebody else")
-    if picks < FEW:
-        print(f"\nfewer than {FEW} picks: what is lost can't be told by it")
+    print(f"\nthe same moment again: {len(dice)} of {picks} picks came within a minute of a \"none\", with nothing since but a turned head or a line for somebody else")
+    if picks - len(dice) < FEW:
+        print(f"\nfewer than {FEW} picks with something new behind them: what is lost can't be told by it")
 
 
 def test():
@@ -202,8 +204,8 @@ def test():
     assert (one_at_a_time(said, SOFT, did)[2], one_at_a_time(said, SOFT | pat, did)[2]) == ([0, 0, 0], [0, 0, 3_000])
     # A head alone ends none, the line still does.
     assert one_at_a_time(said, head)[:2] == (5, 3)
-    assert by_chance([(0, pat, NONE, 1_000), (5_000, line, PICK, 1_000)]) == 1
-    assert by_chance([(0, pat, NONE, 1_000), (5_000, pat, PICK, 1_000)]) == by_chance([(0, pat, NONE, 1_000), (90_000, line, PICK, 1_000)]) == 0
+    assert by_chance([(0, pat, NONE, 1_000), (5_000, line, PICK, 1_000)]) == {5_000}
+    assert by_chance([(0, pat, NONE, 1_000), (5_000, pat, PICK, 1_000)]) == by_chance([(0, pat, NONE, 1_000), (90_000, line, PICK, 1_000)]) == set()
 
 
 def main():
