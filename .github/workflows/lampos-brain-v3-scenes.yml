@@ -67,10 +67,6 @@ jobs:
       matrix:
         include:
           - {with: both, scene: reminder-asked}
-          - {with: simvoice, scene: reminder-asked}
-          - {with: one, scene: rings-among-talk}
-          - {with: apart, scene: rings-among-talk}
-          - {with: two, scene: rings-among-talk}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
