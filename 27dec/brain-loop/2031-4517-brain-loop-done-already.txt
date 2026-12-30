@@ -1,0 +1,49 @@
+- just nod, now: none
+- just nod, before: none
+- shake your head, before: none
+- shake your head, now: none
+- show me how you yawn, now: act: happy_wiggle · light: brighter {"seconds": 10}
+- show me how you yawn, before: none
+- look down, before: none
+- look down, now: none
+- do a little dance, now: none
+- do a little dance, before: none
+- make your light green, before: none
+- make your light green, now: none
+- look to the left, now: none
+- look to the left, before: none
+- give me a wiggle, before: none
+- give me a wiggle, now: none
+- nod if you can hear me, now: none
+- nod if you can hear me, before: none
+- bow for my friend, before: none
+- bow for my friend, now: none
+- just nod, now: none
+- just nod, before: none
+- shake your head, before: none
+- shake your head, now: none
+- show me how you yawn, now: none
+- show me how you yawn, before: none
+- look down, before: none
+- look down, now: none
+- do a little dance, now: none
+- do a little dance, before: none
+- make your light green, before: none
+- make your light green, now: none
+- look to the left, now: none
+- look to the left, before: none
+- give me a wiggle, before: none
+- give me a wiggle, now: none
+- nod if you can hear me, now: none
+- nod if you can hear me, before: none
+- bow for my friend, before: none
+- bow for my friend, now: none
+
+| | asked | the same act once more | whole, with a time |
+|---|---:|---:|---:|
+| before | 20 | 0 | 17 |
+| now | 20 | 0 | 18 |
+
+- at most 1 once more: held
+- whole: held
+- *`before` doesn't repeat it either: it shows no gain*
