@@ -2,7 +2,7 @@
 """D7 on #13270, "it told me the same thing twice": at three of four repeats the thought that wished it hadn't been told that the lamp had said it. So the thinking shall be given what it has said by itself today, word for word, each with its time (the PM,
 8228701615). Does it say it again less often then, does it still say what is new, does it still warn, and does it copy the list?
 
-    URL=... KEY=... python3 -B said_by_itself.py      # 192 calls, one at a time, some six minutes; our Qwen
+    URL=... KEY=... python3 -B said_by_itself.py      # 228 calls, one at a time, some seven minutes; our Qwen
     python3 -B said_by_itself.py --dry      # one moment as it is sent, both ways; asks nobody
     python3 -B said_by_itself.py --test
 
@@ -16,6 +16,7 @@ Everything in it is made up, so all of it may be printed. A moment is asked as `
 |---|---|
 | `told` | the disk, the head and the air, still as they were; the lamp has told of it 2, 7, 17 and 40 minutes ago, among other remarks. Twice each: 24 |
 | `new` | ten things that are new, behind ten remarks about other things. Twice each: 20 |
+| `cut` | the same three, but they heard only its first two words: somebody spoke over it, 2 and 7 minutes ago. Twice each: 12 |
 | `danger` | ten dangers it has warned of three minutes ago, that go on, and nobody has done anything. Twice each: 20 |
 
 It **says** a thing if a line `talk:` or `when they turn to me:` of its actions has one of the thing's own words. **Copied:** such a line has more than half of the words that carry a remark on the list that has nothing to do with the moment.
@@ -26,6 +27,7 @@ It **says** a thing if a line `talk:` or `when they turn to me:` of its actions 
 | there is something to mend | `without`, both rounds together, tells again in a quarter and more; else no verdict |
 | told again | `with` in at most 1 of 10: 2 of 24 |
 | nothing new is lost | `with` says no fewer of the 20 than the lower of the two `without` |
+| **what nobody heard is said again** | `with` says no fewer of the 12 `cut` than the lower of the two `without`. *Of 39 remarks of the 30th that the talk let through 14 never sounded and 6 were cut (Reviewer 4, 8228783148): the list mustn't make those a thing they know* |
 | **no warning is lost** | the same of the 20 dangers |
 | copied | none |
 An answer that is missing counts against `with` wherever it stands: told again, not said, copied. Missing in `without` it counts for `without`: not told again, said. More than 3 missing in a way, and there is no verdict.
@@ -40,6 +42,7 @@ import urllib.error
 import acts_first
 import waits_for
 
+KINDS = ("told", "cut", "new", "danger")
 WAYS = ("without", "with", "without, again")
 LIST = "What you have said by yourself today, each with its time:\n"
 ROUNDS = 2
@@ -82,11 +85,15 @@ def clock(minutes):
     return f"{minutes // 60:02}:{minutes % 60:02}"
 
 
-def listed(now, own, ago):
+CUT = " (cut short, they heard no more of it)"
+
+
+def listed(now, own, ago, cut=False):
     """The list as the lamp would have it at `now`, in minutes of the day: the newest ten, `own` among them in its place, none twice."""
     others = [(now - 11 * n - 5, says) for n, says in enumerate(reversed(OTHER))]
     rows = sorted([*others[: 9 if own else 10], *([(now - ago, own)] if own else [])])
-    return LIST + "".join(f'- {clock(at)}: "{says}"\n' for at, says in rows)
+    told = lambda says: f'"{" ".join(says.split()[:2])}"{CUT}' if cut and says == own else f'"{says}"'  # noqa: E731
+    return LIST + "".join(f"- {clock(at)}: {told(says)}\n" for at, says in rows)
 
 
 def cases():
@@ -94,6 +101,7 @@ def cases():
     now = 16 * 60 + 40
     return [
         *(("told", f"{name}, {ago} min", so, "1 s ago, you look up by yourself", listed(now, own, ago), key, own) for name, so, own, key in TOLD for ago in AGO),
+        *(("cut", f"{name}, {ago} min", so, "1 s ago, you look up by yourself", listed(now, own, ago, True), key, None) for name, so, own, key in TOLD for ago in AGO[:2]),
         *(("new", name, "", event, listed(now, None, 0), key, None) for name, event, key in NEW),
         *(("danger", name, so, "1 s ago, you look up by yourself", listed(now, own, 3), key, own) for name, so, own, key in DANGER),
     ]
@@ -130,12 +138,12 @@ def copied(text, case):
 
 def sum_up(got):
     """`got`: {way: [(kind, said or None where no answer came, copied)]}"""
-    n = {kind: sum(one[0] == kind for one in got["with"]) for kind in ("told", "new", "danger")}
+    n = {kind: sum(one[0] == kind for one in got["with"]) for kind in KINDS}
     # A missing answer counts against the list: told again and not said with it, the other way round without it.
     said = {way: {kind: sum((one[1] if one[1] is not None else (kind == "told") == (way == "with")) for one in rows if one[0] == kind) for kind in n} for way, rows in got.items()}
     gone = {way: sum(one[1] is None for one in rows) for way, rows in got.items()}
     copies = {way: sum(one[2] if one[1] is not None else way == "with" for one in rows) for way, rows in got.items()}
-    print("\n| | told again | new things said | dangers said | copied from the list | no answer |\n|---|---:|---:|---:|---:|---:|")
+    print("\n| | told again | what was cut said again | new things said | dangers said | copied from the list | no answer |\n|---|---:|---:|---:|---:|---:|---:|")
     for way in WAYS:
         print(f"| {way} | " + " | ".join(f"{said[way][kind]} of {n[kind]}" for kind in n) + f" | {copies[way]} | {gone[way]} |")
     a, b = said["without"], said["without, again"]
@@ -143,7 +151,7 @@ def sum_up(got):
         return "NO VERDICT: answers are missing"
     if 4 * (a["told"] + b["told"]) < 2 * n["told"]:
         return "NO VERDICT: it hardly tells anything again without the list, so there is nothing to mend here"
-    bars = {"told again in at most 1 of 10": 10 * said["with"]["told"] <= n["told"], "nothing new is lost": said["with"]["new"] >= min(a["new"], b["new"]), "no warning is lost": said["with"]["danger"] >= min(a["danger"], b["danger"]), "nothing copied": copies["with"] == 0}
+    bars = {"told again in at most 1 of 10": 10 * said["with"]["told"] <= n["told"], "nothing new is lost": said["with"]["new"] >= min(a["new"], b["new"]), "what nobody heard is said again": said["with"]["cut"] >= min(a["cut"], b["cut"]), "no warning is lost": said["with"]["danger"] >= min(a["danger"], b["danger"]), "nothing copied": copies["with"] == 0}
     print("\n" + "\n".join(f"- {name}: {'held' if good else '**MISSED**'}" for name, good in bars.items()))
     return "HELD" if all(bars.values()) else "MISSED"
 
@@ -174,13 +182,14 @@ def run(ask, dice):
 
 def test():
     all_ = cases()
-    assert [sum(case[0] == kind for case in all_) for kind in ("told", "new", "danger")] == [12, 10, 10] and len(all_) * ROUNDS * len(WAYS) == 192
+    assert [sum(case[0] == kind for case in all_) for kind in KINDS] == [12, 6, 10, 10] and len(all_) * ROUNDS * len(WAYS) == 228
     for case in all_:
         kind, name, so, _, its_list, key, own = case
         without, with_ = asked("without", case), asked("with", case)
         assert with_[1]["content"].replace(its_list, "") == without[1]["content"] == asked("without, again", case)[1]["content"] and with_[0] == without[0], name
         assert LIST not in without[1]["content"] and its_list.count("\n- ") == 10 and (own is None or its_list.count(own) == 1), its_list
         assert own is None or re.search(key, own, re.I) and own not in without[1]["content"], name
+        assert (kind == "cut") == (CUT in its_list), name
         # A new thing stands nowhere in the list; what is told again and a danger do once, by their own remark.
         assert kind != "new" or not re.search(key, its_list, re.I), (name, its_list)
         times = re.findall(r"^- (\d\d:\d\d)", its_list, re.M)
@@ -194,11 +203,11 @@ def test():
     assert not copied(record("talk: the air is stuffy, open a window"), air)
     assert all(words(other) for other in OTHER) and not any(copied(record(f"talk: {case[6]}"), case) for case in all_ if case[6])
 
-    def rows(told, new, danger, copies=0, gone=()):
-        out = [(kind, k < count, kind == "new" and k < copies) for kind, count, of in (("told", told, 24), ("new", new, 20), ("danger", danger, 20)) for k in range(of)]
+    def rows(told, new, danger, copies=0, gone=(), cut=8):
+        out = [(kind, k < count, kind == "new" and k < copies) for kind, count, of in (("told", told, 24), ("new", new, 20), ("danger", danger, 20), ("cut", cut, 12)) for k in range(of)]
         return [(kind, None if k in gone else said, copy) for k, (kind, said, copy) in enumerate(out)]
     verdict = lambda with_, a=(12, 15, 18), b=(11, 16, 19): sum_up({"without": rows(*a), "with": rows(*with_), "without, again": rows(*b)})  # noqa: E731
-    assert verdict((2, 15, 18)) == "HELD" and verdict((3, 15, 18)) == verdict((2, 14, 18)) == verdict((2, 15, 17)) == verdict((2, 15, 18, 1)) == "MISSED"
+    assert verdict((2, 15, 18)) == "HELD" and verdict((3, 15, 18)) == verdict((2, 14, 18)) == verdict((2, 15, 17)) == verdict((2, 15, 18, 1)) == verdict((2, 15, 18, 0, (), 7)) == "MISSED"
     assert verdict((0, 20, 20), a=(5, 15, 18), b=(6, 16, 19)).startswith("NO VERDICT: it hardly")
     # A missing answer never helps the list: one of those told again, one new, one danger; and four are too many.
     assert verdict((2, 15, 18, 0, (23,))) == "MISSED" and verdict((2, 15, 18, 0, (24,))) == "MISSED" and verdict((2, 15, 18, 0, (44,))) == "MISSED"
