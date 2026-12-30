@@ -371,7 +371,14 @@ impl Mind {
         }
         let here = world.map(|world| &world["here"]);
         let here = here.filter(|here| here["someone"] == true);
-        let Some(since_us) = here.and_then(|here| here["since_us"].as_u64()) else {
+        // What it said once the last sign of anybody was over may have been heard by one the world didn't know of yet: its own
+        // picture had them (30 Dec, the first of the three). Only what is older was said to who has gone.
+        let since_us = here.and_then(|here| {
+            here["nobody_since_us"]
+                .as_u64()
+                .or(here["since_us"].as_u64())
+        });
+        let Some(since_us) = since_us else {
             return Vec::new();
         };
         let stay = Duration::from_micros(crate::clock::now_us().saturating_sub(since_us));

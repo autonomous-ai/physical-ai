@@ -27101,10 +27101,41 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
         ("nobody can tell", None, 600, false, "yes", None, 1, true),
         ("an empty room", None, 60, false, "yes", Some("no"), 0, true),
         ("recognised", known, 600, false, "yes", Some("no"), 0, true),
+        // Said while the world knew of nobody: only the lamp's own picture had somebody.
+        (
+            "said to nobody",
+            None,
+            60,
+            false,
+            "yes",
+            Some("no"),
+            1,
+            false,
+        ),
+        (
+            "an empty room, and somebody before it",
+            None,
+            60,
+            false,
+            "yes",
+            Some("no"),
+            0,
+            true,
+        ),
     ] {
         let mut world = standing();
         let since_us = clock::now_us().saturating_sub(stay_s * 1_000_000);
         world["here"] = json!({"someone": true, "since_us": since_us});
+        // The last sign of whoever was there before: older than its words, or newer.
+        let gone_s = match what {
+            "said to nobody" => Some(300),
+            "an empty room, and somebody before it" => Some(90),
+            _ => None,
+        };
+        if let Some(gone_s) = gone_s {
+            let gone_us = clock::now_us().saturating_sub(gone_s * 1_000_000);
+            world["here"]["nobody_since_us"] = gone_us.into();
+        }
         world["people"] = json!([{"face": {"n": 2}, "person": person, "here_s": 5}]);
         let asks = std::sync::Mutex::default();
         let model = Arc::new(ByQuestion {
