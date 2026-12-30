@@ -69,10 +69,9 @@ class Day:
                 self.seen[one["id"]].append(at)
                 if one["ymax"] - one["ymin"] >= lt.NEAR:
                     self.near[one["id"]].append(at)
-                if one["follows"]:
-                    note(self.follows, at, one["id"], one["follows"])
-            for new, was in body["again"].items():
-                note(self.was, at, new, was)
+                # Both are said at every look, and end where the old face is there again: then the two aren't one. (What was seen in a face also ends where somebody asks to be forgotten.)
+                note(self.follows, at, one["id"], one["follows"])
+                note(self.was, at, one["id"], body["again"].get(one["id"]))
             for new, others in body["unlike"].items():
                 note(self.unlike, at, new, frozenset(others))
         self.shut = [(one, other) for one, other in zip(self.times, self.times[1:]) if other - one > SHUT]
@@ -82,10 +81,11 @@ class Known:
     """What the eyes had told by then, and nothing they told later."""
 
     def __init__(self, day, until):
-        self.was, self.follows = ({new: what for at, new, what in changes if at <= until} for changes in (day.was, day.follows))
-        self.told, self.unlike = {}, collections.defaultdict(set)
-        for at, new, _ in day.was:
-            self.told.setdefault(new, at)
+        self.was, self.follows = ({new: what for new, what in {new: what for at, new, what in changes if at <= until}.items() if what} for changes in (day.was, day.follows))
+        self.links, self.unlike = collections.defaultdict(list), collections.defaultdict(set)
+        for at, new, was in day.was:
+            if at <= until:
+                self.links[new].append((at, was))
         for at, new, others in day.unlike:
             if at <= until:
                 self.unlike[new] |= others
@@ -100,23 +100,38 @@ class Known:
     def is_told(self, new, old):
         return new in self.was and self.chain(new, self.was)[-1] == self.chain(old, self.was)[-1]
 
+    def told_since(self, new, old):
+        """Since when it is told as this one, and not as somebody else or as nobody before."""
+        since, who = None, self.chain(old, self.was)[-1]
+        for at, was in self.links[new]:
+            since = (since or at) if was and self.chain(was, self.was)[-1] == who else None
+        return since
+
     def by_place(self, new, old):
-        return new not in self.was and old in self.chain(new, self.follows)[1:]
+        """What the eyes saw in the face wins over its place."""
+        return new not in self.was and old in self.chain(new, self.follows)[1:] and not self.is_not(new, old)
+
+    def is_not(self, new, old):
+        return bool(self.unlike[new] & set(self.chain(old, self.was)))
 
     def is_silent(self, new, old):
         """Whoever is told of as another one, or as not this one, is nobody of whom nothing was told."""
-        return new not in self.was and new not in self.follows and not self.unlike[new] & set(self.chain(old, self.was))
+        return new not in self.was and new not in self.follows and not self.is_not(new, old)
 
 
 def pairs(lost, new_for):
-    """Each lost face with one new face of its own, for as many of them as can have one: the first lost first, each with whoever came soonest."""
+    """Each lost face with one new face of its own, for as many of them as can have one: the first lost first, each with whoever came soonest of those still free. Only where none is free does another lost face change to a later one."""
     of = {}
 
     def finds(one, asked):
+        free = next((new for new in new_for(one) if new not in of), None)
+        if free is not None:
+            of[free] = one
+            return True
         for new in new_for(one):
             if new not in asked:
                 asked.add(new)
-                if new not in of or finds(of[new], asked):
+                if finds(of[new], asked):
                     of[new] = one
                     return True
         return False
@@ -147,7 +162,7 @@ def count(rows):
         for how, face, seen, _, known, new in ((*open_[one], new) for one, new in found.items()):
             did[kind, how] += 1
             if kind == TOLD:
-                waits[how].append(known.told[new] - day.seen[new][0])
+                waits[how].append(known.told_since(new, face) - day.seen[new][0])
             if kind == SILENT:
                 near = [at for at in day.near[new] if at <= seen + SOON + BRIEF]
                 did["near for less", how] += near[-1] - near[0] < BRIEF
@@ -251,6 +266,27 @@ def test():
     # Who follows somebody else is somebody else, and so is who follows this one and is told to be another.
     only(day(old, ("f2", 0.5, 9, 80, "f0")), OTHER)
     only(day(old, ("f2", 0.5, 4, 80, "f1"), again=[("f2", 5, "f0")]), OTHER)
+    # Learn's: a link by the place that ends is none any more, and what was seen in the face wins over the place.
+    follower = [("f2", 0.5, 4, 5, "f1"), ("f2", 0.5, 5, 80, None)]
+    for how, base in (("in a turn", turn), ("still", lambda at: 0.0)):
+        only(day(("f1", 0.6, 0, 1, None), *follower, base=base), SILENT, how=how)
+        only(day(("f1", 0.6, 0, 1, None), *follower, unlike=[("f2", 5, ["f1"])], base=base), OTHER, how=how)
+    only(day(old, ("f2", 0.5, 4, 80, "f1"), unlike=[("f2", 5, ["f1"])]), OTHER)
+    # Told as this one for a moment only, and then as nobody who was here.
+    taken_back = [(at, topic, {**body, "again": body["again"] if at < 20 * s else {}} if topic == lt.FACES else body) for at, topic, body in day(old, new, again=[("f2", 10, "f1")])]
+    only(taken_back, SILENT)
+    # How long until they were told as this one, not as whoever they were taken for first.
+    for tells, wait in (([(10, "f0"), (19, "f1")], 10), ([(10, "f1")], 1), ([(10, "f1"), (12, "f0"), (19, "f1")], 10)):
+        _, waits = only(day(old, new, again=[("f2", at, was) for at, was in tells]), TOLD)
+        assert [round(one / s) for one in waits["still"]] == [wait], (tells, waits)
+    # Told as the same person by another of their numbers meanwhile: told since the first.
+    named = [("f1", 0.5, 0, 1, None), ("f2", 0.5, 2, 5, None), ("f3", 0.5, 12, 80, None)]
+    _, waits = count(day(*named, again=[("f2", 2, "f1"), ("f3", 13, "f2"), ("f3", 20, "f1")]))
+    assert sorted(round(one / s) for one in waits["still"]) == [0, 1], waits
+    # Two lost, two came, either could be either: each with the one that came as they did.
+    assert pairs([0, 1], lambda one: ["a", "b"]) == {0: "a", 1: "b"}
+    assert pairs([0, 1], lambda one: [["a", "b"], ["a"]][one]) == {0: "b", 1: "a"}
+    assert pairs([0, 1, 2], lambda one: [["a", "b"], ["a", "c"], ["a"]][one]) == {0: "b", 1: "c", 2: "a"}
     # One who came is told to be neither, or not the first: they stand for one of the two lost, and for the one they may be.
     only(day(*two, unlike=[("f3", 10, ["f1", "f2"])]), OTHER, NOBODY)
     for which in ("f1", "f2"):
