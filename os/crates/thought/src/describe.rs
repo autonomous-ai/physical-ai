@@ -118,6 +118,13 @@ impl std::fmt::Debug for Ended {
 /// (the PM on #13196, 30 December).
 pub const TURNED: Duration = Duration::from_secs(1);
 
+struct Held {
+    frame: Frame,
+    at_ms: u64,
+    who: Who,
+    somebody: bool,
+}
+
 /// What the descriptions cost since last asked: for the journal, never their words.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cost {
@@ -279,7 +286,8 @@ pub struct Describer {
     turned: Vec<(String, u64, bool)>,
     /// Since when a look at one of them is wished for, and a picture of it that came while another look was under way: that one is asked of behind it.
     wished_us: Option<u64>,
-    held: Option<(Frame, u64)>,
+    /// With who was in it, as a picture that is written down has.
+    held: Option<Held>,
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
     /// The places it has written down, the last one written last.
@@ -329,6 +337,8 @@ impl Describer {
         for place in &mut self.places {
             place.left &= !back;
         }
+        // Nor does one that is kept for the look behind this one.
+        self.held.take_if(|held| held.who.gave_way_to(&who));
         (self.who, self.somebody) = (who, somebody);
     }
 
@@ -380,13 +390,21 @@ impl Describer {
             .is_some_and(|since_us| frame.at_us >= since_us);
         // They may have turned away again by the time the look under way has ended: what it saw of them then is asked of all the same.
         if turned && self.running.is_some() {
-            (self.wished_us, self.held) = (None, Some((frame.clone(), at_ms)));
+            self.wished_us = None;
+            self.held = Some(Held {
+                frame: frame.clone(),
+                at_ms,
+                who: self.who.clone(),
+                somebody: self.somebody,
+            });
         }
         let held = self.held.take_if(|_| self.running.is_none());
         turned |= held.is_some();
-        let (frame, at_ms) = held
-            .as_ref()
-            .map_or((frame, at_ms), |(held, at)| (held, *at));
+        let (frame, at_ms, who, somebody) = match &held {
+            Some(held) => (&held.frame, held.at_ms, &held.who, held.somebody),
+            None => (frame, at_ms, &self.who, self.somebody),
+        };
+        let who = who.clone();
         if self.running.is_some() || !due && !turned {
             return false;
         }
@@ -442,8 +460,8 @@ impl Describer {
             at_ms,
             asked: Instant::now(),
             grey: Grey::of(&frame.jpeg),
-            who: self.who.clone(),
-            somebody: self.somebody,
+            who,
+            somebody,
             beside,
         });
         self.cost.asked += 1;
@@ -1296,6 +1314,44 @@ mod tests {
         assert!(describer.show(&desk(6 * S, 0, false, None), 6 * S, 6_000));
         let (_, pictures, turned) = describer.newly_asked().unwrap();
         assert_eq!((pictures, turned), (vec![S, 3 * S], true));
+    }
+
+    /// Ana looks at the lamp while another look is under way, and gives the chair to Ben before that has ended. Her picture was kept for the look behind it: it doesn't go out any
+    /// more, and none of hers goes out beside his.
+    #[tokio::test]
+    async fn a_picture_kept_for_later_goes_with_whoever_it_is_of() {
+        const S: u64 = 1_000_000;
+        let (_, mut describer) =
+            describer(&["seen: Somebody types.", "seen: A man.", "changed: no"]);
+        let there = |visit: &str| {
+            let mut view = faces(&[(visit, true)]);
+            view.world["people"][0]["face"] = json!({"n": if visit == "v-1" { 1 } else { 2 }});
+            view
+        };
+        let looks = |describer: &mut Describer, view: &View, at_s: u64| {
+            describer.in_view(view);
+            describer.turns(view, at_s * S);
+            describer.show(&desk(at_s * S, 0, false, None), at_s * S, at_s * 1_000);
+            describer.newly_asked().map(|(_, pictures, _)| pictures)
+        };
+        let (ana, ben) = (there("v-1"), there("v-2"));
+        assert_eq!(looks(&mut describer, &ana, 1), Some(vec![S]));
+        for at_s in 2..5 {
+            assert_eq!(looks(&mut describer, &ana, at_s), None);
+        }
+        assert_eq!(looks(&mut describer, &ben, 5), None);
+        ended(&mut describer).await;
+        let mut of_his = Vec::new();
+        for at_s in 6..30 {
+            if let Some(pictures) = looks(&mut describer, &ben, at_s) {
+                of_his.extend(pictures);
+                ended(&mut describer).await;
+            }
+        }
+        assert!(
+            !of_his.is_empty() && of_his.iter().all(|at_us| *at_us >= 5 * S),
+            "{of_his:?}"
+        );
     }
 
     /// Each look stands in the day's record, what it was asked of and what it said, whole: once each, and nothing of a picture but when it was taken.
