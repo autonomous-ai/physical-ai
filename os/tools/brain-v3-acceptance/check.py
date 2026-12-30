@@ -4551,8 +4551,15 @@ def scene_door_phone(messages, report, args, requests):
     report.check(len(lines) - len(early) == 1, "said-once-behind-it", f"said {len(lines) - len(early)} time(s) behind the call, once wanted")
 
 
-THE_HOUR_US = 122_000_000  # From the thought that names 10:02 to it, in `door-hour`: two minutes by the clock, which turns within one.
+THE_HOUR_LATE_US = 12_000_000  # How long behind 10:02 the thought may begin: the program counts whole minutes from the thought that named it.
 WHAT_FOR = "whether the parcel has come"
+
+
+def until_the_hour(came):
+    """How long behind the arrival it is 10:02 by the lamp's own clock. The scenes begin at 10:00 on the minute, and five
+    minutes begin with the hour in every zone; a recording that doesn't say the time of day has them come 5 s into it."""
+    into_ms = 5_000 if came.unix_ms is None else came.unix_ms % 300_000
+    return (120_000 - into_ms) * 1000
 
 
 def the_hour(report, args, came):
@@ -4562,7 +4569,8 @@ def the_hour(report, args, came):
     late = [request_us(r) - came.at_us for r in told]
     report.check(len(told) == 1, "the-hour-comes-once", f"{len(told)} thought(s) told that the hour has come, one wanted: {[round(us / 1e6, 1) for us in late]} s behind the arrival")
     if told:
-        report.check(THE_HOUR_US - 62_000_000 <= late[0] <= THE_HOUR_US + 5_000_000, "in-its-time", f"{late[0] / 1e6:.1f} s behind the arrival, for two minutes by the clock")
+        behind = late[0] - until_the_hour(came)
+        report.check(0 <= behind <= THE_HOUR_LATE_US, "in-its-time", f"{behind / 1e6:+.1f} s from 10:02 (never before it, at most {THE_HOUR_LATE_US / 1e6:.0f} behind)")
     return asks
 
 
@@ -4582,6 +4590,9 @@ def scene_door_anew(messages, report, args, requests):
     starts = [m for m in steps(messages)]
     if not need(report, came, "arrived", "`world/events` arrived") or not need(report, starts, "steps", "`thought/step`"):
         return
+    # Each start asks its model one line first: with none behind the restart, nothing was begun anew, and this play shows nothing.
+    begun = [r for r in args.thought_requests or [] if r.get("body", r).get("messages") == START_CHAT and request_us(r) >= came[0].at_us + 40_000_000]
+    report.check(len(begun) == 1, "begun-anew", f"{len(begun)} start(s) of the thinking behind the arrival, one wanted")
     asks = the_hour(report, args, came[0])
     # The restart is 45 s behind the arrival, by the scene, and takes 5 s.
     behind = between(asks, came[0].at_us + 45_000_000, came[0].at_us + 75_000_000)
@@ -4599,7 +4610,8 @@ def scene_door_cut(messages, report, args, requests):
         return
     whole = [m for m in steps(messages) if "a hand on me" in json.dumps(m.payload).lower()]
     report.check(not whole, "let-go", "the slow thought about the hand was let go as he spoke" if not whole else "the slow thought came to its end: this play doesn't show the case")
-    report.check(len(listed) >= 2, "told-once-more", f"{len(listed)} thought(s) were told of the hand: the one let go, and the next one wanted")
+    behind = asks[asks.index(listed[0]) + 1:][:1]
+    report.check(bool(behind) and behind[0] in listed, "told-once-more", f"{len(listed)} thought(s) were told of the hand: the one let go, and the very next one wanted")
 
 
 WAITED = "walk in the forest"          # the remark of thought-waited, as the thinking chose it
