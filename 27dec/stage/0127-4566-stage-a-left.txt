@@ -1,0 +1,63 @@
+a_left.py (7af40716f4), the pair pai-world-left-2 (SHA-256 of the archive 3e1e1938136f), the record of 30 December, four stretches
+== 14:40 to 15:35
+| told as left today | s after the last sign | the new one tells it, s later | or somebody came first, s after the last sign |
+|---|---:|---:|---:|
+| no. 1 | 81 | 0 | – |
+| no. 2 | 81 | 0 | – |
+| no. 3 | 80 | **never** | 83 |
+| no. 4 | 81 | **never** | 87 |
+| no. 5 | 81 | **never** | 98 |
+
+Told 5 times today, 2 by the new one; 3 of today's never.
+Somebody is here for the new one and nobody for today's: 23 s in all, 2 times, the longest 17 s
+-- through
+== 15:51 to 16:50
+| told as left today | s after the last sign | the new one tells it, s later | or somebody came first, s after the last sign |
+|---|---:|---:|---:|
+| no. 1 | 81 | 0 | – |
+
+Told 1 times today, 1 by the new one; 0 of today's never.
+Somebody is here for the new one and nobody for today's: 0 s in all, 0 times, the longest 0 s
+-- through
+== 17:30 to 19:05
+| told as left today | s after the last sign | the new one tells it, s later | or somebody came first, s after the last sign |
+|---|---:|---:|---:|
+| no. 1 | 61 | 0 | – |
+
+Told 1 times today, 1 by the new one; 0 of today's never.
+Somebody is here for the new one and nobody for today's: 0 s in all, 0 times, the longest 0 s
+-- through
+== 08:02 to 14:29
+| told as left today | s after the last sign | the new one tells it, s later | or somebody came first, s after the last sign |
+|---|---:|---:|---:|
+| no. 1 | 81 | 0 | – |
+| no. 2 | 81 | 0 | – |
+| no. 3 | 60 | 0 | – |
+| no. 4 | 61 | 0 | – |
+| no. 5 | 81 | 0 | – |
+| no. 6 | 81 | 0 | – |
+| no. 7 | 81 | 0 | – |
+| no. 8 | 61 | 0 | – |
+| no. 9 | 80 | **never** | 86 |
+| no. 10 | 81 | 0 | – |
+| no. 11 | 81 | 0 | – |
+| no. 12 | 78 | 0 | – |
+| no. 13 | 60 | 0 | – |
+| no. 14 | 81 | **never** | 142 |
+| no. 15 | 81 | 0 | – |
+| no. 16 | 81 | 0 | – |
+| no. 17 | 81 | 0 | – |
+| no. 18 | 81 | 600 | – |
+| no. 19 | 60 | 136 | – |
+| no. 20 | 39 | 0 | – |
+| no. 21 | 81 | 0 | – |
+| no. 22 | 81 | 0 | – |
+| no. 23 | 81 | 0 | – |
+| no. 24 | 81 | 0 | – |
+| no. 25 | 81 | 0 | – |
+| no. 26 | 81 | 0 | – |
+| no. 27 | 81 | 0 | – |
+
+Told 27 times today, 25 by the new one; 2 of today's never.
+Somebody is here for the new one and nobody for today's: 804 s in all, 4 times, the longest 600 s
+-- through
