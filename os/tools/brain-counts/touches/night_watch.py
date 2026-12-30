@@ -87,11 +87,11 @@ def look_said(text):
     return word("thing", ("new", "gone", "moved", "changed")), word("who", ("came", "left")), None if not seen else bool(SOMEBODY.search(NOBODY.sub("", seen)))
 
 
-def since(row):
-    """When the older of a look's two pictures was taken, by the wall."""
+def since(row, which=min):
+    """When the older of a look's two pictures was taken, by the wall; with `max` the newer."""
     pictures = of(row, "facts", "pictures")
     if isinstance(pictures, list) and len(pictures) > 1 and isinstance(row.get("at_us"), int):
-        return row["at_ms"] / 1000 - (row["at_us"] - min(pictures)) / 1e6
+        return row["at_ms"] / 1000 - (row["at_us"] - which(pictures)) / 1e6
     return None
 
 
@@ -116,7 +116,7 @@ def thoughts(folder, inside):
             worlds[name] = of(json.loads(world) if isinstance(world, str) else world, "here", "someone")
         elif what == "asked" and of(row, "facts", "round") in (1, None) and inside(at):
             if of(row, "facts", "cause") == "look":
-                asked[name] = one = {"at": at, "beside": row["facts"].get("new") == "another", "said": None, "since": since(row)}
+                asked[name] = one = {"at": at, "beside": row["facts"].get("new") == "another", "said": None, "since": since(row), "newer": since(row, max)}
                 looks.append(one)
                 continue
             if of(row, "facts", "new") is None:
