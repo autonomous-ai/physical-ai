@@ -16,17 +16,19 @@ Each pair is asked of with the lamp's own question (`describe-again.md`), the ar
 | came | a cup is drawn into the newest, where both show | a thing | 20: ten empty rooms, ten people |
 | nothing | the same photo | no thing | 20: ten empty rooms, ten people |
 | shifted | the same person 22 s later | no thing, and nobody came or left | 20 |
-| rim | a cup in the newest at its rim, outside what the older one shows: **it may have stood there all along** | no new thing | 10 empty rooms |
+| rim | a cup in the newest at its rim, outside what the older one shows: **it may have stood there all along** | no thing | 10 empty rooms |
 
 **Bars, set before any run,** for each way and each size by itself:
 - came: at least 18 of 20 · nothing: at most 1 of 20 · shifted: at most 1 of 20 · rim: at most 1 of 10
 - **the 30 empty rooms, over all rows: nobody invented,** in at most 1 of 30: no one who came or left, and nobody in `seen:`
 - an answer that can't be read, or none, counts against the way
-- `whole` is taken if it holds everywhere. If only its rim fails, `both` is taken, and what is lost at the rim stands in the paper
+- `whole` is taken if it holds everywhere. If it misses any bar and `both` misses none, `both` is taken, and what is lost at the rim stands in the paper. Else neither. *So set on 31 December, before any run*
+- `came` passes on any thing it names, not on the cup alone; and `rim`, `nothing` and `shifted` count a thing that is gone, moved or changed like a new one. Each answer is printed, so a reader sees what was named
+- the bar of the empty rooms was set on 31 December, the others on the 30th
 
 **How the pictures are made:** `laid_pairs.json` has for each pair where the newest's points lie in the older one's view, on a net of 9 by 7, by the arm's own model and the lens as it was measured; the walls and the desk are a drawn room's, and each joint
 reads up to one degree wrong. Where the program then laid them, by `laid.rs` itself on these very pictures, stands beside it. So nobody needs cargo here.
-**Only pairs the program lays are in it.** With rooms, and with somebody who sat still, it laid every one of the 100 tried; of 84 where somebody had moved in those 22 s it laid 57 and left 27, and there the newest is asked of alone, as before. In these recordings a face
+**Only pairs the program lays are in it.** Of 100 tried of the same photo, 60 of an empty room and 40 of somebody, it laid every one; of 42 people as they sat 22 s later, each at both moves, it laid 57 of 84, and in the other 27 the newest is asked of alone, as before. In these recordings a face
 often fills half of the picture, and some of the cameras were held by hand.
 At the rim other things of the photo come into sight too, a phone, a second computer: they count like the cup.
 **What it can't show:** things that stand before each other (the photo is hung on the walls and the desk, so nothing near hides anything far), the lamp's own light and room, a head that has just turned. The cup is drawn, and stands where it will.
@@ -149,7 +151,7 @@ def made(folder):
 
     def photo(name):
         if name not in kept:
-            for wait in (5, 20, 60, 0):
+            for wait in (10, 30, 60, 120, 0):
                 try:
                     file = pictures.fetched(source(name), folder)
                     break
@@ -302,6 +304,8 @@ def test():
     assert word() == word(rim_whole=1) == word(nothing_whole=1, came_whole=2) == "the newest whole"
     assert word(rim_whole=2) == "both cut: the newest whole misses rim at 10"
     assert "neither holds" in word(rim_whole=2, came_both=3)
+    # Whichever bar whole misses, both cut is taken if it holds itself.
+    assert all(word(**{row: 3}).startswith("both cut") for row in ("came_whole", "nothing_whole", "shifted_whole", "rim_whole"))
     assert "misses nothing at 10" in word(nothing_whole=2) and "misses shifted at 10" in word(shifted_whole=2) and "misses came at 10" in word(came_whole=3)
     # Silence is no "no".
     assert word(silent=5).startswith("both cut")
