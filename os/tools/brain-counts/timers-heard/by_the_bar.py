@@ -1,26 +1,32 @@
 #!/usr/bin/env python3
-"""`pai-schedule`'s row by the PM's bar of 30 Dec (#13196, 8207556763 and 8207877005), over the lists of this folder. No model is asked, nothing is written.
+"""`pai-schedule`'s row by the PM's bar of 30 Dec, 9:51 (#13196, 8207877005), over the lists of this folder. No model is asked, nothing is written.
 
     python3 -B by_the_bar.py FOLDER...     folders with `cases.jsonl` and `bus.jsonl`, packed or not
     python3 -B by_the_bar.py --test
 
-**The bar:** a timer's first sound is there within 0.3 s of its time; or, where a sentence was being spoken at that time, by a person or by the lamp, within 0.3 s of that sentence's end. A person's sentence ends
-as the lamp takes the line as over (`hearing/turn`, `ended`). An answer that doesn't sound yet, or the next sentence of a long one, is no reason to wait.
-Both are printed: *by the clock*, and *by the bar*, which the score goes by.
+**The bar.** What sounds at a timer's time, and when its first sound has to be there:
+- nothing: within 0.3 s of its time;
+- a sentence of the lamp's: within 0.3 s of that sentence's end, or of the end of another timer's telling, taken whole;
+- a person: within 1.5 s of their last word, not of when the lamp takes the line as over.
+An answer that doesn't sound yet, or the next sentence of a long one, is no reason to wait. Both are printed: *by the clock*, 0.3 s and nothing else, and *by the bar*, which the score goes by.
 
 - *Due and heard* are `timers_heard.py`'s: the time it was set for, on the lamp's clock, and the first sample at the loudspeaker that isn't silent.
-- *A sentence of the lamp's* is what sounds without a gap of 0.3 s. It ended before the timer was heard, or it is no excuse.
+- *A sentence of the lamp's* ends where `voice/saying` has the next one begin. Many records lack that: then a line whose words (`voice/line`) are one sentence is one, and in a line of several a silence of 0.3 s parts them.
+  **That can take two sentences for one, and so be too mild: a case that is right only by it stands in a column of its own, to be looked at.**
+- *A person's last word* is `hearing/line`'s, final: `start_us` and `sound.for_ms`. Somebody was speaking and their line has no `sound`: not known. A typed line is nobody speaking.
 - *Kept* is `board.py`'s, for the cases of its lists: set once as asked for, due once, there again the day after, begun anew in between. Whatever it finds wrong is wrong here.
+- Only what our own lines asked for is followed. What the lamp set by itself is in no kind (`board.py` shows it).
+- Which words it was told in isn't judged here: whose sound it is goes by the timer's number. `board.py` prints them.
+- **An answer that tells it by itself** ("yes, it's ready, right now") is on time by its own first sound, says the bar. This can't see that: look at a wrong one by eye.
 - **An occasion is a case:** all of one kind in it has to be right. A kind wants ten (the PM, 8202193815). The kinds: in a pair the first is *seconds* and what follows *two at once*; `clock-`, `daily-` and `again-` as their list says.
 - One that was set and of which nothing is told at all is wrong, also where the record may have lost it: look at the lamp's own copy then (`daily-09`, 30 Dec).
 - *Not known* is neither right nor wrong: the record lacks the start of its sound, or its time. With one not known there is no share for that kind, unless so many are wrong that it can't change it.
-- Only what our own lines asked for is followed. What the lamp set by itself is in no kind (`board.py` shows it).
-- Which words it was told in isn't judged here: whose sound it is goes by the timer's number. `board.py` prints them.
 A cancelled timer has nothing to be heard: `gone10` has its own count. It prints numbers and case names, no word anybody said."""
 import collections
 import gzip
 import json
 import pathlib
+import re
 import statistics
 import sys
 import tempfile
@@ -29,8 +35,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import board
 import timers_heard
 
-SOON_S, GAP_US, ENOUGH = 0.3, 300_000, 10
-TOPICS = (*timers_heard.TOPICS, "schedule/next")
+SOON_S, PERSON_S, GAP_US, ENOUGH = 0.3, 1.5, 300_000, 10
+TOPICS = (*timers_heard.TOPICS, "voice/line", "hearing/line")
+ENDS = re.compile(r"[.!?…]+[\"'”’)]*(?=\s|$)")
 SECONDS, TWO, ANEW = "seconds", "two at once", "after a restart"
 LISTS = {row["id"]: row for row in board.LIST}
 
@@ -53,31 +60,73 @@ def bus(folder):
                 yield int(row["at"]), row["t"], row["b"]
 
 
+def sentences(pieces, said, words, whole):
+    """[start, end, sure] of each sentence of one line of the lamp's. `said`: {at: (from, words)} of `voice/saying`; `words`: the whole line's, or None; `whole`: it is a timer's telling."""
+    pieces = sorted(pieces)
+    if whole or words and len(ENDS.findall(words.strip())) <= 1:
+        return [[min(piece[2] for piece in pieces), max(piece[3] for piece in pieces), True]]
+    begins, sure = [0], {}
+    for (_, (_, before)), (_, (start, _)) in zip(sorted(said.items()), sorted(said.items())[1:]):
+        if ENDS.findall(before.strip()) and ENDS.sub("", before.strip()[-3:]) != before.strip()[-3:]:
+            begins.append(start)
+    for start, text in said.values():
+        its = sum(begin <= start for begin in begins)
+        sure[its] = sure.get(its, True) and len(ENDS.findall(text.strip())) <= 1
+    out = []
+    for first, _, start, end in pieces:
+        its = sum(begin <= first for begin in begins)
+        known = sure.get(its, False)
+        if out and out[-1][3] == its and (known or start <= out[-1][1] + GAP_US):
+            out[-1][1] = max(out[-1][1], end)
+        else:
+            out.append([start, end, known, its])
+    return [one[:3] for one in out]
+
+
 def spoken(found):
-    """The sentences of the lamp's and of people's, [start, end], and how far the record's clock is ahead of the lamp's."""
+    """What sounded: [start, end, how soon behind it, sure], the lamp's sentences and people's lines until their last word; the lines of people whose last word isn't known, [start, end]; how far the record's clock is ahead."""
     ahead = statistics.median([at * 1000 - b["end_us"] for at, t, b in found if t == "speaker/played" and b.get("end_us")] or [0])
-    played, begun, over = collections.defaultdict(list), {}, {}
+    played, said, words, tellings = collections.defaultdict(list), collections.defaultdict(dict), {}, set()
+    begun, over, last, typed = {}, {}, {}, set()
     for at, t, b in found:
         if t == "speaker/played" and b.get("end_us") and b["to"] > b["from"]:
-            played[b["of"]].append((b["start_us"], b["end_us"]))
+            played[b["of"]].append((b["from"], b["to"], b["start_us"], b["end_us"]))
+        elif t == "voice/saying" and (b.get("words") or "").strip():
+            said[b["of"]][b.get("at") or 0] = (b["from"], b["words"])     # The newest holds.
+        elif t == "voice/line" and b.get("ask") and b.get("text"):
+            words[b["ask"]] = b["text"]
+        elif t == "mind/decision" and timers_heard.DUE.match(str(b.get("cause_id"))):
+            tellings |= set(b.get("says") or [])
         elif t == "hearing/turn" and b.get("state") == "speaking" and b.get("since_us"):
             begun[b["line"]] = min(begun.get(b["line"], b["since_us"]), b["since_us"])
         elif t == "hearing/turn" and b.get("state") == "ended":
             over.setdefault(b["line"], at * 1000 - ahead)
-    lamp = []
-    for pieces in played.values():
-        for start, end in sorted(pieces):
-            if lamp and start <= lamp[-1][1] + GAP_US and lamp[-1][2] is pieces:
-                lamp[-1][1] = max(lamp[-1][1], end)
+        elif t == "hearing/line" and b.get("final"):
+            if (b.get("sound") or {}).get("for_ms") is not None:
+                start, end = b["start_us"], b["start_us"] + b["sound"]["for_ms"] * 1000
+                have = last.get(b["line"], (start, end))
+                last[b["line"]] = (min(have[0], start), max(have[1], end))
+            elif (b.get("called") or {}).get("why") == "typed":
+                typed.add(b["line"])
             else:
-                lamp.append([start, end, pieces])
-    return [one[:2] for one in lamp], [[start, over[line]] for line, start in begun.items() if line in over], ahead
+                last.setdefault(b["line"], None)
+    lamp = [[start, end, SOON_S, sure] for of, pieces in played.items() for start, end, sure in sentences(pieces, said[of], words.get(of), of in tellings)]
+    people = [[*one, PERSON_S, True] for one in last.values() if one]
+    return lamp + people, [[begun[line], over.get(line, begun[line])] for line, one in last.items() if one is None and line in begun and line not in typed], ahead
 
 
-def waited(due, heard, lamp, people):
-    """Seconds from its time until it was heard, and from the end of the sentence that was being spoken then: None where none was, or where it ended only after."""
-    ends = [end for start, end in lamp + people if start <= due < end <= heard + 50_000]
-    return (heard - due) / 1e6, (heard - max(ends)) / 1e6 if ends else None
+def waited(due, heard, spoke, unknown=()):
+    """(how, seconds from its time until it was heard, from the end of what was being said then or None, whether that end is sure)."""
+    late = (heard - due) / 1e6
+    ends = [((heard - end) / 1e6, soon, sure) for start, end, soon, sure in spoke if start <= due < end <= heard + 50_000]
+    held = min(ends, key=lambda one: one[0]) if ends else (None, 0, True)
+    if late <= SOON_S:
+        return board.RIGHT, late, held[0], True
+    good = [one for one in ends if one[0] <= one[1]]
+    if good:
+        best = max(good, key=lambda one: one[2])
+        return board.RIGHT, late, best[0], best[2]
+    return board.UNKNOWN if any(start <= due < end for start, end in unknown) else board.WRONG, late, held[0], True
 
 
 def asked(row, case, told):
@@ -92,10 +141,10 @@ def asked(row, case, told):
 
 
 def judge(folder):
-    """{(kind, case): (how, [(late by the clock, by the sentence)])} of one folder."""
+    """{(kind, case): (how, [(late by the clock, behind what was being said, whether its end is sure)])} of one folder."""
     found = list(bus(folder))
     cases = [json.loads(text) for text in lines(folder, "cases.jsonl") if text.strip()]
-    lamp, people, ahead = spoken(found)
+    spoke, unknown, ahead = spoken(found)
     told = timers_heard.tellings([row for row in found if row[1] in timers_heard.TOPICS])
     out = {}
     for case in cases:
@@ -103,24 +152,27 @@ def judge(folder):
         if row is None and not case["id"].startswith("pair-"):
             continue
         inside = [one for one in told if case["a"] * 1000 <= one["due"] + ahead <= case["z"] * 1000]
-        kept = board.judge(row, case)[0] if row else [(SECONDS, board.RIGHT, ""), (TWO, board.RIGHT, "")]
+        # `board.py` ends at the first thing amiss, and what was said first is this bar's own to look at: so it is given each thing's word as told, and goes on to the day after.
+        word = " ".join(thing["word"] for thing in row["things"]) if row else ""
+        events = [one for one in case.get("events") or [] if one["t"] != "voice/line"]
+        events += [{"at": one["at"], "t": "voice/line", "b": {"by": "lamp", "text": word}} for one in events if one["t"] == "schedule/due"]
+        kept = board.judge(row, {**case, "events": events})[0] if row else [(SECONDS, board.RIGHT, ""), (TWO, board.RIGHT, "")]
         every = list(zip(asked(row, case, inside), kept))
         for kind in {kind for (kind, _), _ in every}:
             hows, times = [], []
-            for (of, its), (_, how, why) in every:
+            for (of, its), (_, how, _) in every:
                 if of != kind:
                     continue
-                # What its first line said, and how soon, is this bar's own to say.
-                hows += [board.RIGHT if why.startswith("it said: ") else how] if its else [board.WRONG]
+                hows += [how] if its else [board.WRONG]
                 if len(its) != 1:
                     continue
                 one = its[0]
                 if one["why"] or not one["heard"]:
                     hows.append(board.UNKNOWN if one["heard"] or one["told"] else board.WRONG)
                     continue
-                late, after = waited(one["due"], one["heard"], lamp, people)
-                times.append((late, after))
-                hows.append(board.RIGHT if late <= SOON_S or after is not None and after <= SOON_S else board.WRONG)
+                said, *time = waited(one["due"], one["heard"], spoke, unknown)
+                times.append(time)
+                hows.append(said)
             out[kind, case["id"]] = (board.WRONG if board.WRONG in hows else board.UNKNOWN if board.UNKNOWN in hows else board.RIGHT, times)
     return out
 
@@ -130,27 +182,44 @@ def tell(*folders):
     for folder in folders:
         for (kind, case), said in judge(folder).items():
             every[kind].setdefault(case, said)      # The first play counts.
-    print("| kind | by the clock | by the bar | wrong | not known | its share |\n|---|---:|---:|---|---|---:|")
+    print("| kind | by the clock | by the bar | wrong | not known | right only by a silence, look at them | its share |\n|---|---:|---:|---|---|---|---:|")
     words = {}
     for kind, cases in sorted(every.items()):
         right = [case for case, (how, _) in cases.items() if how == board.RIGHT]
         wrong, unknown = ([case for case, (how, _) in cases.items() if how == want] for want in (board.WRONG, board.UNKNOWN))
-        clock = sum(how == board.RIGHT and all(late <= SOON_S for late, _ in times) for how, times in cases.values())
+        clock = sum(how == board.RIGHT and all(late <= SOON_S for late, *_ in times) for how, times in cases.values())
+        unsure = [case for case in right if not all(sure for *_, sure in cases[case][1])]
         few = len(cases) < ENOUGH
         share = "none, fewer than ten" if few else "none, one isn't known" if unknown and len(wrong) <= 0.1 * len(cases) else f"{len(right) / len(cases):.2f}"
-        show = lambda which: ", ".join(f"{case} ({', '.join(f'{late:.2f}' + ('' if after is None else f' s, {after:.2f} behind a sentence') for late, after in cases[case][1]) or 'not timed'})" for case in sorted(which)) or "–"
-        print(f"| {kind} | {clock} of {len(cases)} | {len(right)} of {len(cases)} | {show(wrong)} | {show(unknown)} | {share} |")
+        show = lambda which: ", ".join(f"{case} ({', '.join(f'{late:.2f}' + ('' if after is None else f' s, {after:.2f} behind a sentence') for late, after, _ in cases[case][1]) or 'not timed'})" for case in sorted(which)) or "–"
+        print(f"| {kind} | {clock} of {len(cases)} | {len(right)} of {len(cases)} | {show(wrong)} | {show(unknown)} | {show(unsure)} | {share} |")
         words[kind] = (clock, len(right), len(cases), share)
     return words
 
 
 def test():
     s = 1_000_000
-    # On time; late; behind the lamp's sentence, and behind a person's; a sentence that ended before its time, or goes on behind it, is no excuse.
-    for heard, lamp, people, want in [(10.2, [], [], (.2, None)), (12, [], [], (2, None)), (12, [[9, 11.8]], [], (2, .2)), (12, [], [[9, 11.9]], (2, .1)), (12, [[9, 11]], [[9, 11.9]], (2, .1)),
-                                      (12, [[8, 9.9]], [], (2, None)), (12, [[9, 13]], [], (2, None)), (12, [[10.5, 11.9]], [], (2, None)), (14, [[9, 11]], [], (4, 3))]:
-        got = waited(10 * s, heard * s, [[a * s, b * s] for a, b in lamp], [[a * s, b * s] for a, b in people])
-        assert [None if one is None else round(one, 3) for one in got] == list(want), (heard, lamp, people, got)
+    R, W, U = board.RIGHT, board.WRONG, board.UNKNOWN
+    lamp, person = lambda a, b, sure=True: [a * s, b * s, SOON_S, sure], lambda a, b: [a * s, b * s, PERSON_S, True]
+    # On time; late; behind the lamp's sentence, and a person's last word; what ended before its time, went on behind it or began after it is no excuse.
+    for heard, spoke, want in [(10.2, [], (R, .2, None)), (12, [], (W, 2, None)), (12, [lamp(9, 11.8)], (R, 2, .2)), (12, [lamp(9, 11.6)], (W, 2, .4)), (12, [person(9, 10.6)], (R, 2, 1.4)), (12, [person(9, 10.1)], (W, 2, 1.9)),
+                               (12, [lamp(9, 11), person(9, 11.9)], (R, 2, .1)), (12, [lamp(8, 9.9)], (W, 2, None)), (12, [lamp(9, 13)], (W, 2, None)), (12, [lamp(10.5, 11.9)], (W, 2, None)), (14, [lamp(9, 11)], (W, 4, 3))]:
+        got = waited(10 * s, heard * s, spoke)
+        assert (got[0], *[None if one is None else round(one, 3) for one in got[1:3]]) == want, (heard, spoke, got)
+    # Right by a sentence whose end is a silence alone is shown; somebody spoke and their last word isn't in the record.
+    assert waited(10 * s, 12 * s, [lamp(9, 11.8, False)])[3] is False and waited(10 * s, 12 * s, [], [[9 * s, 11 * s]])[0] == U and waited(10 * s, 12 * s, [], [[9 * s, 9.5 * s]])[0] == W
+    # Three sentences of 3 s with 0.2 s between them: parted by `voice/saying`, else by a silence alone, and then not sure; one sentence with pauses is one; a telling is whole.
+    three = [(k * 24_000, k * 24_000 + 24_000, us, us + s) for k in range(9) for us in [round((k + .2 * (k // 3)) * s)]]
+    said = {0: (0, "One, two."), 10: (72_000, "Three!"), 20: (144_000, "Is it four?")}
+    assert [round(one[1] / s, 1) for one in sentences(three, said, "One, two. Three! Is it four?", False)] == [3, 6.2, 9.4] and all(one[2] for one in sentences(three, said, None, False))
+    assert sentences(three, {}, "One, two. Three! Is it four?", False) == [[0, round(9.4 * s), False]] == sentences(three, {}, None, False)
+    apart = [(a, b, start + 400_000 * (a >= 72_000), end + 400_000 * (a >= 72_000)) for a, b, start, end in three]
+    assert len(sentences(apart, {}, "One. Two.", False)) == 2 and sentences(apart, {}, "One, two, three.", False) == sentences(apart, {}, "One. Two.", True) == [[0, round(9.8 * s), True]]
+    assert not sentences(three, {0: (0, "One. Two. Three.")}, None, False)[0][2]
+    # A person's last word, not when the line was taken as over; a typed line is nobody's.
+    line = lambda **more: [(9_000, "hearing/turn", {"state": "speaking", "line": "l", "since_us": 9 * s}), (11_900, "hearing/turn", {"state": "ended", "line": "l"}), (12_000, "hearing/line", {"line": "l", "final": True, "start_us": 9 * s, **more})]
+    assert spoken(line(sound={"for_ms": 1100}))[:2] == ([[9 * s, 10_100_000, PERSON_S, True]], [])
+    assert spoken(line())[:2] == ([], [[9 * s, 11_900_000]]) and spoken(line(called={"why": "typed"}))[:2] == ([], [])
     assert asked(None, {}, [1, 2, 3]) == [(SECONDS, [1]), (TWO, [2])] and asked(None, {}, [1]) == [(SECONDS, [1]), (TWO, [])]
 
     def made(folder, late=None, lost=(), silent=(), speaks=None, ids=10, packed=False, ahead=7_000):
@@ -200,6 +269,24 @@ def test():
         with tempfile.TemporaryDirectory() as folder:
             got = tell(made(folder, **how))
             assert got == {ANEW: want}, (how, got)
+    # A daily reminder heard in time, there again the day after or not, whatever else the lamp said first.
+    day, thing = LISTS["daily-01"], LISTS["daily-01"]["things"][0]
+    with tempfile.TemporaryDirectory() as folder:
+        for there, other in ((True, False), (True, True), (False, False), (False, True)):
+            typed = day["say"][0][1].replace("{clock}", "9:05 pm")
+            hour, minute = board.asked_minute(typed).split(":")
+            due_ms = 1_800_000_000_000 // 86_400_000 * 86_400_000 + (int(hour) * 60 + int(minute)) * 60_000
+            item = {"id": 5, "text": thing["word"], "set_unix_ms": due_ms - 60_000, "due_unix_ms": due_ms, "due_local": f"2027-01-15T{hour}:{minute}:00"}
+            again = {**item, "due_unix_ms": due_ms + 86_400_000}
+            rows = [{"at": at, "t": t, "b": b} for at, t, b in [
+                (11_000, "schedule/next", {"more": 0, "items": [item]}), (71_050, "schedule/due", {"store_id": "ab" * 16, "stamp": {"at_us": 71_050_000}, "oldest": {"id": 5, "delivery": 1, "late_by_ms": 50}}),
+                *([(71_060, "voice/line", {"by": "lamp", "text": "Hm?", "ask": "s-9"})] if other else []),
+                (71_200, "act/progress", {"id": "due-abababab-5-1-0", "kind": "speech", "status": "started", "at_us": 71_200_000}), (71_200, "mind/decision", {"id": "d-5", "cause_id": "due-abababab-5-1-0", "says": ["d-5"]}),
+                (71_220, "speaker/played", {"of": "d-5", "from": 0, "to": 480, "start_us": 71_200_000, "end_us": 71_220_000, "level": .5}), (71_300, "voice/line", {"by": "lamp", "text": thing["word"], "ask": "d-5"}),
+                (72_000, "act/progress", {"id": "due-abababab-5-1-0", "kind": "speech", "status": "done", "at_us": 72_000_000}), (73_000, "schedule/next", {"more": 0, "items": [again] if there else []}), (90_000, "hearing/turn", {})]]
+            pathlib.Path(folder, "bus.jsonl").write_text("\n".join(map(json.dumps, rows)))
+            pathlib.Path(folder, "cases.jsonl").write_text(json.dumps({"id": "daily-01", "a": 10_000, "z": 90_000, "said": [{"from": 10_000, "words": typed}], "events": rows}))
+            assert judge(folder)["every day", "daily-01"][0] == (R if there else W), (there, other, judge(folder))
     print("\nok")
 
 
