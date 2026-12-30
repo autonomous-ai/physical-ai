@@ -2600,10 +2600,15 @@ impl MindDecision {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
-    /// Whether the talk's model answered: a line got words or acts, which only the model gives. A
-    /// moment's words may be plain ones, said without it.
+    /// Whether the talk's model answered: a line got words or acts, and a model is named that took it. The lamp's own
+    /// sentence in place of an answer that never began names none. A moment's words may be plain ones, said without it.
     pub fn model_answered(&self) -> bool {
-        self.cause == MindCause::Line && (self.said || !self.acts.is_empty())
+        self.cause == MindCause::Line && self.answered() && !self.models.is_empty()
+    }
+
+    /// Whether whoever said it got words or acts, by whichever way: a "sorry" of the lamp's own is an answer to them, too.
+    pub fn answered(&self) -> bool {
+        self.said || !self.acts.is_empty()
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

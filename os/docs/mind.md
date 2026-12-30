@@ -383,6 +383,8 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`).
+   A sentence of the lamp's own in place of an answer that never began ("Sorry, my thoughts are slow just now") is told
+   as begun like any answer, so that the voice keeps its turn for that line and not for a newer one behind it.
 
 ## Moments
 

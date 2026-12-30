@@ -260,6 +260,8 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
 7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
    được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `usage_limit`, `model_empty`,
    `cut`, `superseded`, `acted`).
+   Câu của chính đèn thay cho một câu trả lời chưa hề bắt đầu ("Sorry, my thoughts are slow just now") cũng được báo là
+   đã bắt đầu như mọi câu trả lời, để giọng nói giữ lượt cho câu đó chứ không cho câu mới hơn đứng sau.
 
 ## Khoảnh khắc
 

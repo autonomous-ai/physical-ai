@@ -20068,13 +20068,19 @@ async fn a_failed_model_is_told_to_who_called_the_lamp() {
         let turns = vec![Turn::says(words.as_slice()).ending(end)];
         let room = Room::default();
         *room.online.lock().unwrap() = online;
-        let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        let (mind, _, _, stage, kept) = in_a_room(room, Some(Went::Did), turns);
         let asked = Line {
             why: Some(why),
             ..said_ago("h-1.2-3", "hello", 1)
         };
         let heard = mind.hear_aloud(asked).await.expect("tried");
         assert_eq!(heard.decision.said, words.is_some());
+        // The voice keeps its turn for the line whose answer has begun, the lamp's own sentence too; else a newer line has it.
+        let decided = kept.all();
+        assert!(decided.iter().all(|one| one.cause_id == "h-1.2-3"));
+        let begins = decided[0].said && decided[0].over.is_none();
+        assert_eq!(begins, !told.is_empty(), "{why:?} {online:?}: {decided:?}");
+        assert_eq!(decided.last().unwrap().said, words.is_some());
         let pieces = stage.pieces.lock().unwrap();
         let said: String = pieces
             .iter()
