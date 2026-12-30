@@ -1329,7 +1329,7 @@ mod tests {
         let (_, mut describer) = describer(&["seen: A desk."; 3]);
         let of = |n: u64, name: &str, facing: bool| View {
             people: 1,
-            world: json!({"people": [{"face": {"n": n}, "person": name, "visit": {"id": name}, "facing": facing}], "here": {"someone": true}}),
+            world: json!({"people": [{"face": {"n": n}, "person": name, "visit": {"id": name}, "facing": facing, "turned": facing.then_some("to")}], "here": {"someone": true}}),
             ..View::default()
         };
         assert!(describer.show(&desk(S, 0, false, None), S, 1_000));

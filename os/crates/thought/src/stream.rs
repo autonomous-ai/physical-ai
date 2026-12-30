@@ -771,6 +771,8 @@ pub struct Fresh {
     pub talk_over: bool,
     /// The asks of others than a step, each with what they were for: a line's id where its voice did it.
     pub of_line: Vec<(String, String)>,
+    /// The slide over its eyes was opened.
+    pub slide_opens: bool,
     /// Somebody has arrived: that they turn to it is news again.
     pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
@@ -1120,6 +1122,17 @@ impl Happening {
     }
 }
 
+/// Why a thought begins behind a look that one had asked for ([`is_a_look`]).
+const A_LOOK: &str = "a look";
+
+/// Whether the act of a step, by its own words, was to see something: a look at a place, a peek or a look round. That is a question, and its end the answer: it looked over to where a
+/// bang had come from, and never said a word of what it saw or didn't (Radio on #13196, 30 December). A look at a person is none, nor is any other act.
+fn is_a_look(words: &str) -> bool {
+    let what = words.strip_prefix("act ").unwrap_or(words);
+    let at_a_place = what.starts_with("aim_") && Some(what) != pai_mind::acts::looks("person");
+    at_a_place || ["peek", "scanning"].contains(&what)
+}
+
 /// Behind an act that its voice did for a line.
 const FOR_THEM: &str = ", by your voice, for what they had said";
 
@@ -1320,6 +1333,13 @@ struct ThoughtOf {
     /// [`Stream::broke`], and the timer that rang.
     broke: u64,
     due: Value,
+    /// It heard, understood and spoke by then ([`is_ready`]).
+    ready: bool,
+}
+
+/// Its parts have started, so that whoever sits there can talk with it (`self.ready`).
+fn is_ready(world: &Value) -> bool {
+    world["self"]["ready"] == true
 }
 
 /// Who came, as told, and that no eye sees them any more where that is so: they may have gone as it thought about something else, and nobody greets an empty chair (Learn
@@ -2547,6 +2567,12 @@ pub struct Stream {
     turned_told: Vec<(String, Option<String>)>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
+    /// When the slide was opened, until a picture from after that was thought about: "it is open" by itself began one before there was anything to see (Radio on #13196, 30 December).
+    opened_slide_us: Option<u64>,
+    /// So is that a look it had asked for has ended ([`is_a_look`]): what it wanted to see is there now.
+    look_waits: bool,
+    /// The steps that began by that. What these look at is told with the next: a lamp that looks round an empty room would think on without an end.
+    by_a_look: Vec<String>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
     deed_waits: Option<&'static str>,
     /// So is that a talk with it was over.
@@ -2847,6 +2873,9 @@ impl Stream {
             event_waits: false,
             talk_waits: false,
             deed_waits: None,
+            opened_slide_us: None,
+            look_waits: false,
+            by_a_look: Vec::new(),
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -6160,6 +6189,10 @@ impl Stream {
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
         self.next_id += 1;
+        if new == A_LOOK {
+            self.by_a_look.push(step_id(&self.run, id));
+            keep_newest(&mut self.by_a_look, MOST_KEPT);
+        }
         let cause_id = match cause {
             Cause::Change => self.cause_id.clone(),
             Cause::Clock => None,
@@ -6197,9 +6230,14 @@ impl Stream {
             own: self.own,
             broke: self.broke,
             due: view.world["signals"]["due"]["id"].clone(),
+            ready: is_ready(&view.world),
         });
         (self.event_waits, self.find_waits) = (false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
+        self.look_waits = false;
+        if self.opens_its_eyes(view) {
+            self.opened_slide_us = None;
+        }
         self.weigh_waits = false;
         // A hand that is still there when something else begins one has its own once it is off.
         if let Some(hand) = self
@@ -6578,6 +6616,11 @@ impl Stream {
             if of.is_some_and(|(_, line)| self.has_heard(line, &fresh.heard)) {
                 did.went.push_str(FOR_THEM);
             }
+            let looked =
+                did.went.starts_with("did") && self.words_of(&did.ask).is_some_and(is_a_look);
+            let of_a_look = (did.ask.rsplit_once('-'))
+                .is_some_and(|(step, _)| self.by_a_look.iter().any(|by| by == step));
+            self.look_waits |= looked && !of_a_look;
             // Cut by its own next act or by another part of the lamp: 21 in two hours, and nothing it has to understand (Reviewer 1 on #13196, 30 December).
             let (broke, outdone) = (self.broke, fresh.outdone.contains(&did.ask));
             self.keep_act(now_us, did);
@@ -6645,6 +6688,9 @@ impl Stream {
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
         self.event_waits |= fresh.begins;
+        if fresh.slide_opens {
+            self.opened_slide_us = Some(now_us);
+        }
         if fresh.arrived {
             self.turned_told.clear();
             if let Some(running) = &mut self.running {
@@ -7404,6 +7450,19 @@ impl Stream {
             .collect()
     }
 
+    /// Whether it sees the room for the first time since its slide was opened, and stands still.
+    fn opens_its_eyes(&self, view: &View) -> bool {
+        let moves = |posture: &pai_mind::now::Posture| {
+            ["rising", "folding"].contains(&posture.stand.as_str())
+        };
+        let still = !view.now.posture.as_ref().is_some_and(moves);
+        let newest = self.recent.back().map(|frame| frame.at_us);
+        still
+            && self
+                .opened_slide_us
+                .is_some_and(|opened| newest > Some(opened))
+    }
+
     /// Why a thought begins now, in one word, or nothing: the one place that decides it (the page on #13196, 30 December, B and C). Something new to it here, or
     /// somebody who comes, leaves or turns to it, a hand once it is off, a talk that is over, what it is to do and when, work or an answer that has come or failed: always.
     /// All else only while a thought waits for it, each wait by its own name; and it looks up by itself when it has said so. What begins none is told with the next.
@@ -7426,9 +7485,19 @@ impl Stream {
         if self.deed_waits.is_some() {
             return self.deed_waits;
         }
+        if self.opens_its_eyes(view) {
+            return Some("first sight");
+        }
+        if self.look_waits {
+            return Some(A_LOOK);
+        }
         // A look has named a thing or somebody that is new here, or gone.
         if self.find_waits {
             return Some("looked");
+        }
+        // Whoever set it up may have sat there since before it could say a word, and waits to know whether it hears them: its first hello (`first-minute-there`).
+        if is_ready(&view.world) && !of.ready {
+            return Some("ready");
         }
         if turns_anew(&view.world, &self.turned_told) {
             return Some("turned");
