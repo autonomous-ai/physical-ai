@@ -58,6 +58,14 @@ fn main() -> std::io::Result<()> {
     if let Some(bar) = how.and_then(|bar| bar.parse().ok()) {
         speech = speech.begins_at(bar);
     }
+    // With a fifth file, "SAID KNOWN" in milliseconds to a line: when the lamp's name was said, and when the ear knew of it. Else both detectors from the first block on.
+    let names = std::env::args().nth(5).map(std::fs::read_to_string);
+    let names = names.transpose()?.unwrap_or_default();
+    let names: Vec<(u64, u64)> = (names.lines())
+        .filter_map(|line| line.split_once(' '))
+        .filter_map(|(said, known)| Some((said.parse().ok()?, known.parse().ok()?)))
+        .collect();
+    let mut beside = 0;
     let mut turn = Turn::new(Box::new(NoJudge), speech);
     let mut began = 0;
     for (n, bytes) in bytes.chunks_exact(BLOCK * 2).enumerate() {
@@ -66,6 +74,9 @@ fn main() -> std::io::Result<()> {
             *sample = i16::from_le_bytes([pair[0], pair[1]]);
         }
         let at_us = n as u64 * BLOCK_US;
+        for (said, _) in names.iter().filter(|(_, known)| known * 1_000 == at_us) {
+            beside += u32::from(turn.called(said * 1_000));
+        }
         match turn.hear(at_us, &block, own.get(n / 2).copied().flatten()) {
             Step::Began { spoke_us, .. } => began = spoke_us,
             Step::Ended { spoke_us } => {
@@ -74,5 +85,6 @@ fn main() -> std::io::Result<()> {
             _ => {}
         }
     }
+    eprintln!("{beside}");
     Ok(())
 }

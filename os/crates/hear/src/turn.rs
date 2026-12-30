@@ -123,6 +123,8 @@ struct Open {
 /// One microphone's turns.
 pub struct Turn {
     speech: Speech,
+    /// Somebody called in the open line, and others spoke in it before: until it is over both detectors have to hear a voice in it.
+    beside: bool,
     judge: Box<dyn Classifier>,
     before: VecDeque<(u64, [i16; BLOCK], Said)>,
     open: Option<Open>,
@@ -136,6 +138,7 @@ impl Turn {
     pub fn new(judge: Box<dyn Classifier>, speech: Speech) -> Self {
         Self {
             speech,
+            beside: false,
             judge,
             before: VecDeque::with_capacity(LEAD),
             open: None,
@@ -198,6 +201,12 @@ impl Turn {
             let before = (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
             open.speaks.iter().take(before).any(|speaks| *speaks)
         })
+    }
+
+    /// The lamp's name, said from `at_us` on, was heard in the open line. Whether others spoke in it before.
+    pub fn called(&mut self, at_us: u64) -> bool {
+        self.beside |= self.spoke_before(at_us);
+        self.beside
     }
 
     /// For how long somebody spoke in the open line between the two. Only speech that would hold a line counts: of things put down on
@@ -347,8 +356,10 @@ impl Turn {
 
     fn said(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         if self.open.is_some() {
-            self.goes(at_us, block, said.goes_on)
+            let goes_on = if self.beside { said.goes_on } else { said.older };
+            self.goes(at_us, block, goes_on)
         } else {
+            self.beside = false;
             self.waits(at_us, block, said)
         }
     }
