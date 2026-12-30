@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Twelve sounds in an empty, quiet room, two to three minutes apart: does each begin a thought, and one that hasn't been? For `pai-thought`'s kind "a sound" (the PM's list of 30 December, 8219789151 on #13196).
 
-    twelve_sounds.py --one                      plays the first alone, to set the volume by: the lamp's journal has to say `sudden sound: peak=… floor=… … short`, the peak at least 30 over the floor and over -40
+    twelve_sounds.py --try                      plays three, ten seconds apart, to set the volume by: the softest, the loudest and one that knocks twice (Look-up, #13196). The lamp's journal has to say `sudden sound: peak=… floor=… … short` of
+                                                all three, the peak at least 30 over the floor and over -40
     twelve_sounds.py --play PLAYED.json         plays all, some 31 minutes; nothing else may sound or move. Keeps when each was played
     twelve_sounds.py --count RECORD PLAYED.json BUS     RECORD: the folder with `day.*.jsonl`; BUS: a file with `world/events`, packed or not
     twelve_sounds.py --test
@@ -62,18 +63,18 @@ def wav(n, folder):
     return path
 
 
-def play(which, kept=None):
+def play(which, kept=None, apart=None):
     out = []
     with tempfile.TemporaryDirectory() as folder:
         files = [wav(n, folder) for n in which]
         begin = time.time()
-        for n, file in zip(which, files):
-            time.sleep(max(0, begin + sum(one[4] for one in SOUNDS[:n]) - time.time()))
+        for k, (n, file) in enumerate(zip(which, files)):
+            time.sleep(max(0, begin + (k * apart if apart else sum(one[4] for one in SOUNDS[:n])) - time.time()))
             out.append({"n": n, "at_ms": int(time.time() * 1_000) + 500})
             subprocess.run(["afplay", file], check=True)
             if kept:
                 pathlib.Path(kept).write_text(json.dumps(out))
-            print(f"{n + 1} of {len(which)}", flush=True)
+            print(f"sound {n + 1}, {k + 1} of {len(which)}", flush=True)
 
 
 def thoughts_asked(folder):
@@ -219,8 +220,8 @@ def test():
 if __name__ == "__main__":
     if "--test" in sys.argv:
         test()
-    elif "--one" in sys.argv:
-        play([0])
+    elif "--try" in sys.argv:
+        play([9, 2, 4], apart=10)
     elif "--play" in sys.argv:
         play(range(len(SOUNDS)), sys.argv[sys.argv.index("--play") + 1])
     elif "--count" in sys.argv:
