@@ -2103,6 +2103,31 @@ mod tests {
         }
     }
 
+    /// Both questions ask for what is read of a danger, behind the description, as it was counted: before it the model found fewer. And also where nothing has changed.
+    #[test]
+    fn both_questions_ask_what_comes_next_and_whom_it_hurts() {
+        for page in [PROMPT, AGAIN] {
+            let at = |label: &str| page.find(label).unwrap();
+            assert!(at("\nseen: ") < at("\nnext: ") && at("\nnext: ") < at("\nhurt: "));
+            assert!(page.contains("badly, a little or not at all"));
+        }
+        assert!(AGAIN.contains("still say next and hurt"));
+        let said = read(
+            "seen: A sofa on fire.\nnext: The flames spread to the cushions.\nhurt: Badly, whoever is nearby, by the smoke",
+        );
+        assert_eq!(said.seen.as_deref(), Some("A sofa on fire."));
+        assert_eq!(said.next, "The flames spread to the cushions.");
+        assert_eq!(
+            said.hurt.as_deref(),
+            Some("whoever is nearby, by the smoke")
+        );
+        let still = read(
+            "changed: no\nthing:\nwho:\ndoing:\nseen:\nnext: they go on typing\nhurt: not at all, nobody",
+        );
+        assert_eq!((still.changed, still.hurt), (Some(false), None));
+        assert!(still.thing.unwrap_or_default().is_empty() && still.seen.is_none());
+    }
+
     /// Only a line that begins with "badly" says that somebody is about to be hurt: no way to say no is one, and a little isn't either.
     #[test]
     fn only_badly_is_a_danger() {

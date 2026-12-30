@@ -869,8 +869,11 @@ the day.
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
 - **The two pictures lie on each other** (`both.rs`, 31 December): both are cut to what both show, to the point, before they are asked of. The lamp breathes with its arm, and by 2 % of the width the model found something in 9 of 20
   pairs of an empty office, by 5 % in 17, unshifted in 1. Laid by how many points fit, at the step in light that most of them share, and not by how much they differ: summed up, whoever moved close by drew the picture after them. Every way is tried that lies at most two points of 160 from where the joints say that the head has gone, and what the shoulder and the elbow have carried it besides: somebody who fills the picture and moves drew the fit after them, and what stood behind them lay crookedly. Without the body's word it is what fits best. What is lost is the rim that one alone shows; what the thinking is shown is whole. Two that lie on each other already, or can't be read, go as they are.
-- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:` and `seen:` lines alone. On `changed: no` nothing is
-  written but until when the scene was seen the same.
+- **Whether somebody is about to be hurt** is asked at each look, behind what it shows: `next`, what will most likely happen, and `hurt`, how that would hurt a person or an animal, "badly, a little or not at all". On 242 free
+  pictures, 145 pairs and 29 desks looked at ten times each (31 December, `tools/brain-counts/thing-or-somebody/about_to_hurt.py`) it said "badly" of none of 677 where nothing was a danger, of each of 14 fires, and of 9 of 26 other dangers:
+  it sees blood and fire, and misses most who lie on a floor, a small child on the stairs or at the pots, and a cat in a plastic bag. Asked for the worst that may happen it cried wolf at 10 to 21 of 202, and without the picture described first it found fewer.
+- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:`, `next:` and `hurt:` lines alone. On `changed: no` nothing is
+  written but until when the scene was seen the same; a `hurt:` that begins with "badly" counts there too.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
   `describe::SAME_PLACE`): with its arm up it may point the same way and see another desk. Beside a picture of another
