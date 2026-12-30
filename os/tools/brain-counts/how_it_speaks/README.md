@@ -61,6 +61,8 @@ What the usual voice (ElevenLabs) does with three kinds, on a real lamp. The bar
 | ten plain lines, ten questions | `lamp_run.py … --block kinds --bus-recording`, some 4 minutes, said as written; record `act/progress`, `speaker/played`, `speaker/play` | `one_voice.py read`; an ear for each word read otherwise, and for "did it ask?" |
 | ten times it should laugh | `laugh10.json`, as `feeling10`, some 8 minutes, aloud; record `speaker/play` too | `own_sound.py RUN FOLDER laugh`, then `one_voice.py ear FOLDER laugh` and `laughs FOLDER` |
 
+- **Long stories and a whisper: `../voice_words/long_voice.py`,** whose bars stand at its head as well. Ten stories, `lamp_run.py … --block stories --minutes 15 --bus-recording`, some 10 minutes, recorded as the
+  plain lines are. And `low14.json`, as `laugh10`, some 11 minutes, aloud: ten asks for a whisper and four that aren't, among each other.
 - The questions have the words of a plain line, "The meeting is tomorrow?", so that only the voice makes one of it. Whoever hears them isn't shown what was to be said.
 - That the voice is ElevenLabs is read from `pai-speak`'s journal, not from the setting: one line for each sentence, with who made it.
 - Clips and records stay on the recording Mac and go when they're heard.

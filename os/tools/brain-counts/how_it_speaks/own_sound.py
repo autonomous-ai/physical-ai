@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The lamp's own voice, answer by answer, as it was given to its speaker: for whoever judges how it says a thing.
 
-    python3 -B -I own_sound.py RUN FOLDER tongue|tonguevi|feeling
+    python3 -B -I own_sound.py RUN FOLDER tongue|tonguevi|feeling|laugh|low
     python3 -B -I own_sound.py --rehearse RUN          before the evening, over any real record with speaker/play in it
 
 `tongue_read.py` and `feeling_listen.py` want the lamp's ten answers as sound. No microphone topic that a lamp's record has can give them: `mic2/audio` has its voice cleaned away, and `mic1/audio` is on in no product
@@ -158,13 +158,13 @@ def rehearse(run):
 
 def main(run, folder, which):
     run, folder = Path(run), Path(folder)
-    found = answers(run, [f"{which}-{n:02}" for n in range(1, 11)])
+    found = answers(run, [f"{which}-{n:02}" for n in range(1, 15 if which == "low" else 11)])
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     for name, pcm, why in found:
         if pcm is None:
             print(f"{name}: ? {why}")
             continue
-        kept = which in ("feeling", "laugh")          # for an ear, as the lamp was given it
+        kept = which in ("feeling", "laugh", "low")          # for an ear, as the lamp was given it
         rate = GIVEN if kept else OURS
         with wave.open(str(folder / f"{name}.wav"), "wb") as file:
             file.setparams((1, 2, rate, 0, "NONE", ""))
@@ -176,6 +176,6 @@ def main(run, folder, which):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--rehearse":
         raise SystemExit(0 if rehearse(sys.argv[2]).startswith("IT CAN") else 1)
-    if len(sys.argv) != 4 or sys.argv[3] not in ("tongue", "tonguevi", "feeling", "laugh"):
+    if len(sys.argv) != 4 or sys.argv[3] not in ("tongue", "tonguevi", "feeling", "laugh", "low"):
         raise SystemExit(__doc__)
     main(*sys.argv[1:])
