@@ -537,6 +537,11 @@ them, and the thought comes once that talk is over; one that runs is let go for 
 (`Waits::sees`): only more food or drink is more, also once they sit down anew and it is counted from nothing, only a later stretch is another, and while the lamp shows a light of its own over theirs nobody can tell how theirs is. An hour is ended by its time, "no more 17:50". Each
 stands by itself until it has come and a whole thought was told, or until a thought says "no more" of it: a thought about a hand on its head forgets no hour. "Again in" is when it looks up by itself, if nothing comes; a thought that names no time keeps the one before it. The words of an hour are told back to it and begin nothing. Our Qwen
 wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the middle with somebody there and 15 with nobody, and wished for no more and no less than without it (30 December, `os/tools/brain-counts/qwen/waits_for.py`).
+
+For `another person`, a `face_came` event counts when the lamp sees more people together than at any face arrival or thought in this stay. One face alone can change tracks when somebody looks away.
+Seeing the same pair again also leaves the wait open. The count starts over when `here.someone` says nobody is there or the lamp forgets. A different person taking a seat can leave the count unchanged.
+The lamp still tells the next thought about every face event, and `arrived` and `known` still begin thoughts on their own.
+
 **Told is what stood in a thought that came whole:** a cut or failed one leaves everything as it was. The waits lie on disk beside what it saw today (`seen.rs`), are taken up again after a new start, and go with every forget, also one that came while the program was down (`Stream::forget_waits`).
 
 **What found no room goes out by itself** (`Stream::is_there_room`), with no thought for it: once nobody has said a word for ten seconds, and in the same silence only once it has lasted twice as long, as somebody who listens on the phone is silent for minutes.
