@@ -174,6 +174,7 @@ struct StandingChoice {
     awake: u16,
     load: [u16; 2],
     idle: bool,
+    sways: bool,
 }
 
 #[cfg(unix)]
@@ -455,9 +456,10 @@ fn parse_with(
             }
             Some("--idle") if idle.is_none() => {
                 idle = Some(match value.to_str() {
-                    Some("on") => true,
-                    Some("off") => false,
-                    _ => return Err("--idle is on or off"),
+                    Some("on") => (true, false),
+                    Some("off") => (false, false),
+                    Some("sway") => (true, true),
+                    _ => return Err("--idle is on, off or sway"),
                 });
             }
             Some("--force-limit") if force_limit.is_none() => {
@@ -772,7 +774,8 @@ fn parse_with(
             // limit, or the limit would switch that guard off.
             load: arm_load
                 .unwrap_or_else(|| force_limit.map_or([950, 950], |force| [force - 40; 2])),
-            idle: idle.unwrap_or(true),
+            idle: idle.is_none_or(|(idle, _)| idle),
+            sways: idle.is_some_and(|(_, sways)| sways),
         }),
         (None, None)
             if arm_load.is_none()
@@ -2876,7 +2879,10 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                 let seed = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_nanos() as u64);
-                standing.idling(choice.idle).seeded(seed)
+                standing
+                    .idling(choice.idle)
+                    .swaying(choice.sways)
+                    .seeded(seed)
             })
         })
         .transpose()
@@ -3699,6 +3705,7 @@ mod tests {
                 load: [950, 950],
                 // On unless turned off (docs/joining.md).
                 idle: true,
+                sways: false,
             }
         );
         assert!(with(&[]).unwrap().unwrap().standing.is_none());

@@ -10269,6 +10269,101 @@ fn standing_with_nothing_to_do_it_shifts_rarely_and_irregularly() {
     assert_eq!((report.idles, shifts.len()), (0, 0));
 }
 
+/// The goals, after each step, of a lamp that sways at rest (`--idle sway`)
+/// for a minute, spoken to from 40 s to 45 s.
+fn swaying_run(warm: Option<u8>) -> (BodyReport, Vec<(Duration, [u16; 5])>) {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    if let Some(warm) = warm {
+        lamp.servos[ROLL].temperature = warm;
+    }
+    let limits = Limits {
+        rest_glance: true,
+        give_way: Some(GiveWay::Return),
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 300,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let (time, watched) = (clock.time.clone(), clock.time.clone());
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 3_600).idling(true).swaying(true)),
+        None,
+        move || {
+            let now = time.get();
+            let spoken_to = now < Duration::from_secs(2)
+                || (Duration::from_secs(40)..Duration::from_secs(45)).contains(&now);
+            Some(if spoken_to {
+                (Mood::Listening, 100)
+            } else {
+                (Mood::Resting, 0)
+            })
+        },
+        || Asked {
+            breath: breathes(None),
+            expression: Some([0.0; 3]),
+            ..Asked::default()
+        },
+        |glimpse| {
+            let [pitch, roll, yaw] = glimpse.goals;
+            let [shoulder, elbow] = glimpse.arm_goals;
+            seen.push((watched.get(), [pitch, roll, yaw, shoulder, elbow]));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let standing_at = seen.iter().find(|(at, _)| at.as_secs() == 30).unwrap();
+    assert!(standing_at.1[3] > 2_500, "it stands: {standing_at:?}");
+    (report, seen)
+}
+
+/// How far the goals of `joint` go between two times, and their largest step.
+fn goes(seen: &[(Duration, [u16; 5])], joint: usize, from: u64, to: u64) -> (u16, u16) {
+    let at: Vec<u16> = seen
+        .iter()
+        .filter(|(at, _)| (Duration::from_secs(from)..Duration::from_secs(to)).contains(at))
+        .map(|(_, goals)| goals[joint])
+        .collect();
+    (
+        at.iter().max().unwrap() - at.iter().min().unwrap(),
+        at.windows(2)
+            .map(|pair| pair[0].abs_diff(pair[1]))
+            .max()
+            .unwrap(),
+    )
+}
+
+/// At rest it sways without an end, whole and smooth, and lets it go for
+/// someone who speaks and takes it up again after.
+#[test]
+fn at_rest_it_sways_without_an_end_and_stops_for_someone_who_speaks() {
+    let (report, seen) = swaying_run(None);
+    assert_eq!(report.stalls, [0; 5]);
+    for (joint, whole) in [(0, 88), (1, 220), (2, 268)] {
+        let (far, step) = goes(&seen, joint, 24, 39);
+        assert!(far >= whole, "{joint} goes {far}");
+        assert!(step <= 4, "{joint} steps {step}");
+    }
+    assert!(goes(&seen, 2, 42, 45).0 <= 3, "spoken to it stands still");
+    assert!(goes(&seen, 2, 46, 59).0 >= 200, "and sways again");
+}
+
+/// Its head too warm, it goes on standing and doesn't sway.
+#[test]
+fn too_warm_to_sway_it_stands_still() {
+    let (report, seen) = swaying_run(Some(crate::sway::Cooling::WARM));
+    assert!(report.retreats.is_empty());
+    assert!(goes(&seen, 2, 12, 39).0 <= 3);
+}
+
 /// Never while someone talks near it, never folded or half up, and never
 /// while a hand is on it: each push on the head starts the wait again.
 #[test]

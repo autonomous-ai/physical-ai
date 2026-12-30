@@ -1569,6 +1569,9 @@ pub struct Standing {
     pub load: [u16; 2],
     /// Standing with nothing to do, it shifts a little now and then.
     pub idle: bool,
+    /// With `idle`, its one shift is the sway that doesn't end
+    /// (`crate::sway`), with no wait before it.
+    pub sways: bool,
     /// Seeds the draw of when it shifts and how (`crate::idle`).
     pub idle_seed: u64,
 }
@@ -1655,6 +1658,7 @@ impl Standing {
             awake: Duration::from_secs(u64::from(awake)),
             load,
             idle: false,
+            sways: false,
             idle_seed: 0,
         })
     }
@@ -1663,6 +1667,11 @@ impl Standing {
     /// not.
     pub fn idling(self, idle: bool) -> Self {
         Self { idle, ..self }
+    }
+
+    /// The same, swaying all the while it stands at rest, or not.
+    pub fn swaying(self, sways: bool) -> Self {
+        Self { sways, ..self }
     }
 
     /// The same, its shifts drawn from this seed.
@@ -8819,6 +8828,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // When a lamp standing at rest next shifts by itself, what draws when
     // and how.
     let mut idle_due: Option<Duration> = None;
+    // The sway that doesn't end in place of the shifts, and its rest when warm.
+    let sways = standing.is_some_and(|up| up.sways);
+    let mut sway_cooling = crate::sway::Cooling::default();
+    let mut warmest_moved = 0u8;
     let mut idler = idle::Idler::new(standing.map_or(0, |up| up.idle_seed));
     idler.alive = limits.presence;
     // No move twice the same way in a row (`crate::vary`).
@@ -10458,7 +10471,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !test_held
             && !(limits.presence && asked_now.held)
             // Kept still for someone (#7689): no shift at rest.
-            && !asked_now.quiet;
+            && !asked_now.quiet
+            && !(sways && sway_cooling.step(warmest_moved));
         if !quiet {
             idle_due = None;
             if idling {
@@ -10466,6 +10480,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         } else if playing.is_none() {
             match idle_due {
+                None if sways => idle_due = Some(now),
                 None => idle_due = Some(now + idler.gap()),
                 // #7749: none begins while a new energy level waits.
                 Some(due)
@@ -10480,7 +10495,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     let arm_free = stalls[3..].iter().all(|stall| stall.hold.is_none());
                     let tilts = limits.stand_roll > limits.roll;
                     let shift = idler.pick(tilts, arm_free);
-                    playing = Some((varier.shift(shift).0, now));
+                    let shift = if sways {
+                        &crate::sway::CLIP
+                    } else {
+                        varier.shift(shift).0
+                    };
+                    playing = Some((shift, now));
                     report.idles += 1;
                     idle_due = None;
                 }
@@ -13538,6 +13558,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 (own - arm_under[index] - gesture_now[3 + index]).abs() <= lease::THERE_WITHIN
             })
             && travel.short().is_none();
+        warmest_moved = COMMANDED
+            .map(|joint| samples[joint.index()].temperature)
+            .into_iter()
+            .fold(0, u8::max);
         let mut glimpse = Glimpse {
             unplug_safe: false,
             unplug_unsafe: None,
