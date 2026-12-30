@@ -1,0 +1,18 @@
+7c7147599b, shown/read_shown.py pictures, rehearsal.jsonl moved by 3 h 06 to 30 Dec 6:06 to 6:18, as no record of 3:00 has mind/state; descriptions left out
+
+| thing | named | s since it was up | s since its picture | another thing as there | what it saw |
+|---|---|---:|---:|---|---|
+| p01 pineapple | no | – | – | – | 1 descriptions, left on this Mac |
+| p02 bicycle | no | – | – | – | 2 descriptions, left on this Mac |
+| p03 elephant | no | – | – | – | 1 descriptions, left on this Mac |
+| p04 umbrella | no | – | – | – | 1 descriptions, left on this Mac |
+| p05 guitar | no | – | – | – | 2 descriptions, left on this Mac |
+| p06 sunflower | no | – | – | – | 4 descriptions, left on this Mac |
+| p07 pizza | no | – | – | – | 4 descriptions, left on this Mac |
+| p08 train | no | – | – | – | 4 descriptions, left on this Mac |
+| p09 owl | no | – | – | – | 4 descriptions, left on this Mac |
+| p10 anchor | no | – | – | – | 5 descriptions, left on this Mac |
+| p11 balloon | no | – | – | – | 5 descriptions, left on this Mac |
+| p12 turtle | no | – | – | – | 5 descriptions, left on this Mac |
+
+named: 0 of 12: **MISSED** · there within 2 s: 0 of 12: **MISSED** · another thing as there: 0: held

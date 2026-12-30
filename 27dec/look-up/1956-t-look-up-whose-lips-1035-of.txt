@@ -1,0 +1,30 @@
+c8fb2b628a, whose_lips.py, the lines of print 4247
+
+140 lines of 192 plays, 130 with a face in view, 41 surely wrong
+
+| over the room | with a face in view | surely wrong |
+|---|---:|---:|
+| under 12 dB | 7 | 0, 0 of 100 |
+| 12 dB and more | 122 | 41, 34 of 100 |
+| not known | 1 | 0, 0 of 100 |
+
+1. too few on one side
+
+| seconds of lips | surely wrong | of |
+|---|---:|---:|
+| 1 | 17 | 39 |
+| 2 | 18 | 52 |
+| 3 and more | 5 | 19 |
+| none in the record | 1 | 20 |
+
+2. not by one second alone
+
+| how well they fit | surely wrong | of |
+|---|---:|---:|
+| -0.75 to 0 | 26 | 28 |
+| over 0 | 14 | 15 |
+| under -0.75 | 0 | 67 |
+| not known | 1 | 20 |
+
+3. half or more just over the bar
+

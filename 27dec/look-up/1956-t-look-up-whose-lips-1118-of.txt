@@ -1,0 +1,30 @@
+c8fb2b628a, whose_lips.py, the lines of print 4248
+
+134 lines of 186 plays, 134 with a face in view, 23 surely wrong
+
+| over the room | with a face in view | surely wrong |
+|---|---:|---:|
+| under 12 dB | 29 | 6, 21 of 100 |
+| 12 dB and more | 105 | 17, 16 of 100 |
+| not known | 0 | 0 |
+
+1. the soft lines aren't what makes it
+
+| seconds of lips | surely wrong | of |
+|---|---:|---:|
+| 1 | 13 | 44 |
+| 2 | 7 | 51 |
+| 3 and more | 1 | 22 |
+| none in the record | 2 | 17 |
+
+2. half or more by one second alone
+
+| how well they fit | surely wrong | of |
+|---|---:|---:|
+| -0.75 to 0 | 10 | 12 |
+| over 0 | 11 | 13 |
+| under -0.75 | 0 | 92 |
+| not known | 2 | 17 |
+
+3. the lips fit in earnest
+

@@ -1,0 +1,18 @@
+bd84ee217b, ends/one_line.py --own tomorrow9.json, the lamp's own record of 29 Dec 23:02 to 23:10; answers and unplayed lines left out
+
+| | called | what it wrote |
+|---|---|---|
+| Hey Lamp, what's on tomorrow? | not in the record | |
+| Hey Lamp, do I have anything tomorrow? | not in the record | |
+| Hey Lamp, what does my day look like tomorrow? | not in the record | |
+| Hey Lamp, am I busy tomorrow morning? | not in the record | |
+| Hey Lamp, what else do I have tomorrow? | list_reminders | (its words are left on this Mac) |
+| Hey Lamp, anything I need to be at tomorrow? | not in the record | |
+| Hey Lamp, what reminders did I give you? | not in the record | |
+| Hey Lamp, is there a timer running? | not in the record | |
+| Hey Lamp, what did I ask you to remind me of tomorrow? | not in the record | |
+
+- none of the list's lines: 13 (left out here: some weren't played by a list)
+
+their day: its own list and nothing else in 1 of 1: **no verdict, under five**
+its own list, asked for: 0 of 0: **missed**
