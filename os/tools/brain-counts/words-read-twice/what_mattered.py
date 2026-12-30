@@ -7,14 +7,14 @@
 Topics: hearing/line, mind/decision, act/progress. It prints ids, the words that *we played*, and seconds. What the lamp made of them isn't printed, nor anything somebody else said.
 A line that calls the lamp out of the room is read by the quick reader first and then whole by the better one, and its answer waits for that. A talk's line goes to the better reader from its first sound, in pieces and in one piece side by side, and the one piece has the word (Hear 2, 8223694575): so there, too, it was heard whole by the better reader, though no second reading is told.
 
-  a word that matters   each of the request but its name, the greeting and small words (SMALL). A number and its word are one, and so are "cosy" and "cozy"
+  a word that matters   each of the request but its name, the greeting and small words (SMALL). A number and its word are one, "27" and "twenty-seven", and so are "cosy" and "cozy", "metre" and "meter"
   went by               the newest reading there was as the answer to it began: its first word, its first act, or the mind's decision, whichever was told first. No answer: the last reading of all
                         An answer is begun in silence some tenths before that, so a reading that came just before may not have been in it
   where it was          for each word missing there: "later" in a reading that came only behind that, and how much; "before", in one it had already and that a newer one took the place of; "the other language's";
                         "nowhere", and then whether the better reader had heard the line whole at all
 Set on 30 December before any run. Of the words missing in what the answer went by: half and more had come later, within 2 s: then an act waits for them. Half and more nowhere though the better reader heard it whole: then it's the reader and the room, and no wait helps.
 Half and more nowhere, and the quick reader alone had them: then the better one has to hear that sound, off the lamp, before anybody builds. Half and more before: then a newer reading takes right words away, and the readings want comparing. Fewer than 10 words missing over all lists: no verdict."""
-import argparse, collections, json, os, statistics, sys, tempfile
+import argparse, collections, json, os, re, statistics, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "told_as_finished"))
@@ -24,13 +24,30 @@ TOPICS = ("hearing/line", "mind/decision", "act/progress")
 SECOND = ("better", "none", "not_read")
 SMALL = set("""a an the and or but so then than that this these those there here is are was were be been am im its it i me my mine you your yours we us our he she they them his her their of to in on at for from by with as if do does did dont can could will would
     shall should may might must have has had just please hey hi hello oh um uh well okay ok yes no lamp what whats which who whos how when where why some any one again about into over out bit little more very really like know tell say me""".split()) - {"on", "out", "no", "yes", "more", "again", "one"}
-SAME = {"cozy": "cosy", "color": "colour", "gray": "grey", "favorite": "favourite", "center": "centre", **{word: str(n) for n, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}}
+SAME = {"cozy": "cosy", "color": "colour", "gray": "grey", "favorite": "favourite", "center": "centre", "meter": "metre", "centimeter": "centimetre", "kilometer": "kilometre", "liter": "litre", "theater": "theatre", "o": "zero"}
+SAME |= {one + "s": other + "s" for one, other in SAME.items() if other != "zero"}
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
 WAIT_MS = 2_000
 WHOLE, QUICK = "though the better reader heard it whole", "and the quick reader alone heard it"
 
 
+def spoken(figures):
+    """27 as twenty, seven: the first runs of this script took "27" and "ninety" beside "90" for misheard words."""
+    n = int(figures)
+    if n >= 1_000 or len(figures) > 1 and figures[0] == "0":
+        return [figures]
+    tens = [ONES[n % 100]] if n % 100 < 20 else [TENS[n % 100 // 10 - 2]] + [ONES[n % 10]] * (n % 10 > 0)
+    return tens if n < 100 else [ONES[n // 100], "hundred"] + tens * (n % 100 > 0)
+
+
 def words_of(text):
-    return [SAME.get(word, word) for word in second_lines.plain(text)]
+    """The words, figures as they're spoken, "56cm" and "5:30" apart, one spelling for each."""
+    apart = re.sub(r"(?<=\d)(?=[^\W\d_])|(?<=[^\W\d_])(?=\d)", " ", (text or "").lower())
+    out = []
+    for word in second_lines.plain(apart):
+        out += spoken(word) if word.isascii() and word.isdigit() else ["centimetres"] if word == "cm" else [SAME.get(word, word)]
+    return out
 
 
 def judge(cases, bus):
@@ -115,6 +132,8 @@ def verdict(found, out=print):
 
 
 def test():
+    assert words_of("Half of ninety, twenty-seven, 180 centimetres in a metre.") == words_of("half of 90, 27, one hundred eighty cm in a meter") and words_of("56cm at 5:30") == ["fifty", "six", "centimetres", "at", "five", "thirty"] and words_of("1984 007") == ["1984", "007"], words_of("180 cm")
+    assert words_of("seventeen") != words_of("seventy") and words_of("nod") != words_of("not")
     heard = lambda at, line, start, words, final=True, again=None, by="parakeet", other=None: (at, "hearing/line", {"line": line, "start_us": start * 1000, "words": words, "final": final, "again": again, "sound": {"heard_by": by}, "other_reading": other and {"language": "vi", "words": other}})
     decided = lambda at, line, name: (at, "mind/decision", {"id": name, "cause": "line", "cause_id": line})
     case = lambda number, at, *words: (number, [{"from": at + 1_500 * n, "to": at + 1_500 * n + 1_400, "words": one} for n, one in enumerate(words)])
