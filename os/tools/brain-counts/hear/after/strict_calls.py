@@ -20,7 +20,7 @@ for r in sys.argv[1:]:
     for c in C:
         q = c['said'][0]
         if not N.search(q['words']) or not W(N.sub('', q['words'])): continue
-        n['calls'] += 1; want = W(N.sub('', q['words'])); near = [x for x in L.values() if x['t'] <= q['to'] + 2500 and x['last'] >= q['from'] and x['v']]
+        n['calls'] += 1; want = W(N.sub('', q['words'])); nxt = min((k['said'][0]['from'] for k in C if k['said'][0].get('from') and k['said'][0]['from'] > q['from']), default=q['to'] + 40000); near = [x for x in L.values() if x['t'] <= q['to'] + 2500 and x['last'] >= q['from'] and x['v'] or q['to'] + 2500 < x['t'] < min(nxt, q['to'] + 40000) and x['v'] and (x['v'].get('called') or {}).get('open') and N.search((x['w'] or [''])[0]) and max(len(want & W(w)) / len(want) for w in x['w'] or ['']) >= .5]
         op = [x for x in near if (x['v'].get('called') or {}).get('open')]
         good = lambda x: max([len(want & W(w)) / len(want) for w in x['w']] + [0])
         name = [x for x in op if x['v']['called'].get('why') == 'name']; words = [x for x in op if good(x) >= .5]
