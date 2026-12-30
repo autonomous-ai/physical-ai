@@ -101,6 +101,8 @@ def play(skip=(), **bad):
             some = [] if step == "out" and 8 <= t < 30 else [shoulders(0.6, 0.3)]
             if bad.get("body") == "ghost" and step == "out" and t == 15:
                 some = [shoulders(0.6, 0.3)]
+            if bad.get("body") == "made_up" and step == "out" and t in (15, 16):
+                some = [shoulders(0.2, 0.05)]
             if step == "body-side":            # one shoulder before the other
                 some = [shoulders(0.6, 0.02)]
             if bad.get("body") in ("narrow", "faint") and step == "body-back":
@@ -152,7 +154,7 @@ def table(skip=(), mirrored=False, **bad):
 
 
 def bars(got):
-    return {what: bar for (_, what), (_, bar) in got.items() if bar not in (tp.HELD, "they fit", "")}
+    return {what: bar for (_, what), (_, bar) in got.items() if bar not in (tp.HELD, "they fit", "no bar", "")}
 
 
 def test():
@@ -170,6 +172,7 @@ def test():
     gone, held = tp.NOTHING, tp.MISSED
     ghost, both, found, same = "nobody there: looks with a face", "both sit there: looks with both faces", "head turned away and back: found again", "of those lost by it, known as the same"
     gaze, lips, chews, hand, scratch = "A looks at the lamp, or beside it", "who speaks", "the same, where the quiet one chews", "an open hand beside the head", "a scratched head, taken for one"
+    made_up = "nobody there: seconds with any body, to hold the side against"
     back, nobody, behind, side, does = "back in the picture: told as who they are", "nobody there: seconds with somebody", "their back to the lamp: seconds with somebody", "sideways, any body: seconds with somebody", "what they do"
     speech, music, laugh, walk, knock = "speech, where it is", "music, where it is", "laughter, where it is", "footsteps, where it is", "knocks heard as a door"
     moved, seats = "moved over to the other's seat: told as the other", "looks where the one asked to turn away did, and where the other one did"
@@ -184,7 +187,7 @@ def test():
             (dict(lips="chew"), {lips: held, chews: held}), (dict(lips="close"), {lips: held}), (dict(lips="one"), {lips: held}), (dict(lips="low"), {lips: held}), (dict(lips="none"), {lips: gone, chews: gone}),
             (dict(hands="few"), {hand: held}), (dict(hands="scratch"), {scratch: held}), (dict(hands="late"), {}),
             (dict(told="wrong"), {back: held}), (dict(told="one_wrong"), {back: held}), (dict(told="late"), {}), (dict(told="nothing"), {back: held}), (dict(own_number=True), {back: gone}),
-            (dict(body="ghost"), {nobody: held}), (dict(body="narrow"), {behind: held}), (dict(body="faint"), {behind: held}), (dict(body="unsure"), {side: held}), (dict(body="silent"), {behind: held}), (dict(moves="wrong"), {moved: held}), (dict(moves="right"), {}), (dict(body="none"), {nobody: gone, behind: gone, side: gone}),
+            (dict(body="ghost"), {nobody: held}), (dict(body="narrow"), {behind: held}), (dict(body="faint"), {behind: held}), (dict(body="unsure"), {side: held}), (dict(body="silent"), {behind: held}), (dict(moves="wrong"), {moved: held}), (dict(moves="right"), {}), (dict(body="made_up"), {}), (dict(body="none"), {nobody: gone, made_up: gone, behind: gone, side: gone}),
             (dict(doing="do-read"), {does: held}), (dict(doing="none"), {does: gone}),
             (dict(sounds="clap"), {still: held}), (dict(sounds="elsewhere"), {elsewhere: held}), (dict(sounds="one_knock"), {knock: held}), (dict(sounds="few"), {speech: held, laugh: held, walk: held}),
             (dict(sounds="gaps"), {}), (dict(sounds="none"), dict.fromkeys((speech, music, laugh, walk, knock, still, elsewhere), gone))):
@@ -195,6 +198,7 @@ def test():
     day = tp.count(*play())[0]
     ends = {round(end) % S for seconds in tp.lips_of(day).values() for end in seconds}
     assert ends == {100}, "a second's end by the wall clock, from the one that was told soonest"
+    assert good["MoveNet", made_up][0] == "0 of 15" and table(body="made_up")["MoveNet", made_up][0] == "2 of 15"
     assert table(sounds="gaps")["YAMNet", "windows without an answer, not counted"][0] != "0"
     began, rows = play(mirrored=True)
     assert not bars({(a, b): (c, d) for a, b, c, d in tp.count(began, rows, True)[1]}), "a mirrored picture, and told so"
@@ -221,6 +225,6 @@ def test():
         with contextlib.redirect_stdout(told):
             tp.main(types.SimpleNamespace(steps=steps, apart=5 * S, mirrored=False, files=[record]))
     told = told.getvalue()
-    assert told.startswith("76 of 76 steps") and told.count("| held |") == len(good) - 1 and "MISSED" not in told, told
+    assert told.startswith("76 of 76 steps") and told.count("| held |") == len(good) - 2 and "MISSED" not in told, told
     assert not re.search(r"\bf\d|1767|\d\d:\d\d", told), "a number of a face, or a time of day"
     print("test: green")

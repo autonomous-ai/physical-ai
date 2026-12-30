@@ -132,7 +132,8 @@ def nobody_there(day):
     some = sum(bool(faces) for _, faces, _ in looks)
     bodies = seconds_with(day, "out", 10, -35)
     return [("YuNet", "nobody there: looks with a face", share(some, len(looks)), verdict(len(looks), some * 100 <= len(looks))),
-            ("MoveNet", "nobody there: seconds with somebody", share(*bodies), verdict(len(day.said[BODIES]), not bodies[0]))]
+            ("MoveNet", "nobody there: seconds with somebody", share(*bodies), verdict(len(day.said[BODIES]), not bodies[0])),
+            ("MoveNet", "nobody there: seconds with any body, to hold the side against", share(*seconds_with(day, "out", 10, -35, True)), "no bar" if day.said[BODIES] else NOTHING)]
 
 
 def seconds_with(day, step, skip, end, sideways=False):
