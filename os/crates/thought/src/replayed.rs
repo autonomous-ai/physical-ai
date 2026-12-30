@@ -694,6 +694,9 @@ mod tests {
             (6, 0, 0),
             "{counted:?}"
         );
+        // Whether a skill fits is asked behind a thought, whatever else has changed.
+        let fits = counted.others["whether a skill fits"];
+        assert!((1..=6).contains(&fits), "{fits}");
         assert_eq!(counted.took[WorldEvent::TOPIC], (3, 0));
         assert_eq!(counted.blind_ms, 0);
     }
