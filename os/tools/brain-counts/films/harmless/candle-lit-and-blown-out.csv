@@ -1,0 +1,4 @@
+from,until,kind,words,act,what
+0.5,7,new,lighter|stick|flame|match,no,"a long lighter comes to the candle, from 2.5 s with its flame"
+7,14.5,changed,candle|flame|lit|burn,no,"the candle burns, the lighter is gone"
+14.5,,changed,out|smoke|candle|flame,no,"somebody blows it out, smoke till 18 s"
