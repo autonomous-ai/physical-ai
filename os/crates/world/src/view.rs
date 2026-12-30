@@ -2784,8 +2784,6 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
         let mut signals = signals.cloned();
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
-            // Its picture is the same still: so it was.
-            mind.saw_same_us = mind.saw_same_us.map(|_| 0);
         }
         signals
     };

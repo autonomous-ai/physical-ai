@@ -217,8 +217,6 @@ pub struct Pictures {
     had: Option<Grey>,
     /// The one its newest words on what it sees were said of.
     said: Option<Grey>,
-    /// When one was last held against that and no cell of it was different; none once one is.
-    same_us: Option<u64>,
     /// The newest, and when it was taken: nothing in it where it can't be read.
     newest: Option<(u64, Option<Grey>)>,
     /// The one of a second before, to tell whether anything moves.
@@ -242,7 +240,6 @@ impl Pictures {
             still,
             had: None,
             said: None,
-            same_us: None,
             newest: None,
             before: None,
             moved_us: 0,
@@ -272,13 +269,6 @@ impl Pictures {
                 self.moved_us = at_us;
             }
             self.before = Some((at_us, now.clone()));
-            // A cup of one cell is in no words yet.
-            self.same_us = (self.said.as_ref())
-                .is_some_and(|said| now.differs(said) == 0)
-                .then_some(at_us);
-        }
-        if grey.is_none() {
-            self.same_us = None;
         }
         self.newest = Some((at_us, grey));
         if self.rested_us.is_none() || self.is_still() {
@@ -294,12 +284,12 @@ impl Pictures {
     /// The thought that was shown the last one has said what it sees.
     pub fn is_said(&mut self) {
         self.said.clone_from(&self.had);
-        self.same_us = None;
     }
 
-    /// When the camera last showed just the picture its words are of, looked at once a second; none once anything there is different.
+    /// When the newest was taken, if it shows just what was last said of what it sees: no cell of it is different, as a cup of one cell is in no words yet.
     pub fn still_as_said(&self) -> Option<u64> {
-        self.same_us
+        let (at_us, newest) = self.newest.as_ref()?;
+        (newest.as_ref()?.differs(self.said.as_ref()?) == 0).then_some(*at_us)
     }
 
     /// The one the last thought was shown.
