@@ -1,0 +1,12 @@
+| | asked | taken without it, round 1 · 2 | with it, 1 · 2 |
+|---|---:|---:|---:|
+| waits | 4 | 3 · 3 | 4 · 3 |
+| right | 13 | 8 · 10 | 9 · 10 |
+| wrong | 6 | 2 · 2 | 3 · 2 |
+| theirs | 13 | 3 · 4 | 6 · 6 |
+| drawn | 40 | 5 · 5 | 6 · 4 |
+| aside | 7 | 1 · 2 | 1 · 3 |
+round 1: waits held · right held · not for it missed · drawn held · waits, taken anew ['b10'], let go anew none · right, taken anew ['t29-.386'], let go anew none · wrong, taken anew ['t29-.370'], let go anew none · theirs, taken anew ['b21', 'b33', 'b34'], let go anew none · drawn, taken anew ['d12', 'd15', 'd26'], let go anew ['d11', 'd6'] · aside, taken anew none, let go anew none
+round 2: waits held · right missed · not for it held · drawn held · waits, taken anew none, let go anew none · right, taken anew ['t29-.162', 't29-.170'], let go anew ['t29-.208', 't29-.386'] · wrong, taken anew none, let go anew none · theirs, taken anew ['b14', 'b33', 'b34'], let go anew ['b21'] · drawn, taken anew ['d12', 'd26'], let go anew ['d11', 'd19', 'd41'] · aside, taken anew ['b35', 'b7'], let go anew ['b19']
+another word in the second round: {'without': 18, 'told': 19} · missing 0
+rounds: NO VERDICT, NO VERDICT -> NO VERDICT
