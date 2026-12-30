@@ -860,3 +860,42 @@ async fn another_person_means_somebody_more() {
             .contains("What you were waiting for has come: another person")
     );
 }
+
+/// The thought behind a talk has their words, and looks all the same: what it saw before is of ten minutes ago, and they may have shown it something.
+#[tokio::test]
+async fn behind_a_talk_it_looks_again() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 3]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_for_what_it_waits_for();
+    let view = View {
+        world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    let talk = Fresh {
+        own: vec!["conversation_over".into()],
+        begins: true,
+        ..called("look what I have here")
+    };
+    for (at_s, fresh) in [(10_u64, Fresh::default()), (610, talk)] {
+        let now_us = at_s * 1_000_000;
+        let frame = Frame {
+            at_us: now_us - 100_000,
+            jpeg: vec![1],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        let fresh = Fresh {
+            frames: vec![frame],
+            ..fresh
+        };
+        stream.poll(now_us, &view, fresh);
+        let_pass(20).await;
+        stream.poll(now_us + 1_000, &view, Fresh::default());
+        let_pass(20).await;
+    }
+    let asked = model.asked();
+    let behind = (asked.iter())
+        .map(|ask| &ask.messages.last().unwrap()["content"])
+        .find(|moment| moment.to_string().contains("look what I have here"));
+    assert!(behind.unwrap().is_array(), "it looks: {behind:?}");
+}
