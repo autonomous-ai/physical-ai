@@ -3,6 +3,7 @@
 //! newest picture alone, so no step waits for it. The step doesn't say it itself: beside its own
 //! last answers it wrote the old numbers again once the head had turned, 12 times in 13; asked by
 //! itself it was right 14 times in 14 (Builder 4's count, c8031141609 on #12872).
+use crate::another::Grey;
 use crate::stream::{Call, STEP_WITHIN, View, Who, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::Place;
@@ -62,6 +63,51 @@ impl First {
     }
 }
 
+/// The picture the thing was last looked for in, and what came of it. A question about a picture is asked once of it, and its answer counts for
+/// every later one that shows the same there (the product owner's "only when something has changed", #13196, 30 Dec): it was asked behind each
+/// thought, 665 times an hour, for mostly the same thing in the same picture.
+pub(crate) struct LookedFor {
+    pub grey: Grey,
+    pub pose: Option<Pose>,
+    pub who: Who,
+    pub somebody: bool,
+    /// None where it wasn't in the picture.
+    pub at: Option<Place>,
+}
+
+/// What the last question says of a newer picture.
+pub(crate) enum Still {
+    /// It is there, at this place in the newer one.
+    At(Place),
+    /// It wasn't there, and nothing in the picture is different.
+    NotThere,
+}
+
+impl LookedFor {
+    /// What is known of the picture `now`, taken from `pose`. None: it has to be asked. Where the lamp points somewhere else it has, and where
+    /// something is different at its place or right beside it. A thing that wasn't there may have come anywhere.
+    pub fn says_of(&self, now: &Grey, pose: Option<Pose>) -> Option<Still> {
+        if !crate::describe::same_place(self.pose, pose) {
+            return None;
+        }
+        let Some(at) = self.at else {
+            return (now.differs(&self.grey) == 0).then_some(Still::NotThere);
+        };
+        let (x, y) = now.still_at(&self.grey, (at.x, at.y))?;
+        Some(Still::At(Place { x, y }))
+    }
+}
+
+/// What a question brought.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Answer {
+    At(Place),
+    /// The thing isn't in the picture.
+    NotThere,
+    /// The call failed, or it says neither: nothing is known of that picture.
+    Nothing,
+}
+
 /// One question under way: which thing it is of, and when its picture was taken.
 pub(crate) struct Finding {
     /// The step that named the thing.
@@ -69,6 +115,8 @@ pub(crate) struct Finding {
     pub seen_at_us: u64,
     /// The picture it is asked in, to know it by later.
     pub then: Option<Then>,
+    /// The same, to tell it from a later one.
+    pub grey: Option<Grey>,
     call: Call,
 }
 
@@ -102,15 +150,15 @@ impl Finding {
             step,
             seen_at_us,
             then,
+            grey: None,
             call: Call::start(model, ask, STEP_WITHIN),
         }
     }
 
-    /// Its answer once it has ended: the place, or none when the thing isn't in the picture, the
-    /// call failed or the answer is no place.
-    pub fn taken(&mut self) -> Option<Option<Place>> {
+    /// Its answer once it has ended.
+    pub fn taken(&mut self) -> Option<Answer> {
         let answer = self.call.taken()?;
-        Some(answer.ok().and_then(|text| read(&text)))
+        Some(answer.map_or(Answer::Nothing, |text| read(&text)))
     }
 }
 
@@ -121,18 +169,24 @@ pub(crate) fn object(answer: &str) -> Option<Value> {
 }
 
 /// The place in an answer, in thousandths of the picture: a JSON object with both numbers within it.
-fn read(answer: &str) -> Option<Place> {
-    let object = object(answer)?;
+fn read(answer: &str) -> Answer {
+    let Some(object) = object(answer) else {
+        return Answer::Nothing;
+    };
+    let null = |name: &str| object.get(name).is_some_and(Value::is_null);
+    if null("x") && null("y") {
+        return Answer::NotThere;
+    }
     let part = |name: &str| {
         let thousandths = object.get(name)?.as_f64()?;
         (0.0..=1_000.0)
             .contains(&thousandths)
             .then_some((thousandths / 1_000.0) as f32)
     };
-    Some(Place {
-        x: part("x")?,
-        y: part("y")?,
-    })
+    match part("x").zip(part("y")) {
+        Some((x, y)) => Answer::At(Place { x, y }),
+        None => Answer::Nothing,
+    }
 }
 
 #[cfg(test)]
@@ -141,12 +195,14 @@ mod tests {
 
     #[test]
     fn a_place_is_both_numbers_within_the_picture() {
-        let at = |x: f32, y: f32| Some(Place { x, y });
+        let at = |x: f32, y: f32| Answer::At(Place { x, y });
         assert_eq!(read(r#"{"x": 463, "y": 804}"#), at(0.463, 0.804));
         let fenced = "```json\n{\"x\": 0, \"y\": 1000}\n```";
         assert_eq!(read(fenced), at(0.0, 1.0));
+        // That it isn't there is an answer of its own.
+        assert_eq!(read(r#"{"x": null, "y": null}"#), Answer::NotThere);
         for none in [
-            r#"{"x": null, "y": null}"#,
+            r#"{"x": null, "y": 4}"#,
             r#"{"x": 463}"#,
             r#"{"x": 463, "y": 1804}"#,
             r#"{"x": -1, "y": 5}"#,
@@ -154,7 +210,7 @@ mod tests {
             "}{",
             "",
         ] {
-            assert_eq!(read(none), None, "{none}");
+            assert_eq!(read(none), Answer::Nothing, "{none}");
         }
     }
 

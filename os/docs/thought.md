@@ -500,11 +500,34 @@ moment, like a frame, and never makes a step a change.
 reading was had, and is passed over; but where the better words showed that it was for somebody else after all, it is so from then on,
 in the moment and in the time so far.
 
+**It asks its model only when something is new** (`Stream::what_is_new`, the product owner on 30 December: "detect if there's a change in the world
+state, then we process this. Otherwise we don't have to do anything", #13196). Until then one thought began as the last one ended, 650 to 980 an hour,
+and 6 to 8 in 10 had nothing new before them. The lamp looks, listens and breathes as before; all of that is on the lamp. A thought begins by the first of these that
+holds, each held against what the *last* thought had, so that what changes slowly adds up:
+
+| in the record and the journal | |
+|---|---|
+| `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is new still |
+| `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on without a break, as the silence is the news |
+| `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for (a television that talks on keeps nobody talking); one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
+| `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, a face that comes, goes or turns, a line said facing it, and its own work begun (`weigh::begins`) |
+| `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
+| `own` | an act of its own that ended, words its voice said, an answer it looked up |
+| `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
+| `asked for` | whether something they asked to be told of has happened got no answer: it is asked again behind this thought |
+| a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
+| `a page` | a routine is due, something they asked for, an account linked |
+| `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
+| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found |
+
+*What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
+
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
 you or talking with you" (where the eyes can't tell which way somebody is turned, in the dark, out of the picture or with the slide shut, "nobody here is
-talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by whoever's wish, its head come to rest pointing elsewhere with no act under way among them, by its base in the pictures (`OwnTime::stood`); an act counts once,
-and not again for what it is drawn with. A time that was so already as the program started is told as "at least". While its voice owes somebody
+talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by what its joints say (`turning::Moves`, `body/joint_states`): one of them stands elsewhere
+than within the last second by as much as a move of the head takes, some six degrees, and it is one move to its end, whoever wished it. What moves again within the same act (`now.doing`) is that move still: most gestures hold still in their middle. A breath is under that. Until 30 December it was an act that had ended, or its base at rest elsewhere: a nod for somebody's
+face and a lamp that got up were none, and of 743 pages that said "you haven't moved" 83 were wrong, on a morning on which it took itself for stuck (#13196). A time that was so already as the program started is told as "at least". While its voice owes somebody
 an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
 own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
 
@@ -783,6 +806,12 @@ the day.
 
 - **Beside the thought:** a call of its own to the stream's model, so no step waits for it. One runs
   at a time, and one starts at most every 10 s. One not whole in 20 s is let go.
+- **Only of a picture that is another one** (the product owner on #13196, 30 December: nothing changed, nothing sent). The lamp tells it by itself, as
+  for a thought (`another.rs`), but finer: *any* cell differs from the last picture the model answered to in this place, and nothing has moved for three seconds, at most 1 of 100 cells
+  from one second to the next. So the cheap question finds the cup, and `looked` begins the thought. While nothing differs nothing is sent, and the day is told
+  every 10 s that the place still shows the same, as when the model says so. An answer that can't be used is none, a place it has no picture of is asked of as before,
+  and so is each picture that can't be read. **What moves for 30 s without such a rest** (a film on a screen, a tree in the window) isn't waited for: then it
+  looks once in 30 s all the same, or a cup beside it would never be found. *What gets worse:* beside a film that cup is found up to 30 s late, and what the model once overlooked it isn't asked about again until something else changes there.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
@@ -829,7 +858,7 @@ the day.
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, 1 of a place it kept no picture of,
-  0 with no word of how it stood, the longest 3100 ms`, never their words.
+  0 with no word of how it stood, the longest 3100 ms, 0 not asked as nothing else was there`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
   up the rest of the day (`SeenDay::look_up`).
 
@@ -954,7 +983,7 @@ first. It names no length as long: the stream decides when to look elsewhere.
 
 **Where a thing is** (`at`, 0.134) comes from a short question of its own (`find.rs`,
 `deploy/robots/lamp/thought/where.md`), with the step's newest picture alone and none of the conversation. It is
-asked at every step that has a thing, one at a time, and no step waits for it: the head goes as the answer comes,
+asked behind a step that has a thing, one at a time, and no step waits for it: the head goes as the answer comes,
 about half a second later. The step itself writes no numbers: beside its own last answers it wrote the old ones
 again once the head had turned (12 times in 13; asked by itself it was right 14 in 14, Builder 4's count,
 c8031141609 on #12872). With no place in the answer the last one stays with its own picture. The camera closing,
@@ -965,6 +994,17 @@ right one in 9 (29 December, #13080; `os/tools/brain-counts/qwen/which_one.py`).
 nobody asks:** either question then named the other one, 9 times in 10. That goes by where it was found last and how the lamp stood then and now (`First::is_out_of`); where
 that isn't known it is asked. The first picture goes once whoever was in it has gone, also where they were seen by their body alone, looked at anew
 before each question: then its words are all there is again, and where it was stays.
+
+**It is asked once of each picture, and its answer counts for every later one that shows the same there** (`find::LookedFor`, `another::Grey::still_at`; #13196,
+30 December: behind each thought it was asked 665 times an hour, mostly of the same thing in the same picture). The two pictures are held against each other on the lamp,
+small and grey, only where the thing lies and right beside it: somebody who moves elsewhere is no reason to ask, a hand that takes it is. If it is the same there, the place
+is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it, and not at all while no cell there differs, or the camera's noise would move it: the body knows for eight seconds only where
+the head pointed (`pai-body`, `placed.rs`), and with an older time a head that somebody called away wouldn't find its way back. It is held against the picture it was *asked* in, so what changes slowly adds up.
+It is asked all the same once something is different there, the head has turned, it is named otherwise, whoever was in that picture has gone, or the last question brought no answer.
+**Between two thoughts it is kept in sight** (`Stream::keeps_in_sight`): in a still room none begins for minutes, so once a second the newest picture says that it is still there, and
+nobody is asked. A question that brought no answer is asked again by itself, after the wait of a thought that failed (`failed_wait`: five seconds, up to a minute).
+That the thing isn't in the picture is an answer: it is asked again once anything in it is different. **What it can't tell:** a thing as bright as what it lies on, or a small one, a key on a table, moved without a hand in the picture, keeps its old place: a cell counts as different
+from 8 levels of 255 in the mean of its hundred points.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
@@ -1032,9 +1072,11 @@ Which skill runs by itself, and when, is one question (contract 0.326), a short 
 - **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. Somebody who looks up after a time head down is a change at once, as that is the moment a word may be kept for; glances up and down again are at most one a minute. The time of day, and the lamp's own doing (its body, its moves, its light, what any act of its came to, and work it began by itself) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With the end of an act a change too, `not-feeling-well` was picked 27 times in an evening with the body off, 20 of them within a minute of the one before, for the droop and the pale light it had just brought. Work that a person asked for is a change. A line is one once it is whole: that somebody is speaking or has paused was one too, and the question was asked anew 23 times a minute while people talked, four in five let go before a word had come. The lamp's glow over the person's own light is none, as they haven't touched it. Nor is whether it can make out sounds just now (`signals.listening`): it is told, but it came and went several times a minute, and ended 1,311 of the 3,430 questions let go on 28 December. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. Nobody there is `here.someone` false, not a picture without a face: with the desk empty each face that passed made the room full and empty again, and was behind three in ten of these questions among people (#13080). One answer takes one skill; when the numbers of another are met in that moment too, it is asked again right after the pick (`another_due`), as nothing else changes once somebody has gone. Each has one turn in a moment: one that was let go at once is still due, and the two would be picked in a circle. There is no clock behind it, no pause after a skill and no count of a day. **What happened asks once.** An event asks as soon as the world tells it, and is told then, before a step has taken it; when one has, it is the same event. A sentence asks once it is known whom it was for, not before, and a pick made meanwhile waits for that. The lamp's own lines are its own doing, as its acts are. An entry that leaves the list, for its room or with the page of the day, is no news. **Who is there, for this question, is who has come to the lamp:** somebody who has been near it, or whose face it knows, for as long as their visit lasts, also from further off and under another number of their face (near to `pai-world`'s rule for somebody who is here, contract 0.539: there a word said to the lamp or a hand on it counts too, and here those are news by themselves). Whoever only passes at the edge of the picture is told of, comes, turns and goes, and asks nothing: in an afternoon in an office a face came or went behind nine in ten of these questions. **Each is new once in a stay** (`Stream::stay`), and once more when it is known who they are: that no picture shows them for a moment is no change, nor that one does again. That somebody has left is an event of its own. Until 28 December each of these asked by itself: in an office 2,882 times in 141 minutes, a third with nothing new, and half let go before their answer (#13038). What is told to one step alone, as that they are talking or have paused, is none either.
 - **What ends one that is out:** somebody spoke, a fact it goes by is another, or something happened that is new to weigh (`weigh::is_new`): a pat, a laugh, somebody who came. It is asked anew at once, with that (`Stream::fit_passed`).
   Somebody who goes while another stays is told as a face that is gone, and ends none.
+  Nor does a sentence known to have been for somebody else, a phone or a radio (`Stream::is_for_others`): the one that is out is answered, and all that was said meanwhile goes along with one more. What they say to themselves,
+  and a line of which nobody told whom it was for, end it as one for the lamp does. Of 7,575 questions on 29 December 5,131 were let go before an answer, each of them sent (#13196).
   What is nothing new by that measure, as a head that turns to the lamp or away, ends none: the next one has it, once this one is answered. On 30 December a question was cut off by each turn of a head, 50 of 73 before a word, in air that had
   been stuffy for minutes (Sixth, #13165); one in five takes more than ten seconds.
-- **Each skill has one turn in a moment** (`Stream::had`): one that was picked is offered again once a fact is another or something new to weigh has happened, by the same measure. A head that turns begins no new moment:
+- **Each skill has one turn in a moment** (`Stream::had`): one that was picked is offered again once a fact is another or something new to weigh has happened, by the same measure. A head that turns, or a sentence for somebody else, begins no new moment:
   whoever looks up as the lamp speaks of water would hear of it twice (Quiet 2, 30 December).
 - **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle. No clock ends it (`Call::as_long_as_it_takes`).
 - **When its moment is over** the question is let go and asked anew at once: something of the above has changed, somebody spoke, or something happened in the room, as a pat: a skill for that waited until an older question had been thought to its end, up to half a minute. That time has passed is no change, so an answer that takes a minute still counts while all is as it was. The day's record says which of the three it was: `over_facts_changed`, `over_somebody_spoke` or `over_it_happened` (until 28 December `moment_over` for each).

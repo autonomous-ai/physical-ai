@@ -4,6 +4,8 @@
 
 **B is withdrawn, 29 December** (the PM on #13165). Step 1 is built and stays: anything that happens wakes it at once. The pause was built, counted on our Qwen from four moments alone with their thoughts, and not taken: it chose 2 to 10 minutes in the middle and an hour at the longest, so it would have thought 9 times an hour in place of some 1,400. It was late for what it had meant to look at in 11 of 30 (bar: none). And its thoughts were no newer by it: held against as many earlier ones, 62 of 100 with the pause and 60 without. *What it does have to wait for is its own head, and never longer: [thought.md](thought.md), "It waits until it has seen what it turned to".*
 
+**Since 30 December it thinks only when something is new** (the product owner, #13196), with people there too: [thought.md](thought.md), "It asks its model only when something is new". No pause is chosen, and no clock begins a thought.
+
 As of 28 December 2026, on `first/brain-v3`.
 
 **In short:** the lamp thinks without a break, also in an empty room, and there it thinks the same thing again and again. It could say after each thought when it wants to look again. **My pick: let it do so while nobody is there, and leave everything as it is while somebody is.** What has to be right first is that anything that happens wakes it at once. Today that isn't so. **And a second question, at the end:** alone, is it a busy kid or a cat on a windowsill?

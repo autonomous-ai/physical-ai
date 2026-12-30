@@ -725,6 +725,22 @@ impl ChatModel {
         self
     }
 
+    /// The same model on the same connections, thinking a little before it answers, as [`crate::route::thinking_first`]: not told
+    /// how much, this one's own way is a lot. None where nobody knows how it is told to: a model of
+    /// their own may refuse the field.
+    pub fn thinking(mut self) -> Option<Self> {
+        if !self.route.deepseek {
+            return None;
+        }
+        let mut route = Route::clone(&self.route);
+        route
+            .extra
+            .insert("thinking".into(), json!({"type": "enabled"}));
+        route.extra.insert("reasoning_effort".into(), json!("low"));
+        self.route = Arc::new(route);
+        Some(self)
+    }
+
     /// The answer's head waited for at most `within`, for a model another one stands behind.
     pub fn head_within(mut self, within: Duration) -> Self {
         self.head_within = within;
@@ -1184,6 +1200,15 @@ fn sized(ask: &Ask) -> String {
     )
 }
 
+/// How many bytes of it are pictures, as they are sent. They are in the sizes of [`sized`] too.
+fn pictures(ask: &Ask) -> usize {
+    let parts = (ask.messages.iter()).filter_map(|message| message["content"].as_array());
+    let urls = parts
+        .flatten()
+        .filter_map(|part| part["image_url"]["url"].as_str());
+    urls.map(str::len).sum()
+}
+
 /// How long an ask was by the service's own count (`usage`, in its last chunk), how much of it it
 /// still had from one before (that part is read sooner), and how long its answer.
 fn counted(data: &str) -> Option<String> {
@@ -1360,11 +1385,20 @@ impl Model for ChatModel {
                 return own.gives_way(ask, out.into(), taken, tx).await;
             }
             let sizes = sized(&ask);
+            let seen = match pictures(&ask) {
+                0 => String::new(),
+                bytes => format!(", pictures {bytes} bytes"),
+            };
             let most = ask.most;
             let asked_at = std::time::Instant::now();
             let heads = own.out.heads.load(Ordering::SeqCst);
+            // One that nobody waits for any more was sent all the same: it is counted too.
+            let let_go = || {
+                let ms = asked_at.elapsed().as_millis();
+                eprintln!("pai-mind: an ask was given up at {ms} ms: {sizes}{seen}");
+            };
             let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
-                return;
+                return let_go();
             };
             match &head {
                 Ok(response) => own.said(response.status().as_u16()),
@@ -1416,7 +1450,7 @@ impl Model for ChatModel {
                 let tokens = tokens.unwrap_or_else(|| "tokens not told".to_owned());
                 let times = times(heads_ms, began_ms, whole_ms);
                 let by = model.told();
-                eprintln!("pai-mind: an ask: {sizes}; {tokens}; {times}; by {by}");
+                eprintln!("pai-mind: an ask: {sizes}; {tokens}; {times}; by {by}{seen}");
             };
             let mut partial: Vec<u8> = Vec::new();
             // By when its next piece is to be here. That it is still there, said without one, is none.
@@ -1438,7 +1472,7 @@ impl Model for ChatModel {
                     by = (since + BODY_END_WITHIN).into();
                     if since.elapsed() >= BODY_END_WITHIN {
                         eprintln!(
-                            "pai-mind: an ask was given up, and its answer didn't end: {sizes}"
+                            "pai-mind: an ask was given up, and its answer didn't end: {sizes}{seen}"
                         );
                         return;
                     }
@@ -1449,7 +1483,7 @@ impl Model for ChatModel {
                         if !handed_on {
                             // The answer let go of here ends its own stream, and no other on the connection.
                             let ms = asked_at.elapsed().as_millis();
-                            eprintln!("pai-mind: an ask was given up at {ms} ms, without a word yet: {sizes}");
+                            eprintln!("pai-mind: an ask was given up at {ms} ms, without a word yet: {sizes}{seen}");
                             return;
                         }
                         left = Some(std::time::Instant::now());
@@ -1533,7 +1567,7 @@ impl Model for ChatModel {
                             let (text, call) = words.push(&text);
                             handed_on |= !text.is_empty();
                             if !text.is_empty() && tx.send(Piece::Text(text)).await.is_err() {
-                                return;
+                                return let_go();
                             }
                             if call {
                                 let _ = tx.send(Piece::Failed(CALL_AS_WORDS.into())).await;
@@ -1542,7 +1576,7 @@ impl Model for ChatModel {
                         }
                         Some(piece) => {
                             if tx.send(piece).await.is_err() {
-                                return;
+                                return let_go();
                             }
                         }
                         None => {}
@@ -1874,6 +1908,14 @@ mod limit {
         );
         assert!(!told.contains("desk") && !told.contains("Lamp"), "{told}");
         assert_eq!(sized(&Ask::default()), "told 0 bytes, functions 0, lines 0");
+        assert_eq!(pictures(&ask), 0);
+        let picture = json!({"type": "image_url", "image_url": {"url": "data:abcd"}});
+        let words = json!({"type": "text", "text": "what is this?"});
+        let mut shown = ask;
+        for content in [json!([words, picture]), json!([picture])] {
+            (shown.messages).push(json!({"role": "user", "content": content}));
+        }
+        assert_eq!(pictures(&shown), 18);
         let last = |usage: Value| {
             json!({"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": usage}).to_string()
         };

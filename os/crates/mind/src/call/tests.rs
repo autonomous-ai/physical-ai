@@ -1983,6 +1983,39 @@ fn a_long_line_is_asked_about_too() {
     assert_eq!(yes.called.why, Some(CalledWhy::ForMe));
 }
 
+/// Said to be open all along, a line of a minute and a half beside others who talk isn't given up before its words come: with the
+/// name in them it is called, and without it asked about.
+#[test]
+fn a_line_still_open_after_a_minute_waits_for_its_words() {
+    let end = 100 * S + LINE_LONGEST_US + 37 * S;
+    let open_until_the_end = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        for now_us in (100 * S..end).step_by(100 * MS as usize) {
+            call.still_open("l-1", now_us);
+            assert!(take(&mut call, now_us).is_empty(), "{now_us}");
+        }
+        call.turn("l-1", TurnState::Ended, end);
+        call
+    };
+    let mut call = open_until_the_end();
+    words(&mut call, "l-1", "Hello, Lamp. What time is it?", end);
+    assert_eq!(why(&mut call, end), Some(CalledWhy::Name));
+    let mut call = open_until_the_end();
+    words(&mut call, "l-1", "Pass me the salt.", end);
+    assert_eq!(said(&mut call, end), waits("l-1"));
+    // Its end said, and never a word: given up a minute after that.
+    let mut call = open_until_the_end();
+    assert!(take(&mut call, end + LINE_LONGEST_US - 1).is_empty());
+    assert_eq!(why(&mut call, end + LINE_LONGEST_US), None);
+    // The ears have stopped in the middle of it: given up a minute after they last said it was open.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.still_open("l-1", 130 * S);
+    assert!(take(&mut call, 130 * S + LINE_LONGEST_US - 1).is_empty());
+    assert_eq!(why(&mut call, 130 * S + LINE_LONGEST_US), None);
+}
+
 /// Contract 0.122: the model that answers a line is told what the lamp was at
 /// and that the sound may have been a stop. An early verdict says neither.
 #[test]
@@ -2630,6 +2663,37 @@ fn words_that_others_spoke_in_are_not_taken_for_the_callers_own() {
         .filter_map(|pause| pause.line.words.as_deref())
         .collect();
     assert_eq!(words, [theirs]);
+}
+
+/// They had finished, and somebody else's words came behind it: at the next pause it is known up to where it had said so, also
+/// where nobody could say anything at one in between. Once it says that they are in the middle of it, the new words are theirs.
+#[test]
+fn a_pause_behind_the_one_they_were_done_at_is_known_as_that() {
+    let theirs = "Hey Lamp, how far is the moon?";
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let mut paused = |words: &str, at: u64, finished: Finished| {
+        at_a_pause(&mut call, "l-1", words, at);
+        let asked = call.pauses_to_ask();
+        let asked = asked.iter().find(|pause| pause.until_us == at).unwrap();
+        let (said_done, line) = (asked.said_done.clone(), asked.line.clone());
+        if finished == Finished::Yes {
+            call.done_with(&line, at);
+        }
+        call.finished("l-1", at, QUIET, finished, at + S);
+        said_done
+    };
+    assert_eq!(paused(theirs, 102 * S, Finished::Yes), None);
+    let on = format!("{theirs} So I told");
+    let done = Some(theirs.to_owned());
+    assert_eq!(paused(&on, 104 * S, Finished::NotKnown), done);
+    // Its first words are read otherwise there: nobody can say which came behind them.
+    let otherwise = "Hey Lamp, how far is the room? So I told him";
+    assert_eq!(paused(otherwise, 105 * S, Finished::NotKnown), None);
+    let on = format!("{on} him that");
+    assert_eq!(paused(&on, 106 * S, Finished::No), done);
+    let on = format!("{on} it was");
+    assert_eq!(paused(&on, 108 * S, Finished::No), None);
 }
 
 /// Each question belongs to what it is about: the one of a pause to that pause, whether they have finished to the open line,

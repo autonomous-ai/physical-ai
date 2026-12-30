@@ -24,6 +24,9 @@
 //!   that?": they hear the next one. With a call that lasts alone in the way, not any call, "What did you say?" did as well, 1 of 12:
 //!   once more is a function of its own ([`crate::say_again`]). A third quick answer for it let the kettle through too. The
 //!   mistake shows at once and one word mends it; the wait told nobody why (Builder 4, 29 Dec).
+//! - **They go where the talk is asked,** at once and thinking first: the stream's own model has its thoughts and their pictures before it
+//!   in the same queue. Beside people the answers waited 3.4 s for these questions, one of them 37 s, and nobody of 58 wanted a rest
+//!   (the lamp, 30 Dec).
 //! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
 //!   is said, the talk hasn't its words.
 //! - **The rest and nothing else:** it is said as it was written, and nothing of the talk's. **The rest and something
@@ -38,6 +41,9 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
+//! - **And only of those they told it to wait in.** Who says "wait" means to come back; who speaks over it has said nothing of the kind.
+//!   Asked of every one, it held up to 26 of 50 answers that were late, by up to 15.6 s, in played lists of 29 and 30 Dec. Among people on
+//!   the 29th it was asked 40 times and nobody heard an old rest; in the lists 133 times, and none of the five they heard was wanted.
 //! - **Whoever asks the same question again wants it from the beginning.** That is about what the lamp was telling, so without being told
 //!   that it picked the old answer in 18 of 32, and they heard its second half, or both. Told, in none; another question about the same
 //!   thing brought one in 2 of 28 in place of 5, and whoever came back to it got it in 30 of 32, 28 before (Mood 2, 29 Dec).
@@ -97,6 +103,8 @@ pub struct Rest {
     pub line: String,
     /// Nothing else was said since it was cut.
     pub just_cut: bool,
+    /// They told it to wait in the middle of it.
+    pub waited: bool,
     /// They want it, and it waits for what they say to what the lamp asked them.
     pub asked: Option<crate::held::AskedThem>,
     /// What the person had said to it.
@@ -527,13 +535,20 @@ impl Mind {
         let _ = self.at_once.set(model);
     }
 
+    /// The model that thinks first, for the two questions of what was cut just now: an answer waits for them. With none it is the
+    /// one for the questions nobody waits for ([`Self::thinks_first_with`]).
+    pub fn thinks_of_a_rest_with(&self, model: Arc<dyn Model>) {
+        let _ = self.thinks_of_a_rest.set(model);
+    }
+
     /// Asks whether `line` leaves them wanting one of `rests`; none where nothing is kept for them, for a program's note
     /// and for a care turn. It goes out at a pause in the line already, beside the talk that is begun there.
     pub(crate) fn ask_rest(&self, line: &Line, rests: Vec<Rest>) -> Option<Asking> {
         if rests.is_empty() || line.is_note() || line.care || !line.worded() {
             return None;
         }
-        let thinks = Arc::clone(self.thinks_first.get()?);
+        let thinks = (self.thinks_of_a_rest.get()).or_else(|| self.thinks_first.get())?;
+        let thinks = Arc::clone(thinks);
         let at_once = self.at_once.get().cloned();
         let words = line.said().theirs().words();
         let kept = rests.iter().rev();
@@ -543,6 +558,8 @@ impl Mind {
             let asked = rest.asked.as_ref()?;
             Some((rest.clone(), ask_turns_away(rest, asked, &words)))
         });
+        // Of one they only spoke over they are asked nothing any more: every answer waited for it, and nobody came back to one.
+        let before: Vec<Rest> = (before.into_iter()).filter(|rest| rest.waited).collect();
         let later = (before.last())
             .filter(|_| waiting.is_none())
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
@@ -691,6 +708,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            waited: false,
             asked: None,
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
@@ -746,6 +764,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: false,
+            waited: true,
             asked: None,
             about: about.to_owned(),
             heard: heard.to_owned(),
@@ -796,6 +815,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            waited: false,
             asked: None,
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
