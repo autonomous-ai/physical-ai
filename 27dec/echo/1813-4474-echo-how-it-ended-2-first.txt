@@ -1,0 +1,22 @@
+| begun by an end of its own | thoughts | whole | of these led to something | to what |
+|---|---:|---:|---:|---|
+| not as meant | 16 | 15 | 2 | a move 2 · a light 1 |
+| it had asked them something | 1 | 1 | 0 | – |
+| as meant | 12 | 11 | 1 | a remark 1 · a move 1 |
+| other parts' alone | 17 | 17 | 4 | a remark 3 · a note 2 · a light 1 · a move 1 |
+| no end found | 3 | 3 | 0 | – |
+| *all that something else began* | – | 514 | 61 | |
+
+as meant, what had ended: move 8 · light 3 · speech 1
+
+| not as meant, by why | thoughts | whole | of these led to something |
+|---|---:|---:|---:|
+| speech, never began: others_are_talking | 9 | 9 | 0 |
+| move, stopped: outranked | 3 | 3 | 2 |
+| speech, never began: model_failed | 1 | 1 | 0 |
+| speech, never began: late | 1 | 0 | 0 |
+| move, never began: busy | 1 | 1 | 0 |
+| light, stopped: outranked | 1 | 1 | 0 |
+| speech, never began: asked_before | 1 | 1 | 1 |
+
+TOO FEW

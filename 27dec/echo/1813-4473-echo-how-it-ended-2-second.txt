@@ -1,0 +1,25 @@
+| begun by an end of its own | thoughts | whole | of these led to something | to what |
+|---|---:|---:|---:|---|
+| not as meant | 53 | 46 | 8 | a note 4 · a remark 4 · a move 3 · a light 1 |
+| it had asked them something | 1 | 1 | 0 | – |
+| as meant | 18 | 17 | 3 | a remark 2 · a note 1 · a move 1 |
+| other parts' alone | 43 | 37 | 9 | a remark 6 · a move 4 · a light 3 · a note 1 · a skill or a search 1 |
+| no end found | 4 | 4 | 0 | – |
+| *all that something else began* | – | 241 | 59 | |
+
+as meant, what had ended: move 9 · light 8 · speech 1
+
+| not as meant, by why | thoughts | whole | of these led to something |
+|---|---:|---:|---:|
+| speech, never began: others_are_talking | 31 | 27 | 5 |
+| speech, never began: on_a_call | 7 | 5 | 1 |
+| speech, never began: nobody_it_is_for | 7 | 6 | 0 |
+| speech, stopped: user_interrupted | 3 | 3 | 2 |
+| move, never began: busy | 2 | 2 | 1 |
+| move, stopped: outranked | 1 | 1 | 0 |
+| light, never began: not_shown | 1 | 1 | 0 |
+| light, stopped: outranked | 1 | 1 | 0 |
+| light, stopped: replaced | 1 | 1 | 0 |
+| speech, never began: already_said | 1 | 1 | 0 |
+
+TOO FEW
