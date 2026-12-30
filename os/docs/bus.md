@@ -129,7 +129,7 @@ completed. No existing test is migrated by this constructor seam.
 
 One datagram: a line of JSON, a line end, then the payload's bytes untouched.
 
-    {"topic":"body/joint_states","kind":"latest","enc":"json","type":"pai_msgs/JointState","source":"body","boot":"9f3a6c1e04b7d25a","seq":412,"at_us":98123456,"at_unix_ms":1791878400123,"expires_ms":500}
+    {"topic":"body/joint_states","kind":"latest","enc":"json","type":"pai_msgs/JointState","source":"body","boot":"9f3a6c1e04b7d25a","seq":412,"at_us":98123456,"at_unix_ms":1791878400123,"expires_ms":1000}
     {"name":["yaw"],"position":[0.12]}
 
 `enc` says how to read the payload: `json`, `none` (there is none), or
@@ -151,7 +151,43 @@ with none, or a read that failed), says no `clock`. A build from before `clock` 
 does any field it does not know, and reads the rest as before; a header
 without it reads to a new build as one with no clock. Controls' state
 publisher says it whenever Controls' stamp clock is this boot's (queue
-#3997, C). The `kind` is one of two:
+#3997, C).
+
+### Whose time `at_us` is
+
+Its writer's own. Most programs of the brain give the lamp's monotonic clock
+(`pai_bus::monotonic_us`) without saying `clock`. **Six count from their own
+start,** so what they said a moment ago looks long past beside anybody else's
+time:
+
+| Writer | What |
+|---|---|
+| `pai-body` | `body/joint_states`, `body/limits`, `body/hand`, `body/gesture`, its motors and its report. Its ends on `act/progress` go by the lamp's clock |
+| `pai-air` | `air/state` and its report |
+| `pai-health` | `board/state`, `robot/online` and its report. `robot/health` and `board/heat` go by the lamp's clock |
+| `pai-keeper`, `pai-settings`, `pai-selftest` | their own reports |
+
+`pai-ears` does so too, but only without its privacy switch.
+
+**Before a reader holds an `at_us` against its own `now`, or against another
+program's, look in the writer's code who stamps it.** On 30 December 2026 a wait
+in `pai-thought` would never have come about on a lamp for this (contract
+0.558); three readers and every test had passed it (#13165).
+
+- **What all writers share is `at_unix_ms`.** On the reader's clock a message was
+  said at `now_us` less how long ago that is by the wall clock, both clocks read
+  at once: `pai_thought::turning::said_at_us`, `pai_world::read` for `air/state`.
+  Or it is taken as it comes in, as `pai-world` takes the body's.
+- **A test gives writer and reader two clocks,** some 20 s apart. With one clock
+  for both it is green whatever the reader does.
+- **On a scene** (the virtual lamp) `expires_ms` runs by the scene's clock: at ten
+  times life a second of it is a tenth of a second. A topic can have two writers
+  there, the real program and the scene; the scene's names the scene's clock in
+  `clock`.
+- **How long a value lasts is in each header,** and not on this page: the example
+  above is one message.
+
+The `kind` is one of two:
 
 - `latest`: a value that replaces the one before it (where the joints are).
   The publisher sends it, then puts the same bytes in `latest`, written
@@ -461,7 +497,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 | `gate/senses` | `pai-gate.service` as `pai` | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`), whose camera it opens and shuts; pai-thought (`thought`, `crates/thought/src/glimpse.rs`): no picture goes to the model without it; pai-world (`world`) |
 | `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
 | `consent/state` | `pai-setup-settings.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`), pai-skills (`skills_consent`) and pai-cloud (`cloud_consent`, with `PAI_SEEN_MORE_DOINGS=on`, #10709), each through `pai_msgs::ConsentFollow` |
-| `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
+| `body/gaze_command` | pai-attention (the head's aim, after each look) or pai-bridge services as `pai`. A skill's look is asked of pai-act | pai-body (`crates/body/src/targets.rs`); pai-thought, from pai-attention alone (`crates/thought/src/turning.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/request` | declared `pai_msgs/BodyRequest`, an event (`pai_msgs::body_command::request`, listed by `declaration_of`), the mood socket's JSON; not checked at the bus: pai-body judges each sender itself ([below](#who-sent-a-message-bussubscribe_passing_callers)) by unit and user, as on its mood socket ([body.md](body.md), "Who may ask"). pai-skills as `pai` is its one publisher: a skill's gestures, moves and held moods, on a lamp (#10709, C8), on the mood socket while pai-body's own subscriber (`pai_body`) is not on the topic; pai-voice, pai-control and pai-bridge may send and send none on it yet | pai-body (`crates/body/src/bin/pai-body/intake.rs`, `senders.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
@@ -1206,7 +1242,7 @@ that owns it:
 | `expression/rest_state` | `pai-expression` | Skills' routine manager |
 | `output/caps` | `pai-sound` (its volume), with `PAI_OUTPUT_CAPS=on` | `pai-light`'s ring, with `PAI_OUTPUT_CAPS=on`; `pai-mind`, which skill keeps the volume low and until when |
 | `policy/decisions` | `pai-act`, one for each request's turn ([act.md](act.md)) | the why tool, programs |
-| `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes; recorded to measure how the lamp moves |
+| `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, the thinking (whether the camera's aim turns, 0.558); recorded to measure how the lamp moves |
 | `light/command` | `pai-light` ([light.md](light.md)), for every ask it takes from `pai-act`; `pai-bridge` for a developer's program only while `pai-act` is away | `pai-light` ([light.md](light.md)); the voice's ring worker while `pai-light` says nothing |
 | `light/state` | the voice's ring worker ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the actions program; `pai-cloud`; `pai-act` (what a `dim` goes down from); `pai-world` (the person's light kept from before a start, `self.light`) |
 | `name/heard` | `pai-name` (something like the lamp's name heard in `mic*/audio`, with how sure it is, from its first sign on, contract 0.342) | `pai-mind`, `pai-world`, `pai-hear` (the lamp was called in a line that was open already, 0.331), `pai-control`, the voice until it goes, and skills whose `skill.toml` names it (none shipped) |
@@ -1355,7 +1391,7 @@ are unchanged.
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
 | `tasks/request` | event, no period, no lifespan | `pai-mind` and `pai-thought` (`pai_msgs::TasksRequest::WRITERS`), read by `pai-tasks` alone (contract 0.217): a skill on the robot, or work for the agent, to start at once, with its words, and the person's line it was asked in when there is one. It stays on the lamp, and no skill reads it ([tasks.md](tasks.md)) |
-| `tasks/progress` | latest, no period, no lifespan | `pai-tasks serve --progress` (contract 0.184): the work started since the lamp's start, open or ended, each with its number, how it stands (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began ([0.281](contract/0.281.md)), `stopped`; `waits_for`: `person`), when the line that asked for it ended (`line_us`), that line's id, the ask that started it (`ask`), memory's id of who asked, what it is for (`goal`) its own last word (`note`: what it asks, or what came of it) and that word's number while who asked aloud has not been told it (`untold`, contract 0.261), and whether they asked to be told as it ends (`tell`, contract [0.363](contract/0.363.md)). Work from before the lamp's start stays while who asked aloud is owed it, its `line_us` 0. `stop_requested: true` withdraws the job's permission to act while a stop is unconfirmed. `why` names a failure before launch or `not_stopped` while a failed stop is owed. Told before the work is handed over. `since_us` is when that `pai-tasks` began. It stays on the lamp, and no skill reads it ([tasks.md](tasks.md#who-asked-for-the-work-tasksprogress)) |
+| `tasks/progress` | latest, no period, no lifespan | `pai-tasks serve --progress` (contract 0.184): the work started since the lamp's start, open or ended, each with its number, how it stands (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began ([0.281](contract/0.281.md)), `stopped`; `waits_for`: `person`), when the line that asked for it ended (`line_us`), that line's id, the ask that started it (`ask`), memory's id of who asked, what it is for (`goal`) its own last word (`note`: what it asks, or what came of it) and that word's number while who asked aloud has not been told it (`untold`, contract 0.261), and whether they asked to be told as it ends (`tell`, contract [0.363](contract/0.363.md)). Work from before the lamp's start stays while who asked aloud is owed it, and, once told, while its end came after that start (a job a power cut ended, board E26), its `line_us` 0. `stop_requested: true` withdraws the job's permission to act while a stop is unconfirmed. `why` names a failure before launch or `not_stopped` while a failed stop is owed. Told before the work is handed over. `since_us` is when that `pai-tasks` began. It stays on the lamp, and no skill reads it ([tasks.md](tasks.md#who-asked-for-the-work-tasksprogress)) |
 | `tasks/sign_in` | latest, no period, no lifespan | `pai-tasks serve --sign-in-by-code` (contract 0.235): how far signing a person's computer in has come, `none`, `starting`, `code`, `asking`, `answered`, `done` or `failed` with why; never its code or the account | `pai-world` |
 | `tasks/status` | latest, no period, no lifespan | `pai-tasks serve --progress` | The former Software V2 voice worker checked this for newly settled tasks. `pai-mind`, beside `tasks/progress`: how the agent of work going on was found, and when, for "How is it going?" |
 | `tasks/engines` | latest, no period, no lifespan | `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file ([tasks.md](tasks.md#brain-data-on-the-bus-10724-steps-1-2)) | `pai-mind`, for which agent it runs on, when somebody asks ([mind.md](mind.md), `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`) |

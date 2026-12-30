@@ -78,14 +78,28 @@ pub fn subjects_of(about: &[Vec<String>]) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Whether `text` has every word of one of `subjects`.
-pub fn about_any(subjects: &[Vec<String>], text: &str) -> bool {
+/// `text`'s words, folded ([`folded`]), handed to `found`.
+fn with_words<T>(text: &str, found: impl FnOnce(&[&str]) -> T) -> T {
     let text = folded(text);
     let words: Vec<&str> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    subjects
-        .iter()
-        .any(|subject| subject.iter().all(|word| has_word(&words, word)))
+    found(&words)
+}
+
+/// Whether `text` has every word of one of `subjects`.
+pub fn about_any(subjects: &[Vec<String>], text: &str) -> bool {
+    with_words(text, |words| {
+        subjects
+            .iter()
+            .any(|subject| subject.iter().all(|word| has_word(words, word)))
+    })
+}
+
+/// Whether `text` has any one word of any of `subjects`, found as [`about_any`] finds them.
+pub fn has_any_word(subjects: &[Vec<String>], text: &str) -> bool {
+    with_words(text, |words| {
+        subjects.iter().flatten().any(|word| has_word(words, word))
+    })
 }

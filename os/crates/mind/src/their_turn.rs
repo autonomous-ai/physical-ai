@@ -105,7 +105,7 @@ impl Mind {
         let why = match (belongs.as_deref(), now.as_deref(), still.as_deref()) {
             (Some("yes"), ..) | (_, Some("yes"), _) | (.., Some("no")) => None,
             (Some("no"), Some("no"), Some("yes")) => Some(quiet::THEIR_TURN),
-            _ => Some(quiet::MODEL),
+            _ => Some(quiet::NO_VERDICT),
         };
         let told = |word: Option<String>| word.unwrap_or_else(|| "not known".into());
         eprintln!(

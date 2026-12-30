@@ -443,7 +443,18 @@ fn dust_comes_with_stuffy_air_only_where_that_is_on() {
         if off {
             package::turn(&skills, &state, "stuffy-air", true, Duration::from_secs(5)).unwrap();
         }
-        package::install(&skills, Some(&state), &skills_root().join("stuffy-air")).unwrap();
+        // Stuffy air is a core skill now (the PM, 30 Dec, #13165): what a package with its kinds carries is
+        // shown on an installable copy of it, as a Store's skill that took others in.
+        let now = dir.path().join("src/now/stuffy-air");
+        copy(&skills_root().join("stuffy-air"), &now);
+        let toml = now.join("skill.toml");
+        let text = fs::read_to_string(&toml).unwrap();
+        fs::write(
+            &toml,
+            text.replace(r#"kind = "core""#, r#"kind = "installable""#),
+        )
+        .unwrap();
+        package::install(&skills, Some(&state), &now).unwrap();
         let mut engine = pai_skills::Engine::new(pai_skills::load_all(&skills).0);
         engine.keep_off_in(&state).unwrap();
         let now = engine.skills().iter().find(|one| one.name == "stuffy-air");

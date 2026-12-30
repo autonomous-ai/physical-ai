@@ -689,6 +689,11 @@ pub struct WorldTurn {
     /// line, or people's among themselves, is open too (contract 0.355).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub of_a_talk: bool,
+    /// A talk with the lamp is open without this line too: the lamp thinks of an answer or says it, the time after its
+    /// words isn't over, or it was called just now (contract 0.560). `conversation_open` says so for the line's own sake
+    /// as well, for as long as it is said: whoever holds a line for a talk goes by this, or each keeps the other open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub talk_without_it: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
@@ -1192,6 +1197,12 @@ impl WorldEventKind {
         !self.is_the_lamps_own() && !self.is_of_the_list_alone()
     }
 
+    /// Whether its `ref`, when it has one, names something with an id (a track, a line, an ask) that a step can be
+    /// about. A change of the air or the health has its new value there instead (`stuffy`), which is no id.
+    pub fn ref_is_an_id(self) -> bool {
+        !matches!(self, Self::Air | Self::Health)
+    }
+
     /// Whether it says only that a face came, went or turned: `ref` is its track.
     pub fn is_of_a_face(self) -> bool {
         matches!(
@@ -1230,8 +1241,9 @@ impl WorldEventKind {
 pub struct WorldEvent {
     pub kind: WorldEventKind,
     pub at_us: u64,
-    /// What it is about: a track, an outcome's ask. Written as null when
-    /// there is none, as `pai-world` writes it.
+    /// What it is about: a track, an outcome's ask, or the new value of
+    /// `air` (its feel, `stuffy`) or `health` (its code). Written as null
+    /// when there is none, as `pai-world` writes it.
     #[serde(default)]
     pub r#ref: Option<String>,
     /// When it began to be so, on the same clock as `at_us` and never after

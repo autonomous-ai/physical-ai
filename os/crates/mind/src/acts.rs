@@ -166,8 +166,51 @@ pub const STAYS: &str = "still_on";
 /// said to them word for word in 6 of 10, and this one told in its own words 10 of 10 (27 Dec).
 pub const IF_IT_STAYS: &str =
     "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
+/// Why a [`FORGET`] was not done: it would take a [`CLOSEST`] line the same line was told beside a
+/// forget that took something, which the person never named ([`forgets_offered`]).
+pub const ASK_FIRST: &str = "ask_first";
+/// What the talk does with a [`FORGET`] held for [`ASK_FIRST`].
+pub const IF_CLOSEST: &str =
+    "Ask them whether they meant this one too, in its own words. Forget it only after their yes.";
+
+/// The [`CLOSEST`] line, of those this line was told (`offered`), that a [`FORGET`] would take by
+/// memory's own match of its words, when the person's own line (`theirs`) doesn't name it in those
+/// words. Closest is what memory still keeps nearest by meaning, a guess at what they meant: "my
+/// husband drives a red Fiat" after "forget what I said about my car" (Nova, 29 Dec). It is forgotten
+/// at a later line of theirs, once they have answered, never at the one it was told at. What they
+/// named themselves ("forget the blue Volvo and the red Fiat") is no guess, and goes.
+pub(crate) fn forgets_offered<'a>(
+    call: &Call,
+    offered: &'a [String],
+    theirs: &str,
+) -> Option<&'a str> {
+    if call.name != FORGET {
+        return None;
+    }
+    let about = pai_msgs::thought_forget::subjects_of(&[forget_words(&call.args["words"])]);
+    if about.is_empty() || pai_msgs::thought_forget::about_any(&about, theirs) {
+        return None;
+    }
+    let mut lines = offered.iter();
+    let taken = lines.find(|line| pai_msgs::thought_forget::about_any(&about, line))?;
+    Some(taken.as_str())
+}
+
+/// A [`FORGET`] held for the person's yes ([`forgets_offered`]): the closest line it would take, to ask
+/// them about.
+pub(crate) fn ask_first(closest: &str) -> Value {
+    let mut told = not_taken(ASK_FIRST);
+    told[CLOSEST] = json!([closest]);
+    told["next"] = IF_CLOSEST.into();
+    told
+}
+
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
+/// What the model is told of a [`FORGET`]'s words. Memory finds a line by its words as written, so
+/// "fall" never finds "my son fell off the roof": the model has the told line in front of it (in
+/// recall, the note or [`CLOSEST`]), and copies its words from there (#13157, Jade 29 Dec).
+pub(crate) const FORGET_WORDS: &str = "one to three single words that name it, each copied as it stands in the line you were told it in (recall, the note or closest), not as they say it now";
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
@@ -258,7 +301,7 @@ pub const GO_TO_SLEEP: &str = "go_to_sleep";
 pub const ACT: &str = "act";
 
 /// The function that sets its light (`pai-light`'s).
-const LIGHT: &str = "light";
+pub(crate) const LIGHT: &str = "light";
 
 /// The function that turns its head to a place, by the one list's name and places
 /// (`pai_msgs::RobotTool`).
@@ -1075,14 +1118,19 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         Some(found) => {
             // An alias names only its own skill. No consent, schedule,
             // or step selection can come from the model's arguments.
-            let mut given = if found.made { json!({}) } else { call.args };
-            let say = (given.as_object_mut().filter(|_| found.looks.is_some()))
-                .and_then(|given| given.remove(SAY));
+            // What it says is the lamp's ([`tools`]), never the skill's, unless its function has a `say` of its own.
+            let own = found.looks.is_none()
+                && !found.declared["function"]["parameters"]["properties"][SAY].is_null();
+            let say =
+                (call.args.as_object_mut().filter(|_| !own)).and_then(|args| args.remove(SAY));
+            let given = if found.made { json!({}) } else { call.args };
             let mut args = json!({"skill": found.skill, "args": given});
+            if let Some(say) = say {
+                args[SAY] = say;
+            }
             if let Some(first) = &found.looks {
                 let takes = &found.declared["function"]["parameters"]["properties"];
                 args[LOOKS] = json!({"first": first, "takes": takes});
-                args[SAY] = say.unwrap_or_default();
             }
             if let Some(whether) = &found.asks_then {
                 // A person can withdraw the request while the skill is still
@@ -1191,6 +1239,39 @@ const WISH: &str = "what they asked of you";
 /// Whether `name` has something kept in a person's words.
 pub(crate) fn keeps(name: &str) -> bool {
     ["remember", CORRECT].contains(&name) || is_a_wish(name)
+}
+
+pub(crate) fn takes_away(name: &str) -> bool {
+    matches!(
+        name,
+        FORGET
+            | FORGET_ME
+            | NOT_ANY_MORE
+            | FORGET_FACE
+            | "cancel_reminder"
+            | pai_schedule::tools::SKIP
+            | crate::tasks::REMOVE_SKILL
+    )
+}
+
+pub(crate) fn saves(name: &str) -> bool {
+    use pai_schedule::tools::{LIST, is_tool};
+    (keeps(name) && name != NOT_ANY_MORE)
+        || matches!(
+            name,
+            SET_SETTING | REMEMBER_FACE | KEEP_PHOTO_FACE | crate::tasks::MAKE_SKILL
+        )
+        || (is_tool(name) && name != LIST && !takes_away(name))
+}
+
+/// The model wrote the whole round before seeing any results. Don't remove the old
+/// thing behind a failed save. After it sees what happened it can ask again.
+pub(crate) fn removal_after_failed_save(name: &str, calls: &[Call], results: &[Value]) -> bool {
+    takes_away(name)
+        && calls
+            .iter()
+            .zip(results)
+            .any(|(call, result)| saves(&call.name) && result["ok"] != true)
 }
 
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
@@ -1320,16 +1401,16 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             "Put right what you said or keep, or what they asked of you, when it is wrong or has changed. If it replaced something else (you are told), remember that again.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, whole"},
-                "number": {"type": "integer", "description": "of the kept thing, if told"},
+                "number": {"type": "integer", "description": "of what was kept or said that it puts right, if told"},
                 CHANGES_WISH: {"type": "integer", "description": "the one under \"What they asked of you\"; text is then all they ask now"},
                 UNTIL: {"type": "string", "description": "its end"}},
                 "required": ["text"]}),
         ),
         function(
             FORGET,
-            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words goes. If closest still holds what they meant, forget that too. Unsure: ask.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. Found nothing, and closest holds what they meant: forget that, by its own words. Found something: ask whether they meant closest too; forget it after their yes. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
-                "type": "array", "items": {"type": "string"}, "description": "one to three single words that name it"}},
+                "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),
         ),
     ];
@@ -1356,7 +1437,48 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
+    // A move's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none
+    // beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec).
+    for tool in &mut tools {
+        let name = tool["function"]["name"].as_str().unwrap_or_default();
+        let a_skill = (skills.iter()).any(|skill| skill.declared["function"]["name"] == name);
+        if (goes_on(name) || a_skill) && tool["function"]["parameters"]["properties"][SAY].is_null()
+        {
+            *tool = match is_a_move(name) {
+                true => with_say(
+                    tool.take(),
+                    json!({"type": "string", "description": SAYS_AS_IT_DOES}),
+                ),
+                // A skill may tell or ask something once it runs (`next`, a yes first): its words are only what they
+                // hear meanwhile, as a look's, and whether a round words it after is `said_already`'s to say.
+                false => crate::see::says_so(tool.take()),
+            };
+        }
+    }
     tools
+}
+
+/// How a move's `say` is told to the model: unlike a look's, it is the answer.
+const SAYS_AS_IT_DOES: &str = "your words to them as you do it, all you say";
+
+/// `call` as it is kept to be told of later or compared: what it said as it was done is no part of what it asked.
+pub(crate) fn unsaid(call: &Call) -> Call {
+    let mut call = call.clone();
+    if let Some(args) = call.args.as_object_mut() {
+        args.remove(SAY);
+    }
+    call
+}
+
+/// `declared` with `say` among the arguments it needs.
+pub(crate) fn with_say(mut declared: Value, say: Value) -> Value {
+    let parameters = &mut declared["function"]["parameters"];
+    parameters["properties"][SAY] = say;
+    match parameters["required"].as_array_mut() {
+        Some(required) => required.push(SAY.into()),
+        None => parameters["required"] = json!([SAY]),
+    }
+    declared
 }
 
 /// The key words of a forget, each a single word; none for anything else.
@@ -1500,6 +1622,29 @@ pub(crate) fn unreadable() -> Value {
     told
 }
 
+/// Why a call past the most of one answer wasn't done.
+const TOO_MANY: &str = "too_many_at_once";
+
+/// Whether this came of a call that nobody was asked, as it was one too many: called again, it is no longer of any account.
+pub(crate) fn was_too_many(result: &Value) -> bool {
+    result["why"] == TOO_MANY
+}
+
+/// What the model is told of each call past the most that are done of one answer ([`crate::model::Calls::MOST`]). Dropped
+/// without a word, "cancel all" left two of ten reminders, and it said that all were gone (the test lamp, 30 Dec, #13165).
+/// The next round may take away first what a save was to replace: so a save is told to go before that.
+pub(crate) fn too_many(name: &str) -> Value {
+    let mut told = not_taken(TOO_MANY);
+    told["next"] = if saves(name) {
+        "Not done, and nothing of it is kept yet: you called too many at once, and those before it went first. If they \
+         still want it, call it now, before anything that takes an old one away."
+    } else {
+        "Not done: you called too many at once, and those before it went first. If they still want it, call it now."
+    }
+    .into();
+    told
+}
+
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {
@@ -1602,7 +1747,14 @@ fn told(reply: Result<Value, String>) -> Value {
                 not_taken(body["why"].as_str().unwrap_or("refused"))
             };
             for field in [
-                "why", "error", "result", "say", "message", "next", "removed",
+                "why",
+                "error",
+                "result",
+                "say",
+                "message",
+                "next",
+                "removed",
+                "kept_lines",
             ] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
@@ -1787,8 +1939,8 @@ pub(crate) fn act_with_reader(
             if when.is_none() && call.args[OLD_WAITS] == true {
                 let mut said = not_taken("when_is_missing");
                 said["next"] = format!(
-                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
-                     as it is now with {REMIND_WHEN}"
+                    "it was to be done once, when something happens: set the new one with {REMIND_WHEN} first, \
+                     then take the old one back with {NOT_ANY_MORE}"
                 )
                 .into();
                 return (None, said);
@@ -1886,8 +2038,9 @@ pub(crate) fn act_with_reader(
                 body[SPEAKER] = speaker.into();
             }
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
-            // Nothing found is no forget done: the model says it kept nothing of it.
-            if result["ok"] == true && result["removed"] == 0 {
+            // Nothing found is no forget done: the model says it kept nothing of it. A reply that went
+            // while the person's own line stayed (`kept_lines`) is something forgotten.
+            if result["ok"] == true && result["removed"] == 0 && result["kept_lines"].is_null() {
                 result = not_taken(NOTHING_FOUND);
             }
             (None, result)

@@ -56,7 +56,8 @@ pub(crate) enum Told {
     LampAlone,
 }
 
-/// A change: what, of which face, since when, and who is told.
+/// A change: what, of which face or to which value, since when, and who is told. The second is a face's track, or a
+/// value fact's new value as `world/events` tells it in `ref` ([`Value::told`]).
 pub(crate) type Changed = (WorldEventKind, Option<String>, u64, Told, bool);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +67,20 @@ enum Value {
     Room(Room),
     Air(AirFeel),
     Code(String),
+}
+
+impl Value {
+    /// The value as its event's `ref` says it, for a fact whose event alone doesn't: the air's feel (`stuffy`), the
+    /// health's code. A yes or no, a room and a count are said by the event's kind.
+    fn told(&self) -> Option<String> {
+        match self {
+            Value::Air(feel) => serde_json::to_value(feel)
+                .ok()
+                .and_then(|word| word.as_str().map(str::to_owned)),
+            Value::Code(code) => Some(code.clone()),
+            Value::Is(_) | Value::Many(_) | Value::Room(_) => None,
+        }
+    }
 }
 
 /// A fact, and the face it is of, if of one.
@@ -216,7 +231,8 @@ impl Changes {
                     Fact::Turned | Fact::AirKnown => Told::LampAlone,
                     _ => Told::Everywhere,
                 };
-                events.push((kind, key.1.clone(), since, told, found));
+                let about = key.1.clone().or_else(|| value.told());
+                events.push((kind, about, since, told, found));
             }
             if key.0 == Fact::Face && value == Value::Is(false) {
                 self.told.retain(|(_, track), _| *track != key.1);

@@ -5,7 +5,7 @@ use crate::{
     days::{Error, Result},
     store::Person,
 };
-pub(crate) use pai_msgs::thought_forget::{about_any, subjects_of};
+pub(crate) use pai_msgs::thought_forget::{about_any, has_any_word, subjects_of};
 
 /// Only somebody the eyes know has things of their own to forget by subject.
 pub(crate) fn known_only(person: &Person) -> Result<()> {

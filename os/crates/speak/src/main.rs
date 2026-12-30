@@ -162,6 +162,8 @@ fn arguments() -> Option<Arguments> {
 }
 
 fn main() -> ExitCode {
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     let Some((root, files, recordings, kept, clock)) = arguments() else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);

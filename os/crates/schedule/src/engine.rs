@@ -1534,8 +1534,9 @@ impl<P: Persistence> Engine<P> {
         self.read_for(request, now, false)
     }
 
-    /// Only the talker's pending reads and the in-process list adapter need
-    /// the setter. Keep the socket, the app and the stored receipts unchanged.
+    /// Only the talker's reads and the in-process list adapter need the setter,
+    /// the talker's also before an item is due: it words one 10 s ahead. Keep
+    /// the socket, the app and the stored receipts unchanged.
     pub(crate) fn read_for(
         &mut self,
         request: Request,
@@ -1802,7 +1803,7 @@ impl<P: Persistence> Engine<P> {
                 if with_setter && item.rang() {
                     view["rang"] = json!(true);
                 }
-                if with_setter && item.pending.is_some() {
+                if with_setter {
                     view["person"] = json!(item.person);
                 }
                 let mut body = json!({"item":view});
@@ -2491,9 +2492,16 @@ mod tests {
             )
             .unwrap();
         assert_eq!(engine.next().items[0].person.as_deref(), Some(person));
-        at.boot_ms += 60_000;
-        at.unix_ms += 60_000;
         let get = Request::Get { id: 1 };
+        // Ten seconds before it is due the talk has it worded, and has to know whose it is.
+        at.boot_ms += 50_000;
+        at.unix_ms += 50_000;
+        let raw = engine.answer(get.clone(), &at).unwrap();
+        assert!(!raw.to_string().contains(person));
+        let ahead = engine.read_for(get.clone(), &at, true).unwrap();
+        assert_eq!(ahead["item"]["person"], person);
+        at.boot_ms += 10_000;
+        at.unix_ms += 10_000;
         let pending = Request::List {
             after_id: 0,
             limit: 8,

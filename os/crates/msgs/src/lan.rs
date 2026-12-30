@@ -112,6 +112,13 @@ impl OnLink {
         Self { v4, v6 }
     }
 
+    /// The IPv4 broadcast address of each of the subnets.
+    pub fn broadcasts(&self) -> impl Iterator<Item = std::net::Ipv4Addr> + '_ {
+        self.v4
+            .iter()
+            .map(|(_, net, mask)| std::net::Ipv4Addr::from(net | !mask))
+    }
+
     /// Whether `ip` is in one of the subnets.
     pub fn holds(&self, ip: std::net::IpAddr) -> bool {
         self.iface_of(ip).is_some()

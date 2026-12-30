@@ -111,6 +111,7 @@ stop/looked world/events
 act/ask/reply act/ask/request act/now act/progress act/turns agent/step body/lease body/motors body/now memory/forgot_one
 memory/pages voice/now voice/phrase voice/set/reply voice/set/request
 services/linked/reply services/linked/request
+lamps/ask/reply lamps/ask/request lamps/heard lamps/near lamps/sent lamps/speaking
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.

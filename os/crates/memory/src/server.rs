@@ -1059,7 +1059,7 @@ fn done(answer: &str) -> bool {
 }
 
 /// Whether `line` asked for talk to be forgotten and `answer` says some was:
-/// done, and not "0 removed".
+/// done, and not "0 removed" (a reply that went while its line stayed, `kept_lines`, is some).
 fn forgot_something(line: &[u8], answer: &str) -> bool {
     let Ok(asked) = serde_json::from_slice::<serde_json::Value>(line) else {
         return false;
@@ -1067,8 +1067,10 @@ fn forgot_something(line: &[u8], answer: &str) -> bool {
     let op = asked["op"].as_str().unwrap_or_default();
     (matches!(op, "forget_person" | "forget_about")
         || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
-        && serde_json::from_str::<serde_json::Value>(answer)
-            .is_ok_and(|answer| answer["ok"] == true && answer["removed"] != 0)
+        && serde_json::from_str::<serde_json::Value>(answer).is_ok_and(|answer| {
+            answer["ok"] == true
+                && (answer["removed"] != 0 || answer["kept_lines"].as_u64().unwrap_or(0) > 0)
+        })
 }
 
 #[cfg(test)]
@@ -1346,6 +1348,56 @@ mod tests {
         let after = ids(serde_json::from_str(&answer.line).unwrap());
         assert_eq!(after, before);
         drop(store);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The memory-same count's update case: the lamp's build (44153c77ed) held a correction's
+    /// vector in memory only and stopped without writing it. The newer build that opens that store
+    /// makes it at its first quiet look, at the start, with nobody asking: never only after a
+    /// find by meaning has already answered without it.
+    #[test]
+    fn a_store_without_a_vector_gets_it_at_the_start() {
+        const SAM: &str = "p-0123456789abcdef";
+        let root = PathBuf::from(format!("/tmp/lmvs{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let now = 1_800_000_000_000;
+        let options = || crate::Options {
+            dir: root.join("store"),
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        // Kept with meaning search off: the store an older build's stop leaves, no vector.
+        let mut store = crate::days::Days::open(options(), now).unwrap();
+        let person = crate::store::Person::new(SAM).unwrap();
+        store.remember(&person, now, "My bike is red now").unwrap();
+        drop(store);
+        let mut store = crate::days::Days::open(options(), now).unwrap();
+        let backend = crate::semantic::local::Local::new("test", Box::new(|_: &str| Ok(vec![1.0])))
+            .with_exchanges(true);
+        store.enable_semantic(Box::new(backend)).unwrap();
+        let path = root.join("m");
+        let server = Server::bind(&path).unwrap();
+        let stop = server.stopper();
+        let worker = std::thread::spawn(move || {
+            server.run(&mut store, &mut || now, &mut |_| {}).unwrap();
+        });
+        let db =
+            rusqlite::Connection::open(root.join("store").join(crate::days::DATABASE)).unwrap();
+        let vectors = || {
+            db.query_row("SELECT count(*) FROM semantic_vectors", [], |r| {
+                r.get::<_, u64>(0)
+            })
+            .unwrap()
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while vectors() == 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(vectors(), 1, "made and written with nobody asking");
+        drop(db);
+        stop.stop();
+        worker.join().unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 

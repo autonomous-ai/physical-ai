@@ -302,7 +302,9 @@ mod late {
             said_to: None,
             name_confirmed: false,
             seems_for_it: false,
+            name_read: false,
             again: None,
+            care: false,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
         // Early, a line is no yes yet, and settled as somebody else's words it is none at all.

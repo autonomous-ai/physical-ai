@@ -121,7 +121,24 @@ microphone (R6 to R8), and asks the body only for named moves, which the body bo
 The mind asks `pai-tasks` for work and for a skill by the same one message, `tasks/request` (contract
 0.217), only when it is given a place for it (`Mind::with_tasks`; `pai-mind` always is).
 `start_agent_task {task, on?}` starts it for the line that asks: the asking is the yes (contract 0.269).
-A program's note is never offered it, and one that calls it anyway starts nothing.
+A program's note is never offered it, and one that calls it anyway starts nothing. It is offered only while an
+agent can take the work (`Senses::places_taking`): the lamp's own default engine ready (`tasks/engines`), or a
+computer online with an agent there (`tasks/targets`), and with a remote default set, not the lamp's own engine, as
+work naming no place goes there; `web_search`, `stop_agent_task` and `sign_in_computer` stay
+offered either way (#13122). It stands after the functions always offered, so those before it are the same byte for
+byte whether it is offered or not (#13151).
+
+Its description draws the line with `web_search` by meaning: a subject the person wants researched or
+looked into for them, or something found out and written up, is the agent's, even when the web could
+answer part of it now; `web_search` answers a question now, and a fact of how things stand now stays a
+look-up however it is asked. Only `start_agent_task` says it: `web_search` is offered without it too
+(#13102: on the test lamp all three such jobs went to `web_search` before).
+
+Its description draws the line with `web_search` by meaning: a subject the person wants researched or
+looked into for them, or something found out and written up, is the agent's, even when the web could
+answer part of it now; `web_search` answers a question now, and a fact of how things stand now stays a
+look-up however it is asked. Only `start_agent_task` says it: `web_search` is offered without it too
+(#13102: on the test lamp all three such jobs went to `web_search` before).
 
 **The ask** has the act's id (`<decision>-a<n>`, carrying the process's start tag, so a restarted
 mind never reuses one) and the line it answers as its cause. The id is the work's number, so asking

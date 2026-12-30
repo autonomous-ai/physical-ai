@@ -40,6 +40,8 @@ struct Read {
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
+    /// An agent can take work handed over now ([`crate::Senses::places_taking`]).
+    takes_work: bool,
     turnable: Vec<(String, String)>,
     /// What the lamp does by itself, each with its sentence.
     by_itself: Vec<(String, String)>,
@@ -145,11 +147,16 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
     (person_of(line, world), told)
 }
 
-/// Whether `one` calls somebody else than `other` does, or the lamp at another place of its words. The request may be the
-/// same, but an answer begun for another addressee can greet them by the wrong name.
-fn called_otherwise(one: &Line, other: &Line) -> bool {
-    crate::call::opening(&one.words).names != crate::call::opening(&other.words).names
-        || one.call_within() != other.call_within()
+/// Whether `line` opens with the lamp's name.
+fn names_it(line: &Line) -> bool {
+    crate::call::opening(&line.words).names
+}
+
+/// Whether `then` calls the lamp where `begun` seemed to call somebody else, or at another place of its words. The request may be the
+/// same, but an answer begun for another addressee can greet them by the wrong name. The other way round it is none: begun for "Hey
+/// Lamp" it speaks to nobody else. Whether the word that stands there now is a name or what they want ("Hey, louder!"), the words are asked about.
+fn called_otherwise(begun: &Line, then: &Line) -> bool {
+    names_it(then) && !names_it(begun) || begun.call_within() != then.call_within()
 }
 
 /// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
@@ -264,6 +271,8 @@ struct Around {
     jobs: Vec<String>,
     /// The skills that are off or paused; none where nobody knows, as the list didn't come in time.
     paused: Option<Vec<crate::acts::SkillState>>,
+    /// What rings and has the voice, by name ([`Mind::ringing`]): the answer is told that it is said before it.
+    ringing: Vec<String>,
 }
 
 impl Around {
@@ -279,6 +288,9 @@ impl Around {
             Some("something_done")
         } else if self.jobs != now.jobs {
             Some("a_job")
+        } else if self.ringing != now.ringing {
+            // Begun at a pause and told that it is to give the news itself, it would give it behind the ring, once more.
+            Some("a_ring")
         } else if (now.paused.as_deref())
             .is_some_and(|now| now != self.paused.as_deref().unwrap_or_default())
         {
@@ -377,7 +389,7 @@ impl Mind {
         if crate::call::address(&line.words).is_some() {
             match line.why {
                 // Its name was heard: begun with it in that word's place, which is what a yes would send. After a no the
-                // line opens otherwise, and this one isn't taken up ([`Self::first_of`]).
+                // line has other words, and whether they ask the same decides ([`Self::first_of`]).
                 Some(Name) => line.words = crate::call::addressed(&line.words, true).into_owned(),
                 Some(ForMe) => {
                     self.drop_begun(&line.line, "awaiting_address");
@@ -433,6 +445,7 @@ impl Mind {
         jobs.dedup();
         Around {
             jobs,
+            ringing: self.ringing(),
             paused: skills.map(|skills| crate::acts::paused(skills, clock::now_us())),
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
@@ -742,6 +755,7 @@ impl Mind {
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, (phrases, helps), (listed, pause_clock), places) =
             offered.0;
+        let (places, takes_work) = places;
         let settings = rules::settings(&offered);
         // In a private room whoever speaks is taken as the owner, as for reminders and work.
         let owner =
@@ -764,6 +778,7 @@ impl Mind {
             helps,
             paged: listed.paged,
             places,
+            takes_work,
             turnable: listed.turnable,
             by_itself,
             skill_states: listed.known.then_some(listed.states),
@@ -1070,8 +1085,10 @@ impl Mind {
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        let who = who_it_is(&acts, self.senses.character().as_deref(), &read.remembered);
+        // What it remembers stands behind the functions: it moves with who speaks and as the day's notes grow.
+        let mut who = who_it_is(&acts, self.senses.character().as_deref());
         let stays = who.len();
+        who.push_str(&read.remembered.told());
         let mut system = prompt_now(who, world, time.as_deref(), &read.recalled.lines);
         let person = read.person.clone();
         let to = match self.senses.private_room() {
@@ -1270,16 +1287,12 @@ impl Mind {
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         tools.push(crate::time::calendar_tool());
-        if work_read.is_some() {
-            tools.push(work::tool());
-        }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             crate::yours::offer(&mut tools);
             tools.push(crate::say_again::tool());
             tools.push(crate::forget_me::tool());
             if (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up) {
-                tools.push(crate::set_up::tool());
                 system.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
@@ -1294,7 +1307,12 @@ impl Mind {
         let apps = if line.care {
             Vec::new()
         } else {
-            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
+            // Those offered below, after the apps' own, are the lamp's too.
+            let later = [work::tool(), crate::set_up::tool()];
+            let taken: Vec<Value> = (tools.iter().cloned())
+                .chain(tasks::every_tool())
+                .chain(later)
+                .collect();
             let named = self
                 .app_named
                 .lock()
@@ -1302,7 +1320,6 @@ impl Mind {
                 .unwrap_or_default();
             app_tools::offered(&read.running, &named, &line.all_words(), &taken)
         };
-        tools.extend(app_tools::functions(&apps));
         // The agents' stand with their work.
         let now_us = clock::now_us();
         for (at, asked) in left.questions.iter().enumerate() {
@@ -1326,7 +1343,14 @@ impl Mind {
             // Only a person's line hands work over, starts a skill or a sign-in, or stops one: their ask
             // is the yes.
             if !line.is_note() {
-                tools.extend(tasks::tools(&read.places));
+                // Work is handed over only while an agent can take it; stopping work and signing a
+                // computer in stay offered, as web_search does above. It comes and goes, so it stands
+                // after those that stay: a service reads anew all the functions after the first one
+                // that changed (#13151).
+                let (start, work): (Vec<Value>, Vec<Value>) = tasks::tools(&read.places)
+                    .into_iter()
+                    .partition(|tool| tool["function"]["name"] == tasks::START_TASK);
+                tools.extend(work);
                 tools.push(sign_in::tool());
                 // In a care turn only the lamp's own "mail" page may be offered (the PM's word,
                 // 26 Dec): the one way a message to somebody they name still goes, read out and
@@ -1341,7 +1365,21 @@ impl Mind {
                     read.paged.clone()
                 };
                 tasks::offer_skills(&mut tools, &offer_pages);
+                if read.takes_work {
+                    tools.extend(start);
+                }
             }
+        }
+        // Those that come and go from line to line stand last: a service reads anew all the functions after the first
+        // one that changed (29 Dec, Nova: functions 25362 bytes, then 25695, and 896 fewer tokens known from before).
+        tools.extend(app_tools::functions(&apps));
+        if work_read.is_some() {
+            tools.push(work::tool());
+        }
+        if !line.is_note()
+            && (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up)
+        {
+            tools.push(crate::set_up::tool());
         }
         let several = Several::of(line, &left.open, world, read.forgot_us);
         several.declared(&mut tools);
@@ -1450,6 +1488,7 @@ mod begun_again {
             room: Room::of(None, Vec::new(), String::new()),
             jobs: Vec::new(),
             paused: Some(Vec::new()),
+            ringing: Vec::new(),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),

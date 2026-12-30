@@ -23,6 +23,7 @@ on:
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/msgs/src/act_progress.rs'
       - 'os/crates/body/src/targets.rs'
+      - 'os/crates/thought/src/turning.rs'
       - 'os/crates/msgs/src/brain_world.rs'
       - '.github/workflows/lampos-brain-v3-tools.yml'
 

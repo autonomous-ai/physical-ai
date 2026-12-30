@@ -1,0 +1,16 @@
+# Said without its name, somebody else says one thing more, and then all are silent: the line is given an end (Builder 4, 29 Dec).
+model lamp what time is it in rome
+another I sent it
+line a
+wait 600
+words What time is it in Rome?
+wait 300
+pause What time is it in Rome?
+wait 300
+on
+wait 600
+words What time is it in Rome? No, I sent it to him.
+wait 300
+pause What time is it in Rome? No, I sent it to him.
+wait 6000
+expect judged 4000

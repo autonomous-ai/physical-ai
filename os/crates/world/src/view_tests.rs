@@ -3075,6 +3075,52 @@ fn at_the_line(run: &mut Replay, line: &str, state: &str, since_us: u64, at: u64
     );
 }
 
+/// A line of a talk keeps that talk open while it is said (0.318), so a line held because a talk is open would keep
+/// itself held: two people who talked on behind the lamp's answer had it listen for as long as they did (#13165, 29 Dec).
+#[test]
+fn whether_a_talk_is_open_without_the_line_being_said() {
+    let turn = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        let turn = view.turn.expect("a line is open");
+        (
+            view.state.conversation_open,
+            turn.of_a_talk,
+            turn.talk_without_it,
+        )
+    };
+    // The lamp's words end at 1 s, so the time after them is over at 21 s. The line goes on from 15 s to 60 s.
+    let mut run = Replay::new();
+    run.voice(T0, "speaking");
+    run.voice(T0 + S, "resting");
+    let from = T0 + 15 * S;
+    for at in (from..=T0 + 60 * S).step_by(100_000) {
+        let state = if (at - from) % (3 * S) > 2 * S {
+            "pausing"
+        } else {
+            "speaking"
+        };
+        at_the_line(&mut run, "l-1", state, from, at);
+        run.voice(at, "resting");
+        let in_time = at + 1_000 <= T0 + 21 * S;
+        assert_eq!(turn(&mut run, at), (true, true, in_time), "{}", at - T0);
+    }
+    // The lamp thinks of an answer, and says it, while they talk on: that is a talk without their line.
+    for voice in ["thinking", "speaking"] {
+        let at = T0 + 61 * S;
+        at_the_line(&mut run, "l-1", "speaking", from, at);
+        run.voice(at, voice);
+        assert_eq!(turn(&mut run, at), (true, true, true), "{voice}");
+    }
+
+    // A line of nobody's talk has none beside it either, and isn't told as one.
+    let mut run = Replay::new();
+    run.voice(T0, "resting");
+    at_the_line(&mut run, "tv-1", "speaking", T0 + S, T0 + S);
+    assert_eq!(turn(&mut run, T0 + S), (false, false, false));
+    let told = serde_json::to_value(run.world.view(T0 + S, false).turn).expect("json");
+    assert!(told.get("talk_without_it").is_none(), "{told}");
+}
+
 #[test]
 fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_opens_none() {
     // The lamp's words end at 1 s, so its window is over at 21 s.
@@ -5234,6 +5280,7 @@ fn since_when_the_air_feels_so_is_said_once_it_turned() {
     assert_eq!(since(T0 + 90 * S, "fine"), Some(T0 + 80 * S));
 }
 
+<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
 /// A reading that hangs about a mark is no other air each time: worse it is at once, and better once the reading is under the mark by more than the sensor may
 /// be off. Since when it is stuffy goes on with it, and what the reading is stays told.
 #[test]
@@ -5281,6 +5328,35 @@ fn a_reading_that_trembles_about_a_mark_changes_the_air_once() {
         ]
     );
     assert_eq!(told, [3, 6, 66, 69, 71]);
+=======
+/// pai-air holds CO₂ unknown over a breath on its sensor (29 Dec, Kai: ~100 s). Stuffy before and after it is one stretch:
+/// since when it is stuffy is kept. A sensor that knows nothing for longer than `AIR_HELD_US` ends it.
+#[test]
+fn a_breath_held_unknown_keeps_since_when_it_is_stuffy() {
+    let played = |unknown: u64| {
+        let mut run = Replay::new();
+        let mut at = T0;
+        let feed = |run: &mut Replay, at: u64, feel: &str| {
+            let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                              "temperature": 24.0, "co2_ppm": (feel != "unknown").then_some(1_300), "feel": feel });
+            run.feed(Input::Air, "air", at, air);
+        };
+        feed(&mut run, at, "fine");
+        for feel in std::iter::repeat_n("stuffy", 12)
+            .chain(std::iter::repeat_n("unknown", unknown as usize))
+            .chain(["stuffy"])
+        {
+            at += 5 * S;
+            feed(&mut run, at, feel);
+        }
+        let air = run.world.view(at, false).air.unwrap();
+        (air.since_us, air.stuffy_since_us)
+    };
+    // 100 s held unknown: stuffy since its first stuffy reading, still.
+    assert_eq!(played(20), (Some(T0 + 5 * S), Some(T0 + 5 * S)));
+    // Unknown for longer than AIR_HELD_US: when it turned isn't known any more.
+    assert_eq!(played(AIR_HELD_US / (5 * S) + 2), (None, None));
+>>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
 }
 
 /// The sensor knows nothing in its first seconds. Air that was stuffy already then wasn't heard to turn.
@@ -8521,6 +8597,65 @@ fn a_face_is_its_own_whoever_it_is_taken_for() {
     }
 }
 
+/// Somebody sits down in the second in which a false call still stands. Once it is taken back, nobody had been there since whoever left before
+/// it, or since a call before it that holds. One since they came says nothing of that.
+#[test]
+fn who_sits_down_beside_a_false_call_is_told_as_without_it() {
+    for (what, first, taken_back, nobody_since) in [
+        ("it holds", None, None, 500),
+        ("taken back", None, Some("l-1"), 0),
+        ("and one before it holds", Some(400), Some("l-1"), 400),
+        ("one since they came is taken back", None, Some("l-2"), 500),
+    ] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=510 {
+            let here = s > 500;
+            run.presence(
+                T0 + s * S,
+                here,
+                if here { 0 } else { u32::try_from(s).unwrap() },
+            );
+            for (line, at) in [("l-0", first), ("l-1", Some(500)), ("l-2", Some(504))] {
+                if at == Some(s) {
+                    run.world.grown.called(line, T0 + s * S);
+                }
+            }
+            if s == 506
+                && let Some(line) = taken_back
+            {
+                run.world.grown.not_called(line);
+            }
+        }
+        let here = run.world.view(T0 + 510 * S, false).here.unwrap();
+        assert_eq!(here.since_us, T0 + 501 * S, "{what}");
+        assert_eq!(here.nobody_since_us, Some(T0 + nobody_since * S), "{what}");
+    }
+}
+
+/// They call it all day, more often than calls are kept, and talk with others besides: a line that was no call says nothing of when they came.
+#[test]
+fn many_calls_in_a_visit_move_nothing_of_what_was_before_it() {
+    for calls in [3, 15, 16, 20] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=700 {
+            let here = s > 600;
+            run.presence(
+                T0 + s * S,
+                here,
+                if here { 0 } else { u32::try_from(s).unwrap() },
+            );
+            if s == 500 || s > 610 && s <= 610 + calls {
+                run.world.grown.called(&format!("l-{s}"), T0 + s * S);
+            }
+        }
+        run.world.grown.not_called("said-to-somebody-else");
+        let here = run.world.view(T0 + 700 * S, false).here.unwrap();
+        assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "{calls} calls");
+    }
+}
+
 /// Somebody the eyes can't see calls its name, or lays a hand on it, long after the last one left: from
 /// then on nobody can be said to be away. Who sits down next is told with that as the last sign. A call that
 /// is taken back is none: then it is the one before it, or whoever left.
@@ -9729,6 +9864,35 @@ fn air_nobody_knew_of_has_not_changed() {
         .map(|one| (one.since_us - T0) / (5 * S))
         .collect();
     assert_eq!(kept, [90, 106], "fresh, and stuffy after it");
+}
+
+/// A change of a fact with a value says the new value: on Kai on 29 Dec the stream read only "air" when the desk turned
+/// stuffy, and couldn't tell stuffy from fresh (#13110).
+#[test]
+fn the_air_turning_says_how_it_feels_now() {
+    let mut run = Replay::new();
+    let mut told = Vec::new();
+    for n in 0..8u64 {
+        let at = T0 + n * 5 * S;
+        let (feel, co2) = if n < 3 {
+            ("fine", 1_100)
+        } else {
+            ("stuffy", 1_300)
+        };
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
+                          "co2_ppm": co2, "feel": feel });
+        run.feed(Input::Air, "air", at, air);
+        run.world.view(at, false);
+        let news = run.world.take_events();
+        told.extend((news.into_iter()).filter(|one| one.kind == WorldEventKind::Air));
+    }
+    let told: Vec<Option<&str>> = told.iter().map(|one| one.r#ref.as_deref()).collect();
+    assert_eq!(told, [Some("stuffy")]);
+    let kept = run.world.happened().entries;
+    let kept: Vec<Option<&str>> = (kept.iter().filter(|one| one.kind == WorldEventKind::Air))
+        .map(|one| one.r#ref.as_deref())
+        .collect();
+    assert_eq!(kept, [Some("stuffy")]);
 }
 
 /// A sign of the ring's (contract 0.487): told while it shows, beside the light under it, and once it is over with from when to

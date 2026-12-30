@@ -201,6 +201,50 @@ def test_ones_own_environment_and_an_unknown_one_are_left_alone(site, folder):
     assert not env_publish.fetch("../night-desk", True)
 
 
+def _working_folder(tmp_path, monkeypatch, name="night-desk"):
+    work = tmp_path / "mine" / name
+    work.mkdir(parents=True)
+    (work / "main.py").write_text("pass")
+    (work / ".pai-env.json").write_text(json.dumps({"name": name, "kind": "lamp"}))
+    monkeypatch.chdir(work)
+
+
+def test_a_room_of_the_site_that_is_not_here_says_how_to_bring_it(site, tmp_path, monkeypatch, capsys):
+    _working_folder(tmp_path, monkeypatch)
+    monkeypatch.setattr(env_submit, "request", lambda *a: pytest.fail("nothing may be sent"))
+    assert cli.main(["env", "submit"]) != 0
+    said = capsys.readouterr().err
+    assert "not registered on this computer" in said and "pai env open night-desk --trust" in said
+    assert "practice only" not in said
+    assert env_publish.fetch("night-desk", True)            # what pai env open night-desk --trust does first
+    assert cli.main(["env", "submit", "--dry-run"]) == 0
+
+
+@pytest.mark.parametrize("here", [False, True])
+@pytest.mark.parametrize("answer", [b"<html>Sign in to the network</html>", b"[]", b'{"id":"another-room"}'])
+def test_an_answer_that_is_not_the_rooms_is_not_a_no(site, tmp_path, monkeypatch, capsys, answer, here):
+    if here:
+        assert env_publish.fetch("night-desk", True)
+    _working_folder(tmp_path, monkeypatch)
+    monkeypatch.setattr(env_publish, "_get", lambda path, most: answer)
+    assert cli.main(["env", "submit", "--dry-run"]) != 0
+    said = capsys.readouterr().err
+    assert "Try again in a few minutes" in said and "practice only" not in said and "Submit the environment first" not in said
+    assert env_publish.bring("night-desk", False) if here else environments.created("night-desk") is None
+
+
+def test_the_list_says_a_room_of_the_site_is_scored(site, folder, capsys):
+    environments.remember(folder)
+    assert cli.main(["env", "ls"]) == 0
+    assert "night-desk  [practice only]" in capsys.readouterr().out         # one's own, not from the site
+    (environments._registrations() / "night-desk.json").unlink()
+    assert env_publish.fetch("night-desk", True)
+    assert cli.main(["env", "ls"]) == 0
+    assert "night-desk  [scored]" in capsys.readouterr().out
+    assert cli.main(["env", "ls", "--json"]) == 0
+    assert [(e["name"], e["scored"]) for e in json.loads(capsys.readouterr().out)] == [("night-desk", True)]
+
+
 @pytest.mark.parametrize("name", ["../escape.py", "/tmp/escape.py", "room/../../escape.py", "run.sh", ".pai-env.json"])
 def test_nothing_lands_that_an_environment_may_not_have(site, name):
     site["files"][name] = b"x"

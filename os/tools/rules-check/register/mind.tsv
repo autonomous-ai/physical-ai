@@ -9,6 +9,7 @@ mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one messa
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/asked_first.rs Do not ask about turning off or claim readiness.	safety	a missing arm receipt cannot be presented as a safe fold
 mind/asked_first.rs Only true if they take it back while you are folding, for example 'never mind'.	plumbing	the cancellation argument carries a withdrawal only and cannot grant consent
+mind/bus_door.rs CLOSEST	signal	how many of memory's best-ranked recall lines are marked closest; the fused rank has no score to cut at
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once
 mind/bus_door.rs THINK_WITHIN	plumbing	how long a recall the model itself asked for is waited on, so that a memory that is stuck holds up no answer for good; nine in ten come in 0.44 s on the bench
 mind/call/saying.rs PIECES_KEPT	plumbing	how many pieces of the lamp's own words are kept beside the sound they lie in, so that memory has an end; more than sound in the longest line, and nothing is decided by it
@@ -32,6 +33,7 @@ mind/let_off.rs WITHIN	plumbing	how long an answer of the model is waited for; n
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/lib.rs They never said the word that was written, so they'd be puzzled to be asked about it.	plumbing	tells the model what it can't see: the bare name is written as another word 35 of 37 times, and whoever called doesn't know that; what it answers is the model's own (a call answered as one: 7 of 66 without it, 39 with it, 26 Dec)
+mind/lib.rs UNHEARD_WITHIN	plumbing	the most the first words of an answer to a line speech to text failed on are waited for: a model on a good link has begun within its first-word target of about 2 s (model::FIRST_WITHIN), while on the link that failed the hearing the client waits 5 s for a connection and 5 s more on the second route (sl1 on #13165, 30 Dec: 10.1 s)
 mind/lib.rs UNTOLD_KEPT	plumbing	the room for the ids of words with a sign-in's code or account in them; the lines they stand for are gone long before it is full
 mind/lib.rs While watching_desk is off you don't look at them, or at their desk and what they do there, by yourself.	plumbing	a fact told beside the settings: how pai-eyes stands while consent/state says no; it asks for nothing and forbids nothing
 mind/lib.rs Who is with you now you don't know:	plumbing	a fact told beside the line: nobody has told the lamp whose face or voice this is; it asks for nothing and forbids nothing

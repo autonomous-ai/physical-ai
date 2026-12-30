@@ -32,7 +32,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning. What was asked before `ends_before_us` ends (`shut`), whoever's words they are. For as long as it stands, all that is kept silent is so by `person`; without it, in a fault, by `pai-gate`; words the mind takes back for a "stop" or a "wait" are that person's too, when that is here before the gate's stop; in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise, also for what is asked after it: a recording or a sound of its own never begins either |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
-| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.476](contract/0.476.md)) A call that isn't settled holds what it was saying, in each part of a parted line. If the bus says that a verdict was lost before this one (`gap`), or that another mind sends it than before, it waits for none of those before: that may have been the last word on it |
+| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.476](contract/0.476.md)) A call that isn't settled holds what it was saying, in each part of a parted line. If the bus says that a verdict was lost before this one (`gap`), or that another mind sends it than before, it waits for none of those before: that may have been the last word on it. A mind that wasn't there before never heard a line that was over by then, so what stood still for one goes on as soon as the bus lists it, though nobody speaks any more. A word lost on the way is taken from `world/state`, where `pai-world` keeps it with the line (`happened`), once a second |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
 | `relay/near`, from `pai-cloud` alone | Where the relay has a nearer server for the voice (contract 0.309, below) |
@@ -71,13 +71,26 @@ timer lets in no other, and news only what was set, never other news.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
 end names which. **What only silences them:** a noise, or a word to somebody else. After a noise it goes on from the sample where it stopped. After somebody's words (`hearing/turn`'s `words: true`) it begins the sentence that was broken off once more, as nobody has its first half in their ear any more ([0.476](contract/0.476.md)); between two sentences nothing is said twice. A remark of the lamp's own that words came into is over; a warning (`warns: true`) goes on. While somebody has called in a line and it isn't settled whom it was for, it stays silent, also when that line was parted and a newer one has begun. It knows a noise at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
-that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. An answer that hadn't begun waits in the same
+that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. **What already stands still for a line stays still for it**, where that line is read with no word while the gate holds for such a sound: offline, a "stop" is a line with no word read. It waits for the mind's verdict on that line; a stop or a wait ends those words there, so none of them is heard after it, and any other verdict, or the hold lifting without one, lets them go on as before (E25, Kai 29 Dec). An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. For the lines of a voice that isn't the caller's (`hearing/turn`'s `goes_on`, [0.331](contract/0.331.md)) it doesn't wait, also
 where that is known only in the middle of a line, and for none of them, however many it says before the first is judged. With no hearing or no mind there to say what a line was, it goes on.
 **What it can't write down doesn't silence it:** where `/run` is full, no list, state or report of its own can be kept. It takes each line and says it all the same, also when
 it begins anew then, tells its end to whoever listens, and writes its list as soon as there is room. A part that asks the list meanwhile finds an old one.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
 them or let them run out.
+
+**What that waiting is for** (`quiet` in `desk.rs`). A ready answer waits for the newest line, also once that is over or only pauses, until it is known whom it was for. It looks like time lost: beside people who talk
+on it held 30 of 67 answers for over half a second, and none of those lines was for the lamp. It was to go on 30 December, and was counted first (#13196):
+
+| what waits | why |
+|---|---|
+| an answer nobody has heard yet | **whoever asked goes on.** Over a day of real people (29 December, 70 answers) it would have begun 21 sooner without the wait: 12 of these into the wrong words (the asker's own next ones, a line for the lamp, or a voice nobody could place), and 13 would have stood still again within two seconds. With "only beside what is known by then to be another's voice" it would have been none sooner, and for lines that are over alone 3 of 70 |
+| words that somebody spoke into | they may have said "stop" or "no, wait", and that word comes only after the line |
+| what rings at its time | whoever spoke may be in need, and is answered first |
+| a remark of the lamp's own | it doesn't go into the talk of two people |
+
+No played list shows the first row: in these nobody who asked goes on. So whoever takes the wait away counts a day of real people first. **What sets an answer free sooner** is a fact about that line, and no time: "to others", "goes on beside", "no word", or
+that it leaves this answer alone.
 
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
@@ -96,8 +109,19 @@ or that its own time ran out.
 **What the lamp had to say of its own, and hadn't begun,** ends as somebody's line turns out to be for it, like an answer
 it hadn't begun. The mind's ask says that it answers nobody (`answers: false`). Before 26 Dec it was said between the
 line and its answer, which then waited for it: 15 of 180 answers on the test lamp, 1 to 11 s each. Its asker reads that
-it wasn't heard. A line somebody is owed, a timer's or a program's, stays as it was: it is said once nobody talks, or
-after the answer if that was asked by then.
+it wasn't heard. A line somebody is owed, a program's or what was looked up, is said once nobody talks, or after the answer.
+
+**What a person set to sound at its time** (`rings`: a timer, a reminder) waits for whoever speaks and for the end of the
+sentence that sounds, **and for no answer that hasn't begun:** neither is it refused while one is owed, nor thrown out as a
+line turns out to be for the lamp. It goes before an answer that waits already, too, as somebody speaks. The answer is said
+behind it, whole, and its time to begin counts from the end of what rings: two timers at once don't cost it. Until 30 December it waited for each answer that was on
+its way, and with somebody talking all the while a timer came 21 s late.
+
+**But whoever is in need is answered before anything rings** (contract 0.566): a settled verdict with `care`, whoever the line was
+said to, ends what rings, also as it sounds, and until that answer is over nothing that rings is taken. That goes with what is
+owed and with the answer itself, and has no memory of its own: a newer line said to the lamp takes its place, a stop ends it, and
+behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
+that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.

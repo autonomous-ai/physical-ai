@@ -108,7 +108,8 @@ và thân đèn giữ chúng trong ghi chú lúc dừng, `/run/pai-body/stop-not
 crash dưới tên `stop` ([cloud.md](../cloud.md), "Health and crash reports").
 Không bao giờ gửi nội dung lời từ chối. Thân đèn vẫn thoát với mã 1: việc khởi
 động lại và giới hạn khởi động giữ nguyên. Một lần dừng sau khi đã chạy (tải,
-nhiệt, bus …) chỉ có tên, không có dòng. Danh sách tên đầy đủ có trong tài liệu
+nhiệt, bus …) chỉ có tên, không có dòng. Một lần panic thì giữ nơi nó xảy ra
+(`pai_ipc::stop_note::on_panic`), không bao giờ giữ nội dung của nó. Danh sách tên đầy đủ có trong tài liệu
 tiếng Anh ([body.md](../body.md), "Why it stopped: its stop note").
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).

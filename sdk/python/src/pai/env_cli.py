@@ -76,7 +76,10 @@ def register(commands):
 def run(args):
     from . import robot_cli
     if args.action == "ls":
+        from .env_publish import from_site
         entries = [data.listing(row) for row in data.catalog()["entries"].values()]
+        for entry in entries:       # (as pai env open says it: a copy the site gave us takes programs for a score)
+            entry["scored"] = entry["scored"] or from_site(entry["name"])
         if not entries:
             raise ValueError("No environments found. Set PAI_ENVIRONMENTS to the absolute path of your environments folder.")
         if not args.all:

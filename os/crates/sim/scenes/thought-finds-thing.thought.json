@@ -12,6 +12,7 @@
       "again": true,
       "first_ms": 4000,
       "every_ms": 5,
+<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: thing, the mug\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: laughter\nactions: nothing"
     },
     {
@@ -19,6 +20,10 @@
       "first_ms": 1000,
       "every_ms": 5,
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: person, him\nhabits: nothing\naction selection: look at him\nlearning: nothing\nwaits for: laughter\nactions:\n- body: look at him"
+=======
+      "say": "{\"x\": 500, \"y\": 500}",
+      "again": true
+>>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
     },
     {
       "again": true,

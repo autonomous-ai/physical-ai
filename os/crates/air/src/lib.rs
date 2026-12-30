@@ -178,7 +178,9 @@ pub fn command(code: u16) -> [u8; 2] {
 /// The seven measured words as a reading. 0xFFFF (unsigned) and 0x7FFF
 /// (signed) are the sensor's "not known yet"; CO2 says it as either, and
 /// as 0x7FFF for its first seconds after a start (lamp-4ace, 17 Oct 18:3x),
-/// which as 32,767 ppm would make every start Stuffy.
+/// which as 32,767 ppm would make every start Stuffy. CO2 0x7FFE is no
+/// value either: Kai's (lamp-52e6) read it three times in a row with a
+/// breath at the sensor (29 Dec), the sensor's top, not 32,766 ppm.
 pub fn reading(words: &[u16]) -> Result<AirState, String> {
     let [pm1, pm25, pm4, pm10, rh, t, co2] = words else {
         return Err(format!("{} words where seven are read", words.len()));
@@ -189,7 +191,7 @@ pub fn reading(words: &[u16]) -> Result<AirState, String> {
         (v != 0x7FFF).then(|| f32::from(v) / scale)
     };
     let pm2_5 = unsigned(*pm25, 10.0);
-    let co2_ppm = (*co2 != 0xFFFF && *co2 != 0x7FFF).then_some(*co2);
+    let co2_ppm = (![0xFFFF, 0x7FFF, 0x7FFE].contains(co2)).then_some(*co2);
     Ok(AirState {
         pm1_0: unsigned(*pm1, 10.0),
         pm2_5,
@@ -420,6 +422,17 @@ mod tests {
             reading(&[0, 0, 0, 0, 0, 0, 493]).unwrap().feel,
             AirFeel::Fresh
         );
+    }
+
+    /// Kai (lamp-52e6) on 29 Dec, a breath at the sensor: CO2 `0x7FFE`
+    /// three readings in a row is the sensor's top, no value, not 32,766
+    /// ppm and very stuffy.
+    #[test]
+    fn co2_at_the_sensors_top_is_not_known() {
+        let air = reading(&[1_028, 3_430, 3_430, 3_430, 6_281, 6_185, 0x7FFE]).unwrap();
+        assert_eq!((air.co2_ppm, air.feel), (None, AirFeel::Unknown));
+        assert_eq!(air.humidity, Some(62.81));
+        assert_eq!(air.check(), Ok(()));
     }
 
     #[test]

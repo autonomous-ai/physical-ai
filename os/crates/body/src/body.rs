@@ -8659,6 +8659,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut kept_stops: [Option<KeptStop>; 2] = [None; 2];
     let mut seat_retreats: std::collections::VecDeque<Duration> = std::collections::VecDeque::new();
     let mut unlifted_said: Option<&'static str> = None;
+    // A stand has begun since that one: only this one can show that the joint lifts again. The failed one's arm
+    // sinks as it is let go, and that is no lifting.
+    let mut tries_again = false;
     let mut strained_by: Option<(&'static str, u16)> = None;
     let mut seated: Option<(&'static str, &'static str)> = None;
     // #7281, under `StrainGuard::cools`: the joint (servo order) of a seat
@@ -9513,9 +9516,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
         let mut answered_name = false;
+        // A name can be a mention, and only a line said to the lamp undoes a fold somebody asked
+        // for. A fold asked at the lowest rank is nobody's choice (`pai-act`'s while the mind can't
+        // think): a call undoes it as it does a rest of the lamp's own, sound alone too.
+        let raised = asked_now.addressed
+            || (asked_now.called && chosen == Some(false) && turning_by == Priority::Idle);
         if limits.look_at_name
             && asked_now.called
-            && (chosen != Some(false) || asked_now.addressed)
+            && (chosen != Some(false) || raised)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -9875,7 +9883,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A name can be a mention. Even the listening mood can come
         // before the verdict. Neither releases an explicit fold.
-        if chosen == Some(false) && (asked_now.addressed || asked_now.woken) {
+        if chosen == Some(false) && (raised || asked_now.woken) {
             chosen = Some(true);
             if let Some((clip, source)) = turning.take() {
                 gesture_fates
@@ -10083,6 +10091,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 lift_from = report
                     .last
                     .map(|last| ARM.map(|joint| last[joint.index()].position));
+                tries_again = true;
+            }
+            // Said for as long as it is so (contract 0.321): the joint that did not lift has, by the same measure.
+            if tries_again
+                && stand > 0.0
+                && let Some(from) = lift_from
+                && let Some(last) = report.last
+                && ARM.into_iter().zip(from).any(|(joint, from)| {
+                    unlifted_said == Some(joint.name())
+                        && last[joint.index()].position.abs_diff(from) > Standing::UNLIFTED_SLACK
+                })
+            {
+                unlifted_said = None;
             }
             if stand > 0.05 {
                 report.stood = true;
@@ -13932,6 +13953,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     });
                 if unlifted && stand > 0.0 {
                     release_due = true;
+                    tries_again = false;
                 }
                 // #4390, #4501: an unlifted stand is said once; a hot or
                 // strained sit-down counts toward the seat, and the second

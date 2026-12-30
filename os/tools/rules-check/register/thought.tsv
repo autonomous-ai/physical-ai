@@ -22,6 +22,7 @@ thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said ag
 thought/main.rs TAKEN_BACK_WAIT	plumbing	how long memory has to tell its new list before it is asked again; nobody waits for it
 thought/once.rs You don't see them now.	plumbing	a fact of the moment, not an order: whoever asked is not in view
 thought/record.rs OWN	plumbing	the body's five words that are no act of the library: how it stands (stand, fold, shift) and its head's two small turns (glance, turn away). They go to the body, every other name to pai-act, which says whether the lamp has it
+thought/record.rs STEPS_OF_LIGHT	plumbing	The `light` tool's four words that go from the light there is, and the two names `pai-act` has for the same without its time: the form of the model's own answer, nothing a person says. A colour, a level, on and off go from nothing. Whether the light is still the one it was told of decides, not the word
 thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk that waits until somebody turns to the lamp, and its short form: the form of the model's own answer, nothing a person says
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
@@ -36,8 +37,13 @@ thought/stream.rs Write what was in at most 150 words:	plumbing	The page's lengt
 thought/stream.rs whole_minute::MINUTE	plumbing	The unit in which how long somebody has sat, and how long ago something was, is told to the question whether a skill fits, so the facts change with the minute and not at each look. Nothing is decided by it.
 thought/stream.rs you don't know what was in between	signal	a sentence the thinking is told: how long its eyes and ears were shut on purpose; it decides nothing and holds nothing back
 thought/taken.rs MOST	plumbing	Room in the question: the most of the skills done that are told, the newest. It decides nothing about whether one is picked.
+<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
 thought/waits.rs DAY_MIN	plumbing	the minutes of a day, to reckon how long it is till an hour a thought named
 thought/waits.rs HOURS_MOST	plumbing	how many of its own hours are kept, the first to come: a list a model writes needs an end; no thought of the counted ones named more than one
 thought/waits.rs NAMES	signal	the names of what a sense can tell, given to the model in its record: it chooses among them itself what it waits for, and one it writes that isn't there is passed over. They decide nothing by themselves
 thought/waits.rs number::SMALL	plumbing	the numbers as words, to read "again in ten minutes" as what it says: the model writes digits as a rule, and words now and then
 thought/waits.rs number::TENS	plumbing	the same from twenty on: "forty-five"
+=======
+thought/turning.rs behind {what} {all} (a picture ended {picture}, given up as the arm never left {given_up}, the head sent elsewhere {elsewhere}, no body heard {no_body}, else {other};	plumbing	The line of the journal that counts the thoughts that waited for the head, for whoever reads the log. No model is given it and nothing is decided by it.
+thought/turning.rs told::SECOND_US	signal	Over how long a joint's turn is looked at to tell a move from its breath: the breath takes seconds for less than that far. It is only told on the page, how often it moved and when last; nothing is done or held back by it
+>>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd

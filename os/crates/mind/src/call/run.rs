@@ -16,7 +16,7 @@ use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
     GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
-    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard,
+    LineSource, MindHearRequest, NameHeard, Online, ReadAgain, SaidLine, SkillEvent, StopHeard,
     StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
     WorldState, WorldView,
 };
@@ -272,6 +272,8 @@ impl Settled {
             self.early.push(read);
             return;
         };
+        // Its better words may say it for the first time.
+        verdict.care |= answering.is_some_and(|(mind, _)| aloud::says_care(mind, &read));
         // Handed on first: once it is said to be had, nobody says it again. The words of a line that is nobody's call go nowhere.
         if verdict.called.open
             && !std::mem::replace(handed, true)
@@ -983,6 +985,7 @@ pub fn serve(
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
+    let mut online = bus.subscribe_typed(Online::TOPIC, SUBSCRIBER, Online::TYPE)?;
     // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
@@ -1136,6 +1139,16 @@ pub fn serve(
             match message.parse::<SkillEvent>() {
                 Ok(event) if event.check().is_ok() => {
                     acting.skill(&event, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        // Before the turns: a line begun offline is judged by its sound alone.
+        any |= take(&mut online, &mut counts, |message| {
+            match message.parse::<Online>() {
+                Ok(said) if said.check().is_ok() => {
+                    call.online(said.online);
                     true
                 }
                 _ => false,
@@ -1424,6 +1437,14 @@ pub fn serve(
                         call.judged_line(&line, answer, said_to);
                         settled.judged_anew(&line, (answer, said_to), answering);
                     }
+                    if let Some((asking, mind)) = asking.zip(mind)
+                        && !mind.has_a_talk_begun(&line)
+                        && let Some(over) = call.over_with_a_yes(&line)
+                        && let Some(yes) = call.if_for_me(&line, clock_now())
+                        && let Some(talk) = aloud::line_of(as_seen(bus, over.clone()), &yes)
+                    {
+                        mind.begin(talk, &asking.runtime);
+                    }
                     if let Some((mind, to)) = mind.zip(to) {
                         mind.was_said_to(&line, to);
                     }
@@ -1607,8 +1628,13 @@ pub fn serve(
             }
         }
         if call.is_to_ask() {
-            let none = room_now(bus).is_some_and(|world| !world.state.conversation_open);
+            let room = room_now(bus);
+            let none = (room.as_ref()).is_some_and(|world| !world.state.conversation_open);
             call.no_talk_is_open(none);
+            // Without the line itself: a line of the talk keeps it open for as long as it is said, and here the talk would keep the line. Two
+            // who talked on behind an answer had held both for 49 s in place of 15 (#13165, 29 Dec).
+            let turn = room.and_then(|world| world.turn);
+            call.a_talk_is_open(turn.is_some_and(|turn| turn.talk_without_it));
         }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
@@ -1763,10 +1789,12 @@ pub fn serve(
             let _ = out.publish_json(now_us, &had);
         }
         let mut read_early = Vec::new();
-        for verdict in verdicts {
+        for mut verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
             }
+            verdict.care = verdict.settled
+                && answering.is_some_and(|(mind, _)| aloud::is_care(mind, &verdict.line));
             // Before the verdict itself, so whoever speaks beside the line is silent as it hears of the call.
             if verdict.called.open
                 && let Some(said) = call.called_after_all(&verdict.line, now_us)

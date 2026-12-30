@@ -243,7 +243,8 @@ pub struct Asked {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     pub lines: Vec<String>,
-    /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
+    /// The kept and said ones among them, by memory's number, which [`CORRECT`] may name, with their
+    /// words.
     pub kept: Vec<(u64, String)>,
     /// How many exchanges the days asked for have besides: more than one answer tells.
     pub not_told: u64,

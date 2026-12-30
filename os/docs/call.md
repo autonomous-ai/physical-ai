@@ -37,6 +37,7 @@ the detector missed: the bridge.
 | `hearing/turn` | a line's start: the first state seen of a line's id, at its `since_us`. A line first seen already ended is not judged. A called line's end starts the call's carry |
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
+| `robot/online` | whether the internet can be reached: a line begun while it says no is called by a hearing of 0.8 |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `act/request` | the stops `pai-gate` asks, and for which hand (`said_us`): that one calls nothing |
 | `voice/state` | whether the lamp speaks or holds the rest back (`holds`, contract 0.455), and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a press of the main button while it speaks stops it. It holds for 3 s (`VoiceState::LASTS`): a voice that is gone or hangs in the middle of its words speaks no more, and a press calls the lamp again |
@@ -44,7 +45,7 @@ the detector missed: the bridge.
 | `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
 | `hearing/heard` | up to when `pai-hear` has decided what is in a line and what in none, and the open one: whose a stop word was, or nobody's. And of which line the last message is still to come: one that it has told whole, and whose end isn't here at two looks in a row, was lost on the way. It is taken as one that nobody could read, so it is settled as any other, and nothing waits for it for ever |
-| `hearing/word` | what stands in the sound a stop word was heard in (contract 0.356): the model says what the word was, and no line is waited for. Over the lamp's own voice it is asked what they wanted, by their words alone, and whether it was that voice, with what the ears noticed (`stop_word.md`, `own_word.md`) |
+| `hearing/word` | what stands in the sound a stop word was heard in (contract 0.356): the model says what the word was, and no line is waited for. Over the lamp's own voice it is asked what they wanted, by their words alone, and whether it was that voice, with what the ears noticed (`stop_word.md`, `own_word.md`). That they wanted nothing settles it at once, for the arm stands still meanwhile; everything else needs both |
 | `voice/saying`, `speaker/played` | which of its own words sounded while a line, or such a word, was heard: told right beside it. And what it had said before the line that isn't in `world/state` yet, as an answer comes there only once it is over: told last of what was said before |
 | `gate/hold` | the word the lamp is held for (`word_us`): one never read here is a stop |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
@@ -58,7 +59,8 @@ at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
 the call, a stop or a pause, and the name when it is heard in a line something
 else called first. The name in an open line's first words is one too (contract 0.350): `pai-hear`
 reads the line better meanwhile, and the lamp looks up while they still speak. If the words then in, at a pause or at the end, don't bear
-the call out, the line is judged like any that nothing called. **One `settled: true`** follows for every line (contract
+the call out, the line is judged like any that nothing called. Of a line begun while the lamp slept, one more says `name_read` (contract
+[0.562](contract/0.562.md)): the name stands written in its words so far, and `pai-gate` wakes the lamp by it. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes
@@ -90,7 +92,9 @@ A line is called, in this order:
    which the gate reads once the words are over, stops nothing and calls. One
    read more than 2 s after it was let go is not taken.
 2. **`name`**: `pai-name` heard the name at 0.9 or more during the line
-   or up to 1.5 s before it. A caller can enter a radio's line at any time.
+   or up to 1.5 s before it. **Offline** (`robot/online` false as the line began) 0.8 is enough, at once: no words will
+   come to settle the sound, and the lamp would look up only at the line's end, or never (E25 on Kai, 30 Dec: 0.817 and
+   0.851 waited 4.5 and 10.1 s). Not over the lamp's own words, and not asleep: there the bar stays 0.9. A caller can enter a radio's line at any time.
    When hearing separates the two, the sound belongs to the line that
    contains it, even if the earlier line was reported over much later.
    **The sound is the first sign, and the words say what it was.** At the sound the lamp looks up, at once. The line is a call if its name is
@@ -106,9 +110,11 @@ A line is called, in this order:
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
-   then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
+   go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
    of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
-   answer. The same where "Hey Lamp" itself is
+   answer. A greeting with nothing behind it is asked about like any line: until
+   30 December it called too, and that won none of 542 played calls and took "Hello?" from
+   people (hear-m2, #13196). The same as with "Hey, Lap" where "Hey Lamp" itself is
    written behind other words: a reader makes one of a beep in front, "Yes. Hey Lamp, who am I?" (29 Dec). "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
    lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
    so is that of a line called by a tap with the name in it: the
@@ -200,7 +206,7 @@ by a model, with the words as backup, and `pai-call` decides.
   says of the word counts there and then. Where `hearing/heard` says that no line has it, nobody spoke, and
   it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
   here) is a stop, said with no line. With no word in the sound it was none (a click). Where nobody could read it in no line, or the model
-  gave no answer, it is a stop over a move while the lamp says nothing, and none over its words ([0.403](contract/0.403.md)).
+  gave no answer, it is a stop over a move while the lamp says nothing, and none over its words ([0.403](contract/0.403.md)), but where a line was open in its sound whose own words nobody knows either (unread, or not told yet) and its name wasn't heard in it, it is a stop over its words too ([0.561](contract/0.561.md)): offline, whoever said "stop" over the trouble line was not heard (Kai, 29 Dec).
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said
@@ -301,7 +307,8 @@ at once. In any other the second waits for the first, and is asked only of words
 to each other, where the answer changes nothing (29 Dec, #13122). That goes by each pause anew, so a call behind other words is asked
 both at once from there on. Where nobody can say whom it was for, it is asked all the same, and nobody waits for it. A line in which its name was heard, and stands in no reading, goes the slower way too. Whether they have finished
 goes to the voice on `call/pause`: the line ends there, or stays open. Until that is there, or the words turn out to be somebody else's, `call/pause` says
-`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
+`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. In a talk with the lamp that is open without this line too (`turn.talk_without_it`, contract 0.560) half a sentence said "to a person" is held all the same:
+the judge gave away the first half of a second question in 7 of 13 that were cut in the middle (29 Dec, #13165), so the whole of it is what counts. To nobody, by a radio or on the phone holds nothing, nor does anything with no talk open. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
 caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). That is said only of a line which is the lamp's, called or by its words
 at that pause; where this is known only after it, it is said then. From then on it is asked whether they had finished by

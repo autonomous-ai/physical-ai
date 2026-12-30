@@ -26,6 +26,8 @@ pub(crate) fn question(does: &str, said: &str, since: Duration, they: &str) -> A
         .replacen("{does}", does.trim(), 1);
     Ask {
         messages: vec![json!({"role": "user", "content": rest + &quoted(they) + end.trim_end()})],
+        // For the journal alone: who asks gives it up by the clock.
+        what: "what they said of a skill",
         ..Ask::default()
     }
 }

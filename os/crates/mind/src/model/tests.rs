@@ -19,6 +19,7 @@ const WORDS: &str = "words";
 const HALF: &str = "half";
 const NOTHING: &str = "nothing";
 const SLOW: &str = "slow";
+const FINISH_AT_LIMIT: &str = "finish-at-limit";
 
 /// A door that speaks HTTP/2 without TLS: its port, and how many connections came.
 async fn door() -> (u16, Arc<AtomicUsize>) {
@@ -67,6 +68,10 @@ async fn door_that_goes() -> (u16, Arc<AtomicUsize>, Arc<tokio::sync::Notify>) {
                         let mut out = answer.send_response(head, false).unwrap();
                         let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\n";
                         out.send_data(words.into(), false).unwrap();
+                        if said.contains(FINISH_AT_LIMIT) {
+                            let finish = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n";
+                            out.send_data(finish.into(), false).unwrap();
+                        }
                         if said.contains(HALF) {
                             tokio::time::sleep(Duration::from_millis(600)).await;
                         }
@@ -1024,4 +1029,37 @@ fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
     assert_eq!(model.body(&talk).get("max_tokens"), None);
     let unsaid = Ask::line("s", WORDS, Vec::new());
     assert_eq!(model.body(&unsaid).get("max_tokens"), None);
+}
+
+/// The stop reason uses the last allowed piece. `[DONE]` crosses the limit, so the
+/// client's failure must also be a failure in the journal, despite the stop reason.
+#[tokio::test]
+async fn a_rejected_answer_is_not_whole_in_the_journal() {
+    const CHILD: &str = "PAI_MIND_JOURNAL_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let (port, _) = door().await;
+        let mut question = Ask::line("s", FINISH_AT_LIMIT, Vec::new());
+        question.most = Some(2);
+        let answer = all(over_http2(port).ask(question)).await;
+        assert_eq!(answer.last(), Some(&Piece::Failed(TOO_LONG.into())));
+        return;
+    }
+
+    // Capture this request's stderr alone, even when the suite runs in parallel.
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "model::tests::a_rejected_answer_is_not_whole_in_the_journal",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{log}");
+    let line = log
+        .lines()
+        .find(|line| line.contains("pai-mind: an ask: "))
+        .expect("missing request timing");
+    assert!(line.contains(", not whole"), "{line}");
 }

@@ -133,6 +133,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
         " --camera-helper /run/pai-eyes-camera/camera.sock ",
         " --camera-helper on ",
     ),
+    // #13050: the eyes' folder is emptied after a stop but for the run's
+    // stop note, which exit-note (run after the unit's own ExecStopPost=)
+    // takes into the crash report; the next start empties it with the rest.
+    (
+        "product/pai-eyes.service",
+        "# outlives the run that wrote it. As lampos, its owner.\n\
+         ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n\
+         ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n",
+        "# outlives the run that wrote it. As lampos, its owner. After a stop the run's stop note (stop-note.json, cloud.md,\n\
+         # \"Health and crash reports\") is left for exit-note, which runs after this line; the next start empties it with the rest.\n\
+         ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n\
+         ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 ! -name stop-note.json -delete\n",
+    ),
     // #10152: pai-control asks `pose` and `status` on the bus's npu/app, so
     // pai-npu takes no --socket and serves no npu.sock.
     (
@@ -403,7 +416,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
         }
         "product/pai-speak.service" => {
-            Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
+            Some("038e125447581e483ca64616871f5c5373faa3453004ce5691ece47cf7ea1320")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
@@ -526,9 +539,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
+        // #13110: stuffy-air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165).
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "35c42df0a0ed635fe3ab0d68de73dc8590b52031360cfee95c15739bc90d07cf",
+            "e44964f50903fef822e1856d862134d93a7c29344b19689018db2090016c83f8",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -818,7 +832,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai-thought\n",
         "InaccessiblePaths=-/var/lib/pai-thought\n\
          # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
-         InaccessiblePaths=-/var/lib/pai-speak\n",
+         InaccessiblePaths=-/var/lib/pai-speak -/run/pai-speak\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
