@@ -27,6 +27,9 @@
 //!   person speaks, told with each pause and each line's end. A model that goes by it has the whole phrase for its LINE;
 //! - `asleep`: somebody had put the lamp to sleep before the play; the real `pai-gate` runs as well (from PROGRAMS too), and opens its ears by a `sounds`
 //!   of 0.6 or more. `pai-gate` has to be built with `--features pai-bus/sim-paths` then, or it takes nothing the mind says. Said before the line, as the gate opens them for what is said from then on. The real ear tells no words then without "lamp" in them;
+//! - `thinks`: the real `pai-thought` runs as well (from PROGRAMS too, built with `--features pai-bus/sim-paths`), its model says each time that it wishes and
+//!   waits for nothing; `forgotten`: how often it has thought is counted from here; `expect thoughts N`: it asked its model just so often since, `expect thoughts-most N`: no oftener;
+//! - `slide shut|open`: the slide is closed or opened, with `asleep`;
 //! - `wait MS`;
 //! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect answers N`: it wants to just so
 //!   often; `expect answered-in MS`: each time within so many ms of the pause before; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect somebody yes|no`: `world/state` had
@@ -120,7 +123,14 @@ struct Ear {
     sounded_us: Option<u64>,
     /// With `asleep`: the slide is open, and how far the ear has listened, as a sleeping lamp's gate needs to know.
     asleep: Option<(Publisher, Publisher, Option<Instant>)>,
+    /// With `slide`: it is shut.
+    shut: bool,
+    /// With `forgotten`: since when its thoughts are counted.
+    counted_us: u64,
 }
+
+/// A thought that wishes for nothing and waits for nothing.
+const WISHES_NOTHING: &str = "seeing: a desk\nthought: nothing new\nmood: still\nmy notes: nothing\nwaits for: nothing\nactions: none";
 
 /// An error if one of the programs has ended.
 fn all_run(running: &mut [Running]) -> std::io::Result<()> {
@@ -142,6 +152,11 @@ impl Ear {
             ("pause", CallPause::TOPIC, CallPause::TYPE),
             ("voice", VoiceState::TOPIC, VoiceState::TYPE),
             ("decision", MindDecision::TOPIC, MindDecision::TYPE),
+            (
+                "thought",
+                pai_msgs::ThoughtStep::TOPIC,
+                pai_msgs::ThoughtStep::TYPE,
+            ),
         ];
         let mut listens = Vec::new();
         for (name, topic, of) in topics {
@@ -178,6 +193,8 @@ impl Ear {
             read_us: None,
             sounded_us: None,
             asleep: None,
+            shut: false,
+            counted_us: 0,
         })
     }
 
@@ -217,7 +234,7 @@ impl Ear {
         let stamp = json!({"clock_id": "boot", "at_us": now_us, "sequence": 1});
         let state = json!({"stamp": stamp, "session_id": "controls", "enabled": true, "ready": true, "buttons": [], "head_active": false,
             "base_ready": true, "base_tier": "none", "event_sequence": 0, "rejected_inputs": 0, "no_privacy_slide": false,
-            "privacy": {"stamp": stamp, "reader_session_id": "reader", "muted": false}});
+            "privacy": {"stamp": stamp, "reader_session_id": "reader", "muted": self.shut}});
         slide.publish_json(now_us, &state)?;
         let line = open.map(|(id, start_us)| json!({"id": id, "start_us": start_us}));
         heard.publish_json(now_us, &json!({"until_us": until_us, "line": line}))?;
@@ -338,6 +355,8 @@ impl Ear {
                 self.turn("speaking", None)?;
             }
             "on" => self.turn("speaking", None)?,
+            "slide" => self.shut = rest == "shut",
+            "forgotten" => self.counted_us = monotonic_us(),
             "sounds" | "sounded" => {
                 let now_us = monotonic_us();
                 let (score, greeted) = rest.split_once(' ').unwrap_or((rest, ""));
@@ -556,6 +575,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     };
     let (talk, own, none) = (at("talk.json"), at("own"), at("none.json"));
     let asleep = steps.iter().any(|(verb, _)| *verb == "asleep");
+    let thinks = steps.iter().any(|(verb, _)| *verb == "thinks");
     let mut running = vec![
         run("pai-world", &["--zone".as_ref(), "UTC".as_ref()])?,
         run("pai-speak", &["--config".as_ref(), none.as_ref()])?,
@@ -585,7 +605,31 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             "pai-gate",
             &["--state-dir".as_ref(), at("gate").as_ref()],
         )?);
+        let gate = running.last().map_or(0, |gate| gate.0.id());
+        units.started(gate, "pai-gate.service", "pai")?;
         ear.sleeps(&bus)?;
+    }
+    // Its own model beside the others': what it is asked is counted by the steps it tells.
+    let wishes_nothing =
+        json!({"turns": [{"again": true, "first_ms": 50, "every_ms": 1, "say": WISHES_NOTHING}]});
+    let thinking = pai_model_standin::Standin::start(
+        pai_model_standin::Script::parse(&wishes_nothing.to_string())
+            .map_err(std::io::Error::other)?,
+    )?;
+    if thinks {
+        put(&at("think.key"), thinking.token())?;
+        let settings = json!({"llm_base_url": thinking.base_url(), "llm_model": "scripted", "llm_credential_file": at("think.key")});
+        put(&at("think.json"), &settings.to_string())?;
+        put(&at("models"), "pai-thought qwen/qwen4-35b-a3b\n")?;
+        running.push(run(
+            "pai-thought",
+            &[
+                "--second-config".as_ref(),
+                at("think.json").as_ref(),
+                "--models".as_ref(),
+                at("models").as_ref(),
+            ],
+        )?);
     }
     // A play that begins before all three are there shows that nothing happens, and looks well.
     let end = Instant::now() + Duration::from_secs(60);
@@ -612,7 +656,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     for (verb, rest) in &steps {
         if !matches!(
             *verb,
-            "model" | "finished" | "another" | "unsure" | "expect"
+            "model" | "finished" | "another" | "unsure" | "expect" | "thinks"
         ) && !ear.step(verb, rest)?
         {
             return Err(std::io::Error::other(format!("no such step: {verb}")));
@@ -758,6 +802,17 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
                 behind.is_some_and(|ms| ms <= most())
             }
             "name-read" => name_read == (bar == "yes"),
+            "thoughts" | "thoughts-most" => {
+                let since = |(at_us, topic, _): &&(u64, &str, Value)| {
+                    *topic == "thought" && *at_us >= ear.counted_us.max(began_us)
+                };
+                let thought = ear.told.iter().filter(since).count();
+                println!("          it thought {thought} times");
+                match what {
+                    "thoughts" => thought as u64 == most(),
+                    _ => thought as u64 <= most(),
+                }
+            }
             "somebody" => ever_here == (bar == "yes"),
             "busy" => ever_busy == (bar == "yes"),
             "called" => called == Some(bar == "yes"),

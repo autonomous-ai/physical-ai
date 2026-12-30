@@ -1,0 +1,33 @@
+# Put to sleep, the lamp asks its model nothing, though people talk beside it: twice something is a little like its name, its ears open and shut again, and no word was for it
+# (the page on #13196, 30 December, 4 and 10). The real gate and the real thinking on one bus. The real ear tells no words of such a line, so none stand here.
+asleep
+thinks
+wait 2000
+# Begun anew on a sleeping lamp the program has its first thought with the first thing that happens; that one comes before the count.
+sounds 0.65
+wait 200
+line y
+wait 1500
+over
+wait 3000
+sounds 0.65
+wait 200
+line z
+wait 1500
+over
+wait 3000
+forgotten
+sounds 0.7
+wait 200
+line a
+wait 1500
+over
+wait 3000
+sounds 0.65
+wait 200
+line b
+wait 1500
+over
+wait 5000
+expect awake no
+expect thoughts 0

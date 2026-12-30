@@ -1,0 +1,30 @@
+# "Hey Lamp, what time is it?" to a sleeping lamp: it wakes and the talk answers. The thinking begins one thought for the waking and one once the talk is over, and none for each
+# thing it hears and sees meanwhile (the page on #13196, 30 December, 7 and 10).
+asleep
+thinks
+wait 2000
+# Begun anew on a sleeping lamp the program has its first thought with the first thing that happens; that one comes before the count.
+sounds 0.65
+wait 200
+line y
+wait 1500
+over
+wait 3000
+sounds 0.65
+wait 200
+line z
+wait 1500
+over
+wait 3000
+forgotten
+sounds 0.95 greeted
+wait 200
+line a
+wait 600
+grows 200 Hey Lamp, what time is it
+wait 700
+over Hey Lamp, what time is it?
+wait 17000
+expect awake yes
+expect answered yes
+expect thoughts-most 3

@@ -1,0 +1,12 @@
+# The slide is shut on a sleeping lamp and opened four seconds later: that ends the sleep, and it thinks once, not for each thing it sees again.
+# On a busy computer twice: "unmuted" and "the slide is open" come a moment apart.
+asleep
+thinks
+wait 4000
+slide shut
+wait 4000
+forgotten
+slide open
+wait 8000
+expect awake yes
+expect thoughts-most 2
