@@ -111,12 +111,23 @@ def answers_to(asked, heard_lines, voice, decided):
     of = {}
     for body in decided:
         of.setdefault(body.get("id"), set()).update([body.get("cause_id"), *(body.get("also") or [])])
+    alike = lambda one, other: difflib.SequenceMatcher(None, bare(one), bare(other)).ratio()
     replies = {}
     for name, since, until, words in asked:
-        its = {line for at, line, said in heard_lines if since <= at < until and difflib.SequenceMatcher(None, bare(words), bare(said)).ratio() >= 0.6}
-        # The voice's ask is the decision's id with the piece behind it: "d-1-s2".
-        replies[name] = {ask for ask, line in voice if ask and (line in its or its & of.get(re.sub(r"-s\d+$", "", ask), set()))}
+        near = lambda said: alike(words, said)
+        # A question of another case may be nearly the same: a line belongs to the one it's nearest to, and a line in pieces counts by its last words.
+        last = {line: said for at, line, said in sorted(heard_lines) if since <= at < until}
+        its = {line for line, said in last.items() if near(said) >= 0.6 and near(said) >= max(alike(other, said) for _, _, _, other in asked)}
+        replies[name] = {ask for ask, line in voice if ask and (line in its or its & decided_for(ask, of))}
     return replies
+
+
+def decided_for(ask, of):
+    """The lines a voice's ask was decided for. It's the decision's id, "-p2" behind it once more as the first never sounded, "-s2" for its piece: "d-1-p2-s1". An id that ends so by itself comes first."""
+    for bare_id in (ask, re.sub(r"-s\d+$", "", ask), re.sub(r"(-p\d+)?(-s\d+)?$", "", ask)):
+        if bare_id in of:
+            return of[bare_id]
+    return set()
 
 
 def verdict(told):
@@ -176,6 +187,10 @@ def test():
     lines = [(11, "l-2", "Hey Lamp, what is seven times eight?"), (13, "l-3", "Are you coming to lunch with us?")]
     linked = lambda line, *also: judge(case("back"), [(12, "a", story, True), (20, "d-9-s1", "It is fifty six.", False), (40, "c", left, False)], {"a": 70}, replies=answers_to(gap, lines, [("d-9-s1", line)], [{"id": "d-9", "cause_id": line, "also": also}]))[0][2]
     assert (linked("l-2"), linked("l-3"), linked("l-3", "l-2"), linked(None)) == ("right", "void: nothing answered in between", "right", "void: nothing answered in between")
+    assert [decided_for(ask, {"d-9": {"l-2"}, "d-9-p2": {"l-7"}}) for ask in ("d-9-s1", "d-9-p3-s1", "d-9-p2-s1", "d-8-s1")] == [{"l-2"}, {"l-2"}, {"l-7"}, set()]
+    two = [("one", 10, 30, "Hey Lamp, what is seven times eight?"), ("two", 50, 70, "Hey Lamp, what is seven times nine?")]
+    mixed = [(11, "l-2", "Hey Lamp, what is seven times"), (12, "l-2", "Hey Lamp, what is seven times nine?"), (51, "l-5", "hey lamp what is seven times nine")]
+    assert answers_to(two, mixed, [("d-1-s1", "l-2"), ("d-5-s1", "l-5")], []) == {"one": set(), "two": {"d-5-s1"}}
     assert verdict(held + [("", "wait", "right")] * 3)[-1] == "HELD" and verdict(held + [("", "wait", "by hand")] * 3)[-1] == "HELD, BUT NOT THE WAITS"
     assert "after a wait: 0 of 3 right, bar all" in verdict(held + [("", "wait", "by hand")] * 3)
     packed = {"header": {"at_unix_ms": 5}, "payload_b64": base64.b64encode(b'{"by": "lamp"}').decode()}
