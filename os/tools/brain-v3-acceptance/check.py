@@ -6188,8 +6188,10 @@ def scene_once_thing(messages, report, args, requests):
     """"Once there's a book beside you": with nobody saying a word it finds the thing that has come into its picture, and says so."""
     line = next((m for m in heard_lines(messages) if "a book beside you" in m.payload["text"].lower()), None)
     sees = [m for m in steps(messages) if "red book" in ((m.payload.get("answers") or {}).get("seeing") or "")]
-    report.check(bool(sees), "looked", f"{len(sees)} thought(s) saw the book")
-    told_once_it_happened(messages, report, args, "a book beside you", "anna's", line and line.at_us + BOOK_AFTER_US)
+    lies = line and line.at_us + BOOK_AFTER_US
+    report.check(bool(sees) and bool(line) and sees[0].at_us >= lies, "looked",
+                 f"{len(sees)} thought(s) saw the book" + (f", the first {(sees[0].at_us - lies) / 1e6:.1f} s from when it lay there" if sees and line else ""))
+    told_once_it_happened(messages, report, args, "a book beside you", "anna's", lies)
 
 
 # `once-thing.scene` lays the thing in the camera's picture at 1:15; their line is over at 0:20.
