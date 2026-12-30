@@ -4001,7 +4001,9 @@ impl Stream {
             let stop =
                 (self.answered.iter()).any(|(of, became)| of == line && *became == Became::Stop);
             let now = (to.map(|(_, to)| *to), stop);
-            let known = now.0.is_some() || stop || self.called.iter().any(|(of, _)| of == line);
+            // Either list may let a line go before the other does: only a word on it takes the place of what is kept.
+            let for_it = (self.called.iter()).any(|(of, called)| of == line && called.open);
+            let known = now.0.is_some() || stop || for_it;
             let whom = match self.whom.remove(line) {
                 Some(before) if !known => before,
                 _ => now,

@@ -5896,6 +5896,32 @@ async fn others_who_talk_for_long_ask_no_more_than_once() {
     assert_eq!(again.count(), 0, "{asked:#?}");
 }
 
+/// Whom it was for can be let go of a line sooner than that it called nobody: many lines that `pai-call` never named fill the one list alone. What is known
+/// of the sentence stays: it was told with the one question, and asks no other.
+#[tokio::test]
+async fn whom_a_sentence_was_for_is_lost_by_no_list_that_fills() {
+    use pai_msgs::SaidTo;
+    const S: u64 = 1_000_000;
+    let skills = ["sip-of-water", "stand-up"].map(|name| skill(name, "A hint.", &[], false));
+    let (model, mut stream) = Picks::stream(&[], &skills);
+    let said = Fresh {
+        said_to: vec![(format!("line-{}", 60 * S), SaidTo::Person)],
+        ..judged(60 * S, "Lunch is at one.")
+    };
+    picked(&mut stream, 60 * S, &awake(), said).await;
+    picked(&mut stream, 75 * S, &awake(), Fresh::default()).await;
+    let others = Fresh {
+        said_to: (0..60)
+            .map(|n| (format!("other-{n}"), SaidTo::Person))
+            .collect(),
+        ..Fresh::default()
+    };
+    picked(&mut stream, 76 * S, &awake(), others).await;
+    picked(&mut stream, 90 * S, &awake(), Fresh::default()).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "{asked:#?}");
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]
