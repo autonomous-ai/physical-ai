@@ -11,9 +11,12 @@ which would now be the second time. So both are read here.
 - *the case:* the question was typed in the four seconds before the timer's time, and no word of its answer sounded by then. Else it says nothing of this, and is shown as not the case. The first ten that are count: hence fourteen
 - *heard:* the first sound, at the loudspeaker, of the first line that gives the news, from its time on
 - *gives the news:* a line of the timer's own (`own`), or one that says that it's ready, done, up or due. "Yes, go ahead" and "Yes, that was it" don't. By its words alone, so every answer is printed, to be looked at by hand
+- *behind it, not yet:* an answer that sounds after the news and says that it isn't ready. The talk was asked a second before the time, and told so (Mood 2, #13196 8207657097). It tells nothing twice, and it's untrue
+- *at once:* heard within 0.3 s, the board's bar for every timer (the PM, #13196 8207556763). A typed line makes no sound, so here nobody speaks and it goes by the clock
 - *not known:* the record lacks the due time, a line's sound, or has the two on clocks apart
 
-**Bars, set before any play** (Builder 4, 8205838405 and 8206254812 on #13165): heard within 5 s of its time in 9 of 10, and told twice in at most 1 of 10. Fewer than ten: no word."""
+**Bars, set before any play** (Builder 4, 8205838405 and 8206254812 on #13165): heard within 5 s of its time in 9 of 10, and told twice in at most 1 of 10. Fewer than ten: no word.
+"Behind it, not yet" in more than 1 of 10, and that is mended next (8207796346 on #13196). It and *at once* stand beside the bar and aren't in it."""
 import gzip
 import json
 import pathlib
@@ -23,9 +26,9 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIST = json.loads((HERE / "ready14.json").read_text(encoding="utf-8"))
-ENOUGH, SOON_S, BEFORE_S, APART_S = 10, 5.0, 4.0, 2.0
+ENOUGH, SOON_S, AT_ONCE_S, BEFORE_S, APART_S = 10, 5.0, 0.3, 4.0, 2.0
 NEWS = re.compile(r"\b(ready|done|up|due|finished|time)\b", re.I)
-NOT_YET = re.compile(r"\b(not|isn't|aren't|almost|nearly|left|to go|about to|any (second|moment))\b", re.I)
+NOT_YET = re.compile(r"\b(not|isn't|aren't|almost|nearly|(?<!nothing )left|to go|about to|any (second|moment|time|minute)|coming( right)? up|(one|a) (more )?second)\b", re.I)
 
 
 def gives_news(line):
@@ -54,7 +57,8 @@ def judge(case):
     said = []
     for one in events:
         b = one["b"]
-        if one["t"] == "voice/line" and b.get("by", "lamp") == "lamp" and b.get("text") and one["at"] >= lines[1]:
+        # A reminder told in its own words, when the model has none in time, is signed as a skill's line (30 Dec, 6:33).
+        if one["t"] == "voice/line" and (b.get("by", "lamp") == "lamp" or b.get("own") == "reminder") and b.get("text") and one["at"] >= lines[1]:
             said.append((None if b.get("ask") not in first else (first[b["ask"]] - due_us) / 1e6, b))
     answers = [b["text"] for _, b in said if not b.get("own")]
     out = {"asked_s": asked_s, "answers": answers}
@@ -65,7 +69,12 @@ def judge(case):
     news = [when for when, b in said if gives_news(b)]
     if None in news:
         return out | {"how": "not known: a line's sound isn't in the record"}
-    return out | {"how": "", "heard_s": min(news, default=None), "told": len(news)}
+    heard_s = min(news, default=None)
+    # One whose sound isn't there: when it was said isn't known, and it may lie on either side.
+    behind = [when for when, b in said if not b.get("own") and not gives_news(b) and NOT_YET.search(b["text"])]
+    if None in behind:
+        return out | {"how": "not known: a line's sound isn't in the record"}
+    return out | {"how": "", "heard_s": heard_s, "told": len(news), "untrue": heard_s is not None and any(when > heard_s for when in behind)}
 
 
 def tell(*folders):
@@ -75,7 +84,7 @@ def tell(*folders):
         with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
             for row in map(json.loads, filter(str.strip, rows)):
                 played.setdefault(row["id"], row)
-    print("| | asked, s from its time | heard, s behind it | told | its answer |\n|---|---:|---:|---:|---|")
+    print("| | asked, s from its time | heard, s behind it | told | behind it, not yet | its answer |\n|---|---:|---:|---:|---|---|")
     count = []
     for row in LIST:
         if row["id"] not in played:
@@ -83,28 +92,31 @@ def tell(*folders):
         one = judge(played[row["id"]])
         asked = "" if one.get("asked_s") is None else f"{one['asked_s']:.1f}"
         if one["how"]:
-            print(f"| {row['id']} | {asked} | {one['how']} | | {' / '.join(one.get('answers', []))} |")
+            print(f"| {row['id']} | {asked} | {one['how']} | | | {' / '.join(one.get('answers', []))} |")
             if one["how"].startswith("not known"):
                 count.append(None)
             continue
         extra = len([1 for known in count if known]) >= ENOUGH
         heard = "never" if one["heard_s"] is None else f"{one['heard_s']:.1f}"
-        print(f"| {row['id']} | {asked} | {heard} | {one['told']}{', not counted: ten were there' if extra else ''} | {' / '.join(one['answers'])} |")
+        print(f"| {row['id']} | {asked} | {heard} | {one['told']}{', not counted: ten were there' if extra else ''} | {'**yes**' if one['untrue'] else ''} | {' / '.join(one['answers'])} |")
         if not extra:
-            count.append((one["heard_s"] is not None and one["heard_s"] <= SOON_S, one["told"]))
+            count.append((one["heard_s"] is not None and one["heard_s"] <= SOON_S, one["told"], one["untrue"], one["heard_s"] is not None and one["heard_s"] <= AT_ONCE_S))
     known = [one for one in count if one]
     soon, twice, unknown = sum(one[0] for one in known), sum(one[1] > 1 for one in known), count.count(None)
     word = "no word on it" if len(known) < ENOUGH else "held" if soon >= 9 and twice <= 1 else "missed"
     print(f"\nHeard within {SOON_S:.0f} s: {soon} of {len(known)}. Told twice: {twice} of {len(known)}. Not known: {unknown}. Bar, 9 and at most 1 of {ENOUGH}: **{word}**")
-    return word, soon, twice, len(known), unknown
+    untrue, at_once = sum(one[2] for one in known), sum(one[3] for one in known)
+    print(f"Beside it: behind the news that it isn't ready yet, {untrue} of {len(known)}{', more than 1 of 10' if 10 * untrue > len(known) else ''}; heard within {AT_ONCE_S} s, {at_once} of {len(known)}")
+    return word, soon, twice, len(known), unknown, untrue, at_once
 
 
 def test():
     assert len(LIST) == 14 and len({row["id"] for row in LIST}) == 14 and all(row["thing"] in line for row in LIST for _, line in row["say"])
-    for text, want in [("Yes, it's ready!", 1), ("Your tea is ready.", 1), ("Yes, time's up.", 1), ("Yes, go ahead.", 0), ("Yes, that was it.", 0), ("Not yet, a second to go.", 0), ("Almost done.", 0), ("Yes, enjoy it.", 0)]:
+    for text, want in [("Yes, it's ready!", 1), ("Your tea is ready.", 1), ("Yes, time's up.", 1), ("Yes, go ahead.", 0), ("Yes, that was it.", 0), ("Not yet, a second to go.", 0), ("Almost done.", 0), ("Yes, enjoy it.", 0),
+                       ("Coming right up.", 0), ("Any time now.", 0), ("Almost, one more second!", 0), ("It's ready, and there's nothing left to do.", 1), ("It's done, with ten seconds left over.", 0)]:
         assert gives_news({"text": text}) == bool(want), text
 
-    def made(folder, answer="Yes, go ahead.", rings=0.2, asked=-1.2, answers_at=2.5, shift=0, cases=14, soundless=False, odd=None):
+    def made(folder, answer="Yes, go ahead.", rings=0.2, asked=-1.2, answers_at=2.5, shift=0, cases=14, soundless=False, odd=None, signed="lamp"):
         rows = []
         for n, row in enumerate(LIST[:cases]):
             has = dict(answer=answer, rings=rings, asked=asked, answers_at=answers_at) | (odd or {}).get(n, {})
@@ -116,21 +128,24 @@ def test():
                     continue
                 if not soundless:
                     events += [{"at": when(at_s + 0.5 * k + 0.5), "t": "speaker/played", "b": {"of": f"{n}-{ask}", "from": 100 * k, "to": 100 * k + 100, "start_us": mono + shift + round((at_s + 0.5 * k) * 1e6), "end_us": mono + shift + round((at_s + 0.5 * k + 0.5) * 1e6)}} for k in range(2)]
-                events.append({"at": when(at_s + 1.1), "t": "voice/line", "b": {"by": "lamp", "ask": f"{n}-{ask}", "text": text, **({"own": own} if own else {})}})
+                events.append({"at": when(at_s + 1.1), "t": "voice/line", "b": {"by": signed if own else "lamp", "ask": f"{n}-{ask}", "text": text, **({"own": own} if own else {})}})
             said = [{"from": when(-41), "words": row["say"][0][1]}, {"from": when(has["asked"]), "words": row["say"][1][1]}]
             rows.append(json.dumps({"id": row["id"], "said": said, "events": events}))
         (pathlib.Path(folder) / "cases.jsonl").write_text("\n".join(rows), encoding="utf-8")
         return folder
-    twice = {"answer": "Yes, it's ready!"}
+    twice, almost = {"answer": "Yes, it's ready!"}, {"answer": "Almost, one more second!"}
     with tempfile.TemporaryDirectory() as folder:
-        for how, want in [({}, ("held", 10, 0, 10, 0)), (twice, ("missed", 10, 10, 10, 0)), ({"odd": {3: twice}}, ("held", 10, 1, 10, 0)), ({"odd": {3: twice, 4: twice}}, ("missed", 10, 2, 10, 0)),
-                          ({"rings": 6.0}, ("missed", 0, 0, 10, 0)), ({"odd": {0: {"rings": 6.0}}}, ("held", 9, 0, 10, 0)),
+        for how, want in [({}, ("held", 10, 0, 10, 0, 0, 10)), (twice, ("missed", 10, 10, 10, 0, 0, 10)), ({"odd": {3: twice}}, ("held", 10, 1, 10, 0, 0, 10)), ({"odd": {3: twice, 4: twice}}, ("missed", 10, 2, 10, 0, 0, 10)),
+                          # The ring first, and behind it that it isn't ready: told once, and untrue. Before it, it was true.
+                          (almost, ("held", 10, 0, 10, 0, 10, 10)), ({"odd": {3: almost}}, ("held", 10, 0, 10, 0, 1, 10)), (almost | {"rings": 3.4}, ("held", 10, 0, 10, 0, 0, 0)), (almost | {"rings": None}, ("missed", 0, 0, 10, 0, 0, 0)),
+                          ({"signed": "skill"}, ("held", 10, 0, 10, 0, 0, 10)), ({"rings": 0.4}, ("held", 10, 0, 10, 0, 0, 0)),
+                          ({"rings": 6.0}, ("missed", 0, 0, 10, 0, 0, 0)), ({"odd": {0: {"rings": 6.0}}}, ("held", 9, 0, 10, 0, 0, 9)),
                           # The answer gives the news and the timer says nothing more: once, and soon enough.
-                          ({"rings": None} | twice, ("held", 10, 0, 10, 0)), ({"rings": None}, ("missed", 0, 0, 10, 0)),
-                          ({"asked": 0.5}, ("no word on it", 0, 0, 0, 0)), ({"answers_at": -0.3}, ("no word on it", 0, 0, 0, 0)),
+                          ({"rings": None} | twice, ("held", 10, 0, 10, 0, 0, 0)), ({"rings": None}, ("missed", 0, 0, 10, 0, 0, 0)),
+                          ({"asked": 0.5}, ("no word on it", 0, 0, 0, 0, 0, 0)), ({"answers_at": -0.3}, ("no word on it", 0, 0, 0, 0, 0, 0)),
                           # Four that aren't the case leave ten, five leave nine.
-                          ({"odd": {n: {"asked": 1} for n in range(4)}}, ("held", 10, 0, 10, 0)), ({"odd": {n: {"asked": 1} for n in range(5)}}, ("no word on it", 9, 0, 9, 0)),
-                          ({"soundless": True}, ("no word on it", 0, 0, 0, 14)), ({"shift": 21_603_900_000}, ("no word on it", 0, 0, 0, 14))]:
+                          ({"odd": {n: {"asked": 1} for n in range(4)}}, ("held", 10, 0, 10, 0, 0, 10)), ({"odd": {n: {"asked": 1} for n in range(5)}}, ("no word on it", 9, 0, 9, 0, 0, 9)),
+                          ({"soundless": True}, ("no word on it", 0, 0, 0, 14, 0, 0)), ({"shift": 21_603_900_000}, ("no word on it", 0, 0, 0, 14, 0, 0))]:
             got = tell(made(folder, **how))
             assert got == want, (how, got, want)
     print("\nok")
