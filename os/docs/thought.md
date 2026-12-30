@@ -869,13 +869,16 @@ the step was told. Nothing the stream does reads them, and no step waits for the
   when each picture was taken and how many KB they are together, never a picture.
 - **`answered`:** all the model wrote, how it ended, and in ms from the ask on when its first words came (`first_ms`), when its last did (`last_ms`), and, where it was asked for its actions first, when those were all there (`acts_ms`)
   and when the step took it up (`took_ms`).
-- **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
+- **`looked`:** each look at a picture that was asked of the model (`describe.rs`), by its own id (`look-` and when the picture was taken): all it answered, how it ended (`written`, `same`, `failed`),
+  when its picture was taken (`picture`) and the older one beside it (`beside`), and what it was asked for (`cause`): `new_place`, it kept no picture of that place; `other`, the place shows something else, in
+  `cells` of 100; `restless`, something there never stops moving; `unread`, the lamp couldn't tell the two apart by itself. A look that wasn't needed has no row; the journal counts those.
+- **What has no words, only ids and times:** each look and each step while the conversation holds a line of self-harm
   (`care` on `hearing/line`). It ends with a fresh conversation, once nothing said or noted before it, nor
   a moment it chose to keep before it, is told either. A forget, of everything or of one thing, lets all of
   that go. Such a step says so on `thought/step` (`withheld`), so the talker keeps what it says from it
   out of the record too.
-- **Not in it:** the summaries of the day so far, and the descriptions of the pictures, which have their
-  own day above. A summary is in the next step's text.
+- **Not in it:** the summaries of the day so far, nor any picture. The descriptions have their
+  own day above too. A summary is in the next step's text.
 
 ### A moment kept for good
 

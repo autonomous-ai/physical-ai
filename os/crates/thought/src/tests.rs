@@ -10322,6 +10322,36 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
     assert!(ms("first_ms") >= 60, "what it did meanwhile came first");
     assert_eq!(first[1].facts["pictures_kb"], 4);
     assert_eq!(first[2].words["text"], RECORD);
+    // A look at a picture has a row of its own, with what it was asked for.
+    let looked = crate::describe::Looked {
+        why: crate::describe::For {
+            cause: "other",
+            cells: Some(3),
+        },
+        picture_us: 900_000,
+        beside_us: Some(400_000),
+        took_ms: 700,
+        ended: "same",
+        answer: Ok("changed: no".into()),
+    };
+    let look = stream.look_begins(900_000, &view).unwrap();
+    let under_way = stream.look_begins(950_000, &view).unwrap();
+    stream.look_ended(look, 1_700_000, &looked);
+    let row = rows().pop().unwrap();
+    assert_eq!(
+        (row.id.as_str(), row.what.as_str()),
+        ("look-900000", "looked")
+    );
+    assert_eq!(
+        (&row.facts["cause"], &row.facts["cells"]),
+        (&json!("other"), &json!(3))
+    );
+    assert_eq!(
+        (&row.facts["picture"], &row.facts["beside"]),
+        (&json!(900_000), &json!(400_000))
+    );
+    assert_eq!(row.words["text"], "changed: no");
+    row.check().unwrap();
     // A line of self-harm: the steps that hold it leave no words, those after it too.
     let care = Fresh {
         lines: vec!["{\"line\":\"line-7\"}".into()],
@@ -10335,7 +10365,13 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
         stream.poll(at_us, &view, Fresh::default());
     }
     settle().await;
+    // Nor does a look, one that was under way before it too.
+    stream.look_ended(under_way, 11_500_000, &looked);
+    let look = stream.look_begins(11_600_000, &view).unwrap();
+    stream.look_ended(look, 11_700_000, &looked);
     let mut held = rows();
+    let looks = held.iter().filter(|row| row.what == "looked");
+    assert!(looks.clone().count() == 2 && looks.clone().all(|row| row.words.is_empty()));
     held.retain(|row| row.withheld == Some(Withheld::Care));
     let ids: std::collections::HashSet<_> = held.iter().map(|row| &row.id).collect();
     assert!(ids.len() > 1, "{ids:?}");

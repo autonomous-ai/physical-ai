@@ -3061,6 +3061,25 @@ impl Stream {
         self
     }
 
+    /// The day's record of a look at the picture taken at `picture_us` ([`crate::describe`]), from its ask on: a forget from here on takes its words.
+    pub fn look_begins(&self, picture_us: u64, view: &View) -> Option<About> {
+        let (record, _) = self.record.as_ref()?;
+        let mut about = record.about(&format!("look-{picture_us}"));
+        about.knows(view.forgot_us());
+        if let Some(why) = self.withheld {
+            about.withhold(why);
+        }
+        Some(about)
+    }
+
+    /// How that look ended. While a step's own words are withheld, so are the look's: it tells how somebody in need seems.
+    pub fn look_ended(&self, mut about: About, now_us: u64, looked: &crate::describe::Looked) {
+        if let Some(why) = self.withheld {
+            about.withhold(why);
+        }
+        crate::day_rows::looked(&about, now_us, looked);
+    }
+
     /// How many pictures a moment shows when something moves or someone speaks (`--pictures`),
     /// at least one and at most [`PICTURES_MOST`].
     pub fn showing(mut self, pictures: usize) -> Self {

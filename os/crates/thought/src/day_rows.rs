@@ -105,6 +105,30 @@ pub(crate) fn came_back(
     about.row("answered", at_us, facts, words, Vec::new());
 }
 
+/// The row for a look at a picture that ended at `at_us` ([`crate::describe`]): what it was asked for, by what the lamp itself could tell, when its
+/// pictures were taken, and all the model wrote. One that wasn't asked, as nothing else was there, has none.
+pub(crate) fn looked(about: &About, at_us: u64, looked: &crate::describe::Looked) {
+    let facts = json!({
+        "cause": looked.why.cause,
+        "cells": looked.why.cells,
+        "picture": looked.picture_us,
+        "beside": looked.beside_us,
+        "ended": looked.ended,
+        "took_ms": looked.took_ms,
+    });
+    let (text, why) = match &looked.answer {
+        Ok(text) => (Some(text), None),
+        Err(why) => (None, Some(why)),
+    };
+    about.row(
+        "looked",
+        at_us,
+        facts,
+        json!({"text": text, "why": why}),
+        Vec::new(),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

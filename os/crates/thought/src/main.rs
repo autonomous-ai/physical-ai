@@ -1227,6 +1227,8 @@ fn run(args: Args) -> Result<(), String> {
             Err(error) => eprintln!("pai-thought: the day's record: {error}"),
         }
         let mut describer = Describer::new(Arc::clone(&model));
+        // The day's record of the look under way.
+        let mut looking = None;
         // What the last step said it felt, for the day's descriptions.
         let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
@@ -1670,7 +1672,9 @@ fn run(args: Args) -> Result<(), String> {
                     // The wall clock when it was taken, not when it came.
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
-                        describer.show(&frame, now, at_ms);
+                        if describer.show(&frame, now, at_ms) {
+                            looking = stream.look_begins(frame.at_us, &view);
+                        }
                     }
                     if let Some(at_ms) = wall_ms {
                         moments.saw(frame.clone(), at_ms);
@@ -1700,6 +1704,11 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                if let Some(looked) = describer.take_looked()
+                    && let Some(about) = looking.take()
+                {
+                    stream.look_ended(about, now, &looked);
+                }
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }

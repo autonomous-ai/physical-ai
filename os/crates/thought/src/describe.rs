@@ -189,8 +189,44 @@ fn yes_or_no(text: &str) -> Option<bool> {
     }
 }
 
+/// What a look was asked for: the codes its row in the day's record has ([`crate::day_rows::looked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct For {
+    /// `new_place`: it kept no picture of that place. `other`: the place shows something else. `restless`: something never stops moving
+    /// there. `unread`: one of the two pictures couldn't be told apart from the other by the lamp itself.
+    pub cause: &'static str,
+    /// How many of 100 cells were different then, where that could be told.
+    pub cells: Option<usize>,
+}
+
+/// One look that has ended, for the day's record.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Looked {
+    pub why: For,
+    /// When its picture was taken, and the older one it was shown beside it, if there was one.
+    pub picture_us: u64,
+    pub beside_us: Option<u64>,
+    pub took_ms: u64,
+    /// `written`, `same` or `failed`.
+    pub ended: &'static str,
+    /// All the model wrote, or why nothing came.
+    pub answer: Result<String, String>,
+}
+
+/// Never its words.
+impl std::fmt::Debug for Looked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Looked({:?} at {}, {})",
+            self.why, self.picture_us, self.ended
+        )
+    }
+}
+
 struct Running {
     call: Call,
+    why: For,
     /// The picture it is asked about.
     frame: Frame,
     at_ms: u64,
@@ -242,6 +278,8 @@ pub struct Describer {
     /// When a place last showed nothing else and wasn't asked of, and that, until it is taken ([`Self::taken`]).
     unasked_us: Option<u64>,
     unasked: Option<Ended>,
+    /// The last look that ended, until it is taken ([`Self::take_looked`]).
+    looked: Option<Looked>,
     /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
     somebody: bool,
@@ -261,6 +299,7 @@ impl Describer {
             views: Pictures::still_at_most(STILL),
             unasked_us: None,
             unasked: None,
+            looked: None,
             who: Who::default(),
             somebody: false,
             places: Vec::new(),
@@ -292,7 +331,7 @@ impl Describer {
     }
 
     /// A new picture at `now_us`, taken at `at_ms` on the wall clock: described if none is being
-    /// described, [`EVERY`] has passed, and it isn't known what it shows ([`Self::is_known`]). Whether it is.
+    /// described, [`EVERY`] has passed, and it isn't known what it shows ([`Self::asks_for`]). Whether it is.
     pub fn show(&mut self, frame: &Frame, now_us: u64, at_ms: u64) -> bool {
         // Seen while one is being described too, or whatever moved meanwhile would count as still.
         let seen = self.views.is_due(frame.at_us);
@@ -305,9 +344,9 @@ impl Describer {
         if self.running.is_some() || !due {
             return false;
         }
-        if self.is_known(frame, seen, now_us, at_ms) {
+        let Some(why) = self.asks_for(frame, seen, now_us, at_ms) else {
             return false;
-        }
+        };
         let taken = |frame: &Frame| ago(now_us.saturating_sub(frame.at_us));
         // A picture between two places is of both: the one written last knows the most.
         let last =
@@ -345,6 +384,7 @@ impl Describer {
         };
         self.running = Some(Running {
             call: Call::start(&self.model, ask, self.within),
+            why,
             frame: frame.clone(),
             at_ms,
             asked: Instant::now(),
@@ -360,26 +400,32 @@ impl Describer {
         true
     }
 
-    /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
+    /// What the model is asked of this one for, `seen` among those that are told apart; none if it needn't be. What it said last of the place holds while
     /// that shows nothing else, and the day is told so, as when the model says it. Where something does, it is asked once nothing moves:
     /// a hand that puts a cup down is not what is there afterwards. What never rests isn't waited for ([`RESTLESS`]).
-    fn is_known(&mut self, frame: &Frame, seen: bool, now_us: u64, at_ms: u64) -> bool {
+    fn asks_for(&mut self, frame: &Frame, seen: bool, now_us: u64, at_ms: u64) -> Option<For> {
+        let why = |cause, cells| Some(For { cause, cells });
         let Some(place) =
             (self.places.iter_mut().rev()).find(|place| same_place(place.frame.pose, frame.pose))
         else {
-            return false;
+            return why("new_place", None);
         };
         if !seen {
-            return true;
+            return None;
         }
         let (Some(answered), Some(newest)) = (&place.answered, self.views.newest()) else {
-            return false;
+            return why("unread", None);
         };
-        if newest.differs(answered) > 0 {
+        let cells = newest.differs(answered);
+        if cells > 0 {
             let long = RESTLESS.as_micros() as u64;
             let asked = |began| now_us.saturating_sub(began) < long;
             let endless = self.views.restless_for_us() >= long && !self.began_us.is_some_and(asked);
-            return !self.views.is_still() && !endless;
+            return match (self.views.is_still(), endless) {
+                (true, _) => why("other", Some(cells)),
+                (false, true) => why("restless", Some(cells)),
+                (false, false) => None,
+            };
         }
         place.looked_us = frame.at_us;
         let told = (self.unasked_us)
@@ -392,7 +438,7 @@ impl Describer {
                 at_ms,
             });
         }
-        true
+        None
     }
 
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
@@ -402,6 +448,7 @@ impl Describer {
         }
         let answer = self.running.as_mut()?.call.taken()?;
         let Running {
+            why,
             frame,
             at_ms,
             asked,
@@ -411,9 +458,10 @@ impl Describer {
             beside,
             ..
         } = self.running.take()?;
-        let took = asked.elapsed();
-        let ended = match (answer.map(|answer| read(&answer)), beside) {
-            (Err(why), _) => Ended::Failed(why),
+        let took_ms = asked.elapsed().as_millis() as u64;
+        let (picture_us, beside_us) = (frame.at_us, beside.map(|beside| beside.of_us));
+        let ended = match (answer.as_deref().map(read), beside) {
+            (Err(why), _) => Ended::Failed(why.clone()),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
             (
                 Ok(Said {
@@ -469,13 +517,27 @@ impl Describer {
             }
             (Ok(_), _) => Ended::Failed("no line that says what is seen".to_owned()),
         };
-        match ended {
-            Ended::Written { .. } => self.cost.written += 1,
-            Ended::Same { .. } => self.cost.same += 1,
-            Ended::Failed(_) => self.cost.failed += 1,
-        }
-        self.cost.longest_ms = self.cost.longest_ms.max(took.as_millis() as u64);
+        let (many, how) = match ended {
+            Ended::Written { .. } => (&mut self.cost.written, "written"),
+            Ended::Same { .. } => (&mut self.cost.same, "same"),
+            Ended::Failed(_) => (&mut self.cost.failed, "failed"),
+        };
+        *many += 1;
+        self.cost.longest_ms = self.cost.longest_ms.max(took_ms);
+        self.looked = Some(Looked {
+            why,
+            picture_us,
+            beside_us,
+            took_ms,
+            ended: how,
+            answer,
+        });
         Some(ended)
+    }
+
+    /// The look that has just ended, once: what it was asked for and all it answered. None for one that wasn't asked of the model.
+    pub fn take_looked(&mut self) -> Option<Looked> {
+        self.looked.take()
     }
 
     /// What they cost since this was last asked.
@@ -490,6 +552,7 @@ impl Describer {
         self.places.clear();
         self.views.forget();
         self.unasked = None;
+        self.looked = None;
     }
 }
 
@@ -624,8 +687,14 @@ mod tests {
 
     /// Of a desk where nothing changes the model is asked once, and the day still hears that it is so. A cup is asked of once the hand has
     /// gone, and what the model has said of a picture, a no as well, holds until there is another one (the product owner, 30 December, #13196).
+    /// Each look says once what it was asked for, and what it was answered.
     #[tokio::test]
     async fn it_asks_only_of_a_place_that_shows_something_else() {
+        let looked = |describer: &mut Describer| {
+            let looked = describer.take_looked().expect("a look");
+            assert_eq!(describer.take_looked(), None);
+            looked
+        };
         let (model, mut describer) = describer(&[
             "seen: A desk.",
             "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk and a cup.",
@@ -633,12 +702,20 @@ mod tests {
         ]);
         let still = looks(&mut describer, 0..60, false, false).await;
         assert_eq!(still, (vec![0], vec![10, 20, 30, 40, 50]));
+        let first = looked(&mut describer);
+        assert_eq!((first.why.cause, first.why.cells), ("new_place", None));
+        assert_eq!((first.beside_us, first.ended), (None, "written"));
+        assert_eq!(first.answer.as_deref(), Ok("seen: A desk."));
         let hand = looks(&mut describer, 60..75, true, true).await;
         assert_eq!(hand, (vec![], vec![]), "a hand puts it there");
         let cup = looks(&mut describer, 75..100, true, false).await;
         assert_eq!(cup, (vec![78], vec![88, 98]), "the hand has gone");
+        let found = looked(&mut describer);
+        assert!(found.why.cause == "other" && found.why.cells > Some(0));
+        assert_eq!((found.picture_us, found.beside_us), (78 * S, Some(0)));
         let gone = looks(&mut describer, 100..125, false, false).await;
         assert_eq!(gone, (vec![103], vec![113, 123]), "it overlooks that");
+        assert_eq!(looked(&mut describer).ended, "same");
         let cost = describer.take_cost();
         assert_eq!((cost.asked, cost.same, cost.unasked), (3, 1, 9));
         // Beside the picture it wrote down, as before.
@@ -683,6 +760,8 @@ mod tests {
         looks(&mut describer, 0..20, false, false).await;
         let cup = looks(&mut describer, 20..50, true, false).await;
         assert_eq!(cup, (vec![23, 33], vec![43]));
+        let last = describer.take_looked().unwrap();
+        assert_eq!((last.why.cause, last.ended), ("other", "same"));
         // Nor does what it knew outlive the camera's yes.
         describer.let_go();
         assert!(describer.show(&desk(50 * S, 0, true, None), 50 * S, 50_000));
