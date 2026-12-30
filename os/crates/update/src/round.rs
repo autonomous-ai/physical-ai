@@ -902,7 +902,11 @@ impl Run<'_, '_> {
         if !self.config.apply {
             return;
         }
-        if self.judge_writer() {
+        // Proving an older writer can free its recovery slot in this
+        // round. Only wait if the writer still needs that slot (#13205).
+        if self.judge_writer()
+            && crate::writer_swap::unproven(&self.config.root, self.records.folder())
+        {
             return;
         }
         let folder = self.records.folder().to_owned();
@@ -953,7 +957,7 @@ impl Run<'_, '_> {
 
     /// A writer refreshed and not proved yet is never refreshed over: its
     /// `back` that failed puts it back, and one that ended well since proves
-    /// it. Until either, it is waited on (`true`). Also on the old OS
+    /// it. Returns true if there was a writer to judge. Also on the old OS
     /// before its move (`updater_only`), which never refreshes a writer:
     /// one refreshed while the new OS ran, before a return, is judged there
     /// too, or the updater's own switch would wait on it for ever (Alex and
@@ -1604,14 +1608,25 @@ impl Run<'_, '_> {
                     Err(Outcome::UpToDate(_)) => Vec::new(),
                     other => other?,
                 };
-                self.parts_owed(state, &manifest, &envelope)?;
+                // After a rename the previous writer may reject the new
+                // paths. Leave the files owed until this updater can write them.
+                if self.config.writer_from.as_ref().is_none_or(|running| {
+                    crate::writer_swap::holds(&self.config.root, running.bytes())
+                }) {
+                    self.parts_owed(state, &manifest, &envelope)?;
+                }
                 // A retired unit the round that took this build could not
                 // retire (its stop refused, or that round's updater older
                 // than this one): retired now, at the same build (#13093).
-                let installed = installed_units(self.config).map_err(|error| {
-                    Outcome::Failed(format!("the units cannot be read: {error}"))
-                })?;
-                self.retiring = self.retiring_here(&manifest, &installed);
+                // Only a managed updater retires, so the units are read only
+                // then: a root of no units (the publisher's verify-only
+                // check) stays up to date without examining them.
+                if self.managed_updater() {
+                    let installed = installed_units(self.config).map_err(|error| {
+                        Outcome::Failed(format!("the units cannot be read: {error}"))
+                    })?;
+                    self.retiring = self.retiring_here(&manifest, &installed);
+                }
                 if changes.is_empty() && self.setting_writes.is_empty() && self.retiring.is_empty()
                 {
                     return Err(Outcome::UpToDate(manifest.sequence));

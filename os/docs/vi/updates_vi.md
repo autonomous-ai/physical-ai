@@ -2144,7 +2144,13 @@ công tắc ảnh hệ thống vẫn ghi như trước.
 Đèn đã chạy bản dựng như vậy mà chưa có tệp của part, như đèn 21233 sau
 migration job (job không ghi tệp nào của ảnh hệ thống, #12192 R16b trên
 25554), hay đèn mà part chỉ được nhận ra sau lần chuyển, sẽ nhận các tệp đó ở
-lượt kế tiếp (`Run::parts_owed`): lượt đó đọc part, ghi nhận part, lập kế hoạch
+lượt đầu tiên mà settings writer trùng với `lamp-update` đang chạy
+(`Run::parts_owed`, #13205). Đèn đã lên 21233 trước khi đổi tên có thể vẫn
+còn writer của 21233, và writer đó không ghi được vào các đường dẫn mới.
+Khi writer chưa trùng, kể cả khi thiếu writer hoặc bản `lamp-update` đang
+chạy đã bị loại vĩnh viễn khỏi vai trò writer, các tệp vẫn còn nợ và lượt
+đó không ghi `parts-seen`.
+Khi đã trùng, lượt đó đọc part, ghi nhận part, lập kế hoạch
 cho cùng tập tệp đó, rồi chuyển sang chính bản dựng đang chạy chỉ với các tệp
 đó. Khi một lượt thấy không còn gì phải ghi (không có part, tệp đã là của bản
 dựng hoặc được giữ lại, hoặc bản dựng đã bị trả lại trên đèn này), `parts-seen`

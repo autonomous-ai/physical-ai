@@ -28,7 +28,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/phonon/src/main.rs`](../../../os/crates/phonon/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-phonon.service`
-- **Tests:** beside the code
+- **Tests:** beside the code and in `os/crates/phonon/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-phonon`.
 - **Scenes that check a topic it writes:** none
 

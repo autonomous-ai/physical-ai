@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import difflib
+import functools
 import hashlib
 import http.client
 import io
 import json
 import re
 import shutil
+import ssl
 import sys
 import tempfile
 import time
@@ -27,6 +29,16 @@ SKIP = {"__pycache__", "node_modules", "venv"}
 
 class Unreachable(LampError):
     """The site did not answer."""
+
+
+class Interrupted(Unreachable):
+    """A relay between here and the site answered in its place (502 to 504), or the line broke: safe to ask again."""
+
+
+# What a broken line raises. No connection at all, a refused one and a timeout are not in it: those are said at once.
+BROKEN = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, ssl.SSLEOFError,
+          http.client.IncompleteRead, http.client.BadStatusLine)
+RETRY_S = 60                    # no new try begins later than this; the pauses are env_submit.RETRY_PAUSES
 
 
 def pack(folder):
@@ -111,6 +123,25 @@ def remove(args, name):
     return 0
 
 
+def _patient(ask):
+    """`ask`, and when it was interrupted, again after a growing pause, a few times. Only for reading: nothing that
+    sends a program or an environment comes through here."""
+    @functools.wraps(ask)
+    def asked(*args):
+        until = time.monotonic() + RETRY_S
+        for tried, pause in enumerate(env_submit.RETRY_PAUSES):
+            try:
+                return ask(*args)
+            except Interrupted:
+                if time.monotonic() + pause > until:
+                    raise
+                if not tried:
+                    print(f"Could not reach {env_submit.site()}. Trying again…", file=sys.stderr, flush=True)
+                time.sleep(pause)
+        return ask(*args)
+    return asked
+
+
 def _get(path, most):
     """A file of the site, or None when there is no such thing. Signed in, it is asked for as that person: an environment
     that is not approved yet is its author's alone. No redirects, so the sign-in goes nowhere else."""
@@ -125,18 +156,24 @@ def _get(path, most):
             return None
         if response.status == 401:      # (Unreachable, so what is already here still opens)
             raise Unreachable("Your sign-in expired. Run pai login, then retry.")
+        if response.status in (502, 503, 504):
+            raise http.client.BadStatusLine(str(response.status))
         if response.status != 200:
             raise http.client.HTTPException()
         data = response.read(most + 1)
         if len(data) > most:
             raise http.client.HTTPException()
+        if response.length:             # (read() with a size does not say that the line broke before the end)
+            raise http.client.IncompleteRead(data, response.length)
         return data
     except (OSError, http.client.HTTPException) as error:
-        raise Unreachable(f"Could not reach {env_submit.site()}. Check your connection and try again.") from error
+        kind = Interrupted if isinstance(error, BROKEN) else Unreachable
+        raise kind(f"Could not reach {env_submit.site()}. Check your connection and try again.") from error
     finally:
         connection.close()
 
 
+@_patient
 def published(name):
     """What the site says of an environment somebody sent it, or None when the site has none. Any other answer, such as
     a sign-in page of the network, does not say that."""
@@ -176,7 +213,8 @@ def fetch(name, trust):
     mine = environments.created(name)
     if mine is not None and mine != folder.resolve():
         return False
-    found = published(name)
+    # A copy that is here opens at once, connection or not: then the site is asked only once.
+    found = (published if mine is None else published.__wrapped__)(name)
     if found is None:
         return False
     # The version and the site it came from: a change of either is somebody's new code.
@@ -187,7 +225,7 @@ def fetch(name, trust):
     if not trust:
         raise ValueError(f"{name} was made by {_words(found.get('author'))} and {'has a new version on' if mine else 'comes from'} {env_submit.site()}. "
                          f"It runs their code on your computer. If you trust it, run pai env open {name} --trust.")
-    data = _get(f"/api/environments/{name}/source", LIMIT + 1_000_000)
+    data = _patient(_get)(f"/api/environments/{name}/source", LIMIT + 1_000_000)
     if data is None:
         return False
     _downloads().mkdir(mode=0o700, parents=True, exist_ok=True)
