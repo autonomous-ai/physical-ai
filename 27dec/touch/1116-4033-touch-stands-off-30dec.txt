@@ -1,0 +1,25 @@
+08:02:00 to 10:19:59; rows: body/joint_states 103476, body/posture 25755, body/hand 159590
+
+| the lamp | still, min | behind in the middle, counts | nine in ten | 20 and more | 30 and more | 40 and more | 50 and more, and no hand told |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| folded | 47.6 | 1 | 1 | 0.2 % | 0.0 % | 0.0 % | 0.0 % |
+| standing | 31.5 | 1 | 4 | 6.1 % | 1.3 % | 0.1 % | 0.0 % |
+| rising | 0.1 | 1 | 1 | 1.3 % | 0.0 % | 0.0 % | 0.0 % |
+| folding | 0.0 | 0 | 4 | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+
+| up, the pitch asked to be at | still, min | behind, middle | one in ten under, over | load, middle |
+|---|---:|---:|---|---:|
+| -40 to -30 degrees | 9.8 | +1 | +1, +22 | 0 |
+| -30 to -20 degrees | 19.4 | +0 | -4, +3 | 24 |
+| -20 to -10 degrees | 2.0 | +0 | -1, +2 | 0 |
+| -10 to 0 degrees | 0.4 | +30 | +1, +30 | 132 |
+
+load for each count behind, from 15 on: 4.5 in the middle, eight in ten between 4.4 and 4.6
+
+it stood 20 counts and more off a goal that didn't move, for 10 s and longer: 4 times, 92 s; told as a hand most of that time 3, told by nobody 1
+    08:10:58 21.0 s, a hand told for 20.9 s, rising
+    08:11:19 20.9 s, a hand told for 20.9 s, standing
+    08:11:40 27.9 s, a hand told for 6.1 s, standing
+    08:12:08 22.0 s, a hand told for 21.9 s, standing
+
+up and still 31.7 min, 40 counts or lower 0.1 of 100 of it: something else holds it at those times

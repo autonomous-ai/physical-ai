@@ -1,0 +1,14 @@
+| at | way in | called by | name's sound | written in the piece up to it | a reading failed | greeted | words | lines in the minute, of them to people | faces | nobody seen for | **others** just before | the same **voice** | a **noise** |
+|---|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 09:22:57 | by name | name | 0.93 |  |  |  | 2 | 11, 2 | 0 | 82 s | 5 s | yes |  |
+| 09:28:47 | by name | name | 0.89 |  |  |  | 3 | 11, 8 | 0 | 433 s | 1 s | ? |  |
+
+2 lines. Marked by each fact:
+  others' talk within 10 s before it: 2 of 2
+  others' talk within 30 s before it: 2 of 2
+  the voice that had just talked to somebody else: 1 of 2
+  a noise by the ear's own way: 0 of 2
+  no talk open: 0 of 2
+  nobody in view: 2 of 2
+  called by the name's sound behind a greeting: 0 of 2
+  (whose voice it was isn't known for 1)
