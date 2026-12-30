@@ -5691,6 +5691,40 @@ async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
     }
 }
 
+/// It begins to say "drink something", and they look up. The skill just picked isn't offered again for that, in the same second (Quiet 2 on #13196); a
+/// pat gives it another turn, also one in the same look as the turn.
+#[tokio::test]
+async fn a_skill_just_picked_has_no_second_turn_for_a_head_that_turned() {
+    const S: u64 = 1_000_000;
+    let (turned, pat) = ("facing (f)", "petted (head)");
+    for (told, offered) in [(vec![turned], 1), (vec![turned, pat], 2)] {
+        let both = [
+            skill("sip-of-water", "A hint to drink.", &[], false),
+            skill("stretch", "A hint to stretch.", &[], false),
+        ];
+        let (model, mut stream) = Picks::stream(&["sip-of-water", "none", "none"], &both);
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        let_pass(20).await;
+        let fresh = Fresh {
+            events: told.iter().map(|told| (*told).to_owned()).collect(),
+            slight: vec![turned.to_owned()],
+            ..Fresh::default()
+        };
+        let mut picks = picked(&mut stream, 61 * S, &awake(), fresh).await;
+        picks.extend(picked(&mut stream, 62 * S, &awake(), Fresh::default()).await);
+        let asked = model.asked();
+        let times = asked
+            .iter()
+            .filter(|asked| asked.contains("- sip-of-water:"));
+        assert_eq!(times.count(), offered, "{told:?}: {asked:#?}");
+        assert!(
+            asked.len() > 1 && asked.last().unwrap().contains(turned),
+            "{asked:#?}"
+        );
+        assert!(offered > 1 || picks.len() == 1, "{picks:?}");
+    }
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]

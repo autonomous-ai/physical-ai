@@ -4744,12 +4744,21 @@ impl Stream {
 
     /// What has happened to the lamp since the page of the day, as one that changes with each of them.
     fn each_news(&self) -> std::collections::BTreeSet<String> {
+        self.news_beside(|_, _| false)
+    }
+
+    /// The same without what `left_out` says of what happened, by when and as it is told: two things may happen in one look.
+    fn news_beside(
+        &self,
+        left_out: impl Fn(u64, &str) -> bool,
+    ) -> std::collections::BTreeSet<String> {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
         // a line, whoever gave it the words.
         let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
         let across = |past: &Happening| matches!(&past.what, What::World(what) if self.is_across(past.at_us, what));
         let news = |past: &&Happening| {
-            past.is_news() && !own(past) && !self.not_judged_yet(past) && !across(past)
+            let left = matches!(&past.what, What::World(what) if left_out(past.at_us, what));
+            past.is_news() && !own(past) && !self.not_judged_yet(past) && !across(past) && !left
         };
         let each = self.past.iter().filter(news).map(|past| {
             // `pai-call`'s word on a line is news too.
@@ -4762,6 +4771,7 @@ impl Stream {
         // What no step has taken yet is told by now ([`Self::just_now`]), and is the same news once one has.
         let waiting = self
             .waiting_news()
+            .filter(|(at_us, what)| !left_out(*at_us, what))
             .map(|(at_us, _)| format!("{at_us} {:?}", None::<bool>));
         each.chain(waiting).collect()
     }
@@ -5041,16 +5051,18 @@ impl Stream {
         let moment = self.changed(view, now_us);
         let news = self.each_news();
         // An entry that leaves the list, for its room or with the page of the day, is no news.
-        let knew = |of: &Asked| {
+        let knew = |of: &Asked, news: &std::collections::BTreeSet<String>| {
             of.as_ref()
                 .is_some_and(|(at, heard)| *at == moment && news.is_subset(heard))
         };
-        if knew(&self.fitted.0) {
+        if knew(&self.fitted.0, &news) {
             return;
         }
-        // By the same: else a skill just picked had a second turn in its moment, as an entry left the list.
-        if !knew(&self.had.0) {
-            self.had = (Some((moment.clone(), news.clone())), Vec::new());
+        // By the same: else a skill just picked had a second turn in its moment, as an entry left the list. And by what is new to weigh alone: a
+        // head that turned while the question was out gave it another in the same second (Quiet 2 on #13196).
+        let to_weigh = self.news_beside(|at_us, what| self.is_slight(at_us, what));
+        if !knew(&self.had.0, &to_weigh) {
+            self.had = (Some((moment.clone(), to_weigh)), Vec::new());
         }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
         let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())

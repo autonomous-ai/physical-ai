@@ -804,6 +804,45 @@ fn private_room() -> bool {
     pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
 }
 
+/// What happened, for the next look, and what of it begins a step, is news, or is nothing new by itself.
+fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
+    fresh.turned |= event.kind == WorldEventKind::Facing;
+    fresh.new |= pai_thought::weigh::is_new(event.kind);
+    if event.kind == WorldEventKind::FacedLine {
+        fresh.faced_lines.extend(event.r#ref.clone());
+    }
+    if event.kind == WorldEventKind::Muted {
+        fresh.is_hushed(event.at_us, "they muted you");
+    }
+    if event.kind.is_of_a_line() {
+        fresh.once.push(event_told(event, no_start));
+    }
+    if event.kind.starts_a_step_alone() {
+        fresh.stirred = true;
+        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id.take());
+    }
+    if event.kind.is_of_a_face()
+        && let Some(track) = &event.r#ref
+    {
+        (fresh.of_faces).push((event_told(event, no_start), track.clone()));
+    }
+    if !pai_thought::weigh::is_new(event.kind) {
+        fresh.slight.push(event_told(event, no_start));
+    }
+    if !event.kind.starts_a_step() {
+        fresh.own.push(event_told(event, no_start));
+    } else {
+        if let Some(reference) = &event.r#ref {
+            fresh.cause_id = Some(reference.clone());
+        }
+        fresh.to_look_at |= !matches!(
+            event.kind,
+            WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
+        );
+        fresh.events.push(event_told(event, no_start));
+    }
+}
+
 /// The view from the newest world state and the online word.
 fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
@@ -1224,43 +1263,7 @@ fn run(args: Args) -> Result<(), String> {
                         // Told below from `act/progress` itself, which says what and why.
                         continue;
                     }
-                    fresh.turned |= event.kind == WorldEventKind::Facing;
-                    fresh.new |= pai_thought::weigh::is_new(event.kind);
-                    if event.kind == WorldEventKind::FacedLine {
-                        fresh.faced_lines.extend(event.r#ref.clone());
-                    }
-                    if event.kind == WorldEventKind::Muted {
-                        fresh.is_hushed(event.at_us, "they muted you");
-                    }
-                    if event.kind.is_of_a_line() {
-                        fresh.once.push(event_told(&event, no_start));
-                    }
-                    if event.kind.starts_a_step_alone() {
-                        fresh.stirred = true;
-                        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
-                    }
-                    if event.kind.is_of_a_face()
-                        && let Some(track) = &event.r#ref
-                    {
-                        (fresh.of_faces).push((event_told(&event, no_start), track.clone()));
-                    }
-                    if !pai_thought::weigh::is_new(event.kind) {
-                        fresh.slight.push(event_told(&event, no_start));
-                    }
-                    if !event.kind.starts_a_step() {
-                        fresh.own.push(event_told(&event, no_start));
-                    } else {
-                        if let Some(reference) = &event.r#ref {
-                            fresh.cause_id = Some(reference.clone());
-                        }
-                        fresh.to_look_at |= !matches!(
-                            event.kind,
-                            WorldEventKind::Called
-                                | WorldEventKind::FacedLine
-                                | WorldEventKind::Facing
-                        );
-                        fresh.events.push(event_told(&event, no_start));
-                    }
+                    happened(&event, no_start, &mut fresh);
                 }
             }
             // A line heard is told in the next step and starts none itself (#12464
@@ -2026,6 +2029,34 @@ mod tests {
         ));
         assert!(!ready_for_jobs && asking.is_none());
         assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    /// A head that turns begins a step and is nothing new by itself; a pat is. What ends a question whether a skill fits goes by it.
+    #[test]
+    fn what_happened_is_marked_where_it_is_nothing_new_by_itself() {
+        let mut fresh = Fresh::default();
+        for kind in [
+            WorldEventKind::Facing,
+            WorldEventKind::Touch,
+            WorldEventKind::FaceGone,
+        ] {
+            let event = WorldEvent {
+                kind,
+                at_us: 1,
+                r#ref: Some("f".into()),
+                since_us: None,
+            };
+            happened(&event, false, &mut fresh);
+        }
+        let all: Vec<_> = fresh.events.iter().chain(&fresh.own).collect();
+        assert_eq!((all.len(), fresh.slight.len()), (3, 2), "{all:?}");
+        assert!(
+            fresh
+                .slight
+                .iter()
+                .all(|told| all.contains(&told) && told.starts_with("fac"))
+        );
+        assert!(fresh.new && fresh.turned);
     }
 
     /// Whoever decides what to do at a bang is told there that they don't want it to start, whoever of them it was.
