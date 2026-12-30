@@ -4,7 +4,7 @@
   goes_round.py --test
 
 A thought is *of its own making* where it began by what the lamp sees (SEES) while a move that a thought had asked for was under way, or within 15 s behind its end.
-A round is four and more such in a row, with no thought for any other reason between. Bars, set before any run on a lamp with "a place" (31 December, 0:10):
+A round is four and more such in a row, with no thought for any other reason between. Bars, set before any run on a lamp with "a place" (31 December, 0:03):
 - begun by "a place": at most 60 an hour in the second half of the window. That is Reviewer 5's number
 - at most 1 thought in 10 stands in a round
 Either missed: it goes round, and the longest rounds say when to look. HELD wants 20 minutes, 20 thoughts, and a reason told for each: a build from before 30 December tells none.
