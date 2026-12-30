@@ -1,0 +1,42 @@
+2026-12-30 14:40 15:35 UTC+7
+Unique requests in the first row. Diagnostics below overlap.
+| window | asks | missing | incomplete | whole | fresh | repeat | short | <=2s | fresh and <=2s | p50 ms | p90 ms | presence agree / known | says empty | says present |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+ | all | 625 | 0 | 64 | 561 | 477 | 77 | 7 | 1 | 1 | 3679 | 7014 | 315/379 | 52 | 497 | 
+ | change | 247 | 0 | 37 | 210 | 187 | 23 | 0 | 1 | 1 | 4622 | 7866 | 150/187 | 22 | 185 | 
+ | clock | 378 | 0 | 27 | 351 | 290 | 54 | 7 | 0 | 0 | 3360 | 6236 | 165/192 | 30 | 312 | 
+ | first after open talk | 9 | 0 | 1 | 8 | 5 | 3 | 0 | 0 | 0 | 4403 | 9638 | 8/8 | 1 | 7 | 
+ | frames 0 | 8 | 0 | 1 | 7 | 7 | 0 | 0 | 0 | 0 | 3112 | 7758 | 6/6 | 0 | 7 | 
+ | frames 1-2 | 27 | 0 | 3 | 24 | 22 | 2 | 0 | 1 | 1 | 3048 | 5903 | 9/24 | 9 | 15 | 
+ | frames 3+ | 590 | 0 | 60 | 530 | 448 | 75 | 7 | 0 | 0 | 3716 | 7070 | 300/349 | 43 | 475 | 
+ | in view | 339 | 0 | 40 | 299 | 253 | 42 | 4 | 0 | 0 | 4279 | 7714 | 285/295 | 10 | 285 | 
+ | world empty | 95 | 0 | 10 | 85 | 75 | 10 | 0 | 1 | 1 | 3360 | 5935 | 30/84 | 30 | 54 | 
+Where the 2 s limit passed, by arrival of text at the lamp. Only whole, timed replies.
+| window | timed | on time | late | before first text | between first and last | after last | unknown phase |
+|---|---:|---:|---:|---:|---:|---:|---:|
+ | all | 561 | 1 | 560 | 328 | 231 | 1 | 0 | 
+ | frames 0 | 7 | 0 | 7 | 1 | 6 | 0 | 0 | 
+ | frames 1-2 | 24 | 1 | 23 | 8 | 15 | 0 | 0 | 
+ | frames 3+ | 530 | 0 | 530 | 319 | 210 | 1 | 0 | 
+Asks within 10 min of history start 0 whole with missing clock 0
+invalid 49087
+other_or_unknown_model 0
+duplicate_asks 0
+duplicate_replies 0
+First text can arrive even for a cut. Length covers the complete answer. Subtotals overlap.
+| pictures | characters | starts | first unknown | first <=2s | whole | whole <=2s | fresh whole <=2s | fresh whole <=2s / starts after 10 min of same build |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+ | 0 | 400-599 | 2 | 0 | 1 | 2 | 0 | 0 | 0/2 | 
+ | 0 | 600+ | 5 | 0 | 5 | 5 | 0 | 0 | 0/5 | 
+ | 0 | all | 8 | 0 | 7 | 7 | 0 | 0 | 0/8 | 
+ | 0 | incomplete | 1 | 0 | 1 | 0 | 0 | 0 | 0/1 | 
+ | 1-2 | 400-599 | 14 | 0 | 9 | 14 | 0 | 0 | 0/14 | 
+ | 1-2 | 600+ | 10 | 0 | 7 | 10 | 1 | 1 | 1/10 | 
+ | 1-2 | all | 27 | 0 | 18 | 24 | 1 | 1 | 1/27 | 
+ | 1-2 | incomplete | 3 | 0 | 2 | 0 | 0 | 0 | 0/3 | 
+ | 3+ | 200-399 | 5 | 0 | 2 | 5 | 0 | 0 | 0/5 | 
+ | 3+ | 400-599 | 358 | 0 | 139 | 358 | 0 | 0 | 0/358 | 
+ | 3+ | 600+ | 167 | 0 | 70 | 167 | 0 | 0 | 0/167 | 
+ | 3+ | all | 590 | 22 | 216 | 530 | 0 | 0 | 0/590 | 
+ | 3+ | incomplete | 60 | 22 | 5 | 0 | 0 | 0 | 0/60 | 
+ | all | all | 625 | 22 | 241 | 561 | 1 | 1 | 1/625 | 
