@@ -1,0 +1,9 @@
+13 lights somebody had asked for, 52 moments of the thinking's within 30 s of the first that was told of one: dimmer 37 · brighter 6 · warm 5 · green 4
+
+| | asked | a whole answer | **a light the same way** | any light | does something else |
+|---|---:|---:|---:|---:|---:|
+| now | 52 | 52 | **3** | 4 | 9 |
+| asked | 52 | 52 | **4** | 4 | 15 |
+| near | 52 | 52 | **3** | 4 | 13 |
+
+- **it can't tell**
