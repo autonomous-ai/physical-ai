@@ -2925,7 +2925,7 @@ def lets_go_scene(let_go=0, back=110, says=True, there=True, again=True):
     return r
 
 
-def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, same=True):
+def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, asks=1, steps=2):
     """He is followed from 10 s, the stream takes to the mug at 20 s and its place comes at 21 s. `there` and `later`: the head's
     counts round soon after, and two steps on; on him it is 110."""
     r = Recording().world(5.0)
@@ -2939,12 +2939,12 @@ def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, sam
         off = 0 if t < 10 else 110 if t < 21.5 else there if t < 32 else later
         r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
                                        "position": [0.0, 0.0, off * math.pi / 2048]}, recv_us=int(t * S))
+    for n in range(steps):
+        r.add(20.0 + 10 * n, "thought/step", {"id": f"s-{n}", "at_us": (19 + 10 * n) * S, "cause": "change", "answers": {}, "actions": [], "attends": {"to": "thing"}}, source="thought", recv_us=(20 + 10 * n) * S)
     seen = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}
     asked = [{"role": "user", "content": [{"type": "text", "text": "Where is the mug? Answer only"}, seen]}]
-    again = [{"role": "user", "content": [{"type": "text", "text": "Two pictures from one camera. Where is that same one in the second picture? Answer only"}, seen, seen]}]
     before = [] if alone else [{"role": "system", "content": "You are the lamp."}]
-    asks = [(20, before + asked), (28, before + again if same else before + asked)]
-    r.files = {"thought.jsonl": stream_asked([{"scene_us": at * S, "body": {"messages": messages}} for at, messages in asks])}
+    r.files = {"thought.jsonl": stream_asked([{"scene_us": at * S, "body": {"messages": messages}} for at, messages in [(20 + 8 * n, before + asked) for n in range(asks)]])}
     return r
 
 
@@ -3002,8 +3002,9 @@ def finds_thing_test():
     expect("thought-finds-thing: a head that walks past it fails", run(finds_thing_scene(later=-230)), 1, "FAIL head-stays")
     expect("thought-finds-thing: a head that goes home from it fails", run(finds_thing_scene(later=0)), 1, "FAIL head-stays")
     expect("thought-finds-thing: a thing never found fails", run(finds_thing_scene(place=False)), 1, "FAIL found")
-    expect("thought-finds-thing: asked where it is only once fails", run(finds_thing_scene(looks=1)), 1, "FAIL asked-again")
-    expect("thought-finds-thing: asked again by its name alone fails", run(finds_thing_scene(same=False)), 1, "FAIL that-same-one")
+    expect("thought-finds-thing: a place told only once fails", run(finds_thing_scene(looks=1)), 1, "FAIL told-again")
+    expect("thought-finds-thing: asked behind each step of the same picture fails", run(finds_thing_scene(asks=2)), 1, "FAIL asked-once")
+    expect("thought-finds-thing: one step alone shows nothing", run(finds_thing_scene(steps=1)), 1, "FAIL asked-once")
     expect("thought-finds-thing: asked with the conversation fails", run(finds_thing_scene(alone=False)), 1, "FAIL asked-alone")
 
 
