@@ -1,0 +1,16 @@
+[package]
+name = "seat-replay"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "seat-replay"
+path = "replay.rs"
+
+[dependencies]
+pai-seen = { path = "../../../crates/seen" }
+pai-msgs = { path = "../../../crates/msgs" }
+serde_json = { version = "1", features = ["raw_value"] }

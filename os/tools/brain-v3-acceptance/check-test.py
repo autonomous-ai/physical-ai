@@ -4572,6 +4572,11 @@ def same_ask_test():
            "FAIL told-its-own-line")
     expect("seam-same-ask: a step not told that it waits fails", run(after='{ago} s ago, you said: "do you like the tea?"'), 1,
            "FAIL told-unanswered")
+    speaks = 'What you are doing now: speaking (voice, for 1 s).\n'
+    untold = '{ago} s ago, you said: "do you like the tea?"'
+    expect("seam-same-ask: one sent while it speaks needn't be told that, passes", run(beside=[ask(21.0, speaks + untold.format(ago=11))]), 0, "each of 3 is told")
+    expect("seam-same-ask: the same while it only nods fails", run(beside=[ask(21.0, "What you are doing now: nod (body, for 1 s).\n" + untold.format(ago=11))]), 1, "FAIL told-unanswered: 1 of 4")
+    expect("seam-same-ask: with it speaking in every step nothing is shown", run(after=speaks + untold), 1, "FAIL told-unanswered")
     expect("seam-same-ask: a step before the words, told nothing of its ask, fails", run(between="nothing new since your last step"), 1,
            "FAIL told-not-said-yet: of 1 steps sent between its ask and the words, 1 are told nothing of it and 0 only")
     expect("seam-same-ask: nor is one told only that something waits", run(between="asked for and still waiting for its turn: something to say (your own idea, for 1 s)"), 1,
@@ -5856,12 +5861,15 @@ def main():
     expect("made-promises: they talk, and nobody did, is bad", made_promises(kind="they-talk"), 1, "not the case")
     expect("made-promises: still due at the end is bad", made_promises(done=False), 1, "still due at the end")
 
-    def due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "Your timer is done."), after=1.5, legs=1, asked=True):
+    def due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "Your timer is done."), after=1.5, legs=1, asked=True, cut=None, whose=None, ended="stopped"):
         r = Recording().world(0.0)
         for k, text in enumerate(words):
             r.add(62.0 + 28 * k, "schedule/due", {"ready": True, "pending": 1})
             if text:
-                r.add(62.0 + 28 * k + after, "voice/line", {"by": "skill", "text": text})
+                line = {"by": "skill", "app": "mind", "source": "exact", "ask": f"due-{k}", "text": text}
+                r.add(62.0 + 28 * k + after, "voice/line", dict(line, **(whose or {}).get(k, {})))
+                if k in (cut or {}):
+                    r.add(62.0 + 28 * k + after + 0.5, "act/progress", {"id": f"due-{k}", "status": ended, "kind": "speech", "what": "say", **({} if cut[k] is None else {"heard": cut[k]})}, source="voice")
             r.add(62.0 + 28 * k + 20, "schedule/due", {"ready": True, "pending": 0})
         r.add(140.0, "voice/heard", {"text": "Hey Lamp, how many legs does a spider have?", "finished": True})
         for k in range(legs):
@@ -5874,6 +5882,24 @@ def main():
     expect("due-no-model: one told without what for fails", due_no_model(words=("You have a reminder.", "Your timer is done. rice", "Your timer is done.")), 1, "FAIL told-once-stretch")
     expect("due-no-model: told late fails", due_no_model(after=12.0), 1, "FAIL told-soon-bare")
     expect("due-no-model: no answer after it fails", due_no_model(legs=0), 1, "FAIL answered-after")
+    expect("due-no-model: their own words alone pass", due_no_model(words=("Stretch.", "Rice.", "Your timer is done.")), 0, "PASS says-a-timer")
+    expect("due-no-model: a named timer called a reminder fails", due_no_model(words=("Stretch.", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL says-a-timer")
+    expect("due-no-model: more than its name, and not that it is done, fails", due_no_model(words=("Stretch.", "Rice is nice.", "Your timer is done.")), 1, "FAIL says-a-timer")
+    expect("due-no-model: a timer with no name that isn't said to be done fails", due_no_model(words=("Stretch.", "Rice.", "It's time.")), 1, "FAIL says-a-timer")
+    alone = ("Stretch.", "Rice.", "Your timer is done.")
+    expect("due-no-model: a name cut only after its last letter passes", due_no_model(words=alone, cut={1: 4}), 0, "PASS says-a-timer")
+    for heard in (0, 1, None):
+        expect(f"due-no-model: a name cut {'and nobody knows how much was heard' if heard is None else f'with {heard} letters heard'}, fails", due_no_model(words=alone, cut={1: heard}), 1, "FAIL says-a-timer")
+    for ended in ("failed", "dropped"):
+        expect(f"due-no-model: a name that {ended} before a letter was heard fails", due_no_model(words=alone, cut={1: 0}, ended=ended), 1, "FAIL says-a-timer")
+        expect(f"due-no-model: a name that {ended}, with nothing said of how much was heard, fails", due_no_model(words=alone, cut={1: None}, ended=ended), 1, "FAIL says-a-timer")
+    expect("due-no-model: a name that failed only after its last letter passes", due_no_model(words=alone, cut={1: 4}, ended="failed"), 0, "PASS says-a-timer")
+    expect("due-no-model: a wish cut in its middle fails", due_no_model(words=alone, cut={0: 3}), 1, "FAIL says-what-for")
+    expect("due-no-model: a timer with no name cut in its middle fails", due_no_model(words=alone, cut={2: 9}), 1, "FAIL says-a-timer")
+    expect("due-no-model: the name said by another program fails", due_no_model(words=alone, whose={1: {"app": "bridge"}}), 1, "FAIL says-a-timer")
+    expect("due-no-model: the name in a talk of the lamp's fails", due_no_model(words=alone, whose={1: {"by": "lamp"}}), 1, "FAIL says-a-timer")
+    expect("due-no-model: another name with this one in it fails", due_no_model(words=("Stretch.", "Your timer is done. rice cooker", "Your timer is done.")), 1, "FAIL says-a-timer")
+    expect("due-no-model: one that isn't done yet fails", due_no_model(words=("Stretch.", "Rice.", "No timer is done.")), 1, "FAIL says-a-timer")
     expect("due-no-model: a bare timer called a reminder fails", due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "You have a reminder. timer")), 1, "FAIL says-a-timer")
 
     def rings_on_the_phone(told=("anna", "rice"), early=None, calls=True, left=0, rang=(1, 2)):

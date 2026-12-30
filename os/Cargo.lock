@@ -3014,6 +3014,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-world",
  "serde",
  "serde_json",
  "signal-hook",

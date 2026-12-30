@@ -49,6 +49,8 @@ const STOP_WORD: &str = include_str!("stop_word.md");
 const OWN_WORD: &str = include_str!("own_word.md");
 /// Whether they answer what the lamp asked ([`answers_it`]).
 pub const ANSWERS: &str = include_str!("answers.md");
+/// Whether a line goes on with the one before it ([`goes_on`]).
+const GOES_ON: &str = include_str!("goes_on.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// The same for the talk's model, in the order a listener goes by: are the words whole as they stand, and only if not,
@@ -923,6 +925,41 @@ pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
+/// Asks whether the words `then` are the rest of `first`, a line that was ended at a pause. Only a yes is one. Shown the two
+/// alone, 25 of 40 rests were known; with both in one go as well 40 of 40, and none of 80 lines of a neighbour's was taken for one
+/// (29 Dec, #13080).
+pub(crate) async fn goes_on(model: &dyn Model, first: &str, then: &str) -> bool {
+    let words = format!(
+        "First: {}\nRight behind it: {}\nIn one go: {}",
+        quoted(first),
+        quoted(then),
+        quoted(&in_one_go(first, then))
+    );
+    let ask = Ask::line(GOES_ON.trim_end(), &words, Vec::new());
+    yes_or_no(
+        model,
+        ask.of("whether it goes on with the line before", A_WORD),
+    )
+    .await
+    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Both without what speech to text puts at a pause: a full stop or a question mark, and a capital behind it.
+fn in_one_go(first: &str, then: &str) -> String {
+    let bare = |words: &str| -> String {
+        let ends = |c: char| c.is_whitespace() || ".?!".contains(c);
+        words.trim_start().trim_end_matches(ends).to_owned()
+    };
+    let (first, then) = (bare(first), bare(then));
+    let mut letters = then.chars();
+    let says_i = (then.split(|c: char| !c.is_alphanumeric()).next()) == Some("I");
+    let then = match letters.next() {
+        Some(capital) if !says_i => capital.to_lowercase().chain(letters).collect(),
+        _ => then,
+    };
+    format!("{first} {then}")
+}
+
 /// Both at once: to whom, and whether it `answers` what the lamp asked. Such an answer is the lamp's, whoever else it was taken
 /// to be for. Only a line that isn't taken for the lamp's waits for that.
 pub(crate) async fn whom_or_answers(
@@ -1177,6 +1214,42 @@ mod tests {
             who,
             words: words.into(),
         }
+    }
+
+    /// As it was counted (`tools/brain-counts/goes_on`).
+    #[tokio::test]
+    async fn a_rest_is_shown_by_itself_and_in_one_go() {
+        for (first, then, whole) in [
+            (
+                "Who was the first person?",
+                "To walk on the moon.",
+                "Who was the first person to walk on the moon",
+            ),
+            (
+                "Remind me ",
+                "I'm late at six!",
+                "Remind me I'm late at six",
+            ),
+            (
+                "Ngày mai.",
+                "Ở Huế có mưa không?",
+                "Ngày mai ở Huế có mưa không",
+            ),
+            ("Hello?", "", "Hello "),
+        ] {
+            assert_eq!(in_one_go(first, then), whole);
+        }
+        let model = crate::model::Scripted::new(vec![
+            crate::model::Turn::says(&["Yes."]),
+            crate::model::Turn::says(&["Perhaps."]),
+        ]);
+        let (first, then) = ("What was the first film?", "That had sound in it.");
+        assert!(goes_on(&*model, first, then).await);
+        assert!(!goes_on(&*model, first, then).await);
+        assert_eq!(
+            model.asked()[0].words,
+            "First: \"What was the first film?\"\nRight behind it: \"That had sound in it.\"\nIn one go: \"What was the first film that had sound in it\""
+        );
     }
 
     /// In a home with two languages the judge sees what each reader had: the lamp's name can stand in the other one alone. An answer
