@@ -7,6 +7,9 @@
 No model is asked. Counts and clocks alone; `--words` prints both sentences of each case, for whoever reads them on the Mac with the record, and never for GitHub.
 
 - **A remark** is a talk of the thinking's own that was said (`talker`, `ended`, cause `moment`, said). Held against all it had said in the hour before, answers too. An answer that says a thing again is none: they may have asked for it.
+- **In other words** (Quiet, #13196): the two share two words that carry them, and half of the shorter one's, each by its first five letters. *"My disk is almost full" and "I'm running out of space, my disk is nearly full" are neither of
+  the rows below.* On thirty pairs made up by hand, `PAIRS`, it finds 13 of the 15 that say the same and takes none of the others for it; the two rows below find 2 and 6. English alone. It stands under "perhaps the same thing".
+- **It has to find what is known:** on 30 December at 16:38:46, 16:40:42 and 16:47:57 the lamp told of its full disk. Fewer than two of those among the cases, and the count is no good for that day.
 - **The same words:** of the words that carry something, 6 in 10 of both together are the same (`what_it_sees.alike`, as for the thoughts). **Perhaps the same thing:** 6 in 10 of the shorter one's stand in the other, three at least.
   *The second is to be read by somebody: "is that a new mug?" and "that mug is still full" have one thing in common and say two.*
 - **Had it been told?** Whether five words on end of the earlier sentence stood in what was sent, to the thinking for the thought that wished it, and to the talk that found its words. "Not in the record" where a part of that text is missing.
@@ -33,15 +36,68 @@ SAME, PERHAPS = "the same words", "perhaps the same thing"
 TOLD, NOT_TOLD, MISSING = "told", "not told", "not in the record"
 
 
+# Words that stand in any remark and carry none.
+PLAIN = set("""a about after again all also always am an and any are as at away back be been before bit but by can come could day did do does done down each even ever every few for from get getting go going good got had has
+have he hello her here hey hi him his how i if in into is it its just keep know let like little look looking looks lot maybe me might mine more much my need new nice no not now of off oh ok okay on one only or other our out over
+own please quite really right say see she should so some something still sure take than thank thanks that the their them then there these they thing think this those though to today too try up us very want was we well were what when
+where which while who why will with would yes yet you your yours you're i'm it's that's there's let's don't can't i'll i've we're they're""".split())
+
+
+def carries(text):
+    """The words that carry a remark, each by its first five letters: "filling" and "fills" are one."""
+    words = re.findall(r"[^\W\d_]+(?:'[a-z]+)?", text.lower())
+    return {word.split("'")[0][:5] for word in words if word not in PLAIN and len(word) > 2}
+
+
+def in_other_words(one, other):
+    a, b = carries(one), carries(other)
+    both = len(a & b)
+    return both >= 2 and 2 * both >= min(len(a), len(b))
+
+
+PAIRS = (
+    (True, "My disk is almost full, by the way.", "I'm running out of space, my disk is nearly full."),
+    (True, "The air's got stuffy in here.", "It's stuffy, the air could do with an open window."),
+    (True, "Your tea's getting cold.", "Don't forget your tea, it's cold by now."),
+    (True, "Time for a stretch, you've sat a while.", "You've sat for ages. A stretch would do you good."),
+    (True, "My head's stuck, it won't turn.", "Something holds my head, I can't turn it."),
+    (True, "Have a sip of water?", "A sip of water would be good now."),
+    (True, "It's raining outside, take an umbrella.", "Rain again. An umbrella wouldn't hurt."),
+    (True, "Your meeting starts at three.", "The meeting at three starts soon."),
+    (True, "I like that blue cup.", "That's a pretty blue cup you have there."),
+    (True, "The light's low, shall I turn it brighter?", "It's getting dark, I could turn brighter light on."),
+    (True, "You look tired, take a rest.", "Tired? A short rest might help."),
+    (True, "There's a new plant on the desk!", "Is that plant on the desk new?"),
+    (True, "The door slammed, was that the wind?", "That was the wind and the door, I think."),
+    (True, "It's late, time for bed.", "Bed soon? It's getting late."),
+    (True, "My camera can't see a thing.", "I can't see, something's wrong with my camera."),
+    (False, "Your tea's getting cold.", "The air's got stuffy in here."),
+    (False, "I like that blue cup.", "There's a new plant on the desk!"),
+    (False, "Good morning, Ana!", "How was your trip to the sea?"),
+    (False, "Welcome back!", "Did the meeting go well?"),
+    (False, "That was a long call.", "Your meeting starts at three."),
+    (False, "Is that a new jacket?", "You look tired, take a rest."),
+    (False, "What are you reading?", "What are you drawing there?"),
+    (False, "The sun's out at last.", "It's raining outside, take an umbrella."),
+    (False, "Bless you!", "That sounded like a good laugh."),
+    (False, "You've got a visitor.", "Time for a stretch, you've sat a while."),
+    (False, "Those headphones look comfy.", "The headphones are off, so I'll say hi."),
+    (False, "Your red pen rolled off the desk.", "That red book looks heavy."),
+    (False, "Lunch smells good.", "Did you have lunch with Ben?"),
+    (False, "I heard thunder.", "I heard somebody at the door."),
+    (False, "A bird sat at the window.", "The window's open, it's cold."),
+)
+
+
 def plain(text):
     return re.findall(r"[a-z0-9]+", re.sub(r"\[[^\]]*\]", " ", (text or "").lower()).replace("'", ""))
 
 
-def how_alike(one, other):
+def how_alike(one, other, words="", others=""):
     if sees.alike(one, other):
         return SAME
     short = min(len(one), len(other))
-    return PERHAPS if short >= 3 and len(one & other) >= 0.6 * short else None
+    return PERHAPS if short >= 3 and len(one & other) >= 0.6 * short or in_other_words(words, others) else None
 
 
 def stands_in(words, texts):
@@ -78,7 +134,7 @@ def count(said, sent, since, until):
         remarks += 1
         before = range(bisect.bisect_left(when, at - HOUR), n)
         # Its own sentence is told once: a talk that goes on under its first id is one.
-        found = [(how, m) for m in before if said[m][1] != name for how in [how_alike(bags[n], bags[m])] if how]
+        found = [(how, m) for m in before if said[m][1] != name for how in [how_alike(bags[n], bags[m], words, said[m][4])] if how]
         if not found:
             continue
         how, m = max(found, key=lambda one: (one[0] == SAME, one[1]))
@@ -118,11 +174,20 @@ def show(remarks, found, words=False):
             print(f"  {clock}  {minutes:4.1f} min after {after} · the thinking {thinking} · the talk {talk}" + (f"\n      now:  {now}\n      then: {then}" if words else ""))
         print()
     said = verdict(remarks, same)
+    # By the very words alone a thing said again in others would pass for no fault.
+    if remarks >= 20 and len(same) * 10 < remarks <= len(found) * 10:
+        said += " · with those in other words it would be one: they want reading"
     print(f"**{said}**")
     return said
 
 
 def test():
+    right = [in_other_words(one, other) for _, one, other in PAIRS]
+    assert (sum(right[:15]), sum(right[15:])) == (13, 0) and [same for same, *_ in PAIRS] == [True] * 15 + [False] * 15
+    bag = sees.bag
+    assert how_alike(bag("My disk is almost full, by the way."), bag("I'm running out of space, my disk is nearly full."), "My disk is almost full, by the way.", "I'm running out of space, my disk is nearly full.") == PERHAPS
+    found = [(0, PERHAPS, 1, "a remark", TOLD, TOLD, "", "")] * 3
+    assert show(30, found).endswith("they want reading") and not show(31, found).endswith("they want reading")
     minute = 60_000
 
     def day(folder, told_thinking, told_talk, lines, answer_first=False):
