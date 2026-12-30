@@ -6620,17 +6620,17 @@ impl Stream {
         };
         // Nor does a television that talks on keep them talking: a line that wasn't theirs and came so long after their last says that they have stopped
         // (Mirror PM, 30 December).
-        let of_nobody_there = |n: usize| {
-            matches!(
-                to(self.line_ids.get(n)),
-                Some(SaidTo::Radio | SaidTo::Nobody | SaidTo::Own)
-            )
-        };
+        // One of which nobody has told yet is neither: among the lines of a television there is always one.
         let came = |theirs: bool| {
-            let each = self.lines.iter().enumerate();
-            each.filter(move |(n, _)| of_nobody_there(*n) != theirs)
-                .map(|(_, (at_us, _))| *at_us)
-                .max()
+            let each = self.lines.iter().zip(&self.line_ids);
+            each.filter(move |(_, id)| {
+                to(Some(id)).is_some_and(|to| {
+                    let nobodys = matches!(to, SaidTo::Radio | SaidTo::Nobody | SaidTo::Own);
+                    nobodys != theirs
+                })
+            })
+            .map(|((at_us, _), _)| *at_us)
+            .max()
         };
         let talks_over = came(true)
             .zip(came(false))

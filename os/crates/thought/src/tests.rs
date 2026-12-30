@@ -14851,3 +14851,36 @@ async fn a_television_keeps_nobody_talking() {
     }
     assert_eq!(came, [0, 0, 1, 0, 0, 0, 0, 0]);
 }
+
+/// Two sentences between others, then a television that talks on every three seconds, and each of its lines is known to be a radio's four seconds after it came.
+/// They have stopped all the same.
+#[tokio::test]
+async fn a_television_known_late_keeps_nobody_talking() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let view = awake();
+    thoughts_in(&mut stream, &model, (10, 5), &view, false, Fresh::default()).await;
+    let mut thoughts = 0;
+    for at_s in 20..110_u64 {
+        let mut fresh = Fresh::default();
+        if at_s % 3 == 2 {
+            let id = format!("line-{at_s}");
+            fresh = heard_words(&id, &format!("words of second {at_s}"));
+            fresh.heard[0].at_us = at_s * 1_000_000;
+        }
+        if at_s >= 24 && (at_s - 4) % 3 == 2 {
+            let to = if at_s - 4 < 26 {
+                pai_msgs::SaidTo::Person
+            } else {
+                pai_msgs::SaidTo::Radio
+            };
+            fresh.said_to = vec![(format!("line-{}", at_s - 4), to)];
+        }
+        thoughts += thoughts_in(&mut stream, &model, (at_s, 1), &view, false, fresh).await;
+    }
+    assert!(
+        (1..=2).contains(&thoughts),
+        "{thoughts}: {:?}",
+        stream.take_news()
+    );
+}
