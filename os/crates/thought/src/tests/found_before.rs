@@ -240,3 +240,57 @@ async fn what_changes_slowly_where_it_lies_is_asked_about_at_last() {
         assert_eq!((2..=3).contains(&asked), only_new, "{only_new}: {asked}");
     }
 }
+
+/// Nothing but pictures, one a second: no thought begins.
+async fn looks(stream: &mut Stream, seconds: std::ops::Range<u64>, shows: Shows) {
+    for at_s in seconds {
+        let fresh = Fresh {
+            frames: vec![picture(at_s * 1_000_000, shows)],
+            ..Fresh::default()
+        };
+        stream.poll(at_s * 1_000_000, &awake(), fresh);
+        let_pass(3).await;
+    }
+}
+
+/// A question that brought nothing is asked again also where nothing else happens (Look-up), and one that never brings anything not without end.
+#[tokio::test]
+async fn no_answer_is_asked_for_again_in_a_still_room() {
+    for (places, least, most) in [
+        (vec!["on the left", THERE], 2, 2),
+        (vec!["on the left"; 40], 4, 8),
+    ] {
+        let found = places.len() == 2;
+        let (model, mut stream) = finds(&places, &["the mug"; 9]);
+        let first = thinks(&model, &mut stream, 10, DESK, &awake()).await;
+        assert_eq!(first, (1, None));
+        looks(&mut stream, 11..130, DESK).await;
+        let asked = model.where_is.lock().unwrap().len();
+        assert!((least..=most).contains(&asked), "{asked}");
+        assert_eq!(stream.attends().is_some_and(|on| on.at.is_some()), found);
+        assert_eq!(model.records.lock().unwrap().len(), 8, "one thought");
+    }
+}
+
+/// The room is still and no thought begins: the place is told anew with each second's picture, and nobody is asked (Brain Loop). Of a head
+/// that has turned away, and of a hand over it, the last time it was seen there stands, and it goes on once it is there again.
+#[tokio::test]
+async fn a_thing_is_kept_in_sight_without_a_thought() {
+    let hand = Shows { hand: true, ..DESK };
+    for away in [Shows { yaw: 0.8, ..DESK }, hand] {
+        let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug"; 1]);
+        thinks(&model, &mut stream, 10, DESK, &awake()).await;
+        let told = |stream: &Stream| {
+            let on = stream.attends().unwrap();
+            let x = on.at.map(|at| (at.x * 1_000.0).round() as u32);
+            (x, on.seen_at_us.unwrap() / 1_000_000)
+        };
+        looks(&mut stream, 11..31, DESK).await;
+        assert_eq!(told(&stream), (Some(169), 30));
+        looks(&mut stream, 31..41, away).await;
+        assert_eq!(told(&stream), (Some(169), 30));
+        looks(&mut stream, 41..44, DESK).await;
+        assert_eq!(told(&stream), (Some(169), 43));
+        assert_eq!(model.where_is.lock().unwrap().len(), 1);
+    }
+}

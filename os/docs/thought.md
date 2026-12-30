@@ -977,7 +977,10 @@ small and grey, only where the thing lies and right beside it: somebody who move
 is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it: the body knows for eight seconds only where
 the head pointed (`pai-body`, `placed.rs`), and with an older time a head that somebody called away wouldn't find its way back. It is held against the picture it was *asked* in, so what changes slowly adds up.
 It is asked all the same once something is different there, the head has turned, it is named otherwise, whoever was in that picture has gone, or the last question brought no answer.
-That the thing isn't in the picture is an answer: it is asked again once anything in it is different. **What it can't tell:** a thing as bright as what it lies on, moved without a hand in the picture, keeps its old place.
+**Between two thoughts it is kept in sight** (`Stream::keeps_in_sight`): in a still room none begins for minutes, so once a second the newest picture says that it is still there, and
+nobody is asked. A question that brought no answer is asked again by itself, after the wait of a thought that failed (`failed_wait`: five seconds, up to a minute).
+That the thing isn't in the picture is an answer: it is asked again once anything in it is different. **What it can't tell:** a thing as bright as what it lies on, or a small one, a key on a table, moved without a hand in the picture, keeps its old place: a cell counts as different
+from 8 levels of 255 in the mean of its hundred points.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
