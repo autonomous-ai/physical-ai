@@ -172,6 +172,9 @@ def count(found):
         return None if len(its) < 2 else showed[its[0]][1:] != showed[its[1]][1:]
     count.another, count.showed, count.how = another, showed, how
     count.ways = {name: what for name, (_, _, what, _) in asks.items()}
+    def shows_before(at):
+        n = last(showed, at)
+        return showed[n][1:] if n >= 0 else (None, None)
     talk = sorted((went[name], what, name) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
     own = sorted((went.get(name), at, what, cause) for name, (at, by, what, cause) in asks.items() if by == "thought" and name in went)
     asked = sorted((at, what, cause) for at, by, what, cause in asks.values() if by == "thought")
@@ -194,7 +197,7 @@ def count(found):
         for _, _, _, cause in began:
             began_us = steps.get(cause)
             knew["not known" if began_us is None or ahead is None else "before" if began_us / 1000 + ahead < at else "behind"] += 1
-        back = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and one[2] == STEPS.get(what)]
+        back = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and what in STEPS and STEPS[what] in (one[2], leads(one[2], shows_before(one[1])))]
         undone = bool(back)
         count.again += [kept(one[1]) for one in began + back]
         out.append((what, len(wished), len(began), knew, undone))
@@ -206,7 +209,7 @@ def count(found):
             n = bisect.bisect_right(starts, since + LATELY) - 1
             if n < 0 or since - starts[n] >= LATELY:
                 # A level is a step by the light there was, here as behind theirs (Arena on #13165).
-                stretches.append({one for at, _, what, _ in own if since <= at < since + LATELY for one in (what, leads(what, showed[max(last(showed, at), 0)][1:] if showed else (None, None)))})
+                stretches.append({one for at, _, what, _ in own if since <= at < since + LATELY for one in (what, leads(what, shows_before(at)))})
     chance = sum(times * sum(what in one for one in stretches) for what, times in ways.items()) / (len(stretches) * len(talk)) if stretches and talk else 0.0
     return out, chance, len([1 for _, by, _, _ in asks.values() if by == "thought"])
 
@@ -349,6 +352,10 @@ def test():
     assert [leads(to, (3, "warm")) for to in ("2", "3", "5", "orange", "white", "warm", "blue")] == ["dimmer", None, "brighter", "warmer", "cooler", None, None]
     assert by_level("1").startswith("a fault") and tell(*count(sorted(day(2, 0, lamp="1", chance=True) + showing, key=lambda one: one[0]))) == "no fault", "it does that all the time, by level too"
     assert way("light.dim") == "dimmer" and way("warm") == "warm"
+    ends = [(at, topic, body) for at, topic, body in sorted(showing + [(1_000_000 + k * 200_000 + 700, "world/state", {"self": {"light": {"level": 2, "colour": "warm"}}}) for k in range(25)], key=lambda one: one[0])]
+    assert all(one[4] for one in count(sorted(day(5, 0, lamp="3") + [one for one in ends if one[0] % 200_000 != 600], key=lambda one: one[0]))[0]), "back to 3 by its number is a step back too"
+    late = day(5, 0, lamp="1", chance=True) + [(10**9, "world/state", {"self": {"light": {"level": 3, "colour": "warm"}}})]
+    assert count(sorted(late, key=lambda one: one[0]))[1] == 0, "what the world shows later says nothing of before"
     none = [(at, topic, {"self": {"light": None}}) if n % 3 == 0 else (at, topic, body) for n, (at, topic, body) in enumerate(showing)] + [(1_000_500, "world/state", {"self": {}})]
     count(sorted(day(2, 0, lamp="1") + none, key=lambda one: one[0]))
     both = lambda shut_s, **more: tell(*count(sorted(day(2, 0, **more) + world(shut_s), key=lambda one: one[0])))  # noqa: E731
