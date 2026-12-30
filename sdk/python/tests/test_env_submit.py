@@ -172,11 +172,13 @@ def test_unknown_or_moved_fork_stops_before_credentials_and_pack(folder, monkeyp
         source.rename(source.with_name("renamed"))
     assert environments.created("my-fork") is None
     (folder / ".pai-env.json").write_text('{"name":"my-fork"}')
+    from pai import env_publish
+    monkeypatch.setattr(env_publish, "_get", lambda path, most: None)       # the site has no such room either
     for function in ("credential", "pack", "request"):
         monkeypatch.setattr(site, function, lambda *args: pytest.fail("must refuse locally"))
     assert cli.main(["env", "submit"]) != 0
-    assert capsys.readouterr().err.splitlines() == [
-        "pai: my-fork is practice only and does not accept submissions."]
+    said = capsys.readouterr().err
+    assert "pai does not know my-fork" in said and "--trust" in said and "practice only" not in said
 
 
 def test_local_problem_guide_stays_out_of_submission(tmp_path):

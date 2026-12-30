@@ -267,11 +267,17 @@ def run(args):
     from . import environments
     source = environments.created(environment)
     entry = environments.catalog()["entries"].get(environment)
+    from . import env_publish
     if not entry:
-        raise LampError(f"{environment} is practice only and does not accept submissions.")
+        # Not registered on this computer. The site may still have it, and take programs for it.
+        if env_publish.published(environment) is None:
+            raise LampError(f"pai does not know {environment}. It is not registered on this computer and not on {site()}. "
+                            "Check its ID on the site. If you made it and moved its folder, run pai env open SOURCE_FOLDER --trust.")
+        raise LampError(f"{environment} is on {site()} but not registered on this computer. In a new, empty folder, run "
+                        f"pai env open {environment} --trust if you trust its code: it runs on your computer. "
+                        "Then run pai env submit here again.")
     if not environments.listing(entry).get("scored"):
         # Scored by its goals once it is on the site: an environment somebody made.
-        from . import env_publish
         if env_publish.published(environment) is None:
             raise LampError(f"{environment} is not on {site()} yet. Submit the environment first: pai env submit {source}"
                             if source is not None else f"{environment} is practice only and does not accept submissions.")

@@ -50,6 +50,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
 - The address `pai robot new` prints shows the lamp. It was an empty page until you opened a room.
 - Without Chrome, `pai env open` says which browser to install, and no longer to fix the environment's source. `pai env test` says when your robot is in another environment, and how to open yours again.
+- `pai env submit` says when a room is on the site but not registered on your computer, and how to bring it back. It called such a room practice only (#13182). `pai env ls` shows rooms you opened from the site as scored.
+- When the site's answer can't be read, `pai` says so and asks you to try again. It no longer takes that for "no such room".
 
 ## 0.1.113rc16 · not released
 
