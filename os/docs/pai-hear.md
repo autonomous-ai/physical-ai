@@ -327,7 +327,8 @@ line was for. `pai-hear` compares it with nothing and drops nothing.
 reads the line decides once, so it is told once and whole. No time of its own bounds that. The words go when both are
 in, when a number can't be had (Smart Turn can't judge, `pai-ears` says nothing within the time it is asked for), and
 when the person goes on or the line ends. Ears that were silent when last asked aren't waited for until they answer
-again. The final line waits for neither: one whose answer isn't there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
+again. The journal says for each telling of the words of a pause how long they were kept back (`the words of a pause
+waited N ms for their numbers`, 0 where both were in; the line's id, never a word). The final line waits for neither: one whose answer isn't there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
 line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
 told apart by this.
 

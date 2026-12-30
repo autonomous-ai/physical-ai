@@ -222,7 +222,7 @@ struct Ear {
     /// What the ears are still to say of a pause.
     person: Awaited,
     /// The words of a pause, kept back while a number of it is still being worked out.
-    kept_back: Option<HearingLine>,
+    kept_back: Option<(Instant, HearingLine)>,
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
@@ -363,15 +363,21 @@ impl Ear {
         let at_pause =
             |line: &HearingLine| line.until_us.is_some() && !line.r#final && !line.since_name;
         // Newer words of the same pause take the place of those kept back. Anything else of the line goes behind them.
+        let mut since = None;
         match &self.kept_back {
-            Some(kept) if kept.line != line.line => {}
-            Some(kept) if at_pause(line) && kept.until_us <= line.until_us => self.kept_back = None,
+            Some((_, kept)) if kept.line != line.line => {}
+            Some((from, kept)) if at_pause(line) && kept.until_us <= line.until_us => {
+                since = Some(*from);
+                self.kept_back = None;
+            }
             _ => self.no_longer_kept(),
         }
-        if at_pause(line) && self.is_to_come(line) {
-            self.kept_back = Some(line.clone());
-        } else {
+        if !at_pause(line) {
             self.publish_line(line);
+        } else if self.is_to_come(line) {
+            self.kept_back = Some((since.unwrap_or_else(Instant::now), line.clone()));
+        } else {
+            self.publish_words_of_a_pause(since, line);
         }
     }
 
@@ -384,16 +390,27 @@ impl Ear {
 
     /// Tells the words kept back, once nothing of their pause is still being worked out.
     fn lets_go(&mut self) {
-        if (self.kept_back.as_ref()).is_some_and(|line| !self.is_to_come(line)) {
+        if (self.kept_back.as_ref()).is_some_and(|(_, line)| !self.is_to_come(line)) {
             self.no_longer_kept();
         }
     }
 
     /// Tells the words kept back, if any, with what there is by now: they go on, or the line ends.
     fn no_longer_kept(&mut self) {
-        if let Some(line) = self.kept_back.take() {
-            self.publish_line(&line);
+        if let Some((since, line)) = self.kept_back.take() {
+            self.publish_words_of_a_pause(Some(since), &line);
         }
+    }
+
+    /// Tells the words of a pause, and journals how long they were kept back, never a word: what the waiting costs on a
+    /// lamp is read there.
+    fn publish_words_of_a_pause(&mut self, since: Option<Instant>, line: &HearingLine) {
+        let waited = since.map_or(0, |since| since.elapsed().as_millis());
+        log(&format!(
+            "{}: the words of a pause waited {waited} ms for their numbers",
+            line.line
+        ));
+        self.publish_line(line);
     }
 
     fn publish_line(&mut self, line: &HearingLine) {
@@ -1155,7 +1172,7 @@ impl Ear {
             return;
         };
         self.lines.sure(line, since_us, sure);
-        if let Some(kept) = &mut self.kept_back
+        if let Some((_, kept)) = &mut self.kept_back
             && kept.line == line
             && kept.until_us == Some(since_us)
         {
