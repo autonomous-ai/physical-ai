@@ -49,6 +49,7 @@ mind/model.rs A_WORD	plumbing	how long the answer to a small question can be; it
 mind/model.rs CALL_OPENS	plumbing	the wire's own form: how a model's template opens a call, which the service failed to read as one; never a person's or the lamp's words
 mind/model.rs MOST_LINE_BYTES	plumbing	the most bytes of one line of a model's stream, past which it is none that ends
 mind/model.rs MOST_TAKEN	plumbing	the service's own limit: the longest answer DeepSeek's chat takes a question for
+mind/model.rs SERVICE_TIMES	plumbing	the header names a service or the relay tells its own time by, read for the journal only; no behaviour hangs on them
 mind/model.rs THERE_AFTER	plumbing	when HTTP/2 asks whether the connection is still there; a slow model answers the ping and is waited for as before
 mind/model.rs THERE_WITHIN	plumbing	how long the ping's answer may take before the connection is opened anew; it says nothing about the model or the person
 mind/model.rs THOUGHT_ABOUT	plumbing	how much a model may think before any answer; it ends only thinking that has no end

@@ -1743,6 +1743,13 @@ pub(crate) fn prompt_now(
     if let Some(time) = time {
         text.push_str(time);
     }
+    text.push_str(&recalled_note(recalled));
+    text
+}
+
+/// What memory recalled for a line, as [`prompt_now`] tells it: nothing when it recalled nothing.
+pub(crate) fn recalled_note(recalled: &[String]) -> String {
+    let mut text = String::new();
     if !recalled.is_empty() {
         // Without this said, a name from anyone's chat was taken for the one here ("Good night,
         // Lynn": the main test lamp, 23 Dec).
