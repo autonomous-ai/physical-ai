@@ -22,12 +22,14 @@ WAYS = {
 }
 ENDS = {
     "same": "the same person, by the name",
-    "other": "somebody else, by the name",
+    "other": "somebody else: everybody it may have been has a name, and another one",
     "joined": "the lost one's visit goes on and this one is gone in the same look: the same person after all, known late",
-    "back": "the lost one is there again beside it, so it was another",
+    "back": "everybody it may have been is there again beside it, so it was another",
+    "one back": "one of those it may have been is there again beside it: it may well be the other",
     "left": "gone, and the lost one is there again later: nobody can say",
     "brief": "gone again within 2 s, nobody else came of it",
     "stays": "no name; the lost one never came back: most likely the same person",
+    "came": "nobody was lost, and it stays: somebody more",
 }
 
 
@@ -136,20 +138,25 @@ class Count:
 
     def came_of(self, visit, before):
         mine = self.names.get(visit, set())
-        theirs = set().union(*(self.names.get(one, set()) for one in before)) if before else set()
-        if mine and theirs:
-            return "same" if mine & theirs else "other"
+        theirs = [self.names.get(one, set()) for one in before]
+        if any(mine & names for names in theirs):
+            return "same"
+        if mine and theirs and all(theirs):
+            return "other"
         began = self.first[visit]
         backs = sorted((at, visit in went, visit in there) for one in before for at, went, there in self.back[one] if began <= at < began + STAY)
         if any(went for _, went, _ in backs):
             self.late.append((next(at for at, went, _ in backs if went) - began) / 1e6)
             return "joined"
-        if any(there for *_, there in backs):
-            return "back"
+        beside = {one for one in before for at, _, there in self.back[one] if began <= at < began + STAY and visit in there}
+        if beside:
+            return "back" if beside == set(before) else "one back"
         if backs:
             return "left"
         if self.last.get(visit, began) - began < BRIEF:
             return "brief"
+        if not before:
+            return "came"
         return "stays"
 
     def told(self):
@@ -191,6 +198,14 @@ def test():
     assert play((0, a, b), (3, a), (5, a, c), (70, a, c))[0] == [("one for one", "stays")]
     # A second face beside one that stays: gone at once, or somebody.
     assert play((0, a), (5, a, c), (6, a), (70, a))[0] == [("one more", "brief")]
+    # Bench M2 (b)'s four. Of two lost one is there again beside the new one, which may well be the other; only with both there it's neither.
+    assert play((0, a, b), (3,), (5, c), (9, a, c), (70, a, c))[0] == [("two lost", "one back")]
+    assert play((0, a, b), (3,), (5, c), (9, a, b, c), (70, a, c))[0] == [("two lost", "back")]
+    assert play((0, a, b), (3,), (5, c, d), (9, a, d), (70, a, d))[0] == [("two new", "joined"), ("two new", "one back")]
+    # One of the two had a name, and the new one another: it may be the other, whose name came only now.
+    assert play((0, ("a", o, "p1"), b), (3,), (5, ("c", o + 5, "p2")), (70, ("c", o + 5, "p2")))[0] == [("two lost", "stays")]
+    # Nobody was lost.
+    assert play((0, a), (5, a, c), (70, a, c))[0] == [("one more", "came")]
     # The lost one is there again beside the new one.
     assert play((0, a), (3,), (5, c), (9, a, c))[0] == [("one for one", "back")]
     # The new one goes in the very look in which the lost one is there again: it was them. Gone before that, nobody can say.
@@ -206,7 +221,7 @@ def test():
     # After more than a minute, and at the very first, it's a coming.
     born, count = play((0, a), (61.5, c))
     assert born == [] and count.comings == 2, (born, count.comings)
-    assert "| all | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |" in count.told()
+    assert "| all |" + " 0 |" * (len(ENDS) + 1) in count.told()
     print("ok")
 
 

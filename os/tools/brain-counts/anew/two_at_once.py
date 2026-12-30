@@ -129,6 +129,9 @@ def test():
     # The head rested. One of the new ones was somebody else: the lost one is there beside them.
     told = play([], (0, a, b), (3,), (5, c, d), (7, c, d, a), (80, c, d))
     assert "| wrong: it was somebody else | 0 | 1 |" in told and "two new: two or more new faces in one look | 0 | 2 |" in told, told
+    # One of the lost ones is there again, and the new one was taken for the other: nothing is known against it, and nothing for it.
+    told = play([], (0, a, b), (3,), (5, c, d), (7, d, a), (80, d, a))
+    assert "| known, but not of the one guessed | 0 | 1 |" in told and "**0 right, 0 wrong**" in told, told
     # One comes, two were lost: no guess.
     told = play([], (0, a, b), (3,), (5, c), (7, a2))
     assert "| known, and no guess is made | 0 | 1 |" in told, told
