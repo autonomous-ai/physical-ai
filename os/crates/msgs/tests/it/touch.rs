@@ -120,7 +120,12 @@ fn touch_topics_are_explicit_and_leave_v1_inventory_unchanged() {
             .iter()
             .map(|(topic, _)| *topic)
             .collect::<Vec<_>>(),
-        ["controls/touch", "controls/touch_state", "controls/pet"]
+        [
+            "controls/touch",
+            "controls/touch_state",
+            "controls/pet",
+            "controls/touch_ended"
+        ]
     );
     for (topic, declaration) in touch_topics() {
         assert_eq!(declaration_of(topic), Some(declaration));
@@ -134,6 +139,8 @@ fn touch_topics_are_explicit_and_leave_v1_inventory_unchanged() {
     assert_eq!(HeadPet::declaration().kind, Kind::Event);
     assert_eq!(HeadPet::declaration().lifespan_ms, Some(500));
     assert_eq!(HeadPet::declaration().type_name, "pai_msgs/HeadPet");
+    assert_eq!(TouchEnded::declaration().kind, Kind::Event);
+    assert_eq!(TouchEnded::declaration().lifespan_ms, None);
 }
 #[test]
 fn additive_fields_on_events_preserve_requests_without_granting_permission() {
@@ -775,4 +782,40 @@ fn a_shutdown_request_is_accepted_only_from_its_sources_publisher_fresh() {
         unknown["source"] = source.into();
         assert!(serde_json::from_value::<ShutdownRequest>(unknown.clone()).is_err());
     }
+}
+
+/// Contract 0.572: what it holds, that `lost` is only written where it's so, and that no end lies before its beginning or behind its telling.
+#[test]
+fn an_ended_touch_writes_and_reads_back_and_refuses_what_cannot_be() {
+    let ended = TouchEnded {
+        stamp: ClockStamp {
+            clock_id: "boot".into(),
+            at_us: 4_760_000,
+            sequence: 1,
+        },
+        session_id: "controls".into(),
+        reader_session_id: "gpio".into(),
+        enabled: true,
+        source: TouchSource::Head,
+        name: "head".into(),
+        contact_id: 7,
+        gesture: TouchGesture::Hold,
+        began_us: 600_000,
+        ended_us: 4_600_000,
+        lost: false,
+    };
+    ended.check().unwrap();
+    let wire = serde_json::to_value(&ended).unwrap();
+    assert!(wire.get("lost").is_none() && wire["gesture"] == "hold");
+    assert_eq!(serde_json::from_value::<TouchEnded>(wire).unwrap(), ended);
+    let refused = |change: fn(&mut TouchEnded)| {
+        let mut wrong = ended.clone();
+        change(&mut wrong);
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    };
+    refused(|end| end.ended_us = 599_999);
+    refused(|end| end.ended_us = 4_760_001);
+    refused(|end| end.contact_id = 0);
+    refused(|end| end.stamp.sequence = 0);
+    refused(|end| end.name = String::new());
 }

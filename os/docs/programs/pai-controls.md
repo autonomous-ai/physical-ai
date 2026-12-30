@@ -42,6 +42,7 @@ From the hardware: touch pads, button, slide.
 | `controls/pet` | – | `pai-light`, `pai-world` |
 | `controls/state` | – | `pai-gate`, `pai-selftest`, `pai-world` |
 | `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-world` |
+| `controls/touch_ended` | – | – |
 | `controls/touch_state` | – | `pai-body`, `pai-light`, `pai-selftest`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `robot/shutdown_request` | – | `pai-setup` |
