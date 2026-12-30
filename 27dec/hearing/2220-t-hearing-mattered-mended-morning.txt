@@ -1,0 +1,37 @@
+caa295b57d, what_mattered.py, among-30 of 10:35 and 11:18
+
+
+## t1230d-among-30
+30 requests, 85 words that matter; 3 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| among-02 | many: nowhere; days: nowhere; october: nowhere | no | parakeet | no |
+| among-15 | after: before | yes | nova | yes |
+| among-22 | wolves: nowhere | yes | nova | yes |
+
+read first and then whole: 11 requests; words that matter gained by the second reading 0, lost by it 1
+
+## t1230e-among-30
+30 requests, 85 words that matter; 5 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| among-12 | bees: nowhere | yes | nova | yes |
+| among-15 | after: nowhere | yes | nova | yes |
+| among-17 | called: nowhere | yes | nova | yes |
+| among-18 | ninety: nowhere | yes | nova | yes |
+| among-19 | sun: nowhere | yes | nova | yes |
+
+read first and then whole: 10 requests; words that matter gained by the second reading 0, lost by it 0
+
+## all together
+10 words missing in 8 of 60 requests
+
+| where the right word was | words |
+|---|---:|
+| nowhere, though the better reader heard it whole | 6 |
+| nowhere, and the quick reader alone heard it | 3 |
+| before | 1 |
+
+**the reader and the room: no wait helps**

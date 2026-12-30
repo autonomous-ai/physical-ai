@@ -1,0 +1,28 @@
+caa295b57d, what_mattered.py, among-30 of 17:35
+
+
+## t1230s-among-30
+30 requests, 85 words that matter; 8 requests with one missing in what the answer went by
+
+| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |
+|---|---|---|---|---|
+| among-04 | early: nowhere | yes | nova | no |
+| among-05 | rhythm: nowhere | yes | nova | yes |
+| among-08 | emerald: nowhere | yes | nova | yes |
+| among-09 | mona: nowhere; lisa: nowhere | yes | nova | no |
+| among-12 | bees: before | yes | nova | yes |
+| among-15 | after: nowhere | yes | nova | yes |
+| among-17 | called: nowhere | yes | nova | yes |
+| among-19 | sun: nowhere | yes | nova | yes |
+
+read first and then whole: 11 requests; words that matter gained by the second reading 1, lost by it 3
+
+## all together
+9 words missing in 8 of 30 requests
+
+| where the right word was | words |
+|---|---:|
+| nowhere, though the better reader heard it whole | 8 |
+| before | 1 |
+
+**no verdict: fewer than 10 words missing**
