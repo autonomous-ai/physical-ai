@@ -8,7 +8,7 @@
 It reads `whose-40`, `about-30`, `greets20` and `yes-and-behind`, by the cases' own names. `whose.py` and `about.py` say whether a line was taken; since a line that was taken may end in a look
 (the PM on #13196, 30 Dec, 19:11), that is no longer whether anybody heard the lamp. For the line each case is about, one of:
 
-  a word      a line of the lamp's is said to it (`voice/line`), or something was done for it (`acts` of its `mind/decision`)
+  a word      a line of the lamp's is said to it (`voice/line`), or something was done for it (`acts` of its `mind/decision`; a move of the body alone is none, as every look and tilt stands there too)
   only looked it was taken, and the talk chose to say nothing. Its decision's `quiet` is `model_empty` then, as where the model wrote nothing at all; the journal alone parts the two ("quiet was chosen",
               "no word came"). With no journal line on it, it counts as only looked
   went silent it was taken, and nothing was heard for another reason: no word came, the answer was written and nobody heard it (`unsaid`), a newer line, a stop. That isn't `[quiet]`'s doing, and is told beside it
@@ -34,7 +34,7 @@ from whose import lies_in, of, sounded  # noqa: E402
 KINDS = {"murmur": (False, "last"), "first": (True, "last"), "answer": (True, "last"), "again": (True, "any of two"), "another-lamp": (False, "each"), "this-lamp": (False, "each"), "to-it": (True, "last"),
          "greets": (True, "last"), "about": (False, "each"), "yes": (True, "last"), "behind": (True, "last")}
 WORD, LOOKED, SILENT, NOT, UNKNOWN = "a word", "only looked", "went silent", "not taken", "not known"
-CHOSE = ("model_empty", "only_marks")
+CHOSE = ("model_empty", "acted")
 ENDED = re.compile(r"pai-mind: line (\S+): .*first words none.*; (quiet was chosen|no word came)")
 TYPED_MS = 3000
 
@@ -56,7 +56,7 @@ def record(folder):
             line = body.get("cause_id")
             of_ask[body.get("id")] = line
             decided[line] = body.get("quiet")
-            if body.get("acts"):
+            if any(act.get("actor") != "body" for act in body.get("acts") or []):
                 done.add(line)
         elif body.get("text") or body.get("private_read"):
             said.append((body.get("answers"), body.get("ask") or ""))
@@ -156,13 +156,15 @@ def test():
     with tempfile.TemporaryDirectory() as folder:
         def row(topic, at, **body):
             return json.dumps({"t": topic, "at": at, "b": body})
-        rows = [row("call/verdict", 100, line=line, settled=True, at_us=1, called={"open": True}) for line in "xyzw"]
+        rows = [row("call/verdict", 100, line=line, settled=True, at_us=1, called={"open": True}) for line in "xyzwvu"]
         rows += [row("mind/decision", 200, id=f"d-1-{n}", cause="line", cause_id=line, acts=[], quiet=why) for n, (line, why) in enumerate(zip("xyzw", ("model_empty", "model_empty", None, "unsaid")))]
+        rows += [row("mind/decision", 200, id="d-1-8", cause="line", cause_id="v", acts=[{"actor": "body", "verb": "move"}], quiet="acted"),
+                 row("mind/decision", 200, id="d-1-9", cause="line", cause_id="u", acts=[{"actor": "body", "verb": "move"}, {"actor": "light", "verb": "light"}], quiet="acted")]
         rows += [row("voice/line", 300, text="so", ask="d-1-2-p1-s2")]
         (pathlib.Path(folder) / "bus.jsonl").write_text("\n".join(rows))
         (pathlib.Path(folder) / "journal.txt").write_text("pai-mind: line x: whole; first words none, the end 9 ms after it came; 0 acts; quiet was chosen\npai-mind: line y: whole; first words none, the end 9 ms after it came; 0 acts; no word came\n")
         _, _, _, decided, done = record(folder)
-        assert decided == {"x": "model_empty", "y": "no word came", "z": None, "w": "unsaid"} and done == {"z"}, (decided, done)
+        assert decided == {"x": "model_empty", "y": "no word came", "z": None, "w": "unsaid", "v": "acted", "u": "acted"} and done == {"z", "u"}, (decided, done)
 
     def play(kind, word, looked=0, unknown=0):
         return [(kind, f"{kind}-{n:02}", WORD if n < word else LOOKED if n < word + looked else UNKNOWN if n >= 10 - unknown else NOT) for n in range(10)]
