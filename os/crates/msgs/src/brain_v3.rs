@@ -1163,6 +1163,12 @@ pub struct HeardSound {
 }
 
 impl HeardSound {
+    /// The ear's own yes on [`Self::finished`]: at it and above `pai-hear` ends the line sooner, and `pai-call` begins the talk
+    /// at that pause before the model has said whether they finished. Below it the talk waits for that answer.
+    pub const FINISHED: u8 = 90;
+}
+
+impl HeardSound {
     /// From here on a number counts as known. Where it is less, 20 to 50 of 100 were another's at people's meetings, with it 1 to 7.
     pub const SURE: u8 = 99;
 

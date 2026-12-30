@@ -8,7 +8,7 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
-use pai_msgs::{CallPause, Finished};
+use pai_msgs::{CallPause, Finished, HeardSound};
 use pai_turn_end_wire::{Classifier, Submit, Token};
 use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::collections::VecDeque;
@@ -33,7 +33,7 @@ pub(crate) const PAUSE_US: u64 = ASKED_AT as u64 * BLOCK_US;
 const ASKED_OF: u16 = 20;
 const EARLY_OF: u16 = 50;
 /// Its judgement: this and more is a yes, less than [`NO`] a no.
-const YES: f32 = 0.9;
+const YES: f32 = HeardSound::FINISHED as f32 / 100.0;
 const NO: f32 = 0.5;
 /// Quiet blocks that end a line: after its yes, after one between, after its no, and with none.
 const YES_ENDS: u16 = 40;

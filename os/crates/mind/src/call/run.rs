@@ -15,9 +15,9 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
-    GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
-    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard,
-    StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
+    GateHold, GateSenses, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn,
+    HearingWord, Level, LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent,
+    StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
     WorldState, WorldView,
 };
 use std::cell::RefCell;
@@ -972,6 +972,65 @@ fn whose(
     }
 }
 
+/// The talk begun at a pause only where it is likely to be used (#13107): at once where they sounded finished
+/// ([`HeardSound::FINISHED`]) or had finished with the same words before, else once the model says they did. Where it says
+/// they didn't, the talk begun there ends, its call of the model with it. Each line keeps the newest pause alone.
+#[derive(Default)]
+pub(crate) struct HeldTalks(Vec<(u64, crate::Line)>);
+
+impl HeldTalks {
+    /// `talk` at the pause after `until_us`, `sounded` finished so sure: begun now, or held for the model's word. `finished`:
+    /// with these words before.
+    pub(crate) fn at_a_pause(
+        &mut self,
+        mind: &Arc<crate::Mind>,
+        runtime: &tokio::runtime::Handle,
+        talk: crate::Line,
+        (until_us, sounded): (u64, Option<u8>),
+        finished: bool,
+    ) {
+        self.0.retain(|(_, held)| held.line != talk.line);
+        if finished || sounded.is_some_and(|sure| sure >= HeardSound::FINISHED) {
+            mind.begin(talk, runtime);
+            return;
+        }
+        let sure = sounded.map_or("not told".to_owned(), |sure| format!("{sure} of 100"));
+        eprintln!(
+            "pai-call: line {}: the talk waits for whether they have finished (by the sound {sure})",
+            talk.line
+        );
+        self.0.push((until_us, talk));
+        // Each line's answer takes its own out: this only bounds what a lost one leaves.
+        while self.0.len() > crate::LINES_KEPT {
+            self.0.remove(0);
+        }
+    }
+
+    /// The model said `finished` of `line` at the pause after `until_us`: its talk is begun, or ends where they hadn't.
+    pub(crate) fn finished(
+        &mut self,
+        mind: &Arc<crate::Mind>,
+        runtime: &tokio::runtime::Handle,
+        line: &str,
+        until_us: u64,
+        finished: Finished,
+    ) {
+        let at = (self.0.iter()).position(|(at_us, held)| held.line == line && *at_us == until_us);
+        let held = at.map(|at| self.0.remove(at).1);
+        match finished {
+            Finished::Yes => {
+                if let Some(talk) = held {
+                    mind.begin(talk, runtime);
+                }
+            }
+            // Ended at once: what it was begun for is half a line.
+            Finished::No => mind.drop_begun(line, "not_finished"),
+            // Nobody could say: it is begun with the line's end, as any other.
+            _ => {}
+        }
+    }
+}
+
 /// Judges every line until `stop`, and then says that it stops on purpose. `bus` is the program's,
 /// on the scene's clock when it runs on one. `answering` is handed how a line's second reading went.
 pub fn serve(
@@ -1036,6 +1095,8 @@ pub fn serve(
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::new();
+    // Talks to begin at a pause once the model says they finished there: by the sound alone they may not have.
+    let mut held_talks = HeldTalks::default();
     // When the newest question of a pause that is answered was asked, and whether the model answered it.
     let mut reach = (0, true);
     let mut counts = Counts::default();
@@ -1493,6 +1554,11 @@ pub fn serve(
                     if let Some(asked) = done {
                         call.done_with(&asked, until_us);
                     }
+                    if let Some(asking) = asking
+                        && let Some(mind) = &asking.talk
+                    {
+                        held_talks.finished(mind, &asking.runtime, &line, until_us, finished);
+                    }
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(mut said) = said {
                         said.others_follow = others_follow
@@ -1663,7 +1729,9 @@ pub fn serve(
             } else if let Some((asking, talk)) = asking.zip(talk).filter(|_| pause.begins)
                 && let Some(mind) = &asking.talk
             {
-                mind.begin(talk, &asking.runtime);
+                let sounded = line.sound.as_ref().and_then(|sound| sound.finished);
+                let finished = pause.finished;
+                held_talks.at_a_pause(mind, &asking.runtime, talk, (until_us, sounded), finished);
             }
             if pause.waits {
                 // The line is held for the answer all the same, by a service that is there.

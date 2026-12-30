@@ -3308,8 +3308,11 @@ async fn better_at_pause(name: &str, first: &str, better: &str, coming: bool, ju
     let answering = lamp.answering();
     lamp.room();
     let until_us = monotonic_us();
+    // It sounded finished, so the answer is begun at the pause itself.
+    let sure = pai_msgs::HeardSound::FINISHED;
     let mut line = json!({"line": "l-1", "final": false, "called": {"open": false, "why": null},
-        "who": null, "start_us": until_us - 900_000, "words": first, "until_us": until_us});
+        "who": null, "start_us": until_us - 900_000, "words": first, "until_us": until_us,
+        "sound": {"for_ms": 900, "finished": sure}});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
     assert_eq!(asked_of(&talker, 1).await, [first]);
     asked_of(&model.finished, 1).await;

@@ -624,6 +624,72 @@ fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
     (mind, model, kept)
 }
 
+/// The talk at a pause is begun at once only where they sounded finished, and is used then; else it waits for the model's
+/// word, and is begun on its yes. Its no ends a talk begun there, its call of the model with it (#13107).
+#[tokio::test]
+async fn a_talk_at_a_pause_begins_where_they_sounded_finished_and_ends_where_they_had_not() {
+    use crate::call::run::HeldTalks;
+    use pai_msgs::{Finished, HeardSound};
+    let runtime = tokio::runtime::Handle::current();
+    let sure = HeardSound::FINISHED;
+    // Used: sounded finished, begun at once, and the model's yes leaves it as it is.
+    let (mind, _, _) = lamp(vec![Turn::says(&["Hi."])]);
+    let mut held = HeldTalks::default();
+    let talk = Line {
+        line: "l-1".into(),
+        ..from("8", "Hello there.")
+    };
+    held.at_a_pause(&mind, &runtime, talk, (100, Some(sure)), false);
+    assert!(mind.has_a_talk_begun("l-1"));
+    held.finished(&mind, &runtime, "l-1", 100, Finished::Yes);
+    assert!(mind.has_a_talk_begun("l-1"));
+    // Held: below the ear's yes nothing is begun until the model says they finished.
+    let (mind, _, _) = lamp(vec![Turn::says(&["Hi."])]);
+    let mut held = HeldTalks::default();
+    for sounded in [Some(sure - 1), None] {
+        let talk = Line {
+            line: "l-2".into(),
+            ..from("8", "Hello there.")
+        };
+        held.at_a_pause(&mind, &runtime, talk, (200, sounded), false);
+        assert!(!mind.has_a_talk_begun("l-2"), "{sounded:?}");
+    }
+    // A word about another pause begins nothing.
+    held.finished(&mind, &runtime, "l-2", 150, Finished::Yes);
+    assert!(!mind.has_a_talk_begun("l-2"));
+    held.finished(&mind, &runtime, "l-2", 200, Finished::Yes);
+    assert!(mind.has_a_talk_begun("l-2"));
+    // Dropped: held, and the model says they hadn't finished.
+    let talk = Line {
+        line: "l-3".into(),
+        ..from("8", "Hello")
+    };
+    held.at_a_pause(&mind, &runtime, talk, (300, Some(10)), false);
+    held.finished(&mind, &runtime, "l-3", 300, Finished::No);
+    assert!(!mind.has_a_talk_begun("l-3"));
+    held.finished(&mind, &runtime, "l-3", 300, Finished::Yes);
+    assert!(
+        !mind.has_a_talk_begun("l-3"),
+        "an answer of the pause is taken once"
+    );
+    // Cancelled: begun at once, and ended the moment the model says they hadn't finished.
+    let talk = Line {
+        line: "l-4".into(),
+        ..from("8", "Hello there, and")
+    };
+    held.at_a_pause(&mind, &runtime, talk, (400, Some(sure)), false);
+    assert!(mind.has_a_talk_begun("l-4"));
+    held.finished(&mind, &runtime, "l-4", 400, Finished::No);
+    assert!(!mind.has_a_talk_begun("l-4"));
+    // Finished with the same words before: begun at once, whatever it sounded.
+    let talk = Line {
+        line: "l-5".into(),
+        ..from("8", "Hello there.")
+    };
+    held.at_a_pause(&mind, &runtime, talk, (500, None), true);
+    assert!(mind.has_a_talk_begun("l-5"));
+}
+
 /// A world the test sets, and when something was last forgotten.
 #[derive(Default)]
 struct Seen(Mutex<Value>, AtomicU64);

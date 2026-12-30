@@ -834,6 +834,14 @@ take it up, and others begin it anew. Among people nine in ten answers begun ahe
 hours of a morning, each one paid for (#13122, 29 Dec); of the lamp's own lines 16 in those hours had neither a name nor an open talk, and wait 0.4 s
 longer. Where the world can't say whether a talk is open, it is begun ahead as before. One that was begun, and then they said more, is begun anew.
 
+**At a pause, only where they sounded finished** (`call/run.rs` `HeldTalks`, #13107). There it is begun at once only where the ear
+was sure by the sound that they had finished (`HeardSound::FINISHED`, 90 of 100, the same bar at which `pai-hear` ends a line sooner), or they had
+finished with the same words at a pause before. Else it waits for the model's word whether they have finished, and is begun on its
+yes, so that their half sentence costs no call of the talk's model; the journal says `pai-call: line …: the talk waits for whether they
+have finished (by the sound 58 of 100)`. On a no a talk begun at that pause ends at once, its stream with it (`not_finished`). In 49 lamp
+journals of 29 and 30 Dec, 959 of 1,709 pauses sounded below the bar, and 479 of those were no; the yes among them came 380 ms after the
+pause (median), which such a line now waits longer.
+
 **Begun over the answer before it** (contract [0.405](contract/0.405.md)): the voice stands still while somebody speaks, and tells how
 much of that answer was heard only once their line is settled. So the talk begun at the pause is told it from where the voice stands
 (`silent` and `heard` on `voice/now`): what they heard, what they didn't, and that nobody heard any of it, so that the line before waits
@@ -842,7 +850,7 @@ out another one, the line is asked anew (`the_last_answer`, `an_older_line`).
 
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
-line), `answered` (the line had its answer already), `no_words` (its second reading found none), `said_on` (begun at a pause,
+line), `answered` (the line had its answer already), `no_words` (its second reading found none), `not_finished` (the model said they hadn't finished at that pause), `said_on` (begun at a pause,
 and then the person went on: a new one is begun with all their words, and the journal says how many ms the old one was ahead), `a_forget`,
 `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
