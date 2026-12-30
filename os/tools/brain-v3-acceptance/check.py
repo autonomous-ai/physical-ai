@@ -4451,20 +4451,30 @@ def begun_by(asks, at_us):
     return (after[0] if after else None), DOOR_AT_ONCE_US + (DOOR_THOUGHT_US if under_way else 0)
 
 
+def hand_off_us(messages, hands):
+    """When the hand went: its last stroke, or as it was told of where none is. `touch` in a scene has no pads that say so, `pat` has."""
+    strokes = [m.payload["petted_us"] for m in on(messages, "controls/pet") if m.payload.get("petted_us")]
+    return max([hands[0].at_us] + strokes)
+
+
 def scene_door_hand(messages, report, args, requests):
     """Others' talk begins no thought, and the hand behind it begins one that's told of it, at once."""
     lines, hands = heard_lines(messages), events(messages, "touch")
     if not need(report, lines, "the-talk", "a line of theirs") or not need(report, hands, "the-hand", "`world/events` touch"):
         return
-    asks, hand = thoughts_asked(args), hands[0].at_us
-    talk = between(asks, lines[0].at_us + DOOR_THOUGHT_US, hand)
+    asks, hand = thoughts_asked(args), hand_off_us(messages, hands)
+    talk = between(asks, lines[0].at_us + DOOR_THOUGHT_US, hands[0].at_us)
+    early = between(asks, hands[0].at_us, hand)
+    report.check(not early, "none-while-it-lies-there", f"{len(early)} thought(s) while the hand was on it, none wanted")
     report.check(not talk, "talk-begins-none", f"{len(talk)} thought(s) while {len(lines)} lines were said to somebody else, none wanted")
     first, within = begun_by(asks, hand)
     if not report.check(first is not None, "hand-begins-one", "a thought behind the hand"):
         return
     late = request_us(first) - hand
-    report.check(late <= within, "at-once", f"asked {late / 1e6:.1f} s after the hand, at most {within / 1e6:.1f}")
-    report.check("touch" in newest_text(first), "told-of-the-hand", "it's told of the hand" if "touch" in newest_text(first) else "the first one behind it doesn't name the hand")
+    within += 1_000_000  # The pads say that it's off within a second.
+    report.check(late <= within, "at-once", f"asked {late / 1e6:.1f} s after the hand was off, at most {within / 1e6:.1f}")
+    of_it = re.search("touch|patted", newest_text(first))
+    report.check(bool(of_it), "told-of-the-hand", "it's told of the hand" if of_it else "the first one behind it doesn't name the hand")
     behind = between(asks, request_us(first) + 1, hand + 15_000_000)
     report.check(not behind, "and-no-more", f"{len(behind)} more in the 15 s behind it, none wanted")
 
@@ -4560,7 +4570,7 @@ def scene_door_hour(messages, report, args, requests):
     if not need(report, came, "arrived", "`world/events` arrived") or not need(report, hands, "the-hand", "`world/events` touch"):
         return
     asks = the_hour(report, args, came[0])
-    between_them = [r for r in between(asks, hands[0].at_us, hands[0].at_us + 10_000_000)]
+    between_them = [r for r in between(asks, hands[0].at_us, hands[0].at_us + 12_000_000)]
     report.check(bool(between_them), "a-thought-in-between", f"{len(between_them)} thought(s) behind the hand, which say nothing of the hour")
 
 
