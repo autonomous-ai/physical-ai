@@ -112,6 +112,8 @@ def read(folder):
         both = sum(named(wish, text) for wish in wishes)
         back = f"back-{n}"
         oks = sum(begins[back] <= at < until(back) for at in gone) if back in begins else 0
+        # What it said to each wish stands above the answer: "Sorry, I can't" is an answer too, and then only one of them waits (Light, 31 Dec).
+        said = [f"{wish[0]} -> {(answer(f'wish-{n}{letter}') or ('no answer',))[0]}" for letter, wish in (("a", one), ("b", two)) if wish]
         kept = all(answer(f"wish-{n}{letter}") for letter, wish in (("a", one), ("b", two)) if wish)
         old = sum(named(wish, text) for before in ROUNDS[: n - 1] for wish in before[:2])
         if not text:
@@ -124,14 +126,14 @@ def read(folder):
             verdict = "TO READ"
         else:
             verdict = "TO READ, cut" if not whole else "names a word of both"
-        rows.append((n, verdict, both, len(wishes), oks, old, text))
+        rows.append((n, verdict, both, len(wishes), oks, old, text, said))
     return rows
 
 
 def show(folder):
     rows = read(folder)
-    for n, verdict, both, of, oks, old, text in rows:
-        print(f"round {n}: {verdict}; names {both} of {of}; take-backs memory said ok to: {oks}; names of those taken back before: {old}" + f"\n    {text}")
+    for n, verdict, both, of, oks, old, text, said in rows:
+        print(f"round {n}: {verdict}; names {both} of {of}; take-backs memory said ok to: {oks}; names of those taken back before: {old}" + "".join(f"\n    {one}" for one in [*said, f"ASKED -> {text}"]))
     five = [row for row in rows if row[3]]
     tries = [row for row in five if not row[1].startswith("no try")]
     print(f"NO SCORE. Answers with a word of both in them: {sum(row[1] == 'names a word of both' for row in tries)} of {len(tries)} tries, {len(five) - len(tries)} no try. Whether it says that both wait (and not \"I'm not waiting for the plumber\"), whether both stood, and round 6 are read by hand, all six, above")
