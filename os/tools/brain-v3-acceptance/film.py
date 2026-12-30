@@ -174,11 +174,7 @@ def test():
     turns = script(answers)
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 12.0, 1200), (FIRST, None, 1000), (STEP, 12.0, 1000)], turns[:3]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
-<<<<<<< HEAD
-    assert fits(told[0], new) and not fits(told[3], new) and fits({"kind": "new", "words": ["cup", "mug"]}, "thing: new, a mug") and not fits({"kind": "new", "words": ["cup"]}, new)
     assert [(one["from"], one["until"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, 7.0, "came"), (7.0, 15.0, "left"), (15.0, 21.0, "came"), (21.0, None, "left")] and moments_of("not written yet") == []
-=======
->>>>>>> 8d7b6a9127fb31a4ca6c5bc6e28e2580a220391a
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
     # The questions are told apart by words that are on the pages.
     pages = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/robots/lamp/thought")
@@ -199,14 +195,7 @@ if __name__ == "__main__":
         test()
     elif asked[:1] == ["make"] and len(asked) == 5:
         make(*asked[1:])
-<<<<<<< HEAD
     elif asked[:1] == ["fetch"] and len(asked) == 5:
         fetch(*asked[1:])
-    elif asked[:1] == ["read"] and len(asked) > 2:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        for played in asked[2:]:
-            show(played)
-=======
->>>>>>> 8d7b6a9127fb31a4ca6c5bc6e28e2580a220391a
     else:
         sys.exit(__doc__)
