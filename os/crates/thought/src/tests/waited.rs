@@ -1273,7 +1273,15 @@ async fn shown_behind(
         };
         stream.poll(frame.at_us, during[usize::from(n > 4)], fresh);
     }
-    stream.poll(at_s * S - 1, during[1], Fresh::default());
+    // Its camera goes on: the last of the nine once more, just before the end is told.
+    let ahead = Fresh {
+        frames: vec![Frame {
+            at_us: at_s * S - 1,
+            ..pictures[8].clone()
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(at_s * S - 1, during[1], ahead);
     assert_eq!(model.asked().len(), 1);
     // Somebody comes in as it ends, so that a thought begins behind any end of it.
     let ended = Fresh {
