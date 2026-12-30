@@ -5026,7 +5026,8 @@ impl Stream {
                 quoted(&kept.action.what)
             ));
         }
-        if let Some(kept) = &self.for_room {
+        // Each, in the order they are said: of one it isn't told of it knows nothing, and would wish the same once more (Mirror PM on #13270, 31 December).
+        for kept in self.for_room.iter().chain(self.behind.iter().rev()) {
             text.push_str(&format!(
                 "You keep this until there is room for it, and your voice says it then by itself: \"{}\".\n",
                 quoted(&kept.say.action.what)

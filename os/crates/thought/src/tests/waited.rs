@@ -2397,7 +2397,7 @@ async fn a_warning_of_another_danger_waits_its_turn() {
         ),
     ] {
         let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
-        let mut stream = Stream::new(model, "opening".into());
+        let mut stream = Stream::new(model.clone(), "opening".into());
         for (id, at_s, hurts) in kept {
             stream.keeps_for_room(ask(id, at_s, hurts));
         }
@@ -2408,6 +2408,12 @@ async fn a_warning_of_another_danger_waits_its_turn() {
             Fresh::default(),
         )
         .await;
+        // The next thought is told of each that waits, in their order, or it would wish the second once more.
+        if what == "two dangers" {
+            let told = json!(model.asked().pop().unwrap().messages).to_string();
+            let at = |id: &str| told.find(&format!("say {id}")).expect(id);
+            assert!(at("2-0") < at("1-0"), "{told}");
+        }
         let (mut asked, mut then) = (Vec::<String>::new(), Some(then));
         for at_s in 0..40_u64 {
             let mut fresh = then.take().unwrap_or_default();
