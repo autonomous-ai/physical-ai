@@ -2,7 +2,8 @@
 //! the gate reads, with when it came, so a reading is used only while it
 //! lasts. The bus already passes over a message that has outlived its
 //! declared lifespan; here each is also held only for that long after it
-//! came (`humans/faces/tracked` declares none: [`FACES_LAST_US`]).
+//! came (`humans/faces/tracked` declares none: [`FACES_LAST_US`]), and
+//! `world/state`, read from its kept value, after it was said.
 //!
 //! | Gate rule | Topic | Field |
 //! |---|---|---|
@@ -190,8 +191,8 @@ impl Readings {
         self.in_view = faces.faces.iter().map(track).collect();
     }
 
-    /// Whose each face is, by the world.
-    pub fn numbers(&mut self, world: Numbers, now_us: u64) {
+    /// Whose each face is, by the world as it said at `said_us`.
+    pub fn numbers(&mut self, world: Numbers, said_us: u64) {
         self.out_of_reach = (world.people.iter())
             .filter(|one| one.near == Some(false))
             .flat_map(|one| one.ids.iter().cloned())
@@ -200,7 +201,7 @@ impl Readings {
             let track = one.track;
             one.ids.into_iter().map(move |id| (id, track.clone()))
         };
-        self.whose = Some((world.people.into_iter().flat_map(ids).collect(), now_us));
+        self.whose = Some((world.people.into_iter().flat_map(ids).collect(), said_us));
     }
 
     /// Whose the sitting under way is ([`crate::keep::Seat::whose`]). Whoever else is out of the lamp's reach is passed over from here on, as if

@@ -92,11 +92,34 @@ pub fn ends_in_one(text: &str) -> Option<CallKind> {
     }
 }
 
+/// Whether more was said behind the lamp's name than a stop, a pause or the words that go with them: what they ask has begun.
+pub fn asks_behind_its_name(text: &str) -> bool {
+    let words = plain(text);
+    let known = |word: &&String| {
+        [STOPS, PAUSES, WITH_IT]
+            .iter()
+            .any(|list| list.contains(&word.as_str()))
+    };
+    let at = words.iter().position(|word| word == "lamp");
+    let behind = at.map_or(&[][..], |at| &words[at + 1..]);
+    match behind.iter().position(|word| !known(&word)) {
+        // The first half of "hold on" and "hang on" says nothing yet.
+        Some(more) => {
+            behind[more..] != ["hold"]
+                && behind[more..] != ["hang"]
+                && !PAUSE_PAIRS
+                    .iter()
+                    .any(|(one, two)| behind[more..] == [*one, *two])
+        }
+        None => false,
+    }
+}
+
 /// How a line's words open, for its call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opening {
-    /// With "hey", "hi" or "hello", and then nothing, or a word begun as the
-    /// name is ("Hey, Lap"): not "Hey man" nor "Hello Max". Or "Hey Lamp" stands further on ([`within`]).
+    /// With "hey", "hi" or "hello", and then a word begun as the name is
+    /// ("Hey, Lap"): not "Hey man", "Hello Max" nor "Hello?" alone. Or "Hey Lamp" stands further on ([`within`]).
     pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
@@ -158,7 +181,7 @@ fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let greets = first.is_some_and(|word| GREETINGS.contains(&word));
     let mention = pai_msgs::address::needs_judge_at(text, words_before_name);
     Opening {
-        nearly: greets && next.is_none_or(|word| word.starts_with("la")),
+        nearly: greets && next.is_some_and(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
         mention,
         written: !mention && pai_msgs::address::has_name(text),
@@ -313,10 +336,9 @@ mod tests {
             assert_eq!(opens_with(text), kind, "{text}");
             let calls = opening(text);
             assert_eq!(calls.names, kind == "a greeting and the name", "{text}");
-            let nearly = ["a greeting alone", "a greeting and nearly the name"];
             assert_eq!(
                 calls.nearly,
-                calls.names || nearly.contains(&kind),
+                calls.names || kind == "a greeting and nearly the name",
                 "{text}"
             );
         }
@@ -396,7 +418,8 @@ mod tests {
             ("Hey man, what time is it?", false),
             ("Hello Max.", false),
             ("Um, hey, Lap.", true),
-            ("Hey", true),
+            ("Hey", false),
+            ("Okay. Hello.", false),
         ] {
             let first = opening(text);
             assert_eq!((first.nearly, first.names), (nearly, false), "{text}");

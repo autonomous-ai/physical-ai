@@ -854,6 +854,11 @@ impl Ear {
             }
             let told = match told {
                 Heard::First(told) => {
+                    match &told {
+                        Told::Read(read, _) => self.lines.reader_ended(&line, read, false),
+                        Told::Whole(read, _) => self.lines.reader_ended(&line, read, true),
+                        _ => {}
+                    }
                     let with_it = self.its_name_is_in(&line);
                     let start_us =
                         (self.lines.untold().find(|of| of.id == line)).map_or(0, |of| of.start_us);
@@ -956,6 +961,15 @@ impl Ear {
                     // Begun for a sound like the name, it is told to nobody unless something calls the line.
                     self.held = Some((line, until_us, words, of_two));
                     self.tells_better();
+                }
+                // Written in the journal when the line is over for good.
+                Heard::First(Told::Sure(_, sure, none)) => {
+                    // Not of what a sleeping lamp heard: when somebody's words began there is nobody's to know.
+                    let asleep = &self.services.asleep;
+                    if !asleep.stays_here() && !asleep.had_others(&line) {
+                        log(&format!("line {line}: nothing read so far: {none}"));
+                    }
+                    self.lines.how_sure(&line, sure);
                 }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read, of_two)) => self.first(&line, read, of_two),
@@ -1127,6 +1141,10 @@ impl Ear {
     /// The first words of a line that is over are in. Its last message goes with its sound, which follows at once.
     fn first(&mut self, line: &str, read: Read, of_two: Option<OfTwo>) {
         self.counts.unread += u64::from(read == Read::Failed);
+        let at_its_name = self.services.asleep.at_its_name(line);
+        if self.services.asleep.had_others(line) || at_its_name.is_some() {
+            self.lines.kept_asleep(line, at_its_name);
+        }
         if let Some((mut line, mut turn)) = self.lines.read(line, read) {
             // It had words, and nobody is given them: that isn't a line without any, which would wake a sleeping lamp.
             if self.services.asleep.had_others(&line.line) {
@@ -1139,11 +1157,20 @@ impl Ear {
     }
 
     fn judged(&mut self, verdict: &CallVerdict) {
-        // The gate ends the sleep by the same: a line that was for the lamp, for good, and no "stop".
+        // The gate ends the sleep by the same: a line that was for the lamp, for good or by its name read in it, and no "stop".
         let stops = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
-        if verdict.settled && verdict.called.open && !stops {
+        if (verdict.settled || verdict.name_read) && verdict.called.open && !stops {
+            let slept = self.services.asleep.stays_here();
             self.services.asleep.spoken_to();
             self.whole.stays_here(self.services.asleep.stays_here());
+            // Asleep nobody but the room's own reader could be asked whose words are whose. From here on the call is one like any other's, and
+            // whoever speaks on beside it no longer holds the line open.
+            if slept
+                && self.lines.open() == Some(verdict.line.as_str())
+                && let Some((name, sent_us)) = self.services.asleep.name
+            {
+                self.named(name, sent_us);
+            }
         }
         if verdict.settled {
             self.services.asleep.judged(&verdict.line);
@@ -1266,8 +1293,9 @@ impl Ear {
         let its = |(name, sent_us): &(NameHeard, u64)| name.first_us(*sent_us) == hearing;
         let surest_us = (self.services.asleep.name.filter(its))
             .map_or(hearing, |(name, sent_us)| name.began_us(sent_us));
-        self.services.asleep.reads_its_name(hearing);
         let piece = slept.up_to_the_name(surest_us).to_vec();
+        let behind = (slept.sound.len() - piece.len()) as u64 * 1_000 / 16;
+        (self.services.asleep).reads_its_name(hearing, piece.len(), slept.until_us - behind);
         self.reads_by_itself(hearing, piece, move |words| {
             use pai_msgs::address::{has_name, needs_judge};
             let calls =

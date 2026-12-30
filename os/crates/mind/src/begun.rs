@@ -147,11 +147,16 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
     (person_of(line, world), told)
 }
 
-/// Whether `one` calls somebody else than `other` does, or the lamp at another place of its words. The request may be the
-/// same, but an answer begun for another addressee can greet them by the wrong name.
-fn called_otherwise(one: &Line, other: &Line) -> bool {
-    crate::call::opening(&one.words).names != crate::call::opening(&other.words).names
-        || one.call_within() != other.call_within()
+/// Whether `line` opens with the lamp's name.
+fn names_it(line: &Line) -> bool {
+    crate::call::opening(&line.words).names
+}
+
+/// Whether `then` calls the lamp where `begun` seemed to call somebody else, or at another place of its words. The request may be the
+/// same, but an answer begun for another addressee can greet them by the wrong name. The other way round it is none: begun for "Hey
+/// Lamp" it speaks to nobody else. Whether the word that stands there now is a name or what they want ("Hey, louder!"), the words are asked about.
+fn called_otherwise(begun: &Line, then: &Line) -> bool {
+    names_it(then) && !names_it(begun) || begun.call_within() != then.call_within()
 }
 
 /// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
@@ -266,6 +271,8 @@ struct Around {
     jobs: Vec<String>,
     /// The skills that are off or paused; none where nobody knows, as the list didn't come in time.
     paused: Option<Vec<crate::acts::SkillState>>,
+    /// What rings and has the voice, by name ([`Mind::ringing`]): the answer is told that it is said before it.
+    ringing: Vec<String>,
 }
 
 impl Around {
@@ -281,6 +288,9 @@ impl Around {
             Some("something_done")
         } else if self.jobs != now.jobs {
             Some("a_job")
+        } else if self.ringing != now.ringing {
+            // Begun at a pause and told that it is to give the news itself, it would give it behind the ring, once more.
+            Some("a_ring")
         } else if (now.paused.as_deref())
             .is_some_and(|now| now != self.paused.as_deref().unwrap_or_default())
         {
@@ -379,7 +389,7 @@ impl Mind {
         if crate::call::address(&line.words).is_some() {
             match line.why {
                 // Its name was heard: begun with it in that word's place, which is what a yes would send. After a no the
-                // line opens otherwise, and this one isn't taken up ([`Self::first_of`]).
+                // line has other words, and whether they ask the same decides ([`Self::first_of`]).
                 Some(Name) => line.words = crate::call::addressed(&line.words, true).into_owned(),
                 Some(ForMe) => {
                     self.drop_begun(&line.line, "awaiting_address");
@@ -435,6 +445,7 @@ impl Mind {
         jobs.dedup();
         Around {
             jobs,
+            ringing: self.ringing(),
             paused: skills.map(|skills| crate::acts::paused(skills, clock::now_us())),
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
@@ -1477,6 +1488,7 @@ mod begun_again {
             room: Room::of(None, Vec::new(), String::new()),
             jobs: Vec::new(),
             paused: Some(Vec::new()),
+            ringing: Vec::new(),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),

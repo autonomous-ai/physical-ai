@@ -301,7 +301,7 @@ pub const GO_TO_SLEEP: &str = "go_to_sleep";
 pub const ACT: &str = "act";
 
 /// The function that sets its light (`pai-light`'s).
-const LIGHT: &str = "light";
+pub(crate) const LIGHT: &str = "light";
 
 /// The function that turns its head to a place, by the one list's name and places
 /// (`pai_msgs::RobotTool`).
@@ -1241,6 +1241,39 @@ pub(crate) fn keeps(name: &str) -> bool {
     ["remember", CORRECT].contains(&name) || is_a_wish(name)
 }
 
+pub(crate) fn takes_away(name: &str) -> bool {
+    matches!(
+        name,
+        FORGET
+            | FORGET_ME
+            | NOT_ANY_MORE
+            | FORGET_FACE
+            | "cancel_reminder"
+            | pai_schedule::tools::SKIP
+            | crate::tasks::REMOVE_SKILL
+    )
+}
+
+pub(crate) fn saves(name: &str) -> bool {
+    use pai_schedule::tools::{LIST, is_tool};
+    (keeps(name) && name != NOT_ANY_MORE)
+        || matches!(
+            name,
+            SET_SETTING | REMEMBER_FACE | KEEP_PHOTO_FACE | crate::tasks::MAKE_SKILL
+        )
+        || (is_tool(name) && name != LIST && !takes_away(name))
+}
+
+/// The model wrote the whole round before seeing any results. Don't remove the old
+/// thing behind a failed save. After it sees what happened it can ask again.
+pub(crate) fn removal_after_failed_save(name: &str, calls: &[Call], results: &[Value]) -> bool {
+    takes_away(name)
+        && calls
+            .iter()
+            .zip(results)
+            .any(|(call, result)| saves(&call.name) && result["ok"] != true)
+}
+
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
     [FROM_NOW_ON, REMIND_WHEN, NOT_ANY_MORE].contains(&name)
@@ -1589,6 +1622,29 @@ pub(crate) fn unreadable() -> Value {
     told
 }
 
+/// Why a call past the most of one answer wasn't done.
+const TOO_MANY: &str = "too_many_at_once";
+
+/// Whether this came of a call that nobody was asked, as it was one too many: called again, it is no longer of any account.
+pub(crate) fn was_too_many(result: &Value) -> bool {
+    result["why"] == TOO_MANY
+}
+
+/// What the model is told of each call past the most that are done of one answer ([`crate::model::Calls::MOST`]). Dropped
+/// without a word, "cancel all" left two of ten reminders, and it said that all were gone (the test lamp, 30 Dec, #13165).
+/// The next round may take away first what a save was to replace: so a save is told to go before that.
+pub(crate) fn too_many(name: &str) -> Value {
+    let mut told = not_taken(TOO_MANY);
+    told["next"] = if saves(name) {
+        "Not done, and nothing of it is kept yet: you called too many at once, and those before it went first. If they \
+         still want it, call it now, before anything that takes an old one away."
+    } else {
+        "Not done: you called too many at once, and those before it went first. If they still want it, call it now."
+    }
+    .into();
+    told
+}
+
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {
@@ -1883,8 +1939,8 @@ pub(crate) fn act_with_reader(
             if when.is_none() && call.args[OLD_WAITS] == true {
                 let mut said = not_taken("when_is_missing");
                 said["next"] = format!(
-                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
-                     as it is now with {REMIND_WHEN}"
+                    "it was to be done once, when something happens: set the new one with {REMIND_WHEN} first, \
+                     then take the old one back with {NOT_ANY_MORE}"
                 )
                 .into();
                 return (None, said);

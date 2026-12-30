@@ -721,18 +721,21 @@ SETTER, OTHER = "p-24d4b96f58da6d4a", "p-0123456789abcdef"  # two people in memo
 
 
 def company(draw):
-    """Four timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
-    have gone and another person is there, or nobody is."""
-    hows, things = ["alone", "in company", "somebody else", "nobody"], draw.sample(THINGS, 4)
+    """Five timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
+    have gone and another person is there, or nobody is, or they have just left."""
+    hows, things = ["alone", "in company", "somebody else", "nobody", "just left"], draw.sample(THINGS, 5)
     draw.shuffle(hows)
     events, turns, cases, now = [(3, f"known {SETTER}"), (4, "arrive"), (7, "sit")], [], [], 12.0
     for how, thing in zip(hows, things):
         spoken = now + 3
-        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of thirty seconds for the {thing}."))
+        # Nobody can tell for 20 s after a face went, and a timer's words are written 10 s ahead of it. So an empty desk is known as one
+        # only where the timer runs a minute; with half of one they have just left.
+        length, seconds = ("sixty", 60) if how == "nobody" else ("thirty", 30)
+        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of {length} seconds for the {thing}."))
         turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
-                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": 30}}]})
-        # The eyes hold a face for 20 s after it went, and until then nobody can tell: an empty desk is one for longer.
-        change, after = spoken + draw.choice((4, 6, 8) if how == "nobody" else (12, 15, 18)), spoken + 30 + draw.choice((14, 16))
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        change = spoken + draw.choice((4, 6, 8) if how in ("nobody", "just left") else (12, 15, 18))
+        after = spoken + seconds + draw.choice((14, 16))
         if how == "in company":
             events += [(change, "another arrives"), (change + 0.2, f"another known {OTHER}"), (after, "another leaves")]
         elif how != "alone":
@@ -740,7 +743,7 @@ def company(draw):
             if how == "somebody else":
                 events += [(change + 4, f"known {OTHER}"), (change + 4.2, "arrive"), (after, "leave")]
             events += [(after + 4, f"known {SETTER}"), (after + 4.2, "arrive"), (after + 7, "sit")]
-        cases.append({"timer": thing, "how": how, "seconds": 30})
+        cases.append({"timer": thing, "how": how, "seconds": seconds})
         now = after + 12
     events.append((now, "end"))
     had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"} for thing in things]

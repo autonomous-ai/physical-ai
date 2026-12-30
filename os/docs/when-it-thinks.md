@@ -1,6 +1,8 @@
 # When does it think?
 
-**Decided on 28 December, B and the cat** (the PM, to whom the product owner had left it): alone it says itself when it looks again, anything that happens wakes it at once, and with somebody there everything stays as it is. It must never cost anybody a greeting. *Built so far: step 1. What follows is the page as it was decided on.*
+**Decided on 28 December, B and the cat** (the PM, to whom the product owner had left it): alone it says itself when it looks again, anything that happens wakes it at once, and with somebody there everything stays as it is. It must never cost anybody a greeting. *What follows is the page as it was decided on.*
+
+**B is withdrawn, 29 December** (the PM on #13165). Step 1 is built and stays: anything that happens wakes it at once. The pause was built, counted on our Qwen from four moments alone with their thoughts, and not taken: it chose 2 to 10 minutes in the middle and an hour at the longest, so it would have thought 9 times an hour in place of some 1,400. It was late for what it had meant to look at in 11 of 30 (bar: none). And its thoughts were no newer by it: held against as many earlier ones, 62 of 100 with the pause and 60 without. *What it does have to wait for is its own head, and never longer: [thought.md](thought.md), "It waits until it has seen what it turned to".*
 
 As of 28 December 2026, on `first/brain-v3`.
 

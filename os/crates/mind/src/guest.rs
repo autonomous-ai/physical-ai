@@ -196,7 +196,7 @@ impl Mind {
         checking: Option<Checking>,
     ) -> Guest {
         let Some(world) = self.world().await else {
-            let quiet = checking.map(|_| quiet::MODEL);
+            let quiet = checking.map(|_| quiet::NO_VERDICT);
             return Guest {
                 quiet,
                 ..Guest::default()
@@ -227,7 +227,7 @@ impl Mind {
         let why = match (goes_on.as_deref(), cant_wait.as_deref()) {
             (Some("no"), _) | (_, Some("yes")) => None,
             (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
-            _ => Some(quiet::MODEL),
+            _ => Some(quiet::NO_VERDICT),
         };
         let can_wait = cant_wait.as_deref() == Some("no");
         let said = told;
@@ -266,10 +266,9 @@ impl Mind {
                     guest.quiet = None;
                 }
                 Some("no") => {}
-                _ => {
-                    guest.can_wait = false;
-                    guest.quiet = Some(quiet::MODEL);
-                }
+                // It could only have found a reason to speak at once. What was known before stands: told as nobody's verdict, a remark
+                // that waits for the end of their talk was lost, 7 of 12 on 29 December (#13122).
+                _ => guest.can_wait = false,
             }
             eprintln!(
                 "pai-mind: the finished words can't wait: {}",

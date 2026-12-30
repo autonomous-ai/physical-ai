@@ -91,6 +91,26 @@ not decide who should answer or whether to stop the speaker.
    stalled. If it fails there too, a reading of a called line that was begun at a pause and is still out is let go, so nobody
    waits for it; one that has answered is kept.
 
+**The journal has one line for every line heard,** written when it is over for good: its id, how it ended (`read live`,
+`read whole`, `broke off`, `not read`, `cut short` where somebody else went on in it, or `shut before it was read`), and then
+numbers, never a word of it: which reader had it, how many words, and how sure that reader was of them on average and of the
+word it was least sure of, each from 0 to 1, or `not said` where no such number came. An empty one has 0 words. Of a line whose
+words a sleeping lamp keeps to itself it says how it ended and no number, save for the line at which the sound of its name
+had opened the ears: of that one, and of the piece up to the name, it says how long the sound was and how far before the
+name it begins, how many words, whether a greeting opens them, and whether they were read in time or the piece never came.
+Never a word; it stays in the lamp's journal. A second reading of a line adds none. How it ended is the reader's own, also
+where a sleeping lamp withholds what it read: a line that was read, of which nobody can say whether the name was in it, ends
+`read live, its name not known`. Only entries that say one of the six ways of ending count lines: others begin with `line …:`
+too and say something else.
+
+**Beside it, of a line read live by a lamp that's awake: `nothing read so far`.** What came with no word in it before the
+line's first word, by itself and not asked for at a pause, of the reading at the pauses and of the one in one piece: how
+many, or `not there` of one the line didn't have as it began, and of the first eleven and the last how much of the line's
+sound there was as it came and how far it had listened, in seconds (`1.00/0.90`, with a `p` behind it if they paused just
+then), then how much sound there was at the first word and where in it that word begins (`first word 2.60 from 2.10`, `from
+-` where the reader doesn't say), and where the line's last speech ended. *It's for a count: whether the voice can be told
+"listened up to here, and no word" while a sound still goes on (#13196, 30 Dec 2026). Nothing goes by it.*
+
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the
 connection for the next line is opened there, ahead of the line, and a line read whole goes there too. It has 5 s to
 open, and as long for the words of a whole line; else the relay's own address is asked. One that breaks in a line, or
@@ -126,7 +146,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    *What was said until then is read as one recording, and what comes from then on live.* Asked as the name is said, the two meet
    just before its "Hey" and run at the same time, so that the call is heard in one piece and only somebody else's word can be cut. Asked
    later, they meet at the end of that recording, with its last word if the end may have cut it in two. A live reader works through sound given to it at once hardly faster than it was spoken, so in a line that is
-   half a minute old it would begin half a minute behind. **If that reading breaks off,** it begins again at the next pause of
+   half a minute old it would begin half a minute behind. **If that reading is not heard,** it is begun once more at once,
+   and no oftener: a radio gives no pause to wait for. If that one isn't heard either, it begins again at the next pause of
    which the mind says that it isn't the end, or that others follow. Until 29 December only the second did, and a call into
    talk that was under way already isn't told so: nobody was asked any more, until all of them were silent.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
