@@ -10983,7 +10983,7 @@ fn a_fact_that_turns_is_in_the_list_and_a_start_is_no_turn() {
     let mut turned = |signals: Value| {
         let mut view = Replay::new().world.view(T0, false);
         view.signals = Some(serde_json::from_value(signals).unwrap());
-        let turned = facts.turned(&view);
+        let turned = facts.turned(&view, None);
         turned
             .into_iter()
             .map(|(FactTurned { fact, so }, _)| (fact, so))
@@ -11000,6 +11000,82 @@ fn a_fact_that_turns_is_in_the_list_and_a_start_is_no_turn() {
     assert_eq!(turned(hears), [(Fact::CannotHear, false)]);
     assert_eq!(turned(json!({"in_need_us": 5})), [(Fact::InNeed, true)]);
     assert_eq!(turned(json!({})), [(Fact::InNeed, false)]);
+}
+
+/// Somebody drank, and the lamp was told to forget, or the yes to see it was taken back: the list lets go of it as the desk does, and a
+/// new start, which can't know of either, takes none of it up. What was seen before is no news afterwards.
+#[test]
+fn what_somebody_was_seen_at_leaves_the_list_with_a_forget_and_with_the_yes() {
+    let more = |drank: u32| {
+        json!({"tired_s_ago": 900, "tired_seen": 0, "drank_seen": drank, "ate_seen": 0, "desk_work_s_ago": 20,
+            "desk_work": "computer", "desk_s": 600, "celebrate_seen": 0, "yawn_seen": 0, "yawn_s_ago": 900, "stretch_seen": 0,
+            "stretch_s_ago": 900})
+    };
+    let sees = |run: &mut Replay, at: u64, drank: u32| {
+        let desk = json!({"state": "at_desk", "for_s": 0, "sitting_s": 900, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, desk);
+        run.feed(Input::DoingMore, "seen", at, more(drank));
+        run.world.view(at, false)
+    };
+    let turned = |view: &WorldView| {
+        let list = view.happened.as_ref().unwrap();
+        list.entries
+            .iter()
+            .filter(|one| one.turned.is_some())
+            .count()
+    };
+    for forgets in [true, false] {
+        let mut run = Replay::new();
+        run.feed(Input::Consent, "voice", T0, consents(true));
+        sees(&mut run, T0, 0);
+        let left = sees(&mut run, T0 + S, 1);
+        assert_eq!(turned(&left), 1);
+        let mut anew = Replay::new();
+        let now = T0 + 20 * S;
+        anew.world.happened_after(now);
+        anew.world.takes_up(left, now);
+        anew.world.listens_from(now);
+        assert_eq!(turned(&anew.world.view(now, false)), 0, "a new start");
+        let at = T0 + 2 * S;
+        match forgets {
+            true => run.feed(Input::Forgot, "memory", at, json!({"forgot": 1})),
+            false => run.feed(Input::Consent, "voice", at, consents(false)),
+        };
+        assert_eq!(turned(&run.world.view(at, false)), 0, "forgets: {forgets}");
+        run.feed(Input::Consent, "voice", at + S, consents(true));
+        assert_eq!(turned(&sees(&mut run, at + 2 * S, 1)), 0, "the same cup");
+        assert_eq!(turned(&sees(&mut run, at + 3 * S, 2)), 1, "another");
+    }
+}
+
+/// Music plays on while the ears are shut for a while: nobody can tell, so it isn't over, and as it's heard again it hasn't begun.
+/// The first music of a still room is a turn, and so is its end.
+#[test]
+fn music_turns_only_by_what_the_ears_can_tell() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    let mut turns = |from: u64, to: u64, score: Option<f32>| {
+        let mut at = from;
+        while at <= to {
+            if let Some(score) = score {
+                music(&mut run, at, at, score, Clear);
+            }
+            run.world.view(at, false);
+            at += 500 * MS;
+        }
+        let list = run.world.happened();
+        let turned = list.entries.iter().filter_map(|one| one.turned);
+        turned.map(|one| one.so).collect::<Vec<_>>()
+    };
+    assert!(turns(T0, T0 + 10 * S, Some(0.0)).is_empty());
+    assert_eq!(turns(T0 + 11 * S, T0 + 31 * S, Some(0.9)), [true]);
+    assert_eq!(turns(T0 + 32 * S, T0 + 60 * S, None), [true], "shut");
+    assert_eq!(
+        turns(T0 + 61 * S, T0 + 81 * S, Some(0.9)),
+        [true],
+        "it plays on"
+    );
+    assert_eq!(turns(T0 + 82 * S, T0 + 92 * S, Some(0.0)), [true, false]);
 }
 
 /// Thirteen starts of `pai-world` in a day on the lamp, each with an empty list and 20 s without a word: what was told goes on, with

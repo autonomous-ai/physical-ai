@@ -340,6 +340,8 @@ pub(crate) struct Grown {
     laughed_at: Option<u64>,
     /// The music playing, however short yet.
     music: Option<MusicSeen>,
+    /// Since when the ears have made out sounds and no music among them.
+    no_music_since: Option<u64>,
     /// When music that was long enough to be told was last heard, once it has stopped.
     music_stopped_at: Option<u64>,
     /// When the ears' newest scores came, the lamp's own voice in them or not.
@@ -1501,6 +1503,7 @@ impl World {
         if before.is_none_or(|at| at_us.saturating_sub(at) > SOUND_US) {
             self.grown.music = None;
             self.grown.music_stopped_at = None;
+            self.grown.no_music_since = None;
         }
         let playing = &mut self.grown.music;
         if lamps_own(own_voice, lamp_quiet) {
@@ -1510,6 +1513,7 @@ impl World {
             return;
         }
         if score > MUSIC_ABOVE {
+            self.grown.no_music_since = None;
             // After so long under the lamp's words nobody knows whether it is the same music.
             playing.take_if(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US);
             let music = playing.get_or_insert(MusicSeen {
@@ -1534,7 +1538,25 @@ impl World {
                     self.grown.music_stopped_at = Some(music.last);
                 }
                 *playing = None;
+                self.grown.no_music_since = Some(missed);
             }
+        } else {
+            self.grown.no_music_since.get_or_insert(at_us);
+        }
+    }
+
+    /// Whether music plays in the room, as far as the ears can tell now: none of it is known only once as much of a pause has gone by as
+    /// music may have, and of one just begun nobody knows yet whether it is music.
+    fn music_plays(&self, now_us: u64) -> Option<bool> {
+        let heard_us =
+            (self.grown.scored_at).filter(|at| now_us.saturating_sub(*at) <= SOUND_US)?;
+        match &self.grown.music {
+            Some(music) => (music.is_told()
+                && now_us.saturating_sub(music.last) <= MUSIC_UNSURE_US)
+                .then_some(true),
+            None => (self.grown.no_music_since)
+                .filter(|since| heard_us.saturating_sub(*since) >= MUSIC_GAP_US)
+                .map(|_| false),
         }
     }
 
@@ -1890,6 +1912,8 @@ impl World {
 
     fn drop_doing(&mut self) {
         self.signals.doing_gone();
+        self.grown.happened.doing_gone();
+        self.grown.facts.doing_gone();
         self.grown.doing_now = None;
         self.grown.doing_since = None;
     }
@@ -2306,6 +2330,7 @@ impl World {
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
         self.signals.doing_gone();
+        self.grown.facts.doing_gone();
         // Never later than what was let go of.
         let told_us = told_us.min(at_us);
         // What others wrote says which forget it knows of by memory's own time too.
@@ -2759,7 +2784,8 @@ impl World {
         // Last: a change seen in this look is news in it, and has happened.
         self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);
-        for (turned, since_us) in self.grown.facts.turned(&view) {
+        let music = self.music_plays(now_us);
+        for (turned, since_us) in self.grown.facts.turned(&view, music) {
             self.grown
                 .happened
                 .turned(turned, since_us.min(now_us), now_us);

@@ -715,6 +715,13 @@ impl List {
         }
     }
 
+    /// The yes to see what somebody does at the desk is gone, and what they were seen at with it.
+    pub(crate) fn doing_gone(&mut self) {
+        let seen_at = |told: &Happened| told.turned.is_some_and(|turned| turned.fact.is_seen_at());
+        self.entries.retain(|told| !seen_at(told));
+        self.new.retain(|told| !seen_at(told));
+    }
+
     /// The forget told at `told_us` is one of those let go for.
     pub(crate) fn knows(&mut self, told_us: u64) {
         self.knows_us = self.knows_us.max(Some(told_us));
@@ -726,6 +733,12 @@ impl List {
 
     /// Said before the last forget, or about a line that was.
     fn is_forgotten(&self, told: &Happened) -> bool {
+        if told
+            .turned
+            .is_some_and(|turned| turned.fact.is_of_somebody())
+        {
+            return told.at_us <= self.forgot_us;
+        }
         let line = match (&told.said, told.kind) {
             (Some(_), _) if told.since_us <= self.forgot_us => return true,
             (Some(said), _) => said.answers.as_ref(),
