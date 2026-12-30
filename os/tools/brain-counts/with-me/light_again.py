@@ -25,6 +25,7 @@ No model, no word anybody said: names of lights and counts. A thought's light th
 - of *not told yet*: **was a sign up on the ring** ("I heard you", "I'm thinking")? As long as one is, `light/show` has the sign alone, and the world goes on telling the light from before. *Set before that run: from half of them on, from ten on, it's this.* None up: the step is to be counted from the light it saw
 - of *its own is over it already*: is that light the *talk's*, by the ask's id? Then the page calls theirs the thinking's own
 *A `dimmer` at the lowest level changes nothing, and stands among "not told yet" too.*
+**From the build on in which a step goes from the light the thought was told of** (`from_what_it_saw`) the thinking's come as a level or a colour, and "2" once more behind a `dimmer` to 2 is no step further. So one of those is *the same way* only where it leads beyond where theirs did, by the light the world had before theirs. *Without this the count would have read none of them, and the mend as whole.*
 **What it can't show:** whether the ring really changed: another light may lie over it, and at the lowest step `dimmer` does nothing."""
 import bisect
 import collections
@@ -43,6 +44,22 @@ WAY = {"warm": "warmer", "cool": "cooler", "white": "cooler", "bright": "brighte
 def way(what):
     what = str(what or "").strip().lower().rpartition(".")[2]
     return WAY.get(what, what)
+
+
+SHADES = ("white", "warm", "orange")
+
+
+def beyond(step, to, before):
+    """Whether `to`, a level or a colour, leads further than that step did from the light before it."""
+    level, colour = before
+    if step in ("brighter", "dimmer"):
+        if not to.isdigit() or not level:
+            return False
+        return int(to) > min(level + 1, 5) if step == "brighter" else int(to) < max(level - 1, 1)
+    if step not in ("warmer", "cooler") or to not in SHADES or colour not in SHADES:
+        return False
+    at, to = SHADES.index(colour), SHADES.index(to)
+    return to > min(at + 1, 2) if step == "warmer" else to < max(at - 1, 0)
 
 
 def light(action):
@@ -91,9 +108,11 @@ def rows(names):
 
 
 def count(found):
-    asks, went, steps, ahead, stood = {}, {}, {}, None, []
+    asks, went, steps, ahead, stood, showed = {}, {}, {}, None, [], []
     for at, topic, body in found:
         if topic == "world/state":
+            lit = (body.get("self") or {}).get("light") or {}
+            showed.append((at, lit.get("level"), lit.get("colour")))
             stood.append((at, bool((body.get("self") or {}).get("sign")), ((body.get("self") or {}).get("light") or {}).get("ask")))
         elif topic == "act/request":
             if light(body.get("action") or {}) and body.get("from") in ("talk", "thought") and body.get("id") not in asks:
@@ -124,9 +143,12 @@ def count(found):
     for n, (at, what) in enumerate(talk):
         # Till the next light that they ask for: what comes behind that is behind that.
         until = min([at + LATELY] + [later for later, _ in talk[n + 1:n + 2]])
+        shown = bisect.bisect_left(showed, (at, -1, "")) - 1
+        old = showed[shown][1:] if shown >= 0 else (None, None)
+        same = lambda own: own == what or beyond(what, own, old)  # noqa: B023,E731
         # The wish may have gone out a moment before the talk's light was seen to go.
-        wished = [one for one in asked if at - 2_000 <= one[0] < until and one[1] == what]
-        began = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and one[2] == what]
+        wished = [one for one in asked if at - 2_000 <= one[0] < until and same(one[1])]
+        began = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and same(one[2])]
         starts = {one[1] for one in began}
         count.cases += [(at, one[0], one[2], one[0] in starts) for one in wished if what in STEPS]
         knew = collections.Counter()
@@ -257,6 +279,12 @@ def test():
             for at, talk, lit in ((-1_000, True, {"whose": "person", "since_us": 5 + k}), (600, True, {"whose": "person", "since_us": 6 + k}), (4_000, True, {"whose": "lamp", "since_us": 99}), (shut_s * 1000, False, {"whose": "person", "since_us": 6 + k})):
                 found.append((t + at, "world/state", {"conversation_open": talk, "self": {"light": lit}}))
         return found
+    assert [beyond("dimmer", to, (3, "warm")) for to in ("3", "2", "1", "warm")] == [False, False, True, False] and not beyond("dimmer", "1", (1, "warm"))
+    assert beyond("brighter", "5", (3, "warm")) and not beyond("brighter", "4", (3, "warm")) and not beyond("dimmer", "1", (None, None))
+    assert beyond("warmer", "orange", (3, "white")) and not beyond("warmer", "orange", (3, "warm")) and beyond("cooler", "white", (3, "orange")) and not beyond("cooler", "white", (3, "warm"))
+    showing = [(at, topic, {**body, "self": {"light": {**body["self"]["light"], "level": 3, "colour": "warm"}}}) for at, topic, body in world(20)]
+    by_level = lambda lamp: tell(*count(sorted(day(2, 0, lamp=lamp) + showing, key=lambda one: one[0])))  # noqa: E731
+    assert by_level("2") == "no fault" and by_level("1").startswith("a fault"), "to 2 once more is nothing, to 1 is the step nobody asked for"
     both = lambda shut_s, **more: tell(*count(sorted(day(2, 0, **more) + world(shut_s), key=lambda one: one[0])))  # noqa: E731
     both(20)
     assert tell.holds is False and all(count.again), "it held them all, and nothing else was asked for: a fifth and more"
