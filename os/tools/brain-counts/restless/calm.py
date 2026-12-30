@@ -7,12 +7,15 @@
 Moves are how_big.py's, by the joints: 5 cm or more at the front of the head, and nobody asked for them (a person's own ask and the move of an answer aren't among them). Talks are real_talk.py's. **Somebody talks with it** where a line
 of an open talk was settled as for the lamp and not taken back, and one of them speaks or that line is 10 s old at most. All else, a talk nobody opened among it, is *nobody talks with it*. Hours are the seconds with joints there.
 **Since 29 December, 17:00, only while it stands:** a lamp that lies folded is still for another reason (Quiet; 24 minutes at a time that day), so those minutes stand in a row of their own and make no other one calmer.
-**Bars, as they stood before:** while nobody talks with it, at most 12 moves an hour, with people there or not. Under half an hour in a row: too little. In a real talk: moves for each line said to it, no bar yet."""
+**Bars, as they stood before:** while nobody talks with it, at most 12 moves an hour, with people there or not. Under half an hour in a row: too little. In a real talk: moves for each line said to it, no bar yet.
+**Since 30 December, 7:40, a second lamp in the room has a row of its own.** Two lamps kept each other talking for an hour that morning (hear-m2, 8204799019 on #13165). An open talk that one of its trouble sentences is in, or that began within 15 s of one, stands there whole, with whatever people said in it.
+Told by hear-m2's measure of the words, for sorting this count alone and never for the lamp; no word is printed. It misses some of its lines, and what such a talk sets off after its end stays in the other rows. *So they are nearer to a day without it, and not one.*"""
 import argparse
 import bisect
 import collections
 import datetime
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,10 +25,35 @@ import real_talk  # noqa: E402
 restless = how_big.restless
 BEFORE_MS = 600_000
 RESTS = "it lies folded, or gets up"
+SECOND, NEAR_MS = "a talk with the second lamp in it", 15_000
+TROUBLE = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
 PLACES = {"with it": "people there", "in the room": "people there", "nobody": "nobody there"}
 
 
-def count(found, told, begin=0):
+def second_lamps(words):
+    """hear-m2's `their_lines.its`: three in four of the words are from its two trouble sentences, and one that tells them from anybody's."""
+    said = re.findall(r"[a-z']+", words.lower())
+    return bool(said) and sum(word in TROUBLE for word in said) / len(said) >= 0.75 and bool({"sorry", "again", "slow", "answer", "thoughts", "ask"} & set(said))
+
+
+def with_second(told, heard):
+    """The open talks one of its lines is in: [(begin, end)], and how many lines were its. `heard`: (ms, the body of a `hearing/line`)."""
+    words, times, talks, last = {}, collections.defaultdict(list), [], None
+    for at, body in heard:
+        words[body.get("line")] = (body.get("words") or "").strip() or words.get(body.get("line"), "")
+        times[body.get("line")].append(at)
+    its = sorted(at for line, said in words.items() if second_lamps(said) for at in times[line])
+    for at, topic, body in sorted(told, key=lambda one: one[0]):
+        if topic == "world/state":
+            if body.get("conversation_open") is True:
+                if not last:
+                    talks.append([at, at])
+                talks[-1][1] = at + 1
+            last = body.get("conversation_open") is True
+    return [(begin, end) for begin, end in talks if (n := bisect.bisect_left(its, begin - NEAR_MS)) < len(its) and its[n] < end], sum(map(second_lamps, words.values()))
+
+
+def count(found, told, begin=0, lamps=()):
     """({row: [seconds, moves]}, by whom {row: Counter}, lines said to it). `found` is how_big's, `told` real_talk's."""
     moves, *_ = how_big.measure(found)
     *_, what = real_talk.laid_out(told)
@@ -41,7 +69,7 @@ def count(found, told, begin=0):
         """Folded, on its way up or down, or a state too old to say: it can't be calm there, only at rest."""
         n = bisect.bisect_right(clocks, at) - 1
         return n >= 0 and stood[n][1] not in (None, "standing")
-    row = lambda at: RESTS if rests(at) else "somebody talks with it" if real_talk.talks_with_it(*what(at)) else f"nobody talks with it, {place(at)}"
+    row = lambda at: SECOND if any(since <= at < until for since, until in lamps) else RESTS if rests(at) else "somebody talks with it" if real_talk.talks_with_it(*what(at)) else f"nobody talks with it, {place(at)}"
     out, whom = collections.defaultdict(lambda: [0, 0]), collections.defaultdict(collections.Counter)
     for second in sorted({at // 1_000 for at, topic, _ in found if topic == how_big.JOINTS}):
         out[row(second * 1_000)][0] += 1
@@ -57,7 +85,9 @@ def tell(out, whom, lines):
     print("| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |\n|---|---:|---:|---:|---|---|")
     for name, (seconds, moves) in sorted(out.items()):
         hour = 3_600 * moves / seconds if seconds else 0
-        if name == RESTS:
+        if name == SECOND:
+            bar = "none: two lamps"
+        elif name == RESTS:
             bar = "none: it rests"
         elif name.startswith("somebody"):
             bar = f"none: {moves / lines:.1f} for each of {lines} lines" if lines else "none"
@@ -87,6 +117,15 @@ def test():
     assert 29 <= out[RESTS][0] <= 31, dict(out)
     assert 8 <= out["somebody talks with it"][0] <= 12, dict(out)
     tell(out, whom, lines)
+    # The same with the second lamp in that talk: its line comes just before it opens, and its 30 s go over with the move in them. A line of a person's changes nothing.
+    heard = [(58_000, {"line": "h-1", "words": "Sorry, my thoughts"}), (59_000, {"line": "h-1", "words": "Sorry, my thoughts are slow just now."}), (59_500, {"line": "h-1", "words": ""}), (96_000, {"line": "h-2", "words": "could you make it warmer"})]
+    second, many = with_second(told, heard)
+    assert many == 1 and [(begin // 1_000, end // 1_000) for begin, end in second] == [(60, 89)], (second, many)
+    apart, whom, lines = count(sorted(found, key=lambda one: one[0]), told, lamps=second)
+    assert apart[SECOND][1] == 1 and 28 <= apart[SECOND][0] <= 30 and "somebody talks with it" not in apart and apart["nobody talks with it, people there"][1] == 2, dict(apart)
+    assert sum(seconds for seconds, _ in apart.values()) == sum(seconds for seconds, _ in out.values())
+    assert with_second(told, heard[3:]) == ([], 0) and with_second(told, [(30_000, heard[1][1])]) == ([], 1)
+    tell(apart, whom, lines)
     print("ok")
 
 
@@ -100,16 +139,20 @@ def main():
     given = given.parse_args()
     if given.test:
         return test()
-    restless.TOPICS = (*restless.TOPICS, how_big.JOINTS)
+    restless.TOPICS = (*restless.TOPICS, how_big.JOINTS, "hearing/line")
     files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
     ms = lambda time: int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000)
     begin, end = ms(given.begin), ms(given.to)
     # A move or a talk that began before them is still whose it is.
     found = sorted((row for file in files for row in restless.rows(file) if begin - 60_000 <= row[0] < end and (row[0] >= begin or row[1] != how_big.JOINTS)), key=lambda row: row[0])
+    heard = [(at, body) for at, topic, body in found if topic == "hearing/line"]
+    found = [row for row in found if row[1] != "hearing/line"]
     told = [row for file in files for row in real_talk.rows(file) if begin - BEFORE_MS <= row[0] < end]
     if not any(topic == how_big.JOINTS for _, topic, _ in found) or not told:
         sys.exit("no joints or no world/state in that time")
-    return tell(*count(found, told, begin))
+    second, many = with_second(told, heard)
+    tell(*count(found, told, begin, second))
+    print(f"\nlines heard {len({body.get('line') for _, body in heard})}, by their words the second lamp's {many}, in {len(second)} talks" if heard else "\nno line heard at all: a second lamp can't be told")
 
 
 if __name__ == "__main__":
