@@ -1,0 +1,32 @@
+5 answers stood for it for more than 1 s; 0 times an older answer was asked about
+
+13:39:38.3: stood 4.0 s; an older one asked about in it: no
+  the talk's own first word after 0.6 s
+  an ask for it: first word after 2.7 s, 32 tokens, over at +2.6 s of the wait
+  an ask for it: first word after 3.9 s, 278 tokens, over at +4.0 s of the wait
+  nothing the lamp asked had ended for 1.8 s of it, from 13:39:33.3
+
+13:39:48.0: stood 4.6 s; an older one asked about in it: no
+  the talk's own first word after 0.6 s
+  an ask for it: first word after 1.6 s, 66 tokens, over at +1.3 s of the wait
+  an ask for it: first word after 0.6 s, 12 tokens, over at +1.4 s of the wait
+  an ask for it: first word after 4.9 s, 207 tokens, over at +4.6 s of the wait
+  nothing the lamp asked had ended for 3.0 s of it, from 13:39:44.2
+
+13:41:31.8: stood 1.8 s; an older one asked about in it: no
+  the talk's own first word after 0.7 s
+  an ask for it: first word after 1.1 s, 117 tokens, over at +0.3 s of the wait
+  an ask for it: first word after 2.5 s, 10 tokens, over at +1.8 s of the wait
+  an ask for it: no word in 2.6 s, given up
+  nothing the lamp asked had ended for 1.2 s of it, from 13:41:30.5
+
+13:43:06.9: stood 3.2 s; an older one asked about in it: no
+  the talk's own first word after 0.8 s
+  an ask for it: first word after 4.3 s, 258 tokens, over at +3.2 s of the wait
+  an ask for it: first word after 4.3 s, 249 tokens, over at +3.2 s of the wait
+  nothing the lamp asked had ended for 1.6 s of it, from 13:43:05.3
+
+13:43:57.8: stood 4.7 s; an older one asked about in it: no
+  the talk's own first word after 0.8 s
+  an ask for it: first word after 4.9 s, 29 tokens, over at +4.7 s of the wait
+  nothing the lamp asked had ended for 1.7 s of it, from 13:43:53.9
