@@ -8,7 +8,7 @@
 //! turns a test red until somebody has said which.
 use serde_json::{Value, json};
 
-/// The facts that count, by the name [`differs`] gives them, each with where it stands. One that isn't there is no value
+/// The facts that count, by the name [`ToldWorld::differs`] gives them, each with where it stands. One that isn't there is no value
 /// like any other: that somebody has gone, or that a part no longer says anything, is a change too.
 type Fact = (&'static str, fn(&Value) -> Value);
 
@@ -175,14 +175,26 @@ fn each(list: &Value, fact: impl Fn(&Value) -> Value) -> Value {
     all.into()
 }
 
-/// The facts in which `now` differs from `was`, by their names: none, and nothing has changed that a thought would be told.
-/// Both are `world/state` as it stands on the bus. `was` is the picture the last thought was asked with, not the one a moment ago,
-/// so that what changes slowly adds up.
-pub fn differs(was: &Value, now: &Value) -> Vec<&'static str> {
-    (FACTS.iter())
-        .filter(|(_, of)| of(was) != of(now))
-        .map(|(name, _)| *name)
-        .collect()
+/// What of one `world/state` counts, some hundred bytes of its 21,000: what the thinking keeps of the picture that its last
+/// thought was asked with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToldWorld([Value; FACTS.len()]);
+
+impl ToldWorld {
+    /// Of `world/state` as it stands on the bus.
+    pub fn of(world: &Value) -> Self {
+        Self(FACTS.map(|(_, fact)| fact(world)))
+    }
+
+    /// The facts in which `now` differs from this one, by their names: none, and nothing has changed that a thought would be
+    /// told. To be asked of the picture that the last thought had, not of the one a moment ago, so that what changes slowly
+    /// adds up.
+    pub fn differs(&self, now: &Self) -> Vec<&'static str> {
+        (FACTS.iter().zip(self.0.iter().zip(&now.0)))
+            .filter(|(_, (was, is))| was != is)
+            .map(|((name, _), _)| *name)
+            .collect()
+    }
 }
 
 /// The fields that are no change by themselves, and why.
@@ -223,6 +235,10 @@ const LEFT_OUT: [(&str, &str); 7] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn differs(was: &Value, now: &Value) -> Vec<&'static str> {
+        ToldWorld::of(was).differs(&ToldWorld::of(now))
+    }
 
     fn world() -> Value {
         json!({
