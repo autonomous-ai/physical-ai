@@ -112,9 +112,9 @@ sed -n "/<<'UNIT'\$/,/^UNIT\$/p" "$HERE/code/services/install_amp_auto.sh" | sed
 grep -qx "Environment=LAMP_AMP_CARDS=$AMP_CARDS" $unit.new && grep -q '^ExecStart=/usr/bin/python3 /usr/local/bin/lamp_amp_auto.py$' $unit.new &&
   { [ ! -d "$PYLIB" ] || grep -qx "Environment=PYTHONPATH=$PYLIB" $unit.new; } || fail "lamp-amp-auto's unit could not be made from install_amp_auto.sh"
 chmod 644 $unit.new && mv $unit.new $unit || fail "lamp-amp-auto's unit"
-if [ $WAY = pai ]; then   # lampOS's way back from the rename wants the old drop-in at the name the rename gave it, and only there
-  if [ -e $dropin.before-pai ]; then rm -f $dropin; elif [ -e $dropin ]; then mv $dropin $dropin.before-pai; fi
-else
+# By the new names the drop-in is lampOS's own (from 25650 on, a file of its part hat-v2): left as it is. Until 30 Dec it was taken away
+# here, and lampOS's updater does not write a file again that it has on record and does not find. From #13268 on it also names the amp's line.
+if [ $WAY != pai ]; then
   rm -f $dropin $dropin.before-pai; rmdir $unit.d 2>/dev/null
   # the reset button's holder keeps its drop-in: the rename sets the holder itself aside
   mkdir -p $SD/lamp-hatv2-reset.service.d
@@ -205,10 +205,14 @@ sleep 30
 
 # 4. checks
 bad=""
-parts="lamp-controls lamp-amp-auto lamp-hatv2-reset"; [ $WAY = dev ] && parts="lamp-dev-privacy $parts"; [ $WAY = pai ] && parts="pai-controls lamp-amp-auto"
+# Who has the amp's mute: lamp-amp-auto, or from #13268 on lampOS's own speaker program (pai-voice, pai-sound), which stops that service and
+# mutes the amp while it writes only silence.
+amp=$(grep -E 'gpio-37 ' /sys/kernel/debug/gpio | grep -oE 'lamp-amp-auto|pai-[a-z]+' | head -1); amp_by="lamp-amp-auto on $AMP_CARDS"
+parts="lamp-controls lamp-hatv2-reset"; [ $WAY = dev ] && parts="lamp-dev-privacy $parts"; [ $WAY = pai ] && parts=pai-controls
+if [ $WAY = pai ] && [[ $amp == pai-* ]]; then amp_by="the amp's mute with lampOS's $amp"; else parts="$parts lamp-amp-auto"; fi
 for u in $parts; do systemctl is-active -q $u || bad="$bad $u"; done
 [ -z "$bad" ] || fail "not running:$bad"
-grep -q 'lamp-amp-auto' <(grep -E 'gpio-37 ' /sys/kernel/debug/gpio) || fail "line 37 (the amp's mute) is not lamp-amp-auto's"
+[[ $amp_by != lamp-amp-auto* || $amp == lamp-amp-auto ]] || fail "line 37 (the amp's mute) is not lamp-amp-auto's"
 if [ $WAY = pai ]; then   # pai-controls on v2's lines: its own start lines say which
   # journalctl -u takes the unit's own name: an alias of it finds nothing
   cl=$(journalctl -u pai-controls --since "$ctl_since" --no-pager -o cat)
@@ -235,7 +239,7 @@ if [ -e /dev/ttyS7 ]; then
   uart="login on ttyS7 at 115200, header pins 8 (TX) and 10 (RX)"
 fi
 echo "RECORD HATV2_UART=$uart"
-echo "RECORD HATV2_AUDIO=$VARIANT (asound: $ASOUND; lamp-amp-auto on $AMP_CARDS${dac_level:+; DAC $DAC_NAME $DAC_USBID, $dac_level})"
+echo "RECORD HATV2_AUDIO=$VARIANT (asound: $ASOUND; $amp_by${dac_level:+; DAC $DAC_NAME $DAC_USBID, $dac_level})"
 echo "RECORD HATV2_MICS=mic 1 (room): $MIC1; mic 2 (voice): $MIC2"
 echo "RECORD HATV2_GPIOD=$GPIOD"
 echo "RECORD HATV2_PRIVACY_NOW=$privacy (closed = privacy ON, slide position 2)"
