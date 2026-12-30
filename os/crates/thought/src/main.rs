@@ -437,6 +437,9 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     );
     fresh.came.extend(pai_thought::waits::On::of(event.kind));
     fresh.begins |= begins;
+    if begins && let Ok(Value::String(kind)) = serde_json::to_value(event.kind) {
+        fresh.begun_by.push(kind);
+    }
     if event.kind.starts_a_step_alone() && begins {
         fresh.stirred = true;
         fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id.take());
@@ -1269,6 +1272,11 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut events) {
                 // One was lost on the way: what it was nobody knows, so a thought looks. The clock made up for it once (Bus, 30 Dec).
                 fresh.begins |= message.gap > 0 || message.publisher_restarted;
+                if message.publisher_restarted {
+                    fresh.begun_by.push("the world began anew".into());
+                } else if message.gap > 0 {
+                    fresh.begun_by.push("one was lost".into());
+                }
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
