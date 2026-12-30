@@ -6,9 +6,10 @@
 
 From the lamp's own record; no model, no word printed. Whole answers alone, of thoughts begun by the clock or by something that happened. `first_ms` is when the first text was there, the whole one `last_ms`, else `took_ms`; how fast it writes is what lies between, by its letters.
 **Read off it, set before the run,** each group from thirty answers on:
-- *the pictures*: at like length the first text comes at least 0.3 s later with three and more than with one or two, in at least three of the four lengths
+- *the pictures*: each answer with three and more beside those with one or two of the same quarter of length within five minutes of it, and begun by the same (clock or change), as the model has slow hours and an evening with people has more
+  pictures (Light, 8208119105): the first text comes at least 0.3 s later in the middle of these pairs, of which there are at least thirty
 - *the length*: the longest quarter takes at least 0.5 s longer from its first text to its end than the shortest, with the same pictures
-- *neither in time*: were the answer empty, by its first text alone, fewer than 9 of 10 would be there within 2 s: then no shorter answer brings it there"""
+- *in time by its first text alone*, each group by itself: were the answer empty, would 9 of 10 be there within 2 s? Where not, no shorter answer brings those there"""
 import collections
 import json
 import pathlib
@@ -19,7 +20,7 @@ import what_it_sees as sees
 from what_it_sees import with_me
 
 GROUPS = ("1 or 2", "3 and more")
-LIMIT = 2_000
+LIMIT, NEAR = 2_000, 300_000
 
 
 def answers(record, since, until, without=()):
@@ -29,16 +30,16 @@ def answers(record, since, until, without=()):
         if row.get("by") != "stream" or facts.get("round", 1) != 1:
             continue
         if row.get("what") == "asked" and facts.get("cause") in ("clock", "change"):
-            asked[row["id"]] = (row["at_ms"], facts.get("pictures"))
+            asked[row["id"]] = (row["at_ms"], facts.get("pictures"), facts["cause"])
         elif row.get("what") == "answered" and row.get("id") in asked:
-            at, pictures = asked.pop(row["id"])
+            at, pictures, cause = asked.pop(row["id"])
             whole = facts.get("last_ms") or facts.get("took_ms")
             text = with_me.of(row, "words", "text") or ""
             if facts.get("ended") != "whole" or not since <= at < until or any(a <= at < b for a, b in without) or facts.get("first_ms") is None or whole is None:
                 continue
             n = len(pictures) if isinstance(pictures, list) else pictures if isinstance(pictures, int) else None
             if n:
-                out.append((GROUPS[n > 2], len(text), facts["first_ms"], whole))
+                out.append((GROUPS[n > 2], len(text), facts["first_ms"], whole, at, cause))
     return out
 
 
@@ -54,11 +55,11 @@ def tell(found):
         return None
     edges = [lengths[len(lengths) * n // 4] for n in (1, 2, 3)]
     by = collections.defaultdict(list)
-    for group, letters, first, whole in found:
+    for group, letters, first, whole, *_ in found:
         by[sum(letters >= edge for edge in edges), group].append((letters, first, whole))
     print("| letters of the answer | pictures | answers | first text, ms | from there to the end, ms | letters a second | whole, ms | within 2 s |\n|---|---|---:|---:|---:|---:|---:|---:|")
     names = [f"under {edges[0]}", f"{edges[0]} to {edges[1] - 1}", f"{edges[1]} to {edges[2] - 1}", f"{edges[2]} and more"]
-    firsts, writes = {}, {}
+    writes = {}
     for n, name in enumerate(names):
         for group in GROUPS:
             its = by[n, group]
@@ -68,30 +69,58 @@ def tell(found):
             rate = middle([1_000 * one[0] / (one[2] - one[1]) for one in its if one[2] > one[1]]) or 0
             print(f"| {name} | {group} | {len(its)} | {first} | {write} | {rate:.0f} | {middle([one[2] for one in its])} | {sum(one[2] <= LIMIT for one in its)} |")
             if len(its) >= 30:
-                firsts[n, group], writes[n, group] = first, write
-    pairs = [firsts[n, GROUPS[1]] - firsts[n, GROUPS[0]] for n in range(4) if (n, GROUPS[0]) in firsts and (n, GROUPS[1]) in firsts]
+                writes[n, group] = write
+    quarter = lambda letters: sum(letters >= edge for edge in edges)  # noqa: E731
+    few = collections.defaultdict(list)
+    for group, letters, first, _, at, cause in found:
+        if group == GROUPS[0]:
+            few[quarter(letters), cause].append((at, first))
+    later, alone = collections.defaultdict(list), 0
+    for group, letters, first, _, at, cause in found:
+        if group == GROUPS[1]:
+            beside = [other for when, other in few[quarter(letters), cause] if abs(when - at) <= NEAR]
+            alone += not beside
+            if beside:
+                later[cause].append(first - middle(beside))
+    both = [one for some in later.values() for one in some]
+    print("\n| three and more beside one or two, same quarter, same cause, within five minutes | pairs | first text later by, ms |\n|---|---:|---:|")
+    for cause, some in sorted(later.items()):
+        print(f"| begun by {'the clock' if cause == 'clock' else 'a change'} | {len(some)} | {middle(some)} |")
+    print(f"| both | {len(both)} | {middle(both)} |\n\n{alone} with three and more had none beside them")
     ends = [writes[3, group] - writes[0, group] for group in GROUPS if (0, group) in writes and (3, group) in writes]
     soon = {group: (sum(one[2] <= LIMIT for one in found if one[0] == group), sum(one[0] == group for one in found)) for group in GROUPS}
-    said = {"the pictures": sum(late >= 300 for late in pairs) >= 3 if len(pairs) >= 3 else None, "the length": all(late >= 500 for late in ends) if ends else None,
-            "neither in time": any(of >= 30 and 10 * n < 9 * of for n, of in soon.values()) if any(of >= 30 for _, of in soon.values()) else None}
-    print("\nwere the answer empty, the first text alone within 2 s: " + " · ".join(f"{group} pictures {n} of {of}" for group, (n, of) in soon.items()))
+    said = {"the pictures": middle(both) >= 300 if len(both) >= 30 else None, "the length": all(late >= 500 for late in ends) if ends else None,
+            **{f"in time by its first text alone, {group} pictures": 10 * n >= 9 * of if of >= 30 else None for group, (n, of) in soon.items()}}
+    print("\nby its first text alone within 2 s: " + " · ".join(f"{group} pictures {n} of {of}" for group, (n, of) in soon.items()))
     print("- " + " · ".join(f"**{what}: {'too few' if so is None else 'yes' if so else 'no'}**" for what, so in said.items()))
     return said
 
 
 def test():
-    def day(pictures_ms, letter_ms, n=400):
-        return [(GROUPS[k % 2], 300 + 7 * (k // 4), 900 + (k % 2) * pictures_ms, 900 + (k % 2) * pictures_ms + (300 + 7 * (k // 4)) * letter_ms) for k in range(n)]
-    assert tell(day(600, 2)) == {"the pictures": True, "the length": True, "neither in time": False}
-    assert tell(day(50, 0.1)) == {"the pictures": False, "the length": False, "neither in time": False}
-    assert tell(day(1_300, 1))["neither in time"] is True and tell(day(1, 1, n=80)) is None
+    times = [f"in time by its first text alone, {group} pictures" for group in GROUPS]
+
+    def day(pictures_ms, letter_ms, n=400, slow_ms=0):
+        """One answer each ten seconds; with `slow_ms` every second hour is that much slower, and has most of the many pictures."""
+        out = []
+        for k in range(n):
+            slow = slow_ms and k // 180 % 2
+            many = k % 20 < (17 if slow else 5) if slow_ms else k % 2
+            letters = 300 + 7 * (k * 37 % 100)
+            first = 900 + many * pictures_ms + (slow_ms if slow else 0)
+            out.append((GROUPS[bool(many)], letters, first, first + letters * letter_ms, k * 10_000, "clock"))
+        return out
+    assert tell(day(600, 2)) == {"the pictures": True, "the length": True, times[0]: True, times[1]: True}
+    assert tell(day(50, 0.1)) == {"the pictures": False, "the length": False, times[0]: True, times[1]: True}
+    assert tell(day(1_300, 1)) == {"the pictures": True, "the length": True, times[0]: True, times[1]: False}, "one or two are in time, and only the others not"
+    assert tell(day(0, 1, n=1_200, slow_ms=900))["the pictures"] is False, "it's the hour"
+    assert tell(day(1, 1, n=80)) is None
     rows = []
     for n, (pictures, ended, first) in enumerate((([1, 2], "whole", 900), ([1, 2, 3], "whole", 1_500), ([1], "failed", 5), ([], "whole", 5), ([1], "whole", None))):
         base = {"by": "stream", "id": f"s{n}", "at_ms": 1_000 * n}
         rows += [{**base, "what": "asked", "facts": {"round": 1, "cause": "clock", "pictures": pictures}}, {**base, "what": "answered", "facts": {"round": 1, "ended": ended, "first_ms": first, "last_ms": 2_000, "took_ms": 2_100}, "words": {"text": "x" * 10}}]
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
-        assert answers(folder, 0, 10_000) == [("1 or 2", 10, 900, 2_000), ("3 and more", 10, 1_500, 2_000)] and answers(folder, 0, 10_000, [(0, 500)]) == [("3 and more", 10, 1_500, 2_000)]
+        assert answers(folder, 0, 10_000) == [("1 or 2", 10, 900, 2_000, 0, "clock"), ("3 and more", 10, 1_500, 2_000, 1_000, "clock")] and answers(folder, 0, 10_000, [(0, 500)]) == [("3 and more", 10, 1_500, 2_000, 1_000, "clock")]
     print("ok")
 
 
