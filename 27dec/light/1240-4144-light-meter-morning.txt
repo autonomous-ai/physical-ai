@@ -1,0 +1,18 @@
+- `bdf4432363`, 2.30 h: whole; of 1836 steps 1083 by the clock, 753 by a change
+
+| our Qwen, an hour | build | begun | answered | tokens read | written | pictures, KiB | tokens read, less by |
+|---|---|---:|---:|---:|---:|---:|---:|
+| a step | bdf4432363 | 798 | 773 | 8,885,257 | 94,378 | 106,440 |  |
+| whether a skill fits | bdf4432363 | 418 | 226 | 2,042,231 | 47,837 | 0 |  |
+| where a thing is * | bdf4432363 | 653 | 653 | 438,081 | 11,575 | – |  |
+| what it sees * | bdf4432363 | 351 | 351 | 185,127 | 15,701 | – |  |
+| the day so far * | bdf4432363 | 14 | 14 | 91,134 | 6,428 | – |  |
+| whether it was answered * | bdf4432363 | 7 | 7 | 4,306 | 15 | – |  |
+| whether they want not to be heard * | bdf4432363 | 14 | 14 | 2,704 | 507 | – |  |
+| no name * | bdf4432363 | 4 | 4 | 930 | 300 | – |  |
+| whether it goes on with the line before * | bdf4432363 | 2 | 2 | 387 | 3 | – |  |
+| whose words they are * | bdf4432363 | 1 | 1 | 337 | 12 | – |  |
+| a moment kept * | bdf4432363 | 1 | 1 | 237 | 92 | – |  |
+| **all** | bdf4432363 | 2,263 | 2,047 | 11,650,729 | 176,850 | 106,440 |  |
+
+On the talk's service, not counted: bdf4432363 1423 an hour

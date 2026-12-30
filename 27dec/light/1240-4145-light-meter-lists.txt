@@ -1,0 +1,23 @@
+- `8aaa132eab`, 0.73 h: whole; of 571 steps 344 by the clock, 227 by a change
+
+| our Qwen, an hour | build | begun | answered | tokens read | written | pictures, KiB | tokens read, less by |
+|---|---|---:|---:|---:|---:|---:|---:|
+| a step | 8aaa132eab | 779 | 680 | 8,208,567 | 93,957 | 176,279 |  |
+| whether a skill fits | 8aaa132eab | 720 | 222 | 2,798,225 | 69,154 | 0 |  |
+| the day so far * | 8aaa132eab | 22 | 22 | 151,260 | 10,604 | – |  |
+| what it sees * | 8aaa132eab | 352 | 352 | 138,507 | 40,417 | – |  |
+| whether they want the rest * | 8aaa132eab | 56 | 56 | 65,954 | 2,120 | – |  |
+| where a thing is * | 8aaa132eab | 102 | 102 | 63,972 | 2,022 | – |  |
+| whose words they are * | 8aaa132eab | 150 | 150 | 41,603 | 3,119 | – |  |
+| whether it was answered * | 8aaa132eab | 50 | 50 | 27,215 | 101 | – |  |
+| whether they want not to be heard * | 8aaa132eab | 68 | 68 | 13,669 | 2,566 | – |  |
+| no name * | 8aaa132eab | 40 | 40 | 9,412 | 2,928 | – |  |
+| whether it goes on with the line before * | 8aaa132eab | 35 | 35 | 8,624 | 71 | – |  |
+| who a line is for * | 8aaa132eab | 8 | 8 | 4,323 | 16 | – |  |
+| whether a stop word was its own * | 8aaa132eab | 7 | 7 | 1,771 | 14 | – |  |
+| what a stop word was * | 8aaa132eab | 4 | 4 | 791 | 8 | – |  |
+| whether it is still to sleep * | 8aaa132eab | 1 | 1 | 273 | 510 | – |  |
+| whether a word is its name * | 8aaa132eab | 1 | 1 | 169 | 3 | – |  |
+| **all** | 8aaa132eab | 2,396 | 1,800 | 11,534,335 | 227,610 | 176,279 |  |
+
+On the talk's service, not counted: 8aaa132eab 2363 an hour
