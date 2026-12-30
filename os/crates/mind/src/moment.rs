@@ -907,9 +907,10 @@ impl Mind {
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
         let busy = if due { None } else { self.busy().await };
-        // A danger waits for no call: on the phone too they are told that the pan is on fire. From here on it goes the way of
-        // each remark, whose words are weighed again.
-        let warns = busy == Some(quiet::ON_A_CALL)
+        // A danger waits for no call: on the phone too they are told that the pan is on fire. Nor for the end of an answer the
+        // lamp is saying: the voice breaks that off for a warning and goes on with it afterwards. From here on it goes the way
+        // of each remark, whose words are weighed again.
+        let warns = busy.is_some()
             && talk.answers.is_none()
             && !talk.asks_sign_in()
             && self

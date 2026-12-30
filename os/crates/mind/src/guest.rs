@@ -380,14 +380,16 @@ impl Mind {
         true
     }
 
-    /// Whether what the lamp `wishes` to say while they are on the phone is of a danger. Only a clear yes is one: without an
-    /// answer it waits for the end of their call, as all else does.
+    /// Whether what the lamp `wishes` to say while they are on the phone, or while it is saying an answer, is of a danger. Only
+    /// a clear yes is one: without an answer it waits for the end of that, as all else does.
     pub(crate) async fn is_surely_a_danger(&self, wishes: &str, until: Instant) -> bool {
         let means = format!("The lamp means to say: {}", quoted(wishes));
         let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until).await;
         let warns = danger.as_deref() == Some("yes");
         if warns {
-            eprintln!("pai-mind: they are on the phone, and it is a danger: it doesn't wait");
+            eprintln!(
+                "pai-mind: they are on the phone or it is saying an answer, and it is a danger: it doesn't wait"
+            );
         }
         warns
     }

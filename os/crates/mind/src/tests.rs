@@ -29338,6 +29338,39 @@ async fn a_danger_does_not_wait_for_the_end_of_their_call() {
     }
 }
 
+/// The lamp is saying an answer, a long one or a story: a danger doesn't wait until it is through, as on the phone. The voice ends its
+/// own words for a warning, but it has to be asked first.
+#[tokio::test]
+async fn a_danger_does_not_wait_for_the_end_of_its_own_answer() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    for (danger, said) in [
+        (Turn::says(&["yes"]), true),
+        (Turn::says(&["no"]), false),
+        (hangs(), false),
+    ] {
+        let turns = vec![
+            danger,
+            Turn::says(&["The pan is burning!"]),
+            Turn::says(&["yes"]),
+        ];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        mind.aloud.store(1, std::sync::atomic::Ordering::SeqCst);
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "warn them about the pan"}))
+                .unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(4);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert_eq!(decision.said, said, "{:?}", decision.quiet);
+        if said {
+            assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+        } else {
+            assert_eq!(model.asked().len(), 1, "nothing is worded");
+            assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::SUPERSEDED));
+        }
+    }
+}
+
 /// The warning belongs to the wish. It clears both a possible repeat
 /// and a conversation, even if neither question ever comes back.
 #[tokio::test]
