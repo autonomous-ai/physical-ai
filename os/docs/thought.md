@@ -3,7 +3,7 @@
 `pai-thought` is Brain v3's own small loop, piece 2 of the Dec 22 build
 ([#11876](https://github.com/autonomous-ai/physical-ai/issues/11876)). It holds one conversation
 with the model all day, takes a step at a time, and publishes each step's record on `thought/step`.
-It moves nothing itself: `pai-choice` carries out a step's actions.
+It moves nothing itself: `pai-act` carries out a step's actions.
 
 ## Command line
 
@@ -270,7 +270,7 @@ before the ask is out, so without this it asked the same question in three steps
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 
-**It thinks all the time, and is asked what it wants to do when something is new** (`src/weigh.rs`, #13038, 28 December). It was asked
+**With something new it is asked what it wants to do as well, and not only what it makes of it** (`src/weigh.rs`, #13038, 28 December). It was asked
 with every thought, some 1,430 times an hour, and one time in ten it said yes: of 148 moves an hour in its own time, 146 came with a
 thought of the clock's. With the same before it, what it chose last still stands.
 - **While nobody waits for it** (`View::waits_for_it`): in a talk with it, with an answer that it owes, a hand on it or somebody in need it is asked every
@@ -406,7 +406,7 @@ new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures h
 camera went unremarked). It isn't said over an answer, a move that failed, a look-up under way or what one brought (`Happening::is_told`): they stand below it, under `What has happened since`. **A long quiet with someone there** is told too, counted from when the last who spoke has stopped (a line of which `call/verdict` says that nobody spoke, or the lamp itself, is none, `voices.rs`: in an empty office a fan was read as 774 lines in 37 minutes, and by each the quiet began anew, also for what waits for a pause), and never while somebody speaks or has only paused, or the lamp's own voice is out (until 28 December it stood below "Someone is speaking", in 590 of 752 pages among people): `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`
-(`You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you.` once `pai-call` says so of
+(`You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you.` once `call/verdict` says so of
 each line heard since; a "stop" or a "wait" is an answer),
 while the lamp's own words are the last said, so it can leave the others their turn. Not while its voice is still speaking: a line is told once it is over, and in the middle of a longer one this counted from the line before. It counts from when its voice was silent again (`Stream::voice_us`): a skill's line and a timer's are told as they begin. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture from your camera comes with this moment.` A line with no
 words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
@@ -483,9 +483,8 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **An entry says the time, not how long ago,** so it reads the same at the next step. A verdict on a line
   or what a person did after an act is told in it as it stands now.
 
-**Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
-the next step starts as soon as the last one ends, about one a second, each carrying everything
-new since. There is one way of stepping and no flag for another. A failed step waits 5 s before
+**One step at a time, each carrying everything new since the last.** Until 30 December the next one started as soon as the last had ended
+("streaming means nonstop", #12464 c7973776660); since then one begins only for a reason (below). A failed step waits 5 s before
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
@@ -535,7 +534,7 @@ own line. `steps.md` goes by it: with somebody the curious kid, else the cat on 
 other event of the world's but its own doing, any line with words, whoever it is for, a sign-in, a stop. In a room with people
 that would leave no rhythm; in an empty one, whatever happens is news. It goes by who was there as the last step *began*: whoever
 speaks from behind is somebody there from their first word on. That somebody is there now is a change too, if the event that says so
-was lost. Its `cause_id` is the event's ref when that is an id (`WorldEventKind::ref_is_an_id`): `air` and `health` carry their new value there (`stuffy`), and a step they start keeps the id before. The next step begins as the last one ends, as ever, so today this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
+was lost. Its `cause_id` is the event's ref when that is an id (`WorldEventKind::ref_is_an_id`): `air` and `health` carry their new value there (`stuffy`), and a step they start keeps the id before. This changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
 as a talk in the next room would else ask a model that is down at each word. With somebody there nothing is different.
 
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
@@ -723,7 +722,7 @@ after the newest entry of the history; a forget drops them. They are not `note` 
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
 feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no acts of
-their own, so nothing plays twice and `pai-talk` has the last say. The moves go by their acts' names in
+their own, so nothing plays twice and `pai-mind` has the last say. The moves go by their acts' names in
 the library, and a look by the body's own (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
 as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
 
