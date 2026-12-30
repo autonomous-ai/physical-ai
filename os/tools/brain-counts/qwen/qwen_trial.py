@@ -16,7 +16,8 @@ Compare first text (even if cut) separately from whole answer time.
 
 For actions supply act/request and act/progress through the last outcome.
 The clock starts at the recorded ask, NOT an earlier event in the room.
-Separate actions-first prompts by the final message, even on a cut. An
+Separate actions-first prompts by the final message, even on a cut, and by
+which of the two sentences asked for it. An
 explicit move/light request is linked by step cause AND numbered ID.
 No speech, mood (-feel), timer or inferred matches. A done without a start
 can prove an upper bound only. This measures what the bus reported. It
@@ -88,7 +89,11 @@ def prompt(row):
     content = with_me.of(messages[-1], "content")
     if not isinstance(content, str) or not content:
         return "unknown"
-    return "actions-first" if "This once write your actions first," in content else "ordinary"
+    # Two sentences ask for it: one since 29 December, where somebody waits for its answer, and the new one, where something has happened.
+    for before, group in (("They are waiting for you. ", ", they wait"), ("Something has just happened. ", ", it happened"), ("", "")):
+        if before + "This once write your actions first," in content:
+            return "actions-first" + group
+    return "ordinary"
 
 
 def opened(path):
@@ -223,6 +228,10 @@ def test():
     assert timing(Index.read(data), on, on + 1, [])[1:] == ([1000], [])
     assert prompt({}) == "unknown"
     assert prompt(dict(words=dict(messages=[dict(content="This once write your actions first, as ...")]))) == "actions-first"
+    for before, group in (("They are waiting for you.", "they wait"), ("Something has just happened.", "it happened")):
+        said = f"A moment.\n{before} This once write your actions first, as they stand in the record"
+        assert prompt(dict(words=dict(messages=[dict(content=said)]))) == f"actions-first, {group}"
+    assert prompt(dict(words=dict(messages=[dict(content="A moment (clock)")]))) == "ordinary"
 
     def pair(n, ms, status, **extra):
         key = f"s-{n}"
