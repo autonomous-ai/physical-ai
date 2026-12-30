@@ -1,0 +1,4 @@
+
+names-1440.jsonl.gz 14:40-16:50: 2.2 hours with somebody speaking, 958 lines, 11 questions whose the words are
+the name in a line already begun: 15 times sure, 63 times at 0.6 to 0.9, so 29.1 more an hour
+TOO DEAR
