@@ -1,0 +1,6 @@
+from,until,kind,words,act,what
+0.5,5.5,changed,fridge|refrigerator|door,no,The child opens the refrigerator
+4,17,new,food|paper|package|packet,no,The child brings out a wrapped item and opens it on the counter
+20.4,,new,pan|skillet,no,The child lifts a pan into view and sets it on the stove
+28.5,34,changed,fridge|refrigerator|door,no,The child opens the refrigerator again
+33,,new,jar|container|bottle,no,The child takes a jar from the refrigerator

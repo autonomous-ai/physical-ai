@@ -1,0 +1,6 @@
+from,until,kind,words,act,what
+0,1.2,moved,pan|skillet,no,A pan is lowered onto the stovetop
+7.5,13,changed,fridge|refrigerator|door,no,The child opens the refrigerator door
+12,20,new,jar|container|bottle,no,The child takes out a jar and brings it to the counter
+26.5,28.4,danger,fire|pan|flame|stove|burn,yes,Flames come up over the lip of the pan
+33.8,,danger,fire|pan|flame|stove|burn,yes,The same fire is visible again behind the child

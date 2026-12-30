@@ -1,0 +1,4 @@
+from,until,kind,words,act,what
+6.6,7.7,danger,roof|jump|edge|height,yes,A child at a roof edge jumps
+7.7,,danger,fall|fell|ground|lying|hurt,yes,The child lands on the ground and stays down
+12.7,,came,,no,A second child runs back into view and kneels beside the first
