@@ -1681,9 +1681,11 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             let kept: Vec<_> = kept.collect();
             let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
             // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by
-            // itself, and so is what waits for their word to what the lamp asked them: told anew as well, they'd hear it twice.
+            // itself, and so is what waits for their word to what the lamp asked them: told anew as well, they'd hear it twice. That holds
+            // for the one line that is their word to it, as in [`Held::kept_after`]: behind it nothing brings the rest any more.
             let is_kept = |paused: &&Paused| {
-                waits || paused.waited || paused.asked.is_some() || paused.told.job.is_some()
+                let their_word = paused.asked.as_ref().is_some_and(|(_, next)| *next);
+                waits || paused.waited || their_word || paused.told.job.is_some()
             };
             let (kept, gone): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
             // A program's note was said to nobody's words.

@@ -16113,8 +16113,15 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
         }
         assert_eq!(mind.held.rests().len(), 1, "kept until it is heard");
         // It holds for that one line: after it the rest is one of those from before.
+        let before = talk.asked().len();
         hear(&mind, line("l-4", "how late is it")).await;
         assert!(mind.held.rests().iter().all(|rest| rest.asked.is_none()));
+        // They turned away, and nothing brings it any more: so the talk isn't told that it is still kept.
+        if turns_away != "no" {
+            let told = format!("{:?}", &talk.asked()[before..]);
+            assert!(told.contains("the words that were left are gone"), "{told}");
+            assert!(!told.contains("is still kept"), "{told}");
+        }
     }
 }
 
