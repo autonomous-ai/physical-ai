@@ -10,7 +10,7 @@ Each span is cut into hours from its beginning. An hour counts for a place, *wit
 **Bar, set on 30 Dec, 12:31 and 12:35, before any hour of the new build:** at a place, what was carried out an hour isn't under the lowest of the old hours there, and the same for what was noted. The middle of the old ones stands beside it: one dead hour makes the lowest say little (Reviewer 5). **Fewer than three old hours at a place, or none new: too few.**
 **And under three new hours it says "not shown to be the same", held or not** (Reviewer 6, 8211824760, before the first new hour): by this morning's numbers a build that brings half as much would pass one time in four, and one that's as good would fail one time in five. The plain numbers stand beside it.
 **Of those no move:** a remark, a light, a skill. It stands beside, without a bar of its own: fewer unasked moves are wanted (row 3), so a build that only holds stiller isn't to look like one that has grown dull.
-**`--alive`, tomorrow's fifth row** (the PM's 8 of 10, 8218945541; both pairs of hours together, Reviewer 6, 8219141798; set on 30 Dec, before any hour of the door): all old hours against all new ones, wherever people were there, and by itself where nobody was. Did, said and noted are one sum; what was carried out stands beside it, as nobody sees a note. **Held: 8 of 10 or more an hour. With people there for half an hour or more in fewer than two of the new hours it says only "under a half" or "can't be told yet".** Under a half: less than half as much, and a lamp that still had 8 of 10 would show so little in at most 5 of 100 times. Beside each verdict: how often a lamp as alive as before would show no more, and one half as alive no less.
+**`--alive`, tomorrow's fifth row** (the PM's 8 of 10, 8218945541; both pairs of hours together, Reviewer 6, 8219141798; set on 30 Dec, before any hour of the door): all old hours against all new ones, wherever people were there, and by itself where nobody was. Did, said and noted are one sum; what was carried out stands beside it, as nobody sees a note. **Held: 8 of 10 or more an hour. With people there for half an hour or more in fewer than two of the new hours, or of the old ones (Reviewer 6), it says only "under a half" or "can't be told yet".** Under a half: less than half as much, and a lamp that still had 8 of 10 would show so little in at most 5 of 100 times. Beside each verdict: how often a lamp as alive as before would show no more, and one half as alive no less.
 It muses less when nothing happens, and that's wanted: the thoughts are shown and have no bar.
 *It can't say* that the hours were alike. Another hour has other people in it; whether a change was noticed says Mirror PM's list with a known truth."""
 import argparse
@@ -107,7 +107,7 @@ def alive(old, new):
     print("\n| all hours together | today's an hour | new an hour | of 100 | as alive would show no more | half as alive no less | |\n|---|---:|---:|---:|---:|---:|---|")
     for where, places in (("people there", PEOPLE), ("nobody there", ("nobody",))):
         some = [[[its for place, its in each.items() if place in places] for _, each in hours_] for hours_ in (old, new)]
-        lived = sum(sum(its[0] for its in each) >= LEAST_S for each in some[1])
+        lived = min(sum(sum(its[0] for its in each) >= LEAST_S for each in side) for side in some)
         for name, columns in (("did, said and noted", (2, 3)), ("did and said", (2,))):
             before, after = ((sum(its[n] for each in side for its in each for n in columns), sum(its[0] for each in side for its in each)) for side in some)
             if not before[0] or not before[1] or not after[1]:
@@ -162,6 +162,8 @@ def test():
     assert [alive(before, after)[key] for after in ([row(7, 16)] * 2, [row(6, 13)] * 2, [row(3, 8)] * 2, [row(7, 16)], [row(1, 3)], [row(4, 9)], [])] == ["held", "held", "MISSED", "can't be told yet", "under a half", "can't be told yet", "nothing to hold it against"]
     # Fewer minutes with people are no fewer deeds an hour, and an empty room is held against an empty one alone.
     assert alive(before, [row(4, 8, seconds=1800)] * 2)[key] == "held"
+    # A "before" of ten minutes, or of one lucky hour, is nothing to judge two hours by.
+    assert alive([row(1, 1, seconds=300)] * 2, [row(7, 16)] * 2)[key] == alive([row(12, 25)], [row(7, 16)] * 2)[key] == "can't be told yet"
     apart = alive(before + [row(5, 5, "nobody")], [row(7, 16)] * 2 + [row(0, 0, "nobody")])
     assert apart[key] == "held" and apart["nobody there", key[1]] == "under a half", apart
     assert abs(sum(chance((46, 7200), (40, 7200), 0.8)) - 1) < 1e-9
