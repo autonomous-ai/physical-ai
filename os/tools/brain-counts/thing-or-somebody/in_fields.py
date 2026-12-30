@@ -57,7 +57,7 @@ CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": 
          "uncovered": ("second hand", "first box"), "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
 THINGS = {"came": "new", "gone": "gone", "lit": "changed", "shifted": "moved"}
 WHO = {"somebody came": "came", "somebody went": "left"}
-LABELS = ("changed", "thing", "who", "people", "looking", "doing", "news", "sure", "seen", "new")
+LABELS = ("changed", "thing", "who", "people", "looking", "doing", "news", "sure", "seen", "next", "hurt", "new")
 HOW = ("new", "gone", "moved", "changed")
 # Said of a thing, and no difference: nobody can see whether it is still there.
 COVERED = "covered"
@@ -292,6 +292,9 @@ def test():
     assert fields("changed: no\nthing:\nwho:")["ok"] and not fields("changed: no\nthing:\nwho:")["changed"] and not fields("I see a desk.")["ok"] and not fields(whole + "\nThat is all.")["ok"]
     assert not fields(whole.replace("people: 1", "people: some"))["ok"] and not fields(whole.replace("gone, a", "a"))["ok"] and fields(whole.replace("people: 1", "people: two"))["people"] == 2
     assert marks("fields", "gone", whole) == {"ok": True, "asks": True, "calm": False, "named": True, "how": True, "not sure": False, "news": True, "news alike": True}
+    # The lamp's page asks for two lines more since 31 December, behind `seen`: without them no answer of it could be read, and each count would have found nothing.
+    danger = "\nnext: they go on\nhurt: not at all"
+    assert fields(whole + danger) == has and fields("changed: no\nthing:\nwho:\nseen:" + danger)["ok"]
     hidden = fields(whole.replace("gone, a red box", "covered, a red box"))
     assert hidden["ok"] and hidden["how"] == COVERED and not hidden["thing"]
     # By whatever name, and moved as well as gone; not where it says that it can't tell, and not the word for it.
