@@ -14988,3 +14988,32 @@ async fn whoever_comes_to_an_empty_desk_begins_a_thought_and_the_last_to_go() {
         stream.take_news();
     }
 }
+
+/// A line said facing the lamp begins no thought by itself, and is taken for the lamp's until somebody has told: a thought that has it already isn't let go
+/// for the verdict, to be asked for the very same words once more.
+#[tokio::test]
+async fn a_thought_that_has_a_faced_line_is_not_let_go_for_its_verdict() {
+    for faced in [true, false] {
+        let model = Scripted::new(vec![
+            Turn::says(&[RECORD]),
+            Turn::says(&["actions: none\nseeing: a", " desk"]).every(Duration::from_secs(5)),
+            Turn::says(&[RECORD]),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        let view = awake();
+        thoughts_in(&mut stream, &model, (10, 5), &view, false, Fresh::default()).await;
+        // Something fell as they said it.
+        let falls = Fresh {
+            events: vec!["sudden_sound".into()],
+            begins: true,
+            faced_lines: Vec::from_iter(faced.then(|| "l-1".to_owned())),
+            ..heard_words("l-1", "what was that?")
+        };
+        assert!(stream.poll(20_000_000, &view, falls).is_empty());
+        let_pass(20).await;
+        assert!(stream.stepping());
+        let out = stream.poll(21_000_000, &view, by_name("l-1"));
+        let cut = matches!(out.as_slice(), [Out::Cut(_)]);
+        assert_eq!(cut, !faced, "{faced}: {out:?}");
+    }
+}
