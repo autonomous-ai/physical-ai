@@ -1,0 +1,23 @@
+4922 thoughts, the first letter after 2018 ms in the middle, one in ten within 1639; 0 left out, as a part of theirs is missing
+
+| measure | the lower has | the upper has | pairs | first letter later by, ms | the thought before them, later by | |
+|---|---:|---:|---:|---:|---:|---|
+| kilobytes of pictures | 95 | 233 | 677 | 329 | 211 | **counts** |
+| kilobytes, one picture | 67 | 77 | 58 | 33 | 68 | no |
+| letters of text sent | 31791 | 40163 | 45 | -2 | -259 | no |
+| letters it hadn't had | 5640 | 35859 | 1304 | 42 | 137 | no |
+| seconds since the last answer was over | -1 | 0 | 260 | 47 | 40 | no |
+
+| hour | thoughts | first letter, ms | one in ten within |
+|---|---:|---:|---:|
+| 29., 19:00 | 362 | 1978 | 1672 |
+| 29., 20:00 | 812 | 1963 | 1666 |
+| 29., 21:00 | 27 | 2558 | 1929 |
+| 29., 22:00 | 432 | 2112 | 1738 |
+| 29., 23:00 | 763 | 2026 | 1644 |
+| 30., 00:00 | 613 | 2161 | 1696 |
+| 30., 01:00 | 886 | 1935 | 1575 |
+| 30., 02:00 | 871 | 1980 | 1596 |
+| 30., 03:00 | 156 | 2146 | 1695 |
+
+- **kilobytes of pictures**

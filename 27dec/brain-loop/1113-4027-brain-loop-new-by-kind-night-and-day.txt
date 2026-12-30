@@ -1,0 +1,23 @@
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 3142 | 2263 | 72.0 | 82 |  |
+| right after a talk | 1160 | 933 | 80.4 | 95 |  |
+| a sound | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody comes or goes | 46 | 43 | 93.5 | 6 | too few: counts 0 |
+| people talk | 10 | 9 | 90.0 | 1 | too few: counts 0 |
+| somebody works | 0 | 0 | - | 0 | too few: counts 0 |
+| nobody there | 1475 | 1243 | 84.3 | 24 |  |
+| *somebody here, out of sight, no kind of the row* | 34 | 32 | 94.1 | 14 |  |
+
+As it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 3142 | 2263 | 72.0 | 82 |  |
+| right after a talk | 1160 | 933 | 80.4 | 95 |  |
+| a sound | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody comes or goes | 97 | 90 | 92.8 | 15 |  |
+| people talk | 1 | 1 | 100.0 | 1 | too few: counts 0 |
+| somebody works | 0 | 0 | - | 0 | too few: counts 0 |
+| nobody there | 1433 | 1204 | 84.0 | 25 |  |
+| *somebody here, out of sight, no kind of the row* | 34 | 32 | 94.1 | 14 |  |

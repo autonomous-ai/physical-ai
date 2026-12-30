@@ -1,0 +1,17 @@
+1742 thoughts, the first letter after 1931 ms in the middle, one in ten within 1557; 0 left out, as a part of theirs is missing
+
+| measure | the lower has | the upper has | pairs | first letter later by, ms | the thought before them, later by | |
+|---|---:|---:|---:|---:|---:|---|
+| kilobytes of pictures | 102 | 191 | 505 | 169 | 21 | no |
+| kilobytes, one picture | - | - | 0 | - | - | too few |
+| letters of text sent | 35136 | 38379 | 187 | 69 | -47 | no |
+| letters it hadn't had | 4410 | 37076 | 271 | 21 | 136 | no |
+| seconds since the last answer was over | -1 | 0 | 73 | -73 | 105 | no |
+
+| hour | thoughts | first letter, ms | one in ten within |
+|---|---:|---:|---:|
+| 30., 08:00 | 789 | 1851 | 1531 |
+| 30., 09:00 | 727 | 1967 | 1540 |
+| 30., 10:00 | 226 | 1985 | 1639 |
+
+- **none of these: the way, the queue, or the reading of what is always the same**
