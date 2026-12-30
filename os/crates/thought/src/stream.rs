@@ -2517,6 +2517,8 @@ pub struct Stream {
     offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who, u64)>,
     /// What found no room, as they were talking with each other or on the phone ([`Stream::kept_for_room`]). One, the newest.
     for_room: Option<ForRoom>,
+    /// Warnings of other dangers that stand behind that one, the newest last: a pan on fire is no less so because a child climbs on the sill.
+    behind: Vec<ForRoom>,
     /// The runs of skills it picked whose end isn't told yet, each with whom it was for and when it was picked.
     skills_out: std::collections::VecDeque<(Fit, Who, u64, u64)>,
     /// A skill it picked whose run found no room ([`Stream::skill_for_room`]). One, the newest.
@@ -3016,6 +3018,7 @@ impl Stream {
             turned_first: false,
             offered: std::collections::VecDeque::new(),
             for_room: None,
+            behind: Vec::new(),
             skills_out: std::collections::VecDeque::new(),
             skill_waits: None,
             not_in_us: 0,
@@ -3291,6 +3294,7 @@ impl Stream {
         self.keep_to_room();
         let mut past = std::mem::take(&mut self.past);
         let (held, for_room) = (self.to_say.take(), self.for_room.take());
+        let mut behind = std::mem::take(&mut self.behind);
         let cut = self.afresh(opening);
         // Once the question has fallen out of history, there is no evidence
         // a bare reply or a draft answering it is independent.
@@ -3383,6 +3387,8 @@ impl Stream {
         };
         self.to_say = held.filter(&stays);
         self.for_room = for_room.filter(|kept| stays(&kept.say));
+        behind.retain(|kept| stays(&kept.say));
+        self.behind = behind;
         cut
     }
 
@@ -3413,6 +3419,7 @@ impl Stream {
         self.looking.clear();
         self.to_say = None;
         self.for_room = None;
+        self.behind.clear();
         // Its reason is in the model's words, of what is forgotten now. If it is so still, it is picked again.
         self.skills_out.clear();
         self.skill_waits = None;
@@ -4150,6 +4157,29 @@ impl Stream {
         (spoke || warns(&say)) && self.keeps_newest(say, to, true)
     }
 
+    /// Has a warning of another danger wait its turn behind the one that goes first. Of one danger, or of one thought's two, only one is ever said. True when it does.
+    fn waits_behind(&mut self, kept: ForRoom) -> bool {
+        let front = self.for_room.as_ref();
+        if !warns(&kept.say) || front.is_some_and(|front| is_of_one(&front.say, &kept.say)) {
+            return false;
+        }
+        self.behind
+            .retain(|other| !is_of_one(&other.say, &kept.say));
+        self.behind.push(kept);
+        if self.behind.len() > MOST_PER_MOMENT {
+            self.behind.remove(0);
+        }
+        true
+    }
+
+    /// The next of them, once none is kept before it nor with its voice: asked for beside another, one would end the other.
+    fn comes_forward(&mut self) {
+        let first = self.for_room.as_ref().is_some_and(|kept| warns(&kept.say));
+        if !first && !self.offered.iter().any(|(say, ..)| warns(say)) {
+            self.for_room = self.behind.pop().or(self.for_room.take());
+        }
+    }
+
     /// Keeps `say`, unless what it keeps already was chosen later, or is a warning and this is none. True when it is kept.
     fn keeps_newest(&mut self, say: pai_msgs::ActRequest, to: Who, gave_way: bool) -> bool {
         let chosen_us = |say: &pai_msgs::ActRequest| {
@@ -4170,18 +4200,25 @@ impl Stream {
             std::cmp::Ordering::Equal => warns(&say) && nth(&kept.say) < nth(&say),
             other => other.is_gt(),
         };
-        if let Some(newer) = before.filter(stays) {
-            self.for_room = Some(newer);
-            return false;
-        }
         let again = say.id.rsplit_once(AGAIN).and_then(|(_, n)| n.parse().ok());
-        self.for_room = Some(ForRoom {
+        let first = before.as_ref().is_some_and(stays);
+        let now = ForRoom {
             again: again.unwrap_or(0),
             to,
             stepped: false,
             gave_way,
             say,
-        });
+        };
+        if first {
+            self.for_room = before;
+            return self.waits_behind(now);
+        }
+        // It is kept once, wherever it stood.
+        self.behind.retain(|kept| !is_of_one(&kept.say, &now.say));
+        self.for_room = Some(now);
+        if let Some(before) = before {
+            self.waits_behind(before);
+        }
         true
     }
 
@@ -4189,6 +4226,10 @@ impl Stream {
     /// its voice is asked again, which weighs it as any talk of the stream's, by what is so now, and finds the words then. Or it is
     /// let go, as what waits for a turn is ([`Self::kept_until_turned`]).
     fn kept_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
+        for kept in &mut self.behind {
+            kept.stepped |= stepped;
+        }
+        self.comes_forward();
         let kept = self.for_room.as_mut()?;
         kept.stepped |= stepped;
         let stepped = kept.stepped;
@@ -6995,7 +7036,11 @@ impl Stream {
             let of = of.and_then(Value::as_str);
             of.is_some_and(|of| safe.iter().any(|told| told.starts_with(of)))
         };
-        if let Some(kept) = self.for_room.take_if(|kept| is_over(&kept.say)) {
+        let over = self.for_room.take_if(|kept| is_over(&kept.say));
+        for kept in (over.into_iter())
+            .chain(self.behind.extract_if(.., |kept| is_over(&kept.say)))
+            .collect::<Vec<_>>()
+        {
             self.lets_go(kept.say.id, "you no longer see the danger", now_us);
         }
         // Its voice has it just now: does it come back unsaid, it is a warning no more.
@@ -8740,6 +8785,16 @@ fn its_own(
 /// Whether `say` is a warning: it has with it what a look said of a danger ([`pai_msgs::MindTalk::HURTS`]).
 fn warns(say: &pai_msgs::ActRequest) -> bool {
     say.action.args.contains_key(pai_msgs::MindTalk::HURTS)
+}
+
+/// Whether two warnings are of one danger: by what the look said of it, which may be cut where it stands with one of them ([`brings_the_danger`]).
+fn is_of_one(one: &pai_msgs::ActRequest, other: &pai_msgs::ActRequest) -> bool {
+    let of = |say: &pai_msgs::ActRequest| {
+        let hurts = say.action.args.get(pai_msgs::MindTalk::HURTS);
+        hurts.and_then(Value::as_str).unwrap_or_default().to_owned()
+    };
+    let (one, other) = (of(one), of(other));
+    !one.is_empty() && !other.is_empty() && (one.starts_with(&other) || other.starts_with(&one))
 }
 
 /// Why what it kept is over once somebody has muted it.
