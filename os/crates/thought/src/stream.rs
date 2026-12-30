@@ -6346,6 +6346,7 @@ impl Stream {
         self.to_look_at |= fresh.to_look_at;
         self.event_waits |= fresh.begins;
         self.touch_waits |= fresh.touched;
+        self.waits_for.sees(&view.world);
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
