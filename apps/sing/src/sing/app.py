@@ -17,9 +17,12 @@ The release goes through the Autonomous relay with the lamp's own key."""
 import asyncio
 import difflib
 import json
+import math
 import os
 import sys
+import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
@@ -46,13 +49,20 @@ MINE = Path(os.environ.get("SING_MINE", "/var/lib/pai-apps/sing/mine"))
 
 
 def catalog() -> dict:
+    """The songs it has: its own, then the owner's; a file that can't be read is left out and said."""
     songs = {}
     for folder in (SONGS, MINE):
         try:
-            for p in sorted(folder.glob("*.json")):
-                songs[p.stem] = json.loads(p.read_text())
+            paths = sorted(folder.glob("[!.]*.json"))
         except OSError:
-            pass
+            continue
+        for path in paths:
+            try:
+                song = json.loads(path.read_text())
+                if song.get("title") and song.get("lines") and song.get("bpm"):
+                    songs[path.stem] = song
+            except (OSError, ValueError, AttributeError):
+                log(f"a song file can't be read: {path.name}")
     return songs
 
 
@@ -66,7 +76,7 @@ def find(songs: dict, name: str) -> str | None:
     for key, song in songs.items():
         for alias in [song.get("title", ""), key.replace("-", " "), *song.get("also", [])]:
             names[plain(alias)] = key
-    hit = difflib.get_close_matches(plain(name), list(names), n=1, cutoff=0.6)
+    hit = difflib.get_close_matches(plain(name), list(names), n=1, cutoff=0.8)
     return names[hit[0]] if hit else None
 
 
@@ -137,9 +147,13 @@ def parse_score(text: str) -> list:
         notes = []
         for token in tokens:
             word, pitches, beats = token.split(":")
-            pitches, beats = pitches.split(","), [float(b) for b in beats.split(",")]
-            parts = word.split("-")
-            if not len(parts) == len(pitches) == len(beats):
+            pitches, parts = pitches.split(","), word.split("-")
+            try:
+                beats = [float(b) for b in beats.split(",")]
+            except ValueError:
+                beats = []
+            # a beat is a length the server sings: more than nothing and at most two bars
+            if not len(parts) == len(pitches) == len(beats) or not all(0 < b <= 8 for b in beats):
                 lines.extend(compose([spec.replace(":", " ")], seed=spec))
                 notes = []
                 break
@@ -175,6 +189,30 @@ def pick(lines: list, part: str, count: int | None) -> tuple[list, str | None]:
     return lines, None
 
 
+LONGEST_LINE_S = 28.0  # a clip is at most 30 s on the lamp
+
+
+def fitted(lines: list, bpm: int) -> tuple[list, int]:
+    """The lines and a tempo at which each line is at most LONGEST_LINE_S: a quicker tempo first, up to the server's
+    300, then a line too long even so split in two, and again."""
+    beats = lambda line: sum(n["beats"] for n in line["notes"])
+    longest = max(beats(line) for line in lines)
+    need = math.ceil(longest * 60 / LONGEST_LINE_S)
+    bpm = min(300, max(20, bpm, need if need > bpm else bpm))
+    out, todo = [], list(lines)
+    while todo:
+        line = todo.pop(0)
+        if beats(line) * 60 / bpm <= LONGEST_LINE_S or len(line["notes"]) < 2:
+            out.append(line)
+            continue
+        half = len(line["notes"]) // 2
+        first, second = dict(line, notes=line["notes"][:half]), dict(line, notes=line["notes"][half:])
+        if second["notes"][0].get("continue"):  # a word's own notes stay with its first
+            second["notes"][0] = {k: v for k, v in second["notes"][0].items() if k != "continue"}
+        todo[:0] = [first, second]
+    return out, bpm
+
+
 def score_of(args: dict) -> tuple[dict | None, str]:
     """The score to sing and its title, or None and why not (told to the model in a line)."""
     part = args.get("part") or "whole"
@@ -189,17 +227,19 @@ def score_of(args: dict) -> tuple[dict | None, str]:
         title, bpm = str(args.get("title") or "a new song")[:60], int(args.get("bpm") or 100)
     else:
         songs = catalog()
+        if not songs:
+            return None, "no songs on this lamp"
         name = str(args.get("song") or "").strip()
         key = find(songs, name) if name else sorted(songs)[int(time.time()) % len(songs)]
         if key is None:
             known = ", ".join(s["title"] for s in songs.values())
-            return None, f"not one of my songs ({known}); write a short new song on its theme as a score, never its words"
+            return None, f"the songs it has are {known}; sing_own makes a new song on the theme asked"[:200]
         song = songs[key]
         lines, title, bpm = song["lines"], song["title"], song["bpm"]
     chosen, why = pick(lines, part, args.get("lines"))
     if why:
         return None, why
-    bpm = min(300, max(20, bpm))
+    chosen, bpm = fitted(chosen, min(300, max(20, int(bpm))))
     return {"title": title, "bpm": bpm, "lines": [{"notes": line["notes"]} for line in chosen]}, title
 
 
@@ -214,46 +254,59 @@ def request(method: str, path: str, body: dict | None = None, timeout: float = 1
                                   timeout=timeout)
 
 
+def queue(score: dict) -> dict:
+    """Queue `score` at the server, in a few seconds or an error: before the call is answered, so a refusal (the
+    month's seconds used up, the server down) is the call's answer."""
+    body = {"voice": VOICE, "score": score, "steps": STEPS, "transpose": TRANSPOSE}
+    return json.load(request("POST", "/v1/songs", body, timeout=3.5))
+
+
+def cancel(song_id: str) -> None:
+    """Cancel a song at the server, so its lines not yet sung are not paid for. One already done can't be."""
+    try:
+        request("DELETE", f"/v1/songs/{song_id}", timeout=10).read()
+    except Exception as error:
+        log(f"cancel: {type(error).__name__}")
+
+
 class Singer:
+    """One song at a time. Starting or stopping never waits on the server or the lamp: the old song's task is ended
+    at once, and its cancel at the server goes on by itself."""
+
     def __init__(self, lamp):
         self.lamp = lamp
         self.task: asyncio.Task | None = None
-        self.song_id: str | None = None
         self.talking = False
 
-    async def stop(self, why: str) -> None:
+    def stop(self, why: str) -> bool:
         task, self.task = self.task, None
-        if task and not task.done():
-            task.cancel()
-            log(f"stopped: {why}")
-            try:  # ends the line that plays now, which this app asked for
-                await self.lamp.stop()
-            except Exception as error:
-                log(f"stop: {type(error).__name__}")
-        song, self.song_id = self.song_id, None
-        if song:
-            try:
-                await asyncio.to_thread(lambda: request("DELETE", f"/v1/songs/{song}", timeout=10).read())
-            except Exception as error:  # the song may be done already
-                log(f"cancel: {type(error).__name__}")
+        if task is None or task.done():
+            return False
+        task.cancel()
+        log(f"stopped: {why}")
+        asyncio.ensure_future(self._quiet())
+        return True
 
-    async def start(self, score: dict) -> None:
-        await self.stop("a new song")
-        self.task = asyncio.create_task(self.sing(score))
+    async def _quiet(self) -> None:
+        try:  # ends the line that plays now, which this app asked for
+            await self.lamp.stop()
+        except Exception as error:
+            log(f"stop: {type(error).__name__}")
 
-    async def sing(self, score: dict) -> None:
-        """Queue the song, cut its stream into one clip per line at the exact sample each line ends (the vocal keeps
-        exact time), bring each clip within the voice's loudness cap, keep it on the lamp and play it, the next line
-        uploaded while this one plays."""
+    def start(self, score: dict, song: dict) -> None:
+        self.stop("a new song")
+        self.task = asyncio.ensure_future(self.sing(score, song))
+
+    async def sing(self, score: dict, song: dict) -> None:
+        """Cut the song's stream into one clip per line at the exact sample each line ends (the sung voice keeps
+        exact time), bring each within the voice's loudness cap, keep it on the lamp and play it, the next line
+        uploaded while this one plays. Any end before the last line cancels the song at the server."""
         t0 = time.monotonic()
         loop = asyncio.get_running_loop()
-        song = await asyncio.to_thread(
-            lambda: json.load(request("POST", "/v1/songs", {"voice": VOICE, "score": score, "steps": STEPS, "transpose": TRANSPOSE})))
-        self.song_id = song["id"]
         lengths = [round(sum(n["beats"] for n in line["notes"]) * 60 / score["bpm"] * RATE) for line in score["lines"]]
         seconds = sum(lengths) / RATE
-        log(f"queued '{score['title']}', {len(lengths)} lines, {seconds:.1f} s, in {time.monotonic() - t0:.2f} s")
         clips: asyncio.Queue = asyncio.Queue()
+        gone = threading.Event()
 
         def read() -> None:
             try:
@@ -266,13 +319,13 @@ class Singer:
                         head += more
                     pcm = head[head.index(b"data") + 8:] if b"data" in head else b""
                     for n, length in enumerate(lengths):
-                        while len(pcm) < length * 2:
+                        while len(pcm) < length * 2 and not gone.is_set():
                             more = stream.read(WRITE_BYTES)
                             if not more:
                                 break
                             pcm += more
                         line, pcm = pcm[: length * 2], pcm[length * 2:]
-                        if not line:
+                        if gone.is_set() or len(line) < 2 * RATE // 100:  # less than 10 ms: nothing to play
                             break
                         loop.call_soon_threadsafe(clips.put_nowait, (n + 1, wav_of(line)))
             except Exception as error:
@@ -280,7 +333,7 @@ class Singer:
             loop.call_soon_threadsafe(clips.put_nowait, None)
 
         loop.run_in_executor(None, read)
-        sung, next_at = 0.0, 0.0
+        sung, next_at, whole = 0.0, 0.0, False
         try:
             while (item := await clips.get()) is not None:
                 n, (wav, ms) = item
@@ -289,22 +342,28 @@ class Singer:
                 wait = next_at - time.monotonic()
                 if wait > 0:
                     await asyncio.sleep(wait)
-                while self.talking:  # the lamp's own words about the song come first
+                waited = time.monotonic()
+                # the lamp's own few words about the song come first; a lost event doesn't hold the song for ever
+                while self.talking and time.monotonic() - waited < 15:
                     await asyncio.sleep(0.1)
                 if n == 1:
                     log(f"first sound at {time.monotonic() - t0:.2f} s")
-                reply = await self.lamp.sound(name)
-                if not reply.get("ok", True) and reply.get("to") is None:
-                    log(f"line {n} not played: {reply}")
+                await self.lamp.sound(name)
                 next_at = time.monotonic() + ms / 1000 - 0.05
                 sung += ms / 1000
+            whole = sung >= seconds - 0.1
             wait = next_at - time.monotonic()
             if wait > 0:
                 await asyncio.sleep(wait)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # the server or the lamp refused: said in the log, and the rest let go
+            log(f"the song ended: {type(error).__name__}")
         finally:
+            gone.set()
+            if not whole:
+                loop.run_in_executor(None, cancel, song["id"])
             log(f"sang {sung:.1f} s of {seconds:.1f} s")
-            if self.song_id == song["id"]:
-                self.song_id = None
 
 
 def wav_of(pcm: bytes) -> tuple[bytes, int]:
@@ -377,33 +436,43 @@ async def main() -> None:
 
         async def on_call(event: dict) -> None:
             call, name, args = event.get("call"), event.get("name"), event.get("args") or {}
+            try:
+                await lamp.answer(call, **await answer_of(name, args))
+            except Exception as error:  # an answer that can't be sent is the lamp's to time out
+                log(f"call: {type(error).__name__}")
+
+        async def answer_of(name: str, args: dict) -> dict:
+            """The call's answer, as `lamp.answer`'s keywords: `result` or `error`."""
             if name == "stop_singing":
-                await singer.stop("asked")
-                await lamp.answer(call, {"stopped": True})
-                return
+                return {"result": {"stopped": singer.stop("asked")}}
             if name not in ("sing", "sing_own"):
-                await lamp.answer(call, error="no such tool")
-                return
+                return {"error": "no such tool"}
             if not (API and KEY and VOICE):
-                await lamp.answer(call, error="singing isn't set up on this lamp yet")
-                return
-            if name == "sing":  # a name only: what it writes itself goes by sing_own
+                return {"error": "singing isn't set up on this lamp yet"}
+            if name == "sing":  # a name only: what it makes up goes by sing_own
                 args = {k: args.get(k) for k in ("song", "part", "lines")}
             elif not any(args.get(k) for k in ("l1", "l2", "l3", "l4")):
-                await lamp.answer(call, error="write the song's lines in l1 to l4")
-                return
+                return {"error": "the song's lines go in l1 to l4"}
             score, said = score_of(args)
             if score is None:
-                log(f"not sung: {said[:80]}")
-                await lamp.answer(call, error=said[:200])
-                return
-            await lamp.answer(call, {"singing": said, "lines": len(score["lines"]),
-                                     "say": "the lamp's own singing voice sings it now: say only a few words such as 'Here goes!', never the song's words"})
-            await singer.start(score)
+                log("not sung: its reason told")
+                return {"error": said[:200]}
+            try:
+                song = await asyncio.to_thread(queue, score)
+            except urllib.error.HTTPError as error:
+                log(f"queue: {error.code}")
+                why = "this month's singing is used up" if error.code == 402 else "the singing server refused it"
+                return {"error": why}
+            except Exception as error:
+                log(f"queue: {type(error).__name__}")
+                return {"error": "the singing server can't be reached now"}
+            log(f"queued {len(score['lines'])} lines")
+            singer.start(score, song)
+            return {"result": {"singing": said, "lines": len(score["lines"]),
+                               "note": "the lamp's singing voice sings it now, right after a few words of yours"}}
 
         async def on_touch(event: dict) -> None:
-            if singer.task:
-                await singer.stop(f"touch {event.get('kind')}")
+            singer.stop(f"touch {event.get('kind')}")
 
         def on_lamp(event: dict) -> None:
             state = event.get("lamp_state") or {}

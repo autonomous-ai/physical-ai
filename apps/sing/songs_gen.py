@@ -44,7 +44,7 @@ ALSO = {
  "row-your-boat": ["row row row", "row row row your boat"],
  "happy-birthday": ["happy birthday to you", "birthday song"],
  "mary-had-a-little-lamb": ["mary had a lamb", "little lamb"],
- "jingle-bells": ["jingle bell", "jingle all the way"],
+ "jingle-bells": ["jingle all the way"],
  "are-you-sleeping": ["frere jacques", "brother john", "are you sleeping brother john"],
 }
 
