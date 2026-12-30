@@ -32702,6 +32702,7 @@ fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
 #[test]
 fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out() {
     let under = ReachStop {
+        keeps: REACH_STOP_STEPS,
         at: 1_900,
         under: true,
         since: 100,

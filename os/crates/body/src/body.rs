@@ -120,8 +120,9 @@ struct ReachStop {
     at: u16,
     /// It could not go under `at` (fewer counts); otherwise over it.
     under: bool,
-    /// The step it stopped on, and how far the arm was up then.
+    /// The step it stopped on, for how many it is kept, and how far the arm was up then.
     since: u64,
+    keeps: u64,
     stand: f32,
     /// A move has tried past it and met it again.
     tried: bool,
@@ -156,7 +157,7 @@ impl ReachStop {
         } else {
             position > self.at.saturating_add(STALL_SLACK)
         };
-        !past && (stand - self.stand).abs() < 0.01 && steps - self.since < REACH_STOP_STEPS
+        !past && (stand - self.stand).abs() < 0.01 && steps - self.since < self.keeps
     }
 }
 /// At rest on its goal: within `REST_SLACK` of it. The same slack attests a
@@ -8961,6 +8962,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // when: met again there within a minute, it is kept as a stop. Last,
     // whether a move was trying past a kept one.
     let mut short_of_goal: [Option<(u16, bool, u64, bool)>; 3] = [None; 3];
+    // The step on which it first stopped where `short_of_goal` says.
+    let mut first_short = [0u64; 3];
     // Under `--give-way`: where each joint last gave way, steps in a row a
     // hand has pushed it since, where it last stood on its track and where
     // its hold began (or a hand last left it), the offset from home a hand
@@ -13775,6 +13778,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             at: is.position,
                             under,
                             since: report.steps,
+                            keeps: REACH_STOP_STEPS,
                             stand,
                             tried: true,
                         });
@@ -14522,9 +14526,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         at: is.position,
                         under,
                         since: report.steps,
+                        keeps: REACH_STOP_STEPS,
                         stand,
                         tried: true,
                     });
+                    if !again {
+                        first_short[index] = report.steps;
+                    }
                     if short && again {
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(
@@ -14539,6 +14547,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             at: is.position,
                             under,
                             since: report.steps,
+                            // Alone, it can't know a shelf from a hand that has gone since: kept as long again as it has
+                            // stood there, then tried.
+                            keeps: if alone {
+                                REACH_STOP_STEPS.min(report.steps - first_short[index])
+                            } else {
+                                REACH_STOP_STEPS
+                            },
                             stand,
                             tried,
                         });
