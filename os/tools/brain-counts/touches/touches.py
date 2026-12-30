@@ -11,15 +11,16 @@ SHEET, one line a touch, in the order they were made: {"n": 1, "at_s": 20, "hand
 on: nobody has to be on time, the hands are taken in their order and by the time between them. A touch that wasn't made after all: "made": false.
 - hand: tap, pat (several taps), pet (a hand that moves on the head), rest (1 to 2 s), hold (over 3 s), press, press_long (2 to 4 s, never 5: that turns it off), slide_shut, slide_open
 - while: quiet, talking (the lamp speaks), asleep
-LINES: the sheet somebody is given on paper (#13270, 8237655847), ten rounds a line, and when each line was begun: A a tap · B front and back in turn · C a slow stroke · D a hand
+LINES: the sheet somebody is given on paper (#13270, 8237655847), ten rounds a line, and when each line was begun: A a tap · B a hand that stays on and rubs left and right · C a slow stroke · D a hand
 for four seconds, which puts it to sleep, and one for two, which wakes it · F a hand while it speaks · G the button while it speaks. Whatever hand comes while a line lasts is a round
-of it; are there fewer than ten, those that lack weren't felt; are there more, all count.
+of it; are there fewer than ten, those that lack weren't felt; are there more, all count. **Each line has a row of its own**, D one for each of its two hands.
 **What was so is the recording's word, not the sheet's:** was the lamp not speaking as it was to be stopped, the touch says nothing about the gate and isn't counted there.
 
 **Right, for the controls:** the hand told as what it was and as nothing else, each word once, and its end once. For the slide there is no such word.
-**Right, for the gate:** quiet: nothing stopped, nobody put to sleep, but for a hold and a long press, which put it to sleep · talking: stopped once, silent within a second, and
-awake still · asleep: woken by a rest, a pet, a hold or a press; by a tap or a pat its ears open and it sleeps on · the slide: shut, or open, within a second, and no sound while shut.
+**Right, for the gate:** quiet: nothing stopped, nobody put to sleep, but for a hold and a long press, which put it to sleep · talking: stopped once, silent within a second *of the hand's coming, or of the button's
+letting go*, what it was saying not taken up again before the next hand, and awake still · asleep: woken by a rest, a pet, a hold or a press; by a tap or a pat its ears open and it sleeps on · the slide: shut, or open, within a second, and no sound while shut.
 **A hole in the recording is no fault of the lamp's:** the gate says its word each second, so where nothing at all is written for three, a touch isn't counted.
+Says it something else before the next hand, that is printed with its seconds and not judged: it may be the answer to whoever asked for the next story.
 A hand the lamp felt that is on no line of the sheet is a row of its own, `felt, not on the sheet`: it may be the lamp's fault or the toucher's, and is read by eye.
 **Bar, before any run:** 9 in 10 of a kind right, and a kind with fewer than ten occasions has no verdict. It prints kinds, counts and times: no word, name or id."""
 import argparse, base64, collections, datetime, glob, gzip, json, os, re, statistics, sys  # noqa: E401
@@ -101,7 +102,7 @@ class Lamp:
             elif topic == "act/request" and (body.get("action") or {}).get("kind") == "stop":
                 self.stops.append((at, body["action"].get("what")))
             elif topic == "speaker/played" and body.get("to", 0) > body.get("from", 0):
-                self.sounds.append((wall(body["start_us"]), wall(body["end_us"])))
+                self.sounds.append((wall(body["start_us"]), wall(body["end_us"]), body.get("of")))
         self.sounds.sort()
         self.hands = self.gather(sorted(contacts.values(), key=lambda one: one["began"]))
 
@@ -134,7 +135,10 @@ class Lamp:
         return next((one for when, one in reversed(said) if when <= at), None)
 
     def sounded(self, since, until):
-        return [(a, b) for a, b in self.sounds if b > since and a < until]
+        return [(a, b, of) for a, b, of in self.sounds if b > since and a < until]
+
+    def next_hand(self, hand):
+        return min((one["at"] for one in self.hands if one["at"] > hand["to"]), default=self.heard[-1])
 
 
 def places(sheet, hands):
@@ -237,8 +241,11 @@ def done_wrong(lamp, hand, row):
     if row["while"] == "talking":
         if len(stops) != 1:
             return f"stopped {len(stops)} times"
-        if lamp.sounded(stops[0] + SOON_S, stops[0] + SOON_S + 1):
-            return "it still sounded a second later"
+        asked = to if hand["source"] == "primary" else at       # a press is one once it is let go
+        was_at = {of for _, _, of in lamp.sounded(at - 0.15, at + 0.05)}
+        late = [a for a, _, of in lamp.sounded(asked + SOON_S, lamp.next_hand(hand)) if of in was_at]
+        if late:
+            return "it still sounded a second later" if late[0] <= asked + SOON_S + 0.1 else f"it went on with it {late[0] - asked:.1f} s later"
         return None if now == "awake" else f"it was {now} afterwards"
     if row["while"] == "asleep":
         if kind in ("tap", "pat"):
@@ -298,7 +305,7 @@ def report(sheet, lamp, say=print, pairs=None):
         kinds = collections.OrderedDict()
         for row, of, right, why in rows:
             if of == part:
-                name = row["hand"] if part == "controls" or SOURCE[row["hand"]] == "slide" else f"{row['hand']}, {row['while']}"
+                name = f"{row['n'][0]}: {row['hand']}, {row['while']}" if "line" in row else row["hand"] if part == "controls" or SOURCE[row["hand"]] == "slide" else f"{row['hand']}, {row['while']}"
                 kinds.setdefault(name, []).append((row["n"], right, why))
         for name, all_of in kinds.items():
             counted = [one for one in all_of if one[1] is not None]
@@ -312,6 +319,16 @@ def report(sheet, lamp, say=print, pairs=None):
     felt = [(one["told"][0] - one["began"]) * 1e3 for j in pairs.values() for one in lamp.hands[j]["parts"] if one["told"] and one["source"] == "head"]
     if felt:
         say(f"\na hand on the head is told {statistics.median(felt):.0f} ms after it came, half of them; the slowest {max(felt):.0f} ms, of {len(felt)}")
+    for k, j in pairs.items():
+        hand, row = lamp.hands[j], sheet[k]
+        if row.get("while") != "talking" or not lamp.sounded(hand["at"] - 0.15, hand["at"] + 0.05):
+            continue
+        asked = hand["to"] if hand["source"] == "primary" else hand["at"]
+        was_at = {of for _, _, of in lamp.sounded(hand["at"] - 0.15, hand["at"] + 0.05)}
+        heard = lamp.sounded(asked, lamp.next_hand(hand))
+        silent = max([b for a, b, of in heard if of in was_at and a < asked + SOON_S], default=asked) - asked
+        other = next((a - asked for a, _, of in heard if of not in was_at), None)
+        say(f"touch {row['n']}: silent {silent * 1e3:.0f} ms after {'the letting go' if hand['source'] == 'primary' else 'the hand came'}" + (f"; said something else {other:.1f} s after" if other is not None else ""))
     for hand in more:
         when = datetime.datetime.fromtimestamp(hand["at"], ZONE)
         say(f"felt, not on the sheet: {when:%H:%M:%S}, {hand['source']}, " + ("shut" if hand.get("shut") else "opened") if hand["source"] == "slide" else
