@@ -6,7 +6,10 @@
 
 Two faces in one look are two people, whatever numbers they have, and a head that turns and loses both changes nothing in that. **The number goes up** once so many have been in view together without a
 break for the hold, and **down** once so many haven't been together, for a hold, within the last minute (`STAY_US`, as long as a stay lasts in `pai-world`). Four holds are tried, each with every face
-and with those alone that are near the lamp (`NEAR_SHARE`).
+and with those alone that are near the lamp (`NEAR_SHARE`). And a fifth way: the 2 s needn't be without a break, they may be gathered within `WITHIN` seconds (Mirror PM).
+
+**A number that hardly changes may be right, or blind** to a second one who is seen for a second at a time. So beside each way stands how much of the time it said fewer than had been in one look
+together within the last minute. One look can show a face that is none, so a little of that is well; much of it is a number that never learnt of them.
 
 Reads `humans/faces/tracked` and `world/events`, whole, by the time each was sent. Prints counts alone: no name, no id, no time.
 """
@@ -17,6 +20,7 @@ import why_anew
 STAY = 60.0
 NEAR = 0.14  # `NEAR_SHARE` in `pai-world`: of the picture's height
 HOLDS = (0.5, 1, 2, 5)
+WITHIN = 10.0
 GAP = 2.0  # looks further apart than this: nobody watched
 
 
@@ -46,9 +50,35 @@ def shows(face):
     return (face.get("confidence") or 0) >= 0.7 or face["ymax"] - face["ymin"] >= 0.1
 
 
+class Gathered(Number):
+    """The same, but that the hold is the time so many were in view together within the last `WITHIN` seconds, breaks or none."""
+
+    def __init__(self, hold):
+        super().__init__(hold)
+        self.looks, self.sums = collections.deque(), collections.Counter()  # when, how long since the look before, how many in both
+
+    def look(self, at, seen):
+        long = at - self.at if self.at is not None and 0 <= at - self.at <= GAP else 0
+        both = min(seen, self.looks[-1][3]) if self.looks else 0
+        self.at = at
+        self.looks.append((at, long, both, seen))
+        self.sums[both] += long
+        while at - self.looks[0][0] > WITHIN:
+            _, gone, many, _ = self.looks.popleft()
+            self.sums[many] -= gone
+        for k in range(1, seen + 1):
+            if sum(long for many, long in self.sums.items() if many >= k) >= self.hold - 1e-6:
+                self.last[k] = at
+        n = max((k for k, last in self.last.items() if at - last < STAY), default=0)
+        self.ups, self.downs, self.n = self.ups + (n > self.n), self.downs + (n < self.n), n
+
+
 class Hours:
     def __init__(self):
         self.numbers = {(near, hold): Number(hold) for near in (False, True) for hold in HOLDS}
+        self.numbers |= {(near, f"2 s in all of {WITHIN:.0f}"): Gathered(2) for near in (False, True)}
+        self.seen = {near: Number(0) for near in (False, True)}  # so many were in one look within the last minute
+        self.fewer = collections.Counter()
         self.looked, self.last, self.events = 0.0, None, collections.Counter()
         self.together = collections.Counter()  # how long so many were in view, in seconds
 
@@ -58,16 +88,20 @@ class Hours:
         if self.last is not None and 0 <= at - self.last[0] <= GAP:
             self.looked += at - self.last[0]
             self.together[self.last[1]] += at - self.last[0]
+            for way, number in self.numbers.items():
+                self.fewer[way] += (at - self.last[0]) * (number.n < self.seen[way[0]].n)
         self.last = at, len(faces)
+        for only_near, number in self.seen.items():
+            number.look(at, near if only_near else len(faces))
         for (only_near, _), number in self.numbers.items():
             number.look(at, near if only_near else len(faces))
 
     def told(self):
         hours = max(self.looked / 3600, 1e-9)
         out = [f"{hours:.2f} h looked at; in view together: " + ", ".join(f"{n} for {100 * long / max(self.looked, 1e-9):.0f} of 100" for n, long in sorted(self.together.items())), ""]
-        out += ["| the number of people here, an hour | goes up | goes down |", "|---|---:|---:|"]
+        out += ["| the number of people here, an hour | goes up | goes down | of 100 of the time it said fewer than were in one look within the last minute |", "|---|---:|---:|---:|"]
         for (near, hold), number in self.numbers.items():
-            out.append(f"| {'near ones alone' if near else 'every face'}, held {hold} s | {number.ups / hours:.1f} | {number.downs / hours:.1f} |")
+            out.append(f"| {'near ones alone' if near else 'every face'}, held {hold if isinstance(hold, str) else f'{hold} s'} | {number.ups / hours:.1f} | {number.downs / hours:.1f} | {100 * self.fewer[near, hold] / max(self.looked, 1e-9):.0f} |")
         out += ["", "| `world/events`, an hour | |", "|---|---:|"]
         out += [f"| {kind} | {self.events[kind] / hours:.1f} |" for kind in ("face_came", "face_gone", "arrived", "left")]
         return "\n".join(out)
@@ -102,6 +136,18 @@ def test():
     for s in (0, 1, 30, 31):
         number.look(s, 1)
     assert number.n == 0
+    # Two sit there for half an hour; the second is in view for a second in every four. No unbroken two seconds ever: the number stands at one, and never moves.
+    hours = Hours()
+    for n in range(0, 1800 * 5):
+        hours.faces(1000 + n / 5, {"faces": [face()] + [face()] * (n % 20 < 6)})
+    blind, gathers = hours.numbers[True, 2], hours.numbers[True, f"2 s in all of {WITHIN:.0f}"]
+    assert (blind.ups, blind.downs, blind.n) == (1, 0, 1) and hours.fewer[True, 2] > 0.99 * hours.looked, (blind.ups, blind.n, hours.fewer)
+    assert gathers.n == 2 and gathers.downs == 0 and hours.fewer[True, f"2 s in all of {WITHIN:.0f}"] < 0.02 * hours.looked, (gathers.n, gathers.ups, hours.fewer)
+    # One look that shows a face too many is no second one by either.
+    hours = Hours()
+    for n in range(0, 300 * 5):
+        hours.faces(1000 + n / 5, {"faces": [face()] + [face()] * (n % 150 == 0)})
+    assert all(number.n == 1 for number in hours.numbers.values()), {way: number.n for way, number in hours.numbers.items()}
     print("ok")
 
 
