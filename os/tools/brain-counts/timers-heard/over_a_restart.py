@@ -15,7 +15,7 @@ A new start is *right* when all of this is so:
 - nothing told is due again: no number and delivery that stood in `told`
 - where `schedule/next` is in the record too: what stood in the list and wasn't due yet is in it again, for the same time. A list that showed only a part before (`more`) isn't held against anything
 - that list, sent each second, is back within those 3 s, and whole: without it nobody knows what was lost
-- what fell due while the program was down is due behind it, or stands among the told
+- what fell due while the program was down is due behind it, or stands among the told. `schedule/due` names only the oldest and counts the rest (`pending`): as many as it counts and doesn't name aren't called lost
 **Shown beside it:** how many had something standing in the list or due. One with nothing set shows only that the program came back.
 **Bar, set before it was run on any list:** ten new starts with something set, 9 of 10 right, none that lost something. It prints numbers and times, never a word."""
 import base64
@@ -101,8 +101,9 @@ def faults(events, before, after):
         # By the new list's own hour: what fell due while the program was down is `schedule/due`'s to tell.
         known = {number for number, _ in later | told} | {one["id"] for one in new["b"]["items"]}
         silent = [one["id"] for one in old["b"]["items"] if one["due_unix_ms"] <= new["at"] and one["id"] not in known]
-        if silent:
-            out.append(f"LOST: {len(silent)} that fell due while it was down")
+        unnamed = max(one["pending"] - bool(one.get("oldest")) for one in behind)
+        if len(silent) > unnamed:
+            out.append(f"LOST: {len(silent) - unnamed} that fell due while it was down")
         there = {one["id"]: one["due_unix_ms"] for one in new["b"]["items"]}
         gone = [one["id"] for one in old["b"]["items"] if one["due_unix_ms"] > new["at"] and there.get(one["id"]) != one["due_unix_ms"]]
         if gone:
@@ -158,6 +159,9 @@ def test():
                 falls = [{"id": 100 + n, "due_unix_ms": zero + (n + 1) * 60_000 - 200}] if change.get("falls") and s > 50 else []
                 if fresh and s <= 5 and change.get("falls") == "told":
                     body["skill"] = {"id": 99 + n, "delivery": 1}
+                if change.get("falls") in ("two", "one of two") and s > 50:
+                    falls.append({"id": 200 + n, "due_unix_ms": zero + (n + 1) * 60_000 - 100})
+                body["pending"] = int("oldest" in body) + (fresh and s <= 5 and {"two": 2, "one of two": 1}.get(change.get("falls")) or 0)
                 behind = fresh and change.get("list")
                 rows.append({"at": at, "t": "schedule/due", "b": body})
                 if behind != "none":
@@ -178,7 +182,8 @@ def test():
                          ({"unready": True}, (0, 10, 0, "missed", 0, 0, 0)), ({"older": True}, (0, 10, 10, "missed", 0, 0, 0)), ({"forgets": True, "silent": 1_500}, None),
                          ({"again": True}, None), ({"moved": 60_000}, (9, 10, 1, "missed", 0, 0, 0)), ({"empties": True}, None), ({"first": 40}, (0, 0, 0, "too few", 0, 0, 10)),
                          ({"list": "none"}, (0, 10, 0, "missed", 0, 0, 0)), ({"list": "part"}, (0, 10, 0, "missed", 0, 0, 0)),
-                         ({"falls": "told"}, (10, 10, 0, "held", 0, 0, 0)), ({"falls": "gone"}, (0, 10, 10, "missed", 0, 0, 0))):
+                         ({"falls": "told"}, (10, 10, 0, "held", 0, 0, 0)), ({"falls": "gone"}, (0, 10, 10, "missed", 0, 0, 0)),
+                         ({"falls": "two"}, (10, 10, 0, "held", 0, 0, 0)), ({"falls": "one of two"}, (0, 10, 10, "missed", 0, 0, 0))):
         with tempfile.TemporaryDirectory() as folder:
             got = tell([made(folder, **change)])
             print(change, got)
