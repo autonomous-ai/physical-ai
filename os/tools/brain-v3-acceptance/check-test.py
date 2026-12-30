@@ -1094,22 +1094,25 @@ def first_minute_test():
     expect("door-said: a thought by their end fails", door("door-said", [(20.1, "laughed"), (23.1, "your talk")], wish, end), 1, "FAIL none-by-its-end")
     expect("door-said: a thought as they begin fails", door("door-said", [(20.1, "laughed"), (21.6, "your talk")], wish, end), 1, "FAIL none-by-its-beginning")
     expect("door-said: words that never ended don't make the case", door("door-said", [(20.1, "laughed")], wish), 1, "FAIL said-whole")
+    expect("door-still: a thinking that never thought is no still one", door("door-still", []), 1, "FAIL it-thinks")
     out = (40.0, "voice/line", {"text": "Whose green umbrella is that?"})
     keeps = "you keep this until there is room for it"
     expect("door-kept: out with the room, no thought for it, passes", door("door-kept", [(20.0, keeps)], *talk[:5], out), 0, "PASS no-thought-to-go-out")
     expect("door-kept: one about something else is no matter", door("door-kept", [(24.0, "somebody came")], *talk[:5], out), 0, "PASS no-thought-to-go-out")
     expect("door-kept: a thought for the remark fails", door("door-kept", [(30.0, keeps)], *talk[:5], out), 1, "FAIL no-thought-to-go-out")
     expect("door-kept: never said fails", door("door-kept", [], *talk[:5]), 1, "FAIL said")
-    def phone(again=(92.0,), said=(94.0,), why="on_a_call"):
+    def phone(again=(92.0,), said=(94.0,), why="on_a_call", thoughts=()):
         on_it = [(at, "humans/doing_now", {"doing": "on_a_call", "confidence": 0.9}) for at in range(20, 85, 5)]
         asked = [(at, "act/request", {"id": f"run-3-0-again-{n}", "from": "thought", "action": {"kind": "talk", "what": "tell them you like their laugh"}}) for n, at in enumerate(again)]
         lines = [(at, "voice/line", {"text": "What a lovely laugh."}) for at in said]
         no = (33.0, "act/progress", {"id": "run-3-0", "status": "stopped", "kind": "speech", "what": "talk", "why": why})
-        return door("door-phone", [], (32.5, *wish[1:]), no, *on_it, *asked, *lines)
+        return door("door-phone", thoughts, (32.5, *wish[1:]), no, *on_it, *asked, *lines)
     expect("door-phone: asked for once more behind the call, and said, passes", phone(), 0, "PASS said-once-behind-it")
     expect("door-phone: asked for again and again in the call fails", phone(again=(40.0, 50.0, 92.0)), 1, "FAIL not-asked-into-the-call")
     expect("door-phone: said into the call fails", phone(said=(60.0,)), 1, "FAIL not-said-into-the-call")
     expect("door-phone: never said fails", phone(said=()), 1, "FAIL said-once-behind-it")
+    expect("door-phone: a thought for each refusal in the call fails", phone(thoughts=[(34.0 + 3 * n, "your talk") for n in range(15)]), 1, "FAIL no-thought-for-the-refusal")
+    expect("door-phone: asked for ten times behind the call fails", phone(again=[86.0 + n / 2 for n in range(10)]), 1, "FAIL asked-once-behind-it")
     expect("door-phone: refused by something else doesn't make the case", phone(why="late"), 1, "FAIL refused")
     def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False, answer="It's ten past ten."):
         r = Recording().world(4.0)

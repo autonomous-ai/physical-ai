@@ -4487,6 +4487,8 @@ def scene_door_still(messages, report, args, requests):
     came = events(messages, "arrived")
     if not need(report, came, "arrived", "`world/events` arrived"):
         return
+    begun = between(thoughts_asked(args), came[0].at_us, came[0].at_us + 15_000_000)
+    report.check(bool(begun), "it-thinks", f"{len(begun)} thought(s) as they came: with none nobody knows whether the thinking runs at all")
     # Not up to the scene's end: as its programs stop, a fact may turn.
     asks = between(thoughts_asked(args), came[0].at_us + 15_000_000, came[0].at_us + 105_000_000)
     report.check(not asks, "none-in-stillness", f"{len(asks)} thought(s) in the minute and a half from 15 s after they came, none wanted")
@@ -4526,6 +4528,11 @@ def scene_door_phone(messages, report, args, requests):
     report.check(bool(refused), "refused", "it wasn't said, as they were on the phone" if refused else "nothing says that it was refused by the call")
     during = [m for m in wished[1:] if m.at_us < over]
     report.check(not during, "not-asked-into-the-call", f"asked for {len(during)} more time(s) before the call was over, none wanted")
+    if refused:
+        thoughts = between(thoughts_asked(args), refused[0].at_us, over)
+        report.check(not thoughts, "no-thought-for-the-refusal", f"{len(thoughts)} thought(s) from the refusal to the call's end, none wanted")
+    behind = [m for m in wished[1:] if m.at_us >= over]
+    report.check(len(behind) <= 1, "asked-once-behind-it", f"asked for {len(behind)} time(s) behind the call, once wanted")
     lines = [m for m in on(messages, "voice/line") if "laugh" in (m.payload.get("text") or "").lower()]
     early = [m for m in lines if m.at_us < over]
     report.check(not early, "not-said-into-the-call", f"said {len(early)} time(s) during the call")
