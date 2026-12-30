@@ -79,6 +79,8 @@ pub struct New {
     pub within_us: u64,
     /// By its senses nobody has been here since the older picture ([`Describer::senses`]): nothing can have come, gone or moved, whatever the model says.
     pub nobody_since: bool,
+    /// By its senses nobody has come or gone since then: by the look alone nobody does. It is told all the same, as somebody without a face is seen by no other sense.
+    pub nobody_passed: bool,
 }
 
 impl New {
@@ -87,9 +89,17 @@ impl New {
     pub fn told(&self) -> String {
         let (before, what) = (for_how_long(self.within_us), quoted(&self.what));
         match self.nobody_since {
-            false => format!(
-                "you looked where you had looked {before} before, and this is different there now: \"{what}\""
-            ),
+            false => {
+                let doubt = match self.who && self.nobody_passed {
+                    true => {
+                        ". Your eyes saw nobody come or go, so you may well be wrong about that"
+                    }
+                    false => "",
+                };
+                format!(
+                    "you looked where you had looked {before} before, and this is different there now: \"{what}\"{doubt}"
+                )
+            }
             true => format!(
                 "you looked where you had looked {before} before and took this for different, but nobody has been here in between, so you may well be wrong: \"{what}\""
             ),
@@ -744,10 +754,6 @@ impl Describer {
                     )
                 });
                 let (nobody_since, nobody_passed) = since.unwrap_or_default();
-                // Who comes or goes is told by a sense as well. By the look alone nobody does.
-                if nobody_passed {
-                    said.who.clear();
-                }
                 self.met = beside.is_none().then_some((at_us, frame.pose));
                 self.unwritten
                     .retain(|(pose, ..)| !same_place(*pose, frame.pose));
@@ -801,6 +807,7 @@ impl Describer {
                         at_us,
                         within_us: beside.within_us,
                         nobody_since,
+                        nobody_passed,
                     }),
                 }
             }
@@ -824,6 +831,11 @@ impl Describer {
     /// The same once that look has answered.
     pub fn met_a_place(&mut self) -> Option<(u64, Option<Pose>)> {
         self.met.take()
+    }
+
+    /// Whether nobody was here, by its senses, as the picture of `at_us` was taken.
+    pub fn nobody_at(&self, at_us: u64) -> bool {
+        self.here.is_some_and(|here| here.somebody_us < at_us)
     }
 
     /// What they cost since this was last asked.
@@ -1418,7 +1430,9 @@ mod tests {
                 (thing, who, thing || who)
             );
             let (_, told) = fresh.looked.pop().unwrap();
-            assert_eq!(told.contains("came, somebody"), who, "{told}");
+            // Told in any case, and as what may be wrong where no sense bears it out.
+            assert!(told.contains("came, somebody"), "{told}");
+            assert_eq!(told.contains("may well be wrong"), !who, "{told}");
             assert_eq!(
                 told.contains("nobody has been here in between"),
                 !thing && !who,

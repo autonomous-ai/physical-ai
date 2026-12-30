@@ -1784,6 +1784,7 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         if let Some((at_us, pose)) = describer.met_a_place() {
                             fresh.met(at_us, pose, &text);
+                            fresh.met_nobody.extend(describer.nobody_at(at_us).then_some(at_us));
                         }
                         seen.add(at_ms, mood, &text).map(drop)
                     }

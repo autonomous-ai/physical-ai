@@ -776,6 +776,8 @@ pub struct Fresh {
     /// Looks that have nothing to be held against ([`Self::meets`]): when the picture was taken, and how the lamp stood; and what they saw.
     pub meets: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
     pub met: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
+    /// Of these by when the picture was taken: nobody was here, by its senses. In an empty office 18 of 25 pictures had somebody in them by the model's words (31 December).
+    pub met_nobody: Vec<u64>,
     /// Somebody has arrived: that they turn to it is news again.
     pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
@@ -867,10 +869,12 @@ impl Fresh {
     /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none.
     pub fn saw(&mut self, new: &crate::describe::New) {
         // Where nobody was, nothing can have moved: it is told with the next thought, and begins none.
-        let counts = !new.nobody_since;
-        self.new |= counts && new.thing && !new.who;
-        self.passed |= counts && new.who;
-        self.finds |= counts && (new.thing || new.who);
+        // Nor does anybody come or go by a look alone, and whoever it only took for somebody hides no thing.
+        let thing = new.thing && !new.nobody_since;
+        let who = new.who && !new.nobody_since && !new.nobody_passed;
+        self.new |= thing && !who;
+        self.passed |= who;
+        self.finds |= thing || who;
         self.looked.push((new.at_us, new.told()));
     }
 
@@ -6773,8 +6777,14 @@ impl Stream {
             let shown = (self.shown_places.iter())
                 .any(|(when, of)| *when >= at_us && crate::describe::same_place(*of, pose));
             if !shown {
+                let doubt = match fresh.met_nobody.contains(&at_us) {
+                    true => {
+                        ". By your eyes and ears nobody was there, so you may well be wrong about a person in it"
+                    }
+                    false => "",
+                };
                 let told = format!(
-                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
+                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"{doubt}",
                     quoted(&seen)
                 );
                 self.happens(now_us, at_us, What::Looked(told));
