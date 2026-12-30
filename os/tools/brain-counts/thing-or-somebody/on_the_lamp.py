@@ -22,10 +22,17 @@ SOON_MS = 300_000
 PLAIN = {"the", "and", "with", "that", "one", "new", "gone", "moved", "changed", "their", "desk", "left", "right", "side", "from", "was", "now", "front", "small", "bottom", "top"}
 
 
+def lines_of(path):
+    """Open, unpacked where it is packed: by its first bytes, as the lamp's own files are packed and are called `.jsonl` all the same (Look-up's `95f5796098`)."""
+    with open(path, "rb") as file:
+        packed = file.read(2) == b"\x1f\x8b"
+    return (gzip.open if packed else open)(path, "rt", encoding="utf-8", errors="replace")
+
+
 def looks(folder, since, until):
     """[(ms, the answer)]"""
     for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*"))):
-        with (gzip.open if path.endswith(".gz") else open)(path, "rt", encoding="utf-8", errors="replace") as lines:
+        with lines_of(path) as lines:
             for line in lines:
                 try:
                     row = json.loads(line)
@@ -92,6 +99,11 @@ def test():
         with open(os.path.join(folder, "day.1.jsonl"), "w", encoding="utf-8") as file:
             file.write("\n".join(map(json.dumps, rows)))
         found = list(looks(folder, 0, 10**9))
+        with open(os.path.join(folder, "day.1.jsonl"), "rb") as file:
+            plain = file.read()
+        with open(os.path.join(folder, "day.1.jsonl"), "wb") as file:
+            file.write(gzip.compress(plain))
+        assert list(looks(folder, 0, 10**9)) == found
     out, other = count(found)
     wanted = {"looks": 8, "the same": 1, "changed": 7, "found": 5, "no line": 1, "thing gone": 1, "thing new": 2, "who came": 1, "other words": 1, "gone and back": 1, "alone, or not to be read": 1}
     assert {name: n for name, n in out.items() if n} == wanted and other == ["a cup, new"], (out, other)
