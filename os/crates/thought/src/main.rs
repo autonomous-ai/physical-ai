@@ -1619,7 +1619,7 @@ fn run(args: Args) -> Result<(), String> {
                 ready_for_jobs = false;
                 learned.forget();
                 glimpses.forget();
-                describer.let_go();
+                describer.forget();
                 faces.let_go();
                 if let Some(change) = scope {
                     moments.forget_about(change);

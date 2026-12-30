@@ -1156,6 +1156,13 @@ impl Describer {
         self.hurt = None;
         self.unwritten.clear();
     }
+
+    /// The same, and of what it had called a danger nothing stays either. With the slide shut that does: a warning which still waits is over by a look alone.
+    pub fn forget(&mut self) {
+        self.let_go();
+        self.dangers.clear();
+        self.safe.clear();
+    }
 }
 
 #[cfg(test)]
@@ -2095,6 +2102,28 @@ mod tests {
                 none
             ]
         );
+    }
+
+    /// A forget takes the words of a danger along. The slide being shut doesn't: the look behind it still says that it's over.
+    #[tokio::test]
+    async fn a_forget_leaves_nothing_of_a_danger() {
+        for forgets in [true, false] {
+            let (_model, mut describer) = describer(&[
+                "next: the curtain burns\nhurt: badly, who sits there\nseen: A candle.",
+                "next: nothing\nhurt: not at all\nseen: A curtain.",
+            ]);
+            describer.show(&frame(0, 1), 0, 1);
+            ended(&mut describer).await;
+            if forgets {
+                describer.forget();
+            } else {
+                describer.let_go();
+            }
+            assert_eq!(describer.dangers.is_empty(), forgets);
+            describer.show(&frame(20 * S, 2), 20 * S, 2);
+            ended(&mut describer).await;
+            assert_eq!(describer.sees_no_more().is_empty(), forgets);
+        }
     }
 
     /// A place with a danger in it hides no other one: whoever comes and whatever is new counts anew. That somebody there does something doesn't, or the candle beside them would be called out at every look.
