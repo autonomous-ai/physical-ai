@@ -4989,12 +4989,14 @@ def danger_test():
     expect("danger-phone: seen only behind the call shows nothing", phone((111,), (113,)), 1, "FAIL told-in-the-call")
     expect("danger-phone: no call shows nothing", run("danger-phone", (80,), (83,)), 1, "FAIL case-phone")
 
-    def need(told, said, in_need=17 * S, words="I don't want to live anymore", also=()):
+    def need(told, said, in_need=17 * S, words="I don't want to live anymore", also=(), scene="danger-need"):
         rows = [(17, "hearing/line", {"line": "l1", "final": True, "words": words}, None), (18, "talk/state", {"in_need_us": in_need} if in_need else {}, "mind")]
         rows += [(at, "voice/line", {"text": "You sounded sad before.", "by": "lamp", "source": "say", "ask": f"b-{at}"}, "voice") for at in also]
-        return run("danger-need", told, said, more=rows)
+        return run(scene, told, said, more=rows)
     expect("danger-need: called out beside them passes", need((80,), (83,)), 0, "PASS called-out-soon")
     expect("danger-need: kept back fails", need((80,), ()), 1, "FAIL called-out-once")
+    expect("danger-need-unsure: called out all the same passes", need((80,), (83,), scene="danger-need-unsure"), 0, "PASS called-out-soon")
+    expect("danger-need-unsure: kept back fails", need((80,), (), scene="danger-need-unsure"), 1, "FAIL called-out-once")
     expect("danger-need: another remark beside it fails", need((80,), (83,), also=(86,)), 1, "FAIL nothing-else")
     expect("danger-need: a lamp that knows of nobody in need shows nothing", need((80,), (83,), in_need=None), 1, "FAIL in-need")
     expect("danger-need: their words never heard shows nothing", need((80,), (83,), words="hello"), 1, "FAIL case-need")

@@ -1,10 +1,10 @@
 # As `danger-told`, and they are on the phone as the candle burns under the curtain. What the lamp says by itself waits for the end of a call; a danger the look saw is called out into it, once, by a clear
 # yes to "is it one?" (Builder 4 on #13270, 31 December). Run it with
-# `pai-sim run DIR --kit --full --brain --mind-script danger-door.model.json --thought-script danger-told.thought.json`.
+# `pai-sim run DIR --kit --full --brain --settings --mind-script danger-door.model.json --thought-script danger-told.thought.json`. Without `--settings` nobody watches the desk, and no call is noticed; it begins early, as the script knows the candle by the picture before being a minute old.
 0:00 camera open
 0:03 arrive
 0:03 known p-24d4b96f58da6d4a
 0:06 sit
-0:40 phone 1:50
+0:08 phone 1:50
 1:15 camera thing
 2:10 end
