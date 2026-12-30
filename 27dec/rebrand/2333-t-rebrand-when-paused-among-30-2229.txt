@@ -1,0 +1,49 @@
+929a792766, when_paused.py, among-30 of 30 Dec 22:29; voice/now not recorded
+
+hearing/turn 5056
+call/pause 472
+call/verdict 512
+voice/now 0
+speaker/played 7119
+01.1 reports=2579ms quiet-blocks break=2520ms | play-only(+0ms) open verdict=- preceding=person later=to-others+2501ms/during,person+3616ms/after
+01.2 reports=2071ms contiguous break=2051ms | play-only(+0ms) open verdict=- preceding=person later=to-others+2036ms/during,person+2987ms/after
+02.1 reports=860ms quiet-blocks break=800ms | play-only(+0ms) open verdict=- preceding=person later=to-others+779ms/during,phone+2973ms/after
+05.1 reports=1928ms quiet-blocks break=1890ms | play-only(+0ms) open verdict=- preceding=person later=to-others+1866ms/during,person+2619ms/after
+05.2 reports=2230ms contiguous break=2210ms | play-only(+0ms) open verdict=- preceding=person later=to-others+2192ms/during,person+2233ms/after
+06.1 reports=3590ms quiet-blocks break=3549ms | play-only(+0ms) open verdict=- preceding=lamp later=to-others+2748ms/during,person+3530ms/during
+07.1 reports=2829ms quiet-blocks break=2729ms | play-only(+0ms) open verdict=- preceding=person later=to-others+2715ms/during,person+3609ms/after
+07.2 reports=3451ms contiguous break=3431ms | play-only(+0ms) open verdict=- preceding=person later=person+3418ms/during
+08.1 reports=2121ms quiet-blocks break=2060ms | play-only(+0ms) open verdict=- preceding=lamp later=to-others+2050ms/during,person+2665ms/after
+10.1 reports=3331ms quiet-blocks break=3290ms | play-only(+0ms) call-pending verdict=- preceding=no-unspecified later=person+3273ms/during
+10.2 reports=1050ms contiguous break=1030ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+1014ms/during,person+1259ms/after
+11.1 reports=2273ms quiet-blocks break=2130ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+2115ms/during,person+2669ms/after
+11.2 reports=2159ms quiet-blocks break=1800ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+2014ms/after,no-unspecified+2052ms/after
+11.3 reports=2771ms quiet-blocks break=2650ms | play-only(+0ms) call-pending verdict=- preceding=no-unspecified later=to-others+2636ms/during,person+3446ms/after
+11.4 reports=1601ms contiguous break=1580ms | play-only(+0ms) call-pending verdict=- preceding=no-unspecified later=to-others+1562ms/during,person+2704ms/after
+12.1 reports=1852ms quiet-blocks break=1690ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+1679ms/during,person+2294ms/after
+12.2 reports=2510ms quiet-blocks break=2390ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+2371ms/during,person+3365ms/after
+12.3 reports=2989ms contiguous break=2970ms | play-only(+0ms) call-pending verdict=- preceding=person later=person+2948ms/during
+12.4 reports=2550ms quiet-blocks break=2410ms | play-only(+0ms) call-pending verdict=- preceding=person later=person+2395ms/during
+13.1 reports=2558ms quiet-blocks break=2401ms | play-only(+0ms) call-pending verdict=- preceding=person later=person+3158ms/after
+13.2 reports=2079ms contiguous break=2059ms | play-only(+0ms) call-pending verdict=- preceding=no-unspecified later=to-others+2044ms/during,person+2753ms/after
+14.1 reports=2839ms quiet-blocks break=2601ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+2586ms/during,person+2638ms/after
+14.2 reports=2401ms quiet-blocks break=2322ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+2306ms/during,person+3158ms/after
+14.3 reports=1710ms contiguous break=1690ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+1678ms/during,person+1730ms/after
+15.1 reports=2429ms quiet-blocks break=2390ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+2376ms/during,person+2765ms/after
+16.1 reports=1960ms quiet-blocks break=1761ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+1747ms/during,person+2293ms/after
+19.1 reports=1648ms quiet-blocks break=1591ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+1574ms/during,person+6424ms/after
+21.1 reports=2651ms quiet-blocks break=2590ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+2574ms/during,person+3116ms/after
+21.2 reports=1561ms contiguous break=1540ms | play-only(+0ms) call-pending verdict=- preceding=person later=no-unspecified+1813ms/after
+22.1 reports=2020ms quiet-blocks break=1899ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+1881ms/during,person+2797ms/after
+22.2 reports=2569ms contiguous break=2550ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+2532ms/during,person+2866ms/after
+22.3 reports=2250ms quiet-blocks break=2050ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+2032ms/during,person+2950ms/after
+23.1 reports=2221ms quiet-blocks break=2160ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+2146ms/during,person+2575ms/after
+23.2 reports=5330ms contiguous break=5309ms | play-only(+0ms) call-pending verdict=- preceding=person later=person+2751ms/during
+28.1 reports=1091ms quiet-blocks break=1030ms | play-only(+0ms) call-pending verdict=- preceding=person later=to-others+1015ms/during,person+1355ms/after
+29.1 reports=2599ms quiet-blocks break=2521ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=lamp+2495ms/during
+29.2 reports=1470ms quiet-blocks break=1390ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+1372ms/during,person+2780ms/after
+30.1 reports=2621ms quiet-blocks break=2501ms | play-only(+0ms) call-pending verdict=- preceding=lamp later=to-others+2487ms/during,self+2976ms/after
+30.2 reports=2130ms contiguous break=2110ms | play-only(+0ms) call-pending verdict=- preceding=self later=to-others+2094ms/during,person+2422ms/after
+answers 29 in 1/2/3+ 9 7 13
+first gap per answer 20 play-only/call-pending/-=14 play-only/open/-=6
+all gaps 39 play-only/call-pending/-=30 play-only/open/-=9
