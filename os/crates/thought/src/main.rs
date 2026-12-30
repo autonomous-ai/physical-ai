@@ -1739,6 +1739,9 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
+                        if let Some((at_us, pose)) = describer.meets_a_place() {
+                            fresh.meets(at_us, pose);
+                        }
                         if let Some((ask, pictures, turned)) = describer.newly_asked() {
                             looks += 1;
                             describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
@@ -1762,6 +1765,9 @@ fn run(args: Args) -> Result<(), String> {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
                         if let Some(new) = new {
                             fresh.saw(&new);
+                        }
+                        if let Some((at_us, pose)) = describer.met_a_place() {
+                            fresh.met(at_us, pose, &text);
                         }
                         seen.add(at_ms, mood, &text).map(drop)
                     }
