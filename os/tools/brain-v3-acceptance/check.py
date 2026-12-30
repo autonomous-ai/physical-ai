@@ -5874,7 +5874,10 @@ def scene_thought_looks_alone(messages, report, args, requests):
         # From the farthest it went, not against where it stood before: alone, its head doesn't always rest at the same height, 230 counts up before a look and 365 behind it, and
         # that seemed to be a look that stayed (4 of 17 plays, 31 December).
         back = (max(at * way for at in during) - rests * way)
-        report.check(out >= least, f"{name}-seen", f"the camera went {out:.0f} counts that way, there or back (want {least})")
+        # A way back alone is no look: a head that stood high by itself may just have sunk meanwhile.
+        there = max(at * way for at in during) - before[0] * way
+        report.check(out >= least and there > LIMIT_SLACK, f"{name}-seen", f"the camera went {out:.0f} counts that way, there or back (want {least})"
+                     + (f", {there:.0f} of them there" if there <= LIMIT_SLACK else ""))
         report.check(back >= least, f"{name}-back", f"it came {back:.0f} counts back from its farthest, 1 to 3 s after (want {least})")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= went[-1].at_us]
     report.check(not said, "says-nothing", "nothing said to nobody" if not said else f"it spoke {len(said)} time(s) with nobody there")
