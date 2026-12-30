@@ -5,7 +5,11 @@ use crate::classes::{Frontend, Model, PATCH_HOP, bounds};
 use pai_bus::service::{Request, Server};
 use pai_msgs::Somebody;
 use sha2::{Digest, Sha256};
-use std::{io, time::Duration};
+use std::{
+    io,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 
 /// Keep what is quiet audible to the log-mel frontend, which hears how loud a sound is and not only what it is: people's
 /// sentences at -65 dBFS were a noise to the model in 74 of 80, and in 5 lifted as here (#13080, 29 Dec 2026).
@@ -25,6 +29,29 @@ fn input_gain(sound: &[i16]) -> f32 {
     (64.0 / rms).max(1.0).min(32768.0 / f32::from(peak))
 }
 
+/// Measurement, not to be joined: the model's runs for one answer and their time, those of today (the lifted sound) and the
+/// second ones (the same sound as it is), whose result is thrown away.
+static FIRST_RUNS: AtomicU64 = AtomicU64::new(0);
+static FIRST_US: AtomicU64 = AtomicU64::new(0);
+static SECOND_RUNS: AtomicU64 = AtomicU64::new(0);
+static SECOND_US: AtomicU64 = AtomicU64::new(0);
+
+/// The surest so far, of the sound lifted and of the same sound as it is.
+#[derive(Clone, Copy, Default)]
+struct Most {
+    lifted: f32,
+    as_is: f32,
+}
+
+impl Most {
+    fn max(self, other: Self) -> Self {
+        Self {
+            lifted: self.lifted.max(other.lifted),
+            as_is: self.as_is.max(other.as_is),
+        }
+    }
+}
+
 /// The surest second in `sound`: a patch each half second from its begin, and the last one at its
 /// end, so that no part is left out. A sound shorter than a patch is heard at its end, in its
 /// middle and at its begin, with silence around it: where in the second a short word lies changes
@@ -38,31 +65,67 @@ pub fn surest(
     // Any patch but an era's first one: its samples are all real.
     let patch = bounds(PATCH_HOP);
     let long = patch.end_sample - patch.start_sample;
-    let mut samples = Vec::new();
-    let mut most: f32 = 0.0;
+    let mut samples = Vec::with_capacity(long);
+    let mut most = Most::default();
     if sound.len() < long {
         let silence = long - sound.len();
         for before in [silence, silence / 2, 0] {
-            samples.resize(before, 0.0);
-            lifted(sound, &mut samples);
-            samples.resize(long, 0.0);
-            most = most.max(heard(frontend, &mut samples, &mut score)?);
+            most = most.max(both_ways(
+                frontend,
+                sound,
+                before,
+                &mut samples,
+                &mut score,
+            )?);
         }
-        return Ok(most);
+        return Ok(most.lifted);
     }
     let last = sound.len() - long;
     let step = bounds(2 * PATCH_HOP).start_sample - patch.start_sample;
     for from in (0..last).step_by(step).chain([last]) {
-        lifted(&sound[from..from + long], &mut samples);
-        most = most.max(heard(frontend, &mut samples, &mut score)?);
+        let second = &sound[from..from + long];
+        most = most.max(both_ways(frontend, second, 0, &mut samples, &mut score)?);
     }
-    Ok(most)
+    Ok(most.lifted)
 }
 
-/// `sound` behind `samples`, as loud as [`input_gain`] has it.
-fn lifted(sound: &[i16], samples: &mut Vec<f32>) {
-    let scale = input_gain(sound) / 32768.0;
-    samples.extend(sound.iter().map(|&x| f32::from(x) * scale));
+/// One patch with `sound` in it, `before` samples of silence ahead of it: lifted ([`input_gain`]), and as it is where that is
+/// another sound.
+fn both_ways(
+    frontend: &Frontend,
+    sound: &[i16],
+    before: usize,
+    samples: &mut Vec<f32>,
+    score: &mut impl FnMut(&[f32]) -> Result<f32, String>,
+) -> Result<Most, String> {
+    let patch = bounds(PATCH_HOP);
+    let long = patch.end_sample - patch.start_sample;
+    let gain = input_gain(sound);
+    let mut at_gain = |gain: f32| {
+        let scale = gain / 32768.0;
+        samples.resize(before, 0.0);
+        samples.extend(sound.iter().map(|&x| f32::from(x) * scale));
+        samples.resize(long.max(samples.len()), 0.0);
+        heard(frontend, samples, score)
+    };
+    // Measurement, not to be joined: what each of the two runs takes.
+    let began = pai_ipc::monotonic_us();
+    let lifted = at_gain(gain)?;
+    let between = pai_ipc::monotonic_us();
+    FIRST_RUNS.fetch_add(1, Ordering::Relaxed);
+    FIRST_US.fetch_add(between.saturating_sub(began), Ordering::Relaxed);
+    let as_is = if gain > 1.0 {
+        let as_is = at_gain(1.0)?;
+        SECOND_RUNS.fetch_add(1, Ordering::Relaxed);
+        SECOND_US.fetch_add(
+            pai_ipc::monotonic_us().saturating_sub(between),
+            Ordering::Relaxed,
+        );
+        as_is
+    } else {
+        lifted
+    };
+    Ok(Most { lifted, as_is })
 }
 
 /// One patch's `samples`, scored and then gone.
@@ -97,7 +160,7 @@ pub struct Lately {
     read: usize,
     digest: [u8; 32],
     /// The surest of those patches.
-    most: f32,
+    most: Most,
 }
 
 /// [`Lately`], and the opening of the microphones it was heard in.
@@ -149,14 +212,14 @@ impl Lately {
         let (mut from, mut most) = if goes_on {
             (self.next, self.most)
         } else {
-            (0, 0.0)
+            (0, Most::default())
         };
         // An error leaves nothing to go on from.
         *self = Self::default();
         let mut samples = Vec::with_capacity(long);
         let mut heard_at = |from: usize| {
-            lifted(&sound[from..from + long], &mut samples);
-            heard(frontend, &mut samples, &mut score)
+            let second = &sound[from..from + long];
+            both_ways(frontend, second, 0, &mut samples, &mut score)
         };
         while from < last {
             most = most.max(heard_at(from)?);
@@ -172,7 +235,7 @@ impl Lately {
                 most,
             };
         }
-        Ok(most.max(end))
+        Ok(most.max(end).lifted)
     }
 }
 
@@ -203,6 +266,14 @@ fn answer(
         .lately
         .surest(frontend, &sound, |features| model.somebody(features));
     sound.fill(0);
+    // Measurement, not to be joined: times and counts, no sound and no word.
+    let [runs, us, again, again_us] =
+        [&FIRST_RUNS, &FIRST_US, &SECOND_RUNS, &SECOND_US].map(|of| of.swap(0, Ordering::Relaxed));
+    eprintln!(
+        "pai-ears: pausenum ears {} at={} runs={runs} us={us} again={again} again_us={again_us}",
+        call.call_id,
+        pai_ipc::monotonic_us(),
+    );
     sure.map(|sure| Somebody { sure: Some(sure) })
 }
 

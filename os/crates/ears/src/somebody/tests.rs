@@ -31,9 +31,12 @@ fn the_same_quiet_tone_has_the_same_features_across_the_lift() {
         let sound: Vec<_> = (0..9_600)
             .map(|i| if i % 16 < 8 { level } else { -level })
             .collect();
+        // The first look is the lifted one.
         let mut heard = Vec::new();
         surest(&frontend, &sound, |patch| {
-            heard.extend_from_slice(patch);
+            if heard.is_empty() {
+                heard.extend_from_slice(patch);
+            }
             Ok(0.5)
         })
         .unwrap();
@@ -152,8 +155,12 @@ fn a_line_that_goes_on_is_heard_only_where_it_is_new_and_answered_the_same() {
             let whole = surest(&frontend, sound, loudest).unwrap();
             assert_eq!(sure.to_bits(), whole.to_bits(), "{loudness} {end}");
             if end == 200_000 {
-                // Of 25: the ten new ones that stay, and the one at its end. A soft line's too.
-                assert_eq!(looks, 11, "{loudness}");
+                // Of 25: the ten new ones that stay, and the one at its end. A soft line's too, whose patches are each heard twice.
+                match loudness {
+                    3_000 => assert_eq!(looks, 11),
+                    6 => assert_eq!(looks, 22),
+                    _ => assert!((11..=22).contains(&looks), "{loudness} {looks}"),
+                }
             }
         }
     }
