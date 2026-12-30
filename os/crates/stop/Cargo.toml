@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 # The listener itself: the front end, the steps and the leading silence.
 pai-name = { path = "../name" }
@@ -26,6 +27,11 @@ sonora-agc2 = "=0.2.0"
 sonora-simd = "=0.2.0"
 
 serde_json.workspace = true
+
+[dev-dependencies]
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
+tempfile = "3"
 
 [lints]
 workspace = true

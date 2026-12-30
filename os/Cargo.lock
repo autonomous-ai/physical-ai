@@ -3317,6 +3317,7 @@ dependencies = [
  "signal-hook",
  "sonora-agc2",
  "sonora-simd",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.9",
@@ -3755,6 +3756,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "signal-hook",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "tungstenite",
@@ -3988,6 +3990,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-name",
  "rustfft",
@@ -3995,6 +3998,7 @@ dependencies = [
  "signal-hook",
  "sonora-agc2",
  "sonora-simd",
+ "tempfile",
 ]
 
 [[package]]

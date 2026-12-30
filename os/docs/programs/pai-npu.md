@@ -40,7 +40,7 @@ No fixed topic.
 
 - Start in [`os/crates/npu/src/main.rs`](../../../os/crates/npu/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-npu.service`
-- **Tests:** beside the code and in `os/crates/npu/tests/faces.rs`, `os/crates/npu/tests/service.rs`
+- **Tests:** beside the code and in `os/crates/npu/tests/faces.rs`, `os/crates/npu/tests/full_log.rs`, `os/crates/npu/tests/service.rs`
 - From `os/` run `cargo test --locked -p pai-npu --lib`.
 - **Scenes that check a topic it writes:** none
 

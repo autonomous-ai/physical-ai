@@ -52,8 +52,9 @@ tungstenite = { version = "=0.30.0", default-features = false, features = ["hand
 
 [dev-dependencies]
 pai-bus = { path = "../bus", features = ["test-seam"] }
-# A test's `pai-act` (`speak::fake_act`).
+# A test's `pai-act` (`speak::fake_act`), and a program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
+tempfile = "3"
 
 [lints]
 workspace = true

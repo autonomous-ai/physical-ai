@@ -40,6 +40,7 @@ use pai_npu::{
 };
 use std::{
     path::PathBuf,
+    process::ExitCode,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -63,11 +64,15 @@ const APPS_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_secs(1);
 /// The exit status when the NPU's run hung (`EX_SOFTWARE`).
 const HUNG_EXIT: i32 = 70;
+/// How long that exit waits, at most, for its line to reach the journal, as a panic's does.
+const LAST_LINE: Duration = Duration::from_millis(300);
 /// How long `pai-npu pose` and `status` wait for their answer, as
 /// pai-control waits for a pose.
 const CLI_WAIT: Duration = Duration::from_secs(5);
 
-fn main() {
+fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let mut args = std::env::args().skip(1);
     let command = args.next().unwrap_or_default();
     let rest: Vec<String> = args.collect();
@@ -78,9 +83,12 @@ fn main() {
         "print-check" => print_check_command(&rest),
         _ => Err(USAGE.to_owned()),
     };
-    if let Err(why) = result {
-        eprintln!("pai-npu: {why}");
-        std::process::exit(2);
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("pai-npu: {why}");
+            ExitCode::from(2)
+        }
     }
 }
 
@@ -341,6 +349,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
                     "[pai-npu] the NPU's run or load has taken {} ms, past its deadline: exiting for a restart",
                     taken.as_millis()
                 );
+                // That line first: an exit from here runs no guard.
+                pai_ipc::log_relay::finish(LAST_LINE);
                 std::process::exit(HUNG_EXIT);
             }
         }

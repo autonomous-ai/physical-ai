@@ -46,7 +46,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/seen/src/main.rs`](../../../os/crates/seen/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-seen.service`
-- **Tests:** beside the code
+- **Tests:** beside the code and in `os/crates/seen/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-seen --lib`.
 - **Scenes that check a topic it writes:** none
 

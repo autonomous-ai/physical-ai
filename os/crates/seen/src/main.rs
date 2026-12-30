@@ -36,6 +36,7 @@ use pai_seen::{
 use std::{
     io,
     path::PathBuf,
+    process::ExitCode,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -768,10 +769,15 @@ fn run_args(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error
     Ok(())
 }
 
-fn main() {
-    if let Err(error) = run() {
-        eprintln!("pai-seen: {error}");
-        std::process::exit(1);
+fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("pai-seen: {error}");
+            ExitCode::FAILURE
+        }
     }
 }
 
