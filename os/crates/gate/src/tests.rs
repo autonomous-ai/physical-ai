@@ -1869,3 +1869,39 @@ fn a_line_that_woke_it_wakes_no_later_sleep() {
     gate.verdict(&verdict, 20 * S);
     assert!(!gate.spoken_awake());
 }
+
+/// An ear that looks closer says a hearing twice: rising, however sure, and then its last word, no greeting or nothing at all (contract
+/// 0.570). Only that one is sure: behind a name nearly heard, and where no ear is there to listen.
+#[test]
+fn a_hearing_still_rising_wakes_nobody_before_its_last_word() {
+    for (last, greeted, wakes) in [
+        (0.97, Some(false), false),
+        (0.0, None, false),
+        (0.97, Some(true), true),
+        (0.97, None, true),
+    ] {
+        let rising = like_its_name(0.97, true);
+        let end = pai_msgs::NameHeard {
+            greeted,
+            ..like_its_name(last, false)
+        };
+        let case = format!("{last} {greeted:?}");
+        let mut gate = pricks_up_its_ears(0.85);
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
+        assert!(!gate.woken_by(&rising, 11 * S, 11 * S), "{case}");
+        let at = 11 * S + S / 5;
+        assert!(!gate.woken_by(&end, at, at), "{case}");
+        gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
+        assert_eq!(gate.spoken_awake(), wakes, "{case}: without a word");
+
+        // The ear has said nothing for long.
+        let mut gate = pricks_up_its_ears(0.85);
+        let at = 60 * S;
+        gate.controls(&pressed(1, true), at);
+        let _ = gate.may_say(at);
+        assert!(!gate.woken_by(&rising, at, at), "{case}: it still rises");
+        let at = at + S / 5;
+        assert_eq!(gate.woken_by(&end, at, at), wakes, "{case}: no ear there");
+    }
+}
