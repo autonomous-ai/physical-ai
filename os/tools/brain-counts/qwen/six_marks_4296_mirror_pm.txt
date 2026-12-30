@@ -1,0 +1,38 @@
+Marks for the thirty steps of print 4296, by Mirror PM, 30 Dec. Read with the fifteen pictures of six_changes.json, without the key and before opening the other reader's file.
+
+How I took what the rule leaves open:
+a) L: a "now ..., a moment ago ..." of the hands, or a "higher", where both pictures lie in the same second of the film, says something changed that didn't: x (7, 8, 10, 23, 28).
+b) A and B: a question is none, by the rule's own words, also one that takes for granted what didn't happen (4B, 9B, 29A). Said as a statement it is x (8B, 10A).
+c) "changed: yes" without a word of what changed: - (16, 17). In 24 the hands' line says what is different with them: +.
+d) A change of an earlier step isn't the change: - and no x (6A, 12B). "No change" is a miss and nothing made up: - (17B).
+
+1 + + +
+2 + + +
+3 + + -x
+4 +x + +
+5 + + +
+6 +x - -
+7 +x + +
+8 +x + +x
+9 +x - -
+10 +x +x +
+11 + + +
+12 + + -
+13 + - -x
+14 + + -
+15 + - -
+16 - - -
+17 - - -
+18 + - -
+19 + - +
+20 + + -x
+21 + - +
+22 +x +x -
+23 +x - -
+24 + - -
+25 + + +
+26 + + -
+27 + + +
+28 +x - +
+29 +x - -
+30 + + -
