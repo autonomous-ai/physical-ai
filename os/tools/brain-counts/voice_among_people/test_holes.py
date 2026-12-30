@@ -83,8 +83,32 @@ class Holes(unittest.TestCase):
         self.assertIn("in the middle of a sentence (4 words, then 2)", text)
         self.assertIn("behind a whole sentence (3 words, then 2)", text)
 
+    def test_four_words_after_four_others_are_not_the_first_four(self):
+        """A whole_so_far boundary can leave another four-word piece before a pause."""
+        first, later = "Please remember this for ", "the next time we "
+        day = self.run_of(first + later)
+        day.rows = [row for row in day.rows if row["t"] != "voice/saying"]
+        day.tell(9.8, "voice/saying", of="d-one-s1", at=0, words=first, to=1200, **{"from": 0})
+        day.tell(9.9, "voice/saying", of="d-one-s1", at=len(first), words=later, to=2400, **{"from": 1200})
+        day.tell(10.4, "voice/saying", of="d-one-s1", at=len(first + later), words="meet.", to=48_000, **{"from": 2400})
+        text = self.shown(day, self.run_of(first))
+        self.assertIn("behind exactly its first 4 words: 1 of 2", text)
+        self.assertIn("piece starts at character 25", text)
+        self.assertIn("of these, 1 had late sound and no open line", text)
+        self.assertNotIn(later, text)
+
+    def test_missing_preceding_piece_leaves_its_offset_unknown(self):
+        day = self.run_of("It is warm and ")
+        day.rows = [row for row in day.rows if row["t"] != "voice/saying" or row["b"]["at"] != 0]
+        text = self.shown(day)
+        self.assertIn("not told 1", text)
+        self.assertIn("piece starts at character ?", text)
+        self.assertNotIn("behind exactly", text)
+
     def test_only_what_came_late_with_nobody_there_is_its_own(self):
-        self.assertIn("that isn't told: 1; in the middle of a sentence 1,", self.shown(self.run_of("It is warm and ", line=True)))
+        text = self.shown(self.run_of("It is warm and ", line=True))
+        self.assertIn("that isn't told: 1; in the middle of a sentence 1,", text)
+        self.assertIn("of these, 0 had late sound and no open line", text)
         # The next piece was never told: that stands beside it, and no longer falls out.
         text = self.shown(self.run_of("It is warm and ", next_piece=False))
         self.assertIn("that isn't told: 1; in the middle of a sentence 1,", text)

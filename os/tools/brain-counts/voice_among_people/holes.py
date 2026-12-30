@@ -10,9 +10,9 @@ Of each hole, by what had been told as it began:
   a line       one was open, in whatever state (`hearing/turn`), or over and not settled yet (`call/verdict`): `pai-speak` stands still for those on purpose. That it was so is no
                proof that it was the reason, so where the sound wasn't there either, it says both
   its sound    all of that sentence's sound had come (`voice/saying` with its `to`), or not yet. Only where it hadn't can its maker have been too slow
-  where        how far into the ask, and how far into its sentence: at nought the next piece was begun too late. Its first piece may be the first
-               four words alone (`cut.rs`, FIRST_WORDS), so of those at nought it says whether the piece before had ended a sentence. If not, it stood still in the middle of one,
-               which nobody does who speaks; behind a whole sentence it may be the lamp looking or thinking"""
+  where        how far into the answer the gap began and whether the previous piece ended a sentence.
+               A pause after the first four words requires a four-word piece starting at character zero
+               (`voice/saying.at`). A later piece can have four words too. Missing pieces stay unknown."""
 import argparse, collections, datetime, importlib.util, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -65,13 +65,15 @@ def holes(told):
                 at, sample = (part["end_us"] + near(part["end_us"])) / 1000, part["to"]
                 mine = [body for _, body in pieces[part["of"]] if body["from"] <= sample]
                 begin = max((body["from"] for body in mine), default=0)
-                before = [body["words"].rstrip().endswith(SENTENCE_ENDS) for body in mine if body.get("to") == sample and body["from"] < sample]
-                # How many words the piece before it had, and the one behind: "Let me look that" and then, once the search was over, "up".
-                sizes = [next((len(body["words"].split()) for _, body in pieces[part["of"]] if at_edge(body)), None)
-                         for at_edge in (lambda body: body.get("to") == sample and body["from"] < sample, lambda body: body["from"] == sample)]
+                # Keep the words and their character offset from the same completed piece.
+                before = next((body for body in reversed(mine) if body.get("to") == sample and body["from"] < sample), None)
+                following = next((body for body in mine if body["from"] == sample), None)
+                sizes = [len(body["words"].split()) if body else None for body in (before, following)]
                 came = [told_at for told_at, body in pieces[part["of"]] if body["from"] == begin and body.get("to") is not None and body["to"] > sample]
                 out.append({"at": at, "clock": datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M:%S"), "gap": gap / V.S, "kind": one["kind"], "into": (sample - parts[0]["from"]) / RATE,
-                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came), "ended": before[-1] if before else None, "new": begin == sample or bool(before), "sizes": sizes, "lines": lines_at(turns, settled, at)})
+                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came),
+                            "ended": before["words"].rstrip().endswith(SENTENCE_ENDS) if before else None,
+                            "offset": before["at"] if before else None, "new": begin == sample or bool(before), "sizes": sizes, "lines": lines_at(turns, settled, at)})
     return says, out
 
 
@@ -104,12 +106,15 @@ def main():
             print(f"  before a new piece, {name}: {len(some)}; in the middle of a sentence {ended.count(False)}, behind a whole one {ended.count(True)}, not told {ended.count(None)}")
     middle = [hole for hole in new if hole["ended"] is False]
     if middle:
-        four = sum(hole["sizes"][0] == FIRST_WORDS for hole in middle)
-        print(f"  in the middle of a sentence, behind exactly its first {FIRST_WORDS} words: {four} of {len(middle)}")
+        four = [hole for hole in middle if hole["offset"] == 0 and hole["sizes"][0] == FIRST_WORDS]
+        print(f"  in the middle of a sentence, behind exactly its first {FIRST_WORDS} words: {len(four)} of {len(middle)}")
+        late = sum(hole["told"] and not hole["there"] and not hole["lines"] for hole in four)
+        print(f"    of these, {late} had late sound and no open line")
     for hole in found:
         where = {False: ", in the middle of a sentence", True: ", behind a whole sentence", None: ""}[hole["ended"]] if hole["new"] else ""
         if hole["new"]:
             where += " ({} words, then {})".format(*("?" if size is None else size for size in hole["sizes"]))
+            where += f", preceding piece starts at character {hole['offset'] if hole['offset'] is not None else '?'}"
         lines = ", ".join(f"{state} ({'with words' if words else 'no word' if words is False else 'not known'})" for state, words in hole["lines"]) or "no line"
         there = "all its sound was there" if hole["there"] else "its sound came later" if hole["told"] else "whether its sound was there isn't told"
         print(f"  {hole['clock']}  {hole['gap']:.2f} s, {hole['kind']}, {hole['into']:.1f} s into it, {hole['sentence']:.1f} s into its sentence{where}: {there}; {lines}")
