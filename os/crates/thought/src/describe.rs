@@ -203,10 +203,11 @@ impl Said {
         self.thing.as_deref().is_some_and(is_new)
     }
 
-    /// What is different, in its own words: the thing, who came or went, and what they do now.
+    /// What is different: the thing in its own words, who came or went in ours, and what they do now.
     fn different(&self) -> Option<String> {
         let thing = self.thing.as_deref().unwrap_or_default();
-        let words = [thing, &self.who, &self.doing].map(str::trim);
+        let who = come_or_gone(&self.who);
+        let words = [thing, &who, &self.doing].map(str::trim);
         let words: Vec<_> = words.into_iter().filter(|part| !part.is_empty()).collect();
         (!words.is_empty()).then(|| words.join("; "))
     }
@@ -259,6 +260,24 @@ fn came(who: &str) -> bool {
 
 fn is_new(thing: &str) -> bool {
     first_word(thing).is_some_and(|word| word.eq_ignore_ascii_case("new"))
+}
+
+/// Who came or went, said in whole words. As the label it is asked for it was taken for a place: told "left, the person with long hair" the stream greeted somebody who
+/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December).
+fn come_or_gone(who: &str) -> String {
+    let Some(word) = first_word(who) else {
+        return String::new();
+    };
+    let says = match word {
+        word if word.eq_ignore_ascii_case("came") => "somebody has come",
+        word if word.eq_ignore_ascii_case("left") => "somebody has gone, and isn't here any more",
+        _ => return who.to_owned(),
+    };
+    let behind = who.split_once(word).map_or("", |(_, whom)| whom);
+    match behind.trim_start_matches(|c: char| !c.is_alphanumeric()) {
+        "" => says.to_owned(),
+        whom => format!("{says}: {whom}"),
+    }
 }
 
 fn first_word(text: &str) -> Option<&str> {
@@ -1084,6 +1103,32 @@ mod tests {
         (asked, known)
     }
 
+    /// "left, ..." is the look's label for whoever has gone, and no place in the picture.
+    #[test]
+    fn who_came_or_went_is_told_in_whole_words() {
+        for (who, told) in [
+            (
+                "came, somebody in green",
+                Some("somebody has come: somebody in green"),
+            ),
+            (
+                "left, the person with long hair",
+                Some("somebody has gone, and isn't here any more: the person with long hair"),
+            ),
+            (
+                "**Left:** the one on the left.",
+                Some("somebody has gone, and isn't here any more: the one on the left."),
+            ),
+            ("left", Some("somebody has gone, and isn't here any more")),
+            ("no", None),
+        ] {
+            let said = read(&format!(
+                "changed: yes\nthing: no\nwho: {who}\ndoing: no\nseen: A desk."
+            ));
+            assert_eq!(said.different().as_deref(), told, "{who}");
+        }
+    }
+
     /// Of a desk where nothing changes the model is asked once, and the day still hears that it is so. A cup is asked of
     /// as the hand puts it there, and once more when the hand has gone; what the model has said of a picture, a no as well, holds until there is another one (the product owner, 30 December, #13196).
     #[tokio::test]
@@ -1660,11 +1705,15 @@ mod tests {
             [
                 (false, false, None),
                 (false, false, what("they lean back")),
-                (false, true, what("came, somebody at the door")),
+                (false, true, what("somebody has come: somebody at the door")),
                 (true, false, what("new, a cup by the keyboard")),
                 // It doesn't say, so it may be one.
                 (true, false, what("they hold a cup")),
-                (false, true, what("gone, a coat; left, somebody")),
+                (
+                    false,
+                    true,
+                    what("gone, a coat; somebody has gone, and isn't here any more: somebody")
+                ),
             ]
         );
     }
