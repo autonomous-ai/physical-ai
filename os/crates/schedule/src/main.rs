@@ -110,6 +110,8 @@ fn main() {
     // Its log lines never block it or end it, and its last ones reach the
     // journal (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     if let Err(error) = run() {
         eprintln!("schedule: {error}");
         // `exit` runs no destructor, so the guard would not pass the line on.

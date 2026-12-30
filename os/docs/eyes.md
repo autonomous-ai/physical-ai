@@ -308,7 +308,10 @@ part. In place of the removal, the unit empties it at each start and after
 each stop, a crash or a kill included (`ExecStartPre=` and
 `ExecStopPost=`, `find /run/pai-eyes -mindepth 1 -delete`, as
 `pai`), so no frame, full look, known name or socket outlives the run
-that wrote it, as when systemd removed it. Nothing in it was ever kept
+that wrote it, as when systemd removed it. After a stop it spares one
+file, the run's stop note (`stop-note.json`, where a panic happened, never
+its message), which the unit's `exit-note` reads after it (cloud.md,
+"Health and crash reports"); the next start empties it with the rest. Nothing in it was ever kept
 across a restart: the sitting is in `/run/pai-eyes-kept` ("A sitting
 kept across a restart") and `camera/image`'s file in
 `/run/pai-eyes-image` ("The camera stream"), each a folder of its own. A
