@@ -12,6 +12,8 @@ The clock behind the `@` is when the film's first picture went out. FILE and top
 number and counts for nobody.
 **In step:** lips are held against the sound, so a sound that comes beside its picture makes every speaker look silent. Of each film the middle of how far its lines began from the sheet's is shown. Over 0.3 s, or with fewer than three lines to tell it
 by, the film is **no play**, and not a miss. *That goes by the ear's clock and the sheet's alone, never by how well the lips fitted, or the lamp's own misses would be thrown out.* It is as fine as the sheet is, no finer.
+And it can't see a sound that is a whole turn late where they take turns like a clock: no such film (Light, 8237828368). How many of the sheet's turns were heard at all stands beside it: a loudspeaker too soft for the ear is no fault of the lips.
+**A film counts once:** the same sheet twice, or two plays that lie over each other, are refused.
 **Bars, from before any run:** right 9 of 10 of those told, ten told at least. Of the lines of somebody out of view, ten at least, a face told in at most 1 of 10.
 **What it can't show:** where a voice comes from, as all of it comes from one loudspeaker; nor a line said to the lamp. A miss here is one, a pass isn't yet two people in front of it."""
 import argparse
@@ -68,6 +70,17 @@ def talks(sheet, since, until):
     return who if until > since and most >= MOST_OF_IT * (until - since) and rest <= (1 - MOST_OF_IT) * (until - since) else None
 
 
+def apart(plays):
+    """The plays, by their clock. The same sheet twice, or two that lie over each other, would count one turn as two (Light, 8237828368)."""
+    plays = sorted(plays, key=lambda play: play[0])
+    for n, (zero, sheet) in enumerate(plays):
+        if any(sheet == other for _, other in plays[:n]):
+            raise SystemExit("the same sheet twice: a film played again is no new turn, name it once")
+        if n and zero + sheet[0][0] - NEAR_MS < plays[n - 1][0] + plays[n - 1][1][-1][1]:
+            raise SystemExit("two films lie over each other: look at their clocks")
+    return plays
+
+
 def off(sheet, begins):
     """How far these lines began from the sheet's stretches, in the middle, in ms; None with too few to tell it by."""
     apart = [min((begin - since for since, _, _ in sheet), key=abs) for begin in begins]
@@ -76,7 +89,7 @@ def off(sheet, begins):
 
 
 def judge(rows, told, plays):
-    """For each film (its first picture's clock, how far out of step, [(clock, who talks, how, told in time)]), over `plays`, [(clock in ms, sheet)]."""
+    """For each film (its first picture's clock, how far out of step, [(clock, who talks, how, told in time)], how many turns its sheet has, how many of them a line was heard in), over `plays`, [(clock in ms, sheet)]."""
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
     day = day_of.Day(rows)
     if day.offset is None:
@@ -91,8 +104,8 @@ def judge(rows, told, plays):
                 if not entries.get(name) or entries[name][-1][1] != face:
                     entries.setdefault(name, []).append((at, face))
     films = []
-    for zero, sheet in plays:
-        found, begins = [], []
+    for zero, sheet in apart(plays):
+        found, begins, heard = [], [], set()
         for name, (start_us, ms, _) in lines.items():
             begin = (start_us + day.offset) / 1000
             # One that begins a little before the first stretch is still the film's.
@@ -100,6 +113,7 @@ def judge(rows, told, plays):
                 continue
             begins.append(begin - zero)
             who = talks(sheet, begin - zero, begin - zero + ms)
+            heard.update(turn for turn in sheet if turn[2] == who and min(turn[1], begin - zero + ms) > max(turn[0], begin - zero))
             where = right_face.sides(day, looks[bisect.bisect_left(stamps, begin):bisect.bisect_right(stamps, begin + ms)])
             words = [*told.get(name, ()), *entries.get(name, ())]
             faces = [day.who(face, at) for at, face in words if face]
@@ -114,17 +128,17 @@ def judge(rows, told, plays):
                 by = settled[name][0] + lost_where.LATE_MS - 1
                 soon = any(lost_where.stood_since(sorted(one), by) is not None for one in (told.get(name, ()), entries.get(name, ())))
             found.append((begin, who, how, soon))
-        films.append((zero, off(sheet, begins), sorted(found, key=lambda one: one[0])))
+        films.append((zero, off(sheet, begins), sorted(found, key=lambda one: one[0]), len(sheet), len(heard)))
     return films
 
 
 def show(films):
     clock = lambda at: f"{datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE):%H:%M:%S}"
     good = []
-    print("| film | lines | out of step | |\n|---|---:|---:|---|")
-    for zero, shift, found in films:
+    print("| film | turns on its sheet | heard, with a line | lines | out of step | |\n|---|---:|---:|---:|---:|---|")
+    for zero, shift, found, turns, heard in films:
         plays = shift is not None and abs(shift) <= IN_STEP_MS
-        print(f"| {clock(zero)} | {len(found)} | {'not known' if shift is None else f'{shift / 1000:+.1f} s'} | {'counts' if plays else '**no play**'} |")
+        print(f"| {clock(zero)} | {turns} | {heard} | {len(found)} | {'not known' if shift is None else f'{shift / 1000:+.1f} s'} | {'counts' if plays else '**no play**'} |")
         good += found if plays else []
     print("\n| clock | who talks | the face told | in time |\n|---|---|---|---|")
     for at, who, how, soon in good:
@@ -163,12 +177,14 @@ def test():
     # Mixed, so that neither the last one again nor the other one each time passes.
     order = [LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, RIGHT_SIDE, LEFT, RIGHT_SIDE, LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, LEFT] + [AWAY] * 10
 
-    def play(names, shift=0, unsettled=(), late=(), flip=False):
+    def play(names, shift=0, unsettled=(), late=(), flip=False, unheard=()):
         """Ten seconds a stretch; `names[n]` is the side whose face is told, or None."""
         rows, told, said = [(zero - 100, day_of.ACT, {"at_us": (zero - 100) * 1000 - host})], {}, {}
         people = [{"track": f"t{who}", "face": {"n": who, "ids": [f"f{who}"]}} for who in (1, 2, 3)]
         sheet = [(n * 10_000, n * 10_000 + 2000, OTHER.get(who, who) if flip else who) for n, who in enumerate(order)]
         for n in range(len(order)):
+            if n in unheard:
+                continue
             at, name = zero + n * 10_000 + shift, f"l{n}"
             for late_ms in range(0, 2000, 250):
                 rows.append((at + late_ms, day_of.FACES, {"faces": [{"id": f"f{who}", "xmin": x, "xmax": x + .1, "ymin": .2, "ymax": .5} for who, x in ((1, .1), (2, .5))]}))
@@ -178,7 +194,9 @@ def test():
             if names[n]:
                 said[name] = ("face", f"face {dict(left=1, right=2).get(names[n], 3)}")
             rows.append((at + (4000 if n in late else 2200), day_of.WORLD, {"people": people, "said": dict(said)}))
-        return show(judge(sorted(rows, key=lambda row: row[0]), told, [(zero, sheet)]))
+        films = judge(sorted(rows, key=lambda row: row[0]), told, [(zero, sheet)])
+        assert films[0][3:] == (len(order), len(order) - len(unheard)) or shift > 1000, films[0][3:]
+        return show(films)
     true = [who if who != AWAY else None for who in order]
     but = lambda **other: [other.get(f"n{n}", who) for n, who in enumerate(true)]
     assert play(true) == (12, 12, 0, "held", 12, 10, 0, "held")
@@ -188,9 +206,19 @@ def test():
     assert play(but(n12=LEFT))[5:] == (10, 1, "held") and play(but(n12=LEFT, n20=RIGHT_SIDE))[5:] == (10, 2, "missed")
     # A third of a second beside its picture, or two seconds, is no play and no miss; a tenth is one.
     assert play(true, shift=400)[:4] == (0, 0, 0, "too few told") and play(true, shift=2000)[5:] == (0, 0, "too few lines") and play(true, shift=-100)[3] == "held"
+    # Light's way to "held" for nothing: five turns named twice; and a second film begun into the first.
+    other = [(100, 900, LEFT)]
+    assert [zero for zero, _ in apart([(20_000, other), (0, two)])] == [0, 20_000]
+    for bad in ([(0, two), (0, two)], [(0, two), (60_000, two)], [(0, two), (7000, other)]):
+        try:
+            apart(bad)
+        except SystemExit:
+            continue
+        raise AssertionError(bad)
     # All wrong and in step stays a play: the lips' own misses never throw it out.
     assert play(true, flip=True)[3] == right_face.SIDES
     assert play([LEFT if who else None for who in true])[3] == "missed"
+    assert play(true, unheard=(0, 1, 2))[:4] == (9, 9, 0, "too few told")
     assert play(true, unsettled=(0, 1), late=(2,))[3:5] == ("held", 9)
     print("\nthe script's own test: green")
 
