@@ -1737,6 +1737,8 @@ fn run(args: Args) -> Result<(), String> {
                 describer.in_view(&view);
                 let turned = describer.turns(&view, now);
                 faces.in_view(&view, turned, now);
+            } else {
+                describer.knows_nobody();
             }
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
@@ -1782,7 +1784,7 @@ fn run(args: Args) -> Result<(), String> {
                             fresh.saw(&new);
                         }
                         if let Some((at_us, pose)) = describer.met_a_place() {
-                            fresh.met(at_us, pose, &text);
+                            fresh.met(at_us, pose, &describer.saw_there(at_us, &text));
                         }
                         seen.add(at_ms, mood, &text).map(drop)
                     }

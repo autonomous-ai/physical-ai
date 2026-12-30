@@ -362,6 +362,10 @@ struct Held {
     somebody: bool,
 }
 
+/// Before what it saw, as its end may be cut off.
+const NOBODY_THERE: &str =
+    "(nobody was there by your eyes and ears, so you may be wrong about a person) ";
+
 /// What the world has said of who is here, look by look.
 struct Senses {
     /// Since when it is known.
@@ -840,6 +844,20 @@ impl Describer {
         self.met.take()
     }
 
+    /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
+    pub fn knows_nobody(&mut self) {
+        self.senses = None;
+    }
+
+    /// What a look at `at_us` saw where it had no older picture, as the stream is told it: with nobody there by its senses a person in it may be none. Of 25 pictures of an empty office at
+    /// night 18 had one, in white, in orange and in dark within a minute (the PM on #13270, 31 December).
+    pub fn saw_there(&self, at_us: u64, text: &str) -> String {
+        match self.since(at_us).0 {
+            true => text.to_owned(),
+            false => format!("{NOBODY_THERE}{text}"),
+        }
+    }
+
     /// Whether anybody has been here since `at_us`, and whether the eyes have seen somebody else since, or more or fewer. Of what it hasn't known all the while: yes.
     fn since(&self, at_us: u64) -> (bool, bool) {
         let known = self.senses.as_ref().filter(|now| now.from_us <= at_us);
@@ -1313,6 +1331,40 @@ mod tests {
             describer.taken();
         }
         assert_eq!(asked, [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+    }
+
+    /// A place it has no older picture of, with nobody there: what it saw is told with that. Not with somebody there, nor where the world wasn't known in between.
+    #[tokio::test]
+    async fn a_person_seen_where_nobody_is_may_be_none() {
+        let view = |people: u8| View {
+            people,
+            nobody_here: people == 0,
+            world: json!({"people": []}),
+            ..View::default()
+        };
+        let (_model, mut describer) = describer(&["seen: Somebody in white."; 3]);
+        assert_eq!(
+            describer.saw_there(S, "Somebody."),
+            "Somebody.",
+            "not known yet"
+        );
+        for at_s in 1..=10 {
+            describer.in_view(&view(0));
+            describer.turns(&view(0), at_s * S);
+        }
+        let told = describer.saw_there(9 * S, "Somebody in white.");
+        assert!(
+            told.starts_with("(nobody was there") && told.ends_with("Somebody in white."),
+            "{told}"
+        );
+        describer.turns(&view(1), 11 * S);
+        assert_eq!(describer.saw_there(10 * S, "Somebody."), "Somebody.");
+        describer.turns(&view(0), 12 * S);
+        assert!(describer.saw_there(12 * S, "x").starts_with("(nobody"));
+        describer.knows_nobody();
+        describer.turns(&view(0), 20 * S);
+        assert_eq!(describer.saw_there(12 * S, "x"), "x");
+        assert!(describer.saw_there(20 * S, "x").starts_with("(nobody"));
     }
 
     /// The look says that a mouse moved and somebody came. In an empty room that begins no thought and is told as something that may be wrong; so it does as soon as somebody has been there
