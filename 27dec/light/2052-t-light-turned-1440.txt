@@ -1,0 +1,21 @@
+ab8e269c57, turned_for_a_line.py, 30 Dec from 1440
+
+141 turns to somebody asked for, 154 an hour
+
+| why | an hour | of these far off the middle | names a line |
+|---|---:|---:|---:|
+| heard | 124 | 63 | 124 |
+| called | 19 | 4 | 19 |
+| speaking | 5 | 1 | 0 |
+| arrived | 5 | 2 | 0 |
+
+| turns for a line, whose it was | no talk open | · far | a talk open |
+|---|---:|---:|---:|
+| the lamp's | 1 | 1 | 4 |
+| somebody else's | 84 | 52 | 6 |
+| no person's | 7 | 1 | 0 |
+| nobody could tell | 5 | 2 | 7 |
+
+- used to a voice, no talk open: 32 of 97 turns fall away (35 an hour, 24 of them far) · 0 of the 1 lines that were the lamp's lose their look · **not so**
+
+- no talk open: 91 of 92 that anybody could tell weren't the lamp's · **mostly others' talk**
