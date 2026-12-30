@@ -97,12 +97,20 @@ def played(run):
     return rows
 
 
+def spoken(rows):
+    """The stories the lamp said. The runner writes one down too that was muted, refused or let go, and that is no case (Rebrand on #13196, 30 December)."""
+    others = [f"{row['id']} {row['line']}" for row in rows if row["line"] != "spoken"]
+    if others:
+        print("asked for and not said:", ", ".join(others))
+    return {row["id"] for row in rows if row["line"] == "spoken"}
+
+
 def stories(args, listen=lamp_pair.audio.R.listen):
     reads, rows = {}, played(args.run)
     for one, _, pcm, timing in lamp_pair.clips(rows, args.bus):
         text = listen(pcm, "en", args.cli, args.model)
         reads[one] = lamp_pair.words(text or ""), timing, fades_db(pcm)
-    return report(reads, one_voice.marks(args.heard, ("said", "wrong")), {row["id"] for row in rows})
+    return report(reads, one_voice.marks(args.heard, ("said", "wrong")), spoken(rows))
 
 
 def ear(folder, ask=input, player=one_voice.play):

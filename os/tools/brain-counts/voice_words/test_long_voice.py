@@ -104,7 +104,8 @@ class LongVoice(unittest.TestCase):
             start = {"id": "say-1", "at_us": 1_000_000, "took_ms": 400}
             heard = {"of": "say-1", "from": 0, "to": len(pcm) // 2, "start_us": 1_000_000, "end_us": 5_000_000, "level": 0.3, "ended": "whole"}
             row = {"id": PLAN[0]["id"], "line": "spoken", "events": {"act/progress": [start], "speaker/played": [heard]}}
-            (run / "plays.jsonl").write_text(json.dumps(row) + "\n")
+            muted = {"id": PLAN[1]["id"], "line": "muted", "events": {"act/progress": [], "speaker/played": []}}
+            (run / "plays.jsonl").write_text(json.dumps(row) + "\n" + json.dumps(muted) + "\n")
             put = lambda topic, raw: json.dumps({"header": {"topic": topic}, "payload_b64": base64.b64encode(raw).decode()}) + "\n"
             bus.write_text(put("act/progress", json.dumps(dict(start, status="started", kind="speech", what="say")).encode()) + put("speaker/play", json.dumps({"of": "say-1", "from": 0}).encode() + b"\n" + pcm)
                            + put("speaker/played", json.dumps(heard).encode()))
