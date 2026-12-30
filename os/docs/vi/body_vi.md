@@ -66,7 +66,10 @@ khớp nhớ đó là mức nó đi được (`reach_stops`), rồi thử lại 
 đẩy, do lực căng còn lại: 11 đến 33 count trong 0,2 giây, về phía đích nó đang đẩy tới. Trong lúc được giữ, khớp nhớ đích đó; trên đường tới đó và không
 quá đó thì không bị báo là tay, còn điểm nhường và đích của khớp đi theo, để nó không bị kéo ngược lại. Bị quay ngược lại hoặc bị đưa quá đích đó thì là
 có tay (`a_joint_turned_back_or_carried_past_its_goal_as_it_is_held_is_in_a_hand`). Điều này đúng dù trước đó nó đẩy mạnh đến đâu: khi tải vượt ngưỡng,
-chỉ là có tay nếu tải vẫn ở đó sau khi đích đã về chỗ nó đứng. Ngày 30/12, 9 trong 10 lần báo có tay còn sót lại trong hai giờ, khi không ai chạm cảm ứng,
+chỉ là có tay nếu tải vẫn ở đó sau khi đích đã về chỗ nó đứng. **Vì vậy tay chỉ chặn khớp, dù chặt đến đâu, được nhường nhưng không được báo:** không
+còn gì đẩy vào nó nữa, và động cơ không phân biệt được với một khớp bị rít. Khớp đang trong tay có đích ở đúng chỗ tay giữ, dù ngoài tầm (khi được bảo ở
+yên chỗ được đặt thì vẫn trong tầm); hết lần giữ thì nó bắt đầu lại từ đầu: việc từng bị tay xoay không phải lý do để báo có tay ở lần dừng sau
+(`a_joint_a_hand_has_turned_back_and_let_go_is_in_no_hand_for_long`). Ngày 30/12, 9 trong 10 lần báo có tay còn sót lại trong hai giờ, khi không ai chạm cảm ứng,
 là những cú trượt như vậy.
 
 ## Tư thế đứng thấp (lamp body v2)

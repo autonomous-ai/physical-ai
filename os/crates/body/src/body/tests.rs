@@ -34966,8 +34966,22 @@ struct RollStep {
 /// A wake that turns the roll by 80 counts `way`, stuck until 100 counts of tension, reading `per` for each. Told to stop it slips half of the way it was
 /// pushing; `pushed`, a hand turns it by so much half a second after the first stop.
 fn roll_that_slips(way: f32, per: f32, pushed: Option<f32>) -> (Vec<RollStep>, BodyReport) {
+    roll_slips(way, per, pushed.map(|by| (500, by)), 12)
+}
+
+/// The same for `secs`, with the hand so many milliseconds behind the first stop.
+fn roll_pushed(per: f32, pushed: Option<(u64, f32)>, secs: u64) -> (Vec<RollStep>, BodyReport) {
+    roll_slips(1.0, per, pushed, secs)
+}
+
+fn roll_slips(
+    way: f32,
+    per: f32,
+    pushed: Option<(u64, f32)>,
+    secs: u64,
+) -> (Vec<RollStep>, BodyReport) {
     let run_with = |event| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        let (mut lamp, mut clock) = folded(Duration::from_secs(secs));
         lamp.costs = Some((ROLL, 0.0, 0.0));
         lamp.sticks = Some((100.0, per));
         lamp.slips = Some(0.5);
@@ -35001,10 +35015,28 @@ fn roll_that_slips(way: f32, per: f32, pushed: Option<f32>) -> (Vec<RollStep>, B
         (seen, report, stopped)
     };
     let (seen, report, stopped) = run_with(None);
-    let Some(by) = pushed else {
+    let Some((after, by)) = pushed else {
         return (seen, report);
     };
-    let at = stopped.expect("a stop") + Duration::from_millis(500);
+    let at = stopped.expect("a stop") + Duration::from_millis(after);
     let (seen, report, _) = run_with(Some((at, ROLL, Event::Push(by))));
     (seen, report)
+}
+
+/// Turned back a little as it is held behind a slip, and let go at once (the laptop team's bench, 30 December): in a hand for as long as it takes to tell, a
+/// second, and no more at the stops that come after. It sticks where the hand left it, and was said to be in it for 42 to 60 s of the minute.
+#[test]
+fn a_joint_a_hand_has_turned_back_and_let_go_is_in_no_hand_for_long() {
+    for per in [2.5, 4.0] {
+        for by in [-8.0f32, -20.0, -30.0] {
+            for after in [100, 500, 1_000] {
+                let (seen, report) = roll_pushed(per, Some((after, by)), 60);
+                let case = format!("{per} {by} {after}");
+                assert_eq!(report.stop, Stop::Cancelled, "{case}: {report:?}");
+                let told = seen.iter().filter(|step| step.hand).count();
+                assert!(told <= 55, "{case}: a hand for {told} steps");
+                assert!(by > -30.0 || told > 0, "{case}: it was one");
+            }
+        }
+    }
 }

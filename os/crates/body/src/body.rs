@@ -14149,6 +14149,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A joint still pushed by a hand a second after it stopped.
         let mut hand_tripped: Option<(Joint, u16)> = None;
+        // Where a joint in a hand has its goal: where the hand has it, past its reach or not, or the goal stays beyond the hand and pushes. Told to stay
+        // where it is put, it stays inside its reach.
+        let gives_way_to = |index: usize, commanded: f32, is: u16| {
+            if stay {
+                f32::from(is).clamp(low[index].min(commanded), high[index].max(commanded))
+            } else {
+                f32::from(is)
+            }
+        };
         for (index, joint) in COMMANDED.iter().enumerate() {
             let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
@@ -14170,6 +14179,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
                 gave_up[index] = None;
+                // Its hold is over, and with it whatever moved it there: it sets out anew from where it is. A joint that stuck where a hand had left it
+                // was in that hand still at each stop after, half a minute long and with nobody near.
+                if last_held[index].is_some_and(|at| at + 1 == report.steps) {
+                    made_way[index] = (written[index], is.position);
+                }
             }
             // Slipping on by itself, it has given way where it is now, and its goal goes along: held back at where it stood it is pulled back.
             if let Some(goal) = gave_up[index]
@@ -14420,10 +14434,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 ) {
                     // Still in the hand a second on: it gives way again
                     // where it is, moved or held.
-                    commanded[index] = f32::from(is.position).clamp(
-                        low[index].min(commanded[index]),
-                        high[index].max(commanded[index]),
-                    );
+                    commanded[index] = gives_way_to(index, commanded[index], is.position);
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
                     gave_at[index] = commanded[index].round() as u16;
@@ -14527,10 +14538,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     commanded[index] = if unmoved {
                         f32::from(is.position)
                     } else {
-                        f32::from(is.position).clamp(
-                            low[index].min(commanded[index]),
-                            high[index].max(commanded[index]),
-                        )
+                        gives_way_to(index, commanded[index], is.position)
                     };
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;

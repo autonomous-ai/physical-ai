@@ -294,7 +294,10 @@ in the first minute (`a_head_that_cannot_lift_to_its_pose_tries_it_ever_more_rar
 stop pushing, by the tension it has: 11 to 33 counts within 0.2 s, toward the goal it was pushing at. The joint keeps that goal while it is held; on its
 way there, and no farther, it is said as no hand, and where it gave way and its own goal go along, so that it isn't pulled back. Turned back, or past
 that goal, it is in a hand (`a_joint_turned_back_or_carried_past_its_goal_as_it_is_held_is_in_a_hand`). This holds however hard it had pushed: over its
-load bound it is a hand only if the load stays there once its goal is where it stands. On 30 December 9 of the 10 hands that the rule above had left over
+load bound it is a hand only if the load stays there once its goal is where it stands. **So one that only blocks a joint, however firmly, is given way
+to and not told:** nothing pushes at it any more, and the motors can't tell it from a joint that sticks. A joint in a hand has its goal where the hand
+has it, past its reach or not (told to stay where it is put, inside it), and once its hold is over it sets out anew: that a hand had moved it is no reason
+to say so at the next stop (`a_joint_a_hand_has_turned_back_and_let_go_is_in_no_hand_for_long`). On 30 December 9 of the 10 hands that the rule above had left over
 in two hours, with nobody at the pads, were such slips.
 
 Two loads are the body's own, and never a hand:
