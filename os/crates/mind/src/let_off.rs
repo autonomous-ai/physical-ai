@@ -64,6 +64,8 @@ pub(crate) struct Open {
     pub said_us: u64,
     /// What stood as it was asked, by what takes each back.
     pub of: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// And what was in doubt then.
+    pub of_doubt: Vec<Of>,
     /// The newest forget as what it asks was read: after a later one it is asked no more, and nobody's line takes it along.
     pub forgot_us: u64,
     pub asking: Asking,
@@ -365,8 +367,11 @@ impl Mind {
                 before.push((words.join("\n"), one.said_us));
             }
             // They say nothing of what was asked of the lamp since: "be quiet until lunch" isn't over by the "you can talk again" before it. Nor
-            // where the line that asked for it is still asked about itself.
-            if !wishes.iter().all(|wish| one.of.contains(&wish.back)) {
+            // where the line that asked for it is still asked about itself, nor of a wish in doubt since: ended by them, they'd never be asked
+            // whether they meant it (Radio and Hear 2 on #13165). An older one they would have ended stands then too: they say it once more.
+            if !wishes.iter().all(|wish| one.of.contains(&wish.back))
+                || !doubt.iter().all(|of| one.of_doubt.contains(of))
+            {
                 before.clear();
             }
         }
@@ -397,6 +402,7 @@ impl Mind {
             before,
             said_us: line.said_us(),
             of: wishes.iter().map(|wish| wish.back.clone()).collect(),
+            of_doubt: doubt.to_vec(),
             forgot_us,
             asking: asking.clone(),
         });

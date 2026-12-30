@@ -33032,6 +33032,37 @@ async fn words_from_before_a_wish_go_along_with_no_third_line_either() {
     assert!(!last.contains(first), "{last}");
 }
 
+/// Nor do they end a wish that is in doubt since: they were said before it, and it would be gone without anybody being asked whether they meant it.
+#[tokio::test]
+async fn words_from_before_a_wish_in_doubt_go_along_no_more() {
+    let first = "You can talk again.";
+    for doubted in [false, true] {
+        let (mind, _, _, _) = remembering(vec![Turn::says(&["Okay."]); 2], Stage::default());
+        let none = || Turn::says(&[]).ending(End::Failed);
+        let thinks = Scripted::new(vec![none(), none(), Turn::says(&["1 stands"])]);
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, from("7", first)).await;
+        asked_times(&thinks, 2).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if doubted {
+            let of = crate::asked_for::Of {
+                person: Some(ANA.into()),
+                kept: "No jokes at lunch.".into(),
+            };
+            mind.owe_whether_meant("l-0", of, json!({"text": "No jokes at lunch."}));
+        }
+        let second = Line {
+            line: "l-2".into(),
+            ..from("7", "What time is it?")
+        };
+        hear(&mind, second).await;
+        asked_times(&thinks, 3).await;
+        let words = thinks.asked()[2].words.clone();
+        assert_eq!(words.contains("No jokes at lunch."), doubted, "{words}");
+        assert_eq!(words.contains(first), !doubted, "{words}");
+    }
+}
+
 /// It is asked of the list the line was told, and its numbers are that list's: told a newer one within the answer,
 /// where another wish has the number, the first one is meant still.
 #[tokio::test]
@@ -33430,6 +33461,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             before: Vec::new(),
             said_us: 0,
             of: Vec::new(),
+            of_doubt: Vec::new(),
             forgot_us: 0,
             asking: asking.clone(),
         });
