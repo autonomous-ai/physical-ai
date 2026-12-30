@@ -157,3 +157,25 @@ async fn a_line_that_is_no_event_is_thought_about_though_nothing_comes_after() {
         .any(|ask| ask.words.contains("the kettle is on"));
     assert!(told, "asked {} times", asked.len());
 }
+
+/// An answer that can't be used is none: what it was asked about is thought about once more, though nothing comes after it. And a model
+/// that never answers otherwise is asked no more often than one that is down.
+#[tokio::test]
+async fn an_answer_that_cant_be_used_is_asked_for_again_and_not_without_end() {
+    for (rubbish, least, most) in [(1, 2, 3), (700, 5, 15)] {
+        let mut turns: Vec<_> = (0..rubbish).map(|_| Turn::says(&["", ""])).collect();
+        turns.extend((0..700).map(|_| Turn::says(&[RECORD])));
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        stream.poll(1_000_000, &awake(), comes());
+        let out = stays_still(&mut stream, 2, &awake()).await;
+        assert!(matches!(out[0].1, Out::Refused(..)), "{:?}", out[0]);
+        let many = model.asked().len();
+        let told = model.asked()[1].words.contains("arrived (track-1)");
+        assert!(told, "it is told once more who came");
+        assert!(
+            (least..=most).contains(&many),
+            "{rubbish} of rubbish: asked {many} times in ten minutes"
+        );
+    }
+}
