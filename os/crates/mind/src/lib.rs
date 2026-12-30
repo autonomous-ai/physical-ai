@@ -1788,12 +1788,14 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
-    let away = match set.contains(&(pai_msgs::WATCHING_DESK, false)) {
-        true => LOOKS_AWAY,
-        false => "",
+    let looks = (set.iter()).find(|(name, _)| *name == pai_msgs::WATCHING_DESK);
+    let looks = match looks {
+        Some((_, true)) => LOOKS,
+        Some((_, false)) => LOOKS_AWAY,
+        None => "",
     };
     format!(
-        "\n\nYour settings now: {}. Only {} changes one.{away}",
+        "\n\nYour settings now: {}. Only {} changes one.{looks}",
         each.join(", "),
         acts::SET_SETTING
     )
@@ -1809,6 +1811,12 @@ hello, a thank you, an answer to what you asked or offered, news, a wish, someth
 /// Behind the settings, while it doesn't look at the people here by itself.
 const LOOKS_AWAY: &str = " While watching_desk is off you don't look at them, or at their desk and what they do there, by \
 yourself. Only watching_desk on begins that again: a picture you take when they ask is that one alone.";
+
+/// Behind the settings, while it looks by itself: what it sees goes to a model out on the internet, and which picture stays. Asked "do you
+/// keep pictures?" it knew only that looking is on (blue, 30 Dec, #13196). A picture stays only as `pai-thought`'s `moment.rs` has it.
+const LOOKS: &str = " While watching_desk is on you look by yourself at whatever is in front of you, them, their desk or the empty \
+room, again and again while you're awake, and a model out on the internet tells you what is in the picture; what it keeps there you don't know. You keep the words. The picture you \
+let go, but for one of a moment that meant a lot to you: that one stays on you until they tell you to forget everything.";
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
 /// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).

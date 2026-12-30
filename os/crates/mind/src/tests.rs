@@ -3952,10 +3952,15 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         );
         assert_eq!(system.contains("Your settings now"), there, "{system}");
         assert!(!system.contains(away), "it watches: {system}");
+        // What becomes of its pictures, for whoever asks.
+        assert_eq!(system.contains(LOOKS), there, "{system}");
     }
     // What it means that it is off stands beside it, for "watch my desk again".
     let off = set_note(&[(pai_msgs::WATCHING_DESK, false), (pai_msgs::REPORTS, false)]);
     assert!(off.contains("watching_desk is off, usage_reports is off. Only set_setting changes one. While watching_desk is off you"), "{off}");
+    assert!(!off.contains(LOOKS), "{off}");
+    let not_told = set_note(&[(pai_msgs::REPORTS, true)]);
+    assert!(not_told.ends_with("changes one."), "{not_told}");
 }
 
 /// The picture they ask for with their own words is asked of the eyes as theirs, also while it doesn't watch.
@@ -4124,6 +4129,8 @@ fn on_the_bus_the_mind_reads_which_settings_are_on() {
     for looks in [true, false] {
         let mut yes = ConsentState::default();
         yes.seen_activity.allowed = looks;
+        // The app's switch leaves this yes as it was: no picture goes by it.
+        yes.face_expressions.allowed = true;
         voice.publish_json(pai_bus::monotonic_us(), &yes).unwrap();
         let both = [(WATCHING_DESK, looks), (REPORTS, false)];
         let until = std::time::Instant::now() + Duration::from_secs(5);

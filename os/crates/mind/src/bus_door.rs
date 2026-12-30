@@ -1492,8 +1492,8 @@ impl Senses for BusSenses {
     }
 
     fn set_now(&self) -> Vec<(&'static str, bool)> {
-        let looks =
-            (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);
+        // The yes that its own pictures need (`pai-eyes`' `may_look`): the app's switch takes back that one alone.
+        let looks = (self.consents()).map(|yes| yes.seen_activity.allowed);
         let reports = (self.kept::<pai_msgs::ReportsState>(pai_msgs::ReportsState::TOPIC))
             .map(|state| state.share);
         [
