@@ -279,7 +279,11 @@ impl Desk {
     }
 
     fn takes(&mut self, ask: Ask, talk: String, words: Talk) {
-        let at = self.asks.iter().position(|one| one.stands_behind(&ask));
+        // What a person set to sound at its time goes before all that hasn't begun but what is due as well, and a warning.
+        let rings = |one: &Saying| {
+            ask.rings && !one.ask.rings && !one.ask.warns && !one.words.way.under_way()
+        };
+        let at = (self.asks.iter()).position(|one| one.stands_behind(&ask) || rings(one));
         let at = at.unwrap_or(self.asks.len());
         let source = ask.source.clone();
         let mut saying = Saying {
@@ -875,10 +879,13 @@ impl Desk {
 
     /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over. The time of one that
     /// has the next break counts from that break: people who talk into a story make its sentence long, and what somebody
-    /// set to sound is as true behind it.
+    /// set to sound is as true behind it. So does the time of an answer behind what rings: whoever asked is there still.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
         if let Some((story, rest)) = self.asks.split_first_mut() {
-            for call in rest.iter_mut().filter(|call| story.lets_in(call)) {
+            let rings = story.ask.rings && story.begun.is_some() && story.ended_by.is_none();
+            let answers = |call: &Saying| call.ask.answers() && !call.ask.answers_nobody;
+            let waits = |call: &&mut Saying| story.lets_in(call) || rings && answers(call);
+            for call in rest.iter_mut().filter(waits) {
                 let by_us = now_us.saturating_add(call.within_us);
                 call.ask.by_us = call.ask.by_us.max(by_us);
             }
