@@ -13,6 +13,13 @@ thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small pictur
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
 thought/describe.rs TURNED	signal	how long a face looks at the lamp before it is looked at: the eyes tell 100 to 200 turns an hour at a desk, most of them on the way to somewhere else. It asks for a small look and decides nothing, what the look sees does (the PM on #13196, 30 December)
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
+thought/laid.rs FAR	signal	how far off what is not the desk may be, in metres: three tried for each pair, the best fit counts
+thought/laid.rs FITS	signal	two pictures laid right are nearer each other than laid wrong; a pair that is not is looked at as before, without the older one
+thought/laid.rs LEAST_SHARED	signal	under this much in common the fit says nothing
+thought/laid.rs MOST_APART	signal	one point counts for no more than this in the fit, so somebody who moved does not decide it
+thought/laid.rs QUALITY	plumbing	the JPEG quality of the cut pictures, as pai-eyes writes a glimpse
+thought/laid.rs REACH_DEG	signal	how far the fit looks around what the joints say
+thought/laid.rs STEP_DEG	signal	the first steps of that search; finer ones follow
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
 thought/lookup.rs PAGES	plumbing	how much of a look-up stands in the thinking's history for the day; as before
