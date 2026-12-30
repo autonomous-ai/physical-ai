@@ -26775,7 +26775,7 @@ async fn a_short_reply_is_whole_for_the_voice_before_the_look_back_ends() {
 async fn words_begun_behind_whole_ones_are_not_said_to_be_whole() {
     let turns = vec![
         Turn::says(&["Okay, on"]).calling("light", serde_json::json!({"act": "warm"})),
-        Turn::says(&["It's su", "nny today."]).every(Duration::from_millis(200)),
+        Turn::says(&["It's su", "nny today."]).every(Duration::from_secs(1)),
     ];
     let stage = Stage {
         says_end: Some(Went::Did),
@@ -26791,7 +26791,8 @@ async fn words_begun_behind_whole_ones_are_not_said_to_be_whole() {
     let ends = tokio::spawn({
         let stage = stage.clone();
         async move {
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            // In the middle between its two pieces, half a second from either.
+            tokio::time::sleep(Duration::from_millis(1_500)).await;
             stage.say_ends_as("before-s1", "l-0", Some(Went::Did));
         }
     });
@@ -29162,10 +29163,11 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
         let talk: pai_msgs::MindTalk =
             serde_json::from_value(json!({"id": "s-7-1", "what": "the cup"})).unwrap();
         let from = std::time::Instant::now();
-        let by = from + Duration::from_secs(3);
+        // Whoever waited for the question that hangs would take all of this; how busy the machine is takes less.
+        let by = from + Duration::from_secs(30);
         let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
         assert!(
-            decision.said && from.elapsed() < Duration::from_secs(1),
+            decision.said && from.elapsed() < Duration::from_secs(15),
             "{warns}"
         );
         assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
