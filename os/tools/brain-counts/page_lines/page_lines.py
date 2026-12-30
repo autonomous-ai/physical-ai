@@ -426,14 +426,16 @@ def no_ears(why, low, at, bus):
 
 def last_move(bus, at):
     """[(when, how, why)] of the newest move over by then, and of any that ended about as the page was made: either may have been read."""
-    ends = sorted((when, how, why) for when, how, cause, why in bus.ends if cause not in bus.acts and when <= at + 300)
+    # Whether a failed one was done nobody can tell, by `RobotOutcome::is_not_known`.
+    unknown = lambda how, why: how == "failed" and why in ("not_known", "uncertain")
+    ends = sorted((when, "not known" if unknown(how, why) else how, why or "") for when, how, cause, why in bus.ends if cause not in bus.acts and when <= at + 300)
     old = [one for one in ends if one[0] < at - NEAR_MS]
     return old[-1:] + [one for one in ends if one[0] >= at - NEAR_MS]
 
 
 def how_it_went(words):
     """The outcome that the page's words for it stand for (`Moved::words`), and whether they say that something pushed."""
-    how = "did" if words == "was done" else "cut" if words.startswith("was cut short") else "failed" if words.startswith(("didn't work", "nobody can tell")) else None
+    how = "did" if words == "was done" else "cut" if words.startswith("was cut short") else "failed" if words.startswith("didn't work") else "not known" if words.startswith("nobody can tell") else None
     return how, "pushed against it" in words
 
 
@@ -681,8 +683,11 @@ def check(page, at, bus):
         low, high = span(ended.groups(), coarse=True)
         newest, (how, pushed) = last_move(bus, at), how_it_went(ended[4])
         unknown = not newest or how is None or newest[0][0] < began
-        say("how long ago its last move ended", None if unknown else "" if any(fits(at - when, low, high) for when, _, _ in newest) else "it was later" if at - newest[-1][0] < low else "it was longer ago")
-        say("how its last move went", None if unknown else "" if any(one == how and (why == "hand") == pushed for _, one, why in newest) else f"told as {how}{', pushed' * pushed}, it was {newest[-1][1]}{', pushed' * (newest[-1][2] == 'hand')}")
+        # Of two that may have been read, the one it tells of is the one its age fits: how it went is held against that alone.
+        its = [one for one in newest if fits(at - one[0], low, high)]
+        say("how long ago its last move ended", None if unknown else "" if its else "it was later" if at - newest[-1][0] < low else "it was longer ago")
+        was = its or newest[-1:]
+        say("how its last move went", None if unknown else "" if any(one == how and (why == "hand") == pushed for _, one, why in was) else f"told as {how}{', pushed' * pushed}, it was {was[-1][1]}{', pushed' * (was[-1][2] == 'hand')}")
     light = find(r"Your light now: (?:(off)|([a-z ]+) at level (\d))")
     if light:
         drawn = bus.around("light/drawn", at)
@@ -1077,6 +1082,18 @@ def test():
     assert says_(140, last_.format("29 s", "was done")) == {**right, "how its last move went": "told as did, it was cut, pushed"}
     assert says_(140, last_.format("30 s", "was cut short (interrupted)")) == {**right, "how its last move went": "told as cut, it was cut, pushed"}
     assert says_(140, last_.format("1 min", "was cut short, as something pushed against it")) == {**right, "how long ago its last move ended": "it was later"}
+    # Learn's two: another move over just now lends the old one neither its age nor its end; and that nobody can tell is no "didn't work".
+    says(200, "act/progress", id="m-3", status="stopped", why="hand", cause="s-9", **move)
+    says(240, "act/progress", id="m-4", status="done", cause="s-9", **move)
+    says(270, "act/progress", id="m-5", status="failed", why="not_known", cause="s-9", **move)
+    says(290, "act/progress", id="m-6", status="failed", why="servo", cause="s-9", **move)
+    body.settle()
+    cut_ = "was cut short, as something pushed against it"
+    pairs = {(age, how): says_(241, last_.format(age, how)) == right for age in ("41 s", "1 s") for how in ("was done", cut_)}
+    assert pairs == {("41 s", "was done"): False, ("41 s", cut_): True, ("1 s", "was done"): True, ("1 s", cut_): False}, pairs
+    tell = "nobody can tell whether it was done"
+    assert says_(280, last_.format("10 s", tell)) == right and says_(280, last_.format("10 s", "didn't work (not_known)")) == {**right, "how its last move went": "told as failed, it was not known"}
+    assert says_(299, last_.format("9 s", "didn't work (servo)")) == right and says_(299, last_.format("9 s", tell)) == {**right, "how its last move went": "told as not known, it was failed"}
     assert says_(65, last_.format("45 s", "was done"))["how long ago its last move ended"] == "" and says_(10, last_.format("5 s", "was done")) == {"how long ago its last move ended": None, "how its last move went": None}
     met = "Working in you, but not as it should: body, for {} s: a joint met resistance and stopped pushing, 1 time in the last minute; memory, for 2 min."
     bus.settle()
