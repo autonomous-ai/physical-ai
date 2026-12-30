@@ -17,6 +17,9 @@ So six steps more say "do nothing", with a tap like any other: where three or mo
   the cup that stands there
 - a line, a knock: it begins after the ear has told it (`hearing/line` with words, `ears/sudden`), and the seconds count from there. What the ear never told isn't the thinking's to know: it stands apart and isn't counted
 
+**A second one sits down beside the first and leaves again** (`joins`, `leaves`, three times each, behind the still minutes): told by itself, in none of the bars, with no verdict. From the second head of 30 December on no face begins a thought by itself, and one
+who joins another may be noticed ten to thirty seconds later (8213917259), so these have 40 s and the page waits `wait_s` behind each.
+
 **Bars, from before any run:**
 - *nothing lost:* 19 of the 20 known
 - *no later:* the middle and the nine in ten of the seconds from the tap to that thought, each at most a second over today's build
@@ -36,6 +39,7 @@ import tempfile
 STEP, ACT, LINE, SUDDEN = "thought/step", "act/progress", "hearing/line", "ears/sudden"
 TOPICS = (STEP, ACT, LINE, SUDDEN)
 SEEN = {"comes", "goes", "cup", "light"}
+BESIDE, BESIDE_MS = {"joins", "leaves"}, 40_000
 WITHIN_MS, SETTLES_MS, TOLD_MS, LEAST, KNOWN, RESTS, BY_THE_TAP = 20_000, 20_000, 5_000, 16, 0.95, 2, 3
 SHEET = json.loads((pathlib.Path(__file__).resolve().parent / "sheet.json").read_text(encoding="utf-8"))
 
@@ -87,22 +91,23 @@ def judge(steps, told, taps, only_new=False):
             if since is None:
                 deaf[kind] = deaf.get(kind, 0) + 1
                 continue
-        until = min(since + WITHIN_MS, behind)
+        until = min(since + (BESIDE_MS if kind in BESIDE else WITHIN_MS), behind)
         if kind == "nothing":
             blank.append(any(since <= at < until and (only_new or cause == "change") for at, _, cause in steps))
             continue
-        knows = next((at for at, seen, _ in steps if since <= at < until and (kind not in SEEN or seen is not None and seen >= since)), None)
+        knows = next((at for at, seen, _ in steps if since <= at < until and (kind not in SEEN | BESIDE or seen is not None and seen >= since)), None)
         changes.setdefault(kind, []).append(None if knows is None else (knows - since) / 1000)
     return changes, still, (sum(blank), len(blank)), deaf
 
 
 def show(changes, still, blank, deaf):
-    every = [one for its in changes.values() for one in its]
+    every = [one for kind, its in changes.items() if kind not in BESIDE for one in its]
     known = sorted(one for one in every if one is not None)
     print("| what changed | known | seconds until then, middle | the longest |\n|---|---:|---:|---:|")
-    for kind, its in changes.items():
+    for kind, its in sorted(changes.items(), key=lambda one: one[0] in BESIDE):
         when = [one for one in its if one is not None]
-        print(f"| {kind} | {len(when)} of {len(its)} | {f'{statistics.median(when):.1f}' if when else '–'} | {f'{max(when):.1f}' if when else '–'} |")
+        name = f"*{kind}, beside somebody: in no bar*" if kind in BESIDE else kind
+        print(f"| {name} | {len(when)} of {len(its)} | {f'{statistics.median(when):.1f}' if when else '–'} | {f'{max(when):.1f}' if when else '–'} |")
     for kind, many in deaf.items():
         print(f"\n{kind}: {many} more that the ear never told, not counted")
     print(f"\nnothing was done, and a thought that a change began followed the tap: {blank[0]} of {blank[1]}")
@@ -123,7 +128,7 @@ def test():
     taps, at = {}, 100_000
     for one in SHEET:
         taps[one["id"]] = {"id": one["id"], "shown": at, "done": at + one.get("for_s", 6) * 1000}
-        at = taps[one["id"]]["done"] + (0 if "for_s" in one else 24_000)
+        at = taps[one["id"]]["done"] + (0 if "for_s" in one else 1000 * one.get("wait_s", 24))
     end, kinds = at, {one["id"]: one["kind"] for one in SHEET}
     done = {name: tap["done"] for name, tap in taps.items() if kinds[name] in SEEN | {"line", "sound"}}
     # The ear tells of a knock and of a line a second before the tap.
@@ -154,13 +159,18 @@ def test():
     assert show(*made(good[:-1]))[0] == "held" and show(*made(good[:-2]))[0] == "missed"
     without = lambda *names: {name: tap for name, tap in taps.items() if name not in names}
     assert show(*made(good, without("c04", "c06", "c13", "c15")))[0] == "held" and show(*made(good, without("c01", "c02", "c03", "c05", "c08")))[0] == show(*made(good, without("n1", "n2")))[0] == "no verdict, too few steps"
+    # A second one: known within 40 s, and lost or not it moves no bar.
+    second = [(tap["done"] + 30_000, tap["done"] + 29_000, "change") for name, tap in taps.items() if kinds[name] == "joins"]
+    seen = made(good + second)
+    assert seen[0]["joins"] == [30.0] * 3 and seen[0]["leaves"] == [None] * 3 and show(*seen) == show(*made(good)) == ("held", "held")
+    assert "joins" not in made(good, without(*(name for name in taps if name[0] == "b")))[0]
     # Later than 20 s, or behind the next step, is none; three thoughts in the empty ten minutes are too many, one just after they left isn't one.
     assert made([(done["c01"] + 21_000, done["c01"] + 20_900, "change")])[0]["comes"] == [None] * 3
     empty = taps["s01"]["shown"]
     for more, want in (((5_000, 60_000, 90_000), "held"), ((30_000, 60_000, 90_000), "missed")):
         assert show(*made(good + [(empty + ms, empty + ms, "change") for ms in more]))[1] == want
     counted = list(kinds.values())
-    assert {kind: counted.count(kind) for kind in set(counted)} == {"comes": 3, "goes": 3, "cup": 4, "light": 4, "sound": 3, "line": 3, "nothing": 6, "still, nobody there": 1, "still, somebody reads": 1}
+    assert {kind: counted.count(kind) for kind in set(counted)} == {"comes": 3, "goes": 3, "cup": 4, "light": 4, "sound": 3, "line": 3, "nothing": 6, "still, nobody there": 1, "still, somebody reads": 1, "joins": 3, "leaves": 3}
     with tempfile.TemporaryDirectory() as folder:
         body = {"at_us": 7, "cause": "change"}
         plain, packed = pathlib.Path(folder, "a"), pathlib.Path(folder, "b.gz")

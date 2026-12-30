@@ -26,5 +26,11 @@
  {"id": "c19", "kind": "line", "do": "Say to somebody else: Yes, I've sent it already."},
  {"id": "c20", "kind": "goes", "do": "Go out of the lamp's sight."},
  {"id": "s01", "kind": "still, nobody there", "do": "Stay out of its sight. Nobody walks past, nobody speaks near it.", "for_s": 600},
- {"id": "s02", "kind": "still, somebody reads", "do": "Come back, sit down and read, without speaking. Turn a page when you like.", "for_s": 600}
+ {"id": "s02", "kind": "still, somebody reads", "do": "Come back, sit down and read, without speaking. Turn a page when you like.", "for_s": 600},
+ {"id": "b1", "kind": "joins", "do": "The one from the switch: sit down beside the first, a face's width apart and in the lamp's sight. Phone in the lap, tap once you sit still.", "wait_s": 45},
+ {"id": "b2", "kind": "leaves", "do": "The same one: get up and go out of the lamp's sight. Tap once you are out.", "wait_s": 45},
+ {"id": "b3", "kind": "joins", "do": "The one from the switch: sit down beside the first, a face's width apart and in the lamp's sight. Phone in the lap, tap once you sit still.", "wait_s": 45},
+ {"id": "b4", "kind": "leaves", "do": "The same one: get up and go out of the lamp's sight. Tap once you are out.", "wait_s": 45},
+ {"id": "b5", "kind": "joins", "do": "The one from the switch: sit down beside the first, a face's width apart and in the lamp's sight. Phone in the lap, tap once you sit still.", "wait_s": 45},
+ {"id": "b6", "kind": "leaves", "do": "The same one: get up and go out of the lamp's sight. Tap once you are out.", "wait_s": 45}
 ]
