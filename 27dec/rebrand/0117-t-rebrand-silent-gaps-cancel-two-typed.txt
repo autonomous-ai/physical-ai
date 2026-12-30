@@ -1,0 +1,6 @@
+b4dcbfefb7, silent_gaps.py, t1230n-cancel-two-typed, build b7896042ca; each topic file's first line, a declaration, left out
+
+voice/now=49 speaker/played=960 act/progress=8 mind/decision=4
+answers=2 matched=2 interrupted=0
+gaps=0 held_at_start=0 held_later=0 no_hold=0 unknown=0
+unlinked_asks=0 unlinked_gaps=0 other_gaps=0 missing_samples=0
