@@ -259,9 +259,10 @@ pub fn changes_the_view(name: &str) -> bool {
 /// Whether an actor gave something to be worded with its act: `next`, a skill's note or the answer the person asked for, or
 /// what the schedule has them told ([`pai_schedule::tools::TELL_THEM`]): "Ten minutes!" was said, and nobody heard that
 /// another timer with the same words was still set (28 Dec). A `next` inside a `result` is none: the light's says how to
-/// speak of a change that is done.
+/// speak of a change that is done. Nor is what a waiting act is told of itself ([`crate::outcomes::COMES_BY_ITSELF`]).
 pub(crate) fn has_more_to_tell(result: &Value) -> bool {
-    !result["next"].is_null() || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
+    (!result["next"].is_null() && result["next"] != crate::outcomes::COMES_BY_ITSELF)
+        || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did

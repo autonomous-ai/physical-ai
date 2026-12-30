@@ -9173,7 +9173,8 @@ async fn an_act_that_waits_is_told_as_not_begun_with_what_it_waits_for() {
     assert_eq!(
         told_of_acts(&model),
         [json!({"ok": true, "state": "not_begun",
-            "waits_for": "your happy wiggle, which is still going on"})]
+            "waits_for": "your happy wiggle, which is still going on",
+            "next": outcomes::COMES_BY_ITSELF})]
     );
 }
 
