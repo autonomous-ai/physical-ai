@@ -215,6 +215,8 @@ the lamp's own words and never a person's, so the stream knows what it already s
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
+A remark of its own is told as its first sound goes, and so its line can't know that somebody will speak over it. It counts as cut as soon as
+`act/progress` says that fewer of its letters were heard than it has.
 
 **What it said today without being asked** (`Unasked`) is told on once the page of the day has taken a line out of the list
 of what has happened. Until then a thought knew of it only what the page had kept: of 51 wishes on 30 December to say again

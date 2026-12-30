@@ -2884,6 +2884,56 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
     }
 }
 
+/// A remark of its own is told as its first sound goes, as if it were said whole. Somebody speaks over it, and how much was heard is told behind it, or before: then it is told as cut, and what
+/// nobody heard as that. One heard to its last letter was said, and a reminder that was cut has not been told them.
+#[tokio::test]
+async fn a_remark_somebody_spoke_over_is_no_longer_told_as_said() {
+    use crate::stream::Said;
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let begins = |at_us: u64, text: &str, ask: &str, due: bool| Said {
+        answers: None,
+        at_us,
+        text: text.into(),
+        cut: false,
+        heard: None,
+        ask: Some(ask.into()),
+        own: true,
+        due,
+    };
+    let lines = Fresh {
+        said: vec![
+            begins(91_000_000, "My disk. It is full.", "d-1-s1", false),
+            begins(93_000_000, "The air is stuffy.", "d-2-s1", false),
+            begins(95_000_000, "Nice hat!", "d-3-s1", false),
+            begins(97_000_000, "Your tea. It is ready.", "d-4-s1", true),
+        ],
+        cut: vec![("d-1-s1".into(), 7)],
+        ..Fresh::default()
+    };
+    stream.poll(150_000_000, &awake(), lines);
+    let ends = Fresh {
+        cut: vec![
+            ("d-2-s1".into(), 0),
+            ("d-3-s1".into(), 8),
+            ("d-4-s1".into(), 8),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(150_500_000, &awake(), ends);
+    until_said(&mut stream, 640_000_000, &awake()).await;
+    until_said(&mut stream, 641_000_000, &awake()).await;
+    let words = all_told(&stream, &model);
+    for told in [
+        "you said: \"My disk.\" (cut short, and they did not hear: \"It is full.\")",
+        "you had just begun to say: \"The air is stuffy.\" (cut short, and they heard almost none of it)",
+        "you said: \"Nice hat!\"\n",
+        "you said: \"Your tea.\" (cut short, and they did not hear: \"It is ready.\")\n",
+    ] {
+        assert!(words.contains(told), "{told}: {words}");
+    }
+}
+
 /// Whose the rest of a cut answer is, is told in the newest moment for as long as its voice keeps it, and only of an answer
 /// it knows was cut. It can end, so no step before says it.
 #[tokio::test]
