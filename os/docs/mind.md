@@ -317,13 +317,13 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
-   functions does, it calls it and a few words go with it: for a move, a pose or its light in the same answer as the call (a look on the web says its own, and what a cancel found isn't known before it is over), so that with an act that did
+   functions does, it calls it and a few words go with it (a look on the web says its own, and what a cancel found isn't known before it is over). With words beside the call and an act that did
    what was asked no round after it words it again (`acts::said_already`, step 6; a look back may still go, and says nothing): a bare call waited for the act and a second
    cloud round before any word, 6 of 8 asks to act on Nova (29 December). DeepSeek writes no words beside a call at all
-   (Jade, tool asks t1 to t12, 29 December: round 1 the call with 0 words, round 2 the words), so a move
-   (`act`, `look`, `set_pose`) and every skill's function (`run_skill`, a skill's own) takes a `say` of
-   its own, as a search's does (`acts::tools`): for a move, what the lamp says as it does it; for a skill, which may
-   still tell or ask something once it runs, what they hear meanwhile, as a look's. With no words of the model's beside
+   (Jade, tool asks t1 to t12, 29 December: round 1 the call with 0 words, round 2 the words), so every skill's
+   function (`run_skill`, a skill's own) takes a `say` of its own, as a search's does (`acts::tools`): it may still tell or ask something once it runs, and this is what they hear
+   meanwhile, as a look's. A move (`act`, `look`, `set_pose`) takes none: offered one, the talk called where it had marked, and somebody who told it a feeling got a lean and two
+   words, 12 of 90 (#13270). With no words of the model's beside
    the call, it is said as the act begins, by the one place a search's is (`search::say_of`, each act's in order),
    heard and kept as the answer's words, so `acts::said_already` skips the round after it, but only when every call of the round came with a `say` of its own: a timer set beside a move with none is still told in the round after (#13174); a skill is never given it,
    and what is kept of the call to tell or compare later leaves it out. Two of the example moments are a move

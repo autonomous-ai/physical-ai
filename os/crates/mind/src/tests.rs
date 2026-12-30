@@ -2397,16 +2397,8 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
-    // Its words go in the answer that calls, so the round after it can go ([`acts::said_already`]): a bare call waited
-    // for the act and a second cloud round before any word, 6 of 8 asks to act (Nova, 29 Dec: first word p90 13.83 s).
-    // Of the body and the light alone: a look on the web says its words itself, and what a cancel found isn't known yet.
-    assert!(speaking.contains(
-        "For a move, a pose or your light you write them in that same answer, with the call"
-    ));
-    assert!(!speaking.contains("a few words go with it in that same answer"));
-    for name in ["happy_wiggle", "curious"] {
-        assert!(speaking.contains(&format!("You call act with {name}, and with it: \"")));
-    }
+    // Where a move's words go it isn't told: offered them in the call, it called where it had marked (#13270).
+    assert!(!speaking.contains("in that same answer"));
     // It called for the first command it read, though it was taken back in the same line, and said the
     // opposite: 7 of 16 right, told this 15 (core-loop-m2's count, 26 Dec).
     assert!(speaking.contains("what they take back in the end"));
@@ -4717,7 +4709,7 @@ async fn a_moves_words_do_not_stand_for_a_call_beside_it_with_none() {
 /// A move takes what the lamp says as it does it, and every skill's function what they hear meanwhile; a setting
 /// or a note takes neither, and a skill is never given those words as its own.
 #[test]
-fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
+fn a_skill_takes_its_words_a_move_none_and_no_skill_is_given_them() {
     let catalog = json!({
         "tools": [{"name": "pomodoro", "description": "A focus timer.",
                    "parameters": {"type": "object", "properties": {"minutes": {"type": "integer"}}}}],
@@ -4738,10 +4730,15 @@ fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
             .unwrap_or_default();
         parameters["properties"]["say"].is_object() && required.contains(&json!("say"))
     };
-    for name in [acts::ACT, acts::LOOK, acts::SET_POSE, "pomodoro"] {
-        assert!(says(name), "{name}");
-    }
-    for name in ["remember", acts::STOP, "light"] {
+    assert!(says("pomodoro"));
+    for name in [
+        acts::ACT,
+        acts::LOOK,
+        acts::SET_POSE,
+        "remember",
+        acts::STOP,
+        "light",
+    ] {
         assert!(!says(name), "{name}");
     }
     let call = Call {
@@ -4758,18 +4755,6 @@ fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
     };
     let heard = search::say_of(&[run, pose]);
     assert_eq!(heard.as_deref(), Some("Focus time! And down."));
-    // A skill's words are what they hear meanwhile: what it tells once it runs is still to come.
-    let skill = tools
-        .iter()
-        .find(|tool| tool["function"]["name"] == "pomodoro")
-        .unwrap();
-    let move_ = tools
-        .iter()
-        .find(|tool| tool["function"]["name"] == acts::ACT)
-        .unwrap();
-    let told =
-        |tool: &serde_json::Value| tool["function"]["parameters"]["properties"]["say"].clone();
-    assert_ne!(told(skill), told(move_));
 }
 
 #[test]

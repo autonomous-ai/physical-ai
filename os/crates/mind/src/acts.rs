@@ -1443,29 +1443,22 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
-    // A move's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none
-    // beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec).
+    // A skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none beside a call, so the act was one cloud round and
+    // its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec). A move takes none: offered them, the talk called where it had marked, and a feeling
+    // told to it got a lean and two words in place of an answer (12 of 90, #13270).
     for tool in &mut tools {
         let name = tool["function"]["name"].as_str().unwrap_or_default();
         let a_skill = (skills.iter()).any(|skill| skill.declared["function"]["name"] == name);
-        if (goes_on(name) || a_skill) && tool["function"]["parameters"]["properties"][SAY].is_null()
+        if (goes_on(name) && !is_a_move(name) || a_skill)
+            && tool["function"]["parameters"]["properties"][SAY].is_null()
         {
-            *tool = match is_a_move(name) {
-                true => with_say(
-                    tool.take(),
-                    json!({"type": "string", "description": SAYS_AS_IT_DOES}),
-                ),
-                // A skill may tell or ask something once it runs (`next`, a yes first): its words are only what they
-                // hear meanwhile, as a look's, and whether a round words it after is `said_already`'s to say.
-                false => crate::see::says_so(tool.take()),
-            };
+            // A skill may tell or ask something once it runs (`next`, a yes first): its words are only what they
+            // hear meanwhile, as a look's, and whether a round words it after is `said_already`'s to say.
+            *tool = crate::see::says_so(tool.take());
         }
     }
     tools
 }
-
-/// How a move's `say` is told to the model: unlike a look's, it is the answer.
-const SAYS_AS_IT_DOES: &str = "your words to them as you do it, all you say";
 
 /// `call` as it is kept to be told of later or compared: what it said as it was done is no part of what it asked.
 pub(crate) fn unsaid(call: &Call) -> Call {
