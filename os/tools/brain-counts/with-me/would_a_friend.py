@@ -10,7 +10,7 @@
 **The sheet has people's words in it. It stays on the Mac the recording is on, and goes with it.** Printed are counts alone.
 
 **A row is one thought's doing:** what it said aloud, and each move, light and skill that began, together. No feeling, no note, nothing by another part (the head that follows a face is row 3's), and none that never began. Beside it what a friend in
-the room would have known: who was there, what it saw, what was said and happened in the 90 s before, and the last three things it had done by itself within ten minutes, with how long ago it did the same. *Not all of them: a lamp that does more would be known by the length of its rows* (Reviewer 6, 8222728671).
+the room would have known: who was there, what it saw, what was said and happened in the 90 s before, and the last thing it had done by itself within ten minutes, with how long ago it did the same. *Not all of them: a lamp that does more would be known by the length of its rows* (Reviewer 6, 8222728671).
 No clock, no build, nothing of why the thought began. The rows of all parts lie mixed by lot. Of a part with over 120 things 120 are drawn by lot, and stand for all of them.
 One letter each: **f** a friend would do or say that here · **s** the same again without a new reason · **n** otherwise needless · **u** the row doesn't tell enough. Behind it, if they like, which of the things a friend would do are of one kind: `7 f # G3`.
 
@@ -43,7 +43,7 @@ from same_result import HOUR, sees  # noqa: E402
 from with_me import ZONE  # noqa: E402
 
 TOPICS = ("act/request", "act/progress", "mind/decision", "voice/line", "hearing/line", "call/verdict", "world/events", "world/state", "thought/step")
-MOST, BEFORE_MS, LAST = 120, 90_000, 3
+MOST, BEFORE_MS, LAST = 120, 90_000, 1
 MARKS = "fnsu"
 # The first are the line itself, the others a head that moved: a friend sees that, and how many of them are told differs from build to build.
 LEFT_OUT = {"talking", "talking_over", "paused", "said", "heard", "judged", "outcome", "called", "faced_line", "conversation", "conversation_over", "task_began", "face_came", "face_gone", "facing", "facing_away", "near", "moved_back", "known"}
@@ -314,10 +314,10 @@ def test():
     grouped = read_marks("1 f # G1\n2 f # G2\n3 f # g 1\n4 f # G1 the same again", 4)
     assert grouped[1] == {1: 1, 2: 2, 3: 1, 4: 1} and judge({"rows": rows, "parts": parts}, [grouped, grouped])["door", "different"] == "MISSED"
     assert judge({"rows": rows, "parts": parts}, [read_marks("1 f\n2 u\n3 f\n4 f", 4)] * 2)["door", "f"] == "no verdict"
-    # What it did before: the last three, and how long ago the same.
+    # What it did before: the last thing, and how long ago the same.
     many = [(base + n * 30_000, f"t-{n}", ["act: nod" if n in (2, 15) else f"act: {word(n)}"]) for n in range(16)]
     it = around([(base, "world/state", {"people_in_view": 1})])(base + 450_000, "t-15", many)
-    assert [ms for ms, _ in it["did"]] == [90_000, 60_000, 30_000] and it["again"] == [390_000], it
+    assert [ms for ms, _ in it["did"]] == [30_000] and it["again"] == [390_000], it
     assert read_marks("1 f\n2: N  # why\n\n3 s", 3) == ({1: "f", 2: "n", 3: "s"}, {})
     for wrong in ("1 f\n1 n", "1 f", "1 x\n2 f", "3 f\n1 f"):
         try:
