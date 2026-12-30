@@ -1,5 +1,5 @@
 """The PM's page, version 1 (#13196, 8218594092), as a design for when_to_ask.py: each line by the page's own number, and nothing added to it."""
-from when_to_ask import ROOM, Ask
+from when_to_ask import ROOM, Ask, standing
 from when_to_ask import Design as Any
 
 ALWAYS = {"words", "touch", "bang", "danger", "comes", "turns", "goes", "timer"}  # 7
@@ -9,7 +9,7 @@ AGAIN_S = (0, 5, 15, 30)  # 15: "at once, then after a growing pause". How it gr
 
 class Design(Any):
     def __init__(self):
-        self.untold, self.told, self.stands = [], [], {}  # 1, 14
+        self.untold, self.told, self.late = [], {}, []  # 1, 14; the wishes whose hour is why it asks
         self.awaited, self.waits, self.halves = set(), {}, set()
         self.to_look, self.looking, self.understood = [], {}, set()
         self.under_way, self.failed, self.not_before, self.cut, self.was_cut, self.values = [], 0, 0, False, False, {}
@@ -60,11 +60,13 @@ class Design(Any):
         ready = [fact for fact in self.untold if fact.id not in self.halves]
         if now < self.not_before or not (late or any(fact.id in self.awaited for fact in ready)):  # 11
             return None
-        for wish in late:
-            del self.waits[wish.id]
+        self.late = [wish.id for wish in late]
         self.under_way = sorted(ready, key=lambda fact: fact.at)[:ROOM]  # 13
         self.awaited |= {fact.id for fact in ready[ROOM:]}  # 13, "what doesn't fit begins the next call"
-        return Ask([fact.id for fact in self.under_way], list(self.told))
+        return self.ask()
+
+    def ask(self):
+        return Ask([fact.id for fact in self.under_way], standing(list(self.told.values()), self.under_way))  # 13, "what stands still"
 
     def cuts(self, now):
         self.was_cut, self.cut = self.cut, False
@@ -72,7 +74,9 @@ class Design(Any):
 
     def ended(self, now, whole, unsure, stood):
         if whole:  # 14
-            self.told += stood
+            self.told.update({fact.id: fact for fact in self.under_way if fact.id in stood})
+            for id in self.late:
+                self.waits.pop(id, None)
             self.untold = [fact for fact in self.untold if fact.id not in stood]
             self.failed = 0
         elif not self.was_cut:  # 15; one that was ended for something else has not failed.

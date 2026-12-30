@@ -1,6 +1,6 @@
 """The PM's page, version 1, with seven sentences changed: each one mends just the cases it's named for (`page_1_test.py`)."""
 import page_1
-from when_to_ask import ROOM, Ask
+from when_to_ask import ROOM
 
 
 class Design(page_1.Design):
@@ -45,7 +45,7 @@ class Design(page_1.Design):
             self.awaited = awaited
             ready = [fact for fact in self.untold if fact.id not in self.halves]
             self.under_way = sorted(sorted(ready, key=lambda fact: -fact.at), key=lambda fact: fact.id not in awaited)[:ROOM]
-            ask = Ask([fact.id for fact in self.under_way], ask.beside)
+            ask = self.ask()
         return ask
 
     def lets_out(self, now):

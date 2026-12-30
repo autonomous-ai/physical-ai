@@ -8,7 +8,7 @@ import when_to_ask as w
 
 SEVEN = {
     "FIRST": {"others have talked for an hour, then a touch"},
-    "SAME": {"it's stroked for half a minute"},
+    "SAME": {"it's stroked for half a minute", "one hand, told in three words"},
     "RIGHT": {"it was told wrong, and that's put right", "put right before it was told", "two come in one look, and one is put right"},
     "BROKE": {"its own words broke off"},
     "MATTERS": {"a cat, and the cup that stood at the edge"},

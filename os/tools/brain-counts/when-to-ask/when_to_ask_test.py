@@ -16,6 +16,10 @@ def fails(design, change=lambda fact: fact):
     return {case.name for case in w.CASES if w.faults(case, *w.played(case, Told()))}
 
 
+THE_HOUR = {"back in ten minutes, and nobody comes", "back in ten minutes, nobody comes, and just that question is cut",
+            "back in ten minutes, and the thinking is begun anew meanwhile"}
+
+
 class Cases(unittest.TestCase):
     def test_one_design_passes_them_all(self):
         self.assertEqual(fails(w.AListOfWhatHappened), set())
@@ -34,13 +38,13 @@ class Cases(unittest.TestCase):
             ("margin", 0, {"it creeps, and a skill waits for it", "it trembles, and a skill waits for it"}),
             ("like", "", {"a hand over the cup and away, twenty times", "the head turns: never looked there, then back"}),
             ("meant", False, {"its own words ended as meant, ten times", "its own words broke off"}),
-            ("due", None, {"back in ten minutes, and nobody comes"}),
-            ("ends", "", {"back in ten minutes, and there they are"}),
+            ("due", None, THE_HOUR),
+            ("ends", "", {"back in ten minutes, and there they are", "a small light turns green, and they wait for it"}),
             ("lets_out", False, {"room for what it had kept"}),
             ("more", False, {"two halves", "the second half never comes", "something else while the second half is under way"}),
             ("half_of", "", {"two halves", "the second half never comes", "something else while the second half is under way"}),
             ("puts_right", "", {"put right before it was told"}),
-            ("waits_for", "", {"a small light turns green, and they wait for it", "back in ten minutes, and nobody comes"}),
+            ("waits_for", "", {"a small light turns green, and they wait for it"} | THE_HOUR),
         ]:
             with self.subTest(name):
                 self.assertEqual(fails(w.AListOfWhatHappened, lambda fact: dataclasses.replace(fact, **{name: without})), cases)
@@ -52,10 +56,31 @@ class Cases(unittest.TestCase):
 
         class Forgets(w.AListOfWhatHappened):
             def keeps(self):
-                return {}
+                return {}, {}
 
         self.assertEqual(fails(Marks), {"it fell out of the text"})
-        self.assertEqual(fails(Forgets), {"the thinking is begun anew"})
+        self.assertEqual(fails(Forgets), {"the thinking is begun anew", "back in ten minutes, and the thinking is begun anew meanwhile"})
+
+    def test_a_question_says_why_it_is_asked_and_nothing_that_is_over(self):
+        class Bare(w.AListOfWhatHappened):
+            def asks(self, now):
+                ask = super().asks(now)
+                return ask and (ask if ask.told else w.Ask([]))
+
+        class All(w.AListOfWhatHappened):
+            def stand(self):
+                return [id for id in self.told if id not in {fact.id for fact, _ in self.under_way}]
+
+        class Once(w.AListOfWhatHappened):
+            def asks(self, now):
+                ask = super().asks(now)
+                for id in self.late if ask else []:
+                    self.waits.pop(id, None)
+                return ask
+
+        self.assertEqual(fails(Bare), THE_HOUR)
+        self.assertEqual(fails(Once), {"back in ten minutes, nobody comes, and just that question is cut"})
+        self.assertLessEqual({"it was told wrong, and that's put right", "one goes, another sits down"}, fails(All))
 
     def test_a_question_holds_no_more_than_it_can(self):
         class All(w.AtEachChange):
