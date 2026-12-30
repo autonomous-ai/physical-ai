@@ -3177,6 +3177,29 @@ then, as the lamp leaves its posture and its breath when the move begins.
 The
 shifts below are kept until an idle film has shown that is right; then they go.
 
+### Swaying at rest
+
+With `--idle sway` a lamp standing at rest sways slowly, without an end
+(`crate::sway`; the hardware lead's experiment on lamp-4b27, 29 Dec 2026). No
+product unit sets it: the product stays at `--idle off` (#12872).
+
+| Joint | To each side | There and back | Begins at |
+|---|---:|---:|---:|
+| Base | 12 degrees | 9 s | 0 |
+| Head roll | 10 degrees | 9 s | -0.9 rad, a little after the base |
+| Head pitch | 4 degrees | 4.5 s | 0.6 rad |
+
+The arm doesn't sway: in moves this small the shoulder and the elbow stick for
+seconds and then jump. The breath goes on in it. The sway comes in over about
+5 s with no jerk. It is a shift at rest, so it gives way as any shift does (a
+talk, a call, a hand, a move asked for, stillness asked), eased out over 0.7 s,
+and comes in again when the lamp is at rest. One program writes to the servos.
+
+A motor it sways with at 56 C for a second stops it, and it stands still until
+they are at 51 C. The sit-down for heat at 69 C is as before. While it sways,
+the eyes correct nothing, as under any shift: a face is followed only by a look
+asked for. `--awake-seconds` still folds a lamp left alone.
+
 With `--idle on` a lamp standing at rest shifts a little by itself now and
 then: anything alive that stands with nothing to do does. Not on a clock
 (until 2026-10-16 it was every 18 s, `idle` after `idle` all afternoon on
@@ -4044,7 +4067,7 @@ four rows, "Without it" is what `off` leaves.
 | `--gaze-socket PATH` with `--gaze Y,P` | looking at a face: the socket taken beside `body/gaze_command`, and the signed counts of yaw and pitch that a half-picture is worth; the socket without `--gaze`, `--gaze-reach` given or not (a factory `lamp.env` before its gaze is measured, as the product unit passes it) takes the product's turn `760,555` (#8344); without the socket, never looks | 900 either way |
 | `--gaze-reach Y,P` | the farthest the gaze takes yaw and pitch; the yaw may be wider than `--reach`'s | 250,120 | 500, 200 |
 | `--look-at-name on` (default) | a call on the bus taken as being spoken to for two seconds unless asked to stay folded, and with nobody in view one small glance once it stands (see "Turning to a call") | a call is not taken | on or off |
-| `--idle on` (default) | a standing lamp at rest shifts a little now and then | off | on or off |
+| `--idle on` (default) | a standing lamp at rest shifts a little now and then; `sway`: it sways slowly all the while ([below](#swaying-at-rest)) | off | on, off or sway |
 | `--arbitration on` | a gesture or a move may say who asks (`source`, `priority`), and one asked higher ends the one playing (see "Who may ask over whom") | as before: `source` and `priority` are ignored, and a gesture asked while another plays is dropped, except pai-control's `replace`, which ends one at `skill` or lower (see "Gestures"), and a skill's ask on the way home of a move with `hand_over_at_ms`, laid over the one playing (see "A gesture laid over the one before it") | on or off |
 | `--lease-socket ABSOLUTE_PATH` | pai-control may hold the body for up to 30 s at a time, renewed, while the lamp's own life stands back (see "Held by pai-control") | no lease: nobody can ask the lamp's own life to stand back | a short absolute path |
 | `--lease-holder-uid N` | with `--lease-socket`: a caller running as user id N (above 0) may hold the body too, whatever its unit; for the virtual lamp only | only `pai-control.service` as `pai`, or root | a user id above 0, given once, and only with `--lease-socket` |
