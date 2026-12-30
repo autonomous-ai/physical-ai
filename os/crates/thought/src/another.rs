@@ -80,7 +80,8 @@ impl Grey {
                 .fold((i64::MAX, i64::MIN), |(least, most), by| {
                     (least.min(by), most.max(by))
                 });
-            least >= step || most <= -step
+            // Of a rim cell nothing may be left to hold against anything: that is no difference (Reviewer 5, 30 December).
+            step > 0 && (least >= step || most <= -step)
         };
         let others = cells(HIGH)
             .flat_map(|top| cells(WIDE).map(move |left| (top, left)))
@@ -251,6 +252,7 @@ mod tests {
             &plain,
             &noisy,
             &desk(6, |_, _| None),
+            &desk(18, |_, _| None),
             &desk(15, |_, _| None),
         ] {
             assert_eq!((same.differs(&plain), plain.differs(same)), (0, 0));

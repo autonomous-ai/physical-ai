@@ -14726,3 +14726,55 @@ async fn what_others_say_is_thought_about_once_they_have_stopped() {
         );
     }
 }
+
+/// What came and was weighed by no thought is thought about still, though nothing else is new: its thought was answered with no record,
+/// or whom a line was for was known only once that thought had begun. The clock had brought the next one; without it somebody came
+/// and was never greeted.
+#[tokio::test]
+async fn what_no_thought_has_weighed_begins_one() {
+    let id = || "l-1".to_owned();
+    let arrived = || Fresh {
+        events: vec!["arrived".into()],
+        begins: true,
+        new: true,
+        ..Fresh::default()
+    };
+    // It was said turned to the lamp, and that is an event that begins its thought before anybody knows more.
+    let line = || Fresh {
+        begins: true,
+        faced_lines: vec![id()],
+        lines: vec!["\"did you call them\"".into()],
+        line_ids: vec![id()],
+        ..Fresh::default()
+    };
+    // Nobody could tell whom it was for, as is known two seconds later.
+    let verdict = || Fresh {
+        called: vec![(
+            id(),
+            pai_msgs::Called {
+                open: false,
+                why: None,
+            },
+        )],
+        said_to: vec![(id(), pai_msgs::SaidTo::NotKnown)],
+        ..Fresh::default()
+    };
+    for (what, second, came, later) in [
+        ("no record", "no record at all", arrived(), Fresh::default()),
+        ("its verdict later", RECORD, line(), verdict()),
+    ] {
+        let mut turns = vec![Turn::says(&[RECORD]), Turn::says(&[second])];
+        turns.extend((0..20).map(|_| Turn::says(&[RECORD])));
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        let view = awake();
+        for (at_s, long_s, fresh) in [(10, 10, Fresh::default()), (30, 2, came), (32, 30, later)] {
+            thoughts_in(&mut stream, &model, (at_s, long_s), &view, false, fresh).await;
+        }
+        let asked: Vec<bool> = (model.asked().iter())
+            .map(|told| !told.words.contains(crate::weigh::WEIGHED))
+            .collect();
+        assert_eq!(asked.len(), 3, "{what}: {:?}", stream.take_news());
+        assert!(asked[2], "{what}: {asked:?}");
+    }
+}
