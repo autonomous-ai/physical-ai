@@ -12969,6 +12969,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
 mod found_before;
 mod gap;
 mod night;
+mod room;
 mod still;
 mod told;
 mod waited;

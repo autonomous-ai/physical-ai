@@ -3613,17 +3613,33 @@ impl Stream {
     /// counted as none, and the next try came a second later, four times in a minute (Reviewer 5 on #13196, 30 December).
     fn no_room_in(&mut self, asked_in_us: u64, view: &View, now_us: u64) {
         let quiet_us = self.quiet_us(view, now_us).unwrap_or(0);
-        self.not_in_us = self.not_in_us.max(quiet_us).max(asked_in_us);
+        // A new silence says nothing of how long the last one was.
+        let before = match self.only_waited && self.no_room_since != self.words_us {
+            true => 0,
+            false => self.not_in_us,
+        };
+        self.not_in_us = before.max(quiet_us).max(asked_in_us);
         self.no_room_since = self.words_us;
     }
 
-    /// Whether nobody has spoken for longer than it was held to be no room in. In the very same silence it has to be twice as long: it grows by itself, and behind each moment
-    /// more of it `pai-mind` would be asked again, all through a call in which somebody only listens (Sounds on #13196, 30 December).
-    fn is_there_room(&self, view: &View, now_us: u64) -> bool {
-        let same =
-            self.only_waited && self.no_room_since.is_some() && self.no_room_since == self.words_us;
-        let longer_than = self.not_in_us.saturating_mul(1 + u64::from(same));
-        (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > longer_than)
+    /// Whether there is room by now for what found none.
+    ///
+    /// By what it waits for: once they have stopped, which is nobody saying a word for as long as others who talk with each other are waited for
+    /// ([`OTHERS_REST_US`]). Not in a gap between two of their sentences, where `pai-mind` was asked ten times in a minute. While the
+    /// same silence goes on, only once it's twice as long as when it wasn't enough: whoever listens on the phone is silent for minutes, and two who read on in
+    /// silence are to hear it all the same (Reviewer 1). A new one doesn't have to be longer than the last:
+    /// behind a call with a long silence in it the remark waited for one as long, and was never said (Radio's `door-phone`, #13196, 30 December).
+    /// What gave way to a question of theirs (`gave_way`) has its turn behind the answer, without that.
+    ///
+    /// Without that, nobody has spoken for longer than it was held to be no room in.
+    fn is_there_room(&self, gave_way: bool, view: &View, now_us: u64) -> bool {
+        (self.quiet_us(view, now_us)).is_some_and(|quiet_us| {
+            if !self.only_waited || gave_way {
+                return quiet_us > self.not_in_us;
+            }
+            let same = self.no_room_since.is_some() && self.no_room_since == self.words_us;
+            quiet_us >= OTHERS_REST_US && !(same && quiet_us < self.not_in_us.saturating_mul(2))
+        })
     }
 
     /// `ask` wasn't said, as others were talking. Nobody noticed anything of it, so it is kept as it was chosen. Thrown away, it was
@@ -3700,7 +3716,7 @@ impl Stream {
         let room = (stepped || self.only_waited && self.skills_out.is_empty())
             && self.saying.is_empty()
             && (answered || !gave_way)
-            && self.is_there_room(view, now_us);
+            && self.is_there_room(gave_way, view, now_us);
         let over = match gave_way {
             true => self.hushed_since(chosen_us),
             false => self.over_since(chosen_us),
@@ -3780,7 +3796,7 @@ impl Stream {
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
         let room = (kept.stepped || self.only_waited)
             && self.saying.is_empty()
-            && self.is_there_room(view, now_us);
+            && self.is_there_room(false, view, now_us);
         let why = self
             .over_since(kept.chosen_us)
             .or((view.nobody_here).then_some("they went before there was room for it"))
