@@ -26842,7 +26842,13 @@ async fn a_nod_a_look_back_calls_is_done_and_its_words_are_not_said() {
 /// `body act.nod dropped`, 30 Dec).
 #[tokio::test]
 async fn a_nod_its_words_marked_is_made_once() {
-    for (mark, nods) in [(Went::Did, 0), (Went::Dropped, 1)] {
+    // Not over yet as the look back answers: five of the seven in the record.
+    for (mark, nods) in [
+        (None, 0),
+        (Some(Went::Did), 0),
+        (Some(Went::Cut), 0),
+        (Some(Went::Dropped), 1),
+    ] {
         let nod = json!({"name": "nod", "say": "There."});
         let turns = vec![
             Turn::says(&["[nod] There."]),
@@ -26850,7 +26856,7 @@ async fn a_nod_its_words_marked_is_made_once() {
             Turn::says(&["nothing"]).undone(),
         ];
         let stage = Stage {
-            requests_end: Some(mark),
+            requests_end: mark,
             ..Stage::default()
         }
         .answering(BODY_MOVE, Ok(json!({"accepted": true})));

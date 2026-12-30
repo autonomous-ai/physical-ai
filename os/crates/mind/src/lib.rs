@@ -3631,14 +3631,16 @@ impl Mind {
         }
     }
 
-    /// Whether the act `call` names was marked in `answer`'s words and its mark wasn't dropped: done, or not over yet.
+    /// Whether the act `call` names was marked in `answer`'s words and its mark wasn't dropped: done, not over yet, or
+    /// begun and cut. Whoever ended it with their hand doesn't want it once more.
     fn was_marked(&self, answer: &Answer, call: &Call) -> bool {
         let name = call.args["name"].as_str();
         (answer.marked_acts.iter())
             .filter(|(act, _)| Some(act.as_str()) == name)
             .any(|(_, ask)| {
-                (self.actors.outcome(ask, std::time::Instant::now()))
-                    .is_none_or(|end| end.outcome == pai_msgs::Went::Did)
+                (self.actors.outcome(ask, std::time::Instant::now())).is_none_or(|end| {
+                    matches!(end.outcome, pai_msgs::Went::Did | pai_msgs::Went::Cut)
+                })
             })
     }
 
