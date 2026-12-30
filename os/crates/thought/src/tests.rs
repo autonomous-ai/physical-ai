@@ -14623,18 +14623,19 @@ async fn what_waits_for_room_is_said_though_nothing_is_new() {
     assert_eq!(goes_on(&mut stream, 25, &among(false)).await.len(), 1);
 }
 
-/// Who comes, goes, is known or turns to the lamp is no fact of `world_differs`, as a face is lost for a look all the time: that begins a thought by
-/// its event alone. So these four may never leave [`crate::weigh::begins`] (Stage, 30 December).
+/// Who arrives, leaves or is known begins a thought by its event, and so does somebody who comes near or moves back once that has held: no fact of
+/// `world_differs` says it. A face that comes, goes or turns is told with the next one (30 December, #13196).
 #[test]
-fn who_comes_and_goes_begins_a_thought_by_its_event() {
+fn who_arrives_begins_a_thought_and_a_glance_none() {
     use pai_msgs::WorldEventKind as Kind;
     for kind in [
-        Kind::FaceCame,
-        Kind::FaceGone,
+        Kind::Arrived,
+        Kind::Left,
         Kind::Known,
-        Kind::Facing,
         Kind::Near,
         Kind::MovedBack,
+        Kind::Called,
+        Kind::Touch,
     ] {
         assert!(crate::weigh::begins(kind), "{kind:?}");
     }
@@ -14643,6 +14644,11 @@ fn who_comes_and_goes_begins_a_thought_by_its_event() {
         Kind::Paused,
         Kind::TalkingOver,
         Kind::Outcome,
+        Kind::FaceCame,
+        Kind::FaceGone,
+        Kind::Facing,
+        Kind::FacingAway,
+        Kind::FacedLine,
     ] {
         assert!(!crate::weigh::begins(kind), "{kind:?}");
     }
@@ -14885,38 +14891,6 @@ async fn a_television_known_late_keeps_nobody_talking() {
         "{thoughts}: {:?}",
         stream.take_news()
     );
-}
-
-/// In a still room no thought comes for minutes, and the talk would be told that it saw the desk minutes ago and no more (Builder 3, 30 December). So beside its
-/// words, which keep their age, stands when the camera last showed just that picture: anything else there, or no picture, and nothing stands there.
-#[tokio::test]
-async fn what_it_saw_is_told_to_be_the_same_still() {
-    let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
-    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
-    let still = View {
-        nobody_here: true,
-        ..awake()
-    };
-    let told = |stream: &Stream| {
-        let noticed = stream.noticed();
-        let second = |at_us: u64| at_us / 1_000_000;
-        (
-            second(noticed.saw.unwrap().at_us),
-            noticed.saw_same_us.map(second),
-        )
-    };
-    let fresh = Fresh::default;
-    let asked = thoughts_in(&mut stream, &model, (10, 120), &still, false, fresh()).await;
-    assert_eq!((asked, told(&stream)), (1, (10, Some(129))));
-    // A cup, and no thought has seen it yet.
-    thoughts_in(&mut stream, &model, (130, 2), &still, true, fresh()).await;
-    assert_eq!(told(&stream), (10, None));
-    let asked = thoughts_in(&mut stream, &model, (132, 60), &still, true, fresh()).await;
-    let (saw_s, same_s) = told(&stream);
-    assert_eq!((asked, same_s), (1, Some(191)));
-    assert!((132..140).contains(&saw_s), "{saw_s}");
-    stream.no_picture();
-    assert_eq!(told(&stream), (saw_s, None));
 }
 
 /// Whether something they wait for has happened got no answer: it is asked again though nothing in the room is new, behind one thought and with the growing

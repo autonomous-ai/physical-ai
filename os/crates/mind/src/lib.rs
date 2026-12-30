@@ -1804,15 +1804,8 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
         return None;
     }
     let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
-        // Said of the picture alone: a look or a hand is less than it can tell (0.568).
-        let same = mind.saw_same_us.map_or(String::new(), |same_us| {
-            format!(
-                "; {} the picture was still the same: that tells of things, not of people",
-                since(same_us)
-            )
-        });
         format!(
-            "What you saw {}, and all you saw (the rest you haven't seen yet{same}): {}",
+            "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),
             saw.what.trim()
         )

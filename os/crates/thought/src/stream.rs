@@ -2965,9 +2965,6 @@ impl Stream {
         crate::back::Noticed {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
-            // Its words keep their own time: where somebody looks is less than a cell (Customize, 30 December).
-            saw_same_us: (self.last_seeing.as_ref())
-                .and_then(|saw| (self.views.still_as_said()).filter(|same| *same >= saw.at_us)),
             people: self.last_people.clone(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
@@ -6470,7 +6467,6 @@ impl Stream {
                                     });
                                 }
                                 self.last_seeing = Some(notice(at_us, seeing));
-                                self.views.is_said();
                             }
                             // The newest picture decides, also when it says nothing of anybody: how
                             // somebody looked goes with them.

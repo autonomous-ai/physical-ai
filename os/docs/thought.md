@@ -510,7 +510,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is new still |
 | `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on without a break, as the silence is the news |
 | `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for (a television that talks on keeps nobody talking); one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
-| `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, and its own work begun (`weigh::begins`) |
+| `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, a face that comes, goes or turns, a line said facing it, and its own work begun (`weigh::begins`) |
 | `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
 | `own` | an act of its own that ended, words its voice said, an answer it looked up |
 | `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
@@ -519,8 +519,6 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `a page` | a routine is due, something they asked for, an account linked |
 | `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
 | `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found |
-
-**What it saw keeps its age, and beside it stands that it is so still** (`Pictures::still_as_said`, contract 0.568): when the camera last showed the very picture its words were said of, with no cell that differs, looked at once a second. In a still room no thought comes for minutes, and the talk would take what it saw for old. The words' own time doesn't go on: they may say where somebody looks, which is less than a cell (Builder 3, Customize, #13196).
 
 *What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
 
@@ -976,7 +974,7 @@ before each question: then its words are all there is again, and where it was st
 **It is asked once of each picture, and its answer counts for every later one that shows the same there** (`find::LookedFor`, `another::Grey::still_at`; #13196,
 30 December: behind each thought it was asked 665 times an hour, mostly of the same thing in the same picture). The two pictures are held against each other on the lamp,
 small and grey, only where the thing lies and right beside it: somebody who moves elsewhere is no reason to ask, a hand that takes it is. If it is the same there, the place
-is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it: the body knows for eight seconds only where
+is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it, and not at all while no cell there differs, or the camera's noise would move it: the body knows for eight seconds only where
 the head pointed (`pai-body`, `placed.rs`), and with an older time a head that somebody called away wouldn't find its way back. It is held against the picture it was *asked* in, so what changes slowly adds up.
 It is asked all the same once something is different there, the head has turned, it is named otherwise, whoever was in that picture has gone, or the last question brought no answer.
 **Between two thoughts it is kept in sight** (`Stream::keeps_in_sight`): in a still room none begins for minutes, so once a second the newest picture says that it is still there, and
@@ -985,7 +983,7 @@ That the thing isn't in the picture is an answer: it is asked again once anythin
 from 8 levels of 255 in the mean of its hundred points.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
-anything; `saw`, what it last saw in a picture, and when that was taken; `saw_same_us` (0.568), when the camera last showed that very picture, unchanged; `felt`, the feeling it holds; and `withheld`, the
+anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
 newest step that was told of words the record may not have. A wake and a forget end the first three, a forget the last, and
 asleep it is aware of nothing. It is said before the step's acts are asked, and a `talk` asked by a withheld step says so itself
 (`act/request`'s `withheld`), as it may be worded before the world has that step.
