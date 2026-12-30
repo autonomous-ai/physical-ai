@@ -101,6 +101,7 @@ controls/gesture: stamp session_id source name gesture intent duration_us releas
 controls/pet: stamp session_id reader_session_id enabled contact_id began_us petted_us observed_us swaps swaps_per_second resting ended
 controls/state: stamp session_id enabled ready fault buttons head_active base_ready base_held_us base_tier latest_stop latest_mute event_sequence rejected_inputs privacy no_privacy_slide
 controls/touch: stamp session_id reader_session_id enabled source name contact_id gesture when_speaking when_quiet when_asleep began_us observed_us released_us active_mask active_names position toward_pad distance speed
+controls/touch_ended: stamp session_id reader_session_id enabled source name contact_id gesture began_us ended_us lost
 controls/touch_state: stamp session_id enabled sources latest event_sequence rejected_inputs
 devices/answer: req_id is devices device_id status state reason why
 diagnostics: level name message values

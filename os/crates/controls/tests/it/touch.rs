@@ -1,10 +1,14 @@
 use pai_controls::{input::Level, touch::*, touch_receiver::TouchReceiver};
-use pai_msgs::{ClockStamp, ControlFault, TouchEvent, TouchGesture, TouchIntent, TouchSource};
+use pai_msgs::{
+    ClockStamp, ControlFault, TouchEnded, TouchEvent, TouchGesture, TouchIntent, TouchSource,
+};
 
 struct Rig {
     engine: TouchEngine,
     gpio_seq: u64,
     strip_seq: u64,
+    /// All that was said on `controls/touch_ended`.
+    ends: Vec<TouchEnded>,
 }
 impl Rig {
     fn new(config: TouchConfig) -> Self {
@@ -12,6 +16,7 @@ impl Rig {
             engine: TouchEngine::new(config, "boot", "controls").unwrap(),
             gpio_seq: 0,
             strip_seq: 0,
+            ends: Vec::new(),
         }
     }
     fn sample(&mut self, at: u64, primary: bool, reset: bool, head: u16) -> GpioSample {
@@ -48,7 +53,24 @@ impl Rig {
         for event in &output.events {
             event.check().unwrap();
         }
+        for ended in &output.ends {
+            ended.check().unwrap();
+        }
+        self.ends.extend(output.ends);
         output.events
+    }
+    /// What was said to be over since the last look: input, gesture, how long, whether it was lost.
+    fn over(&mut self) -> Vec<(TouchSource, TouchGesture, u64, bool)> {
+        let ends = std::mem::take(&mut self.ends);
+        let said = |end: TouchEnded| {
+            (
+                end.source,
+                end.gesture,
+                end.ended_us - end.began_us,
+                end.lost,
+            )
+        };
+        ends.into_iter().map(said).collect()
     }
     fn strip(&mut self, at: u64, mask: u16) -> Vec<TouchEvent> {
         self.strip_seq += 1;
@@ -1423,4 +1445,225 @@ fn a_shadow_controls_shutdown_hold_is_no_request() {
     let mut event = events.pop().unwrap();
     event.enabled = false;
     assert!(shutdown_request(&event).is_none());
+}
+
+/// Contract 0.572: each contact told on `controls/touch` is said to be over once, with what it was and the first sample without it.
+#[test]
+fn each_hand_on_the_head_is_said_to_be_over_once_with_what_it_was() {
+    use TouchGesture::{Hold, Stroke, Tap};
+    let mut rig = Rig::new(head());
+    rig.head_ready();
+    let mut from = 600_000;
+    rig.run(510_000, from, 0);
+    for (held, was) in [
+        (300_000, Tap),
+        (1_500_000, Stroke),
+        (4_000_000, Hold),
+        (47_000_000, Hold),
+    ] {
+        let told = rig.run(from, from + held, 1);
+        let on = rig.over();
+        assert!(on.is_empty(), "{was:?}: it is still there: {on:?}");
+        let off = rig.run(from + held, from + held + 1_000_000, 0);
+        let contact = told[0].contact_id;
+        assert!(
+            told.iter()
+                .chain(&off)
+                .all(|event| event.contact_id == contact)
+        );
+        let said = rig.ends.clone();
+        assert_eq!(rig.over(), [(TouchSource::Head, was, held, false)]);
+        assert_eq!((said[0].contact_id, said[0].began_us), (contact, from));
+        assert_eq!((said[0].name.as_str(), said[0].enabled), ("head", true));
+        from += held + 1_000_000;
+    }
+}
+
+/// A gap short of letting go ends nothing, a hand that pushes the head ends as the touch it was, and one that asked for nothing at all, as
+/// it was too short, was never told and isn't over either.
+#[test]
+fn only_what_was_told_is_over_and_no_gap_ends_it() {
+    let mut rig = Rig::new(head());
+    rig.head_ready();
+    rig.run(510_000, 600_000, 0);
+    for at in (600_000..2_600_000).step_by(100_000) {
+        rig.run(at, at + 60_000, 1);
+        rig.run(at + 60_000, at + 100_000, 0);
+    }
+    assert!(
+        rig.over().is_empty(),
+        "a hand under fast pulses is one hand"
+    );
+    rig.run(2_600_000, 4_000_000, 0);
+    let over = rig.over();
+    assert_eq!(
+        over,
+        [(TouchSource::Head, TouchGesture::Stroke, 1_960_000, false)]
+    );
+
+    rig.run(4_000_000, 4_100_000, 1);
+    rig.engine.set_head_pushed(true);
+    rig.run(4_100_000, 9_000_000, 1);
+    rig.engine.set_head_pushed(false);
+    rig.run(9_000_000, 10_000_000, 0);
+    let over = rig.over();
+    assert_eq!(
+        over,
+        [(TouchSource::Head, TouchGesture::Touch, 5_000_000, false)]
+    );
+
+    rig.run(10_000_000, 10_010_000, 1);
+    rig.run(10_010_000, 10_500_000, 0);
+    assert!(rig.over().is_empty(), "a blip was never told");
+}
+
+/// A button is told as it is let go, and over with it.
+#[test]
+fn a_button_is_over_with_its_one_event() {
+    use TouchGesture::{Hold, Tap};
+    let mut rig = Rig::new(buttons());
+    rig.hold(0, 1_100_000, false, false, 0);
+    rig.hold(1_150_000, 1_350_000, true, false, 0);
+    rig.hold(1_400_000, 2_000_000, false, false, 0);
+    assert_eq!(rig.over(), [(TouchSource::Primary, Tap, 250_000, false)]);
+    rig.hold(2_050_000, 5_000_000, true, false, 0);
+    rig.hold(5_050_000, 6_000_000, false, false, 0);
+    assert_eq!(rig.over(), [(TouchSource::Primary, Hold, 3_000_000, false)]);
+    rig.hold(6_050_000, 7_000_000, false, true, 0);
+    rig.hold(7_050_000, 8_000_000, false, false, 0);
+    assert!(
+        rig.over().is_empty(),
+        "a short press of the reset asks nothing"
+    );
+}
+
+/// The pads are no longer read, or by another reader: how long the hand stayed isn't known, and that is said, with the reader that felt it.
+#[test]
+fn a_hand_whose_pads_are_lost_is_over_where_it_was_last_felt() {
+    let mut rig = Rig::new(head());
+    rig.head_ready();
+    rig.run(510_000, 600_000, 0);
+    rig.run(600_000, 2_000_000, 1);
+    assert!(rig.take(2_050_000).is_empty() && rig.over().is_empty());
+    rig.take(2_200_000);
+    let lost = [(TouchSource::Head, TouchGesture::Stroke, 1_390_000, true)];
+    assert_eq!(rig.over(), lost);
+    rig.take(2_300_000);
+    assert!(rig.over().is_empty(), "once");
+
+    let mut rig = Rig::new(head());
+    rig.head_ready();
+    rig.run(510_000, 600_000, 0);
+    rig.run(600_000, 2_000_000, 1);
+    let mut sample = rig.sample(2_000_000, false, false, 1);
+    sample.session_id = "another".into();
+    assert!(rig.engine.ingest_gpio(2_000_000, sample).is_err());
+    rig.take(2_000_000);
+    assert_eq!(rig.ends[0].reader_session_id, "gpio");
+    assert_eq!(rig.over(), lost);
+}
+
+/// Hands on the strip: a still one, one that slides, and a short one.
+#[test]
+fn a_finger_on_the_strip_is_over_once_too() {
+    let mut rig = Rig::new(strip());
+    let mut at = 0;
+    let mut run = |rig: &mut Rig, mask: u16, for_us: u64| {
+        let until = at + for_us;
+        let mut told = Vec::new();
+        while at < until {
+            told.extend(rig.strip(at, mask));
+            at += 10_000;
+        }
+        told
+    };
+    run(&mut rig, 0, 500_000);
+    let told = run(&mut rig, 7, 1_500_000);
+    assert!(!told.is_empty() && rig.over().is_empty());
+    run(&mut rig, 0, 1_000_000);
+    let over = rig.over();
+    assert_eq!(over.len(), 1, "{over:?}");
+    assert_eq!(
+        (over[0].1, over[0].3),
+        (told.last().unwrap().gesture, false)
+    );
+    let mut told = Vec::new();
+    for pad in 0..10 {
+        told.extend(run(&mut rig, 7 << pad, 60_000));
+    }
+    told.extend(run(&mut rig, 0, 1_000_000));
+    let over = rig.over();
+    assert!(
+        told.iter()
+            .any(|event| event.gesture == TouchGesture::Slide)
+    );
+    assert_eq!(over.len(), 1, "{over:?}");
+    assert_eq!(over[0].1, told.last().unwrap().gesture);
+}
+
+/// Whatever the inputs do, a hundred mixes by a fixed seed: each contact told is over exactly once, behind the last that was told of it
+/// and as that; and nothing is over that was never told.
+#[test]
+fn in_any_mix_each_contact_told_is_over_exactly_once() {
+    use std::collections::BTreeMap;
+    let mut dice = 0x9e37_79b9_7f4a_7c15u64;
+    let mut roll = move |of: u64| {
+        dice ^= dice << 13;
+        dice ^= dice >> 7;
+        dice ^= dice << 17;
+        dice % of
+    };
+    let mut lost = 0;
+    for mix in 0..100 {
+        let mut rig = Rig::new(TouchConfig {
+            primary: Some("primary99".into()),
+            ..head()
+        });
+        let (mut at, mut told, mut over) = (0, BTreeMap::new(), Vec::new());
+        let mut reader = 0;
+        let steps = 12 + roll(12);
+        for step in 0..=steps {
+            let last = step == steps;
+            let (mask, primary) = (roll(4) as u16, roll(4) == 0);
+            let (mask, primary) = if last || step == 0 {
+                (0, false)
+            } else {
+                (mask, primary)
+            };
+            match roll(12) {
+                0 if !last => at += 150_000,
+                1 if !last => reader += 1,
+                2 => rig.engine.set_head_pushed(roll(2) == 0),
+                _ => {}
+            }
+            let long = if last || step == 0 {
+                800_000
+            } else {
+                10_000 << roll(9)
+            };
+            let until = at + long;
+            while at < until {
+                let mut sample = rig.sample(at, primary, false, mask);
+                sample.session_id = format!("gpio-{reader}");
+                let _ = rig.engine.ingest_gpio(at, sample);
+                for event in rig.take(at) {
+                    told.insert((event.source, event.contact_id), event.gesture);
+                }
+                over.append(&mut rig.ends);
+                at += 10_000;
+            }
+        }
+        lost += over.iter().filter(|end| end.lost).count();
+        let ends: Vec<_> = (over.iter())
+            .map(|end| ((end.source, end.contact_id), end.gesture))
+            .collect();
+        let once: BTreeMap<_, _> = ends.iter().copied().collect();
+        assert_eq!(ends.len(), once.len(), "mix {mix}: twice: {ends:?}");
+        assert_eq!(once, told, "mix {mix}");
+        assert!(
+            over.windows(2)
+                .all(|two| two[0].stamp.sequence < two[1].stamp.sequence)
+        );
+    }
+    assert!(lost > 5, "the mixes lose their pads too: {lost}");
 }

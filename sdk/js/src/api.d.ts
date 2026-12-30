@@ -101,6 +101,8 @@ export declare const topics: {
   readonly controls_state: Topic<"controls/state", ControlsState>;
   /** A touch gesture on the head or the strip, from `pai-controls --touch` */
   readonly controls_touch: Topic<"controls/touch", TouchEvent>;
+  /** A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) */
+  readonly controls_touch_ended: Topic<"controls/touch_ended", TouchEnded>;
   /** Each touch source's state now, and its events kept */
   readonly controls_touch_state: Topic<"controls/touch_state", TouchState>;
   /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… */
@@ -1499,6 +1501,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 
 /** @deprecated No longer sent: the robot's records of its turns are not told to programs any more. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
+
+/** A contact told on `controls/touch` is over (contract 0.572): when, and what it was. */
+export type TouchEnded = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; began_us: number; ended_us: number; lost?: boolean };
 
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 

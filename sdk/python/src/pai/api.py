@@ -108,6 +108,8 @@ class topics:
     """Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep)"""
     controls_touch = Topic("controls/touch")
     """A touch gesture on the head or the strip, from `pai-controls --touch`"""
+    controls_touch_ended = Topic("controls/touch_ended")
+    """A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572)"""
     controls_touch_state = Topic("controls/touch_state")
     """Each touch source's state now, and its events kept"""
     devices_answer = Topic("devices/answer")

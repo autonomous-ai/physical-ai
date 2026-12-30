@@ -19,3 +19,4 @@ lamps/heard	reader	nine: pai-thought reads what another lamp said in the next la
 lamps/near	reader	nine: the minds read who is here in the next lamp-to-lamp step (#13122)
 lamps/sent	reader	nine: whoever asks lamps/ask reads who has it, with the asking step (#13122)
 lamps/speaking	reader	nine: pai-mind reads that another lamp is speaking, the first lamp-to-lamp step after Wednesday 20:00 (#13122)
+controls/touch_ended	reader	World: Stage takes each contact from it into one entry of what happened (contract 0.572, #13196)

@@ -30,8 +30,8 @@ use crate::{
 };
 use pai_msgs::{
     ClockStamp, ControlFault, HEAD_PET_MOST_PER_SECOND, HEAD_PET_SWAPS, HEAD_PET_WITHIN_US,
-    HeadPet, ShutdownRequest, ShutdownSource, TOUCH_INPUT_TTL_US, TouchEvent, TouchGesture,
-    TouchIntent, TouchSource, TouchSourceState, TouchState,
+    HeadPet, ShutdownRequest, ShutdownSource, TOUCH_INPUT_TTL_US, TouchEnded, TouchEvent,
+    TouchGesture, TouchIntent, TouchSource, TouchSourceState, TouchState,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -273,6 +273,9 @@ pub struct TouchOutput {
     /// a replay's frames are as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pets: Vec<HeadPet>,
+    /// `controls/touch_ended`: left out when empty, for the same reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ends: Vec<TouchEnded>,
 }
 
 fn error(fault: ControlFault, message: &'static str) -> InputError {
@@ -429,6 +432,15 @@ impl Fence {
 struct Contact {
     id: u64,
     began: u64,
+}
+
+/// A contact told on `controls/touch` that is still there.
+struct Told {
+    /// What was said of it last.
+    event: TouchEvent,
+    /// The last sample with it, and the first since then without it.
+    seen: u64,
+    gone: Option<u64>,
 }
 
 #[derive(Default)]
@@ -829,9 +841,13 @@ pub struct TouchEngine {
     strip_mask: u16,
     pending: Vec<TouchEvent>,
     pending_pets: Vec<HeadPet>,
+    /// The contacts told and not yet over, one for each input at most.
+    told: Vec<Told>,
+    pending_ends: Vec<TouchEnded>,
     latest: Vec<TouchEvent>,
     event_sequence: u64,
     pet_sequence: u64,
+    end_sequence: u64,
     state_sequence: u64,
     rejected_inputs: u64,
     /// [`pai_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
@@ -898,9 +914,12 @@ impl TouchEngine {
             strip_mask: 0,
             pending: Vec::new(),
             pending_pets: Vec::new(),
+            told: Vec::new(),
+            pending_ends: Vec::new(),
             latest: Vec::new(),
             event_sequence: 0,
             pet_sequence: 0,
+            end_sequence: 0,
             state_sequence: 0,
             rejected_inputs: 0,
             shutdown: false,
@@ -963,6 +982,7 @@ impl TouchEngine {
 
     fn fail_gpio(&mut self, fault: ControlFault) {
         self.head_evidence.source_known(false);
+        self.lose(|source| source != TouchSource::Strip);
         self.gpio.fault = Some(fault);
         self.primary.reset();
         self.reset.reset();
@@ -976,6 +996,7 @@ impl TouchEngine {
     }
     fn fail_strip(&mut self, fault: ControlFault) {
         self.strip_evidence.source_known(false);
+        self.lose(|source| source == TouchSource::Strip);
         self.strip_fence.fault = Some(fault);
         if let Some(strip) = &mut self.strip {
             strip.reset();
@@ -1171,8 +1192,68 @@ impl TouchEngine {
             if let Some(note) = self.head.pet_due.take() {
                 self.emit_pet(note, now)?;
             }
+            let contact = self.head.contact.map(|contact| contact.id);
+            self.follow(TouchSource::Head, contact, self.head.mask != 0, at);
         }
         Ok(())
+    }
+    /// One sample at `at` of a source whose contact, if any, is `contact`, touched in this very sample or not.
+    fn follow(&mut self, source: TouchSource, contact: Option<u64>, touched: bool, at: u64) {
+        let Some(index) = self
+            .told
+            .iter()
+            .position(|told| told.event.source == source)
+        else {
+            return;
+        };
+        let told = &mut self.told[index];
+        if touched {
+            (told.seen, told.gone) = (at, None);
+        } else {
+            told.gone.get_or_insert(at);
+        }
+        if contact != Some(told.event.contact_id) {
+            let told = self.told.swap_remove(index);
+            self.end(&told.event, told.gone.unwrap_or(at), false);
+        }
+    }
+    /// The inputs that `of` names are no longer read: what was told of a contact on them ends where it was last seen.
+    fn lose(&mut self, of: impl Fn(TouchSource) -> bool) {
+        let (lost, told) =
+            (self.told.drain(..)).partition::<Vec<_>, _>(|told| of(told.event.source));
+        self.told = told;
+        for told in lost {
+            self.end(
+                &told.event,
+                told.gone.unwrap_or(told.seen),
+                told.gone.is_none(),
+            );
+        }
+    }
+    fn end(&mut self, told: &TouchEvent, ended_us: u64, lost: bool) {
+        let ended = TouchEnded {
+            stamp: ClockStamp {
+                at_us: self.now.unwrap_or(ended_us).max(ended_us),
+                sequence: self.end_sequence.saturating_add(1),
+                ..told.stamp.clone()
+            },
+            session_id: told.session_id.clone(),
+            reader_session_id: told.reader_session_id.clone(),
+            enabled: told.enabled,
+            source: told.source,
+            name: told.name.clone(),
+            contact_id: told.contact_id,
+            gesture: told.gesture,
+            began_us: told.began_us,
+            ended_us,
+            lost,
+        };
+        if ended.check().is_err() || self.pending_ends.len() == MAX_PENDING_EVENTS {
+            self.rejected();
+            return;
+        }
+        self.end_sequence = ended.stamp.sequence;
+        self.pending_ends.push(ended);
     }
     fn emit_pet(&mut self, note: PetNote, now: u64) -> Result<(), InputError> {
         if self.pending_pets.len() == MAX_PENDING_EVENTS {
@@ -1275,6 +1356,13 @@ impl TouchEngine {
             event.speed = effect.speed;
             self.emit(event)?;
         }
+        let touched = update.state.active_mask != 0;
+        self.follow(
+            TouchSource::Strip,
+            update.state.contact_id,
+            touched,
+            sample.stamp.at_us,
+        );
         Ok(())
     }
     /// The head pads left out because they have read touched since the
@@ -1387,6 +1475,17 @@ impl TouchEngine {
                     != (event.source, event.when_speaking, event.when_quiet)
             });
             self.latest.push(event.clone());
+        }
+        self.told.retain(|told| told.event.source != event.source);
+        // A button is told as it is let go, and so is a tap.
+        if let Some(released) = event.released_us {
+            self.end(&event, released, false);
+        } else {
+            self.told.push(Told {
+                event: event.clone(),
+                seen: event.observed_us,
+                gone: None,
+            });
         }
         self.pending.push(event);
         Ok(())
@@ -1516,6 +1615,7 @@ impl TouchEngine {
             events: std::mem::take(&mut self.pending),
             state,
             pets: std::mem::take(&mut self.pending_pets),
+            ends: std::mem::take(&mut self.pending_ends),
         }
     }
 }

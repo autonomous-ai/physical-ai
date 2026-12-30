@@ -27,7 +27,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 ## Index
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state)
-- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard), [`stop/looked`](#topic-stop-looked), [`stop/settled`](#topic-stop-settled)
+- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_ended`](#topic-controls-touch_ended), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard), [`stop/looked`](#topic-stop-looked), [`stop/settled`](#topic-stop-settled)
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/care`](#topic-voice-care), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/state`](#topic-voice-state)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/sign`](#topic-light-sign), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
@@ -808,6 +808,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`controls/pet`](#topic-controls-pet) | `pai_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
 | [`controls/state`](#topic-controls-state) | `pai_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `pai_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `pai-controls --touch` |
+| [`controls/touch_ended`](#topic-controls-touch_ended) | `pai_msgs/TouchEnded` | event | as it happens | not seen on the lamp read | A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) |
 | [`controls/touch_state`](#topic-controls-touch_state) | `pai_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
 | [`ears/body`](#topic-ears-body) | `pai_msgs/BodySound` | event | as it happens | off on a product lamp | The bridge excludes this reserved topic (#7685). |
 | [`ears/classes`](#topic-ears-classes) | `pai_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles… |
@@ -1242,6 +1243,52 @@ Example values (made up from the type, not from a lamp):
   "toward_pad": 1,
   "distance": 0.5,
   "speed": 0.5
+}
+```
+
+<a id="topic-controls-touch_ended"></a>
+
+### `controls/touch_ended`
+
+**Type** `pai_msgs/TouchEnded` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572)
+
+Fields of `TouchEnded` (`crates/msgs/src/controls.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | Clock ID, publication time and sequence number for this event. |
+| `session_id` | string | — | ID of the controls session that recognized the contact. |
+| `reader_session_id` | string | — | ID of the hardware reader session that supplied the samples. |
+| `enabled` | boolean | — | Whether touch controls were enabled for this event. |
+| `source` | one of `primary`, `reset`, `head`, `strip` | — | Physical input that detected the contact. |
+| `name` | string | — | Configured button name, or `head` or `strip` for a touch surface. |
+| `contact_id` | integer | — | ID of the same contact on `controls/touch`. |
+| `gesture` | one of `touch`, `tap`, `stroke`, `hold`, `slide` | — | What the contact was: the last gesture told of it. |
+| `began_us` | integer | µs | Time contact began on the event clock. |
+| `ended_us` | integer | µs | Time of the first sample without it on the same clock. |
+| `lost` | boolean (may be absent) | — | The input stopped being read in the middle of the contact: whether it lasted longer isn't known. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "stamp": {
+    "clock_id": "example",
+    "at_us": 1,
+    "sequence": 1
+  },
+  "session_id": "example",
+  "reader_session_id": "example",
+  "enabled": true,
+  "source": "primary",
+  "name": "example",
+  "contact_id": 1,
+  "gesture": "touch",
+  "began_us": 1,
+  "ended_us": 1,
+  "lost": true
 }
 ```
 

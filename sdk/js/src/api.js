@@ -106,6 +106,8 @@ export const topics = Object.freeze({
   controls_state: new Topic("controls/state"),
   /** A touch gesture on the head or the strip, from `pai-controls --touch` */
   controls_touch: new Topic("controls/touch"),
+  /** A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) */
+  controls_touch_ended: new Topic("controls/touch_ended"),
   /** Each touch source's state now, and its events kept */
   controls_touch_state: new Topic("controls/touch_state"),
   /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… */
