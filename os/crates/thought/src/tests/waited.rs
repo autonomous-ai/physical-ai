@@ -1834,3 +1834,48 @@ async fn a_remark_that_waited_is_said_only_while_it_is_still_so() {
         assert_eq!(told.contains("let go, it is no longer so"), !says, "{told}");
     }
 }
+
+/// The umbrella goes while they talk on and on, and by the time there is room that stands on the page of what was alone. The question is given the page then, and only then.
+#[tokio::test]
+async fn what_has_gone_onto_the_page_since_is_told_with_a_remark_that_waited() {
+    const WISHES: &str = "seeing: two people\nlistening: nothing\nwaits for: nothing; again in 60\nactions:\n- talk: ask whose umbrella that is";
+    // Every thought is long, so that a page is written soon; what is written on it is the same words here.
+    let long = RECORD
+        .replace("typing", &"the umbrella went, ".repeat(400))
+        .replace("actions:", "waits for: nothing; again in 60\nactions:");
+    for bangs in [0, 9] {
+        let mut turns = vec![Turn::says(&[WISHES])];
+        turns.extend(vec![Turn::says(&[&long]); 60]);
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        stream.poll(1_000_000, &among(true), Fresh::default());
+        until_said(&mut stream, 2_000_000, &among(true)).await;
+        stream.poll(3_000_000, &among(true), no_room("run-1-0"));
+        let gone = Fresh {
+            looked: vec![(6_000_000, "you saw: the umbrella is gone".into())],
+            ..Fresh::default()
+        };
+        stream.poll(6_000_000, &among(true), gone);
+        for n in 0..bangs {
+            let bang = Fresh {
+                events: vec!["sudden_sound".into()],
+                begins: true,
+                ..Fresh::default()
+            };
+            let at = (10 + 20 * n, 6);
+            thoughts_in(&mut stream, &model, at, &among(true), false, bang).await;
+        }
+        for at_s in 200..215 {
+            goes_on(&mut stream, at_s, &among(false)).await;
+        }
+        let asked = model.asked();
+        let of_it = (asked.iter())
+            .find(|one| one.words.contains("What came to your mind to say"))
+            .unwrap();
+        let listed = of_it.words.contains("you saw: the umbrella is gone");
+        let page = of_it.words.contains("Your page of what was, from ");
+        assert_eq!((listed, page), (bangs == 0, bangs > 0), "{bangs} bangs");
+    }
+}

@@ -2464,6 +2464,8 @@ pub struct Stream {
     offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who, u64)>,
     /// What found no room, as they were talking with each other or on the phone ([`Stream::kept_for_room`]). One, the newest.
     for_room: Option<ForRoom>,
+    /// Up to when what happened is on the page of what was, and no longer in its own list ([`Self::paged`]).
+    paged_us: Option<u64>,
     /// The runs of skills it picked whose end isn't told yet, each with whom it was for and when it was picked.
     skills_out: std::collections::VecDeque<(Fit, Who, u64, u64)>,
     /// A skill it picked whose run found no room ([`Stream::skill_for_room`]). One, the newest.
@@ -2955,6 +2957,7 @@ impl Stream {
             turned_first: false,
             offered: std::collections::VecDeque::new(),
             for_room: None,
+            paged_us: None,
             skills_out: std::collections::VecDeque::new(),
             skill_waits: None,
             not_in_us: 0,
@@ -4146,6 +4149,13 @@ impl Stream {
         .filter(|(_, told)| !told.contains(quoted(&what).as_str()))
         .map(|(at_us, what)| format!("  - {}, {what}\n", ago(now_us.saturating_sub(*at_us))))
         .collect();
+        // Behind a long talk of theirs the page of what was has taken some of it over: "the umbrella is gone" stood nowhere else by then (Echo on #13270).
+        let page = (self.conversation.summary.as_ref())
+            .filter(|_| self.paged_us.is_some_and(|until| until > chosen_us));
+        let since = match page {
+            Some(page) => format!("{}\n{since}", page.told()),
+            None => since,
+        };
         let came = ago(now_us.saturating_sub(chosen_us));
         let ask = crate::still::ask(quoted(&what).as_ref(), &came, &now, &since);
         let asking = StillAsking {
@@ -4522,6 +4532,7 @@ impl Stream {
     /// Lets go of what happened by `until_us`, once the page of the day has it. A skill's run still under way
     /// stays: let go, it was offered again while it ran, and its end found no pick to be told of.
     pub(crate) fn paged(&mut self, until_us: u64) {
+        self.paged_us = Some(until_us);
         // A line from before a fresh conversation is in this one's page now, told for as long as it
         // lasts: what was withheld for it stays withheld (Reviewer 4).
         if let Some(carried) = self.carried_us

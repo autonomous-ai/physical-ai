@@ -321,7 +321,7 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
 - **And only while it is still so** (`Stream::is_still_so`, `still.rs`, 30 December), where a thought is asked only for what it waits for. A skill that waits
   is held against its own conditions; a remark has none but its words, and its voice is told what was *said* since, not what *happened*. One was tried nine times in four
-  minutes. So as there is room its model is asked for one word (`still.md`), told how things are now and what has happened since: "passed" lets it go, `let go, it is no longer so`.
+  minutes. So as there is room its model is asked for one word (`still.md`), told how things are now and what has happened since, with the page of what was where that has taken some of it over: "passed" lets it go, `let go, it is no longer so`.
   "still", another word or none within 3 s has it said as before. Once for each time there is room, as `<ask>-still` in the day's record. What gave way to somebody's words isn't asked: `pai-mind` weighs that with them.
 - **It is let go** as what waits for a turn is: a person stopped, muted or spoke to the lamp, the lamp said something, they went,
   or somebody else is there. So at a forget. One is kept, the newest.
