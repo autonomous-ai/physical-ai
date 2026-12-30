@@ -39,10 +39,10 @@ learning: (what you see now that you didn't know)
 my notes: (what is new here, what you still want to know, how they seem)
 waits for: (what you would look up for now); again in (minutes)
 actions:
-- act: happy_wiggle
-- light: brighter {"seconds": 20}
-- talk: ask who is in the photo
-- note: today: (what they showed you, in your own words)
+- act: (a move that says how this makes you feel, if one does)
+- light: (the same, with your light)
+- talk: (what you want to know of it or tell them)
+- note: today: (what is new, in your own words)
 Example of a whole record, when they tell you bad news:
 seeing: somebody at the desk, looking down
 listening: for me: bad news, said to me
