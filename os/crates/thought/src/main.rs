@@ -1244,6 +1244,9 @@ fn run(args: Args) -> Result<(), String> {
                     {
                         (fresh.of_faces).push((event_told(&event, no_start), track.clone()));
                     }
+                    if !pai_thought::weigh::is_new(event.kind) {
+                        fresh.slight.push(event_told(&event, no_start));
+                    }
                     if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event, no_start));
                     } else {
