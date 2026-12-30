@@ -135,7 +135,7 @@ memory/pages: run pages forgot at_us
 memory/rules: person quiet quiet_mornings rules hello news keep_light_on no_start
 mind/moment/reply: taken said why say
 mind/moment/request: impulses opening deadline_ms talk
-name/heard: hearing score ago_ms rising
+name/heard: hearing score ago_ms rising greeted
 output/caps: stamp session_id revision entries
 privacy/observation:
 privacy/state:

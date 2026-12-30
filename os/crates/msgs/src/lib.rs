@@ -2486,13 +2486,18 @@ pub struct NameHeard {
     /// on each message of it. 0 from a writer before 0.342, which says each hearing once.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hearing: u64,
-    /// How sure the listener is, from 0 to 1: the highest it reached so far.
+    /// How sure the listener is, from 0 to 1: the highest it reached so far, or 0 on the hearing's last word where a closer look has turned
+    /// it down (contract 0.570).
     pub score: f32,
     /// How long before this was sent the sound was that it is so sure of, in milliseconds.
     pub ago_ms: u32,
     /// It is still being said, and may get surer. Absent on the hearing's last word.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rising: bool,
+    /// Whether the listener took the sound for a greeting with the name, "Good morning, Lamp" as "Hey Lamp" (contract 0.570). A strong sign
+    /// and no proof. Left out where it isn't known: while the hearing still rises, and from a listener that can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeted: Option<bool>,
 }
 
 impl NameHeard {
@@ -5538,6 +5543,7 @@ mod tests {
             score: 0.75,
             ago_ms: 640,
             rising: false,
+            greeted: None,
         };
         let text = "{\"score\":0.75,\"ago_ms\":640}";
         round_trip(&heard, text);
