@@ -48,6 +48,9 @@ for group, phrases in KINDS.items():
     for text in phrases:
         TEXTS[str(len(TEXTS) + 1)] = group, text
 
+# Ten made-up stories, each as long as one say may be (900 bytes): long_voice.py. By ids of their own, so that the numbers above stay.
+STORIES = {f"story-{n:02}": ("story", text) for n, text in enumerate(Path(__file__).with_name("stories.txt").read_text(encoding="utf-8").splitlines(), 1)}
+
 # Ten short, ten long, twenty covering names, times and numbers.
 # Five words or phrases of each other language in an English sentence.
 CORE = [*range(1, 11), *range(13, 23), *range(25, 31), *range(35, 42), *range(45, 52),
@@ -57,6 +60,8 @@ MORE = [i for i in range(1, 105) if i not in CORE and i not in (67, 68, 79, 80)]
 
 
 def cases(part):
+    if part == "stories":
+        return [dict(id=i, kind=kind, text=text) for i, (kind, text) in STORIES.items()]
     if part == "kinds":
         return [dict(id=i, kind=TEXTS[i][0], text=TEXTS[i][1]) for i in ALONE]
     ids = CORE if part == "core" else MORE
@@ -66,4 +71,4 @@ def cases(part):
 
 
 if __name__ == "__main__":
-    print(json.dumps({k: cases(k) for k in ("core", "more", "kinds")}, ensure_ascii=False, indent=2))
+    print(json.dumps({k: cases(k) for k in ("core", "more", "kinds", "stories")}, ensure_ascii=False, indent=2))

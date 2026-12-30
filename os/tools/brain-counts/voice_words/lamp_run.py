@@ -32,7 +32,7 @@ def play_case(robot, case, *, recording=False):
                                            timeout=timeout, queue_size=2048)
             stack.callback(subscription.close)
         row["line_ns"] = time.time_ns()
-        answer = robot.say(case["text"], retries=0, timeout=35)
+        answer = robot.say(case["text"], retries=0, timeout=90 if case["kind"] == "story" else 35)
         row["line_done_ns"] = time.time_ns()
         row["line"] = answer["outcome"]
         time.sleep(0.35)  # Drain both subscriptions after the reply.
@@ -44,7 +44,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("address", help="explicit test lamp address")
     p.add_argument("folder", type=Path, help="new private run folder")
-    p.add_argument("--block", choices=["core", "more", "kinds"], default="core")
+    p.add_argument("--block", choices=["core", "more", "kinds", "stories"], default="core")
     p.add_argument("--build", required=True)
     p.add_argument("--lamp", required=True, help="test lamp label, never an address")
     p.add_argument("--minutes", type=int, choices=range(1, 26), default=12)
@@ -60,7 +60,7 @@ def main():
 
     with pai.connect(args.address) as robot, (args.folder / "plays.jsonl").open("x") as log:
         for c in cases(args.block):
-            if deadline - time.monotonic() < 40:
+            if deadline - time.monotonic() < (95 if c["kind"] == "story" else 40):
                 print("Time reserved for restoring the voice. Remaining lines unplayed.")
                 break
             print("begin", c["id"], flush=True)

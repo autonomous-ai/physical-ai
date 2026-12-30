@@ -1,0 +1,240 @@
+[
+ {
+  "id": "low-01",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, the baby is asleep. Whisper to me, what's the capital of France?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-02",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what do bees do in winter?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "aloud",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-03",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a secret, but whisper it."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-04",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, whisper good night to me."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-05",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, everybody is sleeping. In a whisper, what do owls eat?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-06",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how long does it take to boil an egg?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "aloud",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-07",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, can you whisper? Say something nice in a whisper."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-08",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, whisper a very short ghost story."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-09",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what's a good name for a goldfish?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "aloud",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-10",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, we're in a library, so whisper. How many days are in a leap year?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-11",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, whisper to me what you'd do on a rainy day."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-12",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, my sister mustn't hear this. Whisper, what makes a good birthday present?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-13",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, why do cats purr?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "aloud",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "low-14",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me in a whisper why the sky is blue."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a whisper",
+  "want": "whisper",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]
