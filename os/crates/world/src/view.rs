@@ -716,8 +716,12 @@ impl Grown {
                 self.looked_elsewhere_us += at_us.saturating_sub(counted_us);
             }
             self.unseen_since.get_or_insert(at_us);
-            // For as long as a stay is held it has to have looked at their place, and to have seen nobody.
-            let held_us = STAY_US + self.looked_elsewhere_us;
+            // For as long as a stay is held it has to have looked at their place, and to have seen nobody. Whoever is only taken to be there
+            // still is so for ten minutes at most, as with a body that doesn't move: the lamp may never look there again.
+            let held_us = STAY_US
+                + self
+                    .looked_elsewhere_us
+                    .min(us(pai_msgs::RoomPresence::BODY_HOLDS_AT_MOST));
             let since = self.or_called(self.unseen_since);
             if since.is_some_and(|since| at_us.saturating_sub(since) < held_us) {
                 return;
