@@ -1342,9 +1342,11 @@ fn or_for_an_occasion(mut reminder: Value) -> Value {
 pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
     let mut tools = vec![
         // Its names stand with what each shows, before the talk ([`crate::library`]): told here too they were two lists.
+        // It said "On your own, nod for yes, headshake for no", and the marks that a move of its own is one of them. Once a call had
+        // words, that won: "I miss my dog" got a lean and "I'm so sorry." in the call, 12 of 40 that had been marked (our Qwen, 30 Dec).
         function(
             ACT,
-            "Do one of your acts, as named above: the one they ask for, or the nearest. On your own, nod for yes, headshake for no.",
+            "Do one of your acts, as named above: the one they ask for, or the nearest. What your body does of its own accord is a mark in your words and goes with its phrase: \"[nod] Yeah.\"",
             json!({"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
         ),
         function(

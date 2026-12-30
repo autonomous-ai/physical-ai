@@ -2371,6 +2371,33 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
     assert!(!system.contains("never told"));
 }
 
+/// A move of its own has one door, the mark in its words; the function is for the one they ask for. Told of both, it called
+/// where it had marked, and "[lean] I'm here" was a lean and then a line (12 of 40, our Qwen, 30 Dec, #13270).
+#[test]
+fn a_move_of_its_own_is_a_mark_and_the_function_says_so() {
+    let acts = library::todays();
+    let act = acts::tools(&acts, &[], &[])
+        .into_iter()
+        .map(|mut tool| tool["function"].take())
+        .find(|function| function["name"] == acts::ACT)
+        .unwrap();
+    let told = act["description"].as_str().unwrap();
+    assert!(told.contains("the one they ask for"), "{told}");
+    assert!(!told.contains("On your own"), "{told}");
+    assert!(marks::note(&acts).contains("What you say your body does, its mark does."));
+    // Its example is a mark that it knows, as every one it is shown.
+    let (words, marked) = marks::split(told.split('"').nth(1).unwrap(), &acts);
+    assert_eq!(words, "Yeah.");
+    assert_eq!(marked, [(marks::Marked::Act("nod".into()), 0)]);
+    // Nobody is left without a word: a call still needs its own.
+    assert!(
+        act["parameters"]["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("say"))
+    );
+}
+
 /// Who the lamp is comes from the robot's own file, whole and first, and only from there. That
 /// file is the stream's too, but nothing in it asks for the stream's form: the voice says every
 /// word the talker writes.
@@ -5912,12 +5939,8 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     let tools = acts::tools(&library::todays(), &[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
     assert!(told.contains("the one they ask for"), "{told}");
-    for name in ["nod", "headshake"] {
-        assert!(
-            told.contains(name) && library::todays().acts.iter().any(|act| act.name == name),
-            "{name}"
-        );
-    }
+    // The act it shows is one there is.
+    assert!(told.contains("[nod]") && library::todays().acts.iter().any(|act| act.name == "nod"));
 }
 
 /// "Look at me" is a look at a place of the one list's: the head turned to the person, asked of `body/move` with the line as its cause, so it ends with the body's

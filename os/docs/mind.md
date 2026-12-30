@@ -326,7 +326,10 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    still tell or ask something once it runs, what they hear meanwhile, as a look's. With no words of the model's beside
    the call, it is said as the act begins, by the one place a search's is (`search::say_of`, each act's in order),
    heard and kept as the answer's words, so `acts::said_already` skips the round after it, but only when every call of the round came with a `say` of its own: a timer set beside a move with none is still told in the round after (#13174); a skill is never given it,
-   and what is kept of the call to tell or compare later leaves it out. Two of the example moments are a move
+   and what is kept of the call to tell or compare later leaves it out. `act` is for the move they ask for; what its body
+   does of its own accord is a mark in its words and comes with the phrase, and the function says so itself. While it said "on your
+   own, nod for yes", a call that has words was used in place of the mark at 12 of 40 who told it of themselves (our Qwen,
+   30 December). Two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). Longer work a person gives
