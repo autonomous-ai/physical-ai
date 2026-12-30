@@ -61,6 +61,7 @@ fn quiet(generation: u64, session: &str, at: u64) -> QuietProof {
         observed_us: at,
         observed_since_us: 0,
         last_heard_us: None,
+        people: None,
         last_said_us: None,
         complete: true,
         admission_closed: true,

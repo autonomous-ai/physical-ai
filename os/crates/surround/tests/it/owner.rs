@@ -119,6 +119,7 @@ fn barrier(at: u64) -> ConfigurationBarrier {
         observed_since_us: at - CONFIGURATION_QUIET_US,
         observed_us: at,
         last_heard_us: None,
+        people: None,
         last_said_us: None,
         complete: true,
         admission_closed: true,

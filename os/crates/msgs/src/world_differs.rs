@@ -12,8 +12,10 @@ use serde_json::{Value, json};
 /// like any other: that somebody has gone, or that a part no longer says anything, is a change too.
 type Fact = (&'static str, fn(&Value) -> Value);
 
-const FACTS: [Fact; 23] = [
+const FACTS: [Fact; 24] = [
     ("somebody is here", |w| w["here"]["someone"].clone()),
+    // One more who sits down beside somebody, or one of them who has gone: a number that holds through each turn of the head.
+    ("how many are here", |w| w["here"]["people"].clone()),
     // Who comes, goes and is known are events, and held till they're sure: here each face lost for a look would be one more.
     ("a photo to ask about", |w| {
         let mut all = each(&w["people"], |one| one["photo"].clone());
@@ -344,6 +346,7 @@ mod tests {
     fn each_fact_that_counts_is_a_change_of_its_own() {
         for (at, value, name) in [
             ("/here/someone", json!(false), "somebody is here"),
+            ("/here/people", json!(2), "how many are here"),
             ("/people/0/photo", json!("asked"), "a photo to ask about"),
             ("/conversation_open", json!(true), "a talk"),
             (

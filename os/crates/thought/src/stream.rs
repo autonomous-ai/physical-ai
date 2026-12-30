@@ -7409,7 +7409,7 @@ pub fn picture(world: &Value) -> String {
         air.remove("stuffy_since_us");
     }
     if let Some(Value::Object(here)) = picture.get_mut("here") {
-        here.retain(|field, _| field == "someone");
+        here.retain(|field, _| field == "someone" || field == "people");
     }
     if let Some(Value::Object(seen)) = picture.get_mut("seen") {
         seen.remove("light");

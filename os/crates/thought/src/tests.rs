@@ -573,6 +573,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
         last_heard_us: None,
+        people: None,
         seen_empty: false,
     };
     let world = json!({"people_in_view": 0, "here": here});

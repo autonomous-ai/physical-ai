@@ -4,6 +4,7 @@
 //! was said by a person or the lamp is in `world/state`'s `happened` alone ([`happened`], contract
 //! 0.149), which stays on the lamp: the newest entries, until a forget or newer ones take them out. No word reaches the journal, a
 //! diagnostic or a file kept.
+mod at_once;
 mod changes;
 pub mod contract;
 mod happened;

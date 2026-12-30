@@ -240,6 +240,8 @@ impl MusicSeen {
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
+    /// How many were in view together.
+    at_once: crate::at_once::AtOnce,
     /// Whether it can make out sounds in the room.
     pub(crate) ears: crate::listening::Ears,
     pub(crate) under_way: UnderWay,
@@ -680,6 +682,7 @@ impl Grown {
             unseen_since_us: None,
             last_sign_us: None,
             last_heard_us: None,
+            people: None,
             seen_empty: false,
         });
         match was {
@@ -856,6 +859,8 @@ impl Grown {
         {
             self.face_at = Some((at_us, middle_of(face)));
         }
+        let near = seen.iter().filter(|face| face.height >= NEAR_SHARE);
+        self.at_once.look(near.count(), at_us);
         self.faces = Some((at_us, seen));
         self.on_one_body();
         self.two_are_two();
@@ -2096,6 +2101,7 @@ impl World {
         if !senses.may_see() {
             self.mouths.forget(at_us);
             self.grown.camera_shut_us = at_us;
+            self.grown.at_once.over();
         }
     }
 
@@ -2442,6 +2448,7 @@ impl World {
                 .filter(|felt| *felt >= here.since_us),
             unseen_since_us: self.unseen_since,
             last_sign_us,
+            people: grown.at_once.people(now_us).filter(|_| here.someone),
             // From when they are no longer taken to be there: the stay goes on for a minute more, and in that minute "people
             // have talked, not to you" was told without what they had said to it (Builder 3 on #13038).
             last_heard_us: (unseen.filter(|_| last_sign_us.is_some() || !here.someone))

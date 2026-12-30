@@ -378,6 +378,7 @@ async fn configuration_applies_only_after_private_owner_selection_and_fresh_capa
                     observed_since_us: NOW - 45_000_000,
                     observed_us: NOW,
                     last_heard_us: None,
+                    people: None,
                     last_said_us: None,
                     complete: true,
                     admission_closed: true,

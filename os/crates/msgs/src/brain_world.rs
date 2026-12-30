@@ -677,6 +677,11 @@ pub struct WorldHere {
     /// there with their face down is no longer counted, and is there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seen_empty: bool,
+    /// With someone here: how many are, by how many near ones were in one look together for two seconds within the last minute
+    /// (contract 0.569). Two of whom the eyes never see more than one at a time are one, so there may be more. Absent when no look
+    /// has shown it: they were heard or felt, or have only just come.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<u16>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says

@@ -1233,6 +1233,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
             last_heard_us: None,
+            people: None,
             seen_empty: false,
         })
     };
@@ -10663,4 +10664,32 @@ fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() 
             assert_ne!(told[1], "f1", "lost {lost}");
         }
     }
+}
+
+/// Two sit at a desk and the head turns between them, so that each face is lost and found under another number: they are two all the time,
+/// and the third who sits down is one more, once. With nobody there no number is told.
+#[test]
+fn how_many_are_here_holds_through_each_turn_of_the_head() {
+    let mut run = Replay::new();
+    let mut told = Vec::new();
+    for tenth in (0..4_000).step_by(2) {
+        let (s, now) = (tenth / 10, T0 + tenth * S / 10);
+        // Each stretch of ten seconds has faces of its own; in the first three nobody is seen.
+        let sit = match s {
+            _ if s % 10 < 3 => 0,
+            0..150 => 2,
+            150..250 => 3,
+            _ => 0,
+        };
+        let faces: Vec<Value> = (0..sit)
+            .map(|n| face_json(&format!("f{}-{n}", s / 10), 0.3, false, None))
+            .collect();
+        run.feed(Input::Faces, "eyes", now, json!({"faces": faces}));
+        run.presence(now, sit > 0, 0);
+        let people = run.world.view(now, false).here.and_then(|here| here.people);
+        if told.last() != Some(&people) {
+            told.push(people);
+        }
+    }
+    assert_eq!(told, [None, Some(2), Some(3), None]);
 }

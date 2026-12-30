@@ -138,6 +138,7 @@ impl Sense {
                         last_sign_us: (!said.someone)
                             .then(|| at_us - u64::from(said.nobody_s) * 1_000_000),
                         last_heard_us: None,
+                        people: None,
                         seen_empty: said.seen_empty,
                     });
                 }

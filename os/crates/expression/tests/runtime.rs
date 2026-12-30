@@ -80,6 +80,7 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
         unseen_since_us: None,
         last_sign_us: None,
         last_heard_us: None,
+        people: None,
         seen_empty: false,
     });
     view
