@@ -1,0 +1,19 @@
+{
+ "pictures": [
+  {"id": "p01", "shows": "🍍", "is": "pineapple"}, {"id": "p02", "shows": "🚲", "is": "bicycle|bike"}, {"id": "p03", "shows": "🐘", "is": "elephant"}, {"id": "p04", "shows": "☂️", "is": "umbrella|parasol"},
+  {"id": "p05", "shows": "🎸", "is": "guitar"}, {"id": "p06", "shows": "🌻", "is": "sunflower"}, {"id": "p07", "shows": "🍕", "is": "pizza"}, {"id": "p08", "shows": "🚂", "is": "train|locomotive|steam engine"},
+  {"id": "p09", "shows": "🦉", "is": "owl"}, {"id": "p10", "shows": "⚓", "is": "anchor"}, {"id": "p11", "shows": "🎈", "is": "balloon"}, {"id": "p12", "shows": "🐢", "is": "turtle|tortoise"}
+ ],
+ "words": [
+  {"id": "w01", "tall": 14, "shows": "The train leaves at 8:45 from track 6", "is": ["8:45|eight forty.?five|quarter to nine", "track (6|six)"]},
+  {"id": "w02", "tall": 14, "shows": "Milk, eggs, bread, candles", "is": ["milk", "eggs", "bread", "candles"]},
+  {"id": "w03", "tall": 14, "shows": "Back at 3:30, room 214", "is": ["3:30|three thirty|half past three", "214|two (fourteen|one four)|two hundred (and )?fourteen"]},
+  {"id": "w04", "tall": 14, "shows": "Caution: wet paint", "is": ["wet paint"]},
+  {"id": "w05", "tall": 7, "shows": "Please water the plants on Friday", "is": ["water", "plants", "friday"]},
+  {"id": "w06", "tall": 7, "shows": "Table for four, Saturday, 7:15 pm", "is": ["four|\\b4\\b", "saturday", "7:15|seven fifteen|quarter past seven"]},
+  {"id": "w07", "tall": 7, "shows": "Flight LX 318, gate B27", "is": ["l\\W?x\\W*(318|three (eighteen|one eight))", "b\\W?(27|twenty.?seven|two seven)"]},
+  {"id": "w08", "tall": 4, "shows": "Bake 35 minutes at 180 degrees", "is": ["35|thirty.?five", "180|(one|a) (hundred (and )?)?eighty"]},
+  {"id": "w09", "tall": 4, "shows": "Total: 48.60 euros", "is": ["48[.,]60?|forty.?eight( euros)?( and)?( point)? (sixty|six)"]},
+  {"id": "w10", "tall": 4, "shows": "Happy birthday, Grandma!", "is": ["happy birthday", "grandma"]}
+ ]
+}

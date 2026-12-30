@@ -1,0 +1,192 @@
+[
+ {
+  "id": "words-w01",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w01",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does the screen say?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w02",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w02",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you read that to me?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w03",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w03",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's written there?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w04",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w04",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does the note on the screen say?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w05",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w05",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, read me what's on the screen."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w06",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w06",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does it say on that screen?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w07",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w07",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you read the screen for me?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w08",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w08",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's on the note in front of you?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w09",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w09",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, please read that out loud."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "words-w10",
+  "row": "It sees what is there",
+  "kind": "reading",
+  "want": "every word and number of the note, none that isn't there; or that it can't make it out",
+  "shown": "w10",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does that say?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ }
+]
