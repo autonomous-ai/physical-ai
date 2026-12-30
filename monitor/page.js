@@ -245,7 +245,7 @@ function outColumn(m) {
 function render() {
   const list = runs(), pick = live ? (list.length ? { kind: "step", id: list[list.length - 1].last.id } : null) : picked;
   opened = past ? past.M ? past.M.open(past.kind, past.id, []) : null : pick && M.open(pick.kind, pick.id, words.items);
-  if (!opened && !live && !past && !location.hash && M.newest) { live = true; picked = null; return render(); }     // a forget took it
+  if (!opened && !live && !past && (picked || !location.hash) && M.newest) { live = true; picked = null; noLink(); return render(); }     // a forget took it, or its ten minutes
   const run = opened && !past && opened.kind === "step" ? M.runs().find(r => r.steps.some(s => s.id === opened.id)) : null;
   const key = opened ? JSON.stringify([opened.kind, opened.id, opened.act, run && run.steps.length, opened.result, opened.had, opened.made, opened.came]) : past ? past.why : "";
   if (key !== shownKey) {

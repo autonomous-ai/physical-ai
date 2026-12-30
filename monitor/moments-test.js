@@ -270,6 +270,14 @@ test("a thought out of the day's record opens as one of the last 10 minutes does
   assert.equal(m.kind("e8-999"), null);
 });
 
+test("a thought keeps its own time though the robot started again since the one before it", () => {
+  const start = T - 60000, now = r => Object.assign({}, r, { at_us: (r.at_ms - 1 - start) * 1000 });      // its clock began a minute ago
+  const one = Object.assign({}, THOUGHT, { rows: THOUGHT.rows.map(now) }), o = recorded(one).open("step", "e8-321", []), was = recorded(THOUGHT).open("step", "e8-321", []);
+  assert.ok(Math.abs(o.at - was.at) < 5, String(o.at - was.at));
+  assert.deepEqual(o.made.answers, was.made.answers);
+  assert.deepEqual(o.had.facts.filter(r => r.values.some(v => v.changed)).map(r => r.name), ["room"]);
+});
+
 test("a line out of the record has its words from what pai-mind was asked, and the world it was told of", () => {
   const m = recorded({ parts: {}, rows: [
     row("h-3", "verdict", 50, "act", { line: "h-3", called: { open: true, why: "name" } }),

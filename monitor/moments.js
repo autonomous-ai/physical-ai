@@ -521,9 +521,10 @@
   // moment opens as one of the last 10 minutes does. What a row doesn't hold (the picture, the feeling) is not made up.
   function recorded(got) {
     const m = new Moments(), parts = got.parts || {}, asks = new Map(), rows = [...(got.prior || []), ...got.rows].sort((a, b) => a.at_ms - b.at_ms);
-    const less = rows.filter(r => r.at_us).map(r => r.at_ms - r.at_us / 1000);
+    // The robot's own clock begins anew when it starts, so the thought before goes by the time its rows were written
+    const less = got.rows.filter(r => r.at_us).map(r => r.at_ms - r.at_us / 1000);
     if (less.length) m.offset = Math.min(...less);
-    const add = (topic, at, body) => m.add(["m", topic, at, body]), at = r => m.unix(r.at_us, r.at_ms);
+    const add = (topic, at, body) => m.add(["m", topic, at, body]), before = new Set(got.prior || []), at = r => before.has(r) ? r.at_ms : m.unix(r.at_us, r.at_ms);
     const thought = r => r.by === "stream" && /\d$/.test(r.id), known = new Set();
     for (const r of rows) if (r.what === "turn" && parent(r.id) !== r.id) {
       const n = /-(\d+)$/.exec(r.id), up = parent(r.id);
