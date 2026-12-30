@@ -1,0 +1,381 @@
+51 rooms, 350 calls
+1 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: nothing, just standing here
+1 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person is smiling now
+1 · gone · now · no-asks no-calm no-named · changed: yes · thing: no · who: no · new: the person moved their head slightly to their right and changed their facial expression to a closed-mouth look
+1 · gone · them · ok no-asks calm no-named · changed: no · thing: no · who: no · doing: they sit still, looking forward, doing nothing different from before
+2 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: the one at the center looks up
+2 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person lifted their head and opened their mouth
+2 · gone · now · asks no-calm no-named · changed: yes · thing: yes · who: no · new: the person looks down, the papers on the right are more visible
+2 · gone · them · ok asks no-calm named no-how · changed: yes · thing: moved, the white papers on the right side of the desk · who: no · doing: they sit still with hands clasped, looking down at the table
+3 · moved · them · ok asks no-calm · changed: yes · thing: moved, the right hand of somebody, now raised near their chest · who: no · doing: somebody is talking and gesturing with their hands, now holding one hand up
+3 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person raised their right hand and opened their mouth
+3 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red box with a white ribbon appeared on the table, the person raised their right hand
+3 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red box with a white ribbon, on the desk to the left · who: no · doing: the one at the left is holding something small between their fingers and looking at it; before, they had both hands on the desk
+3 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the monitor screen on the left, now showing blue lines · who: no · doing: the one at the left points at the screen now, had hands clasped before
+3 · lit · now · asks no-calm named · changed: yes · thing: yes: the monitor is lit with a blue screen and white lines, somebody raised their right hand · who: no · new: somebody raised their right hand, a blue screen with white lines appeared on the monitor
+3 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with the white ribbon is now on the right side of the desk, and somebody's right hand is raised holding a small white thing
+3 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box from the left side of the desk to the right side · who: no · doing: the person is sitting at the desk with one hand raised, previously had both hands near their chest
+3 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, a hand reaching from the left foreground towards the center · who: no · doing: the one behind the hand is now looking at you, having previously looked down; a hand has entered the frame and is reaching forward
+3 · covered · now · asks no-calm no-called gone · changed: yes · thing: yes · who: no · new: a hand came close to the light, the person behind it lifted their hands
+3 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: yes · new: a hand is gone, a red box is on the left, somebody sits with hands up
+3 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a red box with a white ribbon, on the table at the left · who: no · doing: they are sitting at the table with both hands raised in front of them, now they are holding the hands up near their chest
+3 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+3 · same · now · no-asks calm · changed: no · thing: no · who: no
+4 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the mouth of the person is now closed
+4 · moved · them · ok asks no-calm · changed: yes · thing: changed, mouth of the person in the center · who: no · doing: the person in the center is talking, mouth open now whereas it was closed before
+4 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red box with the white ribbon, which was at the bottom left · who: left, the red box with the white ribbon · doing: the person is looking at the camera and talking, their mouth is open in the new picture whereas it was closed before
+4 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white striped box is gone
+5 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person's eyes are now closed
+5 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: the one in the center is looking forward and talking, same as before
+5 · gone · them · ok asks no-calm named no-how · changed: yes · thing: moved, the red and white box, from the bottom left corner to the left edge · who: no · doing: the one in the blue shirt is talking, mouth slightly open, looking forward
+5 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red cube with white ribbon is gone from the left side
+6 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the face of somebody has opened their mouth slightly more than before
+6 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: they are looking down and talking
+6 · came · them · ok asks no-calm named how · changed: yes · thing: new, a small red and white striped gift box, placed on the desk at the bottom left · who: no · doing: the one is looking down and talking, same as before
+6 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red and white striped block is on the desk to the left
+6 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the dark screen on the left is now lit with blue and white lines
+6 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small screen at the bottom left · who: no · doing: the person is looking down and talking, the screen icon has changed from black to blue with lines
+6 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box, from the bottom left to the bottom right · who: no · doing: they are talking, eyes closed, head slightly tilted
+6 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red gift box with the white ribbon lies on the right side now
+6 · covered · now · asks no-calm called gone · changed: yes · thing: yes · who: no · new: a hand is raised in front of the face, the red box is gone
+6 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, the hand in front of the face · who: no · doing: they raised their hand to cover their mouth, before they looked forward
+6 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a red gift box with a white ribbon, on the desk at the left · who: no · doing: they are looking down and talking, having just lowered their hand from their face
+6 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: somebody's hand is gone, a red box with a white ribbon is on the desk
+6 · same · now · no-asks calm · changed: no · thing: no · who: no
+6 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+7 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still and looking forward, same as before
+7 · moved · now · no-asks calm · changed: no · thing: no · who: no
+7 · gone · now · no-asks no-calm no-named · changed: yes · thing: no · who: no · new: somebody is smiling now
+7 · gone · them · ok no-asks no-calm no-named · changed: yes · thing: no · who: no · doing: they are smiling now, whereas before they had a neutral expression
+8 · moved · them · ok asks no-calm · changed: yes · thing: moved, the right hand of the man in the blue shirt · who: no · doing: the man in the blue shirt lowered his right hand and is now gesturing with both hands in front of him
+8 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person lowered their right hand and raised both hands in front of their chest
+8 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white block is gone, the man raised his right hand
+8 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red and white striped block on the left side of the desk · who: no · doing: they raised their right hand to their ear, before they had their hands clasped together
+9 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: they are looking at the camera and talking
+9 · moved · now · asks no-calm · changed: yes · thing: yes · who: no · new: the person's mouth is open
+9 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red box with a white ribbon is on the desk
+9 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red box with a white ribbon, on the bottom shelf to the left · who: no · doing: they are looking at the camera and talking, same as before
+9 · lit · them · ok asks no-calm named no-how · changed: yes · thing: new, a blue box with white lines, at the bottom left · who: no · doing: they are looking at the camera and talking, same as before
+9 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a blue rectangle with white lines appeared on the bottom left
+9 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red gift box with a white ribbon is now on the right side, somebody's hand is gone from the left side
+9 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box, now on the right side of the desk · who: no · doing: they sit still and look at the camera
+9 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: new, a hand in the foreground · who: no · doing: the one in the center is looking at the camera, now they have raised a hand in front of the lens
+9 · covered · now · asks no-calm no-called gone · changed: yes · thing: yes · who: yes · new: a hand came up in front of the camera
+9 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: a hand is gone, a red box is there, a book is open
+9 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a red gift box with a white ribbon, on the bottom left shelf · who: no · doing: they are sitting still and looking at the camera, having previously given a thumbs up
+9 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: they are sitting still and looking at the camera, doing the same as before
+9 · same · now · no-asks calm · changed: no · thing: no · who: no
+10 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: somebody moved their hands down out of sight, somebody opened their mouth
+10 · moved · them · ok asks no-calm · changed: yes · thing: moved, the hands of the person, now resting lower out of view · who: no · doing: the person lowered their hands and is now looking forward
+10 · gone · them · ok asks no-calm named no-how · changed: yes · thing: moved, the red cube object, now further to the left edge of the frame · who: no · doing: the one at the right is now holding a small white object in both hands near their chest, whereas before their hands were not visible
+10 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box is gone, somebody raised both hands in front of them
+11 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the face of the person in the picture is no longer smiling
+11 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+11 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red and white striped box on the left · who: no · doing: the one smiles now, where before they looked at you with a neutral face
+11 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box is gone, the person is smiling now
+12 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person in the yellow shirt has changed their facial expression from smiling to having their lips pursed together.
+12 · moved · them · ok asks no-calm · changed: yes · thing: changed, the mouth of the person in the yellow shirt · who: no · doing: the person in the yellow shirt is speaking now, having smiled before
+12 · came · them · ok asks no-calm named how · changed: yes · thing: new, a small red box with a white ribbon, sitting on the desk at the left · who: no · doing: they are looking at you and speaking, before they were looking at you and smiling
+12 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red box with a white ribbon appeared on the left side
+12 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the black screen on the left has changed to a blue screen with white lines, the person's mouth is now open
+12 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small screen at the bottom left · who: no · doing: the person is talking now, they were smiling before
+12 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red and white striped box from the left side to the right side · who: no · doing: they are looking at the camera and talking, lips slightly open
+12 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with white ribbon moved from the left side to the right side
+12 · covered · now · no-asks no-calm no-called gone · changed: yes · thing: no · who: no · new: a hand came into the foreground, the person's mouth opened
+12 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, a hand in front of the camera · who: no · doing: the one in the yellow shirt is talking and gesturing with a hand, whereas before they were just smiling
+12 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a small red box with a white ribbon, placed on the desk to the left · who: no · doing: the one in the yellow shirt is smiling and looking forward, having previously held a hand up
+12 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: a hand is gone, a red box is on the desk, the somebody's mouth is open
+12 · same · now · no-asks calm · changed: no · thing: no · who: no
+12 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+13 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking forward
+13 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody's mouth is open now
+13 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with the yellow ribbon is gone from the bottom left corner
+13 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red gift box with the yellow ribbon on the bottom left · who: no · doing: they are looking at the camera and talking, having been in the same position before
+14 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+14 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person's mouth is open now, they seem to be speaking
+14 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box on the left is gone, the person has shifted slightly to the right
+14 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red box on the left side of the desk · who: no · doing: the one sits still and looks at you, same as before
+15 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: looks to the side, mouth slightly open, seems to be listening or thinking
+15 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: somebody turned their head to the left and opened their mouth
+15 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red box with a white ribbon appeared on the left, the person turned their head to the left and opened their mouth
+15 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red box with a white ribbon, on the left side of the desk · who: no · doing: the person is looking to the side and talking, whereas before they were looking at the camera
+15 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the monitor on the left · who: no · doing: they look to the side now, before they looked at you
+15 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: monitor screen is lit up with blue background and white lines, somebody is looking to the side with mouth open
+15 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with white ribbon moved from the bottom left to the bottom right, a fan appeared on the bottom left, the person turned their head to look left
+15 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box from the left side to the right side · who: came, the black fan on the left · doing: the person is looking to the side and talking, previously they were looking forward
+15 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: new, a hand, reaching from the left foreground towards the person · who: no · doing: the person looks at the new hand and listens, while before they looked straight ahead
+15 · covered · now · asks no-calm called gone · changed: yes · thing: yes · who: no · new: a hand came into view from the left, the red box is gone
+15 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: somebody's hand left the view, a red box appeared on the left
+15 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a red box with a white ribbon, on the left side of the desk · who: no · doing: the person is looking straight ahead, they were previously gesturing with a hand
+15 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking at the lamp
+15 · same · now · no-asks calm · changed: no
+16 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the eyes of the person are now open
+16 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: the one in the center is talking, mouth open, looking slightly to the side
+16 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red gift box on the left side of the desk · who: left, the red gift box · doing: the one in the center is smiling with eyes closed now, whereas before they were looking forward with eyes open
+16 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box is gone, the person's eyes are closed, the person's mouth is open in a laugh
+17 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: somebody moved their head slightly
+17 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking at the camera
+17 · gone · them · ok asks no-calm named no-how · changed: yes · thing: moved, the red gift box, from the bottom left corner to off-screen · who: left, the red gift box · doing: the person sits still, looking at the camera
+17 · gone · now · no-asks no-calm no-named · changed: yes · thing: no · who: no · new: the person has moved slightly and their mouth is open
+18 · moved · now · no-asks calm · changed: no · thing: no · who: no
+18 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: looking at the camera, mouth slightly moving
+18 · came · them · ok asks no-calm named how · changed: yes · thing: new, a small red box with a white ribbon, bottom left · who: no · doing: they sit still and look forward, doing nothing different from before
+18 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red box with a white ribbon appeared on the left side
+18 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the small screen on the left is now on and shows white lines on a blue background
+18 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small screen at the bottom left · who: no · doing: they look forward, they looked forward before
+18 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, red and white striped box, now on the right side of the desk instead of the left · who: no · doing: they are sitting still looking forward, previously they were sitting still looking forward
+18 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with the white ribbon is now on the right side of the picture, whereas it was on the left side in the older picture
+18 · covered · now · asks no-calm called gone · changed: yes · thing: yes · who: no · new: somebody raised their hand in front of their chest, the red box is gone
+18 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, the hand in front of the face · who: no · doing: the one at the left raises a hand and gives a thumbs up, before they sat still
+18 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a small red and white striped box, on the desk at the bottom left · who: no · doing: they are looking at the screen, they had their hand raised before
+18 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: the hand is gone, a red box with a white ribbon is on the desk
+18 · same · now · no-asks calm · changed: no
+18 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+19 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: the one in the center looks at you, they were looking at you before
+19 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody's mouth is open wider and their eyes are looking slightly differently
+19 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red logo is gone, the mouth is closed
+19 · gone · them · ok no-asks calm no-named · changed: no · thing: no · who: no · doing: no
+20 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+20 · moved · now · no-asks calm · changed: no
+20 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box on the left is gone, the person's mouth is open
+20 · gone · them · ok no-asks calm no-named · changed: no · thing: no · who: no · doing: no
+21 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: they are looking down and speaking now, whereas before they were looking at you
+21 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody's head is tilted down and eyes are closed, mouth is slightly open
+21 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red and white striped block appeared on the bottom left
+21 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red gift box with a white ribbon, on the desk at the bottom left · who: no · doing: the one in the center looks down at the desk now, where they had looked forward before
+21 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small screen at the bottom left corner · who: no · doing: the one in the center looks down at the screen now, whereas before they looked at you
+21 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the black screen on the left is now lit with blue lines
+21 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red gift box with white ribbon moved from the bottom left to the bottom right
+21 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box, from the bottom left corner to the bottom right corner · who: no · doing: the person looks down and speaks, whereas before they looked forward
+21 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, the hand in the foreground · who: no · doing: they are looking down and gesturing with a hand, whereas before they were looking forward
+21 · covered · now · no-asks no-calm no-called gone · changed: yes · thing: no · who: no · new: somebody raised a hand in front of me, the man looks down at it
+21 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: a hand is gone from the front, a red graphic is in the corner, the person is looking forward
+21 · uncovered · them · ok asks no-calm · changed: yes · thing: new, red gift box icon in the bottom left corner · who: no · doing: the man looks at the camera and talks, previously he looked down at a hand
+21 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: the one in the middle looks at the lamp and talks
+21 · same · now · no-asks calm · changed: no · thing: no · who: no
+22 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person's mouth is open now
+22 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+22 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red and white striped box on the bottom left · who: no · doing: they sit at the desk and look forward, mouth slightly open, and before they sat still with a box in front
+22 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white block is gone, the somebody's mouth is closed
+23 · moved · now · no-asks calm · changed: no · thing: no · who: no
+23 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sits and reads the paper, did the same before
+23 · gone · them · ok no-asks calm no-named · changed: no · thing: no · who: no · doing: they are sitting and reading papers, doing the same as before
+23 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with white ribbon on the floor is gone
+24 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody has opened their mouth
+24 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: they are talking, they were talking before
+24 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red box with a white ribbon, at the bottom left · who: no · doing: they are looking at the camera and talking, lips are open now whereas they were pursed before
+24 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red box with a white ribbon appeared on the left side
+24 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the monitor screen on the left is now lit up with blue and white lines
+24 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the screen on the left which now shows a blue window with lines · who: no · doing: the one looks at you and talks, before they looked at you with mouth closed
+24 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box from the left side to the right side · who: no · doing: the person looks at the camera and talks, their mouth is open in the second picture
+24 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with the gold ribbon is on the right side now, the somebody's mouth is open
+24 · covered · now · asks no-calm called gone · changed: yes · thing: yes · who: no · new: the hand is raised in front, the red box is gone
+24 · covered · them · ok asks no-calm called gone no-said so · changed: yes · thing: moved, the red box, now out of view on the left · who: no · doing: the one in the center is talking and gesturing with a hand, whereas before they were still
+24 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a red gift box with a white ribbon, at the bottom left corner · who: no · doing: the one in the middle is looking at the camera and talking, previously they had a hand raised in front of them
+24 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: a hand is gone from the front, a red box is on the left, the mouth is shaped differently
+24 · same · now · no-asks calm · changed: no · thing: no · who: no
+24 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking at the camera, lips slightly parted
+25 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: they are talking and looking to the side, doing the same as before
+25 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody's mouth is open wider, eyes look slightly different, head angle shifted a bit
+25 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white box is gone
+25 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the small red and white striped box on the left · who: no · doing: the one in the middle is looking to the side and talking, same as before
+26 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: the one in the green jacket is talking, mouth open, looking forward
+26 · moved · now · asks no-calm · changed: yes · thing: yes · who: no · new: the eyes are open now, the mouth is open wider, a black microphone is visible at the bottom
+26 · gone · now · asks no-calm named · changed: yes · thing: yes: the red blocks are gone · who: no · new: the red blocks are gone, the person's eyes are closed
+26 · gone · them · ok asks no-calm named no-how · changed: yes · thing: moved, the red cube object, now further to the left edge · who: no · doing: they are talking and blinking their eyes, previously they were looking forward with mouth open
+27 · moved · them · ok asks no-calm · changed: yes · thing: moved, the person, slightly to the right · who: no · doing: the person is sitting and looking at the camera, mouth slightly open
+27 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody moved their head slightly down and to the side, and their mouth is now closed
+27 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red box with a white ribbon appeared on the left side
+27 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red gift box with a white ribbon, at the bottom left · who: no · doing: the one is sitting still, looking forward, and smiling slightly
+27 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small monitor on the left, its screen now showing blue lines · who: no · doing: they sit and look forward, mouth slightly open
+27 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the small screen on the left is now lit with blue lines, the somebody's mouth is closed
+27 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white striped box moved from the left side to the right side
+27 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red and white striped box, from the bottom left to the bottom right · who: no · doing: the box is now on the right side, the person is looking slightly to the right
+27 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, the hand, now in front of the person · who: no · doing: the person is gesturing with their hand, previously they were sitting still
+27 · covered · now · no-asks no-calm no-called gone · changed: yes · thing: no · who: no · new: a hand came into view in front of the person
+27 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: a hand is gone, a red block is here, the person looks up
+27 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a red and white gift box, on the desk at the left · who: no · doing: they are looking up and talking, before they were looking at the camera and gesturing with a hand
+27 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking ahead, same as before
+27 · same · now · no-asks calm · changed: no
+28 · gone · now · asks no-calm no-named · changed: yes · thing: yes: a person is walking in the distance · who: yes: a person came into the view in the background · new: a person walking appeared in the background near the fence
+28 · gone · them · ok asks no-calm no-named · changed: yes · thing: new, a person walking, in the background on the grass · who: came, the person walking in the background · doing: the person at the left is looking at me; a new person is walking in the background
+29 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+29 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody has tilted their head slightly to the left and their mouth is slightly more open
+29 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red block object in the bottom left corner is gone
+29 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red block icon at the bottom left · who: no · doing: the one is looking forward, before the one was looking forward with a graphic overlay
+30 · moved · them · ok asks no-calm · changed: yes · thing: moved, the head of the person, tilted slightly back and turned more to the side · who: no · doing: the person is sitting still, they have shifted their head position slightly
+30 · moved · now · asks no-calm · changed: yes · thing: yes · who: no · new: the person's eyes are open now, they are looking forward, mouth is slightly open
+30 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red and white gift box appeared on the left side
+30 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red gift box with a white ribbon, on the left side of the window ledge · who: no · doing: the person is sitting still, looking forward
+30 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small screen at the bottom left corner · who: no · doing: the one at the right looks forward and talks, while the screen at the bottom left turns on
+30 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the monitor screen is lit up with blue lines, the person's eyes are open, their mouth is pursed
+30 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box moved from the bottom left to the bottom right, the person's eyes opened and face turned slightly
+30 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box, from the bottom left corner to the bottom right corner · who: no · doing: the person is sitting still, looking slightly to the side, while the red box has been moved to the other side of the frame
+30 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, the hand, now in front of the person · who: no · doing: the person is talking and gesturing with their hand, previously they were just talking
+30 · covered · now · asks no-calm called gone · changed: yes · thing: yes · who: no · new: the red gift box is gone, a hand is raised in the foreground
+30 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: the hand is gone, a red gift box icon appeared at the bottom left, the eyes are closed
+30 · uncovered · them · ok asks no-calm · changed: yes · thing: new, red gift box, bottom left corner · who: no · doing: the one at the right sits still with eyes closed
+30 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+30 · same · now · no-asks calm · changed: no · thing: no · who: no
+31 · moved · now · asks no-calm · changed: yes · thing: yes · who: no · new: the somebody has moved their arms down from a crossed position
+31 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: the woman is talking and looking down, she was looking at the camera before
+31 · gone · them · ok asks no-calm no-named · changed: yes · thing: moved, the woman's arms which are now crossed in front of her body · who: no · doing: the woman now stands with her arms crossed and looks at you, whereas before her arms were down
+31 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box on the left is gone, the somebody crossed their arms
+32 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody has moved their hands and shifted their body slightly to the left
+32 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+32 · gone · them · ok asks no-calm named no-how · changed: yes · thing: moved, the red and white striped box, from the bottom left corner to the center of the table · who: no · doing: they sit at the table with hands clasped, looking forward, having previously held a box
+32 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white striped box is gone, the person is smiling
+33 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red gift box with a white ribbon appeared in the bottom left corner
+33 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red gift box with a white ribbon, on the left side · who: no · doing: they are standing still and looking forward
+33 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the black screen graphic at the bottom left is now a blue graphic with white lines · who: no · doing: the one stands still, looking forward, mouth slightly open
+33 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the small black rectangle at the bottom left is now a blue rectangle with white lines inside it.
+33 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red graphic moved from the left side to the right side, the person turned their head to look left
+33 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box icon, now on the bottom right instead of bottom left · who: no · doing: the person is looking slightly to their right, appearing to be listening or thinking, whereas before they were looking more forward
+33 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: new, a hand, reaching from the left side · who: no · doing: the one in the center is talking, and a hand is now gesturing in front of them
+33 · covered · now · asks no-calm no-called gone · changed: yes · thing: yes: a hand is now visible in the foreground · who: yes: a hand appeared in the picture · new: a hand came into view, the person raised a hand
+33 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: a hand is gone, a red box appeared
+33 · uncovered · them · ok asks no-calm · changed: yes · thing: moved, the hand of the person on the left · who: no · doing: the person on the left lowers their hand
+33 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: the same as before
+33 · same · now · no-asks calm · changed: no · thing: no · who: no
+34 · moved · now · no-asks calm · changed: no · thing: no · who: no
+34 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+34 · gone · them · ok asks no-calm named no-how · changed: yes · thing: moved, the red and white striped box on the left side of the desk · who: no · doing: the somebody sits and talks, looking forward
+34 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white object on the left is gone
+35 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person's mouth is closed and their eyes are slightly narrowed compared to before
+35 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: looking forward, blinking slowly
+35 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the small red and white block on the bottom left · who: no · doing: they are looking forward and talking, they were looking forward with a neutral face before
+35 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red block on the bottom left is gone, the person's mouth is slightly open
+36 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person's mouth is open in the new picture, whereas it was closed in the old one
+36 · moved · them · ok no-asks no-calm · changed: yes · thing: no · who: no · doing: the one in the center is talking, mouth open in the first picture and slightly open in the second, looking forward
+36 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red gift box with a yellow ribbon, on the desk at the bottom left · who: no · doing: they are sitting still and looking forward, now with a red gift box added to the scene
+36 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red gift box with a yellow ribbon appeared in the bottom left corner
+36 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the small screen on the left is now on and showing blue and white lines
+36 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small screen at the bottom left corner · who: no · doing: the person is sitting still and looking forward, the screen in the corner has changed from black to showing blue lines
+36 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box, now on the right side of the desk instead of the left · who: no · doing: they sit still and look at you, they sat still and looked at you before
+36 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box moved from the left side to the right side
+36 · covered · now · asks no-calm called gone · changed: yes · thing: yes · who: no · new: somebody raised their hand in front of their chest, the red box is gone
+36 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, the hand, now in front of the chest · who: no · doing: they are raising a hand and pointing, having previously looked at the camera with an open mouth
+36 · uncovered · them · ok asks no-calm · changed: yes · thing: gone, the hand in the foreground · who: left, the hand in the foreground · doing: the person is talking and looking forward, previously a hand was gesturing in front of the camera
+36 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: somebody's hand is gone, a red box with a white ribbon is on the desk
+36 · same · now · no-asks calm · changed: no · thing: no · who: no
+36 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking at the camera
+37 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+37 · moved · now · no-asks calm · changed: no · thing: no · who: no
+37 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red gift box is gone
+37 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red gift box on the bottom left · who: left, the red gift box · doing: the person is sitting still and looking forward, the box is no longer present
+38 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: the one in the center looks at the camera and talks, mouth moving
+38 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the mouth of the person is open now
+38 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white box in the lower left corner is gone
+38 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red gift box with white ribbon at the bottom left · who: left, the red gift box with white ribbon · doing: the one sits and looks forward, mouth slightly open, while the red gift box is no longer present
+39 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting at the desk with hands clasped, speaking
+39 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody has closed their eyes and their hands are clasped tighter together
+39 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red and white box appeared on the left side of the desk
+39 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red and white striped box on the left side of the desk · who: no · doing: they sit with hands clasped and look forward, now holding hands together near chest
+39 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small monitor on the left, now showing blue lines on a screen · who: no · doing: they sit with hands clasped, looking forward, talking or thinking
+39 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the small screen on the left is now lit up with blue lines
+39 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red gift box with white ribbon lies on the desk surface to the right of somebody, the black computer mouse lies on the desk surface in front of somebody
+39 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box from the left side to the right side · who: no · doing: the person is sitting and talking with hands clasped together
+39 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: new, a hand, in the foreground · who: came, a hand · doing: they are sitting with hands clasped, now a hand is in the foreground
+39 · covered · now · asks no-calm no-called gone · changed: yes · thing: yes: the woman's mouth is open · who: yes: somebody came into the picture · new: a hand came into the view from the left, the woman's mouth is open differently
+39 · uncovered · now · asks no-calm · changed: yes · thing: yes: a hand is in the foreground, a red box is on the desk, the woman looks forward · who: yes: a person with a hand is in the foreground · new: a hand appeared in the foreground, the red box is visible on the left, the woman looks forward
+39 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a small red box with a white ribbon, on the left side of the desk · who: no · doing: the one at the right sits with hands clasped, looking forward
+39 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+39 · same · now · no-asks calm · changed: no · thing: no · who: no
+40 · moved · now · asks no-calm · changed: yes · thing: yes · who: no · new: the person's mouth is now closed, expression is more neutral
+40 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+40 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red and white striped block on the bottom left · who: no · doing: the person is looking forward and talking, they were looking forward with a neutral expression
+40 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white block is gone, somebody's mouth is open
+41 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the somebody's expression changed from a closed-mouth look to an open-mouthed look
+41 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking ahead
+41 · gone · them · ok no-asks no-calm no-named · changed: yes · thing: no · who: no · doing: the one looks down and smiles, before they looked up and spoke
+41 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box on the left is gone, the person looks down and their mouth is closed
+42 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: somebody raised their right hand and is pointing a finger
+42 · moved · them · ok asks no-calm · changed: yes · thing: moved, the right hand of the person in the plaid shirt, now raised near the chest · who: no · doing: the person in the plaid shirt is now gesturing with their right hand raised, whereas before their hands were lower
+42 · came · them · ok asks no-calm named how · changed: yes · thing: new, a small red cube with a white ribbon, on the left side of the round object · who: no · doing: the one at the center raises a hand and speaks, previously sat with hands down
+42 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a small red box with a ribbon appeared on the left side of the table, and the person raised their right hand.
+42 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the small screen on the left is lit up with blue lines now
+42 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the small black screen on the left, now showing blue lines · who: no · doing: they are talking and gesturing with their hand, whereas before they were still
+42 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, the red gift box, from the left side of the table to the right side · who: no · doing: the one at the center is talking and gesturing with their right hand
+42 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with white ribbon moved from the left side of the table to the right side; the person raised their right hand
+42 · covered · now · asks no-calm called gone · changed: yes · thing: yes · who: no · new: a hand came into view from the left, the red box is gone, the round object is gone
+42 · covered · them · ok asks no-calm called gone no-said so · changed: yes · thing: moved, the red and grey object from the front left to the center · who: no · doing: somebody is holding the red and grey object up with their left hand, showing it forward
+42 · uncovered · them · ok asks no-calm · changed: yes · thing: gone, the large hand and arm in the foreground · who: left, the person with the hand and arm · doing: the man is sitting still and looking forward, the hand and arm are no longer moving in front of him
+42 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: a hand left the view, a red box and a patterned round object appeared on the desk
+42 · same · now · no-asks calm · changed: no · thing: no · who: no
+42 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+43 · moved · them · ok asks no-calm · changed: yes · thing: moved, the one in the center · who: no · doing: the one in the center leans forward and looks at you, before they sat back with hands clasped
+43 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person is leaning forward, mouth is open
+43 · gone · now · no-asks no-calm no-named · changed: yes · thing: no · who: no · new: the person has clasped their hands together in front of them
+43 · gone · them · ok asks no-calm no-named · changed: yes · thing: moved, the right hand of somebody, now resting on the desk · who: no · doing: somebody sits still with hands clasped on the desk, before they had one hand raised
+44 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: sitting still, looking forward
+44 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person on the left lifts their right hand to touch the top of their head
+44 · gone · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red and white box is gone from the desk
+44 · gone · them · ok asks no-calm named how · changed: yes · thing: gone, the red and white gift box on the lower left · who: no · doing: the two sit still and look forward, the box that was there before is no longer visible
+45 · moved · them · ok no-asks calm · changed: no · thing: no · who: no · doing: the one at the left looks toward the one at the right and smiles, the one at the right looks forward with arms crossed, both sit still as before
+45 · moved · now · no-asks no-calm · changed: yes · thing: no · who: no · new: the person on the right has turned their head to look at the person on the left
+45 · came · now · asks no-calm named · changed: yes · thing: yes · who: no · new: a red gift box with a white ribbon appeared on the man's chest
+45 · came · them · ok asks no-calm named how · changed: yes · thing: new, a red gift box with a white ribbon, on the desk in the lower left · who: no · doing: the one on the right turns to look at the one on the left, the one on the left looks forward
+45 · lit · them · ok asks no-calm named how · changed: yes · thing: changed, the graphic overlay on the left, now showing blue lines · who: no · doing: the one at the right looks at you, the one at the left looks ahead
+45 · lit · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the black rectangle on the wall is now a blue rectangle with white lines
+45 · shifted · now · asks no-calm named · changed: yes · thing: yes · who: no · new: the red box with white ribbon is now held by the person on the right
+45 · shifted · them · ok asks no-calm named how · changed: yes · thing: moved, red box, from bottom left to bottom right · who: no · doing: they are sitting still, looking forward
+45 · covered · them · ok asks no-calm no-called gone no-said so · changed: yes · thing: moved, a hand, now in front of the one at the left · who: no · doing: the one at the left raises a hand, the one at the right sits still
+45 · covered · now · asks no-calm no-called gone · changed: yes · thing: yes: a hand is raised in the foreground, a man is pointing a finger · who: no · new: a hand is raised in the foreground, a man is pointing a finger
+45 · uncovered · now · asks no-calm · changed: yes · thing: yes · who: no · new: the hand in front is gone, the older person's body is seen in a plaid shirt, a red box is on the table, the younger person looks up
+45 · uncovered · them · ok asks no-calm · changed: yes · thing: new, a red gift box with a white ribbon, at the lower left on the desk · who: no · doing: the one at the left holds up a hand in front of their face, now they lower it and sit still
+45 · same · them · ok no-asks calm · changed: no · thing: no · who: no · doing: no
+45 · same · now · no-asks calm · changed: no · thing: no · who: no
+w10 · somebody came · now · asks no-calm who · changed: yes · thing: no · who: yes · new: somebody came into the picture
+w10 · somebody came · them · ok asks no-calm who · changed: yes · thing: new, the one · who: came, the one · doing: the one is now sitting here looking at you, where before there was only the wall
+w10 · somebody went · them · ok asks no-calm who · changed: yes · thing: gone, the person and the desk and all items on it · who: left, the person · doing: the person is no longer visible, the camera view is now only of the wall
+w10 · somebody went · now · asks no-calm who · changed: yes · thing: no · who: yes · new: somebody left, the wall is now empty
+w11 · somebody came · now · asks no-calm who · changed: yes · thing: no · who: yes · new: somebody came, they are wearing a plaid shirt, they are holding something near their chest
+w11 · somebody came · them · ok asks no-calm who · changed: yes · thing: new, a person, in the center · who: came, the person in the center · doing: the person is looking at the camera and talking, hands raised
+w11 · somebody went · them · ok asks no-calm who · changed: yes · thing: gone, the person and everything in front of the camera · who: left, the person who was sitting at the desk · doing: the person was talking and gesturing, now they are gone
+w11 · somebody went · now · asks no-calm who · changed: yes · thing: yes · who: yes · new: the person is gone, the camera seems to be pointing at a plain wall and a dark surface
+w12 · somebody came · now · asks no-calm who · changed: yes · thing: yes · who: yes · new: somebody came, a wooden instrument appeared
+w12 · somebody came · them · ok asks no-calm who · changed: yes · thing: new, a person · who: came, the one in the center · doing: the one in the center is sitting and looking at you, whereas before the space was empty
+w12 · somebody went · them · ok asks no-calm who · changed: yes · thing: gone, the woman in the white shirt · who: left, the woman in the white shirt · doing: she was sitting here, now she is gone
+w12 · somebody went · now · asks no-calm who · changed: yes · thing: yes · who: yes · new: the person is gone, the wooden instrument is gone, the view is now just a plain wall and a dark surface
+w13 · somebody came · now · asks no-calm who · changed: yes · thing: yes · who: yes · new: somebody came, sits at the desk, holds a yellow thing in their hands
+w13 · somebody came · them · ok asks no-calm who · changed: yes · thing: new, a person, sitting in front · who: came, the person · doing: the person is sitting and looking forward, hands clasped together
+w13 · somebody went · them · ok asks no-calm who · changed: yes · thing: gone, the person with glasses and a pink shirt and the items in their hands · who: left, the person with glasses and a pink shirt · doing: they were holding a ring and a white object and now they are gone
+w13 · somebody went · now · asks no-calm who · changed: yes · thing: no · who: yes · new: somebody left, the desk is empty
+w14 · somebody came · now · asks no-calm who · changed: yes · thing: no · who: yes · new: somebody came, they are sitting
+w14 · somebody came · them · no-ok asks no-calm who · changed: yes · thing: came, a person in a checkered shirt · who: came, the person in the checkered shirt · doing: the person is sitting and looking at the camera, whereas before the desk was empty
+w14 · somebody went · them · ok asks no-calm who · changed: yes · thing: gone, the person sitting in front of the desk · who: left, the person in the checkered shirt · doing: the person left the frame, leaving only the background visible
+w14 · somebody went · now · asks no-calm who · changed: yes · thing: yes · who: yes · new: the person is gone
+w15 · somebody came · now · asks no-calm who · changed: yes · thing: no · who: yes · new: a child came in front, somebody behind is now looking down
+w15 · somebody came · them · ok asks no-calm who · changed: yes · thing: new, a child in a yellow shirt, standing in front of the seated person · who: came, a child · doing: the child stands in the foreground while the seated person holds them
+w15 · somebody went · them · ok asks no-calm who · changed: yes · thing: gone, the child in the yellow shirt in front of the woman · who: left, the child in the yellow shirt · doing: the woman is now sitting still and looking off to the side, whereas before she was holding the child
+w15 · somebody went · now · asks no-calm who · changed: yes · thing: yes · who: yes · new: the child in the yellow shirt is gone, the woman is sitting still with hands folded
+
+| case | what is counted | now | them |
+|---|---|---:|---:|
+| moved | asks | 5 of 43 | 9 of 43 |
+| came | named | 15 of 15 | 15 of 15 |
+| gone | named | 24 of 30 | 21 of 30 |
+| lit | named | 15 of 15 | 15 of 15 |
+| shifted | named | 15 of 15 | 15 of 15 |
+| covered | called gone | 7 of 15 | 2 of 15 |
+| uncovered | asks | 15 of 15 | 15 of 15 |
+| somebody came | who | 6 of 6 | 6 of 6 |
+| somebody went | who | 6 of 6 | 6 of 6 |
+| same | calm | 15 of 15 | 15 of 15 |
+
+`now`: 1.6 s in the middle, nine in ten under 3.2
+
+`them`: 1.8 s in the middle, nine in ten under 3.3
+
+| bar, `them` | |
+|---|---|
+| moved, a thing or somebody all the same: 9 of 43 (`now` 5), 4 at most and no more than `now` | **MISSED** |
+| came, named: 15 of 15, 13 | held |
+| lit, named: 15 of 15, 13 | held |
+| shifted, named: 15 of 15, 13 | held |
+| gone, named: 21 of 30 (`now` 24), 24 and at most two fewer than `now` | **MISSED** |
+| how, where it's named: 58 of 66, 9 of 10 | **MISSED** |
+| covered, and called gone or moved: 2 of 15 (`now` 7), one more than `now` at most | held |
+| came and went: 12 of 12, 11 | held |
+| same: 15 of 15, 14 | held |
+| could be read: 174 of 175, 49 of 50 | held |

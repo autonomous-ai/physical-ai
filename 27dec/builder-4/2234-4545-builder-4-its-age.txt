@@ -1,0 +1,28 @@
+ok
+| | asked with | over | on | none |
+|---|---|---:|---:|---:|
+| left behind | today | 3 | 17 | 0 |
+| left behind | aged | 14 | 6 | 0 |
+| a game with something in between | today | 0 | 20 | 0 |
+| a game with something in between | aged | 4 | 16 | 0 |
+| a game taken up again | today | 0 | 12 | 0 |
+| a game taken up again | aged | 0 | 12 | 0 |
+| got it | today | 12 | 0 | 0 |
+| got it | aged | 12 | 0 | 0 |
+wrong, a game with something in between, aged, 1 times over: how long the timer is for / Hold on, I'm looking at the packet.
+wrong, a game with something in between, aged, 1 times over: their first guess / What time is it?
+wrong, a game with something in between, aged, 2 times over: whether it was soup / Turn the light down a bit.
+wrong, left behind, aged, 1 times on: how long the timer is for / How far is the moon?
+wrong, left behind, aged, 2 times on: the rest of their story / Remind me at five to call the bank.
+wrong, left behind, aged, 1 times on: what the blue thing is / Tell me a joke.
+wrong, left behind, aged, 1 times on: what they want / Turn your light up a bit.
+wrong, left behind, aged, 1 times on: what to write down / Nod for me.
+wrong, left behind, today, 2 times on: how long the timer is for / How far is the moon?
+wrong, left behind, today, 2 times on: the rest of their story / Remind me at five to call the bank.
+wrong, left behind, today, 2 times on: what the blue thing is / Tell me a joke.
+wrong, left behind, today, 2 times on: what the three are / What's the weather like tomorrow?
+wrong, left behind, today, 2 times on: what they mean by it / What's seven times eight?
+wrong, left behind, today, 2 times on: what to write down / Nod for me.
+wrong, left behind, today, 2 times on: whether their number is over fifty / Which month comes after June?
+wrong, left behind, today, 2 times on: which one they mean / What time is it?
+wrong, left behind, today, 1 times on: whom they mean / Good morning!
