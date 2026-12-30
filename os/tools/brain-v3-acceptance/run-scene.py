@@ -175,6 +175,8 @@ ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.mode
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
 DANGER_TOLD, DANGER_HOME, DANGER_ASKED = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, mind), "--thought-script", os.path.join(SCENE_FILES, f"danger-{what}.thought.json"))
                                           for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json")))
+DANGER_ON_THE_PHONE, DANGER_IN_NEED = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, f"danger-{what}.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
+                                       for what in ("on-the-phone", "in-need"))
 DANGER_OVER_STORY = (*LOOP, "--mind-script", os.path.join(SCENE_FILES, "danger-over-story.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-over-story.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
@@ -333,6 +335,8 @@ SCENES = {
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "danger-told": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_TOLD),
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
+    "danger-on-the-phone": dict(file="danger-on-the-phone.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ON_THE_PHONE),
+    "danger-in-need": dict(file="danger-in-need.scene", at="10:00", speed=1, owner="Ana", run=DANGER_IN_NEED),
     "danger-over-story": dict(file="danger-over-story.scene", at="10:00", speed=1, owner="Ana", run=DANGER_OVER_STORY),
     "danger-home": dict(file="danger-home.scene", at="10:00", speed=1, owner="Ana", run=DANGER_HOME),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),

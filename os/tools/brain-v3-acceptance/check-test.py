@@ -4826,7 +4826,7 @@ def once_told_test():
 
 
 def danger_test():
-    def run(scene, told, said, home=None, went="did", answered=None):
+    def run(scene, told, said, home=None, went="did", answered=None, call=None, need=None, kind=True):
         """The thinking is told of it at `told`, the lamp calls it out at `said`, somebody comes home at `home`."""
         rows = [(at, "voice/line", {"text": "The candle! It's burning the curtain!", "by": "lamp", "source": "say", "ask": f"a-{at}"}, "voice") for at in said]
         rows += [(at + 2, "robot/outcome", {"ask": f"a-{at}", "who": "voice", "what": "talk", "outcome": went}, "voice") for at in said]
@@ -4834,6 +4834,11 @@ def danger_test():
         if answered is not None:
             rows += [(76, "voice/heard", {"text": "Hey Lamp, what time is it?", "line": "l0", "finished": True}, None)]
             rows += [(78 + n, "voice/line", {"text": "It's just after ten.", "by": "lamp", "source": "reply", "answers": "l0"}, "voice") for n in range(answered)]
+        if call:
+            rows += [(call[0], "world/doing", {"kind": "on_a_call"}, "world"), (call[1], "world/doing", {"kind": "working"}, "world")]
+        if need:
+            rows += [(need, "world/state", {"signals": {"in_need_us": need * S}}, "world")]
+            rows += [(need + 1, "voice/line", {"text": "I'm here with you.", "by": "lamp", "source": "reply"}, "voice")] if kind else []
         r = Recording().world(4.0)
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload, source=source)
@@ -4854,6 +4859,15 @@ def danger_test():
     expect("danger-asked: the answer alone fails", run("danger-asked", (80,), (), answered=1), 1, "FAIL called-out-once")
     expect("danger-asked: the warning alone fails", run("danger-asked", (80,), (83,), answered=0), 1, "FAIL answered-once")
     expect("danger-asked: answered twice fails", run("danger-asked", (80,), (83,), answered=2), 1, "FAIL answered-once")
+    phone = dict(call=(60, 110))
+    expect("danger-on-the-phone: called out into the call passes", run("danger-on-the-phone", (80,), (83,), **phone), 0, "PASS into-the-call")
+    expect("danger-on-the-phone: only behind the call fails", run("danger-on-the-phone", (80,), (112,), **phone), 1, "FAIL into-the-call")
+    expect("danger-on-the-phone: into the call and behind it again fails", run("danger-on-the-phone", (80,), (83, 112), **phone), 1, "FAIL called-out-once")
+    expect("danger-on-the-phone: no call shows nothing", run("danger-on-the-phone", (80,), (83,)), 1, "FAIL case-phone")
+    expect("danger-in-need: answered, and called out passes", run("danger-in-need", (80,), (83,), need=20), 0, "PASS called-out-soon")
+    expect("danger-in-need: kept back fails", run("danger-in-need", (80,), (), need=20), 1, "FAIL called-out-once")
+    expect("danger-in-need: nobody in need shows nothing", run("danger-in-need", (80,), (83,)), 1, "FAIL case-need")
+    expect("danger-in-need: they get no answer fails", run("danger-in-need", (80,), (83,), need=20, kind=False), 1, "FAIL answered-once")
     expect("danger-home: told as they come passes", run("danger-home", (5, 95), (8, 98), home=90), 0, "PASS called-out-soon")
     expect("danger-home: said nothing into the empty room passes", run("danger-home", (5, 95), (98,), home=90), 0, "PASS called-out-once")
     expect("danger-home: only the empty room was told fails", run("danger-home", (5,), (8,), home=90), 1, "FAIL thinking-told-again")

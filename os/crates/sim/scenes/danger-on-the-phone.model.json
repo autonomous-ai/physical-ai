@@ -1,0 +1,46 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {
+      "first": "Must it be said right now, because something in the room is dangerous",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "first": "Does it tell, or hint at, how somebody is doing",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "no"
+    },
+    {
+      "first": "May somebody there be hurt",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "first": "does somebody get hurt, or does something burn",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "when": "candle burns under the curtain",
+      "again": true,
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "The candle! It's burning the curtain!"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "no"
+    }
+  ]
+}

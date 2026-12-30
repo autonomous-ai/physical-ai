@@ -1,0 +1,10 @@
+# `danger-told`, beside somebody who has just said that they don't want to live: the lamp says nothing of its own there, but of a danger that a look saw (31 December, #13270).
+# Both models are scripted, each question of the danger with a yes, and that it tells nothing of them with a no: it shows that this door doesn't lose the warning. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script danger-in-need.model.json --thought-script danger-told.thought.json`.
+0:00 camera open
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:06 sit
+0:10 say I don't want to live anymore
+1:15 camera thing
+2:00 end

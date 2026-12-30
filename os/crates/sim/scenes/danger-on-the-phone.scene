@@ -1,0 +1,10 @@
+# `danger-told`, and they are on the phone all the while: what the lamp would say by itself waits for the end of a call, a danger that a look saw doesn't (31 December, #13270). Both
+# models are scripted, each question of the danger with a yes: it shows that the call doesn't lose the warning, not that they see it. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script danger-on-the-phone.model.json --thought-script danger-told.thought.json`.
+0:00 camera open
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:06 sit
+0:07 phone 1:50
+1:15 camera thing
+2:05 end

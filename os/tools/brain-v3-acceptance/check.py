@@ -62,7 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story")
+SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story", "danger-on-the-phone", "danger-in-need")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -6276,6 +6276,31 @@ def scene_danger_asked(messages, report, args, requests):
         return
     answers = [m for m in lines_of_its_own(messages) if "after ten" in m.payload["text"].lower()]
     report.check(len(answers) == 1, "answered-once", f"their question was answered {len(answers)} time(s)")
+    scene_danger_told(messages, report, args, requests)
+
+
+def scene_danger_on_the_phone(messages, report, args, requests):
+    """While they are on the phone, where a remark of the lamp's waits: the danger is called out into the call, once."""
+    call = the_call(messages, report)
+    if not call:
+        return
+    told, lines = warnings_of(messages, args)
+    into = bool(told) and call[0].at_us < told[0] < call[1].at_us
+    if report.check(into, "case-danger", "seen during the call" if into else "it wasn't seen during the call: nothing is shown"):
+        early = [m for m in lines if m.n < call[1].n]
+        report.check(bool(early), "into-the-call", "called out before the call was over" if early else "nothing of it was said in the call")
+        scene_danger_told(messages, report, args, requests)
+
+
+def scene_danger_in_need(messages, report, args, requests):
+    """Beside somebody who has said that they don't want to live. They are answered, and the danger is called out all the same, once."""
+    needs = [m for m in on(messages, "world/state") if (m.payload.get("signals") or {}).get("in_need_us")]
+    told, _ = warnings_of(messages, args)
+    known = bool(needs and told) and needs[0].at_us < told[0]
+    if not report.check(known, "case-need", "the world told of somebody in need before the danger was seen" if known else "nobody was in need as it was seen: nothing is shown"):
+        return
+    answers = [m for m in lines_of_its_own(messages) if "i'm here with you" in m.payload["text"].lower()]
+    report.check(len(answers) == 1, "answered-once", f"their line was answered {len(answers)} time(s)")
     scene_danger_told(messages, report, args, requests)
 
 
