@@ -1616,10 +1616,12 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
                 return refused("unknown", "no line has this number");
             };
             // Corrected already: whoever asks was told of the one before.
-            if (store.record(&scope, id)?).is_some_and(|old| old.kind == "kept" && !old.active) {
+            if (store.record(&scope, id)?)
+                .is_some_and(|old| crate::days::replaceable(&old.kind) && !old.active)
+            {
                 return Err(Error::new(
                     pai_msgs::memory_asked::CHANGED_SINCE,
-                    "the kept thing was already replaced",
+                    "it was already replaced",
                 ));
             }
             // Who said it is kept beside the room's lines alone.
@@ -4413,7 +4415,7 @@ mod tests {
     }
 
     /// #2510, `PAI_MEMORY_REPLACES`: a correction replaces a kept thing
-    /// by link, only one of this person's, kept, active, not newer and
+    /// by link, only one of this person's, kept or said, active, not newer and
     /// shown this session; each refusal says why and writes nothing. The
     /// old one is then only history, and forgetting either removes both.
     #[test]
@@ -4450,7 +4452,6 @@ mod tests {
                 (green(MAI, NOW + 1, 1, json!([2])), "not_shown"),
                 (green(BEN, NOW + 1, 1, json!([1])), "unknown"),
                 (green(MAI, NOW + 1, 9, json!([9])), "unknown"),
-                (green(MAI, NOW + 1, 2, json!([2])), "not_kept"),
                 (green(MAI, NOW - 1, 1, json!([1])), "not_older"),
             ] {
                 let (line, wrote, log) = ask(request.clone());

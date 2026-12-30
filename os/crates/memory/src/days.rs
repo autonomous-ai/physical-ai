@@ -1002,8 +1002,9 @@ impl Days {
 
     /// A correction (#2510, the voice's `PAI_MEMORY_REPLACES`): `text`
     /// kept as [`Self::remember_from`] keeps it, replacing this person's
-    /// kept thing `old`, which `shown` (what the asking session was shown)
-    /// must hold, and which must be kept, active and not newer than `at`.
+    /// kept thing or exchange `old` ([`replaceable`]), which `shown` (what
+    /// the asking session was shown) must hold, and which must be active and
+    /// not newer than `at`.
     /// The new one, the link `replacements(newer, older)` and the old one
     /// made inactive commit together; refused, nothing is written. Never
     /// `once`: a correction is always its new version. Forgetting either
@@ -1069,17 +1070,14 @@ impl Days {
                 "the replaced ID is not this person's",
             ));
         };
-        if record.kind != "kept" {
+        if !replaceable(&record.kind) {
             return Err(Error::refused(
                 "not_kept",
-                "only a kept thing can be replaced",
+                "only a kept thing or a line that was said can be replaced",
             ));
         }
         if !record.active {
-            return Err(Error::refused(
-                "inactive",
-                "the kept thing was already replaced",
-            ));
+            return Err(Error::refused("inactive", "it was already replaced"));
         }
         if record.at_unix_ms > at {
             return Err(Error::refused(
@@ -4963,6 +4961,15 @@ fn validate_sources(db: &Connection, person: &Person, ids: &[u64], required: boo
         }
     }
     Ok(())
+}
+/// Whether a correction can take the place of a record of this kind: a kept
+/// thing, or an exchange, what was said. In Brain v3 most of what a person tells
+/// the lamp is only said, never kept, so a correction that could replace only a
+/// kept thing left the told line current beside it, and recall found the old
+/// fact as well as the new one (M4, kit-nova-1229, 29-30 Dec). An observation
+/// is the night's, corrected by the night (`supersedes`).
+pub(crate) fn replaceable(kind: &str) -> bool {
+    kind == "kept" || kind == "exchange"
 }
 pub(crate) fn insert_record(
     db: &Connection,

@@ -1155,7 +1155,7 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
     let back = why == Recalling::ThinkingBack;
     let line = match (side("heard"), side("said")) {
-        (Some(heard), _) => format!("{} said: {heard}{closest}", whose(entry)),
+        (Some(heard), _) => format!("{} said{}: {heard}{closest}", whose(entry), number(entry)),
         (None, Some(said)) if back => return Some(format!("you said: {said}{closest}")),
         _ => return None,
     };
@@ -1174,13 +1174,15 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     Some(line + &answered + &found.unwrap_or_default())
 }
 
-/// A kept entry's number, which a correction names it by.
+/// A kept entry's number, or a said one's, which a correction names it by.
 fn number(entry: &Value) -> String {
     let id = entry["id"].as_u64();
     id.map_or_else(String::new, |id| format!(" (number {id})"))
 }
 
-/// Memory's answer to a recall: its lines, and the kept ones among them by number.
+/// Memory's answer to a recall: its lines, and the kept and said ones among them by number. A told
+/// line is most often only said: with no number a correction kept the right fact beside it, and
+/// the told line stayed (M4, 29-30 Dec).
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> Found {
     let entries = || reply["entries"].as_array().into_iter().flatten();
     let said = entries()
@@ -1192,8 +1194,14 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> F
         not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
         kept: entries()
-            .filter(|entry| entry["kind"] == "kept")
-            .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
+            .filter_map(|entry| {
+                let words = match entry["kind"].as_str()? {
+                    "kept" => entry["text"].as_str()?,
+                    "exchange" => entry["heard"].as_str().filter(|heard| !heard.is_empty())?,
+                    _ => return None,
+                };
+                Some((entry["id"].as_u64()?, words.to_owned()))
+            })
             .collect(),
     }
 }

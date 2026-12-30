@@ -422,6 +422,11 @@ lamp-06c1 (build 10012): chỉ "my" thì không tìm thấy gì, "last week" có
 trả lời theo khoảng ngày. Cùng ngày, `PAI_MEMORY_REPLACES` (#2510, lời sửa
 thay thế điều đang giữ) và việc quên theo `about` (#2176, quên những gì đã
 nói về một thứ, nay luôn bật) cũng bật trong bản sản phẩm sau lần kiểm tra của chúng.
+Từ 30/12 lời sửa (`replaces`, hay `correct` theo số của lần gợi lại) thay thế được
+cả một lượt hội thoại, điều chỉ được nói mà chưa từng được giữ, chứ không chỉ một
+điều đã giữ (`days::replaceable`): trước đó câu đã kể vẫn còn hiệu lực bên cạnh lời
+sửa, và lần gợi lại tìm thấy cả điều cũ lẫn điều mới (M4, kit-nova-1229). Lượt bị
+thay thế thành lịch sử; quên theo chữ của điều cũ để lại lời sửa không có chữ đó.
 
 Khi `recall_v2` hỏi một ngày hay một khoảng ngày mà không có từ khóa, các ghi
 chú đang giữ được ưu tiên chiếm chỗ trong số kết quả có hạn trước các lượt hội
