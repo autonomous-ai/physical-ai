@@ -221,8 +221,15 @@ const TO_THEM: &str = include_str!("to_them.md");
 struct Already {
     /// [`DID_IT`].
     did: Option<mpsc::Receiver<Piece>>,
-    /// [`TOLD_HERE`], with what the questions behind its yes are told.
-    here: Option<(mpsc::Receiver<Piece>, String, String)>,
+    here: Option<ToldHere>,
+}
+
+/// [`TOLD_HERE`], and what its yes goes by: may somebody be hurt, and [`TO_THEM`]. All asked at once, as a talk leaves a second for
+/// it: one behind the other, answers of half a second each came too late, and it was said again.
+struct ToldHere {
+    told: mpsc::Receiver<Piece>,
+    hurt: mpsc::Receiver<Piece>,
+    whose: mpsc::Receiver<Piece>,
 }
 
 /// What was said by both sides since the step that chose a `talk` began, or since their last line, when that came
@@ -425,7 +432,7 @@ impl Mind {
         talk: &Talk,
         here: &[crate::lately::Line],
         lately: &str,
-    ) -> Option<(mpsc::Receiver<Piece>, String, String)> {
+    ) -> Option<ToldHere> {
         if here.is_empty() {
             return None;
         }
@@ -437,12 +444,19 @@ impl Mind {
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
         let thought = thought.replace('"', "'");
         let asked = format!("{}The thought: \"{thought}\"", said.collect::<String>());
-        let told = self.small_ask(TOLD_HERE, asked);
-        Some((told, lately.to_owned(), talk.what.clone()))
+        Some(ToldHere {
+            told: self.small_ask(TOLD_HERE, asked),
+            // A warning is no news that one of them has had, and a hello was for the one it was said to.
+            hurt: self.ask_may_be_hurt(lately, &talk.what),
+            whose: self.small_ask(
+                TO_THEM,
+                format!("It means to: \"{}\"", talk.what.replace('"', "'")),
+            ),
+        })
     }
 
     /// Without an answer in time to any of it, it isn't known to be done, and is said.
-    async fn did_it(&self, id: &str, already: Already, until: Instant) -> bool {
+    async fn did_it(id: &str, already: Already, until: Instant) -> bool {
         let is = |answer, word: &'static str| async move {
             let first = crate::for_me::first_word_of(answer);
             let why = match tokio::time::timeout_at(until.into(), first).await {
@@ -458,20 +472,12 @@ impl Mind {
         {
             return true;
         }
-        let Some((told, lately, wish)) = already.here else {
+        let Some(ToldHere { told, hurt, whose }) = already.here else {
             return false;
         };
-        if !is(told, "yes").await {
-            return false;
-        }
-        // A warning is no news that one of them has had, and a hello was for the one it was said to.
-        let hurt = self.ask_may_be_hurt(&lately, &wish);
-        let whose = self.small_ask(
-            TO_THEM,
-            format!("It means to: \"{}\"", wish.replace('"', "'")),
-        );
-        let (nobody_hurt, anybodys) = tokio::join!(is(hurt, "no"), is(whose, "anybody"));
-        nobody_hurt && anybodys
+        let (told, nobody_hurt, anybodys) =
+            tokio::join!(is(told, "yes"), is(hurt, "no"), is(whose, "anybody"));
+        told && nobody_hurt && anybodys
     }
 
     /// A `mind/moment` ask's `talk` as the mind takes it: the line it answers read by its id from
@@ -1185,7 +1191,7 @@ impl Mind {
             talk.what = crate::sign_in::question(account);
             if own_words
                 && let Some(answer) = self.ask_did_it(&talk, since.as_ref())
-                && (self.did_it(
+                && (Self::did_it(
                     &talk.id,
                     Already {
                         did: Some(answer),
@@ -1512,7 +1518,7 @@ impl Mind {
         // The model can write in parallel. Nothing it writes, even a
         // gesture, leaves here until the earlier question is settled.
         if let Some(answer) = already
-            && (self.did_it(id, answer, by.checked_sub(TO_WORD_IT).unwrap_or(by))).await
+            && (Self::did_it(id, answer, by.checked_sub(TO_WORD_IT).unwrap_or(by))).await
         {
             let kept = Taken {
                 taken: ids,

@@ -27075,6 +27075,8 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
             };
             let (tx, rx) = mpsc::channel(2);
             tokio::spawn(async move {
+                // A slow model: one behind the other they'd be too late.
+                tokio::time::sleep(Duration::from_millis(600)).await;
                 let piece = match answer {
                     Some(answer) => model::Piece::Text(answer.into()),
                     None => model::Piece::Failed("away".into()),
@@ -27141,7 +27143,8 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
         let talk = json!({"id": "s-7-1", "what": "tell them that my disk is nearly full",
             "args": {(pai_msgs::MindTalk::CHOSEN_US): clock::now_us()}});
         let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
-        let by = std::time::Instant::now() + Duration::from_secs(1);
+        // As long as `pai-act` gives a talk.
+        let by = std::time::Instant::now() + Duration::from_secs(3);
         let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
         assert_eq!(decision.said, said, "{what}");
         let quiet = (!said).then_some(moment::quiet::ALREADY_SAID);
