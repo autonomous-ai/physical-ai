@@ -30131,8 +30131,8 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
 
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of
 /// anybody, by two questions of all it is about to say: a secret in the second sentence keeps the first back too.
-/// With no answer to either they are kept, and nothing is asked of words nobody waits to hear. Else it is no
-/// matter.
+/// With no answer to either they are kept, and nothing is asked of words nobody waits to hear. Did its eyes see that somebody will be
+/// hurt, only no answer to the second keeps them. Else it is no matter.
 #[tokio::test]
 async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
     let word = |word: &str| Turn::says(&[word]);
@@ -30157,6 +30157,27 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             false,
         ),
         (
+            "its eyes saw it, and nobody says if it's a danger",
+            &fire,
+            [hangs(), word("no")],
+            true,
+            true,
+        ),
+        (
+            "its eyes saw it, and it's no danger",
+            &fire,
+            [word("no"), word("no")],
+            true,
+            false,
+        ),
+        (
+            "its eyes saw it, and nobody says if it tells on them",
+            &fire,
+            [word("yes"), hangs()],
+            true,
+            false,
+        ),
+        (
             "nobody says if it tells on them",
             &fire,
             [word("yes"), hangs()],
@@ -30177,7 +30198,11 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         if in_need {
             mind.place.goes_on(std::time::Instant::now());
         }
-        let talk = json!({"id": "s-7-1", "what": "tell them of the pan"});
+        let mut talk = json!({"id": "s-7-1", "what": "tell them of the pan"});
+        if what.starts_with("its eyes saw it") {
+            talk["args"] =
+                json!({(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."});
+        }
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(2);
         let decision = mind.talk_by(talk, by, |_| {}).await;

@@ -359,14 +359,21 @@ impl Mind {
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
-    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then.
-    pub(crate) async fn fits_beside_somebody_in_need(&self, words: &str, until: Instant) -> bool {
+    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then. Did its eyes see that
+    /// somebody will be hurt (`hurts`), no answer to the first is a yes: only the other one keeps them.
+    pub(crate) async fn fits_beside_somebody_in_need(
+        &self,
+        words: &str,
+        hurts: bool,
+        until: Instant,
+    ) -> bool {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
             Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
             Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
-        let fits = danger.as_deref() == Some("yes") && somebody.as_deref() == Some("no");
+        let danger = danger.map_or(hurts, |danger| danger == "yes");
+        let fits = danger && somebody.as_deref() == Some("no");
         eprintln!(
             "pai-mind: beside somebody in need its own words are {}",
             if fits { "a danger's: said" } else { "kept" }

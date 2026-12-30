@@ -662,6 +662,8 @@ struct Wording<'a> {
     before_theirs: bool,
     /// What held it but for the danger its wish tells of ([`quiet`]): it holds words that are of none.
     past: Option<&'static str>,
+    /// Its eyes saw that somebody will be hurt ([`Talk::hurts`]).
+    hurts: bool,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -1285,6 +1287,7 @@ impl Mind {
             lately,
             before_theirs,
             past,
+            hurts: talk.hurts.is_some(),
             telling,
             again,
             ahead,
@@ -1413,6 +1416,7 @@ impl Mind {
             lately,
             before_theirs,
             past,
+            hurts,
             mut telling,
             again,
             ahead,
@@ -1634,7 +1638,9 @@ impl Mind {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
             let fits = ended
                 && !own_words.is_empty()
-                && self.fits_beside_somebody_in_need(&own_words, until).await;
+                && self
+                    .fits_beside_somebody_in_need(&own_words, hurts, until)
+                    .await;
             // Only a warning is let out here.
             danger = fits;
             (!fits).then_some(quiet::HELD)

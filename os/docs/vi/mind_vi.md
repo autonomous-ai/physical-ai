@@ -380,7 +380,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   hay là phần họ nói tiếp ("ý mình là Hà Nội"), thì bỏ lượt tra trước khi kể điều tìm được, như với các hành động của một câu trả lời:
   câu ấy có lượt tra của riêng nó. Câu bắt đầu sau lượt tra không bỏ gì của nó. Ngày 29/12,
   ba trong bốn lượt tra trên đèn thử đã chờ 1,7 đến 2,8 s sau một câu mới hơn không có lời nào rồi mới hỏi `pai-search`.
-- **Bên cạnh một người đang gặp nguy** (hợp đồng 0.339) lời tự nghĩ ra của đèn được viết trọn trước, rồi mô hình được hỏi hai câu cùng lúc: đó có phải là mối nguy trong phòng lúc này không, và nó có kể ai đó đang ra sao hay đã nói gì không. Chỉ "có" rồi "không" mới được nói; còn lại đều giữ lại (`held`).
+- **Bên cạnh một người đang gặp nguy** (hợp đồng 0.339) lời tự nghĩ ra của đèn được viết trọn trước, rồi mô hình được hỏi hai câu cùng lúc: đó có phải là mối nguy trong phòng lúc này không, và nó có kể ai đó đang ra sao hay đã nói gì không. Chỉ "có" rồi "không" mới được nói (có `hurts`, hợp đồng 0.578, thì không có câu trả lời cho câu đầu cũng là "có"); còn lại đều giữ lại (`held`).
 - **Điều một người nói khi gặp nguy là của riêng họ.** Khi biết có người khác ở đó, đèn chỉ nói "mình vẫn ở đây"; dòng chỉ nơi có thể gọi được giữ lại tới khi họ ở một mình (`place_for`). Không ai biết có ai ở đó thì dòng ấy vẫn được nói.
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
   với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
