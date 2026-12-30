@@ -70,7 +70,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("thought-no-room",)
-SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut")
+SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
@@ -4695,6 +4695,26 @@ def scene_door_said(messages, report, args, requests):
     during, behind = between(thoughts_asked(args), chosen + 1, end), between(thoughts_asked(args), end, end + 15_000_000)
     report.check(not during, "none-by-its-beginning", f"{len(during)} thought(s) from its choice to its last word, none wanted")
     report.check(not behind, "none-by-its-end", f"{len(behind)} thought(s) in the 15 s behind it, none wanted")
+
+
+DONE_FOR_THEM = "by your voice, for what they had said"
+
+
+def scene_door_nod(messages, report, args, requests):
+    """A nod they asked for and its voice made: one nod, and the thought behind the talk is told whose it was."""
+    lines = [m for m in heard_lines(messages) if "just nod" in m.payload["text"].lower()]
+    over = [m for m in events(messages, "conversation_over") if lines and m.at_us > lines[0].at_us]  # Of this talk, not of one before it.
+    nods = [m for m in on(messages, "robot/outcome") if "nod" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
+    if not (need(report, lines, "the-line", "\"just nod\"") and need(report, nods, "nodded", "a nod that was made") and need(report, over, "talk-over", "`world/events` conversation_over")):
+        return
+    report.check(len(nods) == 1, "one-nod", f"it nodded {len(nods)} time(s), once wanted")
+    asks = thoughts_asked(args)
+    during, behind = between(asks, lines[0].at_us, over[0].at_us), between(asks, over[0].at_us, over[0].at_us + 10_000_000)
+    report.check(not during, "talk-asks-nobody", f"{len(during)} thought(s) from the line to the end of the talk, none wanted")
+    if report.check(bool(behind), "thought-behind-it", f"{len(behind)} thought(s) within 10 s behind the talk"):
+        told = [line for line in newest_text(behind[0]).split("\\n") if "your act" in line and "nod" in line]
+        bare = [line for line in told if DONE_FOR_THEM not in line]
+        report.check(bool(told) and not bare, "told-whose", f"it's told of the nod in {len(told)} line(s), {len(bare)} without that it was its voice's, for them")
 
 
 def scene_door_kept(messages, report, args, requests):

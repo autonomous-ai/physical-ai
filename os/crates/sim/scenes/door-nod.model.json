@@ -1,0 +1,14 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "just nod",
+      "first_ms": 300,
+      "say": "[nod]"
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}
