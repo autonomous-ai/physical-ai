@@ -1,0 +1,81 @@
+| at | whose | way in | talk begun by | faces | nobody seen for | sure of a person | over its voice | its answer | did |
+|---|---|---|---|---:|---:|---:|---|---|---|
+| 23:10:32 | the rest | by name | its name | 0 | 2291 s | 100 |  | a question | move |
+| 23:10:43 | the rest | its question | its name | 0 | 2303 s | 100 |  | said | move, light, move |
+| 23:11:06 | the rest | by name | its name | 0 | 2326 s | 100 |  | said | move, light, move |
+| 23:11:18 | the rest | open talk | its name | 0 | 2338 s | 100 |  | a question | light |
+| 23:11:44 | the rest | by name | its name | 0 | 2364 s | 100 |  | said | move |
+| 23:12:02 | the rest | open talk | its name | 0 | 2382 s | 100 |  | said | move, light |
+| 23:12:24 | the rest | by name | its name | 0 | 2404 s | 100 |  | a question | move, move |
+| 23:12:40 | the rest | its question | its name | 0 | 2419 s | 100 |  | said | light |
+| 23:13:24 | the rest | by name | its name | 0 | 2463 s | 100 |  | said | move |
+| 23:13:41 | the rest | open talk | its name | 0 | 2481 s | 100 |  | said | move |
+| 23:14:01 | the rest | by name | its name | 0 | 2501 s | 100 |  | a question | move |
+| 23:14:12 | the rest | its question | its name | 0 | 2512 s | 100 |  | a question | move, move |
+| 23:14:37 | the rest | by name | its name | 0 | 2537 s | 100 |  | a question | move, move |
+| 23:14:52 | the rest | its question | its name | 0 | 2552 s | 100 |  | said | move, light |
+| 23:15:23 | the rest | by name | its name | 0 | 2582 s | 100 |  | a question | move |
+| 23:15:41 | the rest | its question | its name | 0 | 2601 s | 100 |  | said | move, move |
+| 23:16:08 | the rest | by name | its name | 0 | 2627 s | 100 |  | a question | move, move |
+| 23:16:43 | the rest | by name | its name | 0 | 2662 s | 100 |  | said | move, light, move |
+| 23:17:02 | the rest | open talk | its name | 0 | 2682 s | 100 |  | said | move, light, move |
+| 23:17:24 | the rest | by name | its name | 0 | 2703 s | 100 |  | a question | move, move |
+| 23:17:42 | the rest | its question | its name | 0 | 2722 s | 100 |  | said | move, move |
+| 23:18:02 | the rest | by name | its name | 0 | 2742 s | 100 |  | a question | move, move |
+| 23:18:16 | the rest | its question | its name | 0 | 2756 s | 100 |  | said | move |
+| 23:18:35 | the rest | by name | its name | 0 | 2775 s | 100 |  | a question | move, light, move |
+| 23:18:52 | the rest | its question | its name | 0 | 2791 s | 100 |  | a question | move, light, move |
+| 23:19:29 | the rest | by name | its name | 0 | 2829 s | 100 |  | said | move |
+| 23:19:51 | the rest | open talk | its name | 0 | 2851 s | 100 |  | a question | move |
+| 23:20:14 | the rest | by name | its name | 0 | 2874 s | 100 |  | said | move, move, move |
+| 23:20:42 | the rest | open talk | its name | 0 | 2901 s | 100 |  | said | move, move, move |
+| 23:21:21 | the rest | by name | its name | 0 | 2941 s | 100 |  | a question | move, move |
+| 23:21:41 | the rest | its question | its name | 0 | 2961 s | 98 |  | said | move, light, move |
+| 23:22:15 | the rest | by name | its name | 0 | 2994 s | 100 |  | said | move |
+| 23:22:32 | the rest | open talk | its name | 0 | 3011 s | 100 |  | said | move, move |
+| 23:22:55 | the rest | by name | its name | 0 | 3035 s | 100 |  | said | move |
+| 23:23:09 | the rest | open talk | its name | 0 | 3048 s | 100 |  | a question | move, move |
+| 23:23:34 | the rest | by name | its name | 0 | 3073 s | 100 |  | a question | move, move |
+| 23:23:48 | the rest | its question | its name | 0 | 3088 s | 100 |  | said | light, move |
+| 23:24:13 | the rest | by name | its name | 0 | 3113 s | 100 |  | said | move, move |
+| 23:24:33 | the rest | open talk | its name | 0 | 3133 s | 100 |  | said | move, light |
+| 23:24:50 | the rest | by name | its name | 0 | 3149 s | 100 |  | a question | move, move |
+| 23:25:03 | the rest | its question | its name | 0 | 3163 s | 100 |  | a question | move |
+| 23:25:31 | the rest | by name | its name | 0 | 3191 s | 100 |  | a question | move |
+| 23:25:50 | the rest | its question | its name | 0 | 3210 s | 100 |  | said | move, move |
+| 23:26:28 | the rest | by name | its name | 0 | 3247 s | 100 |  | a question | move |
+| 23:26:41 | the rest | its question | its name | 0 | 3260 s | 100 |  | said | move, move |
+
+45 decisions on what nobody typed, beside 0 typed ones
+
+**all, its own timers too: 45**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| by name | 23 | 14 | 0 | 23 |
+| its question | 13 | 3 | 0 | 13 |
+| open talk | 9 | 3 | 0 | 9 |
+
+the talk had been begun by: its name 45
+right behind words the lamp itself had begun with: 0
+
+in an open talk 22: the lamp's last words had been a question in 13, whoever had begun them
+answered at all 45, with a question 20
+the most: by name, 23 of 45: ONE WAY IN, more than half
+
+**the other lamp's: 0**
+
+**the rest: 45**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| by name | 23 | 14 | 0 | 23 |
+| its question | 13 | 3 | 0 | 13 |
+| open talk | 9 | 3 | 0 | 9 |
+
+the talk had been begun by: its name 45
+right behind words the lamp itself had begun with: 0
+
+in an open talk 22: the lamp's last words had been a question in 13, whoever had begun them
+answered at all 45, with a question 20
+the most: by name, 23 of 45: ONE WAY IN, more than half

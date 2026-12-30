@@ -1,0 +1,9 @@
+| lines, each once, with words | lines | no window | nobody's today | nobody's by both | nobody's by `heard` alone |
+|---|---:|---:|---:|---:|---:|
+| said, hear2 | 16 | 3 | 0 | **0** | 0 of 13 |
+| said, hear2 | 25 | 6 | 0 | **0** | 1 of 19 |
+| **said, all lists** | 41 | 9 | 0 | **0** | 1 of 32 |
+| … of them at 8 dB and less | 4 | 0 | 0 | **0** | 0 of 4 |
+| … of them a call | 30 | 9 | 0 | **0** | 1 of 21 |
+
+said: 0 lost that today keeps, of 41, 0 of them a call, HELD

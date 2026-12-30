@@ -1,0 +1,389 @@
+2026-12-30, 08:02:00 to 09:07:38, from the lamp's own record: 88 topics
+
+**act_library.jsonl.gz ends in the middle of its packing:** it is read up to there
+**body_hand.jsonl.gz ends in the middle of its packing:** it is read up to there
+**body_joint_states.jsonl.gz ends in the middle of its packing:** it is read up to there
+**body_posture.jsonl.gz ends in the middle of its packing:** it is read up to there
+**controls_touch_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+**diagnostics.jsonl.gz ends in the middle of its packing:** it is read up to there
+**ears_classes.jsonl.gz ends in the middle of its packing:** it is read up to there
+**ears_level.jsonl.gz ends in the middle of its packing:** it is read up to there
+**expression_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+**hearing_heard.jsonl.gz ends in the middle of its packing:** it is read up to there
+**humans_bodies_tracked.jsonl.gz ends in the middle of its packing:** it is read up to there
+**mind_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+**world_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+What went on goes by `hearing/turn`, to 09:07:37 and `act/progress`, to 09:04:58; the record goes to 09:07:38.
+
+**87 whole and in order, 1 not.**
+
+| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | promised every | late, by the bus's own rule | longest without one | first, last | begins, stops |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|---|
+| `act/ask/done` | act, 1 starts | 34 | 34 | 0 | 0 | - | - | 2533.4 s, 08:12:25 | 08:12:05, 09:04:33 | - |
+| `act/holds/act` | act, 1 starts | 64 | 64 | 0 | 0 | - | - | 1962.3 s, 08:20:24 | 08:10:58, 09:00:56 | - |
+| `act/holds/body` | body, 1 starts | 97 | 97 | 0 | 0 | - | - | 2209.4 s, 08:17:54 | 08:10:55, 09:04:58 | - |
+| `act/holds/light` | light, 1 starts | 78 | 78 | 0 | 0 | - | - | 1300.0 s, 08:15:11 | 08:11:03, 09:04:33 | - |
+| `act/holds/mind` | mind, 1 starts | 16 | 16 | 0 | 0 | - | - | 1961.7 s, 08:20:24 | 08:11:40, 09:00:56 | - |
+| `act/holds/skills` | skills, 1 starts | 9 | 9 | 0 | 0 | - | - | 2547.9 s, 08:12:25 | 08:12:05, 09:04:33 | - |
+| `act/holds/speak` | speak, 1 starts | 15 | 15 | 0 | 0 | - | - | 2058.4 s, 08:20:20 | 08:11:41, 09:00:52 | - |
+| `act/library` | act, 1 starts | 3297 | 3297 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:04:15 | 08:02:00, 08:57:25 | read to 08:57:25 |
+| `act/now` | act, 1 starts | 3958 | 3958 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:37:33 | 08:02:00, 09:07:37 | - |
+| `act/progress` | act, body, light, skills, speak, 5 starts | 176 | 176 | 0 | 0 | - | - | 987.2 s, 08:20:24 | 08:10:55, 09:04:58 | - |
+| `act/request` | expression, mind, thought, 3 starts | 507 | 507 | 0 | 0 | - | - | 118.4 s, 09:04:35 | 08:02:07, 09:07:36 | - |
+| `act/turns` | act, 1 starts | 509 | 509 | 0 | 0 | - | - | 111.0 s, 08:42:39 | 08:02:07, 09:07:36 | - |
+| `agent/step` | cloud, 1 starts | 1 | 1 | 0 | 0 | - | - | - | 08:30:19, 08:30:19 | - |
+| `air/state` | air, 1 starts | 777 | 777 | 0 | 0 | 5000 ms | 0 | 5.1 s, 08:37:00 | 08:02:04, 09:07:33 | - |
+| `attention/focus` | attention, 1 starts | 3899 | 3899 | 0 | 0 | 1000 ms | 0 | 1.0 s, 09:05:19 | 08:02:00, 09:07:37 | - |
+| `board/heat` | health, 1 starts | 787 | 787 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:21:29 | 08:02:04, 09:07:36 | - |
+| `board/state` | health, 1 starts | 787 | 787 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:21:29 | 08:02:04, 09:07:36 | - |
+| `body/gaze_command` | attention, 1 starts | 6564 | 6564 | 0 | 0 | - | - | 0.7 s, 09:00:39 | 08:02:00, 09:07:37 | - |
+| `body/gesture` | body, 1 starts | 45 | 45 | 0 | 0 | - | - | 2212.8 s, 08:17:54 | 08:10:58, 09:04:58 | - |
+| `body/hand` | body, 1 starts | 49222 | 33963 | 15259 | 0 | - | - | 1220.9 s, 08:44:48 | 08:02:00, 09:07:38 | - |
+| `body/joint_states` | body, 1 starts | 46759 | 46759 | 0 | 0 | 100 ms | 0 | 0.2 s, 08:39:58 | 08:02:00, 09:04:20 | read to 09:04:20 |
+| `body/lease` | body, 1 starts | 3893 | 3893 | 0 | 0 | 1000 ms | 0 | 1.1 s, 09:00:38 | 08:02:00, 09:07:37 | - |
+| `body/motors` | body, 1 starts | 4102 | 4102 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:39:58 | 08:02:00, 09:07:37 | - |
+| `body/now` | body, 1 starts | 3955 | 3955 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:37:01 | 08:02:00, 09:07:37 | - |
+| `body/posture` | posture, 1 starts | 148 | 148 | 0 | 0 | 1000 ms | 0 | 1.0 s, 09:05:23 | 09:05:09, 09:07:37 | begins 09:05:09 |
+| `call/open` | call, 1 starts | 3919 | 3919 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:38:46 | 08:02:00, 09:07:37 | - |
+| `call/pause` | call, 1 starts | 748 | 748 | 0 | 0 | - | - | 231.2 s, 08:55:00 | 08:02:02, 09:04:26 | - |
+| `call/verdict` | call, 1 starts | 1091 | 1091 | 0 | 0 | - | - | 229.8 s, 08:55:02 | 08:02:02, 09:07:37 | - |
+| `camera/glimpse/done` | eyes, 1 starts | 11834 | 11834 | 0 | 0 | - | - | 0.5 s, 08:42:58 | 08:02:00, 09:07:37 | - |
+| `character/energy` | cloud, 1 starts | 785 | 785 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:11:31 | 08:02:04, 09:07:35 | - |
+| `consent/state` | setup, 1 starts | 3934 | 3934 | 0 | 0 | 1000 ms | 0 | 1.0 s, 09:03:41 | 08:02:00, 09:07:37 | - |
+| `controls/touch_state` | controls, 1 starts | 37784 | 37784 | 0 | 0 | 100 ms | 0 | 0.1 s, 08:55:52 | 08:02:00, 09:05:19 | read to 09:05:19 |
+| `diagnostics` | act, air, attention, body, call, controls, ears, expression, eyes, gate, health, hear, lamp_seen, lamp_world, learn, light, memory, name, posture, same_voice, schedule, setup, sound, speak, stop, thought, volume, 27 starts | 111032 | 111032 | 0 | 0 | 1000 ms | 0 | 0.4 s, 08:12:10 | 08:02:00, 09:05:40 | read to 09:05:40 |
+| `ears/classes` | ears, 1 starts | 7532 | 7532 | 0 | 0 | 500 ms | 0 | 0.7 s, 09:00:39 | 08:02:00, 09:04:45 | read to 09:04:45 |
+| `ears/level` | ears, 1 starts | 38342 | 38342 | 0 | 0 | 100 ms | 0 | 0.1 s, 08:37:34 | 08:02:00, 09:05:54 | read to 09:05:54 |
+| `expression/state` | expression, 1 starts | 12104 | 12104 | 0 | 0 | 200 ms | 0 | 0.2 s, 08:35:22 | 08:02:00, 08:42:36 | read to 08:42:36 |
+| `eyes/light` | eyes, 1 starts | 3940 | 3940 | 0 | 0 | 1000 ms | 0 | 1.3 s, 08:12:58 | 08:02:00, 09:07:37 | - |
+| `gate/hold` | gate, 1 starts | 3907 | 3907 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:04:40 | 08:02:00, 09:07:37 | - |
+| `gate/may_say` | gate, 1 starts | 7681 | 7681 | 0 | 0 | 500 ms | 0 | 0.5 s, 08:35:09 | 08:02:00, 09:07:37 | - |
+| `gate/muted` | gate, 1 starts | 3907 | 3907 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:04:40 | 08:02:00, 09:07:37 | - |
+| `gate/senses` | gate, 1 starts | 7813 | 7813 | 0 | 0 | 500 ms | 0 | 0.5 s, 08:37:20 | 08:02:00, 09:07:37 | - |
+| `hearing/heard` | hear, 1 starts | 26185 | 26185 | 0 | 0 | 100 ms | 0 | 0.1 s, 08:44:14 | 08:02:00, 08:51:39 | read to 08:51:39 |
+| `hearing/line` | hear, 1 starts | 1616 | 1616 | 0 | 0 | - | - | 229.0 s, 08:55:02 | 08:02:01, 09:07:37 | - |
+| `hearing/turn` | hear, 1 starts | 4763 | 4763 | 0 | 0 | - | - | 229.0 s, 08:55:02 | 08:02:01, 09:07:37 | - |
+| `hearing/word` | hear, 1 starts | 2 | 2 | 0 | 0 | - | - | 1.0 s, 08:20:20 | 08:20:20, 08:20:21 | - |
+| `humans/doing_now` | eyes, 1 starts | 2 | 2 | 0 | 0 | 5000 ms | 0 | 7.4 s, 08:12:56 | 08:12:56, 08:13:04 | begins 08:12:56, **stops 08:13:04** |
+| `humans/faces/tracked` | eyes, 1 starts | 6564 | 6564 | 0 | 0 | - | - | 0.7 s, 09:00:39 | 08:02:00, 09:07:37 | - |
+| `humans/familiar` | eyes, 1 starts | 1641 | 1641 | 0 | 0 | 2000 ms | 0 | 2.5 s, 08:12:58 | 08:02:00, 09:07:37 | - |
+| `light/drawn` | ring, 1 starts | 3874 | 3874 | 0 | 0 | 1000 ms | 5 | 9.2 s, 09:00:43 | 08:02:00, 09:07:37 | - |
+| `light/outranked` | light, 1 starts | 25 | 25 | 0 | 0 | - | - | 2373.9 s, 08:15:04 | 08:11:03, 09:00:41 | - |
+| `light/reached` | ring, 1 starts | 289 | 289 | 0 | 0 | - | - | 324.1 s, 08:55:17 | 08:02:02, 09:07:34 | - |
+| `light/show` | light, 1 starts | 4027 | 4027 | 0 | 0 | - | - | 1.0 s, 08:37:33 | 08:02:00, 09:07:37 | - |
+| `light/sign` | ring, 1 starts | 3899 | 3899 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:53:55 | 08:02:00, 09:07:37 | - |
+| `light/state` | ring, 1 starts | 149 | 149 | 0 | 0 | 1000 ms | 0 | 1.0 s, 09:06:56 | 09:05:08, 09:07:37 | begins 09:05:08 |
+| `memory/recall/done` | memory, 1 starts | 780 | 780 | 0 | 0 | - | - | 231.4 s, 08:55:00 | 08:02:02, 09:07:37 | - |
+| `memory/remember/done` | memory, 1 starts | 17 | 17 | 0 | 0 | - | - | 300.0 s, 08:43:58 | 08:03:58, 09:03:58 | - |
+| `memory/today` | memory, 1 starts | 266 | 266 | 0 | 0 | - | - | 120.9 s, 09:04:35 | 08:02:07, 09:07:36 | - |
+| `mind/decision` | mind, 1 starts | 14 | 14 | 0 | 0 | - | - | 1962.3 s, 08:20:24 | 08:11:41, 09:00:56 | - |
+| `mind/state` | thought, 1 starts | 3907 | 3907 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:02:54 | 08:02:00, 08:56:44 | read to 08:56:44 |
+| `name/heard` | name, 1 starts | 123 | 123 | 0 | 0 | - | - | 1032.4 s, 08:17:01 | 08:03:33, 09:00:05 | - |
+| `output/caps` | volume, 1 starts | 3903 | 3903 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:52:19 | 08:02:00, 09:07:36 | - |
+| `reports/state` | cloud, 1 starts | 703 | 703 | 0 | 0 | 5000 ms | 0 | 6.0 s, 08:50:33 | 08:02:03, 09:07:36 | - |
+| `robot/health` | health, 1 starts | 1315 | 1315 | 0 | 0 | 5000 ms | 0 | 5.0 s, 08:31:36 | 08:02:02, 09:07:37 | - |
+| `room/activity` | eyes, 1 starts | 3908 | 3908 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:12:55 | 08:02:00, 09:07:37 | - |
+| `room/presence` | eyes, 1 starts | 3908 | 3908 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:12:55 | 08:02:00, 09:07:37 | - |
+| `schedule/call/done` | schedule, 1 starts | 3 | 3 | 0 | 0 | - | - | 342.3 s, 08:55:01 | 08:54:38, 09:00:43 | - |
+| `schedule/due` | schedule, 1 starts | 3924 | 3924 | 0 | 0 | 1000 ms | 0 | 1.1 s, 09:05:23 | 08:02:00, 09:07:37 | - |
+| `schedule/next` | schedule, 1 starts | 3924 | 3924 | 0 | 0 | 1000 ms | 0 | 1.1 s, 09:05:22 | 08:02:00, 09:07:37 | - |
+| `search/ask/done` | search, 1 starts | 1 | 1 | 0 | 0 | - | - | - | 08:30:19, 08:30:19 | - |
+| `skills/changed` | skills, 1 starts | 3755 | 3755 | 0 | 0 | 1000 ms | 0 | 1.3 s, 08:33:35 | 08:02:00, 09:07:37 | - |
+| `skills/events` | skills, 1 starts | 6 | 6 | 0 | 0 | - | - | 2547.9 s, 08:12:25 | 08:12:05, 09:04:33 | - |
+| `skills/holds` | skills, 1 starts | 12 | 12 | 0 | 0 | - | - | 993.1 s, 08:38:04 | 08:36:54, 09:01:53 | - |
+| `skills/run/done` | skills, 1 starts | 3 | 3 | 0 | 0 | - | - | 2568.0 s, 08:12:05 | 08:12:05, 09:04:33 | - |
+| `speak/say/goal/done` | speak, 1 starts | 27 | 27 | 0 | 0 | - | - | 2062.2 s, 08:20:16 | 08:11:41, 09:00:46 | - |
+| `speaker/played` | sound, 1 starts | 1275 | 1275 | 0 | 0 | 20 ms | 15 | 2058.8 s, 08:20:20 | 08:11:42, 09:00:52 | begins 08:11:42, **stops 09:00:52** |
+| `speaker/state` | volume, 1 starts | 3734 | 3734 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:39:17 | 08:02:00, 09:07:37 | - |
+| `stop/heard` | stop, 1 starts | 1 | 1 | 0 | 0 | - | - | - | 08:20:19, 08:20:19 | - |
+| `stop/settled` | call, 1 starts | 3920 | 3920 | 0 | 0 | 1000 ms | 0 | 1.1 s, 09:05:22 | 08:02:00, 09:07:37 | - |
+| `talk/state` | mind, 1 starts | 4017 | 4017 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:35:28 | 08:02:00, 09:07:37 | - |
+| `thought/step` | thought, 1 starts | 870 | 870 | 0 | 0 | - | - | 105.4 s, 09:04:45 | 08:02:00, 09:07:36 | - |
+| `voice/line` | speak, 1 starts | 5 | 5 | 0 | 0 | - | - | 2065.9 s, 08:20:17 | 08:11:42, 09:00:52 | - |
+| `voice/now` | speak, 1 starts | 3890 | 3890 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:28:53 | 08:02:00, 09:07:37 | - |
+| `voice/phrase` | speak, 1 starts | 12 | 12 | 0 | 0 | - | - | 2081.8 s, 08:20:20 | 08:11:42, 09:00:52 | - |
+| `voice/saying` | speak, 1 starts | 28 | 28 | 0 | 0 | - | - | 2061.6 s, 08:20:17 | 08:11:42, 09:00:45 | - |
+| `voice/state` | speak, 1 starts | 3892 | 3892 | 0 | 0 | 1000 ms | 0 | 1.1 s, 08:24:51 | 08:02:00, 09:07:37 | - |
+| `world/doing` | lamp_world, 1 starts | 3924 | 3924 | 0 | 0 | 1000 ms | 0 | 1.0 s, 08:54:38 | 08:02:00, 09:07:37 | - |
+| `world/events` | lamp_world, 1 starts | 1232 | 1232 | 0 | 0 | - | - | 150.3 s, 08:56:21 | 08:02:02, 09:07:37 | - |
+| `world/state` | lamp_world, 1 starts | 17795 | 17795 | 0 | 0 | 1000 ms | 0 | 0.6 s, 08:59:35 | 08:02:00, 09:07:29 | - |
+
+## Where they are missing: the largest holes
+
+- `body/hand`: 15259 in 1 holes: 15259 behind 08:44:48
+
+## By what went on: there of all, and on how many occasions; fewer than ten count 0
+
+| topic | quiet | talking | dancing | writer begun anew | reader begun anew | sum of the shares through six, times ten |
+|---|---:|---:|---:|---:|---:|---:|
+| `act/ask/done` | 26 of 26, 3 | 8 of 8, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/act` | 45 of 45, 4 | 19 of 19, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/body` | 69 of 69, 3 | 28 of 28, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/light` | 38 of 38, 4 | 40 of 40, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/mind` | 16 of 16, 4 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/skills` | 9 of 9, 3 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/holds/speak` | 4 of 4, 4 | 11 of 11, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/library` | 2821 of 2821, 6 | 476 of 476, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/now` | 3442 of 3442, 7 | 516 of 516, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/progress` | 109 of 109, 5 | 67 of 67, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/request` | 398 of 398, 7 | 109 of 109, 6 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `act/turns` | 418 of 418, 7 | 91 of 91, 6 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `agent/step` | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `air/state` | 682 of 682, 7 | 95 of 95, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `attention/focus` | 3409 of 3409, 7 | 490 of 490, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `board/heat` | 684 of 684, 7 | 103 of 103, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `board/state` | 684 of 684, 7 | 103 of 103, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/gaze_command` | 5736 of 5736, 7 | 828 of 828, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/gesture` | 30 of 30, 3 | 15 of 15, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/hand` | 28884 of 44143, 6 | 5079 of 5079, 5 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/joint_states` | 40599 of 40599, 7 | 6160 of 6160, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/lease` | 3395 of 3395, 7 | 498 of 498, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/motors` | 3580 of 3580, 7 | 522 of 522, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/now` | 3441 of 3441, 7 | 514 of 514, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `body/posture` | 140 of 140, 1 | 8 of 8, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `call/open` | 3418 of 3418, 7 | 501 of 501, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `call/pause` | 0 of 0, 0 | 748 of 748, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `call/verdict` | 112 of 112, 7 | 979 of 979, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `camera/glimpse/done` | 10337 of 10337, 7 | 1497 of 1497, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `character/energy` | 688 of 688, 7 | 97 of 97, 6 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `consent/state` | 3418 of 3418, 7 | 516 of 516, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `controls/touch_state` | 32859 of 32859, 7 | 4925 of 4925, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `diagnostics` | 96557 of 96557, 7 | 14475 of 14475, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `ears/classes` | 6557 of 6557, 7 | 975 of 975, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `ears/level` | 33371 of 33371, 7 | 4971 of 4971, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `expression/state` | 10213 of 10213, 5 | 1891 of 1891, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `eyes/light` | 3437 of 3437, 7 | 503 of 503, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/hold` | 3413 of 3413, 7 | 494 of 494, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/may_say` | 6696 of 6696, 7 | 985 of 985, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/muted` | 3413 of 3413, 7 | 494 of 494, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `gate/senses` | 6827 of 6827, 7 | 986 of 986, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/heard` | 21967 of 21967, 6 | 4218 of 4218, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/line` | 39 of 39, 4 | 1577 of 1577, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/turn` | 2 of 2, 1 | 4761 of 4761, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `hearing/word` | 1 of 1, 1 | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `humans/doing_now` | 2 of 2, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `humans/faces/tracked` | 5737 of 5737, 7 | 827 of 827, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `humans/familiar` | 1423 of 1423, 7 | 218 of 218, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/drawn` | 3403 of 3403, 7 | 471 of 471, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/outranked` | 18 of 18, 3 | 7 of 7, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/reached` | 216 of 216, 7 | 73 of 73, 5 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/show` | 3486 of 3486, 7 | 541 of 541, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/sign` | 3389 of 3389, 7 | 510 of 510, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `light/state` | 141 of 141, 1 | 8 of 8, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `memory/recall/done` | 48 of 48, 7 | 732 of 732, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `memory/remember/done` | 15 of 15, 7 | 2 of 2, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `memory/today` | 229 of 229, 7 | 37 of 37, 5 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `mind/decision` | 13 of 13, 4 | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `mind/state` | 3326 of 3326, 6 | 581 of 581, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `name/heard` | 70 of 70, 6 | 53 of 53, 4 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `output/caps` | 3409 of 3409, 7 | 494 of 494, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `reports/state` | 605 of 605, 7 | 98 of 98, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `robot/health` | 795 of 795, 7 | 520 of 520, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `room/activity` | 3406 of 3406, 7 | 502 of 502, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `room/presence` | 3406 of 3406, 7 | 502 of 502, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `schedule/call/done` | 2 of 2, 2 | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `schedule/due` | 3432 of 3432, 7 | 492 of 492, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `schedule/next` | 3432 of 3432, 7 | 492 of 492, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `search/ask/done` | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/changed` | 3279 of 3279, 7 | 476 of 476, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/events` | 6 of 6, 3 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/holds` | 6 of 6, 3 | 6 of 6, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `skills/run/done` | 3 of 3, 3 | 0 of 0, 0 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `speak/say/goal/done` | 20 of 20, 4 | 7 of 7, 2 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `speaker/played` | 3 of 3, 3 | 1272 of 1272, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `speaker/state` | 3267 of 3267, 7 | 467 of 467, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `stop/heard` | 0 of 0, 0 | 1 of 1, 1 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `stop/settled` | 3433 of 3433, 7 | 487 of 487, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `talk/state` | 3491 of 3491, 7 | 526 of 526, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `thought/step` | 778 of 778, 7 | 92 of 92, 6 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/line` | 1 of 1, 1 | 4 of 4, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/now` | 3396 of 3396, 7 | 494 of 494, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/phrase` | 0 of 0, 0 | 12 of 12, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/saying` | 4 of 4, 4 | 24 of 24, 3 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `voice/state` | 3391 of 3391, 7 | 501 of 501, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `world/doing` | 3422 of 3422, 7 | 502 of 502, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `world/events` | 148 of 148, 7 | 1084 of 1084, 8 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+| `world/state` | 11973 of 11973, 7 | 5822 of 5822, 7 | 0 of 0, 0 | 0 of 0, 0 | not in a record | 0.00 |
+
+Eight hours on end: this record is 1.1 h from end to end; the kind counts 0 here.
+
+**Listened to, and nobody said anything:** `act/holds/schedule`, `act/holds/sound`, `brain/calls`, `brain/cut`, `cloud/model_calls`, `controls/gesture`, `controls/pet`, `controls/touch`, `ears/sudden`, `expression/light`, `expression/sleep_claim`, `eyes/near`, `gate/mute/done`, `humans/doing`, `humans/doing_seen`, `humans/gestures`, `humans/hands/tracked`, `humans/seems`, `light/command`, `light/mark`, `light/mark_drawn`, `memory/forgot_one`, `mood/state`, `name/near`, `name/rising`, `robot/did`, `room/state`, `room/stood_up`, `setup/voice`, `skills/tasks`, `speaker/volume`, `stop/looked`, `tasks/status`, `update/status`, `voice/decision`, `voice/exchange`, `voice/progress`, `voice/said`, `voice/timing`
+
+**Not known, as the packed file was taken before its end and has nothing of this stretch:** `humans/bodies/tracked`
+
+`ROW | act/ask/done | 34 of 34 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 26/26 on 3, talking 8/8 on 2 | build bdf4432363 | tested by Bus`
+`SCORE | act/ask/done | 0 | 0.00 of 10`
+`ROW | act/holds/act | 64 of 64 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 19/19 on 3, quiet 45/45 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | act/holds/act | 0 | 0.00 of 10`
+`ROW | act/holds/body | 97 of 97 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 69/69 on 3, talking 28/28 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | act/holds/body | 0 | 0.00 of 10`
+`ROW | act/holds/light | 78 of 78 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 38/38 on 4, talking 40/40 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | act/holds/light | 0 | 0.00 of 10`
+`ROW | act/holds/mind | 16 of 16 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 16/16 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | act/holds/mind | 0 | 0.00 of 10`
+`ROW | act/holds/skills | 9 of 9 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 9/9 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | act/holds/skills | 0 | 0.00 of 10`
+`ROW | act/holds/speak | 15 of 15 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 4/4 on 4, talking 11/11 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | act/holds/speak | 0 | 0.00 of 10`
+`ROW | act/library | 3297 of 3297 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 2821/2821 on 6, talking 476/476 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | act/library | 0 | 0.00 of 10`
+`ROW | act/now | 3958 of 3958 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3442/3442 on 7, talking 516/516 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | act/now | 0 | 0.00 of 10`
+`ROW | act/progress | 176 of 176 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 109/109 on 5, talking 67/67 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | act/progress | 0 | 0.00 of 10`
+`ROW | act/request | 507 of 507 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 398/398 on 7, talking 109/109 on 6 | build bdf4432363 | tested by Bus`
+`SCORE | act/request | 0 | 0.00 of 10`
+`ROW | act/turns | 509 of 509 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 418/418 on 7, talking 91/91 on 6 | build bdf4432363 | tested by Bus`
+`SCORE | act/turns | 0 | 0.00 of 10`
+`ROW | agent/step | 1 of 1 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 1/1 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | agent/step | 0 | 0.00 of 10`
+`ROW | air/state | 777 of 777 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 682/682 on 7, talking 95/95 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | air/state | 0 | 0.00 of 10`
+`ROW | attention/focus | 3899 of 3899 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3409/3409 on 7, talking 490/490 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | attention/focus | 0 | 0.00 of 10`
+`ROW | board/heat | 787 of 787 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 684/684 on 7, talking 103/103 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | board/heat | 0 | 0.00 of 10`
+`ROW | board/state | 787 of 787 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 684/684 on 7, talking 103/103 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | board/state | 0 | 0.00 of 10`
+`ROW | body/gaze_command | 6564 of 6564 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 5736/5736 on 7, talking 828/828 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | body/gaze_command | 0 | 0.00 of 10`
+`ROW | body/gesture | 45 of 45 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 15/15 on 3, quiet 30/30 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | body/gesture | 0 | 0.00 of 10`
+`ROW | body/hand | 33963 of 49222 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 28884/44143 on 6, talking 5079/5079 on 5 | build bdf4432363 | tested by Bus`
+`SCORE | body/hand | 0 | 0.00 of 10`
+`ROW | body/joint_states | 46759 of 46759 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 40599/40599 on 7, talking 6160/6160 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | body/joint_states | 0 | 0.00 of 10`
+`ROW | body/lease | 3893 of 3893 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3395/3395 on 7, talking 498/498 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | body/lease | 0 | 0.00 of 10`
+`ROW | body/motors | 4102 of 4102 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3580/3580 on 7, talking 522/522 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | body/motors | 0 | 0.00 of 10`
+`ROW | body/now | 3955 of 3955 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3441/3441 on 7, talking 514/514 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | body/now | 0 | 0.00 of 10`
+`ROW | body/posture | 148 of 148 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 8/8 on 2, quiet 140/140 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | body/posture | 0 | 0.00 of 10`
+`ROW | call/open | 3919 of 3919 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3418/3418 on 7, talking 501/501 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | call/open | 0 | 0.00 of 10`
+`ROW | call/pause | 748 of 748 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 748/748 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | call/pause | 0 | 0.00 of 10`
+`ROW | call/verdict | 1091 of 1091 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 979/979 on 8, quiet 112/112 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | call/verdict | 0 | 0.00 of 10`
+`ROW | camera/glimpse/done | 11834 of 11834 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 10337/10337 on 7, talking 1497/1497 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | camera/glimpse/done | 0 | 0.00 of 10`
+`ROW | character/energy | 785 of 785 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 688/688 on 7, talking 97/97 on 6 | build bdf4432363 | tested by Bus`
+`SCORE | character/energy | 0 | 0.00 of 10`
+`ROW | consent/state | 3934 of 3934 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3418/3418 on 7, talking 516/516 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | consent/state | 0 | 0.00 of 10`
+`ROW | controls/touch_state | 37784 of 37784 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 32859/32859 on 7, talking 4925/4925 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | controls/touch_state | 0 | 0.00 of 10`
+`ROW | diagnostics | 111032 of 111032 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 96557/96557 on 7, talking 14475/14475 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | diagnostics | 0 | 0.00 of 10`
+`ROW | ears/classes | 7532 of 7532 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 6557/6557 on 7, talking 975/975 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | ears/classes | 0 | 0.00 of 10`
+`ROW | ears/level | 38342 of 38342 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 33371/33371 on 7, talking 4971/4971 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | ears/level | 0 | 0.00 of 10`
+`ROW | expression/state | 12104 of 12104 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 10213/10213 on 5, talking 1891/1891 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | expression/state | 0 | 0.00 of 10`
+`ROW | eyes/light | 3940 of 3940 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3437/3437 on 7, talking 503/503 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | eyes/light | 0 | 0.00 of 10`
+`ROW | gate/hold | 3907 of 3907 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3413/3413 on 7, talking 494/494 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | gate/hold | 0 | 0.00 of 10`
+`ROW | gate/may_say | 7681 of 7681 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 6696/6696 on 7, talking 985/985 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | gate/may_say | 0 | 0.00 of 10`
+`ROW | gate/muted | 3907 of 3907 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3413/3413 on 7, talking 494/494 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | gate/muted | 0 | 0.00 of 10`
+`ROW | gate/senses | 7813 of 7813 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 6827/6827 on 7, talking 986/986 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | gate/senses | 0 | 0.00 of 10`
+`ROW | hearing/heard | 26185 of 26185 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 21967/21967 on 6, talking 4218/4218 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | hearing/heard | 0 | 0.00 of 10`
+`ROW | hearing/line | 1616 of 1616 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 1577/1577 on 8, quiet 39/39 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | hearing/line | 0 | 0.00 of 10`
+`ROW | hearing/turn | 4763 of 4763 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 4761/4761 on 8, quiet 2/2 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | hearing/turn | 0 | 0.00 of 10`
+`ROW | hearing/word | 2 of 2 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 1/1 on 1, quiet 1/1 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | hearing/word | 0 | 0.00 of 10`
+`ROW | humans/doing_now | 2 of 2 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 2/2 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | humans/doing_now | 0 | 0.00 of 10`
+`ROW | humans/faces/tracked | 6564 of 6564 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 5737/5737 on 7, talking 827/827 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | humans/faces/tracked | 0 | 0.00 of 10`
+`ROW | humans/familiar | 1641 of 1641 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 1423/1423 on 7, talking 218/218 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | humans/familiar | 0 | 0.00 of 10`
+`ROW | light/drawn | 3874 of 3874 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3403/3403 on 7, talking 471/471 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | light/drawn | 0 | 0.00 of 10`
+`ROW | light/outranked | 25 of 25 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 18/18 on 3, talking 7/7 on 2 | build bdf4432363 | tested by Bus`
+`SCORE | light/outranked | 0 | 0.00 of 10`
+`ROW | light/reached | 289 of 289 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 73/73 on 5, quiet 216/216 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | light/reached | 0 | 0.00 of 10`
+`ROW | light/show | 4027 of 4027 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3486/3486 on 7, talking 541/541 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | light/show | 0 | 0.00 of 10`
+`ROW | light/sign | 3899 of 3899 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3389/3389 on 7, talking 510/510 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | light/sign | 0 | 0.00 of 10`
+`ROW | light/state | 149 of 149 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 141/141 on 1, talking 8/8 on 2 | build bdf4432363 | tested by Bus`
+`SCORE | light/state | 0 | 0.00 of 10`
+`ROW | memory/recall/done | 780 of 780 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 732/732 on 8, quiet 48/48 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | memory/recall/done | 0 | 0.00 of 10`
+`ROW | memory/remember/done | 17 of 17 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 2/2 on 2, quiet 15/15 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | memory/remember/done | 0 | 0.00 of 10`
+`ROW | memory/today | 266 of 266 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 229/229 on 7, talking 37/37 on 5 | build bdf4432363 | tested by Bus`
+`SCORE | memory/today | 0 | 0.00 of 10`
+`ROW | mind/decision | 14 of 14 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 13/13 on 4, talking 1/1 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | mind/decision | 0 | 0.00 of 10`
+`ROW | mind/state | 3907 of 3907 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3326/3326 on 6, talking 581/581 on 4 | build bdf4432363 | tested by Bus`
+`SCORE | mind/state | 0 | 0.00 of 10`
+`ROW | name/heard | 123 of 123 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 53/53 on 4, quiet 70/70 on 6 | build bdf4432363 | tested by Bus`
+`SCORE | name/heard | 0 | 0.00 of 10`
+`ROW | output/caps | 3903 of 3903 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3409/3409 on 7, talking 494/494 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | output/caps | 0 | 0.00 of 10`
+`ROW | reports/state | 703 of 703 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 605/605 on 7, talking 98/98 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | reports/state | 0 | 0.00 of 10`
+`ROW | robot/health | 1315 of 1315 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 520/520 on 8, quiet 795/795 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | robot/health | 0 | 0.00 of 10`
+`ROW | room/activity | 3908 of 3908 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3406/3406 on 7, talking 502/502 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | room/activity | 0 | 0.00 of 10`
+`ROW | room/presence | 3908 of 3908 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3406/3406 on 7, talking 502/502 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | room/presence | 0 | 0.00 of 10`
+`ROW | schedule/call/done | 3 of 3 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 1/1 on 1, quiet 2/2 on 2 | build bdf4432363 | tested by Bus`
+`SCORE | schedule/call/done | 0 | 0.00 of 10`
+`ROW | schedule/due | 3924 of 3924 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3432/3432 on 7, talking 492/492 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | schedule/due | 0 | 0.00 of 10`
+`ROW | schedule/next | 3924 of 3924 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3432/3432 on 7, talking 492/492 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | schedule/next | 0 | 0.00 of 10`
+`ROW | search/ask/done | 1 of 1 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 1/1 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | search/ask/done | 0 | 0.00 of 10`
+`ROW | skills/changed | 3755 of 3755 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3279/3279 on 7, talking 476/476 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | skills/changed | 0 | 0.00 of 10`
+`ROW | skills/events | 6 of 6 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 6/6 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | skills/events | 0 | 0.00 of 10`
+`ROW | skills/holds | 12 of 12 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 6/6 on 2, quiet 6/6 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | skills/holds | 0 | 0.00 of 10`
+`ROW | skills/run/done | 3 of 3 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3/3 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | skills/run/done | 0 | 0.00 of 10`
+`ROW | speak/say/goal/done | 27 of 27 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 20/20 on 4, talking 7/7 on 2 | build bdf4432363 | tested by Bus`
+`SCORE | speak/say/goal/done | 0 | 0.00 of 10`
+`ROW | speaker/played | 1275 of 1275 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3/3 on 3, talking 1272/1272 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | speaker/played | 0 | 0.00 of 10`
+`ROW | speaker/state | 3734 of 3734 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3267/3267 on 7, talking 467/467 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | speaker/state | 0 | 0.00 of 10`
+`ROW | stop/heard | 1 of 1 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 1/1 on 1 | build bdf4432363 | tested by Bus`
+`SCORE | stop/heard | 0 | 0.00 of 10`
+`ROW | stop/settled | 3920 of 3920 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3433/3433 on 7, talking 487/487 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | stop/settled | 0 | 0.00 of 10`
+`ROW | talk/state | 4017 of 4017 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3491/3491 on 7, talking 526/526 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | talk/state | 0 | 0.00 of 10`
+`ROW | thought/step | 870 of 870 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 778/778 on 7, talking 92/92 on 6 | build bdf4432363 | tested by Bus`
+`SCORE | thought/step | 0 | 0.00 of 10`
+`ROW | voice/line | 5 of 5 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 1/1 on 1, talking 4/4 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | voice/line | 0 | 0.00 of 10`
+`ROW | voice/now | 3890 of 3890 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3396/3396 on 7, talking 494/494 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | voice/now | 0 | 0.00 of 10`
+`ROW | voice/phrase | 12 of 12 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 12/12 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | voice/phrase | 0 | 0.00 of 10`
+`ROW | voice/saying | 28 of 28 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 4/4 on 4, talking 24/24 on 3 | build bdf4432363 | tested by Bus`
+`SCORE | voice/saying | 0 | 0.00 of 10`
+`ROW | voice/state | 3892 of 3892 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3391/3391 on 7, talking 501/501 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | voice/state | 0 | 0.00 of 10`
+`ROW | world/doing | 3924 of 3924 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 3422/3422 on 7, talking 502/502 on 8 | build bdf4432363 | tested by Bus`
+`SCORE | world/doing | 0 | 0.00 of 10`
+`ROW | world/events | 1232 of 1232 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: talking 1084/1084 on 8, quiet 148/148 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | world/events | 0 | 0.00 of 10`
+`ROW | world/state | 17795 of 17795 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 30 Dec 08:02 to 09:07 | kinds: quiet 11973/11973 on 7, talking 5822/5822 on 7 | build bdf4432363 | tested by Bus`
+`SCORE | world/state | 0 | 0.00 of 10`
