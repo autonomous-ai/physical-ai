@@ -220,6 +220,7 @@ struct Lamp {
     /// The program itself, and the speaker.
     speak: Option<thread::JoinHandle<()>>,
     sound: Option<thread::JoinHandle<()>>,
+    _place: Place,
     _dir: tempfile::TempDir,
 }
 
@@ -244,7 +245,7 @@ impl Lamp {
         services: Vec<String>,
         folder: Option<std::path::PathBuf>,
     ) -> Self {
-        waits_for_room();
+        let place = Place::free();
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
@@ -272,6 +273,7 @@ impl Lamp {
             killed: Arc::default(),
             speak: None,
             sound: Some(sound),
+            _place: place,
             _dir: dir,
         };
         lamp.starts();
@@ -354,11 +356,6 @@ impl Drop for Lamp {
             let ms = self.stood_still.load(Ordering::Relaxed);
             eprintln!("the program or its speaker had stood still for {ms} ms");
         }
-        HELD.set(HELD.get() - 1);
-        if HELD.get() == 0 {
-            *AT_ONCE.0.lock().unwrap() += 1;
-            AT_ONCE.1.notify_one();
-        }
     }
 }
 
@@ -371,14 +368,30 @@ thread_local! {
     static HELD: Cell<usize> = const { Cell::new(0) };
 }
 
-/// A lamp more for this test, once there is room for it.
-fn waits_for_room() {
-    if HELD.get() == 0 {
-        let (room, left) = &AT_ONCE;
-        let room = left.wait_while(room.lock().unwrap(), |room| *room == 0);
-        *room.unwrap() -= 1;
+/// A lamp's place among them, given back as it goes: also where the lamp couldn't be made, or the rest would wait for ever.
+struct Place;
+
+impl Place {
+    /// A lamp more for this test, once there is room for it.
+    fn free() -> Self {
+        if HELD.get() == 0 {
+            let (room, left) = &AT_ONCE;
+            let room = left.wait_while(room.lock().unwrap(), |room| *room == 0);
+            *room.unwrap() -= 1;
+        }
+        HELD.set(HELD.get() + 1);
+        Self
     }
-    HELD.set(HELD.get() + 1);
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        HELD.set(HELD.get() - 1);
+        if HELD.get() == 0 {
+            *AT_ONCE.0.lock().unwrap() += 1;
+            AT_ONCE.1.notify_one();
+        }
+    }
 }
 
 fn serve(root: &Path, unit: &'static str, services: Vec<String>) -> Serve {
@@ -1837,4 +1850,17 @@ fn it_speaks_though_nothing_it_tells_can_be_kept() {
         assert!(began.elapsed() < Duration::from_secs(20), "{:?}", find());
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Were its place kept by a lamp that couldn't be made, the fifth would wait for ever.
+#[test]
+fn a_lamp_that_cannot_be_made_gives_its_place_back() {
+    for _ in 0..5 {
+        let made = thread::spawn(|| {
+            let _place = Place::free();
+            panic!("no room on the disk");
+        });
+        made.join().unwrap_err();
+    }
+    drop(Place::free());
 }
