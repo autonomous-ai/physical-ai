@@ -5,7 +5,7 @@
     python3 -B among.py --test
 
 It prints counts, clocks, times and the ends of line ids: no word anybody said, no name, no place.
---lines: the answers to these lines alone, a JSON list of ids or of rows with `line` (hear-m2's `what_they_ask.py`), and how many of them began within 4 s and later than 10. The whole record is read all the same, as what held an answer up may be another line.
+--lines: the answers to these lines alone, a JSON list of ids or of rows with `line` (hear-m2's `what_they_ask.py`; with `asked: false` it is left out), and how many of them began within 4 s and later than 10. The whole record is read all the same, as what held an answer up may be another line.
 Its zero is the last sound of whoever asked, its end the lamp's first sound. `voice/line` tells of an answer once it's over, so what is counted to that has the lamp's own talking in it.
 
 slow.py begins at the last sound of the *line*. Where somebody else talks on in the same line that sound is theirs, and the wait of whoever asked isn't seen.
@@ -339,7 +339,8 @@ def by_how(said):
 
 def lines_of(name):
     with open(name) as file:
-        return {one["line"] if isinstance(one, dict) else one for one in json.load(file)}
+        # A row that says itself that nothing was asked in it is no request: whatever the lamp said there, nobody waited for it.
+        return {one["line"] if isinstance(one, dict) else one for one in json.load(file) if not (isinstance(one, dict) and one.get("asked") is False)}
 
 
 def tell_these(said, told, wanted):
@@ -472,7 +473,7 @@ def test():
     assert "none of them answered" in "\n".join(without_another_lamp(said, told))
     # Asked for by their lines: "c" was answered, "z" isn't in the record.
     with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
-        file.write(json.dumps([{"line": "c", "t": "28 10:00:00"}, "z"]))
+        file.write(json.dumps([{"line": "c", "t": "28 10:00:00", "asked": True}, "z", {"line": "a", "asked": False}]))
         file.flush()
         wanted = lines_of(file.name)
     text = "\n".join(tell_these([one for one in said if one["line"] in wanted], told, wanted))
