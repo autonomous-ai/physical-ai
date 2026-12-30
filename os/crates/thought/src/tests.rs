@@ -6552,6 +6552,105 @@ async fn what_the_world_said_stays_told_after_its_step() {
     );
 }
 
+/// A bang and then twenty turns of a head: the bang is told, with the newest of the others, in the order they came, and how many are left out.
+#[tokio::test]
+async fn a_head_that_turns_takes_no_place_from_what_is_new() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let turns: Vec<_> = (0..20).map(|n| format!("facing (track-{n})")).collect();
+    let mut own = vec!["touch".to_owned()];
+    own.extend(turns.clone());
+    let busy = Fresh {
+        own,
+        slight: turns,
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), busy);
+    until_said(&mut stream, 2_000_000, &awake()).await;
+    let words = model.asked()[0].words.clone();
+    assert!(
+        words.contains(
+            "Events since the last moment:\n  (9 more, not told)\n  - 0 s ago: touch\n  - 0 s ago: facing (track-9)\n"
+        ) && words.contains("facing (track-19)")
+            && !words.contains("facing (track-8)"),
+        "{words}"
+    );
+}
+
+/// While no thought is whole what is new is kept longer than the turns of a head; what came as one was running is still told by the next.
+#[tokio::test]
+async fn what_is_new_outlasts_the_turns_of_a_head() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let turns = |from: usize| -> Vec<String> {
+        (from..from + MOST_KEPT)
+            .map(|n| format!("facing (track-{n})"))
+            .collect()
+    };
+    let busy = |from: usize, new: &str| {
+        let mut own = vec![new.to_owned()];
+        own.extend(turns(from));
+        Fresh {
+            own,
+            slight: turns(from),
+            ..Fresh::default()
+        }
+    };
+    stream.poll(1_000_000, &awake(), busy(100, "touch"));
+    stream.poll(1_000_001, &awake(), busy(200, "air"));
+    until_said(&mut stream, 2_000_000, &awake()).await;
+    until_said(&mut stream, 3_000_000, &awake()).await;
+    let asked = model.asked();
+    assert!(
+        asked[0].words.contains("ago: touch\n") && !asked[0].words.contains("ago: air\n"),
+        "{}",
+        asked[0].words
+    );
+    let next = &asked[1].words;
+    assert!(
+        next.contains("ago: air\n")
+            && next.contains("facing (track-247)")
+            && !next.contains("ago: touch\n"),
+        "{next}"
+    );
+}
+
+/// Its next thought may be half an hour off: that has the note still, and isn't told it is of the last ten minutes. The one behind has it no more.
+#[tokio::test]
+async fn a_note_stays_until_the_next_thought_has_had_it() {
+    const S: u64 = 1_000_000;
+    let with_note = "seeing: a desk\nactions:\n- note: he likes green tea\n";
+    let mut turns = vec![Turn::says(&[with_note])];
+    turns.extend((0..6).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_for_what_it_waits_for();
+    let bang = |which: &str| Fresh {
+        events: vec![format!("sudden_sound ({which})")],
+        begins: true,
+        ..Fresh::default()
+    };
+    stream.poll(S, &awake(), Fresh::default());
+    until_said(&mut stream, 5 * S, &awake()).await;
+    for at_s in [600, 1_200, 1_800] {
+        stream.poll(at_s * S, &awake(), Fresh::default());
+    }
+    stream.poll(1_805 * S, &awake(), bang("one"));
+    until_said(&mut stream, 1_806 * S, &awake()).await;
+    stream.poll(2_500 * S, &awake(), bang("two"));
+    until_said(&mut stream, 2_501 * S, &awake()).await;
+    let of = |which: &str| {
+        let asked = model.asked();
+        let one = asked.iter().find(|ask| ask.words.contains(which));
+        one.expect("a thought told of it").words.clone()
+    };
+    let (one, two) = (of("ago: sudden_sound (one)"), of("ago: sudden_sound (two)"));
+    assert!(
+        one.contains("Notes you asked to be kept:\n") && one.contains("\"he likes green tea\""),
+        "{one}"
+    );
+    assert!(!two.contains("he likes green tea"), "{two}");
+}
+
 /// What people do after one of the lamp's acts is told after it, in order and in their own words, with
 /// how the act ended: a line that cuts one, a thanks over its last words and a leaving. Nothing in
 /// code says what it means (the PM's 22:14 on #12831).
@@ -12969,6 +13068,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
 mod found_before;
 mod gap;
 mod night;
+mod room;
 mod still;
 mod told;
 mod waited;

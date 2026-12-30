@@ -162,9 +162,11 @@ step's request appends a new moment, made of:
   zone's name);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
   told too and wait for it, so a
-  step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
+  step's own nod doesn't start the next one, and the `conversation` and its end that
   every line in a busy room brings. Each, and each line heard, says how long ago it came:
-  `  - 1 s ago: arrived (track-1)`;
+  `  - 1 s ago: arrived (track-1)`. That somebody talks or has paused is a state, told as "Someone is speaking, for 40 s.", and no event. At most
+  twelve are told and 48 kept (`Stream::weightiest`): what is new to it (`weigh::is_new`) before a face that passed or turned, of each the
+  newest, and how many are left out (`(9 more, not told)`);
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   who, and the words and how they sounded once piece 4 adds them to the message, with whether it
   called the lamp and why as `pai-mind` last said it (`call/verdict`, contract 0.114). The line goes
@@ -201,7 +203,7 @@ with all its fields, isn't told twice.
   cut short. The gate holds nothing after a "wait": whether to ask if it should go on, and when, is the stream's to judge.
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
-  `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
+  `conversation` and its end, `called`, `faced_line`) isn't kept: the line itself is.
 - **A full or unverified forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
 
@@ -309,6 +311,9 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   `You keep this until there is room for it, and your voice says it then by itself: "ask whose umbrella that is".`
 - **Its voice is asked again** once nobody speaks, a step has ended since, nothing else of its own is under way, and it has been quiet
   for longer than it was whenever there was held to be no room: whoever wasn't through after 14 s of quiet isn't after a shorter one. That is the quiet it was *asked* in, also where somebody speaks as the "no" comes (`Stream::no_room_in`).
+  **Where a thought is asked only for what it waits for** (`Stream::only_for_what_it_waits_for`) it waits for no step, and for this instead (`Stream::is_there_room`): nobody has said a word for 10 s (`OTHERS_REST_US`,
+  others have stopped talking), and refused in that silence it's asked again after twice as long (10, 22, 46 s): whoever listens on the phone is silent for minutes, and whoever has said their last word is too. Not in a gap between two sentences: there `pai-mind` was asked ten times in a minute. And not for longer than the last silence: behind a call in which they had listened
+  for a minute it waited for one as long. What gave way to a question of theirs comes behind the answer, without that wait.
   Only the gist is kept. With the time it was chosen the mind weighs it by what is so then, finds the words then, and leaves it unsaid
   if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
 - **It is let go** as what waits for a turn is: a person stopped, muted or spoke to the lamp, the lamp said something, they went,
