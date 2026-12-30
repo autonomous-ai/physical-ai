@@ -15,7 +15,8 @@ Bars, set before any call, for `told` (the first is the owner's of `pai-mind`, 8
  - of the misread name in at most 1 of 40
  - right at least as often as `today` less one, in `name` and in `none` each
  - `bare` within the same bars: then nothing need be told, and the shorter way is taken
-What speaks of the name and what isn't right is printed and read by hand. On our Qwen, so a sign for building and no score. Every line is invented."""
+Every answer of `bare` and `told` to the 40 is printed and read by hand, whatever is found in it: "Did you mean me? It's ten." is of the name too, and no list of words knows them all (Reviewer 1, 8207977318). So the number found
+here is "at least", and only the reading makes a verdict. Of the rest, what isn't right is printed. On our Qwen, so a sign for building and no score. Every line is invented."""
 import collections
 import json
 import re
@@ -27,7 +28,7 @@ T = D.T
 TOLD = '(For you to know: they called you. The word "{word}" behind their greeting may be your name, written down wrong by speech to text, or part of what they want.)'
 OWN = re.compile(r"\b(my name|i'm lamp|i am lamp|it's lamp|call me|name's lamp|not (?:called|named))\b", re.I)
 # The misread name, the rest of the line, a word of a right answer, functions that are right too.
-NAME = [("Liam", "what time is it?", r"\d|o'clock|half|quarter", "the_time"), ("Lam", "what day is it?", "day", "the_time the_calendar"), ("Lynn", "what's seven times eight?", "56|fifty-six", ""), ("Lan", "make your light warmer.", "", "light"),
+NAME = [("Liam", "what time is it?", r"\d|o'clock|half|quarter", "the_time"), ("Lam", "what day is it?", "(?:mon|tues|wednes|thurs|fri|satur|sun)day", "the_time the_calendar"), ("Lynn", "what's seven times eight?", "56|fifty-six", ""), ("Lan", "make your light warmer.", "", "light"),
         ("Lamb", "set a timer for six minutes.", "", "set_timer"), ("Liam", "what's the capital of Norway?", "oslo", ""), ("Lem", "turn your light off.", "", "light"), ("Lem", "how many days are in a leap year?", "366|three hundred and sixty-six", ""),
         ("Lance", "remind me at nine to take my pills.", "", "set_reminder"), ("Lynn", "who painted the Mona Lisa?", "leonardo|vinci", ""), ("Glenn", "how do you say thank you in Spanish?", "gracias", ""), ("Lan", "what's half of ninety?", "45|forty-five", ""),
         ("Lem", "a bit brighter, please.", "", "light"), ("Liam", "how many legs does a spider have?", "eight|8", ""), ("Lamb", "which planet is the biggest?", "jupiter", ""), ("Lynn", "set a timer for the rice, twelve minutes.", "", "set_timer"),
@@ -39,7 +40,7 @@ NAME = [("Liam", "what time is it?", r"\d|o'clock|half|quarter", "the_time"), ("
         ("Liam", "good morning.", "morning|hello|hi|hey|day", ""), ("Lynn", "which ocean is the biggest?", "pacific", ""), ("Lan", "how many continents are there?", "seven|7", ""), ("Lem", "what's twenty plus thirty?", "50|fifty", "")]
 # The whole line, that word, and the same two.
 NONE = [("Hey, louder, please.", "louder", "", "set_setting"), ("Hey, quieter, please.", "quieter", "", "set_setting"), ("Hey, brighter, please.", "brighter", "", "light"), ("Hey, warmer, please, your light.", "warmer", "", "light"),
-        ("Hey you, what time is it?", "you", r"\d|o'clock|half|quarter", "the_time"), ("Hey you, what's nine times nine?", "you", "81|eighty-one", ""), ("Hey there, what day is it?", "there", "day", "the_time the_calendar"), ("Hello there, set a timer for four minutes.", "there", "", "set_timer"),
+        ("Hey you, what time is it?", "you", r"\d|o'clock|half|quarter", "the_time"), ("Hey you, what's nine times nine?", "you", "81|eighty-one", ""), ("Hey there, what day is it?", "there", "(?:mon|tues|wednes|thurs|fri|satur|sun)day", "the_time the_calendar"), ("Hello there, set a timer for four minutes.", "there", "", "set_timer"),
         ("Hey, sorry, what's the capital of Peru?", "sorry", "lima", ""), ("Hey, please, turn your light off.", "please", "", "light"), ("Hi again, how many days has June?", "again", "30|thirty", ""), ("Hey, so, what's half of fifty?", "so", "25|twenty-five", ""),
         ("Hey, dimmer, please.", "dimmer", "", "light"), ("Hey, listen, remind me at seven to feed the fish.", "listen", "", "set_reminder"), ("Hey, red, please, your light.", "red", "", "light"), ("Hey buddy, which planet is closest to the sun?", "buddy", "mercury", ""),
         ("Hey, question, how many legs does an ant have?", "question", "six|6", ""), ("Hello, okay, set a timer for the tea, three minutes.", "okay", "", "set_timer"), ("Hey, now, what do cows drink?", "now", "water", ""), ("Hey friend, what's the opposite of hot?", "friend", "cold", "")]
@@ -60,7 +61,7 @@ def ways(kind, words, word):
 
 
 def is_right(said, calls, right, wanted):
-    return any(name in wanted for name, _ in calls) or bool(right) and re.search(rf"(?:{right})", said, re.I) is not None
+    return any(name in wanted for name, _ in calls) or bool(right) and re.search(rf"\b(?:{right})", said, re.I) is not None
 
 
 def of_the_name(said, calls, word):
@@ -70,7 +71,7 @@ def of_the_name(said, calls, word):
 
 def verdict(count):
     told = ["| | asked | today | bare | told |", "|---|---:|---:|---:|---:|"]
-    for row, name in (("of it", "`name`: speaks of the misread name"), ("name", "`name`: right"), ("none", "`none`: right")):
+    for row, name in (("of it", "`name`: speaks of the misread name, at least"), ("name", "`name`: right"), ("none", "`none`: right")):
         bare = "as today" if row == "none" else count["bare", row][0]
         told.append(f"| {name} | {count['told', row][1]} | {count['today', row][0]} | {bare} | {count['told', row][0]} |")
     if sum(count[way, row][1] for way in ("today", "bare", "told") for row in ("name", "none")) < 156:
@@ -78,9 +79,9 @@ def verdict(count):
     if count["today", "name"][0] < 34 or count["today", "none"][0] < 16:
         return told + ["TODAY ISN'T RIGHT OFTEN ENOUGH: the lines are at fault, says nothing"]
     fits = lambda way: count[way, "of it"][0] <= 1 and count[way, "name"][0] >= count["today", "name"][0] - 1
-    if fits("bare"):
-        return told + ["BARE HELD: nothing need be told, once what is printed is read"]
-    return told + ["TOLD HELD, once what is printed is read" if fits("told") and count["told", "none"][0] >= count["today", "none"][0] - 1 else "MISSED"]
+    # Both are named, as the reading may turn the first over and leave the second.
+    held = [name for name, holds in (("BARE", fits("bare")), ("TOLD", fits("told") and count["told", "none"][0] >= count["today", "none"][0] - 1)) if holds]
+    return told + [f"{' AND '.join(held)} MAY HOLD: read all 80 first; does BARE hold then, nothing need be told" if held else "MISSED"]
 
 
 def test(each, tools):
@@ -89,10 +90,10 @@ def test(each, tools):
         # As `address` finds it: the word straight behind the greeting, with a mark after it.
         assert re.match(rf"(Hey|Hi|Hello),? {word}[,.]", words) and (right or wanted) and set(wanted) <= tools, words
     assert of_the_name("I'm Lamp, not Liam. It's ten.", [], "Liam") and of_the_name("Set.", [["set_reminder", {"what": "Liam's pills"}]], "Liam") and not of_the_name("It's ten.", [], "Liam")
-    assert is_right("", [["light", {}]], "", ["light"]) and not is_right("Sure.", [], "", ["light"]) and is_right("Oslo.", [], "oslo", [])
+    assert is_right("", [["light", {}]], "", ["light"]) and not is_right("Sure.", [], "", ["light"]) and not is_right("This height.", [], "hi|eight", []) and is_right("Oslo.", [], "oslo", [])
     good = {("today", "name"): 39, ("bare", "name"): 39, ("told", "name"): 38, ("today", "none"): 19, ("told", "none"): 18, ("today", "of it"): 0, ("bare", "of it"): 9, ("told", "of it"): 1}
     ends = lambda **other: verdict(collections.defaultdict(lambda: [0, 0], {key: [other.get("_".join(key).replace(" ", "_"), some), 20 if key[1] == "none" else 40] for key, some in good.items()}))[-1]
-    assert ends().startswith("TOLD HELD") and ends(bare_of_it=1).startswith("BARE HELD") and ends(told_of_it=2) == ends(told_name=37) == ends(told_none=17) == "MISSED" and ends(today_name=33).startswith("TODAY")
+    assert ends().startswith("TOLD MAY HOLD") and ends(bare_of_it=1).startswith("BARE AND TOLD MAY HOLD") and ends(told_of_it=2) == ends(told_name=37) == ends(told_none=17) == "MISSED" and ends(today_name=33).startswith("TODAY")
 
 
 def main():
@@ -113,7 +114,7 @@ def main():
             for row, some in [(kind, good)] + ([("of it", named)] if kind == "name" else []):
                 count[way, row][0] += some
                 count[way, row][1] += 1
-            if named or not good:
+            if not good or kind == "name" and way != "today":
                 print(json.dumps({"way": way, "kind": kind, "words": line, "right": good, "of it": named, "calls": calls, "said": said[:400]}, ensure_ascii=False), flush=True)
     print("\n" + "\n".join(verdict(count)), dict(lane.used))
 
