@@ -1081,7 +1081,7 @@ def first_minute_test():
     expect("door-hand: behind one that was under way it may come later", door("door-hand", [(74.0, "talk"), (77.5, "touch")], *talk, hand), 1, "PASS at-once")
     expect("door-hand: one that isn't told of the hand fails", door("door-hand", [(75.3, "their talk")], *talk, hand), 1, "FAIL told-of-the-hand")
     expect("door-hand: a second one behind it fails", door("door-hand", [(75.3, "touch"), (78.2, "nothing")], *talk, hand), 1, "FAIL and-no-more")
-    pets = [(30.5 + n, "controls/pet", {"petted_us": int((30.5 + n) * S)}) for n in range(20)]
+    pets = [(30.2, "world/state", {"signals": {"head": {"hand": True, "since_us": int(30.0 * S)}}}), (50.1, "world/state", {"signals": {"head": {"hand": False, "since_us": int(50.0 * S)}}})]
     laid = (30.0, "world/events", {"kind": "touch", "ref": None})
     expect("door-pat: one thought once it's over passes", door("door-pat", [(5.2, "arrived"), (50.4, "they patted your head")], laid, *pets), 0, "PASS one-once-it-is-over")
     expect("door-pat: one as it begins fails", door("door-pat", [(30.2, "touch"), (50.4, "patted")], laid, *pets), 1, "FAIL none-while-it-strokes")

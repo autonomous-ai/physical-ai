@@ -4452,9 +4452,10 @@ def begun_by(asks, at_us):
 
 
 def hand_off_us(messages, hands):
-    """When the hand went: its last stroke, or as it was told of where none is. `touch` in a scene has no pads that say so, `pat` has."""
-    strokes = [m.payload["petted_us"] for m in on(messages, "controls/pet") if m.payload.get("petted_us")]
-    return max([hands[0].at_us] + strokes)
+    """When the hand went, by the pads as the world tells them; as it was told of, where they say nothing: `touch` in a scene has none, `pat` has."""
+    heads = [(m.payload.get("signals") or {}).get("head") or {} for m in on(messages, "world/state")]
+    off = [h["since_us"] for h in heads if h.get("hand") is False and (h.get("since_us") or 0) > hands[0].at_us]
+    return min(off, default=hands[0].at_us)
 
 
 def scene_door_hand(messages, report, args, requests):
@@ -4482,10 +4483,11 @@ def scene_door_hand(messages, report, args, requests):
 def scene_door_pat(messages, report, args, requests):
     """A hand that strokes is one thing: one thought, once it's over."""
     hands = events(messages, "touch")
-    strokes = sorted({m.payload["petted_us"] for m in on(messages, "controls/pet") if m.payload.get("petted_us")})
-    if not need(report, hands, "the-hand", "`world/events` touch") or not report.check(bool(strokes), "strokes", f"`controls/pet` told {len(strokes)} stroke(s)"):
+    if not need(report, hands, "the-hand", "`world/events` touch"):
         return
-    asks, first, last = thoughts_asked(args), hands[0].at_us, strokes[-1]
+    asks, first, last = thoughts_asked(args), hands[0].at_us, hand_off_us(messages, hands)
+    if not report.check(last > first, "strokes", f"the pads had a hand on them for {(last - first) / 1e6:.1f} s"):
+        return
     during = between(asks, first, last)
     report.check(not during, "none-while-it-strokes", f"{len(during)} thought(s) while the hand stroked, none wanted")
     behind = between(asks, last, last + 15_000_000)
