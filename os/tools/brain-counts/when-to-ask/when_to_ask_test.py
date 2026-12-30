@@ -59,7 +59,7 @@ class Cases(unittest.TestCase):
 
         class Forgets(w.AListOfWhatHappened):
             def keeps(self):
-                return {}, {}
+                return {}, {}, set()
 
         self.assertEqual(fails(Marks), {"it fell out of the text"})
         self.assertEqual(fails(Forgets), {"the thinking is begun anew", "back in ten minutes, and the thinking is begun anew meanwhile"})

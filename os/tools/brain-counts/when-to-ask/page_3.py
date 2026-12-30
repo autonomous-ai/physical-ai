@@ -1,6 +1,6 @@
 """The PM's page, version 3 (#13196, 8218945541), as a design for when_to_ask.py: each line by the page's own number, and nothing added to it.
 
-The four changes below are no part of the page: each is off, and mends just the cases `page_3_test.py` names for it."""
+The changes below are no part of the page: each is off, and mends just the cases `page_3_test.py` names for it."""
 from when_to_ask import ROOM, Ask, standing
 from when_to_ask import Design as Any
 
@@ -14,10 +14,15 @@ class Design(Any):
     ROOM_COMES = False  # 5, 8: what it made up and waits only for room goes out with it, and no thought is begun for that.
     WAKING = False  # 10, 16: a spot with nothing to hold it against is known now, and isn't "new to me here".
     PLACE = False  # 8: the answer to "where is it?" is for the head, and begins no thought.
+    ONE_HOUR = False  # 9: when it looks up again is one hour, and the newest thought's word takes the place of the one before.
+    CAME = False  # 8: what came while the thought ran that now says it waits for it has come, and begins the next one.
+    DONE = False  # 8: what a thought waits for has come, so its hour is over too.
+    NO_ANSWER = False  # 14, 16: a look that brought no answer at all isn't "not sure": it's asked again behind the pause.
 
     def __init__(self):
         self.untold, self.told, self.late = [], {}, []  # 1, 14; the waits whose hour is why it asks.
         self.awaited, self.halves = set(), set()
+        self.later = []  # Looks that brought no answer, and when they are asked again.
         self.asked_for, self.waits = {}, {}  # 8: set by a person or a skill; by a thought.
         self.to_look, self.looking, self.understood, self.closer = [], {}, set(), set()
         self.under_way, self.failed, self.not_before, self.cut, self.was_cut, self.values, self.out = [], 0, 0, False, False, {}, False
@@ -59,16 +64,22 @@ class Design(Any):
         if fact.more:
             self.halves.add(fact.id)
         self.on_the_list(fact)
+        self.come(fact)
         if fact.id in self.awaited and self.begins(fact):  # 14
             self.not_before = now
         self.over(fact.ends)
+
+    def come(self, fact):
+        if self.DONE:
+            self.waits = {id: wait for id, wait in self.waits.items() if not wait.waits_for or wait.waits_for != fact.of}
 
     def over(self, id):
         self.asked_for.pop(id, None)
         self.waits.pop(id, None)
 
     def looks(self, now):
-        begun, self.to_look = self.to_look, []
+        begun, self.to_look = self.to_look + [fact for at, fact in self.later if now >= at], []
+        self.later = [(at, fact) for at, fact in self.later if now < at]
         self.looking.update({fact.id: fact for fact in begun})
         return [fact.id for fact in begun]
 
@@ -80,6 +91,9 @@ class Design(Any):
             if not (fact.small or self.WAKING and fact.first or self.PLACE and fact.kind == "place"):  # 7, 16: new to it here.
                 self.awaited.add(id)
             self.over(fact.ends)
+            self.come(fact)
+        elif sure is None and self.NO_ANSWER:
+            self.later.append((now + AGAIN_S[1], fact))
         elif id not in self.closer:  # 16: once more, closer; then it stays open.
             self.closer.add(id)
             self.to_look.append(fact)
@@ -115,7 +129,12 @@ class Design(Any):
         for wait in waits:
             if wait.kind == "place":  # 8: "to name a thing is to wait for its place", and 17: that question goes behind the naming.
                 self.to_look.append(wait)
-            else:
+                continue
+            if self.ONE_HOUR and not wait.waits_for:
+                self.waits = {id: one for id, one in self.waits.items() if one.waits_for}
+            came = [fact.id for fact in self.untold if self.CAME and wait.waits_for and fact.of == wait.waits_for]
+            self.awaited |= set(came)
+            if not came:
                 self.waits[wait.id] = wait
 
     def keeps(self):  # 6

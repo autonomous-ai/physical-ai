@@ -71,7 +71,7 @@ class Design:
         return []
 
     def looked(self, now, id, sure):
-        """What is new at that spot is known now, or the answer wasn't sure."""
+        """What is new at that spot is known now, or the answer wasn't sure; `sure` is None where no answer came at all."""
 
     def cuts(self, now):
         """Whether the question under way is ended here."""
@@ -256,6 +256,15 @@ CASES = [
          Fact("cup", 10, CUP.what, known=30.25, of="cup")], needs={"cup": 2}, acts={"first": 1}, most=2, anew=30),
     Case("sounds, and no word in them", "Hear 2", [Fact("line", 5, "a line for it that sounds half done", "words", of="line")]
          + [Fact(f"sound{n}", 7 + 2 * n, "a sound, no word", "sound", of="sound", sways=True) for n in range(45)], lasts=110, acts={"line": 1}, most=2),
+    Case("ten thoughts, each says when it looks up again", "Mirror PM", [Fact(f"comes{n}", 20 * n, "somebody comes", "comes", of=f"who{n}") for n in range(10)],
+         lasts=900, acts={"comes9": 1}, due=[(484, 490)], most=11,
+         says={n: (Fact(f"again{n}", 20 * n + 4, "I look up again then", "waits", of="again", due=20 * n + 304),) for n in range(10)}),
+    Case("it comes while the thought that will wait for it still runs", "Mirror PM", [FIRST, Fact("green", 1, "the light on the box is green", of="light", value="green",
+         small=True)], lasts=100, acts={"green": 4}, most=2, says={0: (Fact("wait", 4, "the light turns green", "waits", of="wait", waits_for="light", due=600),)}),
+    Case("it has come, so its hour is over", "Mirror PM", [FIRST, Fact("green", 30, "the light on the box is green", of="light", value="green", small=True)], lasts=700,
+         acts={"green": 3}, most=2, says={0: (Fact("wait", 4, "the light turns green", "waits", of="wait", waits_for="light", due=600),)}),
+    Case("a cup is put down while our Qwen is away for a minute", "Mirror PM", [Fact("cup", 10, "a cup is put down", of="desk")], lasts=200, needs={"cup": 85},
+         away=(5, 60), most=6),
 ]
 
 
@@ -287,8 +296,9 @@ def played(case, design):
                 design.says(now, list(case.says.get(len(asked) - 1, ())))
         for look in [look for look in looking if now >= look[0]]:
             looking.remove(look)
-            sure = not unsure.get(look[1], 0) and not (case.away and case.away[0] <= now < case.away[1])
-            unsure[look[1]] = max(0, unsure.get(look[1], 0) - 1)
+            sure = None if case.away and case.away[0] <= now < case.away[1] else not unsure.get(look[1], 0)
+            if sure is not None:
+                unsure[look[1]] = max(0, unsure.get(look[1], 0) - 1)
             looks.append((now, look[1], sure))
             design.looked(now, look[1], sure)
         looking += [(now + LOOK_S, id) for id in design.looks(now)]
@@ -428,6 +438,7 @@ class AListOfWhatHappened(Design):
         self.failed, self.not_before, self.doubts, self.look_again, self.out = 0, 0, {}, [], False
         self.halves = set()  # Of what more is under way.
         self.places = []  # Of what a thought has named.
+        self.own = set()  # Which waits a thought has set.
         self.late = []  # The wishes whose hour is why it asks now.
 
     def knows(self, now, fact):
@@ -446,6 +457,7 @@ class AListOfWhatHappened(Design):
             return  # Nobody was told the wrong one, so nothing is left of either.
         waited = any(wish.waits_for == fact.of for wish in self.waits.values())
         self.waits.pop(fact.ends, None)
+        self.waits = {id: one for id, one in self.waits.items() if id not in self.own or one.waits_for != fact.of}  # It has come.
         if fact.waits_for:
             self.waits[fact.id] = fact
         was = self.values.get(fact.of)
@@ -497,17 +509,24 @@ class AListOfWhatHappened(Design):
 
     def says(self, now, waits):
         self.places = [wait.id for wait in waits if wait.kind == "place"]
-        self.waits.update({wait.id: wait for wait in waits if wait.kind != "place"})
+        for wait in (wait for wait in waits if wait.kind != "place"):
+            if not wait.waits_for:  # When it looks up again: the newest word alone.
+                self.waits = {id: one for id, one in self.waits.items() if one.waits_for}
+            came = [fact for fact, _ in self.new if wait.waits_for and fact.of == wait.waits_for]
+            self.new = [(fact, why or fact in came) for fact, why in self.new]  # While the thought ran.
+            if not came:
+                self.waits[wait.id] = wait
+                self.own.add(wait.id)
 
     def looks(self, now):
         places, self.places = self.places, []
         return places
 
     def keeps(self):
-        return dict(self.told), dict(self.waits)
+        return dict(self.told), dict(self.waits), set(self.own)
 
     def takes_up(self, kept):
-        self.told, self.waits = kept
+        self.told, self.waits, self.own = kept
 
     def lets_out(self, now):
         out, self.out = self.out, False

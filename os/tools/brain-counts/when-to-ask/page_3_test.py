@@ -10,6 +10,10 @@ CHANGES = {
     "ROOM_COMES": {"room for what it had kept", "ten times no room for it, and then there is"},
     "WAKING": {"it wakes, and the whole room is new"},
     "PLACE": {"a thought names a mug in a still room"},
+    "ONE_HOUR": {"ten thoughts, each says when it looks up again"},
+    "CAME": {"it comes while the thought that will wait for it still runs"},
+    "DONE": {"it has come, so its hour is over"},
+    "NO_ANSWER": {"a cup is put down while our Qwen is away for a minute"},
 }
 
 
