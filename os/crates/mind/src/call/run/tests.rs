@@ -3005,10 +3005,10 @@ async fn whether_a_line_is_the_rest_of_one_that_is_answered_is_known_by_its_end(
         ("yes", "to walk on the moon", None),
         ("no", "the printer is out of paper", Some("l-1")),
     ] {
-        let judge = Arc::new(ByQuestion(says, std::sync::Mutex::default()));
+        // An answer waits for it, so it is asked of the talk's model and not of the judge's own.
+        let judge = Arc::new(ByQuestion("perhaps", std::sync::Mutex::default()));
         let talker = Scripted::new(vec![Turn::says(&["Neil Armstrong."])]);
-        // Counted on the judge's own model, it is asked of that one and not of the talk's.
-        let talks = Arc::new(ByQuestion("perhaps", std::sync::Mutex::default()));
+        let talks = Arc::new(ByQuestion(says, std::sync::Mutex::default()));
         let mut lamp = Lamp::judged_by(
             &format!("rest-{says}"),
             Some(judge.clone()),
@@ -3024,10 +3024,10 @@ async fn whether_a_line_is_the_rest_of_one_that_is_answered_is_known_by_its_end(
         };
         let _answers = mind.answers_to(&first);
         paused_in(&mut lamp, &mut pauses, "l-2").await;
-        let asked = judge.1.lock().unwrap().len();
+        let asked = talks.1.lock().unwrap().len();
         assert_eq!(asked, 1, "at the pause");
         pause_with(&mut lamp, "l-2", None, words);
-        while judge.1.lock().unwrap().len() < 2 || mind.may_be_a_rest("l-2") {
+        while talks.1.lock().unwrap().len() < 2 || mind.may_be_a_rest("l-2") {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         lamp.says("l-2", words);
@@ -3037,10 +3037,10 @@ async fn whether_a_line_is_the_rest_of_one_that_is_answered_is_known_by_its_end(
             told = told.or(said.parse::<CallPause>().unwrap().leaves);
         }
         assert_eq!(told.as_deref(), stays, "{words}");
-        let asked = judge.1.lock().unwrap().clone();
+        let asked = talks.1.lock().unwrap().clone();
         assert_eq!(asked.len(), 2, "at its end it was known: {asked:?}");
         assert!(asked[1].contains("who was the first person?") && asked[1].contains(words));
-        assert!(talks.1.lock().unwrap().is_empty());
+        assert!(judge.1.lock().unwrap().is_empty());
     }
 }
 

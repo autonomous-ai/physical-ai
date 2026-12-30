@@ -922,8 +922,10 @@ fn ask_if_it_is_the_rest(
     line: &HearingLine,
 ) {
     if let Some((asking, (mind, _))) = asking.zip(answering) {
-        // Counted on the judge's own model, not on the talk's.
-        let asked = (Arc::clone(&asking.model), &asking.runtime);
+        // An answer waits for this, and `model` stands in one queue with the thinking (4.6 s nine in ten, the test lamp, 30 Dec).
+        // No answer is a no: nobody waits for a second one.
+        let model = asking.talks.as_ref().unwrap_or(&asking.model);
+        let asked = (Arc::clone(model), &asking.runtime);
         aloud::ask_if_it_is_the_rest(mind, line.clone(), asked);
     }
 }

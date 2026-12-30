@@ -204,7 +204,14 @@ impl Mind {
         }
         let (mind, newer, words) = (Arc::clone(self), line.line.clone(), line.words.clone());
         runtime.spawn(async move {
+            let began = std::time::Instant::now();
             let is = crate::for_me::goes_on(&*model, &first.words, &words).await;
+            eprintln!(
+                "pai-mind: line {newer}: whether it is the rest of {}: {} ({} ms)",
+                first.line,
+                if is { "yes" } else { "no" },
+                began.elapsed().as_millis()
+            );
             if let Ok(mut rests) = mind.behind.rests.lock()
                 && let Some(rest) =
                     (rests.iter_mut()).rfind(|rest| rest.newer == newer && rest.words == words)
