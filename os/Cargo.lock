@@ -3308,6 +3308,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-silero",
  "pai-turn-end-wire",
  "reqwest",
  "rustls",
@@ -3827,6 +3828,14 @@ dependencies = [
  "tokio",
  "tower",
  "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-silero"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+ "tract-onnx",
 ]
 
 [[package]]
