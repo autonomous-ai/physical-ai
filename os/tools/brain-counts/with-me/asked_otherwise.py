@@ -11,7 +11,7 @@ the paragraph with the question alone is another; the list, the examples, the da
 
 **Agreement** is how often two answers to one moment are the same, less what chance gives, as most of them are "none" anyway (Fleiss' kappa): 0 is a throw, 1 is always the same.
 
-**Bars, set before any call** (Quiet, 18:35):
+**Bars, set before any call** (Quiet, 18:28):
 - `one by one` agrees at 0.6 or more, and at least 0.2 better than `today`. Else it isn't built, and no third wording is tried on these same moments
 - it names a skill at least half as often as `today`: one that always says "none" agrees with itself as well
 - more than 1 in 20 without an answer, or without its last line: no verdict
@@ -38,6 +38,14 @@ def last_line(answer, page):
     """What it names in its last line "now: …", "" for none, None without such a line."""
     said = re.findall(r"^\W*now\W*: *(.+)", answer or "", re.M | re.I)
     return (S.named(said[-1], page) or "") if said else None
+
+
+def one_answer(lane, way, asked, page, moment):
+    answer = lane.ask([{"role": "system", "content": asked}, {"role": "user", "content": moment}], thinks=True)
+    if answer is None:
+        return None
+    # `ask` gives the text on one line; `words` has it as it came, with its lines.
+    return S.named(lane.words, page) or "" if way == "today" else last_line(lane.words, page)
 
 
 def agreement(each):
@@ -80,6 +88,12 @@ def test():
     new = otherwise(page)
     assert new and "one by one" in new and "Has the moment one of them" not in new and "Moments, and what was right:" in new and new.endswith("1. x") and otherwise("else") is None
     assert [last_line(one, page) for one in ("sip: so, 3 h\nstand-up: not so\nnow: sip: dry", "**now:** none", "Now: stand-up", "sip: so", None)] == ["sip", "", "stand-up", None, None]
+    class Lane:
+        words = ""
+        def ask(self, messages, thinks):
+            self.words = "sip: so, 3 h ago\nstand-up: not so\n\nnow: sip: dry" if "one by one" in messages[0]["content"] else "stand-up: stiff"
+            return " ".join(self.words.split()), []
+    assert [one_answer(Lane(), way, asked, page, "Now:") for way, asked in zip(WAYS, (page, new))] == ["stand-up", "sip"]
     assert agreement([["a"] * 5, [""] * 5]) == 1 and agreement([[""] * 5] * 3) is None and abs(agreement([["a", ""] * 2] * 40)) < 0.4
     throws, sure, none = [["a", "", "", "", "a"]] * 40, [["a"] * 5] * 12 + [[""] * 5] * 28, [[""] * 5] * 39 + [["a"] * 5]
     assert tell({"today": throws, "one by one": sure}).startswith("HELD") and tell({"today": throws, "one by one": throws}).startswith("NOT BUILT: it is a throw")
@@ -122,8 +136,7 @@ def main():
     for _ in range(TIMES):
         for n, (page, new, moment) in enumerate(moments):
             for way, asked in zip(WAYS, (page, new)):
-                answer = lane.ask([{"role": "system", "content": asked}, {"role": "user", "content": moment}], thinks=True)
-                said[way][n].append(None if answer is None else S.named(answer[0], page) or "" if way == "today" else last_line(answer[0], page))
+                said[way][n].append(one_answer(lane, way, asked, page, moment))
     print("\n" + tell(said))
     return print(dict(lane.used))
 
