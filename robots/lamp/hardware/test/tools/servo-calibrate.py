@@ -27,7 +27,8 @@
 #
 # A servo needs calibrating when base yaw, wrist roll or head pitch still has
 # the factory limits 0-4095 (new or replaced servos; every calibrated lamp has
-# them narrowed), or the shoulder or elbow offset 0. So does a lamp that has a
+# them narrowed; a wrist roll turned all the way round has not, see ROLL_SIDE),
+# or the shoulder or elbow offset 0. So does a lamp that has a
 # lamp.env, when its shoulder, elbow or head pitch, the arm folded, reads more
 # than REST_OFF counts (13 degrees) from the rest in it: an arm that was opened
 # or changed, whose servos all look calibrated (17-18 Dec: four lamps came back
@@ -38,7 +39,8 @@
 # begun and did not end well (CAL_BEGUN_FILE).
 # Offsets: the rest pose reads 2048 (head pitch 2010, inside
 # the body's home window 1740-2030). Limits: the moved range +-20 for yaw, roll
-# and pitch; shoulder and elbow keep 0-4095. Nothing is written unless the
+# and pitch (ROLL_SIDE each way for a roll turned half a turn or more to one
+# side); shoulder and elbow keep 0-4095. Nothing is written unless the
 # rest was still and every limited joint moved through most of its range.
 # lamp.env is set aside (lamp.env.before-cal-<time>) before the first write to
 # a servo: its numbers count from the old offsets, and a calibration that is
@@ -63,6 +65,11 @@ NEW_BY_OFFSET = (2, 3)
 # 2250, pitch 1700 counts).
 MIN_MOVE = {1: 1800, 4: 1800, 5: 1200}
 REST_SPREAD = 30
+# Some hands turn the head 145 to 174 degrees to either side (111 in the middle of the 100 calibrations before 29 Dec 2026). Turned that far from a
+# rest that is not in the middle it passes half a turn, where the count starts again at 0, and its moved range says nothing: 0-4095 is what a servo has that
+# nobody has calibrated, so each later run asked for the calibration again and threw the passed stress away with it (lamp-8f93, 30 Dec). Then it gets this
+# much to each side of rest, 132 degrees; and one that was stored as a whole turn before is known by its offset, which a new servo does not have.
+ROLL, ROLL_SIDE = 4, 1500
 # The joints that rest on a stop when the lamp is folded, and how far each may be from lamp.env's rest, in counts (4096 a turn).
 # The kept logs have 5 reruns of an arm nobody had changed, at most 77 counts off on any joint, and 23 of one that was then
 # calibrated, 295 or more on one of these three; 62 other reruns do not say where the lamp rested.
@@ -211,7 +218,13 @@ def check():
     missing = [i for i, v in lim.items() if None in v]
     if missing:
         raise SystemExit(f"servo-calibrate: no answer from servo(s) {missing}")
-    need = [f"{NAMES[i]} at 0-4095" for i in LIMITED if lim[i] == (0, 4095)]
+    need = []
+    for i in (i for i in LIMITED if lim[i] == (0, 4095)):
+        off = read(i, 31, 2) if i == ROLL else 0
+        if off is None:
+            raise SystemExit(f"servo-calibrate: {NAMES[i]}'s offset not read")
+        if sm_get(off) == 0:
+            need.append(f"{NAMES[i]} at 0-4095")
     # The shoulder and elbow keep 0-4095 by design, so their limits never tell
     # a new servo (review #12331, point 2). A new servo comes with offset 0
     # (register 31), which a calibration never writes (judge() makes it 1).
@@ -277,6 +290,16 @@ def open_inputs():
     return inputs, ic.END_PRESS[hat]
 
 
+def past_half(pos):
+    """Whether a joint was turned more than half a turn to one side of its rest: from there on its count goes on from the other end."""
+    at = pos[0] - TARGET[ROLL]
+    for a, b in zip(pos, pos[1:]):
+        at += (b - a + 2048) % 4096 - 2048
+        if not -2048 <= at <= 2047:
+            return True
+    return False
+
+
 def judge(rows):
     """Offsets and limits from the rest window and the moved range, and what is short."""
     rest = [r for at, r in rows if 1.5 <= at <= 4.5]
@@ -298,6 +321,9 @@ def judge(rows):
             if hi - lo < MIN_MOVE[i]:
                 short.append(f"{NAMES[i]} moved only {lo}-{hi}")
             lo, hi = max(0, lo - 20), min(4095, hi + 20)
+            if i == ROLL and (past_half(pos) or (lo, hi) == (0, 4095)):
+                lo, hi = TARGET[i] - ROLL_SIDE, TARGET[i] + ROLL_SIDE
+                off = off or 1                 # never 0: that is a new servo's
         else:
             lo, hi = 0, 4095
         out[i] = (off, lo, hi)
