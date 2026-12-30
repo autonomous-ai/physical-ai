@@ -767,6 +767,11 @@ impl List {
     /// meant to are of the moment, and some two thirds of all entries at a full desk: the oldest of them goes before what somebody
     /// did or said, but for the newest [`OF_THE_MOMENT_KEPT`]. Faces stay with the comings and goings they belong to.
     fn one_gives_way(&mut self) {
+        // For the count alone: the order as it was.
+        if std::env::var_os("OLDEST_FIRST").is_some() {
+            self.entries.pop_front();
+            return;
+        }
         let of_the_moment = |told: &Happened| match told.kind {
             WorldEventKind::Facing
             | WorldEventKind::FacingAway
