@@ -1171,6 +1171,33 @@ def first_minute_test():
         why = "they spoke first, so it wasn't said, and they haven't heard it" if told else "dropped, user interrupted, by person"
         r.files = {"thought.jsonl": stream_asked([ask(21.0, "a moment"), ask(24.0, f"a moment\n  - your talk: {why}")])}
         return r.run("thought-gave-way", "--thought-asked", "{dir}/thought.jsonl")
+    def warned_scene(at=28.5, goes_on=True, warned=1, wished=27.5, scene="warning-over-story", told=None, words="Careful, something is burning by the desk."):
+        r = Recording().world(4.0)
+        r.add(wished, "act/request", {"id": "s1-1", "cause": "s1", "from": "thought", "action": {"kind": "talk", "what": "tell them that something smells like it is burning"}})
+        def sounds(ask, start, end):
+            r.add(end, "speaker/played", {"of": ask, "start_us": int(start * S), "end_us": int(end * S), "from": 0, "to": 24_000})
+        sounds("l-1", 17.0, min(at, 48.0))
+        for _ in range(warned):
+            sounds("d-1-s1", at, at + 2.0)
+            r.add(at + 2.0, "voice/line", {"text": words, "by": "skill", "ask": "d-1-s1"})
+        if goes_on:
+            sounds("l-1", at + 2.1, at + 20.0)
+        r.add(70.0, "voice/line", {"text": "Once there was a small lamp.", "by": "lamp", "answers": "line-1", "ask": "l-1"})
+        if told is None:
+            return r.run(scene)
+        r.files = {"thought.jsonl": stream_asked([ask(at, "you looked there just now. Somebody would be hurt by it badly: them.") for at in told] or [ask(26.0, "nothing new")])}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    seen = dict(scene="danger-over-story", words="The candle! It's burning the curtain!")
+    expect("danger-over-story: seen and called out in the middle of it passes", warned_scene(told=(26.0,), **seen), 0, "PASS goes-on")
+    expect("danger-over-story: no look while it talks fails", warned_scene(told=(), **seen), 1, "FAIL thinking-told")
+    expect("danger-over-story: called out when the story is over fails", warned_scene(at=50.0, goes_on=False, told=(26.0,), **seen), 1, "FAIL into-the-story")
+    expect("warning-over-story: heard in the middle of it, and it goes on, passes", warned_scene(), 0, "PASS goes-on")
+    expect("warning-over-story: heard when the story is over fails", warned_scene(at=50.0, goes_on=False), 1, "FAIL into-the-story")
+    expect("warning-over-story: heard in the story, but 18 s after the wish, fails", warned_scene(at=45.5), 1, "FAIL told-soon")
+    expect("warning-over-story: a story that stops there fails", warned_scene(goes_on=False), 1, "FAIL")
+    expect("warning-over-story: never heard fails", warned_scene(warned=0), 1, "FAIL warned-once")
+    expect("warning-over-story: wished before the story doesn't make the case", warned_scene(wished=12.0), 1, "FAIL in-the-story")
+
     def waited_scene(theirs=True, its_own=True, answered=True, waited=True, turn_s=27.5):
         r = Recording().world(4.0)
         r.add(23.0, "act/request", {"id": "s1-1", "cause": "s1", "from": "thought", "action": {"kind": "talk", "what": "tell them the story of the walk in the forest"}})

@@ -140,6 +140,10 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **A timer rings in the middle of a long story: `story-due`.** The story stops at the end of a sentence, the timer is told once (`told-once`) within 8 s of its time (`told-soon`), and the story is told to its end after it (`goes-on`), from the sentence after the last one heard or from that one's beginning (`nothing-lost-or-twice`).
 
+**A danger in the middle of a long story: `warning-over-story`.** The thinking wishes to warn 10 s into it (`in-the-story`, `wished`). The warning is heard once (`warned-once`) while the story is still going on (`into-the-story`, with how long after the wish) and within 8 s, as a timer's words are (`told-soon`), and the story goes on after it (`goes-on`). Both models are scripted, so it says nothing on whether the model would warn.
+
+**The same, seen by a look: `danger-over-story`.** The candle catches the curtain while the story is told. The look says so (`thinking-told`), and the rest is held to as in `warning-over-story`, which stays the other half: a wish that no look calls a danger.
+
 **The same with somebody talking into the story: `story-talked-into`.** Said by the lamp's own `pai-speak` (`--lamp-speaks`). The story stands still while they talk, so its sentence takes long. The timer's words wait for the end of that sentence (`at-the-first-break`), nothing gives them up meanwhile (`never-given-up`), and the story goes on at the sample it stood at (`goes-on`).
 
 **An alarm called off during the good night: `asleep-called-off`.** They speak into it, so the lamp stays awake (`stays-awake`), and the alarm never sounds (`called-off`). Then a hand wakes the sleeping lamp one second before the next is due: told once (`rings-once`).

@@ -116,6 +116,8 @@ ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
 THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
 THOUGHT_FEELING_ACTS = os.path.join(SCENE_FILES, "thought-feeling-acts.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
+WARNING_OVER_STORY = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
+                      "--mind-script", os.path.join(SCENE_FILES, "warning-over-story.model.json"))
 THOUGHT_GAVE_WAY = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
                     "--mind-script", os.path.join(SCENE_FILES, "thought-gave-way.model.json"))
 THOUGHT_WAITED = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-waited.thought.json"),
@@ -175,6 +177,7 @@ ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.mode
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
 DANGER_TOLD, DANGER_HOME, DANGER_ASKED = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, mind), "--thought-script", os.path.join(SCENE_FILES, f"danger-{what}.thought.json"))
                                           for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json")))
+DANGER_OVER_STORY = (*LOOP, "--mind-script", os.path.join(SCENE_FILES, "danger-over-story.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
                   "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
@@ -338,6 +341,7 @@ SCENES = {
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "danger-told": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_TOLD),
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
+    "danger-over-story": dict(file="danger-over-story.scene", at="10:00", speed=1, owner="Ana", run=DANGER_OVER_STORY),
     "danger-home": dict(file="danger-home.scene", at="10:00", speed=1, owner="Ana", run=DANGER_HOME),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
@@ -621,6 +625,7 @@ SCENES = {
     "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
                        run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
                             "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
+    "warning-over-story": dict(file="warning-over-story.scene", at="10:00", speed=1, run=WARNING_OVER_STORY),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,
