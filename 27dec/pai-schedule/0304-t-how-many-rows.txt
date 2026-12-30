@@ -1,0 +1,15 @@
+b1bdc14e81, how_many.py, t1231d-how-many-typed, build 9e7d172f76, counts alone
+
+| round | rung | still running at answer start | count given | flag |
+|---|---:|---:|---:|---|
+| r01 | 2 | 3 | 3 | right |
+| r02 | 1 | 4 | 4 | right |
+| r03 | 3 | 2 | 2 | right |
+| r04 | 2 | 3 | 3 | right |
+| r05 | 1 | 4 | 4 | right |
+| r06 | 3 | 2 | 2 | right |
+| r07 | 2 | 3 | 3 | right |
+| r08 | 0 | 3 | 3 | right · EXCLUDED, none had rung |
+| r09 | 3 | 2 | 2 | right |
+| r10 | 2 | 3 | 3 | right |
+| both | 0 | 4 | 4 | right · control, apart |
