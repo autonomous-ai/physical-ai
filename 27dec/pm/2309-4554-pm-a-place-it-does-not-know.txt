@@ -1,0 +1,10 @@
+"a look with nothing beside it begins a thought", Brain Loop 3973fe4d75, played over both hours of 30 December (looks by name and without the waiting, Reviewer 1; --found, 39 things and people two readers saw come, go or change)
+first hour: thoughts an hour 179 {'a place': 105, 'a talk': 6, 'event': 21, 'first': 1, 'let go before': 3, 'looked': 10, 'own': 6, 'the air': 8, 'their call': 6, 'their talk': 3, 'turned': 12}
+   by a place: {"an_hour": 104.7, "most_in_one_absence": 3, "n": 96, "of_these_the_thinkings_own": 34, "with_nobody_there": 6, "within_10_s_of_a_move": 73}
+   other questions an hour: {'the day so far': 7, 'whether a skill fits': 199}
+   lost: 0 of 18 to the thought, s: {'half': 4.85, 'nine_in_ten': 11.75}
+second hour: thoughts an hour 116 {'a place': 76, 'event': 9, 'first': 1, 'let go before': 4, 'looked': 12, 'own': 1, 'their call': 4, 'their talk': 2, 'turned': 6}
+   by a place: {"an_hour": 76.3, "most_in_one_absence": 7, "n": 75, "of_these_the_thinkings_own": 17, "with_nobody_there": 7, "within_10_s_of_a_move": 52}
+   other questions an hour: {'the day so far': 5, 'whether a skill fits': 111}
+   lost: 0 of 21 to the thought, s: {'half': 6.95, 'nine_in_ten': 10.85}
+together: lost 0 of 39 | within 5 s 16 · 10 s 33 · 20 s 39 | middle 6.8 s, longest 12.9
