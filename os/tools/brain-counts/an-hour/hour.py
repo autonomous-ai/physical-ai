@@ -115,7 +115,7 @@ def read(folder, path=HERE / "an-hour.json"):
         if topic == "act/progress" and body.get("status") in ("done", "failed", "stopped") and body.get("kind") != "speech":
             acts.append((at, body.get("id"), " ".join(str(body[name]) for name in ("what", "status", "why") if body.get(name))))
     begins = [at for n, (at, on) in enumerate(speaks) if on and (n == 0 or not speaks[n - 1][1])]
-    was = lambda states, at: next((value for when, value in reversed(states[: bisect.bisect_right(states, at, key=lambda one: one[0])])), None)
+    was = lambda states, at: next((value for when, value in reversed(states[: bisect.bisect_right([one[0] for one in states], at)])), None)
     times = {name: one["said"][0]["from"] for name, one in played.items() if one.get("said")}
     out, own = [], {}
     for n, case in enumerate(plan):
