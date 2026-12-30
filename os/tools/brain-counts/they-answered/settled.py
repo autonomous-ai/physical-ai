@@ -114,12 +114,12 @@ def texts():
     return {"settled": (MIND / "settled.md").read_text(encoding="utf-8").rstrip(), "taken": (MIND / "taken_up.md").read_text(encoding="utf-8").rstrip()}
 
 
-def word_of(text, took):
+def word_of(text, took, words=("yes", "no")):
     word = (text.strip().split() or [""])[0].strip('."*,').lower()
-    return "late" if took > WITHIN_S else word if word in ("yes", "no") else "neither"
+    return "late" if took > WITHIN_S else word if word in words else "neither"
 
 
-def ask(system, user):
+def ask(system, user, words=("yes", "no")):
     body = {"model": os.environ["MODEL"], "max_tokens": MOST, "temperature": 0, **json.loads(os.environ.get("THINKS", '{"reasoning_effort": "none"}')),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     request = urllib.request.Request(os.environ["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "answered-count", "Authorization": f"Bearer {os.environ['KEY']}"})
@@ -129,7 +129,7 @@ def ask(system, user):
             text = json.load(reply)["choices"][0]["message"].get("content") or ""
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return "neither"
-    return word_of(text, time.monotonic() - began)
+    return word_of(text, time.monotonic() - began, words)
 
 
 def bars(yes):
