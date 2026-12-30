@@ -1,0 +1,6 @@
+| | lines | the lamp's | not | can't tell |
+|---|---:|---:|---:|---:|
+| it would lose | 9 | 1 | 6 | 2 |
+| the others beside them | 9 | 1 | 6 | 2 |
+
+HELD: it may be laid

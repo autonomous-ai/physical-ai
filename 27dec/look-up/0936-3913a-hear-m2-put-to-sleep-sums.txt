@@ -1,0 +1,8 @@
+## t1229g-asleep24 sleeps begun 19 state changes 39
+## t1229g-asleep24b sleeps begun 14 state changes 29
+## t1229g-tv30 sleeps begun 11 state changes 23
+SUM was awake | name in the last words True | 31 of 31 | s after last reading: middle 5.4 most 9.2
+SUM was awake | name in the last words False | 7 of 14 | s after last reading: middle 8.3 most 11.1
+SUM was asleep | name in the last words True | 3 of 6 | s after last reading: middle 7.0 most 10.6
+SUM was asleep | name in the last words False | 1 of 1 | s after last reading: middle 6.5 most 6.5
+others []
