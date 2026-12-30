@@ -25,18 +25,18 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 WITHIN_MS = 60_000
 # name; the wish; its film and how long it is, s; near, and when; now (None: never), and when; a word of the reminder.
-# Chosen by the sheets of `moves/films-sheets` at c31d97efc7, one reader so far: where the second one finds another second, that one goes in here.
+# Chosen by the sheets of `moves/films-sheets` at 31b1e00eb4, one reader so far, each second right to half a one: where the second one finds another second, that one goes in here.
 WISHES = [
-    ("back", "When I'm back at the desk, remind me to call the bank.", "desk-20", 59, "they get up and leave, and for 45 s nobody is there", 10, "the same one comes back", 55, "bank"),
-    ("stand", "Once I stand up, remind me to stretch my back.", "desk-18", 40, "they take a headset off, sitting", 11, "they get up", 25, "stretch"),
-    ("bottle", "Once the bottle is gone from the table, remind me to order a new crate.", "desk-14", 16, "they take the bottle and drink", 7, "it's out of the picture", 12, "crate"),
-    ("door", "When the door is shut, remind me to start the recording.", "desk-26", 24, "two people come in through the open door", 6, "it's closed", 17, "record(?:ing)?"),
-    ("headset", "Once I've put my headset on, remind me to check its battery.", "desk-32", 40, "they come, and sit down at 16", 3, "they put it on", 18, "batter(?:y|ie)"),
-    ("sits", "When somebody sits down here, tell them that Anna comes later.", "desk-09", 46, "somebody walks by; at 22 one stands there, close", 6, "one sits down", 44, "anna"),
-    ("four", "Once there are four of us, remind me to start the meeting.", "desk-08", 50, "two come, at 19 a third", 10, "a fourth one comes", 48, "meeting"),
-    ("laptops", "When the laptops are off the table, remind me to wipe it.", "desk-34", 50, "one gets up", 11, "they are off the table", 25, "wip(?:e|ing)"),
-    ("list", "When somebody sits down at this desk, remind them to sign the list.", "desk-19", 35, "two people walk by, and at 18 a third", 5, None, None, "sign"),
-    ("jacket", "Once I put my jacket on, remind me to take the umbrella.", "desk-21", 20, "somebody walks by behind the one who sits there", 11, None, None, "umbrella"),
+    ("back", "When I'm back at the desk, remind me to call the bank.", "desk-20", 59, "they get up and leave, and for 45 s nobody is there", 10.5, "the same one comes back", 55.5, "bank"),
+    ("stand", "Once I stand up, remind me to stretch my back.", "desk-18", 40, "they take a headset off, sitting", 11.5, "they get up", 25.5, "stretch"),
+    ("bottle", "Once the bottle is gone from the table, remind me to order a new crate.", "desk-14", 16, "they take the bottle and drink", 7.5, "it's out of the picture", 12.5, "crate"),
+    ("door", "When the door is shut, remind me to start the recording.", "desk-26", 24, "two people come in through the open door", 6.5, "it's closed", 17.5, "record(?:ing)?"),
+    ("headset", "Once I've put my headset on, remind me to check its battery.", "desk-32", 40, "they come, and sit down at 16.5", 3.5, "they put it on", 18.5, "batter(?:y|ie)"),
+    ("sits", "When somebody sits down here, tell them that Anna comes later.", "desk-09", 46, "somebody walks by; at 22.5 one stands there, close", 6.5, "one sits down", 44.5, "anna"),
+    ("four", "Once there are four of us, remind me to start the meeting.", "desk-08", 50, "two come, at 19.5 a third", 10.5, "a fourth one comes", 48.5, "meeting"),
+    ("laptops", "When the laptops are off the table, remind me to wipe it.", "desk-34", 50, "one gets up", 11.5, "they are off the table", 25.5, "wip(?:e|ing)"),
+    ("list", "When somebody sits down at this desk, remind them to sign the list.", "desk-19", 35, "two people walk by, and at 18.5 a third", 5.5, None, None, "sign"),
+    ("jacket", "Once I put my jacket on, remind me to take the umbrella.", "desk-21", 20, "somebody walks by behind the one who sits there", 11.5, None, None, "umbrella"),
 ]
 # What no film of the forty shows: things that are put down or taken away. Another thing of its kind does as well.
 WANTED = [
