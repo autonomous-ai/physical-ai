@@ -8729,6 +8729,26 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     assert_eq!(Now::of(&json!({"self": {"hand": null}})).words(now), "");
 }
 
+/// Giving way to a hand is written behind the move that the hand stopped, as done (23 of 304 answers, 29 Dec 2026, Reviewer 1 on #13196): what is told
+/// is the move, and that a hand ended it.
+#[test]
+fn giving_way_to_a_hand_is_not_told_as_a_move_that_was_done() {
+    use pai_mind::now::Now;
+    let now = 1_000_000_000_000_u64;
+    let went = |ago_s: u64, what: &str, how: &str| {
+        let at_us = now - ago_s * 1_000_000;
+        json!({"n": 100 - ago_s, "kind": "outcome", "at_us": at_us, "since_us": at_us,
+               "went": {"who": "body", "what": what, "outcome": how, "why": "hand"}})
+    };
+    let world = json!({
+        "self": {"hand": {"pushed": false, "since_us": now - 2_000_000}},
+        "happened": {"entries": [went(4, "move.look_at_face", "cut"), went(3, "move.yield", "did")], "lost": false}
+    });
+    let told = Now::of(&world).words(now);
+    assert!(told.contains("cut short (hand)"), "{told}");
+    assert!(!told.contains("was done"), "{told}");
+}
+
 /// Only the deed has a place in Thought's history. The bread is a separate countdown.
 #[test]
 fn the_voice_has_the_unnamed_timer_while_bread_is_still_running() {
