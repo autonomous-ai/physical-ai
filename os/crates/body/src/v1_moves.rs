@@ -133,7 +133,7 @@ mod tests {
     const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
 
     /// Recordings no act plays: `sway` played `idle` until it was drawn by hand. `body/move` still has them by name.
-    const NO_ACT: [&str; 1] = ["idle"];
+    const NO_ACT: [&str; 3] = ["acknowledge", "idle", "listening"];
 
     /// Drawn harder on the shoulder's motor than it may give for long, each in a jerk of a step or two (28 Dec, #13006):
     /// whether they are drawn anew is the product owner's to say.
