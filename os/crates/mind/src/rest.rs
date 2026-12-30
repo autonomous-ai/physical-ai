@@ -32,7 +32,11 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
-//! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
+//! - **A deed waits for none of those.** "Set a timer for three minutes" was understood after 0.9 s, and two timers were set only after
+//!   2.5 and 3.9 s, as that question held the talk's calls back with its words (30 Dec); and a timer runs from when it is set. Where the
+//!   talk has called something that lasts they asked for something new, and the older rest is kept as it was. What takes something away
+//!   ([`undone::takes_away`]) waits as before, and so does a look on the web: "how long does it cook?" may want the rest.
+//! - **Else the answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
 //! - **Not of words that no line after them is told,** a sign-in's code: the talk gives it again by its own tool.
@@ -143,6 +147,8 @@ pub(crate) struct Asking {
     rests: Vec<Rest>,
     words: String,
     task: JoinHandle<Option<(Rest, Wants)>>,
+    /// It is asked of older answers alone: none was cut just now.
+    older_alone: bool,
     /// Told once the talk's own answer is whole, and nothing in it is done for them.
     nothing_done: Option<oneshot::Sender<()>>,
 }
@@ -172,6 +178,22 @@ impl Asking {
                     let lasts = |piece: &Piece| {
                         matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::lasts(&call.name)))
                     };
+                    // A look on the web sets nothing: it may be the answer to a question about that older answer.
+                    let sets = |piece: &Piece| {
+                        matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::lasts(&call.name) && call.name != crate::search::NAME))
+                    };
+                    let takes_away = |piece: &Piece| {
+                        matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::takes_away(&call.name)))
+                    };
+                    // They asked for something: a deed waits for no question about an older answer, which is kept. One that takes
+                    // something away does, as it can't be undone.
+                    if self.older_alone
+                        && came.iter().any(sets)
+                        && !came.iter().any(takes_away)
+                    {
+                        eprintln!("pai-mind: the talk does something for them, whether they want an older rest isn't waited for");
+                        return None;
+                    }
                     if whole
                         && !came.iter().any(lasts)
                         && let Some(nothing_done) = self.nothing_done.take()
@@ -421,6 +443,7 @@ impl Mind {
             return None;
         }
         let just = just.into_iter().next();
+        let older_alone = just.is_none();
         let (nothing_done, told) = oneshot::channel();
         let task = tokio::spawn(wanted(
             (at_once, thinks),
@@ -432,6 +455,7 @@ impl Mind {
             rests,
             words,
             task,
+            older_alone,
             nothing_done: Some(nothing_done),
         })
     }
