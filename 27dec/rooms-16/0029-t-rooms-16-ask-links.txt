@@ -1,0 +1,18 @@
+dc45dfa701, ask_links.py, asks-12 and asks-21, build b7896042ca
+
+asks-12 target=front decisions=1
+  last=tilt
+  mark request=tilt(L/-) progress=tilt(L/-)
+asks-15 target=right decisions=1
+  last=scanning,aim_left
+  mark request=scanning(L/-) progress=scanning(L/-)
+  call progress=aim_left(L/-)
+asks-16 target=left decisions=1
+  last=scanning
+  mark request=scanning(L/-) progress=scanning(L/-)
+asks-17 target=warm decisions=1
+  last=confused
+  mark request=confused(L/-) progress=confused(L/-)
+asks-25 target=yawn decisions=1
+  last=aim_right
+  call progress=aim_right(L/-)
