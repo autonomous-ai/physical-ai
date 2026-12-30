@@ -12,7 +12,7 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 | *in a talk* | a talk with it is open. No kind of the row; shown beside it |
 | right after a talk | none is, and one was within the last two minutes |
 | a sound | `sudden_sound` within the last minute |
-| somebody comes or goes | `arrived`, `left`, `face_came` or `face_gone` within the last minute |
+| somebody comes or goes | `arrived` or `left` within the last minute, the world's own words for a person. *Till 30 Dec, 11:00, `face_came` and `face_gone` as well: a face counts after half a second, so whoever walked by behind a desk made this kind of the minute of the one who sat at it (Reviewer 5, 8209055267). That table is printed below, for comparison* |
 | people talk | a face is in view, and words were heard within the last half minute |
 | somebody works | a face is in view |
 | *somebody here, out of sight* | `here.someone` true or not known, and no face. No kind of the row; shown beside it. *Before 30 Dec, 03:50, these stood under the two above; that nobody can say what they do is dev.sh's (8199009612)* |
@@ -33,7 +33,8 @@ from what_it_sees import with_me
 MINUTE = 60_000
 BESIDE = ("in a talk", "somebody here, out of sight")
 KINDS = (BESIDE[0], "right after a talk", "a sound", "somebody comes or goes", "people talk", "somebody works", "nobody there", BESIDE[1])
-COMES = {"arrived", "left", "face_came", "face_gone"}
+COMES = {"arrived", "left"}
+FACES_TOO = COMES | {"face_came", "face_gone"}
 
 
 def events(folder):
@@ -51,7 +52,7 @@ def events(folder):
     return out
 
 
-def kinds(found, named):
+def kinds(found, named, whoever=COMES):
     """(when, its words, its kind) of each whole thought."""
     talk, sound, comes, known = -10**15, -10**15, -10**15, None
     began = {}
@@ -61,7 +62,7 @@ def kinds(found, named):
         # What stood there before the first thought of all came at a time nobody knows.
         new = {kind for _, kind, _ in entries - known} if known is not None else set()
         known = entries if known is None else known | entries
-        sound, comes = at if "sudden_sound" in new else sound, at if new & COMES else comes
+        sound, comes = at if "sudden_sound" in new else sound, at if new & whoever else comes
         ms = with_me.of(world, "heard", "spoke_ms_ago")
         seen = (world.get("people_in_view") or 0) > 0
         there = seen or with_me.of(world, "here", "someone") is not False
@@ -138,6 +139,9 @@ def test():
     assert got[0] == ["nobody there", "nobody there", *["somebody comes or goes"] * 2, "somebody works", "people talk", "somebody works", "a sound", "in a talk", "right after a talk", "right after a talk", "a sound", BESIDE[1]], got[0]
     of, new, _ = got[1]
     assert (of["nobody there"], new["nobody there"], of["somebody works"], new["somebody works"], new["a sound"]) == (2, 2, 2, 1, 1), got[1]
+    # Somebody at the desk, and every 55 s a face behind them: they work, and nobody came.
+    behind = [(at, "a grey sky", {**one, "happened": {"entries": [{"n": n, "kind": ("face_came", "face_gone")[n % 2], "at_us": n} for n in range(at // 55 + 1)]}}) for at in range(0, 2_400, 5)]
+    assert set(day(behind)[0]) == {"somebody works"}
     many = [(n * 10, f"q{chr(97 + n)}q w{chr(97 + n)}w", empty) for n in range(20)]
     # Left out of the count, and still what others are held against.
     of, new, _ = day([*many, *((n + 300, words, world) for n, words, world in many)], without=[(0, 1_000_000 + 200_000), (1_000_000 + 200_000, 1_000_000 + 300_000)])[1]
@@ -165,4 +169,8 @@ if __name__ == "__main__":
     else:
         clock = lambda text: sees.datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000  # noqa: E731
         out = [(clock(sys.argv[n + 1]), clock(sys.argv[n + 2])) for n, word in enumerate(sys.argv) if word == "--without"]
-        tell(*count(kinds(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")), events(sys.argv[1])), out))
+        found = list(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")))
+        named = events(sys.argv[1])
+        tell(*count(kinds(found, named), out))
+        print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")
+        tell(*count(kinds(found, named, FACES_TOO), out))
