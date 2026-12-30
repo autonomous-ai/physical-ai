@@ -228,9 +228,7 @@ fn no_switch_of_lamp_updates_own_leans_on_a_writer_not_proved_yet() {
     );
 }
 
-#[test]
-fn a_new_writer_whose_first_apply_fails_is_put_back_after_that_apply() {
-    let (mut lamp, _) = lamp_with_settings();
+fn install_older_writer(lamp: &mut Lamp, older: &str) {
     // update/current names the lamp-update that runs; an older writer is at
     // the fixed path.
     let hash = sha("lamp-update 1");
@@ -240,7 +238,7 @@ fn a_new_writer_whose_first_apply_fails_is_put_back_after_that_apply() {
     std::os::unix::fs::symlink(&hash, lamp.root.join("opt/lampOS/update/current")).unwrap();
     let back = lamp.root.join(BACK.trim_start_matches('/'));
     fs::create_dir_all(back.parent().unwrap()).unwrap();
-    fs::write(&back, "old writer").unwrap();
+    fs::write(&back, older).unwrap();
     lamp.config.writer_from = Some(writer_swap::Running::new(b"lamp-update 1".to_vec()));
     let (root, records) = (lamp.root.clone(), lamp.records());
     lamp.systemd.writer = Some(Box::new(move || {
@@ -253,6 +251,12 @@ fn a_new_writer_whose_first_apply_fails_is_put_back_after_that_apply() {
         )
         .map(|_| ())
     }));
+}
+
+#[test]
+fn a_new_writer_whose_first_apply_fails_is_put_back_after_that_apply() {
+    let (mut lamp, _) = lamp_with_settings();
+    install_older_writer(&mut lamp, "old writer");
     // The new writer's first apply fails before it writes anything.
     lamp.systemd.applier = Some(Box::new(|| {
         Err("lamp-update-apply.service: exit status: 1".into())
@@ -636,4 +640,71 @@ fn a_builds_own_writer_is_asked_for_the_host_steps_once_with_no_setting() {
     assert!(!lamp.exists("/var/lib/lampos-update/apply/request.json"));
     let (asked, _) = run(false);
     assert!(asked.is_empty(), "{asked:?}");
+}
+
+/// #13205: a HAT v2 lamp climbed to 21233 before the rename. The migration
+/// installed the build without its part file, leaving 21233's writer in place.
+fn moved_from_below_21233() -> Lamp {
+    let (mut lamp, _) = lamp_with_image();
+    lamp.config.image = false;
+    publish_image(
+        &mut lamp,
+        2,
+        vec![ImageFile {
+            variant: "hat-v2".into(),
+            ..image_file(SPEAKER, "speaker hat 2", &["speaker 1"])
+        }],
+    );
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    install_older_writer(&mut lamp, "21233's writer");
+    fs::write(
+        lamp.root.join(PREV.trim_start_matches('/')),
+        "the writer before",
+    )
+    .unwrap();
+    let done = serde_json::json!({
+        "build": sha("21233's writer"), "before": sha("the writer before"),
+        "synced": true, "at_unix_ms": 1000,
+    });
+    fs::write(lamp.records().join(writer_swap::DONE), done.to_string()).unwrap();
+    assert!(writer_swap::unproven(&lamp.root, &lamp.records()));
+    let factory = lamp.root.join("var/lib/lamp-test/factory.env");
+    fs::create_dir_all(factory.parent().unwrap()).unwrap();
+    fs::write(factory, "HAT=v2 (PL4 wired, PL5 wired)\n").unwrap();
+
+    // 21233's writer rejects settings under /etc/pai after the rename.
+    let (root, records, key) = (lamp.root.clone(), lamp.records(), lamp.config.key);
+    lamp.systemd.applier = Some(Box::new(move || {
+        if fs::read(root.join(BACK.trim_start_matches('/'))).unwrap() == b"21233's writer" {
+            return Err("pai-settings-stage.service: exit status: 1".into());
+        }
+        apply::run(&root, &records, &key, &mut |_| Ok(()), &mut |_| {})
+    }));
+    lamp
+}
+
+fn check_owed_file_after_21233(waiting_rounds: usize) {
+    let mut lamp = moved_from_below_21233();
+    for _ in 0..waiting_rounds {
+        assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+        assert_eq!(lamp.read(BACK), "21233's writer");
+        assert_eq!(lamp.read(PREV), "the writer before");
+        assert_eq!(lamp.read(SPEAKER), "speaker 1");
+    }
+    writer_swap::note_back(&lamp.records(), b"21233's writer", 1001).unwrap();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(lamp.read(BACK), "lamp-update 1");
+    assert_eq!(lamp.read(PREV), "21233's writer");
+    assert_eq!(lamp.read(SPEAKER), "speaker hat 2");
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+}
+
+#[test]
+fn after_21233_the_round_that_proves_the_writer_also_writes_the_owed_file() {
+    check_owed_file_after_21233(0);
+}
+
+#[test]
+fn after_21233_the_owed_file_waits_while_the_writer_is_unproven() {
+    check_owed_file_after_21233(2);
 }
