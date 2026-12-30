@@ -13,11 +13,13 @@ use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N] [--whole-after-ms MS] [--wall MS] [--skills FILE]\n\
+const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one `at` a line\n\
   --new-every       each Nth of those looks found something new (default 5)\n\
+  --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. The first of --looks\n\
+                    from then on tells it, without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
   --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"";
@@ -30,6 +32,8 @@ struct Given {
     waits: Vec<String>,
     looks: Vec<u64>,
     new_every: usize,
+    /// What a look would truly find, by time: in place of `new_every`.
+    found: Option<Vec<(u64, String)>>,
     whole_after_ms: u64,
     wall: Option<u64>,
     skills: Vec<String>,
@@ -40,6 +44,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         |file: String| std::fs::read_to_string(&file).map_err(|why| format!("{file}: {why}"));
     let (mut file, mut waits, mut looks, mut skills) = (None, None, Vec::new(), Vec::new());
     let (mut new_every, mut whole_after_ms, mut wall) = (5, 3_000, None);
+    let mut found = None::<Vec<(u64, String)>>;
     while let Some(arg) = args.next() {
         if !arg.starts_with("--") {
             file = Some(PathBuf::from(arg));
@@ -67,6 +72,21 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
                     looks.push(at as u64);
                 }
             }
+            "--found" => {
+                let mut of = Vec::new();
+                for line in read(value)?.lines().map(str::trim) {
+                    if line.is_empty() {
+                        continue;
+                    }
+                    let (at, what) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+                    let at = at
+                        .parse::<f64>()
+                        .map_err(|_| "--found has one `at` a line, and what it is behind it")?;
+                    of.push((at as u64, what.trim().to_owned()));
+                }
+                of.sort();
+                found = Some(of);
+            }
             "--new-every" => new_every = number()?.max(1) as usize,
             "--whole-after-ms" => whole_after_ms = number()?,
             "--wall" => wall = Some(number()?),
@@ -86,6 +106,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             .ok_or("--waits needs at least one line")?,
         looks,
         new_every,
+        found,
         whole_after_ms,
         wall,
         skills,
@@ -221,12 +242,45 @@ struct Counted {
     others: BTreeMap<String, u64>,
     others_let_go: BTreeMap<String, u64>,
     took: BTreeMap<String, (u64, u64)>,
+    /// Of `--found`: when it was, when a look told it, and when the next thought began.
+    found: Vec<Found>,
     from_ms: u64,
     to_ms: u64,
     /// Looks at which there was no `world/state` to go by.
     blind_ms: u64,
     run: String,
     clock: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Found {
+    at_ms: u64,
+    looked_ms: Option<u64>,
+    thought_ms: Option<u64>,
+}
+
+/// How long until the thought that is told of each, the middle one and nine in ten; `None` where none came any more.
+fn found_told(found: &[Found]) -> Value {
+    let after = |one: &Found, until: Option<u64>| {
+        until.map(|until| (until.saturating_sub(one.at_ms)) as f64 / 1_000.0)
+    };
+    let mut waited: Vec<_> = found
+        .iter()
+        .map(|one| after(one, one.thought_ms).unwrap_or(f64::INFINITY))
+        .collect();
+    waited.sort_by(f64::total_cmp);
+    let of = |tenths: usize| {
+        let nth = (waited.len() * tenths).div_ceil(10).max(1) - 1;
+        waited.get(nth).filter(|s| s.is_finite())
+    };
+    json!({
+        "n": found.len(),
+        "no_look_told_it": found.iter().filter(|one| one.looked_ms.is_none()).count(),
+        "no_thought_behind_it": found.iter().filter(|one| one.thought_ms.is_none()).count(),
+        "a_thought_within_5_s": waited.iter().filter(|s| **s <= 5.0).count(),
+        "to_the_thought_s": {"half": of(5), "nine_in_ten": of(9)},
+        "each": found.iter().map(|one| json!({"at": one.at_ms, "look_s": after(one, one.looked_ms), "thought_s": after(one, one.thought_ms)})).collect::<Vec<_>>(),
+    })
 }
 
 pub(super) fn main(args: impl Iterator<Item = String>) -> ExitCode {
@@ -275,7 +329,7 @@ fn print(counted: &Counted) {
     let took: BTreeMap<_, _> = (counted.took.iter())
         .map(|(topic, (read, not))| (topic, json!({"read": read, "unreadable": not})))
         .collect();
-    let sum = json!({
+    let mut sum = json!({
         "minutes": (hours * 600.0).round() / 10.0,
         "thoughts": counted.began.len(),
         "an_hour": an_hour(counted.began.len() as f64),
@@ -291,6 +345,9 @@ fn print(counted: &Counted) {
         "its_own_asks_begin_with": counted.run,
         "knows_the_time_of_day": counted.clock,
     });
+    if !counted.found.is_empty() {
+        sum["found"] = found_told(&counted.found);
+    }
     println!("{sum}");
 }
 
@@ -381,6 +438,14 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     // At the first turn nobody has been told of yet.
     let mut arrived = true;
     let (mut at, mut looked) = (0, 0);
+    let truly = given.found.as_deref().unwrap_or_default();
+    counted.found = (truly.iter())
+        .map(|(at_ms, _)| Found {
+            at_ms: *at_ms,
+            ..Found::default()
+        })
+        .collect();
+    let mut told = 0;
     let tick_ms = TICK.as_millis() as u64;
     let mut now_ms = first.at_ms;
     while now_ms <= last.at_ms {
@@ -563,9 +628,28 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         }
         while given.looks.get(looked).is_some_and(|at| *at <= now_ms) {
             looked += 1;
-            if looked % given.new_every == 0 {
+            if given.found.is_none() && looked % given.new_every == 0 {
                 (fresh.new, fresh.finds) = (true, true);
                 fresh.looked.push((now, "something new here".to_owned()));
+            }
+            // What was there by the time of this look, it tells.
+            let until = given.looks[looked - 1];
+            let before = looked
+                .checked_sub(2)
+                .map_or(first.at_ms, |n| given.looks[n]);
+            let since = until.saturating_sub(before) * 1_000;
+            while let Some((at_ms, what)) = truly.get(told).filter(|(at_ms, _)| *at_ms <= until) {
+                counted.found[told].looked_ms = Some(until.max(*at_ms));
+                fresh.saw(&finds(what, now, since));
+                told += 1;
+            }
+        }
+        if given.looks.is_empty() {
+            let since = tick_ms * 1_000;
+            while let Some((at_ms, what)) = truly.get(told).filter(|(at_ms, _)| *at_ms <= now_ms) {
+                counted.found[told].looked_ms = Some(*at_ms);
+                fresh.saw(&finds(what, now, since));
+                told += 1;
             }
         }
         let facts = world.as_ref().map(|(_, world)| world);
@@ -606,6 +690,10 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             counted
                 .began
                 .push((now_ms, word, std::mem::take(&mut kinds)));
+            // One that begins now is told of all that a look has told by now.
+            for one in &mut counted.found[..told] {
+                one.thought_ms.get_or_insert(now_ms);
+            }
         }
         settle().await;
         now_ms += tick_ms;
@@ -615,6 +703,26 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     counted.others_let_go = asked.let_go.clone();
     drop(asked);
     Ok(counted)
+}
+
+/// What a look found, `thing …`, `who …` or `them …`, for the program's own [`Fresh::saw`]. `since_us`: how long it hadn't looked.
+fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
+    let (kind, words) = match what.split_once(char::is_whitespace).unwrap_or((what, "")) {
+        (kind @ ("thing" | "who" | "them"), words) => (kind, words),
+        _ => ("thing", what),
+    };
+    let who = kind == "who";
+    let what = match words.trim() {
+        "" => "something new here",
+        words => words,
+    };
+    pai_thought::describe::New {
+        what: what.to_owned(),
+        thing: !who,
+        who,
+        at_us: now_us,
+        within_us: since_us,
+    }
 }
 
 /// Lets the questions' own tasks have their turn.
@@ -641,6 +749,15 @@ mod tests {
     }
 
     async fn count(of: Vec<Value>, waits: &[&str], looks: &[u64]) -> Counted {
+        count_found(of, waits, looks, None).await
+    }
+
+    async fn count_found(
+        of: Vec<Value>,
+        waits: &[&str],
+        looks: &[u64],
+        found: Option<&[u64]>,
+    ) -> Counted {
         let text: Vec<_> = of.iter().map(Value::to_string).collect();
         let given = Given {
             file: PathBuf::new(),
@@ -650,6 +767,10 @@ mod tests {
                 .map(|at_s| 1_798_000_000_000 + at_s * 1_000)
                 .collect(),
             new_every: 2,
+            found: found.map(|found| {
+                let at = |at_s: &u64| (1_798_000_000_000 + at_s * 1_000, "thing a cup".to_owned());
+                found.iter().map(at).collect()
+            }),
             whole_after_ms: 3_000,
             wall: None,
             skills: vec!["sip-of-water".to_owned()],
@@ -737,6 +858,56 @@ mod tests {
             ]
         );
         assert!(counted.turned_again.is_empty());
+    }
+
+    /// What truly was there begins one at the first look from then on, and no look that found nothing does. Told with how long each took; what no
+    /// look comes for any more is told of too.
+    #[tokio::test]
+    async fn what_was_truly_found_begins_one_at_the_next_look() {
+        let of: Vec<_> = (0..200).map(|at_s| world(at_s, "fresh", false)).collect();
+        let looks = [20, 40, 60, 80, 100];
+        let counted = count_found(of.clone(), &["nothing"], &looks, Some(&[40, 85, 90, 150])).await;
+        assert_eq!(
+            began(&counted),
+            [(0, "first"), (40, "looked"), (100, "looked")]
+        );
+        let told = found_told(&counted.found);
+        assert_eq!(
+            (
+                &told["n"],
+                &told["no_look_told_it"],
+                &told["a_thought_within_5_s"]
+            ),
+            (&json!(4), &json!(1), &json!(1)),
+            "{told}"
+        );
+        assert_eq!(told["each"][1]["look_s"], 15.0);
+        assert_eq!(told["each"][3]["thought_s"], Value::Null);
+        // Without the looks' own times each is told as it is; with none found no look begins one.
+        let counted = count_found(of.clone(), &["nothing"], &[], Some(&[40, 85])).await;
+        assert_eq!(
+            began(&counted),
+            [(0, "first"), (40, "looked"), (85, "looked")]
+        );
+        let counted = count_found(of, &["nothing"], &looks, Some(&[])).await;
+        assert_eq!(began(&counted), [(0, "first")]);
+    }
+
+    /// Whoever came into the picture is told as somebody, and all else as a thing, as the program does where a look doesn't say.
+    #[test]
+    fn a_find_is_of_the_kind_its_line_says() {
+        let of = |line: &str| {
+            let new = finds(line, 9, 5);
+            (new.what, new.thing, new.who)
+        };
+        assert_eq!(of("who a woman"), ("a woman".to_owned(), false, true));
+        assert_eq!(
+            of("them smiles at you"),
+            ("smiles at you".to_owned(), true, false)
+        );
+        assert_eq!(of("thing a cup"), ("a cup".to_owned(), true, false));
+        assert_eq!(of("two cups"), ("two cups".to_owned(), true, false));
+        assert_eq!(of(""), ("something new here".to_owned(), true, false));
     }
 
     /// With the world gone nothing begins, and it is said for how long.
