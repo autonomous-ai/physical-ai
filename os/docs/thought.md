@@ -541,7 +541,7 @@ wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the 
 `their call` has come once nobody has said a word for a minute (`voices_recent`), as who is on the phone listens too, and `their talk` once the world calls the room quiet: two who go on behind a sip of tea have had one talk, and one sentence in a quiet room is none (`Stream::they_stopped`). *That a call is over before that minute only the eyes could say, by `world/doing`, which is for `pai-mind` alone.*
 
 For `another person`, a `face_came` event counts when the lamp sees more people together than at any face arrival or thought in this stay. One face alone can change tracks when somebody looks away.
-Seeing the same pair again also leaves the wait open. The count starts over when `here.someone` says nobody is there or the lamp forgets. A different person taking a seat can leave the count unchanged.
+Seeing the same pair again also leaves the wait open. The count starts over when `here.someone` says nobody is there or the lamp forgets, and falls to how many are in view once it has been fewer for ten minutes (`TOGETHER_US`): a stay lasts all day in an office. A different person taking a seat can leave the count unchanged.
 The lamp still tells the next thought about every face event, and `arrived` and `known` still begin thoughts on their own.
 
 **Told is what stood in a thought that came whole:** a cut or failed one leaves everything as it was. The waits lie on disk beside what it saw today (`seen.rs`), are taken up again after a new start, and go with every forget, also one that came while the program was down (`Stream::forget_waits`).
