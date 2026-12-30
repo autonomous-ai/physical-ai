@@ -13,10 +13,15 @@ pub(crate) struct Facts {
 
 impl Facts {
     /// Which turned with this view, and since when. A fact known for the first time has turned from nothing, and one that can't
-    /// be told now stands as it did.
-    pub(crate) fn turned(&mut self, view: &WorldView) -> Vec<(FactTurned, u64)> {
+    /// be told now stands as it did. Whether `music` plays the view alone can't say: it has none where nobody can tell, too.
+    pub(crate) fn turned(
+        &mut self,
+        view: &WorldView,
+        music: Option<bool>,
+    ) -> Vec<(FactTurned, u64)> {
         let mut turned = Vec::new();
-        for (fact, now) in stands(view) {
+        let music = (WorldFact::Music, music.map(|so| (so, None)));
+        for (fact, now) in stands(view).into_iter().chain([music]) {
             let Some((so, since_us)) = now else { continue };
             if self.so.insert(fact, so).is_some_and(|was| was != so) {
                 turned.push((FactTurned { fact, so }, since_us.unwrap_or(u64::MAX)));
@@ -31,13 +36,18 @@ impl Facts {
         }
         turned
     }
+
+    /// What somebody was seen at is let go of: what is told of it next is where the count begins.
+    pub(crate) fn doing_gone(&mut self) {
+        self.seen.clear();
+    }
 }
 
 /// Whether a fact is so, and since when where that is said.
 type Stands = Option<(bool, Option<u64>)>;
 
 /// Each fact as it stands. None where nobody can tell.
-fn stands(view: &WorldView) -> [(WorldFact, Stands); 4] {
+fn stands(view: &WorldView) -> [(WorldFact, Stands); 3] {
     let signals = view.signals.as_ref();
     let hears = signals
         .and_then(|signals| signals.listening)
@@ -48,16 +58,8 @@ fn stands(view: &WorldView) -> [(WorldFact, Stands); 4] {
                 cannot => Some((cannot.is_some(), Some(now.since_us))),
             }
         });
-    let (lamp, heard) = (view.lamp.as_ref(), view.heard.as_ref());
+    let lamp = view.lamp.as_ref();
     [
-        (
-            WorldFact::Music,
-            // Nothing heard yet is no music: the first of the day has begun, too.
-            Some((
-                heard.is_some_and(|heard| heard.music_playing_s.is_some()),
-                None,
-            )),
-        ),
         (
             WorldFact::InNeed,
             signals.map(|signals| (signals.in_need_us.is_some(), signals.in_need_us)),
