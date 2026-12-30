@@ -15992,6 +15992,40 @@ async fn whoever_is_asked_of_an_older_rest_is_told_what_else_was_cut_since() {
     assert!(!since.contains("Once upon a time"), "{later}");
 }
 
+/// The line that cuts a sign-in's code finds it among what is kept still. Nobody is asked of it, and it isn't among what was said since: the
+/// part of it they didn't hear is told to the talk's model neither.
+#[tokio::test]
+async fn whoever_is_asked_of_an_older_rest_is_told_no_code_that_was_cut_since() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["A gardener had a pear tree. ", "One day it sang."]),
+        Turn::says(&["It's ten."]),
+    ]);
+    let mind = Mind::new(
+        model,
+        Arc::new(TwoStories),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let thinks = Scripted::new(
+        (["no", "first", "none", "none"].iter())
+            .map(|word| Turn::says(&[word]))
+            .collect(),
+    );
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let (code, _) = hear(&mind, over("l-2", "sign me in", "l-1", 14)).await;
+    mind.held.they_said_wait();
+    mind.keep_untold(crate::sign_in::Secret::Code, ["l-2".to_owned(), code.id]);
+    hear(&mind, over("l-3", "what time is it", "l-2", 23)).await;
+    let asked = thinks.asked();
+    let later = &asked.last().unwrap().words;
+    assert!(later.contains("What was said and what happened"), "{later}");
+    assert!(later.contains("Then a ship came."), "{later}");
+    assert!(!later.contains("pear tree"), "{later}");
+    assert!(!later.contains("One day it sang."), "{later}");
+}
+
 /// `words` said over the answer to `of`, of which so much was heard.
 fn over(id: &str, words: &str, of: &str, heard: u32) -> Line {
     Line {
