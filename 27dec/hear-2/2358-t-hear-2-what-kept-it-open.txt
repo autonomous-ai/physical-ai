@@ -1,0 +1,11 @@
+c35565c1cc, what_kept_it_open.py, asks-12 and asks-21, 30 Dec; call/pause joined from the lamp's own files
+
+
+t1230n-asks-12: 12 questions whose line's end is known, 1 over 3 s after the last word
+| call | line over, s | sound | asked | said no | not known | no word | went on again | kept open by |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| asks-10 | 3.8 | 0.0 | 0.9 | 2.5 | 0.0 | 0.4 | 0 | said no |
+
+t1230n-asks-21: 17 questions whose line's end is known, 0 over 3 s after the last word
+
+all together, 1 late: sound 0, asked 0, said no 1, not known 0, no word 0. FEW, no part named
