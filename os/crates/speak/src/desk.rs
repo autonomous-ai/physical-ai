@@ -183,6 +183,8 @@ pub struct Desk {
     /// A line of a care turn whose answer isn't over yet (contract 0.566), whoever it was said to: nothing that rings goes before that.
     /// It is told to nobody, and goes with the answer.
     cared: Option<String>,
+    /// The last lines whose answer is over, or that got none: a verdict that comes behind that has nothing left to wait for.
+    over: Vec<String>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
     /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
@@ -224,7 +226,7 @@ impl Desk {
         let answers: Vec<String> = ask.lines().map(str::to_owned).collect();
         let taken = self.takes_words(ask, piece);
         if taken.is_err() {
-            self.answered(|line| answers.iter().any(|one| one == line));
+            self.answered(&answers);
         }
         taken
     }
@@ -418,18 +420,28 @@ impl Desk {
     }
 
     /// The answer to such a line is over, or none comes.
-    fn answered(&mut self, is: impl Fn(&str) -> bool) {
+    fn answered(&mut self, lines: &[String]) {
+        let is = |line: &str| lines.iter().any(|one| one == line);
         self.cared.take_if(|line| is(line));
         self.no_longer_owed(is);
+    }
+
+    /// The same for good: nothing more is asked for them.
+    fn over_with(&mut self, lines: &[String]) {
+        const KEPT: usize = 8;
+        self.answered(lines);
+        self.over.extend_from_slice(lines);
+        let old = self.over.len().saturating_sub(KEPT);
+        self.over.drain(..old);
     }
 
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
     /// answer is over, also when none of it came here.
     pub fn decided(&mut self, decision: &MindDecision) {
         if decision.cause == MindCause::Line && (!decision.said || decision.over.is_some()) {
-            self.answered(|line| {
-                decision.cause_id == line || decision.also.iter().any(|also| also == line)
-            });
+            let mut lines = decision.also.clone();
+            lines.push(decision.cause_id.clone());
+            self.over_with(&lines);
         }
     }
 
@@ -614,9 +626,10 @@ impl Desk {
         self.settled(&verdict.line, verdict.called.open);
         if verdict.care {
             self.nothing_rings();
-            // A second reading may say it once that answer is over: then nothing is left to wait for.
+            // It may come once that answer is over, a second reading's or a judge's who took longer: then nothing is left to wait for.
             let waits = self.asks.iter().any(|one| one.answers(&verdict.line));
-            if verdict.again.is_none() || waits {
+            let over = verdict.again.is_some() || self.over.contains(&verdict.line);
+            if waits || !over {
                 self.cared = Some(verdict.line.clone());
             }
         }
@@ -974,7 +987,8 @@ impl Desk {
         }
         while let Some(at) = self.asks.iter().position(|one| one.words.ended().is_some()) {
             let over = self.asks.remove(at);
-            self.answered(|line| over.ask.lines().any(|one| one == line));
+            let lines: Vec<String> = over.ask.lines().map(str::to_owned).collect();
+            self.over_with(&lines);
             self.tell.extend(over.over(now_us));
         }
         std::mem::take(&mut self.tell)
