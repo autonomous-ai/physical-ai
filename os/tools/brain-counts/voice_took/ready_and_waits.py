@@ -226,8 +226,9 @@ def read(told, finds=False, thrown=None):
     # Whose voice each line was told to be, from when on: a number, another one later, or that it's nobody's that is known (contract 0.512: a correction counts from then on, Rebrand on #13196, 30 December, 16:09).
     whose_was = collections.defaultdict(list)
     for at, body in of["hearing/line"]:
-        if (body.get("sound") or {}).get("voice") is not None:
-            whose_was[body["line"]].append((lamp(at), body["sound"]["voice"]))
+        # The whole line's sound with no number says that nobody knows it, whatever a pause in it had said (Rebrand, 16:35).
+        if body.get("sound") and (body["sound"].get("voice") is not None or body.get("final")):
+            whose_was[body["line"]].append((lamp(at), body["sound"].get("voice")))
         for known in body.get("voices", []):
             whose_was[known["of"]].append((lamp(at), known.get("voice")))
 

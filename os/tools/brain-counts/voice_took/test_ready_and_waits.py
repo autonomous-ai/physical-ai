@@ -238,6 +238,13 @@ class Ready(unittest.TestCase):
             return [(11, "hearing/line", {"line": "l-2", "words": "x", "final": False, "sound": {"voice": first}}), *told, (at, "hearing/line", {"line": "l-9", "words": "x", "final": True, "voices": [{"of": of_, "voice": then}]})]
         self.assertEqual([ways(corrected(1, 2, 12)), ways(corrected(1, 2, 14)), ways(corrected(2, 1, 12)), ways(corrected(2, None, 12))], [(1.5, 0.5), (3.0, 0.5), (0.5, 3.0), (0.5, 3.0)])
         self.assertEqual(ways(corrected(1, 3, 12, of_="l-1")), (1.5, 0.5))
+        # A number at the pause and none in the end: known for so long, and from its end on by nobody.
+        forgets = [(when, topic, {**body, "sound": {"for_ms": 800}}) if topic == "hearing/line" else (when, topic, body) for when, topic, body in pauses]
+        early = (11, "hearing/line", {"line": "l-2", "words": "x", "final": False, "sound": {"voice": 2}})
+        self.assertEqual(ways([early, *forgets]), (0.5, 3.0))
+        self.assertEqual(ways([(13.05, *early[1:]), *forgets]), (2.5, 3.0))
+        late_ready = [turn("l-2", "speaking", 10.2), turn("l-2", "pausing", 10.3), turn("l-2", "ended", 10.35), early, (10.4, "hearing/line", {"line": "l-2", "words": "x", "final": True, "sound": {"for_ms": 100}}), verdict("l-2", 13.5)]
+        self.assertEqual(ways([(10.3, *early[1:]), *[one for one in late_ready if one is not early]]), (3.0, 3.0))
         # It was for the lamp: the answer was let go for it, and never heard.
         self.assertTrue(play(12, [*others, verdict("l-2", 12, True)], "user_interrupted")["over"]["for_the_lamp"])
         # In a line in which somebody called it waits in each way.
