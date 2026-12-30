@@ -60,6 +60,8 @@ def events(path, issues):
                         if topic not in (Q, P):
                             continue
                         at, b = record["at"], record["b"]
+                        if isinstance(b, str):
+                            b = json.loads(b)
                         key = None
                     if not isinstance(at, (int, float)) or not isinstance(b, dict) or not isinstance(b.get("id"), str) or not b["id"]:
                         raise ValueError

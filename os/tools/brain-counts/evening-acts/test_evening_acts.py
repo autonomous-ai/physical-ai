@@ -63,6 +63,16 @@ class Evening(unittest.TestCase):
         self.assertNotIn("private", out.getvalue())
         self.assertIn("exactly one end 1 of 2", out.getvalue())
 
+    def test_flat_string_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "bus.jsonl")
+            rows = [ask(), progress(12, "done")]
+            path.write_text("".join(json.dumps(dict(t=t, at=at, b=json.dumps(b)))+"\n"
+                                    for at, t, b in rows))
+            got, issues = lib["load"]([path], 100)
+            self.assertEqual(got, rows)
+            self.assertNotIn("unreadable rows", issues)
+
     def test_packed_and_flat(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
