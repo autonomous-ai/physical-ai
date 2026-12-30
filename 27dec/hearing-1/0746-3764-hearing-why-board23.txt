@@ -1,0 +1,101 @@
+| at | whose | way in | faces | nobody seen for | sure of a person | over its voice | its answer | did |
+|---|---|---|---:|---:|---:|---|---|---|
+| 06:18:20 | the other lamp's | open talk | 0 | 466 s | 92 | yes | said | move |
+| 06:18:40 | the rest | open talk | 0 | 485 s | 95 |  | a question | move |
+| 06:20:16 | the other lamp's | no talk open | 0 | 582 s | 99 |  | said | move |
+| 06:20:47 | the other lamp's | after a timer | 0 | 612 s | 100 |  | said | set_timer |
+| 06:21:32 | the other lamp's | open talk | 0 | 658 s | 99 |  | said | set_timer |
+| 06:21:48 | nobody's | its timer | 0 | 673 s |  |  | a question | move |
+| 06:21:56 | the other lamp's | after a timer | 0 | 681 s | 85 |  | said | move |
+| 06:21:59 | the rest | after a timer | 0 | 685 s | 99 | yes | a question | move |
+| 06:22:12 | the other lamp's | after a timer | 0 | 698 s | 94 |  | said | move |
+| 06:22:25 | the other lamp's | open talk | 0 | 710 s | 99 |  | said | set_timer |
+| 06:22:35 | the other lamp's | open talk | 0 | 721 s | 100 |  | said |  |
+| 06:22:38 | the other lamp's | open talk | 0 | 723 s | 100 | yes | said | set_timer |
+| 06:22:44 | nobody's | its timer | 0 | 730 s |  |  | a question | move |
+| 06:23:28 | nobody's | its timer | 0 | 774 s |  |  | a question | move |
+| 06:23:40 | the other lamp's | after a timer | 0 | 785 s | 99 |  | a question | move |
+| 06:23:54 | the other lamp's | its question | 0 | 800 s | 100 |  | said |  |
+| 06:24:01 | nobody's | its timer | 0 | 806 s |  |  | a question | move |
+| 06:24:40 | the other lamp's | open talk | 0 | 846 s | 100 | yes | said | set_timer |
+| 06:25:02 | the other lamp's | open talk | 0 | 867 s | 100 |  | said | set_timer |
+| 06:25:15 | the other lamp's | open talk | 0 | 880 s | 89 | yes | said |  |
+| 06:25:57 | nobody's | its timer | 0 | 923 s |  |  | a question |  |
+| 06:26:05 | nobody's | its timer | 0 | 931 s |  |  | a question | move |
+| 06:26:16 | the other lamp's | after a timer | 0 | 942 s | 100 | yes | said | set_timer |
+| 06:26:31 | the other lamp's | after a timer | 0 | 957 s | 44 | yes | said |  |
+| 06:27:23 | nobody's | its timer | 0 | 1009 s |  |  | said |  |
+| 06:27:59 | the other lamp's | open talk | 0 | 1045 s | 98 |  | said |  |
+| 06:28:34 | the other lamp's | after a timer | 0 | 1079 s | 91 |  | said | set_timer |
+| 06:28:42 | the other lamp's | open talk | 0 | 1087 s | 98 |  | said |  |
+| 06:29:09 | the other lamp's | after a timer | 0 | 1114 s | 97 |  | said |  |
+| 06:29:24 | the other lamp's | open talk | 0 | 1129 s | 95 |  | said |  |
+| 06:29:29 | the other lamp's | open talk | 0 | 1134 s | 98 | yes | said |  |
+| 06:29:37 | the other lamp's | open talk | 0 | 1142 s | 100 | yes | said |  |
+| 06:29:41 | the other lamp's | open talk | 0 | 1147 s | 95 | yes | said |  |
+| 06:29:51 | the other lamp's | open talk | 0 | 1157 s | 100 |  | a question |  |
+| 06:31:44 | the other lamp's | open talk | 0 | 1270 s | 100 |  | said |  |
+| 06:32:01 | the other lamp's | open talk | 0 | 1286 s | 100 |  | said | set_timer |
+| 06:33:05 | nobody's | its timer | 0 | 5 s |  |  | said | move |
+| 06:33:11 | the other lamp's | after a timer | 0 | 12 s | 100 |  | a question |  |
+| 06:35:09 | the other lamp's | open talk | 0 | 130 s | 100 |  | said | set_timer |
+| 06:35:26 | the other lamp's | open talk | 0 | 147 s | 100 |  | said |  |
+| 06:35:35 | the other lamp's | open talk | 0 | 156 s | 99 |  | said | set_timer |
+| 06:36:06 | the other lamp's | after a timer | 0 | 187 s | 100 |  | said | move, run |
+| 06:36:18 | nobody's | its timer | 0 | 199 s |  |  | a question | move |
+| 06:36:40 | nobody's | its timer | 0 | 221 s |  |  | a question | move |
+| 06:36:58 | the other lamp's | after a timer | 0 | 239 s | 99 |  | a question |  |
+| 06:37:08 | the other lamp's | its question | 0 | 249 s | 100 |  | said | set_timer |
+| 06:37:20 | the other lamp's | open talk | 0 | 260 s | 98 |  | a question | move |
+| 06:38:10 | the other lamp's | open talk | 0 | 311 s | 100 |  | said | set_timer |
+| 06:38:17 | nobody's | its timer | 0 | 318 s |  |  | a question |  |
+| 06:38:31 | the other lamp's | after a timer | 0 | 332 s | 100 |  | said |  |
+| 06:38:36 | the other lamp's | after a timer | 0 | 336 s | 100 | yes | said |  |
+| 06:38:45 | the other lamp's | open talk | 0 | 346 s | 99 |  | said | set_timer |
+| 06:38:58 | the other lamp's | open talk | 0 | 358 s | 99 |  | a question |  |
+| 06:39:08 | the other lamp's | after a timer | 0 | 369 s | 93 |  | said |  |
+| 06:39:15 | the other lamp's | after a timer | 0 | 376 s | 100 | yes | said | move, set_timer |
+| 06:39:19 | nobody's | its timer | 0 | 380 s |  |  | a question |  |
+| 06:39:47 | the other lamp's | after a timer | 0 | 408 s | 99 |  | said |  |
+| 06:39:54 | the other lamp's | after a timer | 0 | 415 s | 100 |  | a question | move |
+| 06:39:59 | nobody's | its timer | 0 | 419 s |  |  | said |  |
+
+59 decisions on what nobody typed, beside 16 typed ones
+
+**all, its own timers too: 59**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| its timer | 13 | 10 | 0 | 13 |
+| after a timer | 18 | 5 | 4 | 18 |
+| its question | 2 | 0 | 1 | 2 |
+| open talk | 25 | 4 | 10 | 25 |
+| no talk open | 1 | 0 | 0 | 1 |
+
+in an open talk 45: the lamp's last words had been a question in 13, whoever had begun them
+answered at all 59, with a question 19
+the most: open talk, 25 of 59: no one way in
+
+**the other lamp's: 44**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| after a timer | 17 | 4 | 4 | 17 |
+| its question | 2 | 0 | 1 | 2 |
+| open talk | 24 | 3 | 10 | 24 |
+| no talk open | 1 | 0 | 0 | 1 |
+
+in an open talk 43: the lamp's last words had been a question in 12, whoever had begun them
+answered at all 44, with a question 7
+the most: open talk, 24 of 44: ONE WAY IN, more than half
+
+**the rest: 2**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| after a timer | 1 | 1 | 0 | 1 |
+| open talk | 1 | 1 | 0 | 1 |
+
+in an open talk 2: the lamp's last words had been a question in 1, whoever had begun them
+answered at all 2, with a question 2
+the most: open talk, 1 of 2: no one way in
