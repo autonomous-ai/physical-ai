@@ -7995,8 +7995,8 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
 }
 
 /// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
-/// (contract 0.5): on a call, a moment takes nothing; working, it goes on, with nothing of it in the
-/// prompt.
+/// (contract 0.5): on a call, a moment that isn't of a danger takes nothing; working, it goes on, with
+/// nothing of it in the prompt.
 #[tokio::test]
 async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
     let desk = |doing: Option<(&str, f32)>| Desk(doing.map(|(kind, sure)| (kind.to_owned(), sure)));
@@ -8033,7 +8033,9 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
                 );
             }
         } else {
-            assert!(model.asked().is_empty());
+            let asked = model.asked();
+            assert_eq!(asked.len(), 1, "whether it is a danger, and no more");
+            assert!(!asked[0].words.contains("call"));
             assert_eq!(
                 kept.all()[0].quiet.as_deref(),
                 Some(moment::quiet::ON_A_CALL)
@@ -20325,6 +20327,8 @@ struct Room {
     /// The lamp's last line has just been said to its end.
     quiet_now: bool,
     world: Mutex<Option<Value>>,
+    /// What the eyes see them do, and how surely.
+    doing: Mutex<Option<(String, f32)>>,
     /// The line the voice answers now.
     answering: Mutex<Option<String>>,
     /// The voice has none of the answer to that line: it only owes it.
@@ -20351,6 +20355,9 @@ struct Room {
 }
 
 impl Senses for Room {
+    fn doing(&self) -> Option<(String, f32)> {
+        self.doing.lock().unwrap().clone()
+    }
     fn may_say(&self) -> pai_msgs::GateMaySay {
         let may = self.may.lock().unwrap().clone();
         may.unwrap_or(pai_msgs::GateMaySay::of(pai_msgs::MaySay::All))
@@ -29283,6 +29290,42 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
         assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
         let hurt = include_str!("may_be_hurt.md").trim_end();
         assert!(model.asked().iter().any(|ask| ask.system == hurt));
+    }
+}
+
+/// They are on the phone: a danger is said, as a warning, and all else waits for the end of their call, also when nobody can
+/// tell. It is asked by the wish alone, before a word is written.
+#[tokio::test]
+async fn a_danger_does_not_wait_for_the_end_of_their_call() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    for (danger, said) in [
+        (Turn::says(&["yes"]), true),
+        (Turn::says(&["no"]), false),
+        (hangs(), false),
+    ] {
+        let turns = vec![
+            danger,
+            Turn::says(&["The pan is burning!"]),
+            Turn::says(&["yes"]),
+        ];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.doing.lock().unwrap() = Some((moment::ON_A_CALL.into(), 0.9));
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "warn them about the pan"}))
+                .unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(4);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert_eq!(decision.said, said, "{:?}", decision.quiet);
+        let asked = model.asked();
+        assert_eq!(asked[0].system, include_str!("need-danger.md").trim_end());
+        assert!(asked[0].words.contains("warn them about the pan"));
+        if said {
+            assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+        } else {
+            assert_eq!(asked.len(), 1, "nothing is worded");
+            assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::ON_A_CALL));
+        }
     }
 }
 
