@@ -99,6 +99,8 @@ pub mod quiet {
     pub const HELD: &str = "held";
     /// It would have brought up once more what they left open ([`crate::asked_before`]).
     pub const ASKED_BEFORE: &str = "asked_before";
+    /// It would have said once more what they have answered.
+    pub const THEY_ANSWERED: &str = "they_answered";
     /// It was asked for once, and was taken back meanwhile, or is between the two of them and somebody else is there.
     pub const NOT_NOW: &str = "not_now";
     /// It answered with a move or a feeling, and no words.
@@ -1555,6 +1557,7 @@ impl Mind {
             }
             match are {
                 Words::Again => Ok(Some(quiet::ASKED_BEFORE)),
+                Words::Answered => Ok(Some(quiet::THEY_ANSWERED)),
                 Words::Unknown => Ok(Some(quiet::MODEL)),
                 // It isn't what it said already: a warning waits for no other question.
                 Words::New | Words::Another if open.danger || open.worry => Err(Warning),

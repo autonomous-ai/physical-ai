@@ -523,6 +523,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         quiet::ASKED_BEFORE => {
             Some("not said: you have brought this up before, and they left it open")
         }
+        quiet::THEY_ANSWERED => {
+            Some("not said: you have brought this up before, and they have answered it")
+        }
         _ => None,
     }
 }
@@ -2762,6 +2765,10 @@ mod tests {
             (
                 "asked_before",
                 "not said: you have brought this up before, and they left it open",
+            ),
+            (
+                "they_answered",
+                "not said: you have brought this up before, and they have answered it",
             ),
             ("on_a_call", "not said: they are on the phone"),
             ("late", "dropped, late, your ask"),

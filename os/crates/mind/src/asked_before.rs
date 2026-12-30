@@ -28,6 +28,10 @@
 //!   visit: held against its last line alone, one sentence in between was enough for a word-for-word repeat. One question
 //!   decides, whether anything since is a reason to say them once more: "Welcome back!" is right at nine and at two. It is
 //!   asked too where somebody may be hurt: a "yes" to that, of a bag, let every repeat out (#13006, 27 Dec).
+//! - **An answer is mostly the end of it.** "Are you okay?", "I'm fine.", "Okay. Good.", and nine seconds later "You look really
+//!   tired" (the test lamp, 30 Dec, #13270): taken up counted as leave to say it again, and a small worry went out as a warning
+//!   does. So where they took it up, its words are held against their answer: have they answered just that? What follows from
+//!   what they said is said, and so is a remark that nobody could tell in time.
 //! - **Only a known repeat is reported as one.** An unanswered last check keeps the remark quiet for
 //!   lack of an answer. Where somebody may be hurt, and it can't wait or is a danger by itself, it is asked as often as the lamp
 //!   likes.
@@ -48,6 +52,8 @@ const THING: &str = include_str!("same_thing.md");
 const CHANGED: &str = include_str!("has_changed.md");
 /// Did anybody take that one up since?
 const TAKEN: &str = include_str!("taken_up.md");
+/// They took it up: have they answered just what it is about to say?
+const SETTLED: &str = include_str!("settled.md");
 /// Is there a reason to say the very same words once more?
 const SAME_WORDS: &str = include_str!("same_words.md");
 /// May somebody there be hurt?
@@ -309,7 +315,9 @@ pub struct About {
 pub(crate) enum Words {
     /// The same once more: they stay unsaid.
     Again,
-    /// To be said: something has changed, or that one wasn't left open.
+    /// They have answered just that: they stay unsaid.
+    Answered,
+    /// To be said: something has changed, or that one was neither left open nor answered.
     New,
     /// Nobody could tell in time, and nothing says that they are news: they stay unsaid.
     Unknown,
@@ -340,6 +348,8 @@ pub(crate) struct Open {
     unknown: bool,
     /// A subject judged left open, with the lines as the questions have them.
     subject: Option<(Own, String, usize)>,
+    /// One that they took up, with what was said since.
+    answered: Option<(Own, String)>,
     early: Option<Comparison>,
     /// Somebody may be hurt: it is said, unless it said just that already.
     pub(crate) danger: bool,
@@ -383,6 +393,7 @@ struct Judged {
     exact: Option<String>,
     unknown: bool,
     subject: Option<(Own, String, usize)>,
+    answered: Option<(Own, String)>,
     early: Option<Comparison>,
 }
 
@@ -555,6 +566,7 @@ impl Mind {
             exact: judged.exact,
             unknown: judged.unknown,
             subject: judged.subject,
+            answered: judged.answered,
             early: judged.early,
             worry: judged.worry,
             danger,
@@ -608,13 +620,14 @@ impl Mind {
             let since = self.lately_since(&before.own, &before.now, world, line.ago, &[]);
             let next = before.right_after(line, &since);
             let silent = next.is_empty() && !before.said_since(line.ago);
+            let heard = format!("{next}{}", since.trim());
             let taken = async {
                 // Its own words are no answer to it.
                 if silent {
                     return Some("no".to_owned());
                 }
                 let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
-                let taken = format!("{said}\nSaid since:\n{next}{}", since.trim());
+                let taken = format!("{said}\nSaid since:\n{heard}");
                 self.small_word(TAKEN, taken, until).await
             };
             let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
@@ -630,7 +643,7 @@ impl Mind {
                     judged.await
                 }
             };
-            Ok(Some((line, taken, about)))
+            Ok(Some((line, taken, about, heard.clone())))
         };
         // On a clear yes, let the words through without waiting for the subject. A small worry is asked about once: about the
         // stuffy air a lamp asked three times in 28 s, and nobody had answered (28 Dec, #13038).
@@ -648,7 +661,7 @@ impl Mind {
         let waits = hurt.as_deref() == Some("no");
         // A small worry is held back only as a repeat of what they left open. All else of it goes as a warning does.
         check.worry = hurt.as_deref() == Some(A_WORRY);
-        let (line, taken, about) = match matched {
+        let (line, taken, about, heard) = match matched {
             Ok(Some(matched)) => matched,
             _ if check.worry => return Err(Warning),
             Ok(None) => return Ok(check),
@@ -660,7 +673,8 @@ impl Mind {
         let is = |word: &Option<String>, what: &str| word.as_deref() == Some(what);
         let open = is(&about, "yes") && is(&taken, "no");
         let clear = is(&about, "no") || is(&taken, "yes");
-        if check.worry && !open {
+        let answered = is(&about, "yes") && is(&taken, "yes");
+        if check.worry && !open && !answered {
             return Err(Warning);
         }
         check.unknown = waits && !open && !clear;
@@ -679,6 +693,7 @@ impl Mind {
             });
         }
         check.subject = open.then(|| (line.clone(), its, before.its.len()));
+        check.answered = answered.then(|| (line.clone(), heard));
         Ok(check)
     }
 
@@ -706,6 +721,9 @@ impl Mind {
         }
         if open.danger {
             return Words::New;
+        }
+        if let Some((line, heard)) = &open.answered {
+            return self.have_answered(line, heard, words, by).await;
         }
         let Some((line, its, count)) = &open.subject else {
             if open.unknown {
@@ -745,13 +763,31 @@ impl Mind {
             "pai-mind: it has brought this up before, {}: {}",
             ago(line.ago),
             match are {
-                Words::Again => "its words are left unsaid",
+                Words::Again | Words::Answered => "its words are left unsaid",
                 Words::New => "its words are said",
                 Words::Another => "its words are about something else, and said",
                 Words::Unknown => "no conclusive answer about the final words, kept quiet",
             }
         );
         are
+    }
+
+    /// They took `line` up, with what was `heard` since: whether that answers `words` too. Only a yes keeps them back.
+    async fn have_answered(&self, line: &Own, heard: &str, words: &str, by: Instant) -> Words {
+        let when = ago(line.ago);
+        let asked = format!(
+            "The lamp said, {when}: {}\nSaid since:\n{heard}\nIt is about to say: {}",
+            quoted(&line.text),
+            quoted(words)
+        );
+        let settled = self.small_word(SETTLED, asked, by).await;
+        eprintln!(
+            "pai-mind: they took up what it said {when}: have they answered just this: {settled:?}"
+        );
+        match settled.as_deref() {
+            Some("yes") => Words::Answered,
+            _ => Words::New,
+        }
     }
 
     /// The very same words as `line`: said only for a reason since. Without an answer they wait, and a warning goes out.

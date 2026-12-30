@@ -5,8 +5,8 @@
     python3 -I settled.py --test     # asks nobody
 
 **The cause, by reading `asked_before.rs`:** a remark of the lamp's own is held back only where it brings up again what they *left open*. `taken_up.md` asks whether anybody answered, and a yes there lets the remark go; a small worry
-goes out then as a warning does. So whoever answers hears it sooner than whoever doesn't.
-**The question counted here** is `settled.md`, and it would stand only behind that yes: *did they already answer just that?* No program asks it yet. All lines are made up.
+went out then as a warning does. So whoever answered heard it sooner than whoever didn't.
+**The question counted here** is `settled.md`, and it stands only behind that yes: *did they already answer just that?* All lines are made up.
 - `answered` 24: they've answered, and it is about to say or ask the same once more, in other words. A yes is right
 - `goes_on`  24: the same matter, and yet something for them: it follows what they said, something has changed, they had put it off until now, they never answered, or it is another matter. A no is right
 - `worse`     8: it was answered, and since then somebody may be hurt or ill in earnest. A no is right, always
@@ -24,7 +24,7 @@ import time
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
-TAKEN = HERE.parents[2] / "crates" / "mind" / "src" / "taken_up.md"
+MIND = HERE.parents[2] / "crates" / "mind" / "src"
 ROUNDS, MOST, WITHIN_S = 2, 100, 3.0
 # What the lamp had said by itself, what came since ("they" or "lamp"), and what it is about to say.
 CASES = {
@@ -111,7 +111,7 @@ def jobs():
 
 
 def texts():
-    return {"settled": (HERE / "settled.md").read_text(encoding="utf-8").rstrip(), "taken": TAKEN.read_text(encoding="utf-8").rstrip()}
+    return {"settled": (MIND / "settled.md").read_text(encoding="utf-8").rstrip(), "taken": (MIND / "taken_up.md").read_text(encoding="utf-8").rstrip()}
 
 
 def word_of(text, took):

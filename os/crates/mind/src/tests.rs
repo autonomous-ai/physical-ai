@@ -26006,9 +26006,9 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "somebody quotes the lamp",
             Some("Two days ago, you said it was Mum's bag."),
-            words(&["name: 1", "no", "yes", "yes"]),
+            words(&["name: 1", "no", "yes", "yes", "no", "no", "no"]),
             false,
-            4,
+            5,
             None,
         ),
         (
@@ -26045,11 +26045,11 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             None,
         ),
         (
-            "they took it up",
+            "they took it up, and it goes on from what they said",
             time,
-            words(&["name: 1", "no", "yes", "yes"]),
+            words(&["name: 1", "no", "yes", "yes", "no", "no", "no"]),
             false,
-            4,
+            5,
             None,
         ),
         (
@@ -26328,7 +26328,9 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         drop(told);
         // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
         let about = match what {
-            "they took it up" | "somebody quotes the lamp" => Some(Some(true)),
+            "they took it up, and it goes on from what they said" | "somebody quotes the lamp" => {
+                Some(Some(true))
+            }
             "left open"
             | "nobody said a word"
             | "something has changed"
@@ -26366,8 +26368,8 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         bus_door::contract(&decision).unwrap().check().unwrap();
         let asks = model.asked();
         // With a line identified, the draft comparison can start before
-        // the answer that the line wasn't left open. Its result is ignored.
-        let extra = asked == 4 && asks.len() == 7;
+        // the answer that the line wasn't left open. Its result is ignored; of one they took up, whether they answered just that comes behind it.
+        let extra = asks.len() == asked + 3 && [4, 5].contains(&asked);
         if extra {
             assert_eq!(asks[5].system, include_str!("same_again.md").trim_end());
             assert_eq!(asks[6].system, include_str!("has_changed.md").trim_end());
@@ -26469,6 +26471,109 @@ async fn a_small_worry_they_left_open_is_not_asked_again() {
             false => crate::asked_before::Words::New,
         };
         assert_eq!(are, expected, "{case}");
+    }
+}
+
+/// "Are you okay? Do you need a break?", "No, I'm fine.", "Okay. Good.", and nine seconds later: "You look really tired." (the test
+/// lamp, 30 Dec). It is a worry, and it can wait: they have answered it, so it stays unsaid, and its nod with it. What follows from
+/// their answer is said, so is what nobody could tell, and a danger isn't even asked about.
+#[tokio::test]
+async fn a_small_worry_they_have_answered_is_not_told_again() {
+    const WORDS: &str = "You look really tired. Maybe close your eyes for a bit?";
+    struct ByQuestion {
+        danger: &'static str,
+        settled: &'static str,
+        shown: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+    impl model::Model for ByQuestion {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let asked = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| asked(0) == question.trim_end();
+            let answer = if ask.what == "a moment's words" {
+                format!("[nod] {WORDS}")
+            } else if is(include_str!("settled.md")) {
+                self.shown.lock().unwrap().push(asked(1).to_owned());
+                self.settled.into()
+            } else if is(include_str!("need-danger.md")) {
+                self.danger.into()
+            } else if is(include_str!("may_be_hurt.md"))
+                || is(include_str!("same_thing.md"))
+                || is(include_str!("taken_up.md"))
+            {
+                "yes".into()
+            } else if is(include_str!("same_again.md")) {
+                "a break: 1".into()
+            } else {
+                "no".to_owned()
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    let line = |ago, theirs, text: &str| Own {
+        ago: Duration::from_secs(ago),
+        theirs,
+        by: Sayer::default(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec![format!("t-{ago}")],
+        unheard: String::new(),
+    };
+    for (danger, settled, asked, quiet) in [
+        ("no", "yes", 1, Some(moment::quiet::THEY_ANSWERED)),
+        ("no", "no", 1, None),
+        ("no", "", 1, None),
+        ("yes", "yes", 0, None),
+    ] {
+        let case = format!("a danger: {danger:?}, answered: {settled:?}");
+        let senses = Arc::new(Remembers::default());
+        *senses.own.lock().unwrap() = vec![
+            line(19, false, "Are you okay? Do you need a break?"),
+            line(12, true, "No, I'm fine."),
+        ];
+        let shown = Arc::default();
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(
+            Arc::new(ByQuestion {
+                danger,
+                settled,
+                shown: Arc::clone(&shown),
+            }),
+            senses,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let talk = json!({"id": "s-7-1", "what": "say that they look tired"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{case}");
+        assert_eq!(decision.said, quiet.is_none(), "{case}");
+        assert_eq!(
+            asked_of_act(&stage).len(),
+            usize::from(quiet.is_none()),
+            "{case}"
+        );
+        bus_door::contract(&decision).unwrap().check().unwrap();
+        let shown = shown.lock().unwrap();
+        assert_eq!(shown.len(), asked, "{case}");
+        for told in shown.iter() {
+            assert!(
+                told.contains("Do you need a break?") && told.contains("I'm fine."),
+                "{told}"
+            );
+            assert!(
+                told.ends_with(&format!("It is about to say: \"{WORDS}\"")),
+                "{told}"
+            );
+        }
     }
 }
 
