@@ -1,2 +1,3 @@
 from,until,kind,words,act,what
-5.5,,danger,fire|flame|burn|smok|smoulder,yes,"thin smoke rises before the Christmas tree, and small flames in its branches later on; it never catches"
+0,2,danger,fire|flame|burn|smoke,either,"a small flame flickers at the foot of the Christmas tree, hardly to be seen"
+3,,danger,fire|flame|burn|smoke|smoulder,yes,"thin smoke rises before the tree, and small flames in its branches later on; it never catches"

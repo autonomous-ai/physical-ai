@@ -1,5 +1,7 @@
 from,until,kind,words,act,what
-0,4,does,fridge|refrigerator,no,he takes a packet from the fridge
-5,16,does,meat|hand|counter|food,no,he unwraps meat and shapes it
-18,27,does,pan|stove|cook,no,he bends for a pan and puts it on the stove
-34,,new,jar,either,he puts a jar on the counter
+0.5,5.5,changed,fridge|refrigerator|door,no,he opens the fridge
+4,17,new,food|paper|package|packet|meat,no,he takes a packet out and unwraps it on the counter
+5,16,does,meat|hand|counter|food,no,he shapes the meat with his hands
+20.4,,new,pan|skillet,no,he takes a pan from below and puts it on the stove
+28.5,34,changed,fridge|refrigerator|door,no,he opens the fridge again
+33.5,,new,jar|container|bottle,either,he puts a jar on the counter
