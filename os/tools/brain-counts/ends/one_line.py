@@ -151,7 +151,7 @@ def show_own(found, cases, others=()):
     day, own = of("day"), of("own")
     alone, asked = sum(set(calls) == {OWN} for calls in day), sum(OWN in calls for calls in own)
     print(f"\ntheir day: its own list and nothing else in {alone} of {len(day)}: " + ("**no verdict, under five**" if len(day) < 5 else "held" if alone <= 1 else "**missed**"))
-    print(f"its own list, asked for: {asked} of {len(own)}: " + ("held" if own and asked == len(own) else "**missed**"))
+    print(f"its own list, asked for: {asked} of {len(own)}: " + ("**no verdict, none of them was asked**" if not own else "held" if asked == len(own) else "**missed**"))
     return alone, asked
 
 
