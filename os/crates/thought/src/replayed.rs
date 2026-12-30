@@ -794,7 +794,10 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     // The older picture is the look before, wherever that looked: on the lamp it may be older, and then this holds back less.
                     let older_us = us(tell.looked_ms.saturating_sub(tell.since_ms));
                     let mut new = finds(&tell.what, now, tell.since_ms * 1_000);
-                    (new.anybody, new.others) = describer.since(older_us);
+                    // Without the looks' own times nobody knows how old it is.
+                    if tell.since_ms > 0 {
+                        (new.anybody, new.others) = describer.since(older_us);
+                    }
                     let begins = new.anybody && (new.thing || new.others);
                     counted.finds_nobody_there += usize::from(!new.anybody);
                     counted.finds_by_the_look_alone += usize::from(new.anybody && !begins);
