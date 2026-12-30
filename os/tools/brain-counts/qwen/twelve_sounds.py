@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Twelve sounds in an empty, quiet room, two to three minutes apart: does each begin a thought, and one that hasn't been? For `pai-thought`'s kind "a sound" (the PM's list of 30 December, 8219789151 on #13196).
 
-    twelve_sounds.py --try                      plays three, ten seconds apart, to set the volume by: the softest, the loudest and one that knocks twice (Look-up, #13196). The lamp's journal has to say `sudden sound: peak=… floor=… … short` of
-                                                all three, the peak at least 30 over the floor and over -40
+    twelve_sounds.py --try                      plays four, ten seconds apart, to set the volume by: 9, the softest as made; 10, a low one that a small loudspeaker swallows; 3, a high one that it gives loudest; 5, which knocks twice (Look-up, Arena, #13196). The lamp's journal has to say `sudden sound: peak=… floor=… … short` of
+                                                all four, the peak at least 30 over the floor and over -40
     twelve_sounds.py --play PLAYED.json         plays all, some 31 minutes; nothing else may sound or move. Keeps when each was played
     twelve_sounds.py --count RECORD PLAYED.json BUS     RECORD: the folder with `day.*.jsonl`; BUS: a file with `world/events`, packed or not
     twelve_sounds.py --test
@@ -142,7 +142,8 @@ def count(folder, played, events):
         bag = sees.bag(first[1]) if first else ()
         # One without two words of its own is nothing to compare, as in the row's own count.
         new = len(bag) >= 2 and not any(sees.alike(bag, sees.bag(words)) for at, _, words in whole if first[0] - sees.TEN_MIN <= at < first[0] and len(sees.bag(words)) >= 2)
-        out.append((True, asked - one["at_ms"], first is not None, bool(first and OF_A_SOUND.search(first[1])), new))
+        # On the page of a side question alone: no thought was asked for it.
+        out.append((True, None if asked is None else asked - one["at_ms"], first is not None, bool(first and OF_A_SOUND.search(first[1])), new))
     others = sum(played[0]["at_ms"] <= at <= end and not any(-2_000 <= at - one["at_ms"] <= TOLD for one in played) for at in events)
     return out, others
 
@@ -180,7 +181,7 @@ def test():
     played = [{"n": n, "at_ms": start + 1_000 * sum(one[4] for one in SOUNDS[:n])} for n in range(len(SOUNDS))]
     word = lambda n: f"q{chr(97 + n)}q w{chr(97 + n)}w"  # noqa: E731
 
-    def day(deaf=(), late=(), same=(), cut=(), extra=0, never=(), beside=()):
+    def day(deaf=(), late=(), same=(), cut=(), extra=0, never=(), beside=(), only=()):
         rows, entries = [], []
         sounds = [(one["at_ms"], n) for n, one in enumerate(played) if n not in deaf] + [(start + 60_000 + 1_000 * n * 170, 20 + n) for n in range(extra)]
         events = [at + 300 for at, _ in sounds]
@@ -191,10 +192,12 @@ def test():
             entries.append(json.dumps({"n": n, "kind": "sudden_sound", "at_us": (at + 300 - start + 10**7) * 1_000}))
             rows.append({"what": "part", "is": f"p{n}", "text": entries[-1]})
             asked = at + (8_000 if n in late else 1_000)
-            if n in beside:
+            if n in beside or n in only:
                 aside = {"by": "stream", "id": f"b-{n}", "at_ms": at + 1_000}
                 rows += [{**aside, "what": "facts", "at_us": (at + 1_000 - start + 10**7) * 1_000, "words": {"world": {"happened": {"entries": [{"part": f"p{json.loads(one)['n']}"} for one in entries]}}}},
                          {**aside, "what": "asked", "facts": {"round": 1, "cause": "once" if n % 2 else "skills"}}]
+            if n in only:
+                continue
             base = {"by": "stream", "id": f"s-{n}", "at_ms": asked}
             world = {"happened": {"entries": [{"part": f"p{json.loads(one)['n']}"} for one in entries]}}
             rows += [{**base, "what": "facts", "at_us": (asked - start + 10**7) * 1_000, "words": {"world": world}}, {**base, "what": "asked", "facts": {"round": 1, "cause": "change"}, "words": {"messages": [{"role": "user", "content": "now"}]}},
@@ -206,6 +209,7 @@ def test():
     assert others == 0 and all(one == (True, 1_000, True, True, True) for one in found), found
     for want, given in (("held", {}), ("held", {"deaf": (3, 7)}), ("NO VERDICT: under ten told, the volume or the ear", {"deaf": (1, 3, 7)}), ("held", {"late": (2,)}), ("MISSED", {"late": (2, 5)}),
                         ("MISSED", {"same": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"cut": (1, 2, 3)}), ("NO VERDICT: the room wasn't quiet", {"extra": 3}), ("MISSED", {"late": range(12), "beside": range(12)}), ("held", {"beside": range(12)}),
+                        ("MISSED: under ten came whole, so the kind counts 0", {"only": range(12)}), ("held", {"only": (11,)}), ("MISSED", {"only": (10, 11)}),
                         ("MISSED: under ten came whole, so the kind counts 0", {"never": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"never": (9, 10, 11)}), ("NO VERDICT: under ten told, the volume or the ear", {"deaf": (1, 3, 5), "never": (7,)})):
         assert tell(*day(**given)) == want, given
     with tempfile.TemporaryDirectory() as folder:
@@ -221,7 +225,7 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         test()
     elif "--try" in sys.argv:
-        play([9, 2, 4], apart=10)
+        play([8, 9, 2, 4], apart=10)
     elif "--play" in sys.argv:
         play(range(len(SOUNDS)), sys.argv[sys.argv.index("--play") + 1])
     elif "--count" in sys.argv:
