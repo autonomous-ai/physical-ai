@@ -222,6 +222,8 @@ pub struct Pictures {
     still: usize,
     /// The one the last thought was shown.
     had: Option<Grey>,
+    /// The one its last words on what it sees are of.
+    told: Option<Grey>,
     /// The newest, and when it was taken: nothing in it where it can't be read.
     newest: Option<(u64, Option<Grey>)>,
     /// The one of a second before, to tell whether anything moves.
@@ -244,6 +246,7 @@ impl Pictures {
         Self {
             still,
             had: None,
+            told: None,
             newest: None,
             before: None,
             moved_us: 0,
@@ -280,14 +283,20 @@ impl Pictures {
         }
     }
 
-    /// A thought is shown the newest.
-    pub fn is_shown(&mut self) {
-        self.had = self.newest.as_ref().and_then(|(_, grey)| grey.clone());
+    /// A thought was shown `grey`, and is whole. Not once it is asked: one that is cut or fails has seen nothing, and what was new in it is new still.
+    pub fn is_shown(&mut self, grey: Option<Grey>) {
+        self.had = grey;
     }
 
-    /// The one the last thought was shown.
-    pub fn shown(&self) -> Option<&Grey> {
-        self.had.as_ref()
+    /// What a thought said it saw is of `grey`, and kept.
+    pub fn is_told(&mut self, grey: Option<Grey>) {
+        self.told = grey;
+    }
+
+    /// Whether the newest shows what those words are of: not one cell differs. A small cup is one (Mirror PM, 30 December).
+    pub fn shows_what_it_told(&self) -> bool {
+        (self.newest().zip(self.told.as_ref()))
+            .is_some_and(|(newest, told)| newest.differs(told) == 0)
     }
 
     /// Whether the newest is another one than the last thought was shown.
