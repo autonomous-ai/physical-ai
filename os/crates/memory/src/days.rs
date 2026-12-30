@@ -5273,13 +5273,15 @@ fn record_fields(row: &rusqlite::Row<'_>, person: &Person) -> rusqlite::Result<R
 }
 
 /// A forget by words finds what the person named, and a forget takes what was told of it: their own
-/// line when it has any word of the thing, the lamp's reply whenever it names it. `person`'s exchange
-/// `id` whose line (`heard`) has no word of any of `subjects`, found by the lamp's reply alone: its
-/// time, that line,
-/// and who was seen saying it, so the line stays when the exchange goes ([`Days::forget_each`]). None
-/// for anything else. A reply goes over more than its line (Jade, 30 Dec: "my husband drives a red
-/// Fiat" was answered "So there's a blue Volvo and a red Fiat on the drive"), so one forget of "my
-/// car" took the husband's too.
+/// line when it names the thing, or has any word of it beside a reply that names it; the lamp's reply
+/// whenever it has the thing's words. `person`'s exchange `id` whose line (`heard`) is not taken so: its
+/// time, that line, and who was seen saying it, so the line stays when the exchange goes
+/// ([`Days::forget_each`]). None for anything else. A reply goes over more than its line (Jade, 30
+/// Dec: "my husband drives a red Fiat" was answered "So there's a blue Volvo and a red Fiat on the
+/// drive"), so one forget of "my car" took the husband's too. Nor is a subject put together from the
+/// two (Nova, 30 Dec: "my pottery class is on Monday evenings", answered "... and yoga on Thursday",
+/// went whole with a forget of [yoga, class]): the reply goes, for it tells of the thing, and the line,
+/// which names it neither alone nor beside a reply that does, stays.
 fn line_not_about(
     db: &Connection,
     person: &Person,
@@ -5288,20 +5290,26 @@ fn line_not_about(
 ) -> Result<Option<(u64, String, Option<String>)>> {
     let line = db
         .query_row(
-            "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid) FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
+            "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid),e.said||' '||e.text FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
             params![person.as_str(), id],
             |r| {
                 Ok((
                     r.get::<_, u64>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<String>>(2)?,
+                    r.get::<_, String>(3)?,
                 ))
             },
         )
         .optional()?;
-    Ok(line.filter(|(_, heard, _)| {
-        !heard.trim().is_empty() && !crate::subjects::has_any_word(subjects, heard)
-    }))
+    use crate::subjects::{about_any, has_any_word};
+    Ok(line
+        .filter(|(_, heard, _, reply)| {
+            !heard.trim().is_empty()
+                && !about_any(subjects, heard)
+                && !(has_any_word(subjects, heard) && about_any(subjects, reply))
+        })
+        .map(|(at, heard, speaker, _)| (at, heard, speaker)))
 }
 
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {

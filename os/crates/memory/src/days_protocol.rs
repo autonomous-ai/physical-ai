@@ -2707,6 +2707,62 @@ mod tests {
         assert_eq!(found, 0);
     }
 
+    /// A line of theirs goes with a forget only when it names the thing, or has a word of it beside a
+    /// reply that names it: never by a subject put together from the line and the reply. Nova, 30 Dec
+    /// (kit-nova-1229, s027/s028/s038, follow.journal 1588 `removed=2 subjects=1 words=2`): "forget
+    /// about my yoga class" took the pottery class too, for its line has "class" and the reply to it
+    /// "yoga". The reply, which tells of the yoga, goes; the pottery line stays.
+    #[test]
+    fn a_forget_never_puts_a_subject_together_from_their_line_and_the_reply() {
+        let pottery = (
+            "Hey Lamp, my pottery class is on Monday evenings.",
+            "Monday evenings! So you've got pottery on Monday and yoga on Thursday. What do you make in pottery?",
+        );
+        let (_scratch, mut store) = Scratch::new("forget-by-parts");
+        for (at, (heard, said)) in [
+            (
+                "Hey Lamp, my yoga class is on Thursday mornings.",
+                "Thursday mornings! Is that the one where you stretch out on the mat?",
+            ),
+            pottery,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let at = NOW - 60_000 + at as u64 * 1_000;
+            let line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said});
+            assert!(
+                answer(&mut store, line.to_string().as_bytes(), at)
+                    .line
+                    .contains("\"ok\":true")
+            );
+        }
+        let forget = json!({"op":"forget_about","about":[["yoga", "class"]]});
+        let told = answer(&mut store, forget.to_string().as_bytes(), NOW);
+        assert_eq!(
+            told.line,
+            json!({"ok":true,"removed":1,"kept_lines":1}).to_string()
+        );
+        let left: Vec<(String, String)> = store
+            .db
+            .prepare("SELECT heard,said||text FROM entries ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(left, [(pottery.0.to_owned(), String::new())]);
+        let found: i64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM search WHERE search MATCH 'yoga'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(found, 0);
+    }
+
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
     /// matching turns): every matching turn goes, none other, and each is
     /// told, in the answer and its pages and in the account's history

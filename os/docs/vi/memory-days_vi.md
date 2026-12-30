@@ -1847,7 +1847,12 @@ khớp tìm nó), chỉ khớp nhờ lời đáp của đèn, thì mất lời �
 (`line_not_about`; Jade, 30/12: lời đáp cho "my husband drives a red Fiat"
 nhắc chiếc Volvo xanh, và quên "my car" đã xóa cả hai). Lời nghe có bất kỳ
 từ nào của chủ đề thì vẫn bị xóa cả lượt như trước ("I drive a Volvo." được
-đáp "A blue Volvo, nice!", quên theo [blue, volvo]). Lời nghe được ghi lại
+đáp "A blue Volvo, nice!", quên theo [blue, volvo]). Chủ đề ghép từ cả hai
+cũng giữ lời nghe: lời nghe chỉ bị xóa cả lượt khi tự nó có mọi từ của một
+chủ đề, hoặc có một từ của chủ đề bên cạnh lời đáp có đủ mọi từ (Nova,
+30/12: "my pottery class is on Monday evenings", được đáp "... and yoga on
+Thursday", đã bị xóa cả lượt khi quên theo [yoga, class]; nay lời đáp bị
+xóa, vì nó nói về lớp yoga, còn lời nghe được giữ). Lời nghe được ghi lại
 trong cùng giao dịch thành một mục riêng: một dòng mới dưới id của lượt nói,
 cùng thời điểm và người nói, không có lời đáp. Vì vậy `forget_last` và
 `exchanges_after`, vốn đi theo id, thấy nó ở đúng chỗ cũ, còn `said_after`,

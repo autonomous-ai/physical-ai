@@ -2136,6 +2136,12 @@ keeps the line (`line_not_about`; Jade, 30 Dec: the reply to "my husband
 drives a red Fiat" named the blue Volvo, and a forget of "my car" took
 both). A heard line with any word of the subject goes whole, as before ("I
 drive a Volvo." answered "A blue Volvo, nice!", forgotten by [blue, volvo]).
+A subject put together from the two keeps the line too: a heard line goes
+whole only when it has every word of a subject itself, or has a word of it
+beside a reply that has them all (Nova, 30 Dec: "my pottery class is on
+Monday evenings", answered "... and yoga on Thursday", went whole with a
+forget of [yoga, class]; now the reply goes, as it tells of the yoga, and
+the line stays).
 The line is written again in the same transaction as an entry of its own: a
 new row under the exchange's id, with its time and speaker and no reply. So
 `forget_last` and `exchanges_after`, which go by id, find it where it was,
