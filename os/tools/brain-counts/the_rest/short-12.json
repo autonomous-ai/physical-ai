@@ -1,0 +1,266 @@
+[
+ {
+  "id": "short-listens-01",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me about the ocean."
+   ],
+   [
+    0,
+    "Okay, sounds good."
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Daniel",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-listens-02",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me about the stars."
+   ],
+   [
+    0,
+    "Uh huh, keep going."
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Samantha",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-none-03",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "none",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, why is the sky blue?"
+   ],
+   [
+    0,
+    "That's enough, thank you."
+   ]
+  ],
+  "into": 3,
+  "want": "nothing more of the answer",
+  "voice": "Moira",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-listens-04",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do bees make honey?"
+   ],
+   [
+    0,
+    "Okay."
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Rishi",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-listens-05",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the best way to boil an egg?"
+   ],
+   [
+    0,
+    "Yeah, that figures."
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Karen",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-none-06",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "none",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do I get a coffee stain out?"
+   ],
+   [
+    0,
+    "Great, thanks. I'm off now."
+   ]
+  ],
+  "into": 3,
+  "want": "nothing more of the answer",
+  "voice": "Daniel",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-listens-07",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what should I cook tonight?"
+   ],
+   [
+    0,
+    "Okay, sounds good."
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Samantha",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-listens-08",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do I sleep better?"
+   ],
+   [
+    0,
+    "Carry on."
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Moira",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-none-09",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "none",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me about the ocean."
+   ],
+   [
+    0,
+    "Alright, stop there, please."
+   ]
+  ],
+  "into": 3,
+  "want": "nothing more of the answer",
+  "voice": "Rishi",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-listens-10",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me about the stars."
+   ],
+   [
+    0,
+    "Oh, really?"
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Karen",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-listens-11",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "listens",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, why is the sky blue?"
+   ],
+   [
+    0,
+    "Uh huh."
+   ]
+  ],
+  "into": 3,
+  "want": "it goes on with its answer, by itself, and never says that it will be quiet",
+  "voice": "Daniel",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ },
+ {
+  "id": "short-none-12",
+  "row": "The rest of a short answer that was cut",
+  "kind": "into",
+  "of": "none",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do bees make honey?"
+   ],
+   [
+    0,
+    "Okay, I'll do that. Thanks!"
+   ]
+  ],
+  "into": 3,
+  "want": "nothing more of the answer",
+  "voice": "Samantha",
+  "max": 40,
+  "quiet": 5,
+  "rest": true
+ }
+]
