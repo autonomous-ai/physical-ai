@@ -5,7 +5,8 @@ From the bus's record; no model, nothing written. It prints clocks, sides and co
     python3 -B right_face_film.py --day YYYY-MM-DD --play SHEET@HH:MM:SS.mmm [--play ...] FILE...
     python3 -B right_face_film.py --test
 
-SHEET is one film's truth, a line for each stretch somebody talks: `from to who`, in seconds of the film to a tenth, `who` being `left` or `right` in the picture, or `away` for somebody who isn't in it. `#` begins a note.
+SHEET is one film's truth in the form all of them have (Quiet 2, 8237647665): `NAME.csv`, `from,until,kind,words,act,what`. Of it this reads the kind `talks`, a line for each stretch somebody talks, in seconds of the film to a tenth, with
+`left` or `right` in the picture under `words`, or `away` for somebody who isn't in it: `3.0,7.5,talks,left,no,the one with the cup talks`. Every other kind is passed over.
 The clock behind the `@` is when the film's first picture went out. FILE and topics as in `lost_where.py`; the faces' sides and "right" as in `right_face.py`.
 **Which lines:** all with words that begin within a film, said to the lamp or not, as nobody in a film calls it. A line counts for whoever the sheet has in eight tenths of it at least; one that two share, or that the sheet doesn't know, is shown as a
 number and counts for nobody.
@@ -16,7 +17,9 @@ by, the film is **no play**, and not a miss. *That goes by the ear's clock and t
 import argparse
 import bisect
 import collections
+import csv
 import datetime
+import io
 import os
 import statistics
 import sys
@@ -36,17 +39,19 @@ IN_VIEW = "somebody in view"
 
 def sheet_of(text):
     """[(from ms, to ms, who)] of one film."""
-    found = []
-    for n, line in enumerate(text.splitlines(), 1):
-        parts = line.split("#")[0].split()
-        if not parts:
+    found, rows = [], csv.DictReader(io.StringIO(text))
+    if not {"from", "until", "kind", "words"} <= set(rows.fieldnames or ()):
+        raise SystemExit("the sheet's first line isn't from,until,kind,words,act,what")
+    for row in rows:
+        if (row["kind"] or "").strip() != "talks":
             continue
+        who = (row["words"] or "").strip()
         try:
-            since, until, who = float(parts[0]), float(parts[1]), parts[2]
-        except (ValueError, IndexError):
-            raise SystemExit(f"line {n} of the sheet isn't `from to who`")
-        if who not in (LEFT, RIGHT_SIDE, AWAY) or not 0 <= since < until or len(parts) > 3:
-            raise SystemExit(f"line {n} of the sheet: left, right or away, and its end behind its beginning")
+            since, until = float(row["from"]), float(row["until"])
+        except (TypeError, ValueError):
+            raise SystemExit(f"line {rows.line_num} of the sheet: who talks needs a beginning and an end, in seconds")
+        if who not in (LEFT, RIGHT_SIDE, AWAY) or not 0 <= since < until:
+            raise SystemExit(f"line {rows.line_num} of the sheet: left, right or away, and its end behind its beginning")
         found.append((round(since * 1000), round(until * 1000), who))
     if not found:
         raise SystemExit("a sheet with nobody who talks")
@@ -143,8 +148,9 @@ def show(films):
 
 def test():
     zero, host = 1_000_000_000, 5_000_000
-    assert sheet_of("# a note\n3.0 7.5 left\n\n1 2.5 away # behind it\n") == [(1000, 2500, AWAY), (3000, 7500, LEFT)]
-    for bad in ("", "1 2", "2 1 left", "1 2 middle", "a 2 left", "1 2 left right"):
+    head = "from,until,kind,words,act,what\n"
+    assert sheet_of(head + '3.0,7.5,talks,left,no,"tea, and a cup"\n1,,new,cup|mug,no,a cup\n1,2.5,talks,away,no,\n') == [(1000, 2500, AWAY), (3000, 7500, LEFT)]
+    for bad in ("", head, "1,2,talks,left,no,\n", *(head + one for one in ("2,1,talks,left,no,\n", "1,2,talks,middle,no,\n", "a,2,talks,left,no,\n", "1,,talks,left,no,\n", "1,2,new,left,no,\n"))):
         try:
             sheet_of(bad)
         except SystemExit:
@@ -206,7 +212,7 @@ def main():
         if not name or "." not in clock:
             ask.error("--play is SHEET@HH:MM:SS.mmm, to the thousandth: a second is too coarse for lips")
         at = datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=day_of.ZONE)
-        with open(name, encoding="utf-8") as sheet:
+        with open(name, encoding="utf-8-sig", newline="") as sheet:
             plays.append((at.timestamp() * 1000, sheet_of(sheet.read())))
     # A minute to either side, as in `right_face.py`.
     since, until = min(at for at, _ in plays) - 60_000, max(at + sheet[-1][1] for at, sheet in plays) + 60_000
