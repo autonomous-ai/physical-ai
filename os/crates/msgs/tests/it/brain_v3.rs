@@ -1260,9 +1260,13 @@ fn a_mind_decision_names_acts_and_never_words() {
         ..line(true, &[], None)
     };
     assert_eq!(own.check(), Ok(()));
-    assert!(!own.model_answered());
+    assert!(
+        !own.model_answered() && own.answered(),
+        "they were told something"
+    );
     assert!(line(false, &read.acts, Some("acted")).model_answered());
-    assert!(!line(false, &[], Some("model_failed")).model_answered());
+    let nothing = line(false, &[], Some("model_failed"));
+    assert!(!nothing.model_answered() && !nothing.answered());
     let moment = MindDecision {
         cause: pai_msgs::MindCause::Moment,
         ..line(true, &[], None)

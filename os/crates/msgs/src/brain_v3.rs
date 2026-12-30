@@ -2570,8 +2570,12 @@ impl MindDecision {
     /// Whether the talk's model answered: a line got words or acts, and a model is named that took it. The lamp's own
     /// sentence in place of an answer that never began names none. A moment's words may be plain ones, said without it.
     pub fn model_answered(&self) -> bool {
-        let answered = self.said || !self.acts.is_empty();
-        self.cause == MindCause::Line && answered && !self.models.is_empty()
+        self.cause == MindCause::Line && self.answered() && !self.models.is_empty()
+    }
+
+    /// Whether whoever said it got words or acts, by whichever way: a "sorry" of the lamp's own is an answer to them, too.
+    pub fn answered(&self) -> bool {
+        self.said || !self.acts.is_empty()
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
