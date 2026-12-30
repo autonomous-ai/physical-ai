@@ -754,6 +754,8 @@ pub struct Fresh {
     /// Its second look found a thing or somebody that wasn't there before, or is gone ([`Self::saw`]): that begins one as well. How somebody sits now
     /// is only told with the next.
     pub finds: bool,
+    /// Which events begin one ([`Self::begins`]), for the record alone: the kind of each, or that one was lost on the way.
+    pub begun_by: Vec<String>,
     pub stirred_id: Option<String>,
     /// Those of `events` and `own` that are of a face alone, that it came, went or turned: as told, and the face's track.
     pub of_faces: Vec<(String, String)>,
@@ -2504,6 +2506,8 @@ pub struct Stream {
     they_talk: bool,
     /// When a talk was last over.
     talk_over_us: u64,
+    /// Which those were ([`Fresh::begun_by`]).
+    begun_by: Vec<String>,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
     /// So has something to weigh that comes with no event: what somebody was seen to do ([`crate::weigh::Deeds`]), the room as its eyes open, or the word
@@ -2788,6 +2792,7 @@ impl Stream {
             on_the_phone: false,
             they_talk: false,
             talk_over_us: 0,
+            begun_by: Vec::new(),
             find_waits: false,
             weigh_waits: false,
             own: 0,
@@ -5435,6 +5440,7 @@ impl Stream {
                 cause,
                 cause_id: None,
                 new: cause,
+                events: &[],
                 pictures: Vec::new(),
                 model,
                 world: &view.world,
@@ -6073,6 +6079,7 @@ impl Stream {
                 cause: cause_name(cause),
                 cause_id: cause_id.as_deref(),
                 new,
+                events: &self.begun_by,
                 pictures: (before_us.into_iter())
                     .chain(
                         (self.recent.iter().skip(self.recent.len() - shown))
@@ -6105,6 +6112,7 @@ impl Stream {
         }
         self.pending = false;
         self.stirred = false;
+        self.begun_by.clear();
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
@@ -6530,6 +6538,8 @@ impl Stream {
         if fresh.came.contains(&On::Another) && !self.more_together(view) {
             fresh.came.retain(|on| *on != On::Another);
         }
+        self.begun_by.append(&mut fresh.begun_by);
+        keep_newest(&mut self.begun_by, MOST_KEPT);
         fresh.came.extend(self.they_stopped(view));
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
@@ -6609,7 +6619,10 @@ impl Stream {
         // #13196, 30 December).
         if fresh.talk_over {
             let since = std::mem::replace(&mut self.talk_over_us, now_us);
-            self.event_waits |= self.has_talked(since);
+            if self.has_talked(since) {
+                self.event_waits = true;
+                self.begun_by.push("conversation_over".into());
+            }
         }
         self.keep_to_room();
         self.lines
@@ -7194,6 +7207,7 @@ impl Stream {
         let given = crate::day_rows::Given {
             cause: "look",
             cause_id: None,
+            events: &[],
             new: if pictures.len() > 1 {
                 "another"
             } else {
