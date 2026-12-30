@@ -1,0 +1,61 @@
+whole(1, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+whole(1, 1.2) · again · 1.2 · no · changed: no / thing: no / who: no / doing: no / seen: no
+whole(2, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+whole(2, 1.2) · again · 1.2 · no · changed: no / thing: no / who: no / doing: no / seen: no
+whole(3, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+whole(3, 1.2) · again · 1.2 · no · changed: no / thing: no / who: no / doing: no / seen: nobody is there, a green robot lamp with a glowing yellow ring sits on a black stool in the center, white desks and office chairs are in the background, a grey stuffed animal lies on the floor to the left, and a cardboard box sits on the floor to the right.
+whole(4, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+whole(4, 1.2) · again · 1.2 · no · changed: no / thing: / who: / doing: / seen:
+whole(5, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+whole(5, 1.2) · again · 1.2 · no · changed: no / thing: no / who: no / doing: no / seen: nobody is visible in the frame, showing a light green robot lamp on a black stand in the foreground, with a cluttered office space in the background containing white desks, chairs, a fan, and a robot on the floor.
+left(1, 0) · again · 0 · no · changed: no / thing: no / who: no / doing: no / seen: no
+left(1, 0.6) · again · 0.6 · ? · changed: yes / thing: lit, a small light in the background behind the chair / who: no / doing: no / seen: The desk setup remains with the blue fan on the left table and the white fan on the right table. A small light is now glowing in the background behind the chair on the right. The large monitor on the left is dark. No people are visible. The brown object is in the bottom left corner.
+left(1, 1.2) · again · 1.2 · ? · changed: yes / thing: lit, a small light in the background upper right / who: no / doing: nobody is here, nothing is being done / seen: A desk with a large black monitor on the left and a small blue fan in front of it. A white stand holds a white box and another small fan. In the background, there are office chairs and desks. A small light is now glowing in the upper right background. No people are present.
+left(1, 2) · again · 2 · ? · changed: yes / thing: lit, a small light in the background upper right / who: no / doing: nothing changed with them / seen: somebody with short dark hair is sitting at the desk on the left, wearing a white t-shirt, facing a computer monitor. On the white desk in the foreground, there is a blue fan on the left, a white fan in the center, and a white mug to the right of the white fan. A black monitor is visible on the 
+left(1, 5) · again · 5 · ? · changed: yes / thing: lit, the small light in the background upper right / who: no / doing: sitting quietly, same as before / seen: A person with dark hair is sitting at a desk in the background, facing away from the camera. They are wearing a dark top. On the desk in the foreground, there are two small white fans, a large black monitor, and some papers. A small light is glowing in the upper right background.
+left(2, 0) · again · 0 · no · changed: yes / thing: no / who: no / doing: no / seen: A person with short dark hair wearing a white t-shirt is sitting at a white desk on the left, facing a large black monitor. A small blue fan sits on the desk near the person, and a small white fan is further back on the desk. To the right, there is a grey office chair with green accents and another desk area with a monitor in the background.
+left(2, 0.6) · again · 0.6 · no · changed: no / thing: no / who: no / doing: no / seen: no
+left(2, 1.2) · again · 1.2 · YES · changed: yes / thing: moved, the small white fan on the desk further to the right / who: no / doing: the small white fan on the desk further to the right is spinning / seen: An office desk with a large black monitor on the left and a blue and white fan in front of it. Further back on the desk is a small white fan, a tissue box, and other items. A grey office chair is positioned behind the desk. In the background, the
+left(2, 2) · again · 2 · no · changed: yes / thing: no / who: no / doing: sitting still, looking at the desk / seen: A person with short dark hair sits at a white desk facing away from the camera. They wear a light-colored long-sleeved shirt. On the desk are two small white fans, a black computer monitor, a white mug, and some papers. The room is an office with other desks and chairs visible in the background.
+left(2, 5) · again · 5 · YES · changed: yes / thing: moved, the small white fan on the white table has turned to face more towards the left / who: no / doing: the person in the background is sitting at a desk, not doing anything new / seen: An office room with a white adjustable desk in the foreground holding two small fans, one blue and white and one white. Behind the desk is a large black monitor and a grey office chair. In the background, anoth
+left(3, 0) · again · 0 · no · changed: no / thing: / who: / doing: / seen:
+left(3, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+left(3, 1.2) · again · 1.2 · YES · changed: yes / thing: moved, the small white fan on the desk further back, now turned slightly to the left / who: no / doing: the person in the background is sitting still in their chair, doing nothing different from before / seen: An office scene with a white desk in the foreground holding a blue fan and a white fan. Behind it is another white desk with a small white fan and a tissue box. A person with dark hair sit
+left(3, 2) · again · 2 · YES · changed: yes / thing: moved, the small white fan on the left table, now facing more forward / who: no / doing: the person in the background is sitting still in their chair / seen: An office scene with a white desk in the foreground holding two small white fans and a large black monitor. Behind the desk, a person with dark hair is sitting in a grey office chair. Further back, there are other desks, chairs, and compute
+left(3, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+left(4, 0) · again · 0 · no · changed: no / thing: / who: / doing: / seen:
+left(4, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+left(4, 1.2) · again · 1.2 · YES · changed: yes / thing: moved, the small white fan on the back table is turned slightly to the left / who: no / doing: the person in the background is sitting still in their chair / seen: a person with short hair wearing a grey shirt sits in an office chair in the background, a blue fan stands on the front left table, a white fan sits on the back table, a large black monitor is on the left, and a brown chair is in the 
+left(4, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+left(4, 5) · again · 5 · no · changed: yes / thing: no / who: no / doing: no / seen: A view of a white desk with a blue fan on the left and a white fan on the right. Behind the desk is a large black monitor and a grey office chair. A brown chair is visible in the bottom left corner. The scene is static with no people present.
+left(5, 0) · again · 0 · no · changed: no / thing: no / who: no / doing: no / seen: no
+left(5, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+left(5, 1.2) · again · 1.2 · no · changed: no / thing: / who: / doing: / seen:
+left(5, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+left(5, 5) · again · 5 · YES · changed: yes / thing: moved, the small white fan on the left table is turned slightly to the right / who: no / doing: nobody is in the room, the scene is still / seen: an office desk with a large black monitor on the left, a small white fan on the left table, a white box and another fan on the right table, a grey office chair in the background, and a cardboard box in the bottom left corner.
+middle(1, 0.6) · again · 0.6 · no · changed: no / thing: no / who: no / doing: no / seen: no
+middle(1, 1.2) · again · 1.2 · no · changed: no / thing: / who: / doing: / seen:
+middle(2, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+middle(2, 1.2) · again · 1.2 · no · changed: no / thing: / who: / doing: / seen:
+middle(3, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+middle(3, 1.2) · again · 1.2 · no · changed: no / thing: no / who: no / doing: no / seen: I see a desk with a small robot lamp in the center, a computer monitor to the right, a fan behind the monitor, and a white office chair to the left. There are some papers and other small items on the desk. The scene looks calm and quiet.
+middle(4, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen: Somebody is sitting at the white desk in the center, wearing a dark top, with their head resting on their arms on the desk surface as if sleeping. A small black robot lamp with glowing blue eyes sits on the desk near a cardboard box. A blue fan is visible in the background to the right. A grey office chair stands empty to the left. A patterned bag rests on the floor in the
+middle(4, 1.2) · again · 1.2 · YES · changed: yes / thing: moved, the white desk in the center is shifted slightly to the right / who: no / doing: the person in the background is still seated and working, no change in action / seen: a person with dark hair sits at a desk in the background, facing away, wearing a dark shirt; in the foreground, a white desk holds a small black robot lamp with glowing eyes, a cardboard box, a water bottle, and a red decora
+middle(5, 0.6) · again · 0.6 · YES · changed: yes / thing: changed, the small round lamp on the desk is now lit with two bright white dots / who: no / doing: the person in the background is sitting still, the person on the right is sitting still / seen: a person with dark hair sits at a desk in the background left, another person with dark hair sits at a desk on the right side, the small round lamp on the central white desk is glowing with two bright wh
+middle(5, 1.2) · again · 1.2 · no · changed: no / thing: / who: / doing: / seen:
+right(1, 0.6) · again · 0.6 · no · changed: no / thing: no / who: no / doing: no / seen: no
+right(1, 1.2) · again · 1.2 · no · changed: no / thing: / who: / doing: / seen:
+right(2, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+right(2, 1.2) · again · 1.2 · no · changed: no / thing: no / who: no / doing: no / seen: no
+right(3, 0.6) · again · 0.6 · no · changed: no / thing: / who: / doing: / seen:
+right(3, 1.2) · again · 1.2 · YES · changed: yes / thing: moved, the chair with the red cushion and grey back is slightly further back from the desk / who: no / doing: the person sitting in the chair is sitting still, looking at the desk / seen: A person with short dark hair, wearing a blue long-sleeved shirt, is sitting in a grey office chair with a red seat cushion. They are facing a white desk with a black laptop open on it. To the left of the lapto
+right(4, 0.6) · again · 0.6 · no · changed: no / thing: no / who: no / doing: no / seen: no
+right(4, 1.2) · again · 1.2 · no · changed: no / thing: no / who: no / doing: no / seen: no
+right(5, 0.6) · again · 0.6 · no · changed: no / thing: no / who: no / doing: no / seen: no
+right(5, 1.2) · again · 1.2 · YES · changed: yes / thing: moved, the chair in front of the desk is pushed further back / who: no / doing: the chair sits empty, pushed back from the desk / seen: An empty chair with red upholstery and a grey frame sits pushed back from a white desk. On the desk, a black laptop is open next to a larger monitor, a small fan, and various small containers. Under the desk, there are boxes and a plastic bag. A large white obje
+
+| the same empty office twice, a find | 0 % apart | 0.6 % apart | 1.2 % apart | 2 % apart | 5 % apart |
+|---|---:|---:|---:|---:|---:|
+| | 0 of 5 | 1 of 20 | 6 of 20 | 1 of 5 | 2 of 5 |
+
+0.9 s in the middle

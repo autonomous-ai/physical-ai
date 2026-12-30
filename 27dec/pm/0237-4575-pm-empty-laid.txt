@@ -1,0 +1,47 @@
+laid by, in points of 320: [(-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4), (-6, -2), (-16, -4)]
+whole(1, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+whole(1, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+whole(2, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+whole(2, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+whole(3, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+whole(3, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+whole(4, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+whole(4, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+whole(5, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+whole(5, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+left(1, 2) · again · 2 · YES · changed: yes / thing: moved, the small white object on the desk surface near the left edge / who: no / doing: the person in the background is sitting still, looking forward / seen: a person with short hair sits at a desk in the background, facing forward. In the foreground, a white desk holds a small white object near the left edge, a fan-like device, and some papers. A black office chair is positioned at the desk in
+left(1, 5) · again · 5 · ? · changed: yes / thing: lit, the small light in the background upper right / who: no / doing: no / seen: A desk setup is visible with a large black monitor on the left and a white standing desk structure in the center. Two small white fans are positioned on the desk surface, one on the left and one near the center. A white mug sits on the desk. To the right, a grey mesh office chair is empty. In the background, there a
+left(2, 2) · again · 2 · YES · changed: yes / thing: new, a small bright light on the backrest of the office chair in the middle / who: no / doing: the person in the background is still sitting at the desk, seemingly working or looking at a screen / seen: a person with short hair wearing a light-colored shirt sits at a desk in the background, facing away from the camera. In the foreground, there is a white desk with a fan and other items on it. An
+left(2, 5) · again · 5 · YES · changed: yes / thing: changed, a small light on the black monitor in the background is now lit / who: no / doing: the person in the background is still sitting at the desk, no change in action / seen: An office scene with a white standing desk in the foreground holding a blue fan and a white fan. Behind it, a person with dark hair is sitting at a desk with a large black monitor. To the right, there is a grey office c
+left(3, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen: A small robot lamp sits on a white desk, looking at a cluttered workspace. To the left, a white fan and a laptop are visible on the desk surface. In the center, a black office chair is positioned in front of a desk with a computer monitor. To the right, a black monitor stands next to a second white fan. The floor is dark wood, and the room is lit by ambient light.
+left(3, 5) · again · 5 · no · changed: no / who: / doing: / seen: / changed: no
+left(4, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+left(4, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+left(5, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+left(5, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+middle(1, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+middle(1, 5) · again · 5 · YES · changed: yes / thing: moved, a small object on the white desk surface near the center / who: no / doing: no / seen: A person with dark hair wearing a grey t-shirt is visible in the background on the right side, sitting at a desk. In the foreground, a white desk holds a black robot lamp with glowing eyes, a cardboard box, a water bottle, a fan, and various small items. To the left, a grey office chair sits empty. Unde
+middle(2, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+middle(2, 5) · again · 5 · no · changed: yes / thing: no / who: no / doing: sitting quietly, looking forward / seen: A small robot lamp with a black circular face and glowing eyes sits on a white desk. To its left is a cardboard box and a grey electronic device. To its right are a white fan, a plastic bag, and a glass jar. A white office chair is visible in the background to the left. The lamp remains still with a neutral expression.
+middle(3, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+middle(3, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+middle(4, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+middle(4, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+middle(5, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+middle(5, 5) · again · 5 · no · changed: no / thing: no / who: no / doing: no / seen: no
+right(1, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+right(1, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+right(2, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+right(2, 5) · again · 5 · no · changed: no / thing: no / who: no / doing: no / seen: no
+right(3, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+right(3, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+right(4, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+right(4, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+right(5, 2) · again · 2 · no · changed: no / thing: / who: / doing: / seen:
+right(5, 5) · again · 5 · no · changed: no / thing: / who: / doing: / seen:
+
+| the same empty office twice, a find | 2 % apart | 5 % apart |
+|---|---:|---:|
+| | 2 of 20 | 2 of 20 |
+
+0.7 s in the middle
