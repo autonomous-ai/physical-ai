@@ -351,7 +351,7 @@ def test_a_reflex_sounds_without_words_and_says_what_it_is():
 def test_a_recording_goes_straight_and_a_drawn_move_smoothly():
     for name, path in [("nod", "straight"), ("dance_529", None)]:
         with Script(LAMP, act=name) as script:
-            while "drawn" not in (ask := script.hear()):
+            while "drawn" not in (ask := script.hear()) or "with" in ask:  # the light beside it is no move
                 pass
             assert ask["drawn"].get("path") == path
 
