@@ -10,9 +10,10 @@ MARKS is the readers' list of what really happened, one a line, `<unix ms> <kind
 
 A thought can begin of itself only by what a program says: `laughed` on `world/events`, and the times of the last yawn, stretch and cheer in `world/state`. So a marked laugh is one of:
   told           the world said it within 5 s of the mark
-  under the mark the ear heard the window, clear of the lamp's own sound, and gave laughter 0.05 or less (`LAUGHTER_ABOVE`); its highest is printed
-  its own voice  the ear gave more, in windows that may have the lamp's own sound in them, which the world passes over
-  apart          the ear gave more in a clear window, and the world said nothing: a second laugh within 3 s of the last is none, or a fault
+  under the mark the ear heard the window and gave laughter 0.05 or less (`LAUGHTER_ABOVE`); its highest is printed
+  its own voice  the ear gave more, but only in windows with the lamp's own voice in them (`present`), which the world passes over
+  apart          the ear gave more in a window not known to hold its voice (`unknown`; it hardly ever says `clear`), and the world said nothing: the lamp wasn't
+                 quiet just then, a second laugh within 3 s of the last, or a fault
   no window      nothing of the ear in the record
 And the other way: how often each is told an hour, which is what a thought for each would cost, and how many of these have no mark near them. That's no fault by itself: the readers go by
 pictures and lines, and may have missed it.
@@ -50,7 +51,7 @@ def rows(path):
 
 
 def facts(told):
-    """({kind: [when it was told]}, [(when, laughter, whether it's clear of the lamp's own sound)])."""
+    """({kind: [when it was told]}, [(when, laughter, whether it isn't known to hold the lamp's own voice)])."""
     out, windows, last = {kind: [] for kind in KINDS}, [], {}
     for at, topic, text in told:
         if topic == "world/state":
@@ -68,7 +69,7 @@ def facts(told):
         if topic == "world/events" and body.get("kind") == "laughed":
             out["laugh"].append(at)
         elif topic == "ears/classes" and isinstance(body.get("scores"), dict):
-            windows.append((at, float(body["scores"].get("laughter") or 0), body.get("own_voice") == "clear"))
+            windows.append((at, float(body["scores"].get("laughter") or 0), body.get("own_voice") != "present"))
     return out, windows
 
 
@@ -101,8 +102,10 @@ def why(at, kind, told, windows):
 
 
 def show(told, windows, marks, hours):
+    loud = [clear for _, score, clear in windows if score > ABOVE]
     clock = lambda at: time.strftime("%H:%M:%S", time.localtime(at))  # noqa: E731
-    print(f"{hours:.2f} hours; windows of the ear {len(windows)}, of them clear of the lamp's own sound {sum(clear for *_, clear in windows)}\n")
+    print(f"{hours:.2f} hours; windows of the ear {len(windows)}, of them not known to hold its own voice {sum(clear for *_, clear in windows)}")
+    print(f"laughter over {ABOVE}: {sum(loud)} windows not known to hold its own voice, {len(loud) - sum(loud)} with its own voice in them\n")
     print("| | told | an hour | marked | of the marks told | the bar, 8 of 10 | told with no mark near |\n|---|---:|---:|---:|---:|---|---:|")
     for kind in KINDS:
         mine = [at for at, what in marks if what == kind]
@@ -120,7 +123,7 @@ def show(told, windows, marks, hours):
 
 def test():
     event = lambda at: (at, "world/events", '{"kind": "laughed"}')  # noqa: E731
-    ear = lambda at, score, voice="clear": (at, "ears/classes", json.dumps({"scores": {"laughter": score}, "own_voice": voice}))  # noqa: E731
+    ear = lambda at, score, voice="unknown": (at, "ears/classes", json.dumps({"scores": {"laughter": score}, "own_voice": voice}))  # noqa: E731
     state = lambda at, **more: (at, "world/state", json.dumps({"signals": {"desk": {"seen_more": more}}}))  # noqa: E731
     told, windows = facts([state(1, yawned_us=5), event(10), ear(10, 0.4), ear(100, 0.03), ear(200, 0.5, "present"), ear(300, 0.6), state(400, yawned_us=5), state(401, yawned_us=9), state(402, yawned_us=9), state(403, celebrated_us=7)])
     assert told == {"laugh": [10], "yawn": [401], "stretch": [], "cheer": [403]}, told
