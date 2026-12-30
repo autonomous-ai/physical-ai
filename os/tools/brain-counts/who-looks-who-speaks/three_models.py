@@ -95,9 +95,14 @@ def messages(name):
                         body = json.loads(base64.b64decode(one["payload_b64"]))
                         if one["header"]["topic"] == WORLD:
                             body = {"people": body.get("people") or [], "said": said_in(body)}
-                        yield one["header"]["at_unix_ms"], one["header"]["topic"], body
+                        row = one["header"]["at_unix_ms"], one["header"]["topic"], body
                     elif "b" in one:
-                        yield one["at"], one["t"], one["b"]
+                        row = one["at"], one["t"], one["b"]
+                    else:
+                        continue
+                    # A verdict that names no line, a kind and an end alone, is of no line here (two of 1,275 on 30 Dec, 8205345849 on #13165).
+                    if row[1] not in (LINE, VERDICT) or (row[2] or {}).get("line"):
+                        yield row
                 except (ValueError, KeyError, TypeError):
                     yield 0, None, None
         except EOFError:        # one still being written
@@ -431,6 +436,16 @@ def test():
     assert not HAPPENED.search(behind) and said_of(behind) == {"l-1": ("face", "f3")}
     long = json.dumps({"t": WORLD, "at": 5, "b": {"people_in_view": 1, "people": [{"track": "f1", "ids": ["f1", "f4"]}], "here": {"people": 1}}})
     assert people_of(long) == [{"track": "f1", "ids": ["f1", "f4"]}] and people_of('{"b":{"people":["a"]}}') is None
+    # A verdict that names no line is passed over, in either packing, and the one behind it isn't lost.
+    import os
+    import tempfile
+    verdicts = [{"kind": "end", "ended_us": 5, "settled": True}, {"line": None}, {"line": "l-1", "settled": True}]
+    pack = lambda body: {"header": {"topic": VERDICT, "at_unix_ms": 7}, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}
+    for texts in ([{"t": VERDICT, "at": 7, "b": body} for body in verdicts], [pack(body) for body in verdicts]):
+        with tempfile.NamedTemporaryFile("w", delete=False) as made:
+            made.write("\n".join(json.dumps(one) for one in texts))
+        assert list(messages(made.name)) == [(7, VERDICT, verdicts[2])], texts
+        os.unlink(made.name)
     print("\nthe script's own test: green")
 
 
