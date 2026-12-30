@@ -520,7 +520,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
 | `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found |
 
-**What it saw is as old as the last picture that still shows it** (`Pictures::still_as_said`): while no cell differs from the picture its words were said of, their time goes on with the newest one. The talk is told them by it, and in a still room no thought comes for minutes (Builder 3, #13196).
+**What it saw keeps its age, and beside it stands that it is so still** (`Pictures::still_as_said`, contract 0.568): when the camera last showed the very picture its words were said of, with no cell that differs, looked at once a second. In a still room no thought comes for minutes, and the talk would take what it saw for old. The words' own time doesn't go on: they may say where somebody looks, which is less than a cell (Builder 3, Customize, #13196).
 
 *What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
 
@@ -974,7 +974,7 @@ that isn't known it is asked. The first picture goes once whoever was in it has 
 before each question: then its words are all there is again, and where it was stays.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
-anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
+anything; `saw`, what it last saw in a picture, and when that was taken; `saw_same_us` (0.568), when the camera last showed that very picture, unchanged; `felt`, the feeling it holds; and `withheld`, the
 newest step that was told of words the record may not have. A wake and a forget end the first three, a forget the last, and
 asleep it is aware of nothing. It is said before the step's acts are asked, and a `talk` asked by a withheld step says so itself
 (`act/request`'s `withheld`), as it may be worded before the world has that step.
