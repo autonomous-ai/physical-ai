@@ -1,0 +1,18 @@
+| begun anew | its head had moved | it hadn't |
+|---|---:|---:|
+| undone: taken for the lost one, and a print or a name undid it | 16 | 16 |
+| one more: all the others are in view: one face more | 6 | 18 |
+| two new: two or more new faces in one look | 117 | 34 |
+| two lost: two or more lost in the same look: it may be either's | 77 | 17 |
+| one for one: one lost, one new, and still not gone on with | 24 | 13 |
+
+| two at once: left is left, right is right | its head had moved | it hadn't |
+|---|---:|---:|
+| right | 1 | 0 |
+| wrong: another of the lost | 0 | 0 |
+| wrong: it was somebody else | 3 | 0 |
+| known, but not of the one guessed | 22 | 9 |
+| known, and no guess is made | 101 | 26 |
+| nobody can say | 67 | 16 |
+
+**1 right, 3 wrong**: under 20, too few to go by

@@ -1,0 +1,22 @@
+351 visits, 13 of them a coming with nobody there; 338 begun anew while somebody was there
+
+| the way | same | other | joined | back | one back | left | brief | stays | came | all |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **undone**: taken for the lost one, and a print or a name undid it | 0 | 0 | 13 | 5 | 1 | 3 | 2 | 5 | 3 | 32 |
+| **one more**: all the others are in view: one face more | 0 | 0 | 0 | 0 | 0 | 0 | 7 | 0 | 17 | 24 |
+| **two new**: two or more new faces in one look | 0 | 0 | 28 | 14 | 10 | 10 | 35 | 54 | 0 | 151 |
+| **two lost**: two or more lost in the same look: it may be either's | 0 | 0 | 16 | 2 | 2 | 9 | 21 | 44 | 0 | 94 |
+| **one for one**: one lost, one new, and still not gone on with | 0 | 0 | 10 | 9 | 0 | 6 | 2 | 10 | 0 | 37 |
+| all | 0 | 0 | 67 | 30 | 13 | 28 | 67 | 113 | 20 | 338 |
+
+- *same*: the same person, by the name
+- *other*: somebody else: everybody it may have been has a name, and another one
+- *joined*: the lost one's visit goes on and this one is gone in the same look: the same person after all, known late
+- *back*: everybody it may have been is there again beside it, so it was another
+- *one back*: one of those it may have been is there again beside it: it may well be the other
+- *left*: gone, and the lost one is there again later: nobody can say
+- *brief*: gone again within 2 s, nobody else came of it
+- *stays*: no name; the lost one never came back: most likely the same person
+- *came*: nobody was lost, and it stays: somebody more
+- one for one: the lost one was gone 0.7 s in the middle, 31.9 s nine in ten
+- joined: known after 0.7 s in the middle, 5.3 s nine in ten
