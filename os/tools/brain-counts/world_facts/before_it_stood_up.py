@@ -8,13 +8,14 @@ The judge (`standing()` in `os/crates/eyes/src/activity.rs`) holds a face's firs
 head pointed. So for each, by its number: how far the head turned between those two looks, how far the face rose in its own heights, **how far it would have risen by the head alone had the person sat
 still**, how tall it was at last against the first, whether it was cut by the picture's edge, and after how long a near face was there again. The judge's own bar is the only one here.
 And beside it every other time that a near face was lost for WITHIN seconds and no word came: without that nobody can say whether the head moves more before a wrong word than before any loss.
-Reads `room/stood_up`, `humans/faces/tracked`, `body/posture`, whose aim is told once it has turned by 3 degrees: less than that stands here as 0. Numbers alone, no clock times: prints are public.
+Reads `room/stood_up`, `humans/faces/tracked`, `body/joint_states`. Numbers alone, no clock times: prints are public.
+Its last line is a test of itself: at the other losses with the head turned, a face that sits still goes the way the head sends it, so most of them have to go that way. *The first print of this had them the wrong way round.*
 """
 import argparse, base64, bisect, datetime, glob, gzip, heapq, json, math, re, sys
 
-from looked_there import ICT, LASTS, NEAR, middle, turned_to
+from looked_there import ICT, LASTS, NEAR, joints, middle, turn, turned_to
 
-TOPICS = ("room/stood_up", "humans/faces/tracked", "body/posture")
+TOPICS = ("room/stood_up", "humans/faces/tracked", "body/joint_states")
 WITHIN = 2_000  # ms: `STOOD_WITHIN_US` and `STOOD_GONE_US`
 RISE, AWAY = 0.5, 0.6  # `STOOD_RISE`, `STOOD_AWAY`
 SAID = 5_000  # ms: the word comes at the first look 2 s behind the loss
@@ -81,13 +82,14 @@ def count(rows, start, end):
             near = [(one["xmin"], one["ymin"], one["xmax"], one["ymax"]) for one in body.get("faces") or [] if one["ymax"] - one["ymin"] >= NEAR]
             if near:
                 looks.append((at, near))
-        elif topic == TOPICS[2] and body.get("aim"):
-            aims.append((at, math.degrees(body["aim"]["yaw_rad"]), math.degrees(body["aim"]["pitch_rad"])))
+        elif topic == TOPICS[2]:
+            turn(aims, at, body)
     if not n:
         sys.exit("NOTHING READ: none of its topics in that stretch")
     out = ["| stood up | s looked at | the head turned, degrees | the face rose, of its height | **by the head alone** | as tall as at first | cut by the edge | a near face again, s on |", "|---|---:|---:|---:|---:|---:|---|---:|"]
     of_a_word, word = set(), lambda value, form: "–" if value is None else format(value, form)
     head_did = known = 0
+    mine = []
     times = [at for at, _ in looks]
     for number, at in enumerate(ups, 1):
         # The last look before a gap of WITHIN, as the word needs one.
@@ -101,21 +103,25 @@ def count(rows, start, end):
         had = before(looks, k, aims)
         again = next(((when - times[k]) / 1000 for when in times[k + 1:k + 2]), None)
         if had["by_head"] is not None:
+            mine.append(had)
             known, head_did = known + 1, head_did + (had["by_head"] >= RISE)
         out.append(f"| no. {number} | {had['looked']:.1f} | {word(had['head'], '.0f')} | {had['rose']:.2f} | {word(had['by_head'], '.2f')} | {had['as_tall']:.2f} | {'yes' if had['cut'] else 'no'} | {word(again, '.0f')} |")
     others = [before(looks, k, aims) for k in range(len(looks)) if looks[k][0] >= start and k not in of_a_word and (looks[k + 1][0] if k + 1 < len(looks) else end) - looks[k][0] >= WITHIN]
     said = [had for had in others if had["by_head"] is not None]
+    clear = [had for had in said if abs(had["by_head"]) >= 0.1]
     turned = middle([had["head"] for had in said])
     out += ["", f"By the head alone the face would have risen by {RISE} of its height or more at **{head_did} of {known}** of these",
             f"and at {sum(had['by_head'] >= RISE for had in said)} of {len(said)} other losses of a near face, without the word; there the head had turned {word(turned, '.0f')} degrees in the middle",
-            f"No aim known: {len(ups) - known} of these, {len(others) - len(said)} of the others"]
+            f"Without the head's part, by the judge's own two bars: {sum(had['rose'] - had['by_head'] >= RISE or had['as_tall'] <= AWAY for had in mine)} of {known} would still be told as stood up, {sum(had['rose'] - had['by_head'] >= RISE for had in mine)} of them as risen",
+            f"No aim known: {len(ups) - known} of these, {len(others) - len(said)} of the others",
+            f"The test of the sign: the other losses where the head alone makes a tenth of a height or more, {len(clear)}; the face went the same way at {sum(had['rose'] * had['by_head'] > 0 for had in clear)} of them, and at {sum(had['rose'] * had['by_head'] > 0 for had in mine)} of these {known}"]
     return "\n".join(out)
 
 
 def test():
     t0 = 1_798_600_000_000
     look = lambda s, y, tall=0.2: (t0 + int(s * 1000), TOPICS[1], {"faces": [{"xmin": 0.4, "xmax": 0.55, "ymin": y - tall / 2, "ymax": y + tall / 2}]})
-    aim = lambda s, pitch: (t0 + int(s * 1000), TOPICS[2], {"aim": {"yaw_rad": 0.0, "pitch_rad": math.radians(pitch)}})
+    aim = lambda s, pitch: (t0 + int(s * 1000), TOPICS[2], joints(0, pitch))
     up = lambda s: (t0 + int(s * 1000), TOPICS[0], {"sitting_s": 90})
     tenths = lambda start, end: [n / 10 for n in range(start * 10, end * 10)]
     # One: the head sinks by 20 degrees in a second and they sit still. Two: they rise, and the head rests. Three: lost, and no word.

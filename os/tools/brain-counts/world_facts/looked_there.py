@@ -7,16 +7,33 @@
 For each `left`: where the last face stood of somebody near (its middle across the picture, 0 to 1, and how tall), where the head pointed then, and from there until it was told: how much of the time the
 place where they had sat was in the picture at all, by the head's turn and the lens; how much of it the head pointed
 within SAME degrees of that, how far off it was in the middle and at most, and how long at a stretch it looked there. A face at the edge is lost by a small turn, and one in the middle by a large one.
-Whether they had gone no script can say. Reads `world/events`, `humans/faces/tracked`, `body/posture`. Numbers alone.
+Whether they had gone no script can say. Reads `world/events`, `humans/faces/tracked`, `body/joint_states`. Numbers alone.
+Not `body/posture`: its `pitch_rad` is the head's joint alone, which counts downwards, though its contract says up, and the arm turns the camera as well.
 """
 import argparse, base64, bisect, datetime, glob, gzip, heapq, json, math, re, sys
 
 ICT = datetime.timezone(datetime.timedelta(hours=7))
-TOPICS = ("world/events", "humans/faces/tracked", "body/posture")
+TOPICS = ("world/events", "humans/faces/tracked", "body/joint_states")
 SAME = 5  # degrees
 NEAR = 0.10  # of the picture's height: somebody at the lamp and not at the back of the room (`SOMEONE_TALL`)
 VIEW = 128  # degrees across, as measured on a lamp (`pai-sim`, `warp::FIELD_OF_VIEW`, which warns that near the edge it is less exact)
-LASTS = 3_000  # ms: `BodyPosture::LASTS`
+LASTS = 3_000  # ms: a word on where the head points holds this long
+STEP = 0.5  # degrees: less than this is the same pointing, told once a second
+
+
+def pointing(joints):
+    """Where the camera points, (left, up) in degrees, as `aim()` in `os/crates/msgs/src/head_settle.rs` has it: about the base, and down in the arm's plane, the head's pitch and the shoulder less the elbow."""
+    at = dict(zip(joints.get("name") or [], joints.get("position") or []))
+    if not all(name in at for name in ("base_yaw", "shoulder", "elbow", "head_pitch")):
+        return None
+    return math.degrees(at["base_yaw"]), -math.degrees(at["head_pitch"] + at["shoulder"] - at["elbow"])
+
+
+def turn(aims, at, joints):
+    """Keeps where it points by now, if that's another or a second old."""
+    now = pointing(joints)
+    if now and (not aims or at - aims[-1][0] >= 1000 or math.hypot(now[0] - aims[-1][1], now[1] - aims[-1][2]) >= STEP):
+        aims.append((at, *now))
 
 
 def lines(path):
@@ -110,8 +127,8 @@ def count(rows, start, end, clocks=False):
             one = max(body["faces"], key=lambda face: face["ymax"] - face["ymin"])
             if one["ymax"] - one["ymin"] >= NEAR:
                 faces.append((at, (one["xmin"] + one["xmax"]) / 2, one["ymax"] - one["ymin"], (one["xmin"], one["ymin"], one["xmax"], one["ymax"])))
-        elif topic == TOPICS[2] and body.get("aim"):
-            aims.append((at, math.degrees(body["aim"]["yaw_rad"]), math.degrees(body["aim"]["pitch_rad"])))
+        elif topic == TOPICS[2]:
+            turn(aims, at, body)
     if not n:
         sys.exit("NOTHING READ: none of its topics in that stretch")
     # Prints are public: when somebody sat at a desk and when they left it stays beside the record. `--clock` is for whoever has that before them.
@@ -142,11 +159,19 @@ def count(rows, start, end, clocks=False):
     return "\n".join(out)
 
 
+def joints(yaw, up=0.0, arm=0.0):
+    """For tests: a body that points there, with `arm` degrees of it by the shoulder."""
+    return {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"], "position": [math.radians(one) for one in (yaw, arm, 0, 0, -up - arm)]}
+
+
 def test():
+    assert [round(one, 6) for one in pointing(joints(5, 20, 7))] == [5, 20] and pointing({"name": ["base_yaw"], "position": [0]}) is None
+    # The elbow turns the other way to the shoulder: both rising alike carry the head up and turn nothing.
+    assert round(pointing({"name": ["base_yaw", "shoulder", "elbow", "head_pitch"], "position": [0, 0.4, 0.4, 0]})[1], 6) == 0
     t0, rows = 1_798_600_000_000, []
     for second in range(0, 200):
         away = 50 <= second < 90
-        rows.append((t0 + second * 1000, TOPICS[2], {"aim": {"yaw_rad": math.radians(-90 if away else 0), "pitch_rad": 0.0}}))
+        rows.append((t0 + second * 1000, TOPICS[2], joints(-90 if away else 0)))
         rows.append((t0 + second * 1000 + 1, TOPICS[1], {"faces": [{"xmin": 0.4, "xmax": 0.6, "ymin": 0.1, "ymax": 0.4}] if second <= 40 else []}))
     rows += [(t0 + 120_000, TOPICS[0], {"kind": "left", "at_us": 120_000_000, "since_us": 40_000_000}), (t0 + 125_000, TOPICS[0], {"kind": "arrived", "at_us": 125_000_000, "since_us": 125_000_000})]
     told = count(sorted(rows, key=lambda row: row[0]), t0, t0 + 200_000)
