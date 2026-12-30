@@ -4,11 +4,14 @@ it been told that? Told and said again is one fault, never told is another. No m
 
     told_you_already.py --bus FILE... --record RECORD --day 2026-12-30 --from 08:02 --to 18:00 [--pairs FILE]
     told_you_already.py --test
-    topics: mind/decision voice/line
+    topics: mind/decision voice/line act/progress
 
 A remark is one of the thinking's that was said and began to sound (`lost_remarks.said`), with all its lines. **The same thing** goes by the words that carry it (`alike`): at least two of them in common, and half of
 the shorter one's. It's a measure for this count and nothing for a lamp. On thirty pairs made up by hand before any record was read it is right in as many as the first line of the print says: it takes two remarks about one thing for
 the same, whatever each says of it, and misses one that shares no word with the first. So `--pairs FILE` writes the words of each pair found, for a reader **on the Mac the record lies on**; only its user can read that file.
+**Heard:** a remark counts, as the first and as the second, only if three quarters of its letters were played to their end (`act/progress`); what was cut or never sounded is told by its number. Until 31 December this count took what the voice began with for said,
+and 2 of 18 and 2 of 9 were by that.
+
 **Told:** the first remark's words stood in what the thought behind the second was given (at least the first forty letters of one of its lines). **In another's mouth:** a sentence there has the same, as said or asked by somebody who isn't the lamp. *They may really have said it too:* so it's a hint, and `--pairs` with the page beside it settles it. **In the page's words:** none of them does, but a sentence there says that the lamp had said something with the same words that carry it: what is
 older stands in the summary of the day so far, reworded. And in what the *talk* was given that found the words for it, as a line of its own: a thought says what
 about, the talk says how, and one that knows of the first says "still" or leaves it (Echo).
@@ -80,6 +83,42 @@ PAIRS = (
     (False, "I heard thunder.", "I heard somebody at the door."),
     (False, "A bird sat at the window.", "The window's open, it's cold."),
 )
+
+
+HEARD = 3 / 4
+
+
+def whole(bus):
+    """{an ask of the voice's: the share of its letters that were played to their end, by `act/progress`}; one that was done is whole."""
+    letters, out = collections.Counter(), {}
+    for _, topic, body in bus:
+        if topic == "voice/line" and body.get("ask"):
+            letters[body["ask"]] += len("".join((body.get("text") or "").split()))
+    for _, topic, body in bus:
+        if topic == "act/progress" and body.get("kind") == "speech" and body.get("id") in letters and body.get("status") in ("done", "stopped", "failed"):
+            share = 1.0 if body["status"] == "done" else (body.get("heard") or 0) / max(1, letters[body["id"]])
+            out[body["id"]] = max(share, out.get(body["id"], 0.0))
+    return out
+
+
+def by_ears(bus):
+    """(the remarks somebody could hear, whole or nearly, how many were not, of how many nothing is told). `voice/line` says what the voice begins with, and of 25 such on the 30th six were cut (Reviewer 4, 8228783148 on #13270)."""
+    share, lines, says = whole(bus), collections.Counter(), collections.defaultdict(set)
+    for _, topic, body in bus:
+        if topic == "voice/line" and body.get("ask"):
+            lines[body["ask"]] += len("".join((body.get("text") or "").split()))
+        if topic == "mind/decision" and body.get("cause") == "moment" and body.get("said") is True:
+            says[lost_remarks.step(body.get("cause_id"))].update(body.get("says") or [])
+    heard, not_, unknown = [], 0, 0
+    for one in remarks(bus):
+        its = [ask for ask in says[one[2]] if lines[ask]]
+        if any(ask not in share for ask in its):
+            unknown += 1
+        elif sum(share[ask] * lines[ask] for ask in its) >= HEARD * sum(lines[ask] for ask in its):
+            heard.append(one)
+        else:
+            not_ += 1
+    return heard, not_, unknown
 
 
 def remarks(bus):
@@ -225,6 +264,13 @@ def test():
     say(20, "t-4", "Welcome back!")
     say(30, "t-5", "My disk is almost full.", asked=True)
     say(90, "t-6", "My disk is nearly full.")
+    # By ears: the second was cut behind three letters, the third heard to nine in ten, of the fourth nothing is told.
+    ends = lambda *rows: [(at, "act/progress", {"kind": "speech", "id": f"{name}-s", "status": status, **({"heard": heard} if heard is not None else {})}) for name, status, heard in rows]  # noqa: E731
+    third = sum(len(line.replace(" ", "")) for line in ("I'm running out of space.", "My disk is nearly full."))
+    heard, not_, unknown = by_ears(bus + ends(("t-1", "done", None), ("t-2", "stopped", 3), ("t-3", "stopped", third * 9 // 10), ("t-6", "failed", None)))
+    assert ([one[2] for one in heard], not_, unknown) == (["t-1", "t-3"], 2, 1), (heard, not_, unknown)
+    assert [ago for _, ago, *_ in count(heard, 0, {}, {})] == [9 * 60_000]
+    assert by_ears(bus)[1:] == (0, 5) and [one[2] for one in by_ears(bus + ends(*((name, "done", None) for name in ("t-1", "t-2", "t-3", "t-4", "t-6"))))[0]] == ["t-1", "t-2", "t-3", "t-4", "t-6"]
     all_ = remarks(bus)
     assert [name for *_, name, _ in all_] == ["t-1", "t-2", "t-3", "t-4", "t-6"], all_
     whole = {"t-2": 'you said: "My disk is almost full, by the way."', "t-3": "nothing of it"}
@@ -279,14 +325,16 @@ def main():
         return print("OK")
     ms = lambda clock: int(datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
     begin, end = ms(asked.begin), ms(asked.to)
-    lost_remarks.real_talk.WANTED = ("mind/decision", "voice/line")
+    lost_remarks.real_talk.WANTED = ("mind/decision", "voice/line", "act/progress")
     # The hour before is read too: what was said in it may be said again.
-    all_ = remarks([row for name in asked.bus for row in lost_remarks.real_talk.rows(name) if begin - HOUR <= row[0] < end])
+    all_, not_heard, unknown = by_ears([row for name in asked.bus for row in lost_remarks.real_talk.rows(name) if begin - HOUR <= row[0] < end])
     own = [one for one in all_ if one[0] >= begin]
     if not own:
-        sys.exit("NOTHING READ: no remark of its own in that time")
+        sys.exit(f"NOTHING READ: no remark of its own that was heard in that time ({not_heard} not heard, of {unknown} nothing is told)")
     found = count(all_, begin, *given(asked.record, {one[2] for one in own}))
-    print(how_good()[1] + "\n")
+    print(how_good()[1] + f"\nwith the hour before: {len(all_)} remarks were heard whole or nearly, {not_heard} were not, of {unknown} nothing is told\n")
+    if unknown > len(all_):
+        sys.exit("NO VERDICT: of most nobody tells whether they were heard")
     tell(found, len(own))
     if asked.pairs:
         with open(os.open(asked.pairs, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as to:
