@@ -14,6 +14,8 @@ word that anybody said or the lamp wrote.** `--empty`: the room is known to have
 - **What the small look finds** (the PM, 31 Dec, 1:20: "in the empty room the small look sees people who aren't there"): of the looks that had an older picture beside them (`new` `another`) how many
   name a thing as new, gone, moved or changed, or somebody as come or left, read as the lamp reads it (`describe::read`); and how many write a person into the picture. **With `--empty` each of these
   is wrong.** Our own words for it alone are printed, never what it was.
+  With `world/state` in the BUS each find is parted by what the lamp itself held since the older picture: somebody here at some time, nobody all along, or not known (it said nothing for over 3 s, or no
+  yes or no). The mend for 9:45 (`brain-loop/nobody-was-there`) takes away the second alone.
 - **What it did:** the acts, looks, lights, remarks and skills that its answer asks for, by our names of them. What the body really did stands on `act/progress`, by who asked.
 - **In a window shorter than an hour** the bar of 40 goes by the rate. While a list of ours speaks to the lamp nobody is there and yet it's spoken to: only a stretch with nothing played says something about "alone".
 - **A look round** is an act whose name says scan, around, round, peek or search. Two of them, the second beginning within three minutes of the first, are "one after another" (`AFTER_S`).
@@ -29,8 +31,8 @@ import argparse, bisect, collections, glob, gzip, json, math, os, re, statistics
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nobody  # noqa: E402
 
-JOINTS, PROGRESS = "body/joint_states", "act/progress"
-nobody.WANTED += (JOINTS, PROGRESS)
+JOINTS, PROGRESS, WORLD = "body/joint_states", "act/progress", "world/state"
+nobody.WANTED += (JOINTS, PROGRESS, WORLD)
 HEAD, HOUR, MOST, AFTER_S, SAME_DEG, MOVE_DEG, STEP_S, AGAIN_S = ("head_pitch", "head_roll", "base_yaw"), 3600, 40, 180, 3.0, 5.0, 10.0, 600
 ROUND, DANCE = re.compile(r"scan|a?round|peek|search", re.I), re.compile(r"danc|529|groov|boogie", re.I)
 LINE = re.compile(r"^- *([a-z_ ]+?) *: *([^\n]*)", re.M)
@@ -85,6 +87,26 @@ def look_said(text):
     return word("thing", ("new", "gone", "moved", "changed")), word("who", ("came", "left")), None if not seen else bool(SOMEBODY.search(NOBODY.sub("", seen)))
 
 
+def since(row):
+    """When the older of a look's two pictures was taken, by the wall."""
+    pictures = of(row, "facts", "pictures")
+    if isinstance(pictures, list) and len(pictures) > 1 and isinstance(row.get("at_us"), int):
+        return row["at_ms"] / 1000 - (row["at_us"] - min(pictures)) / 1e6
+    return None
+
+
+def held(told, first, last):
+    """What `world/state` held of `here.someone` from `first` to `last`; `told`: [(when, it)], by time."""
+    n = max(0, bisect.bisect_right(told, (first, 2)) - 1)
+    inside = [one for one in told[n:bisect.bisect_right(told, (last, 2))]]
+    if any(it == 1 for _, it in inside):
+        return "somebody here"
+    times = [first, *(max(at, first) for at, _ in inside), last]
+    if not inside or inside[0][0] > first or any(it == -1 for _, it in inside) or any(b - a > nobody.GAP_S for a, b in zip(times, times[1:])):
+        return "not known"
+    return "nobody all along"
+
+
 def thoughts(folder, inside):
     worlds, asked, found, looks = {}, {}, [], []
     for row in day_rows(folder):
@@ -94,7 +116,7 @@ def thoughts(folder, inside):
             worlds[name] = of(json.loads(world) if isinstance(world, str) else world, "here", "someone")
         elif what == "asked" and of(row, "facts", "round") in (1, None) and inside(at):
             if of(row, "facts", "cause") == "look":
-                asked[name] = one = {"at": at, "beside": row["facts"].get("new") == "another", "said": None}
+                asked[name] = one = {"at": at, "beside": row["facts"].get("new") == "another", "said": None, "since": since(row)}
                 looks.append(one)
                 continue
             if of(row, "facts", "new") is None:
@@ -115,9 +137,13 @@ def most_in(times, long):
 
 class Body:
     def __init__(self):
+        self.world = []
         self.at, self.pose, self.moves, self.acts, self.read, self.kept = [], [], [], {}, 0.0, collections.deque()
 
     def take(self, at, topic, body):
+        if topic == WORLD:
+            self.world.append((at, {True: 1, False: 0}.get((body.get("here") or {}).get("someone"), -1)))
+            return
         if topic == PROGRESS:
             self.acts.setdefault(body.get("id"), (at, body.get("what"), body.get("asked_by")))
             return
@@ -188,6 +214,9 @@ def show(found, looks, body, first, last, empty):
     by = collections.Counter(word for said in finds for word in said[:2] if word)
     print(f"\n**small looks: {len(looks)}, {len(looks) / hours:.0f} an hour, {len(whole)} whole; {len(beside)} had an older picture beside them, {len(finds)} of these found something** ({', '.join(f'{word} {n}' for word, n in by.most_common()) or 'nothing'}); "
           f"**a person written into {sum(wrote)} of {len(wrote)}{'. The room was empty: each of these is wrong' if empty else ''}**; thoughts begun by `looked`: {sum(one['new'] == 'looked' for one in alone)}")
+    if body.world:
+        parted = collections.Counter(held(body.world, one["since"], one["at"]) if one["since"] else "not known" for one in looks if one["said"] and one["beside"] and (one["said"][0] or one["said"][1]))
+        print("the finds, by what the lamp held since the older picture: " + (", ".join(f"{name} {n}" for name, n in parted.most_common()) or "none"))
     gaps = [b - a for a, b in zip(rounds, rounds[1:])]
     out["rounds"], out["dances"] = not any(gap <= AFTER_S for gap in gaps) and (not gaps or statistics.median(gaps) >= 600), not dances
     print(f"\n**looks round: {len(rounds)}, {sum(gap <= AFTER_S for gap in gaps)} within three minutes of the one before, {f'{statistics.median(gaps) / 60:.0f} min apart in the middle' if gaps else 'no two'}: {say(out['rounds'])}; dances {len(dances)}: {say(out['dances'])}**")
@@ -225,6 +254,10 @@ def test():
     for n in range(30):  # A calm two hours: a thought each four minutes, a glance with each fifth, the base turned a little further each time.
         think(began + 240 * n, "looks up", "actions:\n- look: left" if n % 5 == 0 else "actions: none")
     think(began + 100, "event", "actions: none", ["sudden_sound"], True)
+    calm = [(float(n), 0) for n in range(100)]
+    assert held(calm, 10.0, 50.0) == "nobody all along" and held(sorted([*calm, (30.5, 1)]), 10.0, 50.0) == "somebody here"
+    assert held(sorted([*calm, (30.5, -1)]), 10.0, 50.0) == held(calm[:20] + calm[40:], 10.0, 50.0) == held([], 1.0, 2.0) == held(calm, 90.0, 120.0) == "not known"
+    assert abs(since({"at_ms": 100_000, "at_us": 50_000_000, "facts": {"pictures": [40_000_000, 49_000_000]}}) - 90) < 1e-6 and since({"at_ms": 1, "at_us": 1, "facts": {"pictures": [1]}}) is None
     said = ("changed: no", "changed: yes\nthing: moved, a secret\nwho: no\nseen: A desk, nobody there.", "changed: yes\nthing: no\nwho: came, a secret\nseen: Somebody at the desk.", "seen: A desk with no person at it.")
     for n, text in enumerate(said):
         head = {"by": "stream", "id": f"l-{n}-look", "at_ms": int((began + 5 + n) * 1000)}
@@ -276,7 +309,7 @@ def main():
     found, looks = thoughts(said.day, lambda at: a <= (at + 7 * 3600) % 86400 < z)
     body = Body()
     told = [(at, n, topic, what) for name in nobody.each_file(said.files) for n, (at, topic, what) in enumerate(nobody.messages(name))
-            if topic in (JOINTS, PROGRESS) and a <= (at + 7 * 3600) % 86400 < z]
+            if topic in (JOINTS, PROGRESS, WORLD) and a - (1800 if topic == WORLD else 0) <= (at + 7 * 3600) % 86400 < z]
     for at, _, topic, what in sorted(told, key=lambda row: row[:2]):
         body.take(at, topic, what)
     if not found:
