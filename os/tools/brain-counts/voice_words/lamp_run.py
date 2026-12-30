@@ -44,7 +44,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("address", help="explicit test lamp address")
     p.add_argument("folder", type=Path, help="new private run folder")
-    p.add_argument("--block", choices=["core", "more"], default="core")
+    p.add_argument("--block", choices=["core", "more", "kinds"], default="core")
     p.add_argument("--build", required=True)
     p.add_argument("--lamp", required=True, help="test lamp label, never an address")
     p.add_argument("--minutes", type=int, choices=range(1, 26), default=12)

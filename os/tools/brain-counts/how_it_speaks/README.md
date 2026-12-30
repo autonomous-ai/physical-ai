@@ -51,3 +51,16 @@ Keep the kind open until all ten have been judged. Share only IDs, marks and cou
 `tongue10vi.json` is ten more, all in Vietnamese, for when nobody speaks German: its cases have ids of their own, `tonguevi-01` to `-10`, and a folder of their own. Cut it with
 `own_sound.py RUN FOLDER tonguevi`, put `--list tongue10vi` behind both `tongue_listen.py` lines, and `--list tonguevi` behind `tongue_time.py`. The row then says "Vietnamese, ten", and German stays open. `tongue_read.py` has no key for it.
 The separate `tongue_read.py --clips` check can tell which words the reader found. It cannot settle a listener's mark.
+
+## Plain lines, questions, a laugh: `one_voice.py`
+
+What the usual voice (ElevenLabs) does with three kinds, on a real lamp. The bars stand at the head of `../voice_words/one_voice.py`, set before anything had played.
+
+| kind | how it's played | who judges |
+|---|---|---|
+| ten plain lines, ten questions | `lamp_run.py … --block kinds --bus-recording`, some 4 minutes, said as written; record `act/progress`, `speaker/played`, `speaker/play` | `one_voice.py read`; an ear for each word read otherwise, and for "did it ask?" |
+| ten times it should laugh | `laugh10.json`, as `feeling10`, some 8 minutes, aloud; record `speaker/play` too | `own_sound.py RUN FOLDER laugh`, then `one_voice.py ear FOLDER laugh` and `laughs FOLDER` |
+
+- The questions have the words of a plain line, "The meeting is tomorrow?", so that only the voice makes one of it. Whoever hears them isn't shown what was to be said.
+- That the voice is ElevenLabs is read from `pai-speak`'s journal, not from the setting: one line for each sentence, with who made it.
+- Clips and records stay on the recording Mac and go when they're heard.

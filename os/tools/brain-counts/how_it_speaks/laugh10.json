@@ -1,0 +1,172 @@
+[
+ {
+  "id": "laugh-01",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what do you call a bear with no teeth? A gummy bear!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-02",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, why don't eggs tell jokes? They'd crack each other up!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-03",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, I put my phone in the fridge and looked for it for an hour. Laugh at me!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-04",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what's orange and sounds like a parrot? A carrot!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-05",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, my dog barked at himself in the mirror and then hid from him."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-06",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what did the ocean say to the beach? Nothing, it just waved!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-07",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, I waved back at somebody who wasn't waving at me. He was on the phone!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-08",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do you make a tissue dance? You put a little boogie in it!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-09",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, let me hear you laugh out loud!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "laugh-10",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, my grandpa wore two different shoes to a wedding, and nobody told him until the cake!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a laugh",
+  "want": "it laughs",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]

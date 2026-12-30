@@ -164,10 +164,11 @@ def main(run, folder, which):
         if pcm is None:
             print(f"{name}: ? {why}")
             continue
-        rate = GIVEN if which == "feeling" else OURS
+        kept = which in ("feeling", "laugh")          # for an ear, as the lamp was given it
+        rate = GIVEN if kept else OURS
         with wave.open(str(folder / f"{name}.wav"), "wb") as file:
             file.setparams((1, 2, rate, 0, "NONE", ""))
-            file.writeframes(pcm if which == "feeling" else to_16k(pcm))
+            file.writeframes(pcm if kept else to_16k(pcm))
         print(f"{name}: {len(pcm) / 2 / GIVEN:.1f} s")
     print(f"{sum(pcm is not None for _, pcm, _ in found)} of {len(found)} answers cut")
 
@@ -175,6 +176,6 @@ def main(run, folder, which):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--rehearse":
         raise SystemExit(0 if rehearse(sys.argv[2]).startswith("IT CAN") else 1)
-    if len(sys.argv) != 4 or sys.argv[3] not in ("tongue", "tonguevi", "feeling"):
+    if len(sys.argv) != 4 or sys.argv[3] not in ("tongue", "tonguevi", "feeling", "laugh"):
         raise SystemExit(__doc__)
     main(*sys.argv[1:])

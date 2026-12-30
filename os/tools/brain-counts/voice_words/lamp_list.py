@@ -31,14 +31,34 @@ for group, phrases in EXTRA.items():
     for text in phrases:
         TEXTS[str(len(TEXTS) + 1)] = group, text
 
+# One voice by itself (one_voice.py): plain lines, and questions that only the voice makes into one, as each has the words of a plain line or could be said as one.
+KINDS = {
+    "plain": [
+        "The kettle is on the left side of the shelf.", "Your brother called while you were in the garden.", "The window is open and it smells of rain.",
+        "Nobody has touched the piano since Sunday.", "There is a yellow note under your cup.", "The shop on the corner sells good bread.",
+        "She put the ladder back behind the door.", "The river is higher than it was last week.", "Your blue jacket is still in the car.",
+        "The neighbours are painting their fence green.",
+    ],
+    "question": [
+        "You found the keys already?", "The meeting is tomorrow?", "She wants the big one?", "It rained all night?", "You would like to hear the rest?",
+        "They left without you?", "The soup is too hot?", "You mean the red folder?", "He walked the whole way home?", "That was your first concert?",
+    ],
+}
+for group, phrases in KINDS.items():
+    for text in phrases:
+        TEXTS[str(len(TEXTS) + 1)] = group, text
+
 # Ten short, ten long, twenty covering names, times and numbers.
 # Five words or phrases of each other language in an English sentence.
 CORE = [*range(1, 11), *range(13, 23), *range(25, 31), *range(35, 42), *range(45, 52),
         *range(57, 62), *range(69, 74)]
+ALONE = [i for i, (kind, _) in TEXTS.items() if kind in KINDS]
 MORE = [i for i in range(1, 105) if i not in CORE and i not in (67, 68, 79, 80)]
 
 
 def cases(part):
+    if part == "kinds":
+        return [dict(id=i, kind=TEXTS[i][0], text=TEXTS[i][1]) for i in ALONE]
     ids = CORE if part == "core" else MORE
     ids = sorted(ids, key=lambda i: TEXTS[f"{i:02}"][0] in ("German", "Vietnamese"))
     return [dict(id=f"{i:02}", kind=TEXTS[f"{i:02}"][0], text=TEXTS[f"{i:02}"][1])
@@ -46,4 +66,4 @@ def cases(part):
 
 
 if __name__ == "__main__":
-    print(json.dumps({k: cases(k) for k in ("core", "more")}, ensure_ascii=False, indent=2))
+    print(json.dumps({k: cases(k) for k in ("core", "more", "kinds")}, ensure_ascii=False, indent=2))
