@@ -42,9 +42,9 @@ WANT_LATER = {"comes": "the story goes on in its own words, once, behind the las
 
 def later():
     cases = []
-    # A rest is kept for ten minutes, and asked about in the next cases too. So the kind that is to wait for nothing by itself comes first, and the
-    # one that turns away last, with the one in between that hears its rest to the end.
-    for kind in ("over", "comes", "leaves"):
+    # A rest is kept for ten minutes, and asked about in the next cases too. So what cuts a story once more comes last (Builder 3, #13196 8215666468).
+    # Where one waited all the same, "of N rests kept from before" in the journal says whether an earlier case's was among them.
+    for kind in ("leaves", "comes", "over"):
         for n in range(3):
             topic, second = BACK[n]
             # 9 s: some three until it answers, and as long for the answer; a story that goes on is spoken over by then.
