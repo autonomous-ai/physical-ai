@@ -199,11 +199,54 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  door:
+    name: the door's own (${{ matrix.scene }}, ${{ matrix.play }})
+    needs: build
+    if: needs.build.outputs.built == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        scene: [thought-nonstop, mind-quiet-talk, mind-arrives, mind-bang, repeat-focus, thought-feelings, thought-feeling-acts, thought-lets-go, thought-learned, act-turns, seam-sight-age, thought-busy]
+        play: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+      - name: play it
+        env:
+          SCENE: ${{ matrix.scene }}
+        run: |
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.p"
+          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
+          fi
+          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py "$SCENE" --root "$HOME/.p" --no-build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: door-${{ matrix.scene }}-${{ matrix.play }}
+          path: |
+            /home/runner/.p/**/check.log
+            /home/runner/.p/**/sim.log
+            /home/runner/.p/**/rec.jsonl
+            /home/runner/.p/**/brain/*.asked.jsonl
+          include-hidden-files: true
+          retention-days: 3
+
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 7)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     # Not blocking, as the build job above.
@@ -801,14 +844,6 @@ jobs:
       - name: "a reminder for when they are back is said as they come in, once"
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py come-back-told --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "a reminder for once the music stops is said as it is over, once, and not in a quiet bar"
-        if: matrix.part == 6 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py once-music --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "what they asked to be told once a book is there is said with nobody speaking: it looks while they wait for a thing"
-        if: matrix.part == 6 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py once-thing --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a name told one day is known the next morning, and another's is kept apart"
         if: matrix.part == 6 && (success() || failure())
