@@ -1,0 +1,7 @@
+board23 clock | decisions with set_timer | direct | look back | unknown | calls | accepted direct / back / unknown
+untyped | 9 | 3 | 6 | 0 | 9 | 3 / 6 / 0
+own callback | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0
+typed | 6 | 6 | 0 | 0 | 6 | 0 / 0 / 0
+unmatched | 6 | 4 | 2 | 0 | 6 | 4 / 1 / 0
+All requests 21 · distinct new timers seen on schedule/next 22 · yours 14
+Reference: 14 stray among 31. No per-item link to success. Unmatched excluded from attribution.

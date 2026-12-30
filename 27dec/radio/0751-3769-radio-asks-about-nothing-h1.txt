@@ -1,0 +1,22 @@
+| taken for its own by words that were gone again | lines | it said something | let go, no words | let go, and they spoke to it within 10 s |
+|---|---:|---:|---:|---:|
+| a talk with it was open | 1 | 0 | 1 | 1 |
+| none was open | 2 | 1 | 1 | 0 |
+| not known | 0 | 0 | 0 | 0 |
+
+| a line with no words taken for a call, by | 30 Dec |
+|---|---:|
+| for_me, its words taken back | 3 |
+
+| what it goes back to | lines | said something | asked | about nothing | … by its words about what it heard | … into others' talk | … somebody said something to it then | beside a second lamp |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| no words, taken for a call (a person by the ears) | 1 | 1 | 1 | 1 | 1 | 1 | 0 | 0 |
+| no words, taken for a call (no person by the ears) | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+| when the line was over | what it goes back to | taken for a call by | turned to it | by the ears | others spoke | somebody said something to it then |
+|---|---|---|---|---|---|---|
+| 30 Dec 06:59:57 | no words, taken for a call (a person by the ears) | for_me, its words taken back | no | a person | yes | no |
+
+a second lamp's lines: 141, taken for a call 109; 0 questions within ten seconds of one, in no bar
+
+1 about nothing: an oddity

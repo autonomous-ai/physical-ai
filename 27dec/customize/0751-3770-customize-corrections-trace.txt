@@ -1,0 +1,7 @@
+day files 11 reused line IDs 0
+all 562 {'ambiguous_overlap': 22, 'corrected': 24, 'empty_or_withheld': 20, 'missing_or_ambiguous_ask': 6, 'no_distinct_swap': 361, 'no_line': 29, 'no_live': 2, 'unclear_final': 96, 'unmatched_input': 2}
+runs 18 with topic {'call/verdict': 18, 'mind/decision': 18}
+2 closed no_decision not_also no_round_one no_unique_text
+3 closed quiet not_also no_round_one no_unique_text
+1 open multiple_decisions not_also no_round_one no_unique_text
+2 open multiple_decisions not_also one_linked new_only

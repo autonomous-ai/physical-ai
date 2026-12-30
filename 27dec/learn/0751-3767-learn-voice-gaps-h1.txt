@@ -1,0 +1,24 @@
+Numbered lines / most frequent / distinct: 64 45 3
+| Other final line between | Gap | Same | Changed | First seen here | Return |
+|---|---|---:|---:|---:|---:|
+| no | overlap or touching | 0 | 0 | 0 | 0 |
+| no | to 1 s | 0 | 0 | 0 | 0 |
+| no | 1 to 2 s | 0 | 0 | 0 | 0 |
+| no | 2 to 5 s | 4 | 0 | 0 | 0 |
+| no | 5 to 10 s | 3 | 0 | 0 | 0 |
+| no | 10 to 30 s | 3 | 1 | 0 | 1 |
+| no | over 30 s | 0 | 0 | 0 | 0 |
+| yes | overlap or touching | 0 | 0 | 0 | 0 |
+| yes | to 1 s | 0 | 0 | 0 | 0 |
+| yes | 1 to 2 s | 0 | 0 | 0 | 0 |
+| yes | 2 to 5 s | 2 | 0 | 0 | 0 |
+| yes | 5 to 10 s | 8 | 1 | 0 | 1 |
+| yes | 10 to 30 s | 14 | 0 | 0 | 0 |
+| yes | over 30 s | 21 | 6 | 2 | 4 |
+
+| Other final line between | Number | Pairs | Min gap ms | Median ms | Max gap ms |
+|---|---|---:|---:|---:|---:|
+| no | same | 10 | 3351.1 | 6471.1 | 27635.7 |
+| no | changed | 1 | 27525.6 | 27525.6 | 27525.6 |
+| yes | same | 45 | 2630.5 | 28205.4 | 187036.5 |
+| yes | changed | 7 | 9461.4 | 59752.3 | 217242.2 |
