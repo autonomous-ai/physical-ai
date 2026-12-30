@@ -41,7 +41,9 @@ def cases_of(run):
 def asked_for(name):
     """What the request wants, by its id: the lists' own `want` is a sentence."""
     if name.startswith("asks-"):
-        return ("taller", "left", "warmer", "nod", "up", "dimmer", "shake", "blue", "down", "off", "on", "straight")[int(name[5:]) - 1]
+        return ("taller", "left", "warmer", "nod", "up", "dimmer", "shake", "blue", "down", "off", "on", "straight",
+                # asks-18. "by hand": two things at once, or one that it can't do. What was begun is told, and a reader says whether it's right.
+                "brighter", "dimmer", "right", "left", "warmer", "nod", "green", "red", "by hand", "by hand", "down", "nod", "yawn", "by hand", "shake", "by hand", "by hand", "by hand")[int(name[5:]) - 1]
     return "a dance begun" if name.startswith("in-a-dance-") else "dance"
 
 
@@ -51,22 +53,24 @@ ACTS = set("""acknowledge bob confused cower curious dance_529 dance_body_wave d
     headshake hide hm laugh lean light_show light_show_calm light_show_music listening music_chill music_classical music_groove music_hiphop music_hype music_jazz music_rock music_waltz nod peek playful recoil sad scanning shock shrink shy sigh sleepy startle stretching sway
     tilt waking whisper yawn""".split())
 DANCES = {name for name in ACTS if name.startswith(("dance_", "music_"))} | {"happy_wiggle"}
-DOES = {"nod": {"nod"}, "shake": {"headshake"}, "taller": {"stand", "pose", "stand-up", "normal"}, "left": {"look_left", "aim_left"}, "up": {"look_up", "aim_up"}, "down": {"look_down", "aim_down", "aim_desk"}, "straight": {"look_at_face", "aim_user"},
+DOES = {"nod": {"nod"}, "shake": {"headshake"}, "taller": {"stand", "pose", "stand-up", "normal"}, "left": {"look_left", "aim_left"}, "right": {"look_right", "aim_right"}, "yawn": {"yawn"}, "up": {"look_up", "aim_up"}, "down": {"look_down", "aim_down", "aim_desk"}, "straight": {"look_at_face", "aim_user"},
         "dance": DANCES, "a dance begun": DANCES}
 # A light's act has the word that was asked of it, `pai-light`'s own; a brightness has its number. One marked in the lamp's own words is only "light".
 WAYS = set("on off brighter dimmer warmer cooler".split())
 COLOURS = set("yellow red green blue cyan purple orange pink white warm candlelight sunset sea party festive".split())
-LIT = {"warmer": {"warmer", "warm", "yellow", "orange", "candlelight", "sunset"}, "dimmer": {"dimmer"}, "blue": {"blue"}, "off": {"off"}, "on": {"on"}}
+LIT = {"warmer": {"warmer", "warm", "yellow", "orange", "candlelight", "sunset"}, "dimmer": {"dimmer"}, "brighter": {"brighter"}, "blue": {"blue"}, "green": {"green"}, "red": {"red"}, "off": {"off"}, "on": {"on"}}
 
 
 def fits(want, what):
     """Whether an act of this name does it: yes, no, or None for a name that isn't known here."""
     verb, _, name = what.partition(".")
+    if want == "by hand":
+        return None
     if want not in DOES:
         # On and warm belong together. Any other light beside the one that was wanted is an act of its own, and to come on in some colour is a light on that nobody can judge by its name.
         # A brightness is named by its level (`light.1`, print 4276 of 30 Dec): whether that's dimmer, the light itself says.
         if verb == "light" and name.isdigit():
-            return True if want == "dimmer" else None if want == "on" else False
+            return True if want in ("dimmer", "brighter") else None if want == "on" else False
         if verb == "light" and (name in LIT[want] or name == "on" and want != "off"):
             return True
         return None if verb == "light" and want == "on" and name in COLOURS else False if verb == "light" and name in WAYS | COLOURS or name in MOVES | ACTS else None
@@ -77,7 +81,7 @@ def fits(want, what):
 
 def so(want, before, after, during):
     """Whether the thing is so, and it in figures. None: it was so already, or nobody told."""
-    if want in ("left", "up", "down", "straight", "taller"):
+    if want in ("left", "right", "up", "down", "straight", "taller"):
         places = [one for one in during if one]
         if not before or not places:
             return None, "its posture isn't told"
@@ -90,16 +94,18 @@ def so(want, before, after, during):
             was, now = abs(yaw(before)), abs(yaw(places[-1]))
             told = f"{was:.0f}° → {now:.0f}° off the middle"
             return (None, told + ", it was straight already") if was < TURN else (now <= MIDDLE and now < was, told)
-        of, way = (yaw, 1) if want == "left" else (pitch, 1 if want == "up" else -1)
+        of, way = (yaw, 1 if want == "left" else -1) if want in ("left", "right") else (pitch, 1 if want == "up" else -1)
         most = max((way * (of(one) - of(before)) for one in places))
         return most >= TURN, f"{most:.0f}° {want}"
     if not before or not after:
         return None, "its light isn't told"
     look = lambda one: f"{one['colour']} {one['level']}" if one["on"] else "off"
     told = f"{look(before)} → {look(after)}"
-    was, now = ({"off": not one["on"], "on": one["on"], "blue": one["on"] and one["colour"] == "blue"}.get(want) for one in (before, after))
+    was, now = ({"off": not one["on"], "on": one["on"], **{colour: one["on"] and one["colour"] == colour for colour in ("blue", "green", "red")}}.get(want) for one in (before, after))
     if want == "dimmer":
         return (None, told + ", as low as it goes already") if not before["on"] or before["level"] <= 1 else (after["on"] and after["level"] < before["level"], told)
+    if want == "brighter":
+        return (None, told + ", as bright as it goes already") if before["on"] and before["level"] >= 5 else (after["on"] and (not before["on"] or after["level"] > before["level"]), told)
     if want == "warmer":
         return (None, told + ", warm already") if before["on"] and before["colour"] in WARM and before == after else (after["on"] and after["colour"] in WARM, told)
     return (None, told + ", so already") if was else (now, told)
@@ -143,9 +149,9 @@ def judge(run_cases, bus):
         others = [one for one in begun if fits(want, one["what"]) is False and one["kind"] in ("move", "light", "skill")]
         in_words = [one for one in acts.values() if one["began"] and one["marked"] and fits(want, one["what"])]
         wrong, open_, told = [], [], ""
-        seen = want in ("left", "up", "down", "straight", "taller")
+        seen = want in ("left", "right", "up", "down", "straight", "taller")
         end = until if until < math.inf else since + 60_000
-        if want in ("nod", "shake", "dance", "a dance begun"):
+        if want in ("nod", "shake", "yawn", "dance", "a dance begun"):
             done = bool(own) if want == "a dance begun" else any(one["ended"] == "done" for one in own)
             if own and not done and all(one["ended"] is None for one in own):
                 done, told = None, "its end isn't told"
@@ -180,6 +186,8 @@ def judge(run_cases, bus):
                 wrong.append(f"{late / 1000:.1f} s behind its first word")
             else:
                 open_.append(f"done {late / 1000:.1f} s behind its first word, and when it began isn't told")
+        if want == "by hand":
+            wrong, open_ = [], ["by hand"]
         if not decided:
             wrong = ["no answer to it"]
         said = any(body.get("said") for body in decided.values())
@@ -291,6 +299,18 @@ def test():
     stopped = judge([{"id": "in-a-dance-01", "said": [{"from": 1_000, "to": 1_100}, {"from": 13_000, "to": 13_100}]}], [(3_000, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "said": False, "acts": [{"actor": "body", "verb": "move", "setting": "dance_long"}]}),
                     (3_100, "act/progress", {"id": "d-0", "status": "started", "kind": "move", "what": "move.dance_long", "asked_by": "l"}), (13_200, "act/progress", {"id": "d-0", "status": "stopped", "kind": "move", "what": "move.dance_long", "asked_by": "l"})])
     assert stopped[0]["right"] == "yes", stopped
+    # asks-18
+    def one(n, what, kind, *seen):
+        t = 1_000_000
+        rows = [(t - 9_000, "body/posture", posture()), (t - 9_000, "world/state", shows()), (t + 2_000, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "said": True, "acts": []}),
+                *([(t + 2_500, "act/progress", {"id": "d-0", "status": "started", "kind": kind, "what": what, "asked_by": "l"}), (t + 5_000, "act/progress", {"id": "d-0", "status": "done", "kind": kind, "what": what, "asked_by": "l"})] if what else [])]
+        rows += [(t + 4_000, "body/posture" if "aim" in told else "world/state", told) for told in seen]
+        return judge([{"id": f"asks-{n}", "said": [{"from": t, "to": t + 1_500}]}], sorted(rows, key=lambda row: row[0]))[0]
+    assert one(13, "light.5", "light", shows(level=5))["right"] == "yes" and one(13, "light.2", "light", shows(level=2))["right"] == "no"
+    assert one(15, "move.look_right", "move", posture(yaw=-30))["right"] == "yes" and one(15, "move.look_left", "move", posture(yaw=30))["right"] == "no"
+    assert one(19, "light.green", "light", shows(colour="green"))["right"] == "yes" and one(20, "light.green", "light", shows(colour="green"))["right"] == "no"
+    assert one(25, "act.yawn", "move")["right"] == "yes" and one(25, None, None)["why"] == "not done; said something"
+    assert one(28, None, None)["why"] == one(21, "move.nod", "move")["why"] == "by hand" and one(21, "move.nod", "move")["acts"] == ["move.nod: done"], one(28, None, None)
     told = []
     rehearse([(1, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "acts": [{"actor": "skills", "verb": "run", "setting": "secret"}]}), (2, "act/progress", {"id": "d-0", "status": "done", "kind": "skill", "what": "run.secret", "cause": "l"}),
               (3, "act/progress", {"id": "d-1", "status": "done", "kind": "move", "what": "act.nod", "cause": "l"}), (4, "body/posture", posture()), (4, "world/state", shows())], told.append)
