@@ -1,0 +1,9 @@
+5d3a0912cd, a_person_as_a_thing.py, 31 Dec 01:12 to 05:55
+
+- looks with an older picture: 322
+- of these a find: 164
+- a thing alone: 162
+- a thing, and it's somebody: 0
+- of these with nobody who came or left: 0
+
+**somebody who has neither come nor gone, taken for a thing: 0 of 164 finds · seldom: nothing to mend**
