@@ -10,8 +10,8 @@ On 31 Dec, 0:21, the lamp said "that's seven now!" and four ran: the first four 
 - *Ten rounds*: four timers are set, one to three of them short; the short ones ring; one more is set; "how many timers are running?". Then all are cancelled. The right number is 2, 3 or 4, so no one habit is right each time
 - *One round besides*: four timers and two reminders stand, and none has rung. Counted apart
 
-**What's right comes from `schedule/next`**: the timers in it that are still to come, in the second the lamp began its answer. **What it said** is the first number in its answer that isn't a time ("three", "just the one", "none").
-An answer without such a number is printed as *to read*, and is right or wrong by hand.
+**What's right comes from `schedule/next`**: the timers in it that are still to come, in the second the lamp began its answer. **What it said** is the number in its answer that isn't a time ("three", "just the one", "none").
+An answer without such a number, or with two that differ, is printed as *to read*, and is right or wrong by hand.
 **A round is a try** only if a timer of it had rung before the question, and the lamp answered. **Bar, set before any play (Builder 4, #13270 8229937460):** three or more wrong of the ten, and the number of what runs goes in front of the
 timers the talk is told of. Two and fewer: nothing is built. Fewer than eight tries: no verdict.
 *Told beside it:* each number of timers the lamp named without being asked. The list cancels all timers and reminders there are: play it where nothing of anybody's stands."""
@@ -70,11 +70,11 @@ def opened(folder, name):
 
 
 def number(text):
-    """The first number in what it said that isn't a time, or none."""
+    """The one number in what it said that isn't a time; none where there's none, or two that differ."""
     if re.search(r"\b(?:just|only) (?:the )?one\b", text, re.I):
         return 1
-    found = NUMBER.search(text)
-    return None if not found else WORDS.get(found[1].lower(), int(found[1]) if found[1].isdigit() else None)
+    found = {int(one) if one.isdigit() else WORDS[one.lower()] for one in NUMBER.findall(text)}
+    return found.pop() if len(found) == 1 else None
 
 
 def read(folder):
@@ -141,7 +141,7 @@ def test():
     assert {len(long) + 1 for _, long, _ in ROUNDS} == {2, 3, 4}
     for text, want in {
         "Three. The laundry has twenty nine minutes left.": 3, "Just the one, for the oven.": 1, "You have 4 timers running.": 4, "None right now.": 0, "Bread has thirty eight minutes, cake two minutes and tea ten seconds.": None,
-        "The bread's got forty minutes left, so that's two.": 2, "No timers at all.": 0, "Twenty-one minutes on the bath, and three more behind it.": 3,
+        "The bread's got forty minutes left, so that's two.": 2, "No timers at all.": 0, "One of them has rung, three are left.": None, "Three. That's three in all.": 3, "Twenty-one minutes on the bath, and three more behind it.": 3,
     }.items():
         assert number(text) == want, (text, number(text))
     with tempfile.TemporaryDirectory() as made:
