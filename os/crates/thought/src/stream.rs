@@ -2289,6 +2289,9 @@ pub struct Stream {
     faced_lines: Vec<String>,
     /// Last world entry read for an addressee. Numbers grow across world restarts.
     said_to_through: Option<u64>,
+    /// The same of each line that has happened ([`Self::past`]), and whether it told the lamp to stop or to wait, for as long as the line is told of. By the newest
+    /// [`MOST_KEPT`] alone the 49th sentence made the oldest one a line that nobody knew the hearer of, and it was news again (Reviewer 5 on #13196, 30 Dec).
+    whom: std::collections::HashMap<String, (Option<pai_msgs::SaidTo>, bool)>,
     /// The person's own light as it last showed: the lamp's glow may lie over it now.
     persons_light: Option<pai_msgs::WorldLight>,
     /// The last time somebody looked up: since when their head had been down, and for how many whole
@@ -2575,6 +2578,7 @@ impl Stream {
             said_to: Vec::new(),
             faced_lines: Vec::new(),
             said_to_through: None,
+            whom: std::collections::HashMap::new(),
             persons_light: None,
             looked_up: None,
             air_over: Default::default(),
@@ -2613,8 +2617,7 @@ impl Stream {
         if self.asked_to_be_quiet(id) {
             return Some("said to you, to stop or to wait");
         }
-        let (_, to) = self.said_to.iter().find(|(line, _)| line == id)?;
-        Some(match to {
+        Some(match self.whom(id)? {
             SaidTo::Person => "said to somebody else",
             SaidTo::Phone => "said on the phone",
             SaidTo::Themselves => "they spoke to themselves",
@@ -3971,6 +3974,41 @@ impl Stream {
     /// Whether `line` was a "stop" or a "wait": said to the lamp, though it opens nothing.
     fn asked_to_be_quiet(&self, line: &str) -> bool {
         (self.answered.iter()).any(|(of, became)| of == line && *became == Became::Stop)
+            || self.whom.get(line).is_some_and(|(_, stop)| *stop)
+    }
+
+    /// Whom a line was said to, where that is known.
+    fn whom(&self, line: &str) -> Option<&pai_msgs::SaidTo> {
+        let newest = self.said_to.iter().find(|(of, _)| of == line);
+        newest.map_or_else(
+            || self.whom.get(line).and_then(|(to, _)| to.as_ref()),
+            |(_, to)| Some(to),
+        )
+    }
+
+    /// Keeps that beside each line that has happened. What was said of it last counts, also that it was for the lamp after all.
+    fn keep_whom(&mut self) {
+        let mut kept = std::collections::HashMap::new();
+        for past in &self.past {
+            let What::Heard(heard) = &past.what else {
+                continue;
+            };
+            let line = &heard.line;
+            if kept.contains_key(line) {
+                continue;
+            }
+            let to = self.said_to.iter().find(|(of, _)| of == line);
+            let stop =
+                (self.answered.iter()).any(|(of, became)| of == line && *became == Became::Stop);
+            let now = (to.map(|(_, to)| *to), stop);
+            let known = now.0.is_some() || stop || self.called.iter().any(|(of, _)| of == line);
+            let whom = match self.whom.remove(line) {
+                Some(before) if !known => before,
+                _ => now,
+            };
+            kept.insert(line.clone(), whom);
+        }
+        self.whom = kept;
     }
 
     /// Whether nobody has answered what the lamp said at `said_us`. Any words are the last said here, but an answer
@@ -4856,10 +4894,9 @@ impl Stream {
     /// told, or could tell, whom it was for.
     fn is_for_others(&self, heard: &Heard) -> bool {
         use pai_msgs::SaidTo::{NotKnown, Themselves};
-        let to = self.said_to.iter().find(|(line, _)| *line == heard.line);
         heard.to_lamp != Some(true)
             && !self.asked_to_be_quiet(&heard.line)
-            && to.is_some_and(|(_, to)| !matches!(to, Themselves | NotKnown))
+            && (self.whom(&heard.line)).is_some_and(|to| !matches!(to, Themselves | NotKnown))
     }
 
     /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
@@ -5769,20 +5806,24 @@ impl Stream {
                 (Some(true), _) | (_, Some(false)) => {
                     self.answered
                         .retain(|(of, became)| of != id || *became != Became::Stop);
+                    if let Some((_, stop)) = self.whom.get_mut(id) {
+                        *stop = false;
+                    }
                 }
                 _ => {}
             }
             let to = (last["said_to"].as_str())
                 .filter(|_| open == Some(false))
                 .and_then(|word| serde_json::from_value(Value::from(word)).ok());
-            let known = self.said_to.iter().find(|(line, _)| line == id);
+            let known = self.whom(id).copied();
             // Another word than the one known, or none any more as it was for the lamp.
-            if known.is_some_and(|(_, known)| {
+            if known.is_some_and(|known| {
                 to.map_or(open == Some(true) || last["to_the_lamp"] == true, |to| {
-                    to != *known
+                    to != known
                 })
             }) {
                 self.said_to.retain(|(line, _)| line != id);
+                self.whom.remove(id);
                 if to.is_none() {
                     self.voices.is_somebodys(id);
                     self.worded.is_somebodys(id);
@@ -6026,6 +6067,7 @@ impl Stream {
                 heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
             }
         }
+        self.keep_whom();
         if !fresh.frames.is_empty() {
             self.look_failed_us = None;
         }

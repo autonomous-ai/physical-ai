@@ -5793,6 +5793,30 @@ async fn a_sentence_for_somebody_else_ends_no_question() {
     }
 }
 
+/// Others talk for five minutes, seventy sentences: more than the newest whose hearers are kept by themselves. The skill picked before they began isn't
+/// offered again: from the 49th on each had begun a new moment, as the oldest was one that nobody knew the hearer of.
+#[tokio::test]
+async fn others_who_talk_for_long_begin_no_new_moment_for_a_skill() {
+    const S: u64 = 1_000_000;
+    let skills = ["sip-of-water", "stand-up"].map(|name| skill(name, "A hint.", &[], false));
+    let (model, mut stream) = Picks::stream(&["sip-of-water"], &skills);
+    for now_s in 60..360 {
+        let fresh = match now_s {
+            64..=340 if now_s % 4 == 0 => Fresh {
+                said_to: vec![(format!("line-{}", now_s * S), pai_msgs::SaidTo::Person)],
+                ..judged(now_s * S, "x")
+            },
+            _ => Fresh::default(),
+        };
+        picked(&mut stream, now_s * S, &awake(), fresh).await;
+    }
+    let asked = model.asked();
+    let again = asked[1..]
+        .iter()
+        .filter(|ask| ask.contains("- sip-of-water: "));
+    assert!(asked.len() > 1 && again.count() == 0, "{asked:#?}");
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]
