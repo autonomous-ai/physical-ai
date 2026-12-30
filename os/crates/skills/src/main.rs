@@ -28,7 +28,7 @@ use pai_skills::routine::Permit;
 use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
-    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_with, package,
+    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_told, package,
     run_tests, told, tools_file,
 };
 use serde_json::json;
@@ -1725,6 +1725,9 @@ fn serve(
     let mut shed_said: HashSet<String> = HashSet::new();
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
+    // A folder passed over without an error (off, a former core skill's,
+    // given way), each once a run: every folder is said (lamp-52e6, 30 Dec).
+    let mut passed_said: HashSet<String> = HashSet::new();
     eprintln!(
         "pai-skills: skills from {}, a skill's moment picked by the stream, run on skills/run, a skill's light asked of pai-act",
         dir.display(),
@@ -1861,7 +1864,12 @@ fn serve(
                     dir,
                     picture_yes: &picture_yes,
                 });
-                let (mut skills, errors) = load_all_with(dir, pushed);
+                let (mut skills, errors, passed) = load_all_told(dir, pushed);
+                for line in passed {
+                    if passed_said.insert(line.clone()) {
+                        eprintln!("pai-skills: not loaded: {line}");
+                    }
+                }
                 // A partner's add-on stays installed but never runs: their
                 // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
                 // ever turned add-ons on.
