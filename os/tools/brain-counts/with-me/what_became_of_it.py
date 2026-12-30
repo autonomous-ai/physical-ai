@@ -8,7 +8,7 @@ No model, no word of anybody: times, the program's own words for how an act went
 **On offer** is each question whether a skill fits that names it, by how long ago the lamp was told to have done it last. **What became of it** is how the act stood in the lamp's own list the last time it was told
 before the next pick. With the journal, what `pai-skills` wrote of it stands beside, its `Done` lines, cut off at the first quote mark.
 **Not on offer** is four things (Reviewer 5): it waits for room, which the moment says; the world didn't call the air stuffy; the page isn't in the record; or none of these, so it's off or resting.
-**How quiet it was** at each end is how long nobody had spoken by the newest `world/state` before it. A refused run is asked for again in a longer quiet than the last one it wasn't said in: so the pauses are
+**How quiet it was** at each end is how long nobody had spoken, at most: by every `world/state` a thought was told up to half a minute behind it, and somebody in the middle of a sentence counts from the one before. A refused run is asked for again in a longer quiet than the last one it wasn't said in: so the pauses are
 counted too, by how long they grew. A lamp that waits for a pause that doesn't come says nothing, and one that is refused in a long pause was refused by the judge."""
 import argparse, collections, datetime, gzip, json, re, sys  # noqa: E401
 
@@ -77,6 +77,13 @@ def read(folder, skill, begin, end, is_so=()):
     return offers, picks, quiet
 
 
+def silence(quiet, at):
+    """How long nobody had spoken at `at`, at most: the last word as every look up to half a minute behind it has it, too. None without a look that near (Reviewer 5)."""
+    near = [when for when, _ in quiet if abs(when - at) <= 30_000]
+    words = [when - spoke for when, spoke in quiet if when <= at + 30_000 and when - spoke <= at]
+    return at - max(words) if near and words else None
+
+
 def pauses(quiet):
     """How long each pause had grown by the last look at it: a later word begins the next."""
     grown = {}
@@ -112,8 +119,7 @@ def show(offers, picks, journal, skill, quiet=()):
     print("\nended as: " + (" · ".join(f"{how} {n}" for how, n in collections.Counter(how[-1] if how else "never told" for _, how in picks).most_common()) or "no pick"))
     ends = []
     for at, said in journal:
-        before = [(when, spoke) for when, spoke in quiet if at - 30_000 <= when <= at + 999]
-        ends.append((at, said, before[-1][1] + max(0, at - before[-1][0]) if before else None))
+        ends.append((at, said, silence(quiet, at)))
     print("\n| ended at | how | nobody had spoken for |\n|---|---|---:|")
     for at, said, spoke in ends:
         print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {said} | {'not known' if spoke is None else f'{spoke / 1000:.0f} s'} |")
@@ -131,6 +137,8 @@ def test():
     assert [why_not(*one, "stuffy-air", ("stuffy",)) for one in (("", "", None), ("skills:", waits, "stuffy"), ("skills:", "", "fine"), ("skills:", "", "stuffy"))] == \
         [f"not on offer: {why}" for why in ("its page isn't in the record", "it waits for room", "the air is fine", "off or resting")]
     assert pauses([(10_000, 1_000), (14_000, 5_000), (20_000, 2_000), (21_000, 3_100)]) == [5_000, 3_100]
+    # They talk until 1 s before it, and the look before that is 28 s old; really quiet; they speak again right behind it; and no look near.
+    assert [silence(looks, 100_000) for looks in ([(72_000, 0), (104_000, 5_000)], [(98_000, 38_000), (110_000, 50_000)], [(99_000, 7_000), (103_000, 1_000)], [(20_000, 0)])] == [1_000, 40_000, 8_000, None]
     day = [{"id": "w", "what": "facts", "at_ms": 500, "words": {"world": {"air": {"feel": "stuffy"}, "heard": {"spoke_ms_ago": 4_000}}}}]
     def ask(n, at, ago, moment, answer, ended="whole", cause="skills"):
         day.extend([{"id": f"s-{n}", "what": "asked", "at_ms": at, "facts": {"cause": cause}, "words": {"messages": [{"content": page(ago)}, {"content": moment}]}},
