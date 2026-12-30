@@ -153,9 +153,17 @@ def main():
     rows = same.lost_remarks.real_talk
     rows.WANTED = ("world/state", "act/request", "act/progress", "mind/decision", "voice/line")
     told = sorted((placed(row) for name in given.bus for row in rows.rows(name) if begin <= row[0] < end + same.MINUTE), key=lambda row: row[0])
-    if not any(topic == "world/state" for _, topic, _ in told):
-        sys.exit("NOTHING READ: no world/state in these files")
-    return tell(hours(found, told, old), hours(found, told, new))
+    # Print 4312 had none of today's hours in it: their recording wasn't among the files, and the table said "0 hours" as if there were none.
+    for first, last in every:
+        there = sum(seconds_at(told, first, last).values())
+        if there * 2_000 < last - first:
+            sys.exit(f"NOTHING READ from {datetime.datetime.fromtimestamp(first / 1000, with_me.ZONE):%d %b, %H:%M} on: `world/state` for {there / 60:.0f} of {(last - first) / 60_000:.0f} minutes. Is the bus of that time among the files?")
+    was, is_ = hours(found, told, old), hours(found, told, new)
+    # Under half an hour at a place an hour counts for none; that it was looked at is said.
+    for name, each in (("today's", was), ("new", is_)):
+        for at, places in each:
+            print(f"{name}, from {datetime.datetime.fromtimestamp(at / 1000, with_me.ZONE):%d %b, %H:%M}: " + ", ".join(f"{place} {its[0] / 60:.0f} min, {its[2]} carried out, {its[3]} noted" for place, its in sorted(places.items())))
+    return tell(was, is_)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 
     python3 -B what_is_left.py RECORD [--day YYYY-MM-DD] [--from 10:44] [--to 12:00]        RECORD: the folder with `day.*.jsonl`, of a build before it
     python3 -B what_is_left.py --test
+    … --lines        for the Mac it runs on alone, never for a print: what the look had said on those pages of the sixth table that were asked, "somebody only sits otherwise" or "passes, the room busy", for somebody to read. The table goes by
+                     the words, the program by the look's own yes or no whether a *thing* is different: "they hold a cup now" is a thing to the one and somebody to the other
 
 No model is asked, no word is printed, nothing is written. Each thought that was asked what it wants to do while no talk was open, by whether it would be asked with that build (`Stream::is_asked`, `View::waits_for_it`, `weigh::is_new`):
 - *still asked, somebody waits*: a hand on it, or somebody in need · *still asked, something new*: an event that is news there (all but facing, facing_away, near, moved_back), or a line for the lamp
@@ -124,21 +126,23 @@ THING, PASSED, PASSED_BUSY, SITS, NOTHING = LOOKS = ("a thing or the light", "so
 THERE = "… of those with somebody there"
 
 
-def by_its_look(found, pages=False):
+def by_its_look(found, pages=False, lines=None):
     """{what its second look had told as different: [asked, moved]} of those that can't be told by the events, whatever else the page says. In the build of 29 Dec's day each of them was new; from its evening on only the first two are (`Fresh::saw`). `pages`: [all such pages, asked or not, asked, moved]."""
     out, before = {name: [0, 0, 0] for name in (*LOOKS, THERE)}, set()
     for one in sorted(found, key=lambda one: one["at"]):
         moment = one["messages"][-1][1]
-        lines = why.DIFFERENT.findall(moment)
+        lines_ = why.DIFFERENT.findall(moment)
         # What was found is told for as long as there is room. New is what the page before hadn't, unless that one brought nothing.
-        fresh = [line for line in lines if line not in before]
-        before = set(lines)
+        fresh = [line for line in lines_ if line not in before]
+        before = set(lines_)
         if one["talk"] or row(one)[0] != UNKNOWN:
             continue
         kinds = set()
-        for line in lines if one.get("again") else fresh:
+        for line in lines_ if one.get("again") else fresh:
             somebody = set(re.findall(r"[a-z]+", line.lower())) & why.differs.SOMEBODY
             kinds.add(THING if not somebody else SITS if not why.differs.CAME.search(line) else PASSED_BUSY if (one.get("world") or {}).get("room") == "busy" else PASSED)
+        if lines is not None and why.ONLY_THINKS not in moment and not kinds & {THING, PASSED} and kinds:
+            lines.append((one["at"], [line for line in (lines_ if one.get("again") else fresh)]))
         name, asked, world = next((name for name in LOOKS if name in kinds), NOTHING), why.ONLY_THINKS not in moment, one.get("world") or {}
         there = (world.get("people_in_view") or 0) > 0 or (world.get("here") or {}).get("someone") is not False
         for its in [out[name]] + [out[THERE]] * (name == NOTHING and there):
@@ -289,6 +293,8 @@ def test():
     waited = waiting([page("", look, waits=True, world=pushed), page("", waits=True, world=pushed), page("", look, waits=True, world=need), page("", look, waits=True, talk=True, world=pushed), page(why.ONLY_THINKS, look, waits=True, world=pushed), page("", look, world=pushed)])
     assert dict(waited) == {(WAITING[0], "nobody in view"): [2, 1], (WAITING[2], "a face in view"): [1, 1]}, dict(waited)
     tell_waiting(waited)
+    by_its_look(looks, lines=(read := []))
+    assert [at for at, _ in read] == [1_000, 3_000] and read[0][1] == ["the man leans forward"], read
     # Told on a page that isn't asked: a page, and no ask. Asked as seldom as where nothing was found: not the piece's, whatever moves came. Asked each time: its moves are.
     idle = page(why.ONLY_THINKS + sits, at=1_000)
     assert by_its_look([idle], pages=True)[SITS] == [1, 0, 0] and by_its_look([idle])[SITS] == [0, 0]
@@ -325,6 +331,7 @@ def main():
     given.add_argument("--from", dest="begin", default="10:44")
     given.add_argument("--to", default="12:00")
     given.add_argument("--test", action="store_true")
+    given.add_argument("--lines", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
@@ -337,6 +344,11 @@ def main():
     if not found:
         sys.exit(f"NOTHING READ from {given.begin} to {given.to}: {span}")
     print(f"{len(found)} whole thoughts, {clock(min(one['at'] for one in found))} to {clock(max(one['at'] for one in found))}; {span}\n")
+    if given.lines:
+        by_its_look(found, lines=(read := []))
+        for at, said in read:
+            print(clock(at), "·", " / ".join(said))
+        return print(f"\n{len(read)} pages. Each: is a thing different in it, or only somebody?")
     counted = count(found)
     tell(*counted)
     tell_untold(untold(found))
