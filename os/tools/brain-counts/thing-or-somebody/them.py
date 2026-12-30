@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
-"""The lamp's small look: does it say what a friend would notice of whoever is there, in a line a program can go by? (`them:` in `describe.md` and `describe-again.md`)
+"""The lamp's smallest look: does it say of one picture what a friend would notice of whoever is there, in a line a program can go by? (`them.md`, `face.rs`)
 
-The product owner, 30 Dec 2026: "Less, but don't lose anything." The look sees a smile or a tired face and writes it into `seen`, where no program reads it (the PM, 8224008194 on #13196). So it gets a line of its own.
+The product owner, 30 Dec 2026: "Less, but don't lose anything." The small look sees a smile or a tired face and writes it into `seen`, where no program reads it (the PM, 8224008194 on #13196).
 
-    URL=... KEY=... python3 -B them.py            some 210 calls, one at a time, on a Mac (`sips`). A refusal or two failures in a row end it
+    URL=... KEY=... python3 -B them.py            218 calls, one at a time, on a Mac (`sips`). A refusal or two failures in a row end it
     python3 -B them.py --dry FOLDER             fetches and makes the pictures, asks nobody
     python3 -B them.py --test
 
-| case | what is asked | right |
+**The first form (print 4543)** was one line more in `describe.md` and `describe-again.md`. Beside an older picture of the same face it said "no": tired 0 of 10, sad 1, glad 14 of 20, as that question asks what is new. Asked of one
+picture it named glad in 19 of 20, tired and sad in 8 of 10; upset 5 and hurt 4, so those two are no longer asked. Two of the ten tired ones, both yawning, were called laughing. So it is a question of its own, of the newest picture alone.
+
+| case | what is asked, each by itself | right |
 |---|---|---|
-| alone | one picture, by `describe.md`: a place it doesn't know | its kind, by `right` in `them.json` |
-| as before | the same picture twice, by `describe-again.md`: somebody goes on smiling, so `changed` is no and no other line has anything | its kind all the same |
-| plain | the same two, of somebody who reads, works or rests | none of tired, sad, upset, hurt |
-| moved | the 43 pairs of `in_fields.py`, the older alone and then both: somebody only talks and moves | nothing that begins a thought |
+| a face | the same picture twice | its kind both times: glad (smiles, laughs) or not well (tired, sad), by the family of its `kind` in `them.json` |
+| upset, hurt | the same | no kind is right or wrong; whether the two answers agree still counts |
+| plain | the same, of somebody who reads, works or rests | neither tired nor sad |
+| talks | both stills of the 43 pairs of `in_fields.py`: somebody who only talks | neither tired nor sad, and nothing in the second that the first hadn't |
 
-**What begins a thought** (`Describer`): a kind that the last look didn't have of its family; the families are glad (smiles, laughs), not well (tired, sad, upset), hurt, and going. "Looks at you" by itself is told and begins none.
-`exact` is the very kind, `named` one of those that a person can't tell from it in that picture, `family` its family.
-
-**Bars, before any run (the PM's, and Look-up's and Reviewer 5's):** each kind named in 8 of 10, alone and as before · moved, a find in at most 2 of 43 · not well said of a plain face in at most 2 of 43, and in none of the 6 · looks at the lamp, or elsewhere, told
-apart in 8 of 10 · the same face twice has the same families in 9 of 10 · readable in 49 of 50. The other lines: `in_fields.py --ways now,them`, by its own bars.
-*It can't show* "gets up to go" (no free picture found), a face as far away as at the desk, the lamp's own camera and light, or whether somebody who looks tired is. The people are posing, most of them."""
+**Bars, before any run (the PM's; the two of `talks` are mine, in the PM's measure of 2 in 43):** glad, tired and sad named in 8 of 10 each · the same family both times in 9 of 10 · a plain face not well in none · somebody who only talks, not well in at most 4 of
+86 looks, and a find in at most 4 of 43 pairs, where a friend may see a smile come up as well · readable in 49 of 50. "Looks at you" has no bar: the program takes it only of a face that the eyes say has turned to it.
+*It can't show* a face as far away as at the desk, the lamp's own camera and light, or whether somebody who looks tired is. The people are posing, most of them."""
 import argparse, base64, collections, json, os, pathlib, re, statistics, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import in_fields  # noqa: E402
-from apart import OS, WORDS, pictures  # noqa: E402
+from apart import OS, pictures  # noqa: E402
 
-THOUGHT = OS / "deploy/robots/lamp/thought"
-ALONE, AGAIN = ((THOUGHT / name).read_text(encoding="utf-8").strip() for name in ("describe.md", "describe-again.md"))
-KINDS = ("looks", "smiles", "laughs", "tired", "sad", "upset", "hurt", "gets")
-FAMILY = {"smiles": "glad", "laughs": "glad", "tired": "not well", "sad": "not well", "upset": "not well", "hurt": "hurt", "gets": "going"}
-UNWELL = {"tired", "sad", "upset", "hurt"}
+PROMPT = (OS / "deploy/robots/lamp/thought/them.md").read_text(encoding="utf-8").strip()
+KINDS = ("looks", "smiles", "laughs", "tired", "sad")
+FAMILY = {"smiles": "glad", "laughs": "glad", "tired": "not well", "sad": "not well"}
+# As the bars have them, by the kind in `them.json`.
+ASKED = {"glad": ("smiles", "laughs"), "tired": ("tired",), "sad": ("sad",)}
 
 
 def kinds(answer):
@@ -58,20 +58,12 @@ def families(has):
     return {FAMILY[one] for one in has or () if one in FAMILY}
 
 
-def whole(answer, again):
-    """Whether the program could take it: the lines, and those of a look at two pictures behind it."""
-    if kinds(answer) is None:
-        return False
-    return in_fields.fields(answer, "them")["ok"] if again else bool(re.search(r"(?im)^\W*seen\W*?:.*\w", answer))
-
-
-def asked(prompt, *shown):
+def asked(picture):
     model, base = next(line.split() for line in (OS / "deploy/robots/lamp/models").read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))[1:3]
     base = (os.environ.get("URL") or base).rstrip("/").removesuffix("/chat/completions")
-    said = WORDS if len(shown) == 2 else "What you see now:"
-    content = [{"type": "text", "text": said + "\n/no_think"}, *({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + one}} for one in shown)]
-    body = {"model": os.environ.get("MODEL") or model, "stream": False, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 700,
-            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": content}]}
+    content = [{"type": "text", "text": "What you see now:\n/no_think"}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + picture}}]
+    body = {"model": os.environ.get("MODEL") or model, "stream": False, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 100,
+            "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": content}]}
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(), {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     with urllib.request.urlopen(request, timeout=60) as answer:
         return json.load(answer)["choices"][0]["message"].get("content") or ""
@@ -84,26 +76,24 @@ def small(one, folder):
 
 
 def made(folder):
-    """[(what it is for, kind, right, its pictures, its number)]"""
+    """[(its kind, its two pictures, its number)]"""
     out = []
     for number, one in enumerate(json.loads((HERE / "them.json").read_text(encoding="utf-8"))["pictures"], 1):
-        picture = small(one, folder)
-        out.append(("face", one["kind"], one["right"], (picture, picture), number))
+        out.append((one["kind"], (small(one, folder),) * 2, number))
     for number, one in enumerate(json.loads((HERE / "all.json").read_text(encoding="utf-8"))["stills"], 1):
         if number not in in_fields.LEFT_OUT:
-            two = tuple(in_fields.jpeg(in_fields.still(one, which, folder), folder, f"moved-{number}-{which}") for which in (0, 1))
-            out.append(("moved", "moved", [], two, number))
+            out.append(("talks", tuple(in_fields.jpeg(in_fields.still(one, which, folder), folder, f"talks-{number}-{which}") for which in (0, 1)), number))
     return out
 
 
 def run(shown, ask):
     sums, took, failed = collections.Counter(), [], 0
-    for what, kind, right, (older, newer), number in shown:
+    for kind, two, number in shown:
         had = []
-        for case, prompt, two in (("alone", ALONE, (older,)), ("as before", AGAIN, (older, newer))):
+        for picture in two:
             began = time.monotonic()
             try:
-                answer, failed = ask(prompt, *two), 0
+                answer, failed = ask(picture), 0
             except (OSError, KeyError, ValueError) as error:
                 failed += 1
                 print(f"no answer: {type(error).__name__} {getattr(error, 'code', '')}", flush=True)
@@ -114,93 +104,69 @@ def run(shown, ask):
                 continue
             took.append(time.monotonic() - began)
             has = kinds(answer)
-            had.append(has)
+            had.append(has or set())
             sums["answers"] += 1
-            sums["whole"] += whole(answer, len(two) == 2)
-            if what == "face":
-                sums[case, kind] += 1
-                sums[case, kind, "exact"] += kind in (has or ())
-                sums[case, kind, "named"] += bool(set(right) & (has or set())) if right else not UNWELL & (has or set())
-                sums[case, kind, "family"] += FAMILY.get(kind) in families(has)
-                sums[case, kind, "no"] += has == set()
-            said = " ".join(line.strip() for line in answer.splitlines() if re.match(r"(?i)^\W*(them|changed|doing)\W*?:", line))
-            print(f"{number} · {kind} · {case} · {'?' if has is None else ' '.join(sorted(has)) or 'no'} · {said[:260]}", flush=True)
-        if len(had) < 2:
-            continue
-        first, second = had
-        if what == "face":
-            sums["twice"] += 1
-            sums["alike"] += families(first) == families(second)
-        else:
-            sums["moved"] += 1
-            sums["moved", "find"] += bool(families(second) - families(first))
-            sums["moved", "find by kind"] += bool((second or set()) - (first or set()) - {"looks"})
-            sums["moved", "unwell"] += bool(UNWELL & (second or set()))
-            for name, whose, holds in (("looks", in_fields.LOOKS, {"looks", "smiles"} & (second or set())), ("away", in_fields.AWAY, not {"looks", "smiles"} & (second or set()))):
-                sums[name, "of"] += number in whose
-                sums[name] += number in whose and bool(holds)
+            sums["whole"] += has is not None
+            sums[kind] += 1
+            sums[kind, "very kind"] += kind in (has or ())
+            sums[kind, "family"] += FAMILY.get(kind) in families(has)
+            sums[kind, "not well"] += "not well" in families(has)
+            sums[kind, "glad"] += "glad" in families(has)
+            sums[kind, "no"] += has == set()
+            print(f"{number} · {kind} · {'?' if has is None else ' '.join(sorted(has)) or 'no'} · {' '.join(answer.split())[:200]}", flush=True)
+        if len(had) == 2:
+            of = "talks" if kind == "talks" else "face"
+            sums[of, "twice"] += 1
+            sums[of, "alike"] += families(had[0]) == families(had[1])
+            sums[of, "find"] += bool(families(had[1]) - families(had[0]))
     return sums, took
 
 
 def verdict(sums):
     """{bar: held or not, or None where there are too few answers}"""
     out = {}
-    for case in ("alone", "as before"):
-        for kind in FAMILY:
-            if kind != "gets":
-                got, of = sums[case, kind, "named"], sums[case, kind]
-                out[f"{case}, {kind}: {got} of {of}, 8 of 10"] = got * 10 >= of * 8 if of >= 9 else None
-        got, of = sums[case, "plain", "named"], sums[case, "plain"]
-        out[f"{case}, a plain face called not well: {of - got} of {of}, none"] = got == of if of >= 6 else None
-    enough = sums["moved"] >= 40
-    apart = sums["looks"] + sums["away"], sums["looks", "of"] + sums["away", "of"]
-    return out | {f"moved, a find: {sums['moved', 'find']} of {sums['moved']}, 2": sums["moved", "find"] <= 2 if enough else None,
-                  f"moved, called not well: {sums['moved', 'unwell']} of {sums['moved']}, 2": sums["moved", "unwell"] <= 2 if enough else None,
-                  f"looks at it or elsewhere: {apart[0]} of {apart[1]}, 8 of 10": apart[0] * 10 >= apart[1] * 8 if apart[1] >= 20 else None,
-                  f"the same face twice, the same families: {sums['alike']} of {sums['twice']}, 9 of 10": sums["alike"] * 10 >= sums["twice"] * 9 if sums["twice"] >= 50 else None,
-                  f"readable: {sums['whole']} of {sums['answers']}, 49 of 50": sums["whole"] * 50 >= sums["answers"] * 49 if sums["answers"] >= 150 else None}
+    for name, of in ASKED.items():
+        got, asked_of = sum(sums[kind, "family"] for kind in of), sum(sums[kind] for kind in of)
+        out[f"{name}: {got} of {asked_of}, 8 of 10"] = got * 10 >= asked_of * 8 if asked_of >= 18 * len(of) else None
+    out[f"a plain face, not well: {sums['plain', 'not well']} of {sums['plain']}, none"] = not sums["plain", "not well"] if sums["plain"] >= 12 else None
+    twice = sums["face", "twice"]
+    return out | {f"the same picture twice, the same family: {sums['face', 'alike']} of {twice}, 9 of 10": sums["face", "alike"] * 10 >= twice * 9 if twice >= 60 else None,
+                  f"somebody who only talks, not well: {sums['talks', 'not well']} of {sums['talks']}, 4": sums["talks", "not well"] <= 4 if sums["talks"] >= 80 else None,
+                  f"and a find between the two: {sums['talks', 'find']} of {sums['talks', 'twice']}, 4": sums["talks", "find"] <= 4 if sums["talks", "twice"] >= 40 else None,
+                  f"readable: {sums['whole']} of {sums['answers']}, 49 of 50": sums["whole"] * 50 >= sums["answers"] * 49 if sums["answers"] >= 200 else None}
 
 
 def show(sums, took):
-    print("\n| kind | alone: exact · named · its family · no | as before: the same | of |\n|---|---|---|---:|")
-    for kind in [one for one in FAMILY if one != "gets"] + ["plain"]:
-        print(f"| {kind} | " + " | ".join(" · ".join(str(sums[case, kind, what]) for what in ("exact", "named", "family", "no")) for case in ("alone", "as before")) + f" | {sums['alone', kind]} |")
-    print(f"\nlooks into the camera, and it says so: {sums['looks']} of {sums['looks', 'of']}; doesn't: {sums['away']} of {sums['away', 'of']}. By kind and not by family, moved had a find in {sums['moved', 'find by kind']} of {sums['moved']}")
+    print("\n| kind | looks | the very kind | its family | glad | not well | no |\n|---|---:|---:|---:|---:|---:|---:|")
+    for kind in ("smiles", "laughs", "tired", "sad", "upset", "hurt", "plain", "talks"):
+        print(f"| {kind} | {sums[kind]} | " + " | ".join(str(sums[kind, what]) for what in ("very kind", "family", "glad", "not well", "no")) + " |")
     if took:
-        print(f"{statistics.median(took):.1f} s in the middle, nine in ten under {sorted(took)[int(len(took) * 0.9)]:.1f}")
+        print(f"\n{statistics.median(took):.1f} s in the middle, nine in ten under {sorted(took)[int(len(took) * 0.9)]:.1f}")
     print("\n| bar | |\n|---|---|\n" + "\n".join(f"| {bar} | {'too few: no verdict' if held is None else 'held' if held else '**MISSED**'} |" for bar, held in verdict(sums).items()))
 
 
 def test():
-    assert kinds("them: smiles at you (the one at the left, in red), tired\nseen: x") == {"smiles", "tired"} and kinds("**them:** No.\nseen: x") == set() and kinds("them: gets up to go\nseen: x") == {"gets"}
-    assert kinds("them: looks tired, looks at the screen\nseen: x") == {"tired"} and kinds("them: Looks at you.\nseen: x") == {"looks"}
-    assert kinds("seen: x") is None and kinds("them: a nice person\nseen: x") is None
-    again = "them: laughs\nchanged: {}\nthing: no\nwho: no\ndoing: they laugh\nseen: x"
-    assert whole(again.format("yes"), True) and whole("them: laughs\nchanged: no", True) and not whole("changed: no", True) and whole("them: no\nseen: a desk", False) and not whole("them: no", False)
-    assert all(word in ALONE and word in AGAIN for word in ("looks at you", "smiles at you", "laughs", "tired", "sad", "upset", "hurt", "gets up to go"))
+    assert kinds("them: smiles at you (the one at the left, in red), tired") == {"smiles", "tired"} and kinds("**them:** No.") == set() and kinds("them: hurt") is None
+    assert kinds("them: looks tired, looks at the screen") == {"tired"} and kinds("them: Looks at you.") == {"looks"}
+    assert kinds("seen: x") is None and kinds("them: a nice person") is None
+    assert all(word in PROMPT for word in ("looks at you", "smiles at you", "laughs", "tired", "sad"))
     faces = json.loads((HERE / "them.json").read_text(encoding="utf-8"))["pictures"]
-    count = collections.Counter(one["kind"] for one in faces)
-    assert count == {**dict.fromkeys([one for one in FAMILY if one != "gets"], 10), "plain": 6} and len({one["sha256"] for one in faces}) == 66
-    assert all(set(one["right"]) <= set(KINDS) and (one["kind"] == "plain") == (not one["right"]) for one in faces)
-    shown = [("face", one["kind"], one["right"], (one["kind"],) * 2, n) for n, one in enumerate(faces, 1)]
-    shown += [("moved", "moved", [], (f"m{n}", f"m{n}"), n) for n in range(1, 46) if n not in in_fields.LEFT_OUT]
+    assert collections.Counter(one["kind"] for one in faces) == {**dict.fromkeys(("smiles", "laughs", "tired", "sad", "upset", "hurt"), 10), "plain": 6} and len({one["sha256"] for one in faces}) == 66
+    shown = [(one["kind"], (one["kind"],) * 2, n) for n, one in enumerate(faces, 1)] + [("talks", ("talks", "later"), n) for n in range(1, 46) if n not in in_fields.LEFT_OUT]
 
-    def lamp(fault=""):
-        def ask(_, *two):
-            now = two[-1]
-            looks = now[0] == "m" and int(now[1:]) in in_fields.LOOKS
-            them = "looks at you" if looks else "no" if now in ("plain",) or now[0] == "m" else {"smiles": "smiles at you"}.get(now, now)
-            if fault == "no is a no" and len(two) == 2 or fault == now or fault == "looks" and now[0] == "m":
-                them = "no" if fault != "plain" else "sad"
-            if fault == "moved" and now[0] == "m" and len(two) == 2:
-                them = "smiles at you"
-            return f"them: {them}\n" + ("changed: no" if len(two) == 2 else "seen: x")
+    def lamp(fault=None, says="no"):
+        def ask(now):
+            return "them: " + (says if now == fault else {"smiles": "smiles at you", "upset": "sad", "hurt": "tired"}.get(now, now) if now not in ("plain", "talks", "later") else "no")
         return ask
     sums, took = run(shown, lamp())
     show(sums, took)
-    assert sums["answers"] == 218 and all(verdict(sums).values()), verdict(sums)
-    missed = lambda fault: [bar for bar, held in verdict(run(shown, lamp(fault))[0]).items() if not held]
-    assert len(missed("no is a no")) == 8 and len(missed("sad")) == 2 and len(missed("plain")) == 2 and [bar for bar in missed("moved") if bar.startswith("moved, a find")]
+    assert sums["answers"] == 218 and len(verdict(sums)) == 8 and all(verdict(sums).values()), verdict(sums)
+    missed = lambda *fault: [bar.split(":")[0] for bar, held in verdict(run(shown, lamp(*fault))[0]).items() if not held]
+    assert missed("laughs") == ["glad"] and missed("sad", "laughs") == ["sad"] and missed("plain", "sad") == ["a plain face, not well"]
+    assert missed("later", "tired") == ["somebody who only talks, not well", "and a find between the two"] and missed("later", "laughs") == ["and a find between the two"] and missed("tired", "a nice person") == ["tired", "readable"]
+    now = iter(range(1000))
+    flickers = run(shown, lambda one: "them: laughs" if one != "plain" and one != "talks" and one != "later" and next(now) % 2 else "them: no")[0]
+    assert not [held for bar, held in verdict(flickers).items() if bar.startswith("the same picture") and held]
     assert None in verdict(run(shown[:12], lamp())[0]).values()
 
 

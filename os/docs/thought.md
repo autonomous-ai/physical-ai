@@ -527,7 +527,7 @@ thought begins by the first of these that holds:
 | `a feeling`, `a meal`, `music` | somebody was seen to yawn, stretch or cheer; the first sip, the first bite and the first music of a stay (`weigh::Deeds::done_since`): facts of the world's that come with no event |
 | `a look` | a look that a thought had asked for in order to see something has ended: at a place, a peek, a look round (`is_a_look`). What such a thought looks at in its turn is told with the next, or it would look round an empty room without an end |
 | `first sight` | the first picture after its slide was opened, once it stands still |
-| `looked` | its small look has named a thing or somebody that is new here, or gone, or noticed how somebody seems (`describe.rs`) |
+| `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`) |
 | `turned` | somebody turned to it *(and each time they look at it for a second its small look is asked for, below)*: since somebody arrived at most once for each who is there, and again one whom it knows as somebody else (`turns_anew`): whoever sits at the desk looks up some 360 times an hour, for a second, and a face lost and found is another visit, which counts for the same one (`are_told`). Once fewer have been in view for ten minutes, those who left count no more (`leave_no_place`), and no more stand on the list for longer than that than were seen together |
 | `own` | what a step had asked for failed or was cut, but not where another act took its place or it lay down to sleep (`is_outdone`; a hand or a "stop" does begin one), its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
 | `a timer`, `a page`, `asked for` | a timer rings; a routine is due, something was asked of it, an account linked; whether what they wait for has happened got no answer |
@@ -848,12 +848,8 @@ the day.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
-- **What is read of the answer:** its `them:`, `changed:`, `thing:`, `who:`, `doing:` and `seen:` lines alone. On `changed: no` nothing is
-  written but until when the scene was seen the same, and `them:` counts all the same.
-- **Whoever is there, as a friend would notice them** (`them:`, in both questions; the product owner on 30 December: "less, but don't lose anything"): looks at it, smiles at it, laughs, tired, sad, upset, hurt, or
-  gets up to go, and who. What the look before didn't have begins a thought, as a thing does, also in a place with no older picture and where nothing else changed, since a smile is one cell of a picture. It goes by what it comes to (looks at it, glad,
-  not well, hurt, going), so "tired" and then "sad" of one face begins one thought, and the other word is told alone; it counts anew once a look at somebody has said that it is over, or after nobody was here (`Describer::notices`). A look at an empty corner takes nothing back. That somebody looks at the lamp is a reason the first time, and after that it is
-  told alone: whoever works facing it does so at every other look. It is told as a guess, "it seems to you, and you may be wrong". *What it can't do:* tell whose face it was from one look to the next, so a second person's smile right behind the first one's is none anew.
+- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:` and `seen:` lines alone. On `changed: no` nothing is
+  written but until when the scene was seen the same.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
   `describe::SAME_PLACE`): with its arm up it may point the same way and see another desk. Beside a picture of another

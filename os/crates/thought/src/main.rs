@@ -1765,12 +1765,7 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         seen.add(at_ms, mood, &text).map(drop)
                     }
-                    Some(Ended::Same { of_ms, at_ms, new }) => {
-                        if let Some(new) = new {
-                            fresh.saw(&new);
-                        }
-                        seen.still(of_ms, at_ms)
-                    }
+                    Some(Ended::Same { of_ms, at_ms }) => seen.still(of_ms, at_ms),
                     Some(Ended::Failed(why)) => {
                         eprintln!("pai-thought: a description failed: {why}");
                         Ok(())

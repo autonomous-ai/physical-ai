@@ -865,9 +865,7 @@ impl Fresh {
     pub fn saw(&mut self, new: &crate::describe::New) {
         self.new |= new.thing && !new.who;
         self.passed |= new.who;
-        // How somebody seems is one in a busy room too: it is of who is here, and not of who passes.
-        self.new |= new.notices;
-        self.finds |= new.thing || new.who || new.notices;
+        self.finds |= new.thing || new.who;
         self.looked.push((new.at_us, new.told()));
     }
 

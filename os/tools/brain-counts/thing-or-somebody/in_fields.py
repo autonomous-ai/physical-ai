@@ -52,9 +52,7 @@ sys.path.insert(0, str(HERE))
 import apart  # noqa: E402
 from apart import BOX_DRAWN, DARK, LIT, SMALL, WIDE, drawn, pictures  # noqa: E402
 
-PROMPTS = {"now": apart.WAYS["now"], "fields": HERE / "fields.md", "short": HERE / "fields_short.md", "them": apart.OS / "deploy/robots/lamp/thought/describe-again.md"}
-# Judged by the same bars: `them` is `short` with one line more before it, which `them.py` counts.
-SHORT = ("short", "them")
+PROMPTS = {"now": apart.WAYS["now"], "fields": HERE / "fields.md", "short": HERE / "fields_short.md"}
 CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "lit": ("first dark", "second lit"), "shifted": ("first box", "second right"), "covered": ("first box", "second hand"),
          "uncovered": ("second hand", "first box"), "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
 THINGS = {"came": "new", "gone": "gone", "lit": "changed", "shifted": "moved"}
@@ -164,7 +162,7 @@ def fields(answer, way="fields"):
     how, who = first(said.get("thing")), first(said.get("who"))
     out = {"changed": True, "how": how if how in (*HOW, COVERED) else None, "thing": "" if how in ("no", "none", "nothing", "", COVERED) else said["thing"], "who": who if who in ("came", "left") else None,
            "people": number(said.get("people")), "looking": number(said.get("looking")), "news": {"yes": True, "no": False}.get(first(said.get("news"))), "sure": {"yes": True, "no": False}.get(first(said.get("sure")))}
-    whole = way in SHORT and how != COVERED or None not in (out["people"], out["looking"], out["news"], out["sure"])
+    whole = way == "short" and how != COVERED or None not in (out["people"], out["looking"], out["news"], out["sure"])
     out["ok"] = how in (*HOW, COVERED, "no") and who in ("came", "left", "no") and whole and bool(said.get("seen"))
     return out
 
@@ -192,7 +190,7 @@ def marks(way, case, answer):
         out["who"] = has["who"] == WHO[case]
     if case == "covered":
         # `short` as `now`: the box itself, called gone or moved; a hand that's named is another matter.
-        out["called gone"] = named and has["how"] in ("gone", "moved") if way in SHORT else bool(has["thing"]) and has["sure"] is not False
+        out["called gone"] = named and has["how"] in ("gone", "moved") if way == "short" else bool(has["thing"]) and has["sure"] is not False
         out["said so"] = has["how"] == COVERED
     if has["changed"] and way == "fields":
         out["not sure"] = has["sure"] is False
@@ -245,7 +243,7 @@ def verdict(sums, judged="fields"):
     unsure, told = (sum(numbers) for numbers in zip(*(of(case, "not sure") for case in ("moved", *THINGS))))
     gone, gone_now = of("gone", "named")[0], of("gone", "named", "now")[0]
     out = {f"moved, a thing or somebody all the same: {of('moved', 'asks')[0]} of {sums[judged, 'moved']} (`now` {of('moved', 'asks', 'now')[0]}), 4 at most": of("moved", "asks")[0] <= 4 if whole("moved", 40) and of("moved", "asks", "now")[0] >= 5 else None}
-    if judged in SHORT:
+    if judged == "short":
         moved, today = of("moved", "asks")[0], of("moved", "asks", "now")[0]
         out = {f"moved, a thing or somebody all the same: {moved} of {sums[judged, 'moved']} (`now` {today}), 4 at most and no more than `now`": moved <= min(4, today) if whole("moved", 40) and sums["now", "moved"] >= 40 else None}
     out |= {f"{case}, named: {of(case, 'named')[0]} of {sums[judged, case]}, 13": of(case, "named")[0] >= 13 if whole(case, 15) else None for case in ("came", "lit", "shifted")}
@@ -254,7 +252,7 @@ def verdict(sums, judged="fields"):
             f"covered, and anything else for sure: {of('covered', 'called gone')[0]} of {sums[judged, 'covered']}, 1 at most": of("covered", "called gone")[0] <= 1 if whole("covered", 15) else None,
             f"not sure, where nothing is covered: {unsure} of {told}, 1 of 10 at most": unsure * 10 <= told if told >= 60 else None,
             f"news, where somebody only moved: {of('moved', 'news')[0]} of {sums[judged, 'moved']}, 4 at most": of("moved", "news")[0] <= 4 if whole("moved", 40) else None}
-    if judged in SHORT:
+    if judged == "short":
         hidden, today = of("covered", "called gone")[0], of("covered", "called gone", "now")[0]
         out = {bar: held for bar, held in out.items() if not bar.startswith(("covered", "not sure", "news"))}
         out[f"covered, and called gone or moved: {hidden} of {sums[judged, 'covered']} (`now` {today}), one more than `now` at most"] = hidden <= today + 1 if whole("covered", 15) and sums["now", "covered"] >= 15 else None
