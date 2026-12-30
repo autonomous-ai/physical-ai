@@ -1,0 +1,23 @@
+2026-12-30 08:02 10:20 UTC+7
+Unique requests in the first row. Diagnostics below overlap.
+| window | asks | missing | incomplete | whole | fresh | repeat | short | <=2s | fresh and <=2s | p50 ms | p90 ms | presence agree / known | says empty | says present |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+ | all | 1836 | 0 | 94 | 1742 | 1432 | 285 | 25 | 41 | 34 | 3685 | 6102 | 1426/1552 | 1431 | 297 | 
+ | change | 753 | 0 | 38 | 715 | 585 | 120 | 10 | 11 | 7 | 3826 | 6098 | 608/696 | 602 | 106 | 
+ | clock | 1083 | 0 | 56 | 1027 | 847 | 165 | 15 | 30 | 27 | 3590 | 6189 | 818/856 | 829 | 191 | 
+ | first after open talk | 19 | 0 | 2 | 17 | 11 | 6 | 0 | 0 | 0 | 4255 | 5822 | 6/6 | 6 | 11 | 
+ | frames 1-2 | 1397 | 0 | 68 | 1329 | 1100 | 208 | 21 | 41 | 34 | 3551 | 5958 | 1234/1320 | 1232 | 88 | 
+ | frames 3+ | 439 | 0 | 26 | 413 | 332 | 77 | 4 | 0 | 0 | 4165 | 6617 | 192/232 | 199 | 209 | 
+ | in view | 16 | 0 | 0 | 16 | 12 | 4 | 0 | 0 | 0 | 3237 | 6251 | 15/16 | 1 | 15 | 
+ | world empty | 1631 | 0 | 83 | 1548 | 1290 | 234 | 24 | 41 | 34 | 3609 | 6006 | 1411/1536 | 1411 | 125 | 
+Where the 2 s limit passed, by arrival of text at the lamp. Only whole, timed replies.
+| window | timed | on time | late | before first text | between first and last | after last | unknown phase |
+|---|---:|---:|---:|---:|---:|---:|---:|
+ | all | 1742 | 41 | 1701 | 770 | 916 | 15 | 0 | 
+ | frames 1-2 | 1329 | 41 | 1288 | 521 | 753 | 14 | 0 | 
+ | frames 3+ | 413 | 0 | 413 | 249 | 163 | 1 | 0 | 
+Asks within 10 min of history start 0 whole with missing clock 0
+invalid 7031
+other_or_unknown_model 0
+duplicate_asks 0
+duplicate_replies 0

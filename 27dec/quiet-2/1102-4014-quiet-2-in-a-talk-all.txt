@@ -1,0 +1,29 @@
+| in an open talk | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| its voice answers or speaks | 21 | 7 | 3 | 7 |
+| something is new | 16 | 4 | 3 | 3 |
+| a line was heard, and none for it | 25 | 0 | 0 | 2 |
+| a line heard before, read anew | 0 | 0 | 0 | 0 |
+| nothing new | 41 | 9 | 4 | 1 |
+
+| nothing new, and a line was last heard | asked | wished to move |
+|---|---:|---:|
+| under 5 s | 4 | 0 |
+| 5 to 15 s | 10 | 2 |
+| 15 to 60 s | 21 | 7 |
+| a minute or more, or never | 6 | 0 |
+
+| nothing new, and without the open talk it is | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| still asked: an answer, a hand, a need | 0 | 0 | 0 | 0 |
+| somebody speaks just then, or their line is being read | 12 | 3 | 2 | 0 |
+| only the talk is open | 29 | 6 | 2 | 1 |
+| not known | 0 | 0 | 0 | 0 |
+
+| all of them, by the piece's own conditions | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| no longer asked | 66 | 9 | 4 | 3 |
+| asked as before | 37 | 11 | 6 | 10 |
+| not known | 0 | 0 | 0 | 0 |
+
+fewer than 40 wishes: another day
