@@ -19,6 +19,8 @@ So six steps more say "do nothing", with a tap like any other: where three or mo
 
 **A second one sits down beside the first and leaves again** (`joins`, `leaves`, three times each, behind the still minutes): told by itself, in none of the bars, with no verdict. From the second head of 30 December on no face begins a thought by itself, and one
 who joins another may be noticed ten to thirty seconds later (8213917259), so these have 40 s and the page waits `wait_s` behind each.
+Beside them sits the first, who stirs, and that begins thoughts too: a lamp that never notices the second one came out as "3 of 3" (Look-up, 8214514843). So they are held against **the ten minutes in which the first one sits there alone and reads:**
+how often would a thought have come as soon as that behind any moment of those? If as many as were known would come by that more than once in twenty times, the row says nothing; without those minutes it says nothing either.
 
 **Bars, from before any run:**
 - *nothing lost:* 19 of the 20 known
@@ -72,6 +74,24 @@ def ear_told(found):
     return {"line": [at for at, topic, body in found if topic == LINE and body.get("final") and body.get("words") and (body.get("called") or {}).get("why") != "typed"], "sound": [at for at, topic, _ in found if topic == SUDDEN]}
 
 
+def by_chance(steps, taps):
+    """The seconds until a thought with a picture of its own came, or None within 40 s: from each second of the minutes in which somebody sat there alone."""
+    tap = taps.get(next(one["id"] for one in SHEET if one["kind"] == "still, somebody reads"))
+    if not tap or not tap.get("done"):
+        return []
+    each = range(int(tap["shown"] + SETTLES_MS), int(tap["done"] - BESIDE_MS), 1000)
+    return [next(((at - since) / 1000 for at, seen, _ in steps if since <= at < since + BESIDE_MS and seen is not None and seen >= since), None) for since in each]
+
+
+def says_nothing(its, chance):
+    """Whether as many would be known as soon, more than once in twenty times, with nobody noticed at all."""
+    when = [one for one in its if one is not None]
+    if not when or not chance:
+        return True
+    share = sum(one is not None and one <= max(when) for one in chance) / len(chance)
+    return sum(math.comb(len(its), n) * share**n * (1 - share) ** (len(its) - n) for n in range(len(when), len(its) + 1)) > 0.05
+
+
 def judge(steps, told, taps, only_new=False):
     """({kind: [seconds until it was known, or None]}, {still kind: (thoughts, of them by the clock, minutes)}, (taps at nothing that a thought followed, of), {kind: how many the ear never told})."""
     changes, still, deaf, blank, shown = {}, {}, {}, [], sorted(tap["shown"] for tap in taps.values())
@@ -100,14 +120,19 @@ def judge(steps, told, taps, only_new=False):
     return changes, still, (sum(blank), len(blank)), deaf
 
 
-def show(changes, still, blank, deaf):
+def show(changes, still, blank, deaf, chance=()):
     every = [one for kind, its in changes.items() if kind not in BESIDE for one in its]
     known = sorted(one for one in every if one is not None)
     print("| what changed | known | seconds until then, middle | the longest |\n|---|---:|---:|---:|")
     for kind, its in sorted(changes.items(), key=lambda one: one[0] in BESIDE):
         when = [one for one in its if one is not None]
         name = f"*{kind}, beside somebody: in no bar*" if kind in BESIDE else kind
+        if kind in BESIDE and says_nothing(its, chance):
+            name += " **says nothing**"
         print(f"| {name} | {len(when)} of {len(its)} | {f'{statistics.median(when):.1f}' if when else '–'} | {f'{max(when):.1f}' if when else '–'} |")
+    if BESIDE & set(changes):
+        came = sorted(one for one in chance if one is not None)
+        print(f"\nwith the first one there alone a thought came within {BESIDE_MS // 1000} s of {100 * len(came) // len(chance)} of 100 moments, the middle {statistics.median(came) if came else 0:.1f} s" if chance else "\nthe minutes with the first one there alone are missing: nothing to hold the second one against")
     for kind, many in deaf.items():
         print(f"\n{kind}: {many} more that the ear never told, not counted")
     print(f"\nnothing was done, and a thought that a change began followed the tap: {blank[0]} of {blank[1]}")
@@ -163,6 +188,16 @@ def test():
     second = [(tap["done"] + 30_000, tap["done"] + 29_000, "change") for name, tap in taps.items() if kinds[name] == "joins"]
     seen = made(good + second)
     assert seen[0]["joins"] == [30.0] * 3 and seen[0]["leaves"] == [None] * 3 and show(*seen) == show(*made(good)) == ("held", "held")
+    # Look-up's: it thinks only when the first one stirs, every five to sixty seconds. Three of three, and it says nothing; in a room where next to nobody stirs the same three say something.
+    begin, last = taps["s02"]["shown"], end + 60_000
+    for apart in (5_000, 10_000, 20_000, 30_000):
+        stirs = [(ms, ms - 200, "change") for ms in range(int(begin), int(last), apart)]
+        its = made(stirs)[0]
+        assert says_nothing(its["joins"], by_chance(stirs, taps)) and says_nothing(its["leaves"], by_chance(stirs, taps)), apart
+    calm = [(begin + ms, begin + ms - 200, "change") for ms in (100_000, 400_000)] + second
+    assert not says_nothing(made(calm)[0]["joins"], by_chance(calm, taps)) and says_nothing(made(calm)[0]["leaves"], by_chance(calm, taps))
+    assert says_nothing([1.0] * 3, []) and by_chance(calm, without("s02")) == []
+    assert show(*made(good + second), by_chance(good + second, taps)) == ("held", "held")
     assert "joins" not in made(good, without(*(name for name in taps if name[0] == "b")))[0]
     # Later than 20 s, or behind the next step, is none; three thoughts in the empty ten minutes are too many, one just after they left isn't one.
     assert made([(done["c01"] + 21_000, done["c01"] + 20_900, "change")])[0]["comes"] == [None] * 3
@@ -201,7 +236,8 @@ def main():
             one = json.loads(text)
             taps[one["id"]] = {key: value - asked.ahead if key in ("shown", "done") and value else value for key, value in one.items()}
     found = [row for name in asked.files for row in rows(name)]
-    show(*judge(thoughts(found), ear_told(found), taps, asked.only_new))
+    steps = thoughts(found)
+    show(*judge(steps, ear_told(found), taps, asked.only_new), by_chance(steps, taps))
 
 
 if __name__ == "__main__":
