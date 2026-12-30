@@ -1,0 +1,18 @@
+b03ab3ae46, why_no_voice.py, 30 Dec 08:02 to 18:18
+
+| words | lines | numbered | under 0.5 s: numbered of all | 0.5 to 1.2 s: numbered of all | 1.2 s and more: numbered of all |
+|---|---:|---:|---:|---:|---:|
+| 1 to 3 | 1801 | 366 | 4 of 1130 | 116 of 339 | 246 of 332 |
+| 4 to 7 | 776 | 544 | 0 of 9 | 68 of 124 | 476 of 643 |
+| 8 and more | 619 | 543 | 0 of 0 | 0 of 0 | 543 of 619 |
+
+lines of 1 to 3 words, 0.5 s and more, by how loud they were over the room
+
+| | numbered | of |
+|---|---:|---:|
+| under 6 dB | 120 | 320 |
+| 6 to 14 | 168 | 258 |
+| 14 and more | 72 | 89 |
+| not told | 2 | 4 |
+
+without a number: 1435, of these 0.5 s and more 309. TOO LITTLE SPEECH, no voice model helps

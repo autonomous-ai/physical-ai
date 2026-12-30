@@ -1,0 +1,42 @@
+e76f9441fe, looks_say_hand.py, 30 Dec
+
+13.0 hours; 7675 steps, 7438 of them shown a picture; the pads were read for 13.0 hours
+looks that say a hand is on it: 104, 27 occasions
+
+| | steps | the pads' last hand before it | the arm's | within 5 s, the pads | the arm | so |
+|---|---:|---:|---:|---|---|---|
+| 1 | 2 | none | 0 s | nothing | a hand | told only of the arm's |
+| 2 | 14 | none | on | nothing | a hand | told only of the arm's |
+| 3 | 8 | none | on | nothing | a hand | told only of the arm's |
+| 4 | 1 | none | on | nothing | a hand | told only of the arm's |
+| 5 | 2 | none | on | nothing | a hand | told only of the arm's |
+| 6 | 2 | none | 0 s | nothing | a hand | told only of the arm's |
+| 7 | 2 | none | 2 s | nothing | a hand | told only of the arm's |
+| 8 | 1 | none | 0 s | nothing | a hand | told only of the arm's |
+| 9 | 2 | none | 16 s | nothing | nothing | told only of the arm's |
+| 10 | 4 | none | 2 s | nothing | a hand | told only of the arm's |
+| 11 | 2 | none | on | nothing | a hand | told only of the arm's |
+| 12 | 1 | none | 240 s | nothing | nothing | told of none |
+| 13 | 3 | none | 626 s | nothing | nothing | told of none |
+| 14 | 23 | none | on | nothing | a hand | told only of the arm's |
+| 15 | 8 | 3 s | 364 s | a hand | a hand | told of the pads' hand |
+| 16 | 15 | 0 s | 45 s | a hand | nothing | told of the pads' hand |
+| 17 | 1 | 2461 s | on | nothing | a hand | told only of the arm's |
+| 18 | 1 | 3376 s | 3 s | nothing | a hand | told only of the arm's |
+| 19 | 1 | 4583 s | 2 s | nothing | a hand | told only of the arm's |
+| 20 | 2 | 6275 s | on | nothing | a hand | told only of the arm's |
+| 21 | 1 | 6475 s | 6 s | nothing | nothing | told only of the arm's |
+| 22 | 1 | 7206 s | 8 s | nothing | nothing | told only of the arm's |
+| 23 | 2 | 7764 s | on | nothing | a hand | told only of the arm's |
+| 24 | 1 | 8142 s | 3 s | nothing | a hand | told only of the arm's |
+| 25 | 2 | 8416 s | on | nothing | a hand | told only of the arm's |
+| 26 | 1 | 12106 s | on | nothing | a hand | told only of the arm's |
+| 27 | 1 | 12206 s | 2 s | nothing | a hand | told only of the arm's |
+
+| | occasions | the pads within 5 s | the arm within 5 s | neither |
+|---|---:|---:|---:|---:|
+| told of the pads' hand | 2 | 2 | 1 | 0 |
+| told only of the arm's | 23 | 0 | 20 | 3 |
+| told of none | 2 | 0 | 0 | 2 |
+
+told of none: 0 of 2 had by the pads or the arm within 5 s, too few for a verdict

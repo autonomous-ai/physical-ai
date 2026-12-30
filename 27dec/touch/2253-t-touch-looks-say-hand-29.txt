@@ -1,0 +1,48 @@
+e76f9441fe, looks_say_hand.py, 29 Dec
+
+10.0 hours; 7537 steps, 7535 of them shown a picture; the pads were read for 9.7 hours
+looks that say a hand is on it: 95, 33 occasions
+
+| | steps | the pads' last hand before it | the arm's | within 5 s, the pads | the arm | so |
+|---|---:|---:|---:|---|---|---|
+| 1 | 23 | none | on | nothing | a hand | told only of the arm's |
+| 2 | 1 | none | on | nothing | a hand | told only of the arm's |
+| 3 | 1 | none | 2 s | nothing | a hand | told only of the arm's |
+| 4 | 2 | none | 2 s | nothing | a hand | told only of the arm's |
+| 5 | 1 | none | 0 s | nothing | a hand | told only of the arm's |
+| 6 | 2 | none | on | nothing | a hand | told only of the arm's |
+| 7 | 1 | none | 3 s | nothing | a hand | told only of the arm's |
+| 8 | 2 | none | 4 s | nothing | a hand | told only of the arm's |
+| 9 | 6 | none | on | nothing | a hand | told only of the arm's |
+| 10 | 1 | none | 2 s | nothing | a hand | told only of the arm's |
+| 11 | 2 | none | 1 s | nothing | a hand | told only of the arm's |
+| 12 | 3 | none | on | nothing | a hand | told only of the arm's |
+| 13 | 1 | none | 1 s | nothing | a hand | told only of the arm's |
+| 14 | 1 | none | on | nothing | a hand | told only of the arm's |
+| 15 | 11 | none | 0 s | nothing | a hand | told only of the arm's |
+| 16 | 1 | none | none | nothing | nothing | told of none |
+| 17 | 5 | none | none | nothing | nothing | told of none |
+| 18 | 3 | none | none | nothing | nothing | told of none |
+| 19 | 1 | none | none | nothing | nothing | told of none |
+| 20 | 1 | none | none | nothing | nothing | told of none |
+| 21 | 1 | none | none | nothing | nothing | told of none |
+| 22 | 1 | none | none | nothing | nothing | told of none |
+| 23 | 2 | none | none | nothing | nothing | told of none |
+| 24 | 2 | none | none | nothing | nothing | told of none |
+| 25 | 2 | none | none | nothing | nothing | told of none |
+| 26 | 1 | none | none | nothing | nothing | told of none |
+| 27 | 2 | none | none | nothing | nothing | told of none |
+| 28 | 1 | none | none | nothing | nothing | told of none |
+| 29 | 5 | none | none | nothing | nothing | told of none |
+| 30 | 2 | none | none | nothing | nothing | told of none |
+| 31 | 2 | none | none | nothing | nothing | told of none |
+| 32 | 4 | none | none | nothing | nothing | told of none |
+| 33 | 1 | none | none | nothing | nothing | told of none |
+
+| | occasions | the pads within 5 s | the arm within 5 s | neither |
+|---|---:|---:|---:|---:|
+| told of the pads' hand | 0 | 0 | 0 | 0 |
+| told only of the arm's | 15 | 0 | 15 | 0 |
+| told of none | 18 | 0 | 0 | 18 |
+
+told of none: 0 of 18 had by the pads or the arm within 5 s, MISSED
