@@ -548,6 +548,7 @@ impl Ear {
             spoke: another.spoke,
             words,
         });
+        self.lines.cut_short();
         if let Some(turn) = self.lines.ended(another.spoke_us, monotonic_us()) {
             self.say_turn(&turn);
         }

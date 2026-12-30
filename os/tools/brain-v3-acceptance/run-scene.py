@@ -68,6 +68,8 @@ MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
+NEED_AS_IT_RINGS = os.path.join(SCENE_FILES, "need-as-it-rings.model.json")
+ASKED_AT_A_PAUSE = os.path.join(SCENE_FILES, "asked-at-a-pause.model.json")
 YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
 DUE_NO_MODEL = os.path.join(SCENE_FILES, "due-no-model.model.json")
 LIGHT_AT_ITS_LOWEST = os.path.join(SCENE_FILES, "light-at-its-lowest.model.json")
@@ -236,7 +238,13 @@ SCENES = {
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
     "reminder-asked": dict(file="reminder-asked.scene", at="10:00", speed=1,
-                           run=LOOP + ("--mind-script", REMINDER_ASKED)),
+                           run=(*LOOP, "--lamp-speaks", "--mind-script", REMINDER_ASKED)),
+    "asked-at-a-pause": dict(file="asked-at-a-pause.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", ASKED_AT_A_PAUSE)),
+    "need-as-it-rings": dict(file="need-as-it-rings.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
+    "need-and-a-call": dict(file="need-and-a-call.scene", at="10:00", speed=1,
+                            run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
     "light-at-its-lowest": dict(file="light-at-its-lowest.scene", at="10:00", speed=1,
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST,
                                      "--asked-script", os.path.join(SCENE_FILES, "light-at-its-lowest.asked.json"))),
@@ -523,6 +531,12 @@ SCENES = {
     # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
     "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    # Two at the desk, both in view: one goes, both are lost for a moment, one of them calls.
+    "two-one-goes": dict(file="two-one-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-both-lost": dict(file="two-both-lost.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-first-goes": dict(file="two-first-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-second-calls": dict(file="two-second-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-talk-one-calls": dict(file="two-talk-one-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),

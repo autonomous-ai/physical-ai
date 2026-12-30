@@ -1,0 +1,14 @@
+# Somebody else is called, and never the lamp.
+model person get the job
+line a
+wait 200
+sounds 0.70
+wait 300
+words Hey Lynn.
+wait 600
+pause Hey Lynn, I didn't get the job.
+wait 600
+over Hey, Lynn. I didn't get the job.
+wait 3000
+expect answered no
+expect called no

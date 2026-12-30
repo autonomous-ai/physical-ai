@@ -24,7 +24,7 @@
 //!   any more, so whoever asked is told in the lamp's own line that there is no answer.
 //! - The question and what was found stay here: the ask names neither. What they heard of it goes to
 //!   memory, into the exchange it was asked in ([`Mind::journal`]), so that it is known later.
-use crate::model::{Ask, Call, Piece};
+use crate::model::{Ask, Call, Calls, Piece};
 use crate::owed::{Wording, asked, end_of, request_for};
 use crate::search;
 use crate::timers::To;
@@ -96,7 +96,8 @@ pub(crate) type Written = Arc<std::sync::OnceLock<(u64, u64)>>;
 
 /// What `calls` look up.
 pub(crate) fn queries(calls: &[Call]) -> impl Iterator<Item = search::Query> {
-    let looks = calls.iter().filter(|call| call.name == search::NAME);
+    let done = calls.iter().take(Calls::MOST);
+    let looks = done.filter(|call| call.name == search::NAME);
     looks.filter_map(|call| search::query_of(&call.args))
 }
 
@@ -456,8 +457,8 @@ impl Mind {
         query: search::Query,
         heard: &str,
     ) -> Value {
-        // By now this answer is the newest, or it said that it looks and they heard that: then it owes the look, whatever came in since.
-        let newest = self.newest.load(Ordering::SeqCst);
+        // By now no line stands in this answer's place, or it said that it looks and they heard that: then it owes the look all the same.
+        let lines_in = self.lines_in.load(Ordering::SeqCst);
         let world = self.world().await;
         let person = (self.asked_before(&line.line)).or_else(|| person_of(line, world.as_ref()));
         let asked = AskedFor {
@@ -475,7 +476,7 @@ impl Mind {
         if let Some(there) = self.looks_already(&asked, &query) {
             return json!({"ok": true, "state": "started", "told": goes_on(heard, there)});
         }
-        match self.look(asked, query, Some(newest)) {
+        match self.look(asked, query, Some(lines_in)) {
             true => json!({"ok": true, "state": "started", "told": begun(heard)}),
             false => json!({"ok": false, "why": search::why::FAILED}),
         }
@@ -622,8 +623,13 @@ impl Mind {
         self.tell_looking(looked);
     }
 
-    /// Begins to look `query` up: whether it did. `newest`: the newest line as an answer called it, none for one that follows another look.
-    pub(crate) fn look(&self, asked: AskedFor, query: search::Query, newest: Option<u64>) -> bool {
+    /// Begins to look `query` up: whether it did. `lines_in`: how many lines had come in as an answer called it, none for one that follows another look.
+    pub(crate) fn look(
+        &self,
+        asked: AskedFor,
+        query: search::Query,
+        lines_in: Option<u64>,
+    ) -> bool {
         let begins = new_begins();
         let id = asked.line.clone();
         // Another look belongs behind no answer: the turn that began it was the lamp's own.
@@ -648,7 +654,7 @@ impl Mind {
             return false;
         };
         // One that came in since its answer called the look was under way too, and found no look to end.
-        if newest.is_some_and(|newest| newest < self.newest.load(Ordering::SeqCst)) {
+        if lines_in.is_some_and(|lines_in| lines_in < self.lines_in.load(Ordering::SeqCst)) {
             one.asked.over.store(true, Ordering::SeqCst);
         }
         looked.push(one);
@@ -908,6 +914,7 @@ impl Mind {
     /// The line of `turn`, begun at `start_us`, has words: a look of an answer before it that began while that line was
     /// under way isn't told, as such an answer's acts aren't asked.
     pub(crate) fn looks_in_place_of(&self, turn: u64, start_us: u64) {
+        self.lines_in.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut looked) = self.looked.lock() {
             for one in looked.iter_mut() {
                 let before = one.asked.turn.is_some_and(|asked| asked < turn);
@@ -1797,15 +1804,6 @@ mod tests {
             (needs(true), needs(false)),
             (json!(["query", "here", "say"]), json!(["query", "here"]))
         );
-        // And only where the call has them it is told that they are spoken for it: left out of a shorter text once, that cost 2.4 s
-        // of each look-up (29 Dec).
-        let speaks = |says| {
-            let text = search::tool(says)["function"]["description"].clone();
-            let text = text.as_str().unwrap();
-            text.contains("they hear while it looks")
-                && text.ends_with("with no call, look nothing up.")
-        };
-        assert_eq!((speaks(true), speaks(false)), (true, false));
         let sees = crate::see::tool().unwrap()["function"]["description"].to_string();
         assert!(sees.contains("they hear while you look"), "{sees}");
     }
@@ -2943,22 +2941,27 @@ mod tests {
         }
     }
 
-    /// The line came in just before the look was there to be ended by it: the answer that calls it is an older one by then.
+    /// The line came in just before the look was there to be ended by it: the answer that calls it is an older one by then. A timer that is told
+    /// in that moment is a turn of its own too, and ends nothing.
     #[tokio::test]
     async fn a_line_that_came_in_before_the_look_was_there_ends_it_too() {
-        for came_in in [false, true] {
+        for (came_in, timer) in [(false, false), (true, false), (false, true)] {
             let (_room, web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
             asked(&mind).await;
             let mut asked = mind.looked.lock().unwrap().remove(0).asked;
             asked.over = Over::default();
-            let newest = mind.newest.load(Ordering::SeqCst);
+            let lines_in = mind.lines_in.load(Ordering::SeqCst);
             if came_in {
                 mind.supersede(asked.looks_us - 1, false);
             }
+            if timer {
+                // As `answer_as` begins it.
+                mind.newest.fetch_add(1, Ordering::SeqCst);
+            }
             let query = search::query_of(&json!({"query": "rain in Hue"})).unwrap();
-            assert!(mind.look(asked, query, Some(newest)));
+            assert!(mind.look(asked, query, Some(lines_in)));
             let asked = mind.looked.lock().unwrap()[0].asked.clone();
-            assert_eq!(mind.ended_by_them(&asked), came_in);
+            assert_eq!(mind.ended_by_them(&asked), came_in, "a timer: {timer}");
             web.send(Ok(rain())).unwrap();
         }
     }

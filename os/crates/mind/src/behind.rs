@@ -78,7 +78,7 @@ impl Mind {
 
     /// Whether anybody has heard some of the answer to `line`, by the voice's word: all of one it has, but for one that
     /// stands still before its first word.
-    fn some_was_heard(&self, line: &str) -> bool {
+    pub(crate) fn some_was_heard(&self, line: &str) -> bool {
         let unheard = matches!(self.senses.silent(), Some((of, None | Some(0))) if of == line);
         self.senses.voice_has(line) && !unheard
     }

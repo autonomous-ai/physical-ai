@@ -545,7 +545,16 @@ impl Grown {
     /// The call in `line` was none: it shows nobody there. Among people who talk near an empty desk one false call after the other had
     /// somebody "here" for 215 s, where nobody is after 81 (29 Dec, #13122).
     pub(crate) fn not_called(&mut self, line: &str) {
+        // Whoever came while it stood was told with it, and only then is that told anew: just the newest calls are kept, so of a long visit the
+        // one it began behind may be gone by now. What was called since they came says nothing of the time before.
+        let told = self.here.and_then(|here| here.nobody_since_us);
+        let told_with_it = (self.calls.iter()).any(|(call, at)| call == line && Some(*at) == told);
         self.calls.retain(|(call, _)| call != line);
+        if let Some(here) = (self.here.as_mut()).filter(|here| here.someone && told_with_it) {
+            let before = self.calls.iter().rfind(|(_, at)| *at <= here.since_us);
+            here.nobody_since_us = (self.nobody_was)
+                .map(|since| before.map_or(since, |(_, called)| since.max(*called)));
+        }
     }
 
     /// `since`, or its name's last call where that is later.
@@ -2018,6 +2027,7 @@ impl World {
                 state: turn.state,
                 since_us: turn.since_us,
                 of_a_talk: false,
+                talk_without_it: false,
             },
         ));
         if turn.state == TurnState::Pausing && was != Some(TurnState::Pausing) {
@@ -2436,6 +2446,7 @@ impl World {
             })
             .map(|(_, turn)| WorldTurn {
                 of_a_talk: self.open_lines.said_in_a_talk(now_us),
+                talk_without_it: self.of_a_talk(now_us),
                 ..turn
             });
         let here = grown.here.filter(|_| {

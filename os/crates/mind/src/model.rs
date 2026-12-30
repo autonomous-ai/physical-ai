@@ -1203,6 +1203,14 @@ fn counted(data: &str) -> Option<String> {
     Some(told)
 }
 
+/// When an ask's headers came, its answer began and was whole, from when it was asked, for the journal: between the last two
+/// lies how long the model wrote. One that was cut, or too long, was never whole.
+fn times(heads_ms: u128, began_ms: Option<u128>, whole_ms: Option<u128>) -> String {
+    let began = began_ms.map_or("not begun".to_owned(), |ms| format!("begun at {ms} ms"));
+    let whole = whole_ms.map_or("not whole".to_owned(), |ms| format!("whole at {ms} ms"));
+    format!("headers at {heads_ms} ms, {began}, {whole}")
+}
+
 /// Whether a chunk has no part of the answer in it, as the one that only tells what the ask took ([`counted`]).
 fn only_counts(data: &str) -> bool {
     serde_json::from_str::<Value>(data)
@@ -1259,7 +1267,8 @@ pub struct Calls {
 }
 
 impl Calls {
-    /// The most calls one answer may carry.
+    /// The most calls of one answer that are done. All of them are read: one further is told as not done
+    /// ([`crate::acts::too_many`]), as whoever called it must know that it wasn't.
     pub const MOST: usize = 8;
 
     /// Reads one chunk's call fragments, if any.
@@ -1279,7 +1288,6 @@ impl Calls {
             });
             let open = match open {
                 Some(open) => open,
-                None if self.pending.len() >= Self::MOST => continue,
                 None => {
                     self.pending
                         .push((index, String::new(), String::new(), String::new()));
@@ -1403,11 +1411,12 @@ impl Model for ChatModel {
             let heads_ms = asked_at.elapsed().as_millis();
             let mut began_ms = None;
             let mut tokens = None;
-            let tell = |tokens: Option<String>, began_ms: Option<u128>| {
+            let mut whole_ms = None;
+            let tell = |tokens: Option<String>, began_ms, whole_ms| {
                 let tokens = tokens.unwrap_or_else(|| "tokens not told".to_owned());
-                let began =
-                    began_ms.map_or("not begun".to_owned(), |ms| format!("begun at {ms} ms"));
-                eprintln!("pai-mind: an ask: {sizes}; {tokens}; headers at {heads_ms} ms, {began}");
+                let times = times(heads_ms, began_ms, whole_ms);
+                let by = model.told();
+                eprintln!("pai-mind: an ask: {sizes}; {tokens}; {times}; by {by}");
             };
             let mut partial: Vec<u8> = Vec::new();
             // By when its next piece is to be here. That it is still there, said without one, is none.
@@ -1497,6 +1506,9 @@ impl Model for ChatModel {
                     }
                     // A chunk that says why it stopped, words in it or not, ends it whole.
                     finished |= stops(data.trim_start());
+                    if whole_ms.is_none() && (finished || data.trim() == "[DONE]") {
+                        whole_ms = Some(asked_at.elapsed().as_millis());
+                    }
                     match data_piece(data.trim_start()) {
                         Some(Piece::Done) if data.trim() == "[DONE]" => {
                             if let Some(rest) = words.rest() {
@@ -1506,7 +1518,7 @@ impl Model for ChatModel {
                                 let _ = tx.send(model.in_our_names(asked)).await;
                             }
                             let _ = tx.send(Piece::Done).await;
-                            tell(tokens.take(), began_ms);
+                            tell(tokens.take(), began_ms, whole_ms);
                             // The body read to its end, after the answer is handed on: only
                             // then does the connection go back to the pool for the next line.
                             let _ = tokio::time::timeout(BODY_END_WITHIN, async {
@@ -1537,7 +1549,8 @@ impl Model for ChatModel {
                     }
                 }
                 if too_long || partial.len() > MOST_LINE_BYTES {
-                    tell(tokens.take(), began_ms);
+                    // It may have said why it stopped just before: nobody got it whole all the same.
+                    tell(tokens.take(), began_ms, None);
                     eprintln!("pai-mind: an ask's answer was {TOO_LONG}, and is none: {sizes}");
                     // Closed before another is asked: it would go on beside that one's answer.
                     drop(response);
@@ -1548,7 +1561,7 @@ impl Model for ChatModel {
                     return;
                 }
             }
-            tell(tokens, began_ms);
+            tell(tokens, began_ms, whole_ms);
             // Ended without `[DONE]`: whole only if a chunk said why it stopped.
             let end = if finished {
                 if let Some(rest) = words.rest() {
@@ -1878,6 +1891,14 @@ mod limit {
         let plain = counted(&last(json!({"prompt_tokens": 12})));
         assert_eq!(plain.as_deref(), Some("12 tokens"));
         assert_eq!(counted(&last(Value::Null)), None);
+        assert_eq!(
+            times(616, Some(640), Some(2410)),
+            "headers at 616 ms, begun at 640 ms, whole at 2410 ms"
+        );
+        assert_eq!(
+            times(616, None, None),
+            "headers at 616 ms, not begun, not whole"
+        );
     }
 
     /// The relay's usage limit (#7346) is told from a burst's 429, and its end is read.

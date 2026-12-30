@@ -86,6 +86,9 @@ pub enum Told {
     Better(u64, String, Option<OfTwo>),
     /// The line is over and this is how its reading went. The last.
     Read(Read, Option<OfTwo>),
+    /// For the journal, before the [`Told::Read`] of a line read live: how many words that reader had of it, and how sure it was of
+    /// them on average and of the one it was least sure of. Neither from one that doesn't say.
+    Sure(usize, Option<(f64, f64)>),
     /// As [`Told::Read`], of a line that was read whole in one request.
     Whole(Read, Option<OfTwo>),
     /// For the journal: why it wasn't read live to its end.
@@ -198,6 +201,10 @@ pub async fn read(
         known.then(|| (spoke, words.clone()))
     };
     let mut since_name: Option<SinceName> = None;
+    // How it was begun, to begin it once more should it not be heard: the service, and from where it reads (`Ok`), or where the
+    // name is said, where the line so far is read whole first (`Err`). Taken as it is used: once, so that a reader that is gone
+    // isn't asked without end.
+    let mut once_more: Option<(Service, Result<usize, Option<usize>>)> = None;
     let mut following = false;
     let mut after = Vec::new();
     let write = |text: &str, words: &Words, after: &[Word]| {
@@ -212,6 +219,14 @@ pub async fn read(
             write(text, words, after)
         }),
         None => (first, None),
+    };
+    let sure = |second: Option<&Second>, of_two: &Option<OfTwo>, words: &Words| {
+        let second = second.filter(|_| of_two.as_ref().is_some_and(|of| of.language != language));
+        let of = second.map_or(words, Second::words);
+        let many = of
+            .settled()
+            .map_or(0, |text| text.split_whitespace().count());
+        Told::Sure(many, of.sure().zip(of.least()))
     };
     // Whether the words told at this pause are the second language's.
     let mut in_second = false;
@@ -302,11 +317,13 @@ pub async fn read(
                     }
                     Some(Sound::Following { from, service }) => {
                         following = true;
+                        once_more = Some((service.clone(), Ok(from)));
                         since_name = Some(SinceName::new(service, from));
                         true
                     }
                     Some(Sound::Beside { call, service }) => {
                         following = false;
+                        once_more = Some((service.clone(), Err(call)));
                         since_name = Some(SinceName::beside(service, whole.clone(), sound.clone(), call));
                         true
                     }
@@ -378,10 +395,18 @@ pub async fn read(
             words = after_the_name(&mut since_name, &sound) => match words {
                 Some(followed) if following => after = followed.words,
                 Some(followed) => told(Told::SinceName(followed)),
-                None => {
-                    since_name = None;
-                    told(Told::NotFollowed);
-                }
+                // Not heard. Nobody need pause for it to be read again: a radio never does, and a second call behind one that was
+                // cut out was asked about by nobody.
+                None => match once_more.take() {
+                    Some((service, Ok(from))) => since_name = Some(SinceName::new(service, from)),
+                    Some((service, Err(_))) => {
+                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone(), None));
+                    }
+                    None => {
+                        since_name = None;
+                        told(Told::NotFollowed);
+                    }
+                },
             },
             Some(read) = ahead.join_next(), if ahead_of.is_some() => {
                 if let Ok(read) = read {
@@ -481,6 +506,7 @@ pub async fn read(
                 let read = words.settled().map(|text| write(text, &words, &after));
                 let read = read.map_or(Read::Nothing, Read::Words);
                 let (read, of_two) = surer(second.as_ref(), read, &words, &after);
+                told(sure(second.as_ref(), &of_two, &words));
                 told(Told::Read(read, of_two));
                 return Some((sound, ahead));
             }
@@ -492,6 +518,7 @@ pub async fn read(
             second.answers().await;
         }
         let (read, of_two) = surer(second.as_ref(), Read::Words(all), &words, &after);
+        told(sure(second.as_ref(), &of_two, &words));
         told(Told::Read(read, of_two));
         return Some((sound, ahead));
     }
@@ -773,8 +800,165 @@ mod tests {
         Told::Paused(7, Read::Words(said.into()), None)
     }
 
+    /// A line that follows a cut one, read by a better reader whose first `failing` requests are refused: what was told of the words
+    /// after the name, and how often it was asked.
+    async fn followed_by(failing: usize) -> (Told, usize) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/whole", listener.local_addr().unwrap());
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counts = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let (mut got, mut piece) = (0, [0; 65_536]);
+                while got < 32_000 {
+                    got += socket.read(&mut piece).await.unwrap();
+                }
+                let before = counts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let body = r#"{"results":{"channels":[{"alternatives":[{"transcript":"call",
+                    "words":[{"word":"call","start":0.1,"end":0.4}]}]}]}}"#;
+                let status = if before < failing { "500 No" } else { "200 OK" };
+                let answer = format!(
+                    "HTTP/1.1 {status}\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(answer.as_bytes()).await.unwrap();
+            }
+        });
+        let whole = Whole::new(&service(address)).unwrap();
+        let (to, sounds) = mpsc::unbounded_channel();
+        let call = Sound::Beside {
+            call: None,
+            // The live reader has nothing to add here.
+            service: service("ws://127.0.0.1:1/listen".into()),
+        };
+        for sound in [Sound::Heard(vec![0; 32_000]), call] {
+            to.send(sound).unwrap();
+        }
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = tokio::spawn(async move {
+            read(None.into(), &whole, sounds, |one| drop(tells.send(one))).await
+        });
+        let first = loop {
+            let one = tokio::time::timeout(Duration::from_secs(5), told.recv())
+                .await
+                .expect("nothing was told of what followed")
+                .unwrap();
+            if matches!(one, Told::SinceName(_) | Told::NotFollowed) {
+                break one;
+            }
+        };
+        // Time for a request that shouldn't be made.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        reads.abort();
+        (first, asked.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    /// The live reading breaks off long after the call. What was said until then is read as one recording again: a live reader works
+    /// through old sound hardly faster than it was spoken, so given all since the call it would be that far behind.
+    #[tokio::test]
+    async fn once_more_long_after_the_call_the_live_reader_is_not_given_all_since_then() {
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message;
+        const SECOND: usize = 16_000;
+        let (live, better) = (
+            TcpListener::bind("127.0.0.1:0").await.unwrap(),
+            TcpListener::bind("127.0.0.1:0").await.unwrap(),
+        );
+        let live_at = format!("ws://{}/listen", live.local_addr().unwrap());
+        let whole_at = format!("http://{}/whole", better.local_addr().unwrap());
+        let (tell, mut given) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            for turn in 0.. {
+                let (socket, _) = live.accept().await.unwrap();
+                let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+                let mut samples = 0;
+                // The first breaks off with 25 s of it; what the second gets until nothing more comes is what it has to catch up with.
+                while let Ok(Some(Ok(some))) =
+                    tokio::time::timeout(Duration::from_secs(1), socket.next()).await
+                {
+                    if let Message::Binary(sound) = some {
+                        samples += sound.len() / 2;
+                    }
+                    if turn == 0 && samples >= 25 * SECOND {
+                        break;
+                    }
+                }
+                tell.send(samples).unwrap();
+            }
+        });
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = better.accept().await {
+                tokio::spawn(async move {
+                    let (mut got, mut long, mut piece) = (Vec::new(), None, vec![0; 65_536]);
+                    while long.is_none_or(|long| got.len() < long) {
+                        let more = socket.read(&mut piece).await.unwrap();
+                        got.extend_from_slice(&piece[..more]);
+                        if long.is_none()
+                            && let Some(head) = got.windows(4).position(|four| four == b"\r\n\r\n")
+                        {
+                            let text = String::from_utf8_lossy(&got[..head]).to_lowercase();
+                            let body = text.split("content-length: ").nth(1).unwrap();
+                            let body = body.lines().next().unwrap().parse::<usize>().unwrap();
+                            long = Some(head + 4 + body);
+                        }
+                    }
+                    let body = r#"{"results":{"channels":[{"alternatives":[{"transcript":"call",
+                        "words":[{"word":"call","start":0.1,"end":0.4}]}]}]}}"#;
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                    socket.write_all(answer.as_bytes()).await.unwrap();
+                });
+            }
+        });
+        let whole = Whole::new(&service(whole_at)).unwrap();
+        let (to, sounds) = mpsc::unbounded_channel();
+        to.send(Sound::Heard(vec![0; 5 * SECOND])).unwrap();
+        to.send(Sound::Beside {
+            call: Some(4 * SECOND),
+            service: service(live_at),
+        })
+        .unwrap();
+        let reads = tokio::spawn(async move { read(None.into(), &whole, sounds, |_| ()).await });
+        for _ in 0..26 * 5 {
+            to.send(Sound::Heard(vec![0; SECOND / 5])).unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(given.recv().await.unwrap() >= 25 * SECOND);
+        let again = given.recv().await.unwrap();
+        reads.abort();
+        assert!(
+            again < 5 * SECOND,
+            "{:.1} s of old sound",
+            again as f64 / SECOND as f64
+        );
+    }
+
+    /// A reader that didn't answer once is asked again right away, with nobody pausing.
+    #[tokio::test]
+    async fn what_follows_the_name_is_read_once_more_when_it_was_not_heard() {
+        let (told, asked) = followed_by(1).await;
+        assert!(matches!(told, Told::SinceName(_)), "{told:?}");
+        assert_eq!(asked, 2);
+    }
+
+    /// One that stays gone is asked exactly once more, and then it is said, as before.
+    #[tokio::test]
+    async fn a_reader_that_stays_gone_is_asked_exactly_once_more() {
+        let (told, asked) = followed_by(usize::MAX).await;
+        assert!(matches!(told, Told::NotFollowed), "{told:?}");
+        assert_eq!(asked, 2);
+    }
+
     /// A line of two seconds of speech with a pause after the first, each heard with 200 ms of quiet after it.
     async fn line(live: impl Into<Live>, whole: &Whole) -> Vec<Told> {
+        let mut told = line_and_sure(live, whole).await;
+        told.retain(|one| !matches!(one, Told::Sure(..)));
+        told
+    }
+
+    async fn line_and_sure(live: impl Into<Live>, whole: &Whole) -> Vec<Told> {
         let (says, sounds) = mpsc::unbounded_channel();
         let (tells, mut told) = mpsc::unbounded_channel();
         let mut all = Vec::new();
@@ -810,8 +994,42 @@ mod tests {
         all
     }
 
+    /// Tells on what a line brings, but for what only the journal gets.
+    fn but_the_journal(tells: &mpsc::UnboundedSender<Told>) -> impl FnMut(Told) {
+        move |one| {
+            if !matches!(one, Told::Sure(..)) {
+                tells.send(one).unwrap();
+            }
+        }
+    }
+
     fn words(words: &str) -> Told {
         Told::Read(Read::Words(words.into()), None)
+    }
+
+    /// How many words the line has and how sure their reader was of them, for the journal: nothing where it says none of that.
+    #[tokio::test]
+    async fn how_sure_a_lines_reader_was_of_its_words_is_told_before_them() {
+        let whole = whole("500 Not asked", "").await;
+        let said = sure_of(&[("May you roy", 0.6), ("hey.", 0.5)]).await;
+        let told = line_and_sure(said, &whole).await;
+        let [.., Told::Sure(many, Some((mean, least))), Told::Read(..)] = &told[..] else {
+            panic!("{told:?}");
+        };
+        // The least of all the line's words, not of its last results alone.
+        assert_eq!((*many, (mean * 1_000.0).round(), *least), (4, 575.0, 0.5));
+        let said = sure_of(&[("May you", 0.3), ("roy hey.", 0.9)]).await;
+        let told = line_and_sure(said, &whole).await;
+        assert!(
+            matches!(&told[..], [.., Told::Sure(4, Some((_, least))), Told::Read(..)] if *least == 0.3),
+            "{told:?}"
+        );
+        let unsaid = live(&["May you roy", "hey."], Then::Stays).await;
+        let told = line_and_sure(Some(unsaid), &whole).await;
+        assert!(
+            matches!(&told[..], [.., Told::Sure(4, None), Told::Read(..)]),
+            "{told:?}"
+        );
     }
 
     #[tokio::test]
@@ -1095,7 +1313,7 @@ mod tests {
             spoke: 1.0,
         })
         .unwrap();
-        let reads = read(live, &whole, sounds, |one| tells.send(one).unwrap());
+        let reads = read(live, &whole, sounds, but_the_journal(&tells));
         let ends = async {
             while !matches!(
                 told.recv().await,
@@ -1120,7 +1338,7 @@ mod tests {
         };
         let (says, sounds) = mpsc::unbounded_channel();
         let (tells, mut told) = mpsc::unbounded_channel();
-        let reads = read(live, &whole, sounds, |one| tells.send(one).unwrap());
+        let reads = read(live, &whole, sounds, but_the_journal(&tells));
         let speaks = async {
             for (since_us, spoke) in [(7, 1.0), (8, 2.2)] {
                 says.send(Sound::Speaks).unwrap();
@@ -1305,9 +1523,7 @@ mod tests {
             spoke: 1.0,
         })
         .unwrap();
-        let reads = read(Some(live).into(), &whole, sounds, |one| {
-            tells.send(one).unwrap()
-        });
+        let reads = read(Some(live).into(), &whole, sounds, but_the_journal(&tells));
         let ends = async {
             while !matches!(
                 told.recv().await,
