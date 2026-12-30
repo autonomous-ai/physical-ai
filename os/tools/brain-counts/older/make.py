@@ -1,5 +1,7 @@
 """older-12.json: a story is cut, something else comes in between, and then they want it back, or they don't. older-15.json: the same twelve, and three
-where they tell it to wait instead of speaking over it (Mood 2's 8200491100)."""
+where they tell it to wait instead of speaking over it (Mood 2's 8200491100). older-15-sooner.json: those fifteen, and the last line comes 14 s
+behind the second and not 22. An answer is over after some 9 s, and 13 s behind it the thinking took up the dragon by itself, half a second
+before our line (the play of 30 Dec, 23:32, #13270). In it an owl, heard as "old guy", is a hedgehog. The bars are older-15's."""
 import json
 import pathlib
 
@@ -27,6 +29,17 @@ WAITS = [
 ]
 
 
+SOONER = {"Hey Lamp, tell me a long story about an old owl.": "Hey Lamp, tell me a long story about a hedgehog.",
+          "Hey Lamp, what is the opposite of heavy?": "Hey Lamp, what is the opposite of cold?",
+          "Hey Lamp, and what became of the owl in the end?": "Hey Lamp, and what became of the hedgehog in the end?"}
+
+
+def sooner(case):
+    say = [[after, SOONER.get(words, words)] for after, words in case["say"]]
+    say[-1][0] = 14
+    return {**case, "id": case["id"].replace("older", "sooner"), "say": say}
+
+
 def plan(waits=False):
     voices = ("Samantha", "Daniel", "Karen")
     for at, (story, between, then, back) in enumerate(CASES):
@@ -41,3 +54,4 @@ def plan(waits=False):
 if __name__ == "__main__":
     for name, waits in (("older-12.json", False), ("older-15.json", True)):
         (pathlib.Path(__file__).resolve().parent / name).write_text("[\n" + ",\n".join(json.dumps(one) for one in plan(waits)) + "\n]\n")
+    (pathlib.Path(__file__).resolve().parent / "older-15-sooner.json").write_text("[\n" + ",\n".join(json.dumps(sooner(one)) for one in plan(True)) + "\n]\n")
