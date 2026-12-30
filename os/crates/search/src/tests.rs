@@ -53,23 +53,19 @@ fn only_short_public_fields_are_returned() {
     assert!(results(&Value::Null).is_none());
 }
 
-/// The engine's own score decides whether anything matched: pages it scored all below its bar are nothing found;
-/// one up to it keeps them all; pages with no score (DuckDuckGo's) are as they came.
+/// Each page keeps the engine's own score, and none is left out for it, however low: a page of few links may have the right answer.
+/// One without a score (DuckDuckGo's) is as it came.
 #[test]
-fn pages_the_engine_scored_below_its_own_bar_are_nothing_found() {
+fn every_page_stays_with_its_score() {
     let page =
         |score: Value| json!({"title":"t","url":"https://example.org","content":"c","score":score});
-    let told = |pages: Vec<Value>| results(&json!({"results": pages})).unwrap()["results"].clone();
-    // As for a thing with an invented name (Jade, 29 Dec: five pages, their scores not kept then).
-    assert_eq!(told(vec![page(json!(0.4)), page(json!(1.49))]), json!([]));
-    let kept = told(vec![page(json!(0.4)), page(json!(HIGH_QUALITY))]);
-    assert_eq!(kept.as_array().unwrap().len(), 2);
-    assert_eq!(kept[1]["score"], json!(HIGH_QUALITY));
-    let unscored = told(vec![
-        json!({"title":"t","url":"https://example.org","content":"c"}),
-    ]);
-    assert_eq!(unscored.as_array().unwrap().len(), 1);
-    assert!(unscored[0].get("score").is_none());
+    let told =
+        results(&json!({"results": [page(json!(0.4)), page(json!(1.49)), page(Value::Null)]}))
+            .unwrap();
+    let scores: Vec<&Value> = (told["results"].as_array().unwrap().iter())
+        .map(|page| &page["score"])
+        .collect();
+    assert_eq!(scores, [&json!(0.4), &json!(1.49), &Value::Null]);
 }
 
 /// The scores' line has only numbers: pages, scored, the best and how many reached the bar.

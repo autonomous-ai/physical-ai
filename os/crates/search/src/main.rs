@@ -103,10 +103,9 @@ impl Proxy {
 /// looked a second time, 2 to 3 s more, in 5 of 18 look-ups (the test lamp, 26 Dec).
 const PAGES: usize = 5;
 const PAGE_CHARS: usize = 1_000;
-/// DeepSeek's own bar for a page that matches: its `rerank_score` (0 to 3, relevance with authority and freshness), of
-/// which its API says "scores of 1.5 or above are high quality" (api-docs.deepseek.com/api/search, read 29 Dec). The
-/// provider's documented value, not one tuned here. It finds pages for any words: asked the price of a thing with an
-/// invented name, it gave five, so the lamp heard "found" and never "nothing found" (Jade, 29 Dec 22:19).
+/// What DeepSeek calls a high-quality page: a `rerank_score` (0 to 3, of relevance, authority and freshness) of 1.5 or more
+/// (api-docs.deepseek.com/api/search, read 29 Dec). Counted in the journal and nothing else: it doesn't say that a page under it
+/// matches nothing, and a small shop's right hours may well score less (#13173).
 const HIGH_QUALITY: f64 = 1.5;
 
 fn results(body: &Value) -> Option<Value> {
@@ -139,21 +138,12 @@ fn results(body: &Value) -> Option<Value> {
         })
         .take(PAGES)
         .collect();
-    // Pages the engine itself scored, none of them up to its own bar: it found nothing that matches.
-    let below = |item: &Value| {
-        item["score"]
-            .as_f64()
-            .is_some_and(|score| score < HIGH_QUALITY)
-    };
-    if items.iter().all(below) {
-        return Some(json!({"results": []}));
-    }
     Some(json!({"results": items}))
 }
 
 /// The journal's line of the engine's own scores of one search's pages, as they came: how many pages, how many
 /// scored, the best score and how many reached [`HIGH_QUALITY`]. Numbers only, never the question or a page, so that a
-/// lamp run shows the live scores the bar is judged by.
+/// day on a lamp shows what real questions score.
 fn scored(body: &Value) -> String {
     let pages = body["results"].as_array().map_or(&[][..], Vec::as_slice);
     let scores: Vec<f64> = pages

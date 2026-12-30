@@ -837,7 +837,7 @@ only begins the search, and carries the words the person hears meanwhile (`say`)
 "let me look" without a look. They go unsaid when the model wrote words of its own beside the call. When
 the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a reminder that is due
 (`asked_by`, id `found-…`). That nothing was found is told
-too (`nothing_found`, also when `pai-search` had only pages the engine itself scored below its own bar, DeepSeek's documented `rerank_score` 1.5, its "high quality": DeepSeek finds loose pages for any words, Jade 29 Dec), and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
+too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
 - **Right behind "let me look":** when those words of the call's are all the answer says, what came doesn't wait for
   their end. Its turn is asked for as soon as it is worded, `pai-act` grants it the next break, and the voice makes its

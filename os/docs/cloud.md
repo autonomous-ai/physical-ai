@@ -4129,9 +4129,7 @@ adds the key itself (`pai_cloud::hermes_llm`).
     5}` with the voice's key, the same search the voice's second route uses
     (`second_provider::net::search`), so the person needs no key of their
     own; `summary` is given as `content`, `date` as `publishedDate`, and its
-    `rerank_score` (0 to 3) as `score`, by which `pai-search` tells whether
-    anything matched. That bar is `pai-search`'s alone: the agents' own SearXNG
-    clients, which read this endpoint directly, get every page with its `score`. Within
+    `rerank_score` (0 to 3) as `score`; no page is left out for it. Within
     6 s, its answer at most 512 KiB.
   - **DuckDuckGo then:** when DeepSeek answers 429, 5xx or something
     unreadable, has no page, or the lamp's budget for it is used, the search

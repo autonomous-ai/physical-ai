@@ -531,7 +531,7 @@ câu hỏi hay kết quả vào nhật ký.
 **Cuộc trò chuyện nói rằng nó đang tra, và kể điều tìm được khi đã có** (0.240, `looked.rs`). Lời gọi chỉ
 bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ (`say`): chỉ hỏi mô hình một lần, và không có
 "để mình xem" nào mà không tra. Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
-`pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra (`nothing_found`, cả khi `pai-search` chỉ có những trang mà chính công cụ tìm kiếm chấm điểm dưới ngưỡng của nó: DeepSeek tìm ra trang lỏng lẻo cho bất kỳ từ nào, Jade 29/12; ngưỡng là con số DeepSeek tự công bố, `rerank_score` từ 1.5 là "chất lượng cao"), và cả lý do khi
+`pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
 - **Ngay sau "để mình xem":** khi câu ấy của lời gọi là tất cả những gì câu trả lời nói, điều tìm được không chờ câu ấy
