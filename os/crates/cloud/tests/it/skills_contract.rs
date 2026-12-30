@@ -120,6 +120,7 @@ fn real(skills: Option<skills::Places>) -> Real {
         update_checks: Default::default(),
         restart: None,
         make_skill: None,
+        page_builds: None,
         share: None,
         services: None,
         control: None,

@@ -122,6 +122,9 @@ pub struct Real {
     /// with the skills page (#2813,
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,
+    /// pai-tasks' make socket, for a page built from the app's chat, with
+    /// the skills page and the settings change (`crate::build`).
+    pub page_builds: Option<PathBuf>,
     /// The Skills Store's owner upload, for a made skill sent there
     /// (with the skills page, fourteen-P13).
     pub share: Option<crate::share::Store>,
@@ -443,6 +446,7 @@ pub(crate) fn bare(places: Places, bus: Option<Bus>, build: &str) -> Real {
         restart: None,
         harness_sign_in: None,
         make_skill: None,
+        page_builds: None,
         share: None,
         services: None,
         control: None,
@@ -1045,6 +1049,18 @@ impl Lamp for Real {
         crate::make_skill::is_ready()
     }
 
+    fn page_builds(&self) -> Option<PathBuf> {
+        self.page_builds.clone()
+    }
+
+    fn page_builds_on(&self) -> bool {
+        crate::build::is_on()
+    }
+
+    fn page_builds_ready(&self) -> bool {
+        crate::build::is_ready()
+    }
+
     fn services(&self) -> Option<std::sync::Arc<crate::services::Services>> {
         self.services.clone()
     }
@@ -1423,6 +1439,7 @@ mod tests {
             restart: None,
             harness_sign_in: None,
             make_skill: None,
+            page_builds: None,
             share: None,
             services: None,
             control: None,
@@ -1577,6 +1594,7 @@ mod tests {
             restart: None,
             harness_sign_in: None,
             make_skill: None,
+            page_builds: None,
             share: None,
             services: None,
             control: None,
@@ -1669,6 +1687,7 @@ mod tests {
             restart: None,
             harness_sign_in: None,
             make_skill: None,
+            page_builds: None,
             share: None,
             services: None,
             control: None,
@@ -1796,6 +1815,7 @@ mod tests {
             restart: None,
             harness_sign_in: None,
             make_skill: None,
+            page_builds: None,
             share: None,
             services: None,
             control: None,

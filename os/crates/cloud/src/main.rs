@@ -407,6 +407,11 @@ fn main() -> ExitCode {
         harness_sign_in: pai_cloud::harness_sign_in::Place::product(&account, &key),
         // A skill typed in the app (#2813): only with the skills page.
         make_skill: skills::on_from_environment().then(|| pai_cloud::make_skill::SOCKET.into()),
+        // A page built from the app's chat: with the skills page and the
+        // settings change; off until the owner switches it on, kept by
+        // pai-tasks.
+        page_builds: (skills::on_from_environment() && pai_cloud::settings::on_from_environment())
+            .then(|| pai_cloud::build::SOCKET.into()),
         share,
         services,
         upload,
@@ -431,6 +436,10 @@ fn main() -> ExitCode {
     // `can` names skills.make only while the selected agent is ready (fourteen-P15).
     if let Some(socket) = &lamp.make_skill {
         pai_cloud::make_skill::watch(socket.clone());
+    }
+    // `can` names build.make only while it is on and ready.
+    if let Some(socket) = &lamp.page_builds {
+        pai_cloud::build::watch(socket.clone());
     }
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -474,6 +483,7 @@ fn main() -> ExitCode {
         restart: None,
         harness_sign_in: None,
         make_skill: None,
+        page_builds: None,
         share: None,
         services: None,
         control: None,

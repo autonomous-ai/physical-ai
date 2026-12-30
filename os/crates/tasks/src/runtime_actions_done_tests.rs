@@ -145,7 +145,13 @@ impl ReceiptOwner {
                 clock,
                 incoming,
                 (jobs, outcomes),
-                (current, None, None, std::sync::mpsc::channel().1),
+                (
+                    current,
+                    None,
+                    None,
+                    std::sync::mpsc::channel().1,
+                    crate::skill_make::builds::Shelf::default(),
+                ),
                 paths,
                 (
                     false,

@@ -1,3 +1,11 @@
+cloud/build.rs KINDS	plumbing	the four kinds of a page built from chat that pai-cloud answers and hands to pai-tasks; it decides nothing the lamp does
+cloud/build.rs MOST_ASK_BYTES	safety	the owner's words at most 3000 bytes, refused before pai-tasks is asked; held equal to pai-tasks' own by a test
+cloud/build.rs MOST_PAGE_BYTES	safety	a built page at most 512 KiB, the bound pai-tasks reads back; held equal to pai-tasks' own by a test
+cloud/build.rs MOST_REPLY_BYTES	safety	a build.made reply at most 1 MiB once serialized: rumqttc enforces the broker's CONNACK maximum on what it sends and an oversize publish drops the link; the app's 1.37 MB photo packets are the largest known to pass
+cloud/build.rs MOST_SHORT_BYTES	plumbing	the longest answer read from pai-tasks for build.get, build.set and build.make: a few fields
+cloud/build.rs MOST_TOLD_BYTES	plumbing	the longest build.made answer read from pai-tasks: a 512 KiB page with every byte JSON-escaped at worst, plus room
+cloud/build.rs READY_EVERY	plumbing	how often pai-cloud reads the build switch and Hermes's readiness for system.info's can, as make_skill's readiness is read
+cloud/build.rs WAIT	plumbing	how long pai-cloud waits for pai-tasks' answer on the make socket: make_skill's own WAIT
 cloud/hermes_llm/search.rs ENGINES	plumbing	the names of the two search engines in the answer and the journal, in the order they are asked
 cloud/hermes_llm/search.rs SLOW	plumbing	when the network counts as not answering: the slowest of 272 real searches took 0.95 s from a Mac and of ten on the lamp 1.7 s; the first engine stays asked, and it decides nothing about what the lamp says or does
 cloud/hermes_llm/search.rs WITHIN	plumbing	the 6 s each engine had before, now for both together: a network deadline

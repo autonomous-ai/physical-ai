@@ -211,7 +211,7 @@ lamp says so.
 |---|---|
 | `info` | the identity fields above |
 | `system.info`, `system.version`, `system.network` | V1's shapes: the versions (`firmware`, which the app's About reads, and `build`, both the build the lamp runs now, as `version` says it; `pai-cloud`); the default route's interface, its address, MAC, Wi-Fi name (asked of `iw` within 0.5 s and kept a minute, so a hung `iw` never holds the keepalive; one that outlives its kill, asleep in the Wi-Fi driver, is never waited for: it is reaped at a later ask, and no other `iw` starts while it is there) and gateway; the host's name, device id, uptime, zone and the owner's language (`host.language`, #4473: `en`, `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es` from setup's kept `setup/language` on the bus (#10709's A41; the unit starts after `pai-setup-language`, which publishes it at boot, so the first answer as the lamp starts never says `en` for want of it), always said, `en` with none kept or one it doesn't know, so the app tells English from a lamp too old to say). The app can read this information without asking the speech service. `mic.get` uses the state kept on the bus |
-| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `PAI_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `PAI_SKILL_SECRETS=on` while `pai-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set`, `led.privacy.get`/`led.privacy.set` with `PAI_PRIVACY_LIGHT=on` and `PAI_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` (#6543), `services`/`services.list` while `pai-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `PAI_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while pai-control's admin socket is there), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
+| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `PAI_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `PAI_SKILL_SECRETS=on` while `pai-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set`, `led.privacy.get`/`led.privacy.set` with `PAI_PRIVACY_LIGHT=on` and `PAI_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` (#6543), `services`/`services.list` while `pai-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `PAI_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while pai-control's admin socket is there, `build.get`/`build.set`/`build.made` with the skills page and `PAI_SETTINGS_CHANGE=on` and `build.make` only while the owner's switch is on and Hermes is ready, "A page built from chat"), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
 | `system.info`'s `hardware` | `{"hat", "body", "hat_from", "sound_cards"?}`, fixed words only (`v1`, `v2`, `unknown`; `board`, `factory`, `none`; `c-media`, `respeaker-lite`, `basic-dac`, `usb-mic`), as lamp-update last said on `update/status` ([updates.md](updates.md#the-lamps-hardware)). Only told: nothing on the lamp decides by it. No field from a lamp-update that does not say it |
 | `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while pai-control's admin socket is there (check `control.clients` → `listening` for network access), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of pai-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a pai-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
 | `system.info`'s `recovery` | `true` while a `pai-setup recover` that opens the hotspot on a loss runs (#3020; none does now; its file `/run/pai-setup-recover/on`): a lamp whose saved network is gone opens setup's hotspot after 90 s, so the app may name that step. No field otherwise, read as before. The app keeps the last one it heard, for a lamp it can't ask |
@@ -251,6 +251,7 @@ lamp says so.
 | `skills.seen_more` (`{"name", "allow": bool}`) | with `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543, "The owner's yes to a skill's seen_more" below): the owner's yes to the skill hearing `humans/doing_more` (when they last looked tired, worked at the desk and at what, or celebrated), given (`allow` true) or taken back, asked of root's manage helper as the camera's is and kept in `pai-skills`' `seen_more`; the reply is `skills.list`'s, read after it, with `seen_more: {name, allowed}`. A name that is not a skill's is refused, and `allow` that isn't a JSON bool is `allow must be true or false`. Without either switch, V1's "not on this lamp", and `can` doesn't name it |
 | `guard.on`, `guard.off` | with `PAI_GUARD_FROM_APP=on` (#2562, [guard-mode.md](guard-mode.md)): guard mode turned on or off from the owner's app, handed to `pai-skills`' call socket (`/run/pai-skills/call.sock`) as `{"op":"guard","turn":"on"\|"off","deadline_us":...}`, which takes it only with the same switch in its own unit and only from `pai-cloud`'s unit (by `SO_PEERCRED` and cgroup); `pai-cloud` turns nothing itself. `deadline_us` is the moment `pai-cloud` sent the op plus the 2 s it waits (`watch::FROM_APP_WAIT`, shared), on the host's shared monotonic clock (`pai_ipc::monotonic_us`): that socket answers one connection at a time, so an op read at or past it, behind another program's call (pai-tasks', Hermes'; the voice's go on the skills' private `skills/call`), is let go ("guard.on let go: it waited N ms behind another call, past the app's 2 s") and nothing is turned, as the app was told; one with no `deadline_us`, from an older `pai-cloud`, is let go too. `{"guard": "on"}` or `{"guard": "off"}`, or `pai-skills`' reason (the privacy switch closed, its mark not showable, paused under the person's light, not installed), or "guard mode can't be reached on the lamp now". The faint mark still shows, and nothing is counted until the ring confirms it. Without the switch, V1's "not on this lamp" |
 | `skills.make`, `skills.made` | the voice's side always on (#2813, "A skill typed in the app" below; on in the product, fourteen-P15), and named in `can` only while pai-voice's maker answers `ready` (asked every 60 s; the lamp's own model makes it, so the voice says yes at once, and the button can show up to 60 s after pai-voice starts): `skills.make` (`{"words", "request_id"}`, the words at most 7,500 characters, the lamp's one safety bound (#8630), said in `system.info` as `make_skill_most_chars` (and, in bytes at most, `make_skill_most_bytes`), which the app follows with no cap of its own) hands the words to `pai-voice`'s app-make socket (`/run/pai-app-make/make.sock`), which makes the skill as the voice's own; `{"making": true, "request_id"}`, or why not in plain words. `skills.made` (`{"request_id"}`, or `{}` for the newest) tells what became of the app's own ask: `state` (`making`, `on`, `not_kept` with `why`; `left_off` only for an ask from before #5977, when a kept skill waited for a spoken yes), and once kept its `name`, `description`, `version`, `sha256` and `may_use` (the skills page's rows). Nothing from the app puts a skill on: only a spoken yes at the lamp. Without the switches, V1's "not on this lamp" |
+| `build.get`, `build.set`, `build.make`, `build.made` | a page built from the app's chat ("A page built from chat" below), with the skills page and `PAI_SETTINGS_CHANGE=on`, each asked of pai-tasks' make socket: `build.get` (`{}`) is `{"on", "ready", "why"?}`; `build.set` (`{"on"}`) is answered `starting`, then `{"on"}` or a failure (one not of its shape `bad_request` at once, with no `starting`); `build.make` (`{"request_id", "ask"}`) is `{"request_id", "state": "making"}` or a failure; `build.made` (`{"request_id"}`) is `{"request_id", "state"}`, with `files` and `note` once `done`, or `failed` with `too_large` for a page whose reply would be past 1 MiB. `can` names `build.get`, `build.set` and `build.made` with the part, `build.make` only while the owner's switch is on and Hermes is ready. A failure says its code as `error` and as `data.why`. Off until the owner switches it on |
 | `skills.upload.<upload_id>` (`upload_id` the first 16 lowercase hex of the file's SHA-256; no file inline) | with `PAI_SKILL_UPLOAD=on` and the skills page, and the same switch in `pai-voice`'s unit ("A skill added from a file" below); `can` names it `skills.upload`: answered `starting` at once, which keeps the file on the backend; the file is taken from the backend's `get-message` for that kind, checked and handed to `pai-voice`, and a second reply of the same kind follows once it settles: `success` with `{"state": "on", "upload_id", "added": "file", "uploaded": true, "name", "description", "version", "sha256", "may_use"}` once it is on (at once, with no spoken yes, since #5977), with `"asks_left_out": [{"phrase", "why"}]` too when `pai-voice` left any of its trigger phrases out of its asks (`PAI_MADE_SKILL_ASKS`; absent with none), or `failure` with why (a check, or not put on at the lamp). Either deletes the file on the backend; with no reply it is gone after a day. Nothing from the app puts it on |
 | `attach.<id>` (`id` the first 16 lowercase hex of the attachment's SHA-256; nothing inline) | with `PAI_ATTACHMENTS=on` (#7659, off unless set), in `pai-cloud`'s and `pai-voice`'s units; `can` names it `attach` ("A photo or a text from the app" below): answered `starting` at once; the attachment is taken from the backend's `get-message` for that kind, checked, written to `/run/pai-attachments/<id>` and told on `attachments/arrived`; a second reply of the same kind follows, `success` with `{"id", "kind", "bytes"}` or `failure` with why, so the backend deletes its copy. Off, refused as any kind this lamp doesn't take |
 | `faces.add_photo` (`{"name", "photo"}`, the photo a JPEG in base64, at most 8 MiB) | with `PAI_PHOTO_FACES=on` (#1968, "A face from the app's photo" below): the photo is handed to the eyes, which keep its face **unconfirmed** until its person says yes at the lamp. `{"added": NAME, "unconfirmed": true}`, or `{"remembered": NAME}` for a face already theirs; else the eyes' reason in plain words. Without the switch, V1's "not on this lamp" |
@@ -1254,6 +1255,96 @@ command's plain words), the kinds' gates in `answer::tests`,
 `tools/played/make-skill-test.sh`'s app arms (kept with the same SHA-256,
 then on or still off; another SHA-256, or on in the no arm, fails the check
 and the run; no `CLOUD` changes nothing; no Python on the lamp).
+
+## A page built from chat (`build.get`, `build.set`, `build.make`, `build.made`)
+
+The owner types "build me …" in the app's assistant, and the lamp's Hermes
+writes one self-contained web page for it. The app renders the page in a
+sandboxed web view and takes the picture itself: the lamp has no screen
+([hardware.md](hardware.md)) and no browser, and no route carries a
+picture from the lamp to the app, while a page is text, which a reply
+carries. pai-cloud keeps nothing of it: each kind is asked of pai-tasks'
+make socket (`/run/pai-tasks/skill-make.sock`, `crate::build`), where the
+build runs the way a make does ([tasks.md](tasks.md), "A page built from
+the app's chat").
+
+- **There** with the skills page and `PAI_SETTINGS_CHANGE=on` (on in the
+  product): `build.set` is answered twice, as a change after setup is
+  (`settings::Changes::start_with`), its result said, acknowledged and said
+  again on the next connection the same way. No switch of its own: ARM64 CI
+  refuses a new boolean `PAI_*` ([switches.md](switches.md)).
+- **Off until the owner switches it on.** pai-tasks keeps the switch, and
+  takes it on only while Hermes is the lamp's agent and takes makes.
+  Turning it on in the app is the owner's consent, as the `agent` grant is
+  ([control.md](control.md)); the app's assistant asks before every
+  `build.make`, as it asks before a make.
+- **`can`:** `build.get`, `build.set` and `build.made` while the part is
+  there, so a page already built is still fetched after the switch goes
+  off or a readiness poll is missed; `build.make` only while the switch is
+  on and a build could be made, as pai-tasks said last (asked at start and
+  every 60 s, `build::watch`, and at each `build.get` and `build.set`):
+  the same rule as `skills.make`'s. It is still taken with the part alone,
+  so an app that asks anyway hears pai-tasks' own `off` or `not_ready`.
+- **`build.get`** (`{}`): `{"on", "ready", "why"?}`; `why` is `no_agent`
+  (the lamp's agent is known, and it isn't Hermes), `agent_unknown` (not
+  known yet: Harness not set up, or no lamp target right after boot; not
+  ready, and asked again in a minute it may be), `agent_not_ready` (it is
+  Hermes, and its make lines are missing from its namespace, or its make
+  path refuses now) or `off`. Ready says no more than that: a Hermes whose
+  model doesn't answer still reads ready, and its builds end `failed` with
+  `run_failed`.
+- **`build.set`** (`{"on": bool}` and nothing else; any other shape is
+  `failure` with `bad_request` at once, with no `starting`): `starting`,
+  then `success` with `{"on"}`, or `failure`: `no_agent`, `agent_unknown`
+  or `agent_not_ready` for `on` while not ready, `unsaved`, `unreached`.
+  Off is always taken. They are asked of pai-tasks one at a time, in the
+  order they came, each once the last is answered and its result kept
+  (`settings::Changes::start_with`), so a fast on then off ends off and
+  their results are said in that order; each answer tells the state it
+  kept.
+- **`build.make`** (`{"request_id", "ask"}` and nothing else; the id 8 to
+  64 bytes of `[A-Za-z0-9_-]`, the ask the owner's words, not blank, at most
+  3,000 bytes of UTF-8): `{"request_id", "state": "making"}`, or `failure`:
+  `off`, `busy` (one build or skill make at a time), `not_ready`,
+  `bad_request` (checked here first, pai-tasks never asked) or
+  `unreached`. The same id again starts nothing and is `making`.
+- **`build.made`** (`{"request_id"}`): `{"request_id", "state"}`: `making`;
+  `done` with `files: [{"path": "index.html", "text"}]`, the page whole
+  (one file, its CSS and JavaScript inline, at most 512 KiB of UTF-8), and
+  `note`, the agent's one line; `failed` with `why` (`timeout` past 10
+  minutes, `too_large`, `no_page`, `not_text`, `run_failed`); or
+  `unknown` (never asked, past the 8 newest, 24 hours after its end, a
+  forget since, or pai-tasks started again since). Anything else the
+  agent wrote stays on the lamp, unread.
+- **A failure** says its code as V1's `error` and as `data.why`
+  (`build::with_why`).
+- **Size:** pai-tasks' answer to `build.made` is read up to 3 MiB and
+  64 KiB (`build::MOST_TOLD_BYTES`, the largest page with every byte
+  escaped at worst). The reply sent on `fd_channel` is at most 1 MiB
+  (`build::MOST_REPLY_BYTES`, `build::carried`): rumqttc holds what it
+  sends to the broker's own maximum packet size (its CONNACK), which the
+  lamp doesn't know, and a publish past it drops the link, the reply lost
+  and, with a clean start, every later poll's reply again. The largest
+  packets known to be carried are the app's photos, about 1.37 MB. A page
+  within 512 KiB whose reply escapes past 1 MiB (quotes are two bytes in
+  JSON, control characters six) is told `failed` with `too_large` in its
+  place; most pages' replies are about the page's size.
+- **Privacy:** the ask, the note and the page are never in the journal;
+  it says only the request id, and the switch's changes.
+
+Tests: `build::tests` (the bounds pai-tasks takes, held equal; a request
+not of its shape refused before pai-tasks is asked; each kind handed over
+and its answer told, a file but `index.html` refused, its one file with no
+text refused; the largest page escaped at worst read whole; a reply past
+1 MiB told `too_large`; `data.why` for these kinds alone),
+`answer::tests::a_page_built_from_chat_is_named_by_its_part_its_switch_and_hermes`
+(`can` in every state),
+`answer::tests::the_owners_build_switch_is_answered_twice_and_refused_on_while_not_ready`,
+`answer::tests::a_built_pages_reply_is_never_past_what_the_broker_carries`
+(through `online::reply`) and
+`settings::tests::jobs_started_together_end_in_the_order_they_were_started`
+(made and said in the order asked, a slow first before a quick second,
+and one that panics letting the next go).
 
 ## The skills page (#1722, `skills.list`, `skills.remove`, `skills.off`, `skills.on`, `skills.camera`, `skills.install`, `skills.files`)
 

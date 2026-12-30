@@ -1247,6 +1247,7 @@ impl Outcome {
                 data.insert(field.into(), json!(value));
             }
         }
+        crate::build::with_why(&mut reply, &self.kind, &self.result);
         reply
     }
 }
@@ -1283,6 +1284,50 @@ pub struct Changes {
     /// the link is made again: [`WIFI_RESULT_ACK_WAIT`], shorter only in
     /// this file's tests (#1806).
     result_ack_wait: Duration,
+    /// [`Changes::start_with`]'s jobs, one at a time in the order taken.
+    turns: Arc<Turns>,
+}
+
+/// Jobs run one at a time, in the order their turns were taken: a turn is
+/// taken as the app's message is answered, in the order the messages came,
+/// and its job waits until every earlier one has ended.
+#[derive(Debug, Default)]
+struct Turns {
+    /// The turns taken, and the turns ended.
+    count: Mutex<(u64, u64)>,
+    ended: std::sync::Condvar,
+}
+
+impl Turns {
+    fn take(&self) -> u64 {
+        let mut count = self.count.lock().unwrap_or_else(|held| held.into_inner());
+        count.0 += 1;
+        count.0 - 1
+    }
+
+    /// Waits for `turn`, then holds it until the guard goes, also in a panic.
+    fn wait(self: &Arc<Self>, turn: u64) -> Turn {
+        let mut count = self.count.lock().unwrap_or_else(|held| held.into_inner());
+        while count.1 < turn {
+            count = self
+                .ended
+                .wait(count)
+                .unwrap_or_else(|held| held.into_inner());
+        }
+        Turn(self.clone())
+    }
+}
+
+/// A turn held: its end lets the next go.
+struct Turn(Arc<Turns>);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let mut count = self.0.count.lock().unwrap_or_else(|held| held.into_inner());
+        count.1 += 1;
+        drop(count);
+        self.0.ended.notify_all();
+    }
 }
 
 impl Changes {
@@ -1321,6 +1366,7 @@ impl Changes {
             preview_busy: Arc::default(),
             done: Arc::default(),
             result_ack_wait: WIFI_RESULT_ACK_WAIT,
+            turns: Arc::default(),
         })
     }
 
@@ -1656,6 +1702,33 @@ impl Changes {
         });
     }
 
+    /// `job`'s result, made on a thread of its own, kept for [`Self::take`]
+    /// as the helper's are, so it is said, acknowledged and said again on
+    /// the next connection the same way: `build.set`, whose result is
+    /// pai-tasks' (`crate::build`), never the helper's. One at a time, in
+    /// the order they were started, each result kept before the next
+    /// begins: the app's quick "on" then "off" ends off.
+    pub fn start_with(
+        &self,
+        kind: &str,
+        job: impl FnOnce() -> Result<Option<Value>, String> + Send + 'static,
+    ) {
+        let (done, kind) = (self.done.clone(), kind.to_owned());
+        let (turns, turn) = (self.turns.clone(), self.turns.take());
+        std::thread::spawn(move || {
+            let _turn = turns.wait(turn);
+            let result = job();
+            if let Ok(mut done) = done.lock() {
+                done.push(Outcome {
+                    kind,
+                    result,
+                    request_id: None,
+                    code: None,
+                });
+            }
+        });
+    }
+
     /// The results come since the last call, oldest first. A Wi-Fi
     /// change's are held while its relink is wanted or being made: they go
     /// out only on the link made after it.
@@ -1702,6 +1775,47 @@ pub fn display_name(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    /// `build.set`s asked together are made one at a time, in the order
+    /// they were asked, and said in that order: a quick "on" then "off"
+    /// ends off (Reviewer 1 on #13068). One that panics lets the next go.
+    #[test]
+    fn jobs_started_together_end_in_the_order_they_were_started() {
+        let changes = Changes::new("/nonexistent/settings.sock", Duration::from_secs(1));
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        for (n, slow) in [(0, 150), (1, 0), (2, 50), (3, 0)] {
+            let ran = ran.clone();
+            changes.start_with("build.set", move || {
+                std::thread::sleep(Duration::from_millis(slow));
+                ran.lock().unwrap().push(n);
+                Ok(Some(json!({ "n": n })))
+            });
+        }
+        changes.start_with("build.set", || panic!("a job that panics"));
+        changes.start_with("build.set", || Ok(Some(json!({ "n": 4 }))));
+        let began = Instant::now();
+        let mut said = Vec::new();
+        // The one that panicked says nothing.
+        while said.len() < 5 && began.elapsed() < Duration::from_secs(10) {
+            said.extend(changes.take().into_iter().map(|outcome| outcome.result));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(*ran.lock().unwrap(), [0, 1, 2, 3]);
+        let told: Vec<_> = said
+            .iter()
+            .map(|result| {
+                result
+                    .as_ref()
+                    .ok()
+                    .and_then(|value| value.as_ref()?["n"].as_u64())
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [Some(0), Some(1), Some(2), Some(3), Some(4)],
+            "{said:?}"
+        );
+    }
 
     /// #2094, the contract on #2094 (11:1x): every keys request but one on
     /// a lamp without the switch gets a result, a failure with its code

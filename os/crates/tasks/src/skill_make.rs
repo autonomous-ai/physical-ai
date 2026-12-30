@@ -1,6 +1,8 @@
 //! Personal skill authoring (0.298). For a request from talk or the paired
 //! app, pages::Book has the selected agent write SKILL.md and sends it to
 //! pai-skills for checking and installation. No executable bundle is accepted.
+//! A web page built from the app's chat runs as a make runs, on the lamp's
+//! Hermes alone, off until the owner switches it on ([`builds`]).
 //!
 //! The legacy voice protocol, kept for older callers, follows below.
 //!
@@ -1525,6 +1527,12 @@ pub struct MakeGateway {
     pub pick: Box<dyn Fn() -> Result<MakeAgent, String> + Send + Sync>,
     /// The make's one turn ([`MakeTurn`], the seam).
     pub turn: Arc<dyn MakeTurn + Send + Sync>,
+    /// The lamp's own default agent by its data, nothing started: none
+    /// while Harness isn't set up or has no lamp target yet (right after
+    /// boot), when [`Self::pick`] falls back to the lamp's Hermes whatever
+    /// the agent is. A page build needs it known to be Hermes
+    /// ([`builds`]).
+    pub agent: Box<dyn Fn() -> Option<crate::harness::EngineKind> + Send + Sync>,
 }
 
 impl MakeGateway {
@@ -1556,7 +1564,9 @@ impl MakeGateway {
 
     fn picking(runner: Arc<crate::skill_task::HarnessRunner>, hermes_direct: bool) -> Self {
         let looks = runner.clone();
+        let knows = runner.clone();
         Self {
+            agent: Box::new(move || knows.lamp_engine()),
             pick: Box::new(move || match looks.make_agent()? {
                 Some((engine, true)) => Ok(MakeAgent::Gateway(engine)),
                 Some((engine @ crate::harness::EngineKind::Hermes, false))
@@ -1884,6 +1894,7 @@ pub struct MakeHandOvers {
     pub tries: Option<Arc<crate::make_try::Tries>>,
 }
 
+pub mod builds;
 pub(crate) mod pages;
 
 impl MakeHandOvers {
@@ -1921,13 +1932,19 @@ impl MakeHandOvers {
     /// The socket bound and served on a thread of its own until `stop`, the
     /// socket removed then.
     pub fn start(self, stop: Arc<AtomicBool>) -> std::io::Result<std::thread::JoinHandle<()>> {
-        self.start_reporting(stop, None)
+        self.start_reporting(stop, None, None, builds::Shelf::default())
     }
 
+    /// [`Self::start`], each spoken page's outcome told on `finished`, the
+    /// owner's build switch kept in `build_switch` ([`builds::SWITCH_FILE`];
+    /// none, never on), and the builds' outcomes on `built`, which the
+    /// store's owner clears on a forget ([`builds::Shelf::forget`]).
     pub(crate) fn start_reporting(
         self,
         stop: Arc<AtomicBool>,
         finished: Option<std::sync::mpsc::SyncSender<pages::Update>>,
+        build_switch: Option<PathBuf>,
+        built: builds::Shelf,
     ) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a pai-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);
@@ -1936,12 +1953,24 @@ impl MakeHandOvers {
         if let Some(gateway) = &self.one_path {
             gateway.stop_on(stop.clone());
         }
+        self.serving(
+            stop,
+            pages::Book::reporting(finished).building(build_switch, built),
+        )
+    }
+
+    /// The socket bound and served with `pages` until `stop`.
+    fn serving(
+        self,
+        stop: Arc<AtomicBool>,
+        pages: pages::Book,
+    ) -> std::io::Result<std::thread::JoinHandle<()>> {
         let (listener, binding) = crate::runtime::bind(&self.socket)?;
         let served = std::thread::Builder::new()
             .name("tasks-skill-make".into())
             .spawn(move || {
                 let _binding = binding;
-                self.accept(&listener, &stop, pages::Book::reporting(finished));
+                self.accept(&listener, &stop, pages);
             })?;
         Ok(served)
     }
@@ -1971,7 +2000,7 @@ impl MakeHandOvers {
                 }
             };
             let caller = pai_ipc::caller::of_stream(&stream);
-            let author = pages::From::of(caller.as_ref());
+            let author = (pages.author)(caller.as_ref());
             if author.is_none() && !(this.caller)(caller.as_ref()) {
                 eprintln!(
                     "[pai-tasks] skill make: refused a caller that is not {CALLER_UNIT} (pid {})",
@@ -2851,6 +2880,7 @@ mod tests {
         let make = MakeLine::parse(line).unwrap();
         let gateway = |ended: Result<u64, String>| MakeGateway {
             pick: Box::new(|| Ok(MakeAgent::Gateway(crate::harness::EngineKind::Openclaw))),
+            agent: Box::new(|| Some(crate::harness::EngineKind::Openclaw)),
             turn: Arc::new(CutTurn {
                 answer: "```skill.toml\nkind = \"installable\"\n```",
                 ended,
