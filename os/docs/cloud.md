@@ -2308,7 +2308,7 @@ Every report has:
   segfault, an OOM kill, the watchdog) writes no note: it says only
   `result` and `signal`. pai-body writes a note for every stop it
   decides; pai-body, pai-act, pai-controls, pai-eyes,
-  pai-schedule, pai-skills, pai-tasks and pai-memory install the panic
+  pai-mind, pai-schedule, pai-skills, pai-tasks and pai-memory install the panic
   hook. A unit with no runtime folder of its own (no `RuntimeDirectory=`)
   has nowhere to keep one, so its hook writes nothing. Added
   fields, so still `lamp-report/1`.

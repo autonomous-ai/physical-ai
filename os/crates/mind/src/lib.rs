@@ -1400,6 +1400,8 @@ pub struct Mind {
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
     /// The model for a question that an answer waits for ([`Self::at_once_with`]).
     at_once: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The same for one that may think first ([`Self::thinks_of_a_rest_with`]).
+    thinks_of_a_rest: std::sync::OnceLock<Arc<dyn Model>>,
     /// The lines heard lately, as the judge is told them ([`asked_for`]).
     heard: asked_for::Heard,
     /// The one outstanding question about context for a worker.
@@ -1491,7 +1493,7 @@ and what you can do instead.\n",
 - They answer the question you asked. You: \"Oh, nice.\"\n\
 - They say \"Lamp\" and nothing else. You turn to them: \"Mm-hm?\"\n\
 - They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"\n\
-- They ask what time it is. You: \"Ten past twelve.\"\n\
+- They ask what time it is. You: \"Twelve ten.\"\n\
 - They ask what you told them about something. You call recall with its words, and then you tell them \
 what you said.\n\
 - They ask what they wanted you to remember yesterday. You call recall with that day alone, and then you \
@@ -2025,6 +2027,7 @@ impl Mind {
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
             at_once: std::sync::OnceLock::new(),
+            thinks_of_a_rest: std::sync::OnceLock::new(),
             heard: asked_for::Heard::default(),
             job_question: Default::default(),
             jobs: Default::default(),

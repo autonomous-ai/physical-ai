@@ -4981,7 +4981,7 @@ with none read under this passing id, and once the camera closed.
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
   and SHA-256, at `/opt/pai/eyes/models/silero_vad_16k_op15.onnx` or
   `PAI_EYES_SPEECH_OWN_MODEL`), computed here from the file's own numbers
-  (`own_speech::silero`; tract only parses the file), runs on a thread of
+  (`pai_silero::network`; tract only parses the file), runs on a thread of
   its own on `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
   probability per 32 ms window with its state carried. A span opens after 2
   windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
@@ -5059,7 +5059,7 @@ with none read under this passing id, and once the camera closed.
   alone) the gate stays open and the running-mean veto lets 329 and 328 of
   332 alone silent seconds through on the two runs, about 99% (about 90%
   with the second round's spans). Host tests
-  (`own_speech::tests`, `own_speech::silero::tests`; with the model, which
+  (`own_speech::tests`, `pai_silero::network::tests`; with the model, which
   is not in git, the network against ONNX Runtime and against tract to
   1e-5). On lamp-6baf it was the line of #10098's
   switched-on set in both live runs, through the lamp's microphone with
@@ -5173,7 +5173,7 @@ with none read under this passing id, and once the camera closed.
       from) for about 0.68 M multiply-adds. The 15 Dec port of
       the same graph, a frame at a time, read about 2.7 MB of weights a
       window and saved only 11% on those cores (Cortex-A55), so the weights'
-      trips from memory look to be the cost there. `own_speech::silero`
+      trips from memory look to be the cost there. `pai_silero::network`
       computes the pinned file's 84-node graph itself, from its own
       initializers (the pin by size and SHA-256 as before; a file whose
       nodes' operations are not the pinned graph's, `silero::GRAPH`, is
@@ -5224,7 +5224,7 @@ with none read under this passing id, and once the camera closed.
         eyes' own A/B with the face clip and a voice
         (`data/silero-fast-20261217/run.sh`) is still owed and comes here
         before the merge.
-      Host tests (`own_speech::silero::tests`, in CI: the network against
+      Host tests (`pai_silero::network::tests`, in CI: the network against
       the graph written out node by node in f64 with made-up weights and
       the real window's basis, window after window with the state carried,
       to 1e-5; the FFT's magnitudes against the basis's; a basis not the

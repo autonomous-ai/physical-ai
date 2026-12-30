@@ -233,6 +233,12 @@ pub fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
     words.into()
 }
 
+/// Whether `text` begins with all the words of `first`, and has more.
+pub(super) fn goes_on_behind(text: &str, first: &str) -> bool {
+    let (text, first) = (plain(text), plain(first));
+    text.len() > first.len() && text.starts_with(&first)
+}
+
 /// What kind of opening `text` has, for the journal: never a word of it.
 pub fn opens_with(text: &str) -> &'static str {
     match first_two(&plain(text)) {

@@ -99,7 +99,7 @@ pub const TAP_FRESH_US: u64 = 2_000_000;
 /// the test lamp, 24 Dec.
 const HEARD_BEFORE_WORDS_US: u64 = 3_000_000;
 /// A line whose words, or their absence, are never said is given up this long after its end, or, with
-/// no end said either, after it began.
+/// no end said either, after it was last said to be open.
 const LINE_LONGEST_US: u64 = 60_000_000;
 /// Lines remembered, judged or not, so a line said again every 100 ms on
 /// `hearing/turn` is judged once.
@@ -333,6 +333,8 @@ pub struct AtAPause {
     pub since_us: u64,
     /// How long no word had come each time the model said they were in the middle of it.
     pub waited: Vec<Duration>,
+    /// The words at a pause before this one, if the model had said there that they had finished: more words came since.
+    pub said_done: Option<String>,
     /// Nothing was asked of this pause yet.
     pub first: bool,
     /// The answer is begun now, beside the questions: the lamp may well be meant ([`Call::may_be_meant`]), and it wasn't begun here yet.
@@ -373,6 +375,9 @@ struct Line {
     /// Its body moved or a skill ran as it began, or before it ended: the
     /// lamp turns to who speaks, and they say stop.
     over_a_move: bool,
+    /// When it was last said to be open. Given up by its beginning, a line of 97 s that read "Hello, Lamp" and a question was
+    /// not called: it had been judged without a word (#13196, 30 Dec).
+    open_us: u64,
     /// When it ended, once said.
     ended_us: Option<u64>,
     /// When its first words came, while it was still open.
@@ -585,6 +590,7 @@ impl Call {
         self.lines.push_back(Line {
             id: line.to_owned(),
             start_us: since_us,
+            open_us: since_us,
             // Its sound is gone: nothing waits on its verdict.
             judged: state == TurnState::Ended,
             over_words: self.spoke_at(since_us) || asked.is_some_and(|heard| heard.of_words),
@@ -640,6 +646,13 @@ impl Call {
             self.lines.pop_front();
         }
         self.take_back_pauses();
+    }
+
+    /// `line` was said to be open still at `at_us`: its words may yet come.
+    pub fn still_open(&mut self, line: &str, at_us: u64) {
+        if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
+            known.open_us = known.open_us.max(at_us);
+        }
     }
 
     /// Whether `line` is one of those remembered.
@@ -778,6 +791,11 @@ impl Call {
                 || matches!(pause.to, ToWhom::Said(Answer::ForTheLamp | Answer::ByName));
             let begins = !waits && (first || was_behind && is_the_lamps);
             pause.asked = true;
+            let now = pause.heard.words.as_deref().unwrap_or_default();
+            // Read otherwise since, nobody can say which words came behind it.
+            let said_done = (line.own.iter().rev().find(|own| own.done))
+                .and_then(|own| own.heard.words.clone())
+                .filter(|words| asked::goes_on_behind(now, words));
             if !waits {
                 pause.asked_of = Some(pause.heard.clone());
                 // Its service has the one question, and not yet this one.
@@ -788,6 +806,7 @@ impl Call {
                 until_us: pause.until_us,
                 since_us: pause.quiet_since(),
                 waited: pause.waited(),
+                said_done,
                 first,
                 begins,
                 to_whom,
@@ -812,6 +831,7 @@ impl Call {
                     waited: waited
                         .map(|at| Duration::from_micros(at - own.since_us))
                         .collect(),
+                    said_done: None,
                     first: false,
                     begins: false,
                     to_whom: false,
@@ -2741,7 +2761,7 @@ impl Call {
             return Some((called, None));
         }
         let start_us = line.start_us;
-        let last_us = line.ended_us.unwrap_or(start_us);
+        let last_us = line.ended_us.unwrap_or(line.open_us);
         let score = self.best_hearing(line).map(|(_, score)| score);
         let tapped = self.taps.iter().any(|&at_us| {
             at_us <= start_us.saturating_add(TAPPED_INTO_US)

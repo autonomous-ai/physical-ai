@@ -78,6 +78,15 @@ fn next_step(steps: &mut pai_bus::Subscriber, program: &mut Running) -> ThoughtS
     }
 }
 
+/// `picture` with a room that is quiet and busy in turn, for a test that wants one thought after the other: with nothing new none begins (the
+/// product owner, 30 December).
+fn stirring(picture: &serde_json::Value) -> serde_json::Value {
+    let mut picture = picture.clone();
+    let busy = (monotonic_us() / 300_000).is_multiple_of(2);
+    picture["room"] = if busy { "busy" } else { "quiet" }.into();
+    picture
+}
+
 #[test]
 fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let root = root("thp");
@@ -568,7 +577,7 @@ fn nonstop_steps_back_to_back() {
         let stop = std::sync::Arc::clone(&stop_world);
         thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                let _ = world.publish_json(monotonic_us(), &picture);
+                let _ = world.publish_json(monotonic_us(), &stirring(&picture));
                 thread::sleep(Duration::from_millis(200));
             }
         })
@@ -731,7 +740,9 @@ fn a_lines_better_words_take_the_first_ones_place() {
             let line = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false},
                 "start_us": began_us, "words": words, "again": again});
             lines.publish_json(monotonic_us(), &line).unwrap();
-            world.publish_json(monotonic_us(), &picture).unwrap();
+            world
+                .publish_json(monotonic_us(), &stirring(&picture))
+                .unwrap();
             thread::sleep(Duration::from_millis(100));
         }
     };
@@ -900,7 +911,7 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
                 .unwrap();
             while !stop.load(Ordering::Relaxed) {
                 let now = monotonic_us();
-                let _ = world.publish_json(now, &picture);
+                let _ = world.publish_json(now, &stirring(&picture));
                 let n = count.load(Ordering::Relaxed);
                 if n > 0 {
                     let run = "a".to_owned();
@@ -992,15 +1003,18 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
     serving.join().unwrap();
 }
 
-/// While nobody is there, a hand on its arm and a line from behind are each the change that the next step is; with somebody
-/// there both are only told in it. The program itself, from the bus to the step (`docs/when-it-thinks.md`, step 1).
+/// With nothing new no step comes. A hand on its arm and a line from behind begin one each: while nobody is there each is the change that the
+/// step is, with somebody there it is told in it. The program itself, from the bus to the step (`docs/when-it-thinks.md`, step 1).
 #[test]
 fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let root = root("tha");
     let bus = Bus::new(root.path()).unwrap();
     let files = tempfile::tempdir().unwrap();
-    let turn = serde_json::json!({"again": true, "first_ms": 50, "every_ms": 1, "say": RECORD});
+    // It feels and wishes nothing: how an act of its own ended would be something new, and one thought more.
+    let rests = RECORD.split("actions:").next().unwrap();
+    let rests = rests.replace("mood: calm", "mood: still") + "actions: none";
+    let turn = serde_json::json!({"again": true, "first_ms": 50, "every_ms": 1, "say": rests});
     let script = serde_json::json!({"turns": [turn]}).to_string();
     let standin =
         pai_model_standin::Standin::start(pai_model_standin::Script::parse(&script).unwrap())
@@ -1026,6 +1040,10 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
         .unwrap();
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let topic = pai_msgs::CallVerdict::TOPIC;
+    let mut verdicts = bus
+        .publisher_declared(topic, &pai_msgs::CallVerdict::declaration(), "mind")
         .unwrap();
     let (stop, there) = (AtomicBool::new(false), AtomicBool::new(false));
     let picture = |someone: bool| {
@@ -1058,37 +1076,59 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
                 .unwrap(),
         );
         next_step(&mut steps, &mut program);
-        for (someone, ids) in [(false, [Some("hand-1"), Some("line-1")]), (true, [None; 2])] {
-            there.store(someone, Ordering::Relaxed);
-            // Somebody who is there now is a change of its own, so these are let by.
-            for _ in 0..4 {
-                next_step(&mut steps, &mut program);
+        // The steps that come until none has for a second and a half.
+        let mut until_still = || {
+            let mut came = Vec::new();
+            while let Some(message) = steps.recv(Duration::from_millis(1_500)).unwrap() {
+                came.push(message.parse::<ThoughtStep>().unwrap());
+                assert!(came.len() < 9, "it thinks on with nothing new");
             }
-            for (n, id) in ids.into_iter().enumerate() {
+            came
+        };
+        for (someone, hand, line) in [(false, "hand-1", "line-1"), (true, "hand-2", "line-2")] {
+            there.store(someone, Ordering::Relaxed);
+            // Somebody who is there now is a change of its own. Then nothing is new, and nothing is asked.
+            until_still();
+            for id in [hand, line] {
                 let now = monotonic_us();
-                if n == 0 {
+                if id == hand {
                     let event = WorldEvent {
                         kind: WorldEventKind::HandOn,
                         at_us: now,
-                        r#ref: Some("hand-1".into()),
+                        r#ref: Some(id.into()),
                         since_us: None,
                     };
                     events.publish_json(now, &event).unwrap();
                 } else {
-                    let line = serde_json::json!({"line": if someone { "line-2" } else { "line-1" }, "final": true,
-                        "called": {"open": false}, "faced": false, "start_us": now - 1_000_000, "words": "is anybody in"});
+                    let line = serde_json::json!({"line": id, "final": true,
+                        "called": {"open": false}, "faced": false, "start_us": now - 1_000_000, "words": format!("is anybody in, says {id}")});
                     let line: HearingLine = serde_json::from_value(line).unwrap();
                     lines.publish_json(now, &line).unwrap();
+                    // Nobody could tell whom it was for: that one is thought about at once.
+                    let verdict = serde_json::json!({"line": line.line, "called": {"open": false}, "said_to": "not_known",
+                        "score": 0.0, "settled": true, "at_us": now, "waited_ms": 0});
+                    let verdict: pai_msgs::CallVerdict = serde_json::from_value(verdict).unwrap();
+                    verdicts.publish_json(now, &verdict).unwrap();
                 }
-                // The one under way when it came, the next, and one more.
-                let after: Vec<_> = (0..4)
-                    .map(|_| next_step(&mut steps, &mut program))
-                    .collect();
+                // One thought, with somebody there as well, begun since and told of it.
+                let after = until_still();
+                assert_eq!(after.len(), 1, "{someone} {id}: {after:?}");
+                assert!(after[0].at_us >= now, "{someone} {id}: {after:?}");
+                let asked = standin.asked().pop().unwrap().body;
+                let moment = asked["messages"]
+                    .as_array()
+                    .unwrap()
+                    .last()
+                    .unwrap()
+                    .to_string();
+                assert!(moment.contains(id), "{someone} {id}: {moment}");
                 let causes: Vec<_> = (after.iter())
                     .filter(|step| step.cause == Cause::Change)
                     .map(|step| step.cause_id.as_deref())
                     .collect();
-                assert_eq!(causes, Vec::from_iter(id.map(Some)), "{someone} {n}");
+                // A line begins one by whom it was for, as what waits, and is no cause by its id.
+                let alone = (!someone && id == hand).then_some(Some(id));
+                assert_eq!(causes, Vec::from_iter(alone), "{someone} {id}");
             }
         }
     });
@@ -1151,7 +1191,7 @@ fn a_model_it_couldnt_reach_at_start_is_said_to_answer_with_the_first_step() {
         thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 let state = serde_json::json!({"people_in_view": 1});
-                let _ = world.publish_json(monotonic_us(), &state);
+                let _ = world.publish_json(monotonic_us(), &stirring(&state));
                 thread::sleep(Duration::from_millis(200));
             }
         })

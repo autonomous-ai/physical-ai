@@ -3250,6 +3250,7 @@ dependencies = [
  "pai-local-time",
  "pai-msgs",
  "pai-robot-file",
+ "pai-silero",
  "pai-turn-end",
  "pai-turn-owner",
  "rustix",
@@ -3308,6 +3309,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-silero",
  "pai-turn-end-wire",
  "reqwest",
  "rustls",
@@ -3843,6 +3845,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-silero"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+ "tract-onnx",
+]
+
+[[package]]
 name = "pai-sim"
 version = "0.1.0"
 dependencies = [
@@ -4049,6 +4059,7 @@ dependencies = [
 name = "pai-thought"
 version = "0.1.0"
 dependencies = [
+ "jpeg-encoder",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -4062,6 +4073,7 @@ dependencies = [
  "signal-hook",
  "tempfile",
  "tokio",
+ "zune-jpeg",
 ]
 
 [[package]]

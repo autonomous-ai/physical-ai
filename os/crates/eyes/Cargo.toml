@@ -37,6 +37,7 @@ libc = "0.2"
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-local-time = { path = "../local-time" }
+pai-silero = { path = "../silero" }
 sha2.workspace = true
 # Opaque account repair tickets use OS entropy, as tasks and schedule do.
 getrandom = "0.4"
