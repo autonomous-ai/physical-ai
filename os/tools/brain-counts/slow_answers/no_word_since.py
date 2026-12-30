@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whose words are these, where others talk on beside the call: does it help to be told for how long nobody has said a new word?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… no_word_since.py     240 short questions of our Qwen, one at a time, some four minutes
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… no_word_since.py     320 short questions of our Qwen, one at a time, some five minutes
     no_word_since.py --dry      what one call is told, without a call
     no_word_since.py --test     against made-up answers, no model
 
@@ -12,12 +12,15 @@ The lines are those of `caller_words.py`, all invented: the bare name, whole req
 - `now`      as it is told today
 - `2 s`      told that no new word has come for 2 seconds: said at every ask, it is there after a short pause as well, and must do no harm
 - `10 s`     told so for 10 seconds
+- `others`   told instead that by the words somebody else has spoken on after them (Hear 2, 30 Dec). The mind has said that itself at a pause before, in 10 of 11 lines in which real people waited behind somebody else's talk on 29 Dec,
+             0.6 to 1.1 s after their last word, and this question isn't told so: it was asked in 8 of the 11, and named their words in one (print `2019-t-hear-2-behind-29`). Half a request with others behind it is what it could do harm to
 
 Bars, set before any call (Builder 4's yes, 8210996996). Right: finished, by the caller's words and nobody else's; the call itself may be missing before a request.
 - at 10 s: whole requests right in 18 of 20, the old and the new ones each; half ones finished in at most 2 of 20
 - at 2 s: half ones finished no more often than `now`, one more is the same
 - and it has to help: at 10 s at least 4 more of the 40 whole requests right than `now`. Held without that, it is as good untold, and nothing is built
 - 19 answers of 20 at least in each group and way, or there is no verdict: a half one that is lost would count as rightly left open
+- `others`: the bars of 10 s, all three, and by itself. Five ways of telling this question more have missed (`caller_words.py`), so a miss here is no surprise, and it closes the matter for me
 Shown, without a bar: the bare name. Held: I build it, behind `whose-words-in-time`. Missed: it stands as an open fault, and this file is closed.
 Two calls in a row without an answer end it, without a verdict."""
 import contextlib
@@ -28,7 +31,8 @@ import sys
 import caller_words as C
 
 SINCE = "\nNobody has said a new word for {} seconds."
-ARMS = {"now": None, "2 s": 2, "10 s": 10}
+OTHERS = "\nBy the words, somebody else has spoken on after whoever called you."
+ARMS = {"now": None, "2 s": 2, "10 s": 10, "others": None}
 GROUPS = ("the name alone", "a whole request", "a new whole request", "half a request")
 OF, HELPS = 19, 4
 
@@ -41,7 +45,7 @@ def lines():
 
 
 def told(arm, case):
-    return C.told(*case[2:]) + (SINCE.format(ARMS[arm]) if ARMS[arm] else "")
+    return C.told(*case[2:]) + (OTHERS if arm == "others" else SINCE.format(ARMS[arm]) if ARMS[arm] else "")
 
 
 def group(kind):
@@ -59,16 +63,20 @@ def judge(got):
     few = [f"{what}, {arm}: {len(got.get((arm, what), []))}" for arm in ARMS for what in GROUPS if len(got.get((arm, what), [])) < OF]
     if few:
         return print(f"\nNO VERDICT, fewer than {OF} answers of 20: " + " · ".join(few))
-    bars = [(f"at 10 s, {what}: right {count('10 s', what, 1)}, 18 wanted", count("10 s", what, 1) >= 18) for what in ("a whole request", "a new whole request")]
-    bars += [(f"at 10 s, half ones finished: {count('10 s', 'half a request', 0)}, 2 allowed", count("10 s", "half a request", 0) <= 2),
-             (f"at 2 s, half ones finished: {count('2 s', 'half a request', 0)}, now {count('now', 'half a request', 0)}, one more is the same", count("2 s", "half a request", 0) <= count("now", "half a request", 0) + 1)]
-    print()
-    for words, held in bars:
-        print(("held    " if held else "MISSED  ") + words)
-    whole = {arm: sum(count(arm, what, 1) for what in ("a whole request", "a new whole request")) for arm in ("now", "10 s")}
-    helps = whole["10 s"] >= whole["now"] + HELPS
-    print(f"whole requests right: {whole['10 s']} at 10 s, {whole['now']} as it is told now, of 40; it helps from {HELPS} more on")
-    print("MISSED" if not all(held for _, held in bars) else "HELD" if helps else "AS GOOD UNTOLD, nothing to build")
+    whole = {arm: sum(count(arm, what, 1) for what in ("a whole request", "a new whole request")) for arm in ARMS}
+
+    def verdict(arm, bars):
+        print()
+        for words, held in bars:
+            print(("held    " if held else "MISSED  ") + words)
+        print(f"whole requests right: {whole[arm]} at {arm}, {whole['now']} as it is told now, of 40; it helps from {HELPS} more on")
+        print(f"{arm}: " + ("MISSED" if not all(held for _, held in bars) else "HELD" if whole[arm] >= whole["now"] + HELPS else "AS GOOD UNTOLD, nothing to build"))
+
+    def of(arm):
+        return [(f"at {arm}, {what}: right {count(arm, what, 1)}, 18 wanted", count(arm, what, 1) >= 18) for what in ("a whole request", "a new whole request")] \
+            + [(f"at {arm}, half ones finished: {count(arm, 'half a request', 0)}, 2 allowed", count(arm, "half a request", 0) <= 2)]
+    verdict("others", of("others"))
+    verdict("10 s", [*of("10 s"), (f"at 2 s, half ones finished: {count('2 s', 'half a request', 0)}, now {count('now', 'half a request', 0)}, one more is the same", count("2 s", "half a request", 0) <= count("now", "half a request", 0) + 1)])
 
 
 def count(ask=C.ask):
@@ -91,11 +99,11 @@ def count(ask=C.ask):
 
 def test():
     every = list(lines())
-    assert len(every) * len(ARMS) == 240 and sorted({group(case[0]) for case in every}) == ["a new whole request", "a whole request", "half a request", "the name alone"]
+    assert len(every) * len(ARMS) == 320 and sorted({group(case[0]) for case in every}) == ["a new whole request", "a whole request", "half a request", "the name alone"]
     assert all(sum(group(case[0]) == what for case in every) == 20 for what in ("a new whole request", "a whole request", "half a request", "the name alone"))
     assert told("now", every[0]) == C.told(*every[0][2:]) and told("10 s", every[0]).endswith('"\nNobody has said a new word for 10 seconds.')
     by_told = {told(arm, case): (arm, case) for case in every for arm in ARMS}
-    assert len(by_told) == 240
+    assert len(by_told) == 320
 
     def model(way):
         def ask(system, user):
@@ -114,7 +122,9 @@ def test():
         shown = io.StringIO()
         with contextlib.redirect_stdout(shown):
             count(model(way))
-        assert shown.getvalue().splitlines()[-1].startswith(ends), (way, shown.getvalue())
+        assert shown.getvalue().splitlines()[-1].removeprefix("10 s: ").startswith(ends), (way, shown.getvalue())
+        both = [line for line in shown.getvalue().splitlines() if line.startswith(("others: ", "10 s: "))]
+        assert len(both) == (0 if ends in ("ENDED", "NO VERDICT") else 2) and (not both or both[0].startswith("others: " + ends)), (way, both)
     print("ok")
 
 
