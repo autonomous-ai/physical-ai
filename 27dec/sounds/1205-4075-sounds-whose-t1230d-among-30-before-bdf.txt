@@ -1,0 +1,38 @@
+in it: act/progress 1085, call/pause 606, call/verdict 644, hearing/line 1112, hearing/turn 6796, mind/decision 104, speaker/played 9081, voice/saying 224
+36 answers heard, 36 of them with the moment their sound came
+heard over a second after the ask: 16 of 36; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 16 of 36 where nothing of its own did
+from the ask until its sound is here: the middle 382 ms, nine in ten 472
+from there until it is heard: the middle 157 ms, nine in ten 2363
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 14 | 14 | 703 | 10800 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 16 | 16 | 455 | 2840 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 71 | 166 |
+
+the lines not judged, where that took over 0.2 s, were in the end: for somebody else 15, no words 1
+stood still over 0.2 s for a line without a word in the end: 1; a person in it by the ears, of a hundred: 50 and more 1, less 0, not said 0  [92]
+
+the longest:
+  10:55:30  453 + 13698 ms: they talk 10800, not judged 2840, nothing 58  (for somebody else)  asked for 2 times  f9.16b51d-1204-p2-s1
+  10:53:12  324 + 2556 ms: they talk 1320, not judged 1220  (for somebody else)  7daf9.16b51d-1112-s1
+  11:01:43  462 + 2388 ms: they talk 1410, not judged 970  (for somebody else)  7daf9.16b51d-1515-s1
+  10:50:18  262 + 2363 ms: they talk 1380, not judged 970  (for somebody else)  f7daf9.16b51d-992-s1
+  10:52:17  319 + 2349 ms: they talk 1580, not judged 740  (for somebody else)  7daf9.16b51d-1085-s1
+  10:49:49  382 + 2127 ms: they talk 1290, not judged 820  (for somebody else)  f7daf9.16b51d-969-s1
+  11:06:18  268 + 2072 ms: not judged 1120, they talk 930  (for somebody else)  7daf9.16b51d-1735-s1
+  11:00:23  373 + 2039 ms: they talk 1130, not judged 890  (for somebody else)  7daf9.16b51d-1431-s1
+  10:54:16  384 + 2002 ms: they talk 1170, not judged 820  (for somebody else)  7daf9.16b51d-1153-s1
+  11:01:20  270 + 2000 ms: they talk 1100, not judged 890  (for somebody else)  7daf9.16b51d-1489-s1
+  11:07:42  475 + 1997 ms: not judged 1120, they talk 810, nothing 67  (for somebody else)  7daf9.16b51d-1801-s1
+  10:58:33  234 + 1921 ms: not judged 1020, they talk 860  (for somebody else)  7daf9.16b51d-1344-s1
+  10:58:45  255 + 1792 ms: not judged 900, they talk 890  (for somebody else)  7daf9.16b51d-1361-s1
+  10:56:04  467 + 1152 ms: they talk 570, not judged 570  (no words)  7daf9.16b51d-1256-s1
+
+16 answers stood still over 0.2 s for 16 lines; for more than one line: 0
+| the line was in the voice of | lines | stood still, s, all | in the end for the lamp | for somebody else | no words | never judged | the line lasted, s, middle | known that it needn't wait, s after it began, middle | under 1.2 s long |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| another's | 14 | 37.9 | 0 | 13 | 1 | 0 | 2.7 | 2.6 | 0 |
+| no number | 2 | 3.7 | 0 | 2 | 0 | 0 | 2.8 | 2.8 | 0 |

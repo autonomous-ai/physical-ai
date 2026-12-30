@@ -1,0 +1,30 @@
+16 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer by its end | 0 |
+| d | answered "all theirs", and the line went on | 0 |
+| c | results came, and none asked again | 1 |
+| never | never asked | 0 |
+| soon | never asked, and the reader had told something only just before its end | 1 |
+| - | asked just before its end | 14 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …0-line-18 | 10:24:03 | soon | 0 | - | 3 | 0.6 | 0 of 4 | 1.0 |
+| …-line-106 | 10:34:32 | c | 1 | 8.1 | 13 | 0.4 | 0 of 2 | 0.4 |
+| …-line-124 | 10:37:34 | - | 2 | 0.4 | 1 | 0.1 | 5 of 6 | 0.3 |
+| …-line-134 | 10:39:25 | - | 3 | 0.4 | 1 | 0.2 | 7 of 7 | 0.2 |
+| …-line-140 | 10:40:12 | - | 1 | 0.7 | 0 | 0.7 | 6 of 8 | 1.1 |
+| …-line-178 | 10:48:45 | - | 1 | 0.8 | 0 | 0.8 | 3 of 4 | 1.2 |
+| …-line-193 | 10:49:46 | - | 1 | 0.5 | 0 | 0.5 | 4 of 6 | 1.2 |
+| …-line-257 | 10:56:01 | - | 1 | 0.6 | 0 | 0.6 | 2 of 3 | 1.2 |
+| …-line-263 | 10:56:32 | - | 1 | 0.9 | 1 | 0.1 | 14 of 15 | 1.0 |
+| …-line-271 | 10:57:54 | - | 2 | 2.7 | 3 | 0.5 | 0 of 1 | 0.3 |
+| …-line-272 | 10:58:02 | - | 1 | 1.0 | 1 | 0.2 | 5 of 6 | 1.2 |
+| …-line-290 | 10:59:13 | - | 2 | 0.2 | 0 | 0.2 | 6 of 8 | 1.0 |
+| …-line-301 | 11:00:18 | - | 2 | 0.3 | 0 | 0.3 | 6 of 8 | 0.9 |
+| …-line-310 | 11:01:15 | - | 1 | 1.7 | 1 | 0.8 | 5 of 5 | 1.0 |
+| …-line-327 | 11:03:11 | - | 5 | 1.6 | 2 | 0.2 | 25 of 26 | 0.3 |
+| …-line-374 | 11:07:42 | - | 1 | 1.0 | 1 | 0.2 | 4 of 6 | 0.9 |

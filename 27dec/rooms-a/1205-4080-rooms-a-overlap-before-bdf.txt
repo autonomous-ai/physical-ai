@@ -1,0 +1,7 @@
+ICT 2026-12-30T00:00 to 2026-12-31T00:00 (exclusive). Journal times in ms.
+Line coverage: finished only 24, lines 281, other settlement or unfinished 63, repeated, cancelled or reused 163, settled before both returned 15, whom only 8
+lines | pairs | overlap | finished last | whom last | tied | median gap if finished last | median gap if whom last
+one each | 86 | 85 | 49 | 37 | 0 | 75 | 173
+called, finished Yes, both by settlement | 8 | 7 | 4 | 4 | 0 | 58.5 | 166.0
+of those, overlapping | 7 | 7 | 4 | 3 | 0 | 58.5 | 107
+End gaps, not time to speech. Same-ms finishes tie. Durations are logged in whole ms.

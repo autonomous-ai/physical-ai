@@ -1,0 +1,39 @@
+in it: act/progress 827, call/pause 595, call/verdict 598, hearing/line 1096, hearing/turn 6074, mind/decision 96, speaker/played 8093, voice/saying 183
+34 answers heard, 34 of them with the moment their sound came
+heard over a second after the ask: 20 of 34; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 20 of 34 where nothing of its own did
+from the ask until its sound is here: the middle 389 ms, nine in ten 514
+from there until it is heard: the middle 953 ms, nine in ten 2520
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 18 | 14 | 601 | 2960 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 21 | 20 | 532 | 1670 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 1 | 0 | 60 | 219 |
+
+the lines not judged, where that took over 0.2 s, were in the end: for somebody else 19, no words 2
+stood still over 0.2 s for a line without a word in the end: 2; a person in it by the ears, of a hundred: 50 and more 0, less 2, not said 0  [17, 20]
+
+the longest:
+  11:27:38  258 + 4369 ms: they talk 2480, not judged 1670, nothing 219  (for somebody else)  2b1608.182561-356-s1
+  11:28:39  424 + 3995 ms: they talk 2960, not judged 1010  (for somebody else)  2b1608.182561-410-s1
+  11:37:01  258 + 2896 ms: they talk 1690, not judged 1190  (for somebody else)  2b1608.182561-761-s1
+  11:38:24  368 + 2520 ms: they talk 1700, not judged 810  (for somebody else)  2b1608.182561-837-s1
+  11:36:29  514 + 2501 ms: they talk 1260, not judged 1220  (for somebody else)  2b1608.182561-738-s1
+  11:26:08  513 + 2215 ms: they talk 1430, not judged 780  (for somebody else)  2b1608.182561-294-s1
+  11:19:13  432 + 2214 ms: they talk 1410, not judged 790  (for somebody else)  52b1608.182561-23-s1
+  11:31:38  528 + 2191 ms: they talk 1440, not judged 740  (for somebody else)  2b1608.182561-540-s1
+  11:37:57  403 + 1812 ms: not judged 890, they talk 860, nothing 62  (for somebody else)  2b1608.182561-811-s1
+  11:21:05  248 + 1795 ms: they talk 920, not judged 870  (for somebody else)  2b1608.182561-104-s1
+  11:32:14  389 + 1555 ms: not judged 1020, they talk 520  (for somebody else)  2b1608.182561-579-s1
+  11:35:47  254 + 1547 ms: they talk 950, not judged 590  (for somebody else)  2b1608.182561-695-s1
+  11:22:01  261 + 1426 ms: not judged 1000, they talk 410  (for somebody else)  2b1608.182561-130-s1
+  11:30:46  399 + 1380 ms: not judged 700, they talk 660  (no words)  2b1608.182561-497-s1
+
+if it waited for words: of 22 answers held over 0.2 s 15 begin sooner, by 2.2 s in the middle, 32.3 s in all
+of these stand still again: 12, after 0.71 s in the middle; for a line that was open already 12, for a new one 0
+  the line that stops it was in the end: for somebody else 12
+  those that go on begin over a line that was in the end: no words 2, for somebody else 1
+from a line's beginning until its first word is told: 183 lines, the middle 1.07 s, nine in ten 1.37
+NOT TO BE SAID: too few

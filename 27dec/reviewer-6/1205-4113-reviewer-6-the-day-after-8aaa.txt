@@ -1,0 +1,145 @@
+the journal: 11:18 to 11:40, the longest gap 0 min · the record: 11:17 to 11:39, the longest gap 0 min
+0 lines of the other lamp's, by their words
+
+# without the other lamp: the bars go by this
+
+211 answers of the model at a pause, 0 of them without a line of its door
+
+## for the lamp: 35 lines on 4 occasions, told as finished after 815 ms in the middle, 1468 at nine in ten
+asked once: 26, more than once: 9; within 700 ms 2, over 1,200 ms 4
+
+yes at once in its last silence: 31, told after 813 ms in the middle, 1066 at nine in ten
+another answer first, in the same silence: 4, told after 1730 ms in the middle, 5747 at nine in ten; the first answer after 1047; so many before the yes: {1: 2, 2: 1, 10: 1}
+
+| of the 35 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 546 | 856 | 5488 | 283 | 522 |
+| the way | 283 | 522 | 724 | 546 | 858 |
+| the model | 0 | 1 | 2 | 815 | 1468 |
+| the tail | 1 | 7 | 32 | 814 | 1467 |
+
+## every line: 130 lines on 1 occasions, told as finished after 858 ms in the middle, 1152 at nine in ten
+asked once: 106, more than once: 24; within 700 ms 2, over 1,200 ms 8
+
+yes at once in its last silence: 117, told after 849 ms in the middle, 1051 at nine in ten
+another answer first, in the same silence: 13, told after 1197 ms in the middle, 1906 at nine in ten; the first answer after 822; so many before the yes: {1: 10, 2: 2, 10: 1}
+
+| of the 130 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 540 | 825 | 5488 | 309 | 493 |
+| the way | 308 | 493 | 724 | 542 | 826 |
+| the model | 0 | 1 | 6 | 858 | 1150 |
+| the tail | 1 | 2 | 43 | 857 | 1152 |
+
+## which question ended it
+
+35 lines the mind ended, 34 of them on the bus of these hours
+
+| lines for the lamp, ended by | lines | occasions | the same voice went on within 2 s | somebody did, the voice not known |
+|---|---:|---:|---:|---:|
+| the first look | 30 | 5 | 0 | 3 |
+| a later look, the question as it's told | 2 | 2 | 0 | 0 |
+| **a later look, afresh, in one silence** | 1 | 1 | 0 | 0 |
+| **a later look, afresh, behind a sound** | 0 | 0 | 0 | 0 |
+| a later look, not told apart | 1 | 1 | 0 | 0 |
+
+later looks: 51, over 2 s 0; held back by the question asked afresh for over 1 s: 0
+
+## what held it
+
+0 lines for the lamp that were over by their words, each counted once: a yes at the first look 0, over after - s in the middle; "not yet" first 0
+
+| behind the first "not yet" | lines | open for, s: middle | most | "not yet" in all: middle | most | ended by the judge's yes |
+|---|---:|---:|---:|---:|---:|---:|
+| no sound more, one silence | 0 | - | 0.0 | - | 0 | 0 |
+| a sound without a word, once to three times | 0 | - | 0.0 | - | 0 | 0 |
+| four times and more | 0 | - | 0.0 | - | 0 | 0 |
+
+open for more than 5 s: 0
+
+of the 0 with a sound behind it, "not yet" already said in the first silence, before the sound: - times in the middle
+
+## by the sound
+
+174 silences the mind asked about, the sound's number in 159, 91 of 100
+
+| lines for the lamp | silences | by the sound at least 50 | under 50 | not there |
+|---|---:|---:|---:|---:|
+| the end, a yes at once | 31 | 25 | 2 | 4 |
+| **the end, "not yet" first** | 5 | 0 | 3 | 2 |
+| the middle, "not yet" | 3 | 0 | 1 | 2 |
+| **the middle, a yes, and more came** | 5 | 5 | 0 | 0 |
+
+waited through after a first "not yet": 1730 ms in the middle, 5747 at the most
+
+# with it
+
+211 answers of the model at a pause, 0 of them without a line of its door
+
+## for the lamp: 35 lines on 4 occasions, told as finished after 815 ms in the middle, 1468 at nine in ten
+asked once: 26, more than once: 9; within 700 ms 2, over 1,200 ms 4
+
+yes at once in its last silence: 31, told after 813 ms in the middle, 1066 at nine in ten
+another answer first, in the same silence: 4, told after 1730 ms in the middle, 5747 at nine in ten; the first answer after 1047; so many before the yes: {1: 2, 2: 1, 10: 1}
+
+| of the 35 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 546 | 856 | 5488 | 283 | 522 |
+| the way | 283 | 522 | 724 | 546 | 858 |
+| the model | 0 | 1 | 2 | 815 | 1468 |
+| the tail | 1 | 7 | 32 | 814 | 1467 |
+
+## every line: 130 lines on 1 occasions, told as finished after 858 ms in the middle, 1152 at nine in ten
+asked once: 106, more than once: 24; within 700 ms 2, over 1,200 ms 8
+
+yes at once in its last silence: 117, told after 849 ms in the middle, 1051 at nine in ten
+another answer first, in the same silence: 13, told after 1197 ms in the middle, 1906 at nine in ten; the first answer after 822; so many before the yes: {1: 10, 2: 2, 10: 1}
+
+| of the 130 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 540 | 825 | 5488 | 309 | 493 |
+| the way | 308 | 493 | 724 | 542 | 826 |
+| the model | 0 | 1 | 6 | 858 | 1150 |
+| the tail | 1 | 2 | 43 | 857 | 1152 |
+
+## which question ended it
+
+35 lines the mind ended, 34 of them on the bus of these hours
+
+| lines for the lamp, ended by | lines | occasions | the same voice went on within 2 s | somebody did, the voice not known |
+|---|---:|---:|---:|---:|
+| the first look | 30 | 5 | 0 | 3 |
+| a later look, the question as it's told | 2 | 2 | 0 | 0 |
+| **a later look, afresh, in one silence** | 1 | 1 | 0 | 0 |
+| **a later look, afresh, behind a sound** | 0 | 0 | 0 | 0 |
+| a later look, not told apart | 1 | 1 | 0 | 0 |
+
+later looks: 51, over 2 s 0; held back by the question asked afresh for over 1 s: 0
+
+## what held it
+
+0 lines for the lamp that were over by their words, each counted once: a yes at the first look 0, over after - s in the middle; "not yet" first 0
+
+| behind the first "not yet" | lines | open for, s: middle | most | "not yet" in all: middle | most | ended by the judge's yes |
+|---|---:|---:|---:|---:|---:|---:|
+| no sound more, one silence | 0 | - | 0.0 | - | 0 | 0 |
+| a sound without a word, once to three times | 0 | - | 0.0 | - | 0 | 0 |
+| four times and more | 0 | - | 0.0 | - | 0 | 0 |
+
+open for more than 5 s: 0
+
+of the 0 with a sound behind it, "not yet" already said in the first silence, before the sound: - times in the middle
+
+## by the sound
+
+174 silences the mind asked about, the sound's number in 159, 91 of 100
+
+| lines for the lamp | silences | by the sound at least 50 | under 50 | not there |
+|---|---:|---:|---:|---:|
+| the end, a yes at once | 31 | 25 | 2 | 4 |
+| **the end, "not yet" first** | 5 | 0 | 3 | 2 |
+| the middle, "not yet" | 3 | 0 | 1 | 2 |
+| **the middle, a yes, and more came** | 5 | 5 | 0 | 0 |
+
+waited through after a first "not yet": 1730 ms in the middle, 5747 at the most
+
