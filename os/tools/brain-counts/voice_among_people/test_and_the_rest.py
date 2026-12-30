@@ -53,6 +53,25 @@ class Rest(unittest.TestCase):
         self.assertIsNone(self.one(lambda day: day.lamp("b", 140, 143, REST))[2])
         asked = lambda day: (day.somebody("go on", 14, 15, lamp=True), day.lamp("b", 16, 18, REST, line="go on"))
         self.assertEqual(self.one(asked)[2], (3.0, True))
+        # Tried again and cut again: only what was heard of it counts (Customize). Seven of ten of six words are five.
+        def again(heard, status="stopped"):
+            def build(day):
+                day.lamp("b", 15, 17, REST)
+                day.rows = [dict(row, b=dict(row["b"], status=status, heard=heard)) if row["t"] == "act/progress" and row["b"]["cause"] == "d-b" else row for row in day.rows]
+            return build
+        self.assertIsNone(self.one(again(10))[2])                          # "lived upon a"
+        self.assertEqual(self.one(again(18))[2], (2.0, False))             # "lived upon a very high"
+        self.assertIsNone(self.one(again(17))[2])                          # the fifth not to its end
+        # In two parts of one saying: "lived upon a" and "very high roof".
+        def parts(day):
+            day.lamp("b", 15, 17, REST, asks=2)
+            words = iter(["lived upon a", "very high roof"])
+            for row in day.rows:
+                if row["t"] == "voice/saying" and row["b"]["of"].startswith("d-b"):
+                    row["b"]["words"] = next(words)
+        self.assertEqual(self.one(parts)[2], (2.0, False))
+        untold = lambda day: (day.lamp("b", 15, 17, REST), setattr(day, "rows", [row for row in day.rows if not (row["t"] == "act/progress" and row["b"]["cause"] == "d-b")]))
+        self.assertIsNone(self.one(untold)[2])                             # nobody told how it ended
         # Heard but for two words: nothing worth telling is left.
         self.assertEqual(self.one(heard=23)[1:], (2, None))
 
@@ -64,7 +83,8 @@ class Rest(unittest.TestCase):
         self.assertEqual(R.broken([(row["at"], row["t"], row["b"]) for row in day.rows]), (1, []))
 
     def test_the_bar(self):
-        one = lambda by, came=None, rest=6: ("run", {"clock": "20:00:00", "by": by, "rest": rest, "came": came, "sounded": 3.0, "why": "x"})
+        numbers = iter(range(99))
+        one = lambda by, came=None, rest=6, answer=None: ("run", {"answer": answer or f"d-{next(numbers)}", "clock": "20:00:00", "by": by, "rest": rest, "came": came, "sounded": 3.0, "why": "x"})
         def says(all_, *found):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 verdict = R.report(all_, list(found))
@@ -72,8 +92,13 @@ class Rest(unittest.TestCase):
         lost = one(R.SOUND)
         self.assertEqual(says(49, lost)[0], "too few")
         self.assertEqual(says(50, lost)[0], "HELD")
-        self.assertEqual(says(99, lost, lost)[0], "MISSED")
-        self.assertIn("a sound with no word: 3, worth a piece", says(99, lost, lost, lost)[1])
+        self.assertEqual(says(99, lost, one(R.SOUND))[0], "MISSED")
+        self.assertIn("a sound with no word: 3, worth a piece", says(99, lost, one(R.SOUND), one(R.SOUND))[1])
+        # One answer in two parts, both cut: two lines, and one answer.
+        verdict, text = says(50, one(R.SOUND, answer="a"), one(R.NOBODY, answer="a"))
+        self.assertEqual(verdict, "HELD")
+        self.assertIn("not said to their end: 1, in 2 parts", text)
+        self.assertIn("never came: 1 of 50", text)
         # Whoever says stop wants none, and to a line for the lamp the mind decides.
         self.assertEqual(says(50, *[one(R.STOP)] * 9, *[one(R.TO_IT)] * 9, one(R.SOUND, (2.0, False)), one(R.FAULT, rest=2))[0], "HELD")
 
