@@ -218,7 +218,19 @@ For the current calls and replies, see [the program's service table](programs/pa
   (`10 calls in one answer: the first 8 are done, and it is told that the others aren't`). Until 30 Dec 2026 the ninth was
   dropped without a word: of ten reminders to cancel two stayed, and the lamp said that all were gone. Called again and done
   or refused, that is what the next lines are told; that it was one too many before is told no more.
-- **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before, 41 in the answer; headers at 690 ms, begun at 1310 ms, whole at 1980 ms; by qwen/qwen4-35b-a3b (llm)`, the model that answered and its route, never an address. Between the last two the model wrote; one that was too long, or ended without saying why, is `not whole`. An ask with pictures ends in `, pictures 88120 bytes`, which are in its other sizes too. One that nobody waited for any more has `an ask was given up at 410 ms` and its sizes in place of it. Where the connection broke or stood still, there is no such line. The tokens are the service's own count (`usage`), for which the lamp's own services are asked (`stream_options`), as our Qwen tells it only then; what it still had from an ask before is read sooner. Never a word of the ask.
+- **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before, 41 in the answer; headers at 690 ms, begun at 1310 ms, whole at 1980 ms; by qwen/qwen4-35b-a3b (llm)`, the model that answered and its route, never an address. Between the last two the model wrote; one that was too long, or ended without saying why, is `not whole`. An ask with pictures then has `, pictures 88120 bytes`, which are in its other sizes too. One that nobody waited for any more has `an ask was given up at 410 ms` and its sizes in place of it. Where the connection broke or stood still, there is no such line. The tokens are the service's own count (`usage`), for which the lamp's own services are asked (`stream_options`), as our Qwen tells it only then; what it still had from an ask before is read sooner (`prompt_cache_hit_tokens`). Never a word of the ask.
+  Scripts read this line from its front, so nothing before the route moves: what follows comes behind the pictures, in this
+  order, each only when there is one. `; first piece at 950 ms`, the first chunk with anything of the answer, thinking
+  included ("begun" is the first words or call); a given-up line has it too, where a piece came. `; 12 of it thinking, 1378
+  read anew`, the rest of the service's count (`completion_tokens_details.reasoning_tokens`, `prompt_cache_miss_tokens`).
+  `; openai-processing-ms 640`, what the service or the relay says of its own time, by the headers that tell it
+  (`server-timing`, `openai-processing-ms`, `x-envoy-upstream-service-time`, `req-cost-time`, 100 bytes each at most,
+  `SERVICE_TIMES`): set against the time to the headers, that tells the service's load apart from what it was asked. Last,
+  for the talk, where the bytes of its system message are, part by part in order, as it was put together for the line
+  (`Ask::parts`): `; told in parts: who it is 6200, remembered 3100, room 1400, time 160, recall 4200, due 60, work 900,
+  settings 300, learned 500, lately 2600, aware 300, this line 500, asked and offered 200, deeds 200`; a part with nothing in
+  it is left out, and together they are all of the system message's own bytes, a little less than `told`, which counts it as
+  sent (quoted, with its role).
 - **What an answer waited for, in the journal,** behind its reads: `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms` (`Waits`): each time it stood before its first ask for the answer to another question.
 - **A line's answer** goes out by **`act/ask`** in pieces, one talk for each answer (contract 0.153, 0.160; "Every
   line said to the lamp" below). Nobody hands a line over and nobody asks for the words.

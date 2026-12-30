@@ -1089,7 +1089,16 @@ impl Mind {
         let mut who = who_it_is(&acts, self.senses.character().as_deref());
         let stays = who.len();
         who.push_str(&read.remembered.told());
+        // Where its bytes are, for the journal: each part by the length the message has grown by since the last.
+        let mut parts = Parts::default();
+        parts.to("who it is", stays);
+        parts.to("remembered", who.len());
+        let recall = crate::recalled_note(&read.recalled.lines).len();
         let mut system = prompt_now(who, world, time.as_deref(), &read.recalled.lines);
+        let time_bytes = time.as_deref().map_or(0, str::len);
+        parts.to("room", system.len() - time_bytes - recall);
+        parts.to("time", system.len() - recall);
+        parts.to("recall", system.len());
         let person = read.person.clone();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -1107,6 +1116,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&looked);
         }
+        parts.to("due", system.len());
         let mut work_read = None;
         let mut shown = world.and_then(work::of);
         // What an agent wrote stands in the list of its work too.
@@ -1192,6 +1202,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&tasks::not_known_yet(ask, to, now_us));
         }
+        parts.to("work", system.len());
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
@@ -1207,16 +1218,20 @@ impl Mind {
                 system.push_str(&read.speech);
             }
         }
+        parts.to("settings", system.len());
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
             system.push_str("\n\n");
             system.push_str(&told);
         }
+        parts.to("sign-in", system.len());
         system.push_str(&read.learned);
+        parts.to("learned", system.len());
         // A program's note answers nobody.
         if !line.is_note() {
             system.push_str(&crate::photo::note(world));
         }
+        parts.to("photo", system.len());
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
             .chain(left.open.iter().map(|open| open.line.as_str()))
@@ -1239,6 +1254,7 @@ impl Mind {
         let (lately, deeds) =
             self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
         system.push_str(&lately);
+        parts.to("lately", system.len());
         // The kept things that what it thought back to for the last line told.
         let mut told_then = Vec::new();
         let as_talk = match spoke {
@@ -1248,6 +1264,7 @@ impl Mind {
         let last = spoke.then(|| self.last_words(&own, &now, world));
         (self.held).may_say_again(&line.line, last.flatten(), now_us);
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        parts.to("aware", system.len());
         let who = who_note(&line.line, line.face.as_deref(), line.why, world);
         system.push_str(&crate::who_named(who, read.remembered.person.as_ref()));
         system.push_str(&hard);
@@ -1271,6 +1288,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
         }
+        parts.to("this line", system.len());
         let mut tools = acts::tools(&acts, &read.settings, &read.skills);
         // A program's note is only worded: nobody asked for anything to be forgotten or
         // changed, or to stop.
@@ -1410,10 +1428,13 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        parts.to("asked and offered", system.len());
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
+        parts.to("deeds", system.len());
         let mut ask = Ask::line(&system, &words, tools).of("the talk", A_TALK);
         ask.stays = stays;
+        ask.parts = parts.0;
         // Between the system message and the line itself.
         ask.messages.splice(1..1, as_talk);
         First {
@@ -1438,6 +1459,20 @@ impl Mind {
             kept: [read.recalled.kept, told_then].concat(),
             unwritten: hard,
             took: read.took,
+        }
+    }
+}
+
+/// A system message's parts by name and size ([`crate::model::Ask::parts`]), as it is put together.
+#[derive(Default)]
+struct Parts(Vec<(&'static str, usize)>);
+
+impl Parts {
+    /// `name` is what the message, now `len` bytes long, grew by since the last part: a part with nothing in it is left out.
+    fn to(&mut self, name: &'static str, len: usize) {
+        let bytes = len.saturating_sub(self.0.iter().map(|(_, bytes)| bytes).sum());
+        if bytes > 0 {
+            self.0.push((name, bytes));
         }
     }
 }
