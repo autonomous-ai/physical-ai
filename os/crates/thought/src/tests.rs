@@ -14605,8 +14605,13 @@ async fn whatever_has_no_clock_has_a_length() {
         let _call = crate::stream::Call::start(&model, ask, Duration::from_secs(1));
         let_pass(10).await;
     }
+    // And a thought itself, by whichever door it is asked (Builder 2b, 30 December).
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let_pass(10).await;
     let most = kept.0.lock().unwrap().clone();
-    assert_eq!(most, [Some(crate::stream::WRITES_MOST), Some(200)]);
+    let given = Some(crate::stream::WRITES_MOST);
+    assert_eq!(most, [given, Some(200), given]);
 }
 
 /// Its own act that ended begins a thought, and the end of one that another part had asked for is told with the next.
