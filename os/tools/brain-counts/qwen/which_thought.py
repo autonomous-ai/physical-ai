@@ -5,6 +5,7 @@
     which_thought.py --test
 
 A thought that names a thing has it looked for in its own newest picture, and the place comes back in `mind/state` with the time of that very picture (`attends.seen_at_us`). The record has the times of each thought's pictures. The same number on both sides: that is the thought.
+**Places and not searches:** a build with `echo/where-it-is-once` hands a known place on to each new picture by itself, and that looks the same here: twenty places may be one search (Arena, 8213767012). How many searches there were only the journal says.
 **What it can't tie:** a search that found nothing, failed or was overtaken leaves no place. It says how many of the journal's that is.
 --kept: the ids of the thoughts that would still be asked, one a line: how many of the tied searches hang on those.
 --journal: pai-thought's, `-o short-unix`. Then it says beside it how often the rule by time, "the newest thought that had ended when the search began", names the same thought."""
@@ -71,7 +72,7 @@ def tell(record, bus, since, until, kept=None, searches=()):
     found = [one for one in places(bus) if since <= one[0] < until]
     tied = [(at, by_picture[seen]) for at, seen in found if seen in by_picture and seen not in twice]
     hours = (until - since) / 3_600_000
-    print(f"{len(found)} places told anew, {len(tied)} tied to their thought by its picture, {sum(seen in twice for _, seen in found)} to two thoughts with one picture · {len(tied) / hours:.0f} an hour")
+    print(f"{len(found)} places told anew (not searches: those are the journal's), {len(tied)} tied to their thought by its picture, {sum(seen in twice for _, seen in found)} to two thoughts with one picture · {len(tied) / hours:.0f} an hour")
     out = {"found": len(found), "tied": len(tied)}
     if len(found) < 20 or 10 * len(tied) < 9 * len(found):
         print("- **fewer than twenty, or fewer than nine in ten tied: don't go by it**")
@@ -80,7 +81,7 @@ def tell(record, bus, since, until, kept=None, searches=()):
         out["good"] = True
     if kept is not None:
         out["kept"] = sum(name in kept for _, name in tied)
-        print(f"- of the tied, **{out['kept']} hang on a thought that is still asked**, {len(tied) - out['kept']} fall away with theirs")
+        print(f"- of the tied places, **{out['kept']} hang on a thought that is still asked**, {len(tied) - out['kept']} fall away with theirs")
     if searches:
         searches = sorted(set(searches))      # one journal given twice is one
         times = [at for at, _ in ended]
