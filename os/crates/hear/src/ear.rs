@@ -353,14 +353,13 @@ impl Ear {
         let Some((until_us, told_us)) = self.unsounded else {
             return;
         };
-        match self.turn.sounding(until_us) {
+        let came = match self.turn.sounding(until_us) {
             Sounding::Due => return,
-            Sounding::Ready => {
-                let ms = monotonic_us().saturating_sub(told_us) / 1_000;
-                log(&format!("how it sounded: ready {ms} ms behind the words"));
-            }
-            Sounding::Never(why) => log(&format!("how it sounded: never ({why})")),
-        }
+            Sounding::Ready => "ready".to_owned(),
+            Sounding::Never(why) => format!("never ({why})"),
+        };
+        let ms = monotonic_us().saturating_sub(told_us) / 1_000;
+        log(&format!("how it sounded: {came}, {ms} ms behind the words"));
         self.unsounded = None;
     }
 
