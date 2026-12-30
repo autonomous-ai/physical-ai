@@ -1,0 +1,30 @@
+day files=1
+other final lines with words in recording=1
+line decisions=6 linked typed lines=6
+day line round records=238 linked typed lines=6
+setting-01 pace
+  decision covers this line only
+  R1 called pace
+  R2 received pace done effect=already normal->normal ok=True already=True changed=False
+  R2 voice words 1-12
+setting-02 pace
+  decision covers this line only
+  unresolved voice alignment
+setting-03 volume
+  decision covers this line only
+  unresolved voice alignment
+setting-04 volume
+  decision covers this line only
+  R1 voice words 1-10
+  R2 called volume
+  R3 received volume done effect=already 40->40 ok=True already=True changed=False
+  R3 voice words 11-18
+setting-05 light
+  decision covers this line only
+  unresolved voice alignment
+setting-06 light
+  decision covers this line only
+  R1 voice words 1-4
+  R2 called light
+  R3 received light done effect=already 1->1 ok=True already=True changed=False
+  R3 voice words 5-19
