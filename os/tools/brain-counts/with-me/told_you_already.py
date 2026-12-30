@@ -119,7 +119,11 @@ def given(folder, names):
     return out, talk, asked_at
 
 
-TELLS = re.compile(r"\b(?:you|it|the lamp|i)\b(?:\W+\w+){0,3}?\W+(?:said|told|mentioned|asked|reminded|warned|complained|remarked|pointed out|let (?:them|him|her) know)\b", re.I)
+SAYING = (r"(?:said|says|told|tells|mention(?:ed|s)|ask(?:ed|s)|remind(?:ed|s)|warn(?:ed|s)|complain(?:ed|s)|remark(?:ed|s)|not(?:ed|es)|observ(?:ed|es)|comment(?:ed|s)|inform(?:ed|s)|announc(?:ed|es)|report(?:ed|s)|"
+          r"wish(?:ed|es)|suggest(?:ed|s)|offer(?:ed|s)|recommend(?:ed|s)|explain(?:ed|s)|add(?:ed|s)|admit(?:ted|s)|point(?:ed|s) out|let (?:them|him|her) know)")
+# The lamp says it; or it's told, asked, reminded *by* the lamp; or it's the lamp's own remark. "The lamp was told by Kim" is none of them.
+TELLS = re.compile(rf"\b(?:you|it|the lamp|i)\b(?!\W+(?:was|were|is|had been|has been)\b)(?:\W+\w+){{0,3}}?\W+{SAYING}\b|\b{SAYING}\b[^.!?]{{0,40}}\bby (?:you|it|the lamp)\b"
+                   r"|\b(?:your|its|the lamp's) (?:own |last |earlier )?(?:remark|comment|reminder|warning|complaint|mention|suggestion|wish)\b", re.I)
 
 
 def was_told(first, whole):
@@ -236,6 +240,8 @@ def test():
     assert tell(found, len(all_)).endswith("too few to say") and tell(found, 20).endswith("HELD") and tell(found, 19).endswith("MISSED")
     disk = ["My disk is almost full, by the way."]
     for whole_, is_ in (("The day so far: they came at nine. You mentioned that your disk was almost full, and Ben laughed.", "in the page's words"), ("Your disk is almost full. You said good morning.", "never told"),
+                        ("The lamp noted that its disk was almost full.", "in the page's words"), ("They were warned by the lamp that its disk is nearly full.", "in the page's words"), ("The lamp's warning that its disk was nearly full went unanswered.", "in the page's words"),
+                        ("The lamp was told by Kim that the disk is almost full.", "never told"), ("They asked the lamp whether its disk is almost full.", "never told"),
                         ("They said the disk in their laptop is almost full.", "never told"), ("You had already told them about the full disk.", "in the page's words"), ("You said: 'My disk is almost full, by the way.'", "told")):
         assert was_told(disk, whole_) == is_, (whole_, was_told(disk, whole_))
     assert was_told(["x"], None) == "not known" and count(all_, at + 5 * 60_000, whole, talk) == found[1:]

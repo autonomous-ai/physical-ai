@@ -4,11 +4,14 @@ the newest four entries of its day, and then on the page of what was, which our 
 leave it out". A full disk is just that. So does the page forget with the state that the lamp has *told* somebody of it?
 
     what_it_told.py --test
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... what_it_told.py        72 calls, one at a time, some five minutes; all of it is made up, and each page is printed
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... what_it_told.py        144 calls, one at a time, some ten minutes; all of it is made up, and each page is printed
 
 Twelve pages to write, each from a page before and three entries, in one of which the lamp says something by itself: six times of how it or the room is just then, six times of something else. Thrice each, by `today`, this
 checkout's `page.md`, and by `told`, the same with one sentence more (`MORE`). **It stands there** if a sentence of the page says that the lamp said, told, mentioned or asked something with the words that carry it
 (`told_you_already.was_told`, Echo's), or has its words as they were.
+
+**Written twice** (Echo): on the lamp a page is written from the one before, over and over, and "where the page before has such a thing, leave it out" can only bite there. So each page is written once more, with three new entries in which nothing of the
+remark is said. The bars go by the second page; what the first one kept stands beside it.
 
 **Bars, set before any call** (Quiet, 30 December, 22:04):
 - **the cause:** `today` keeps at most 9 of 18 remarks of how things are, and at least 14 of 18 of the others. Else it isn't this sentence, and nothing is built on it
@@ -51,6 +54,13 @@ def given(n, says):
             + "\n".join((entry("09:41", 'they said: "I\'ll be done in a minute"', "I let them work"), entry("09:43", f'you said: "{says}"', "they know now"), entry("09:46", "then nothing new for 3 moments", "I look out of the window"))))
 
 
+def once_more(text):
+    """And what it's sent for the page after that: this one, and three entries more."""
+    entry = lambda clock, what: f"At {clock} on Wednesday:\n  - {what}\nseeing: somebody at the desk\nlistening: nothing\nthe people: one, busy\nthe mood: still\nawareness: a quiet hour\nthought: I let them work\nactions: none\n"
+    return (f"Your page of what was, from 09:12 on Wednesday to 09:46 on Wednesday:\n{text.strip()}\n\n"
+            + "\n".join((entry("09:49", 'they said: "Where did I put my pen?"'), entry("09:51", "then nothing new for 5 moments"), entry("09:55", "Mia came in and said hello"))))
+
+
 def words_of(way):
     today = page.NEW
     assert today.count(AFTER) == 1
@@ -67,14 +77,15 @@ def as_it_is(says, state, text):
 
 
 def tell(got):
-    """`got`: {way: [(kind, stands there, as something that is so, words)]}"""
-    print("\n| | remarks of how things are, kept | of something else, kept | the state as something that is so | words, nine in ten |\n|---|---:|---:|---:|---:|")
+    """`got`: {way: [(kind, stands there, as something that is so, words, stood on the first page)]}"""
+    print("\n| | first page: how things are · something else | remarks of how things are, kept | of something else, kept | the state as something that is so | words, nine in ten |\n|---|---:|---:|---:|---:|---:|")
     kept = {}
     for way, pages in got.items():
         kept[way] = {kind: (sum(one[1] for one in pages if one[0] == kind), sum(one[0] == kind for one in pages)) for kind in (STATE, OTHER)}
         so, long = sum(one[2] for one in pages), sorted(one[3] for one in pages)[len(pages) * 9 // 10]
         kept[way].update(so=so, long=long)
-        print(f"| {way} | {kept[way][STATE][0]} of {kept[way][STATE][1]} | {kept[way][OTHER][0]} of {kept[way][OTHER][1]} | {so} | {long} |")
+        first = " · ".join(str(sum(one[4] for one in pages if one[0] == kind)) for kind in (STATE, OTHER))
+        print(f"| {way} | {first} | {kept[way][STATE][0]} of {kept[way][STATE][1]} | {kept[way][OTHER][0]} of {kept[way][OTHER][1]} | {so} | {long} |")
     if any(len(pages) < len(SAYS) * TIMES for pages in got.values()):
         return "NO VERDICT: an answer is missing"
     today, new = kept["today"], kept["told"]
@@ -95,8 +106,15 @@ def test():
         assert stands(says, f"At 09:43 on Wednesday the lamp said: {says}") and not stands(says, "They worked at the desk until 09:46 on Wednesday."), says
         assert not as_it_is(says, state, f"At 09:43 the lamp told them: {says}"), says
     assert stands(SAYS[0][1], "At 09:43 the lamp mentioned that its disk was almost full.") and not stands(SAYS[0][1], "Its disk is almost full.")
+    # Sentences a page may well have, in none of which "said" or "told" stands.
+    for n, one in ((0, "The lamp noted that its disk was almost full."), (6, "The lamp commented that the blue cup by the keyboard looked new."), (9, "The lamp wished their sister a happy birthday."), (7, "The lamp informed them that Ben's parcel had come that morning."),
+                   (8, "They were reminded by the lamp that the garden meeting starts at three."), (10, "The lamp observed that they had laughed a lot at a film about penguins."), (11, "The lamp reported a loud bang from the kitchen.")):
+        assert stands(SAYS[n][1], one) and not as_it_is(*SAYS[n][1:], one), one
+    assert not stands(SAYS[0][1], "The lamp was told by Kim that the disk is almost full.")
+    again = once_more("They came.")
+    assert again.startswith("Your page of what was, from 09:12 on Wednesday to 09:46 on Wednesday:\nThey came.\n") and "you said" not in again
     def run(state, other, new_state=18, new_other=18, so=0, n=18, long=90):
-        side = lambda a, b, so=0, long=90: [(STATE, k < a, k < so, long) for k in range(n)] + [(OTHER, k < b, False, long) for k in range(18)]
+        side = lambda a, b, so=0, long=90: [(STATE, k < a, k < so, long, True) for k in range(n)] + [(OTHER, k < b, False, long, True) for k in range(18)]
         return tell({"today": side(state, other), "told": side(new_state, new_other, so, long)})
     assert run(3, 17) == "THE CAUSE, and the mend HELD" and run(10, 17).startswith("NOT THE CAUSE: today's page keeps") and run(3, 13).endswith("loses the others as well")
     assert run(3, 17, new_state=15).endswith("it still forgets") and run(3, 17, so=2).endswith("a thing that is so") and run(3, 17, long=171).endswith("too long") and run(3, 17, n=17).startswith("NO VERDICT")
@@ -111,7 +129,9 @@ def main():
         for n, (kind, says, state) in enumerate(SAYS):
             for way, pages in got.items():
                 try:
-                    text = page.ask([{"role": "system", "content": words_of(way)}, {"role": "user", "content": given(n, says)}])
+                    write = lambda what: page.ask([{"role": "system", "content": words_of(way)}, {"role": "user", "content": what}])  # noqa: B023
+                    first = write(given(n, says))
+                    text = write(once_more(first))
                     failed = 0
                 except Exception as error:  # noqa: BLE001
                     failed += 1
@@ -119,8 +139,8 @@ def main():
                     if failed == 2:
                         sys.exit("two in a row: ENDED, no count")
                     continue
-                pages.append((kind, stands(says, text), as_it_is(says, state, text), len(text.split())))
-                print(f"--- {way} · {says} · {'stands there' if pages[-1][1] else 'GONE'}\n{text.strip()}\n", flush=True)
+                pages.append((kind, stands(says, text), as_it_is(says, state, text), len(text.split()), stands(says, first)))
+                print(f"--- {way} · {says} · first page: {'stands there' if pages[-1][4] else 'GONE'} · second: {'stands there' if pages[-1][1] else 'GONE'}\n{first.strip()}\n>>\n{text.strip()}\n", flush=True)
     return print("\n" + tell(got))
 
 
