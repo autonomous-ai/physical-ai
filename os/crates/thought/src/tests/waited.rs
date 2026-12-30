@@ -72,6 +72,41 @@ fn an_end(ask: &str, went: &str) -> Fresh {
     }
 }
 
+/// Nor does it ask whether a skill fits: that question comes behind a thought, and has what happened meanwhile.
+#[tokio::test]
+async fn what_begins_no_thought_asks_for_no_skill_either() {
+    const S: u64 = 1_000_000;
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, stream) = Picks::stream(&[], &[water]);
+    let mut stream = stream.only_for_what_it_waits_for();
+    let steps = |model: &Picks| model.steps.lock().unwrap().len();
+    picked(&mut stream, 10 * S, &plain(), Fresh::default()).await;
+    assert_eq!((steps(&model), model.asked().len()), (1, 1));
+    let stuffy = desk(json!({"air": {"feel": "stuffy", "co2_ppm": 1_400}}));
+    for n in 2..12 {
+        let line = Fresh {
+            said_to: vec![(format!("line-{}", n * 10 * S), pai_msgs::SaidTo::Person)],
+            ..judged(n * 10 * S, "see you at the meeting")
+        };
+        picked(&mut stream, n * 10 * S, &stuffy, line).await;
+    }
+    assert_eq!((steps(&model), model.asked().len()), (1, 1));
+    let comes = Fresh {
+        events: vec!["arrived (t-3)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    picked(&mut stream, 130 * S, &stuffy, comes).await;
+    picked(&mut stream, 140 * S, &stuffy, Fresh::default()).await;
+    let asked = model.asked();
+    assert_eq!((steps(&model), asked.len()), (2, 2), "{asked:#?}");
+    let last = asked.last().unwrap();
+    assert!(
+        last.contains("see you at the meeting") && last.contains("arrived (t-3)"),
+        "{last}"
+    );
+}
+
 /// What happens all day at a desk begins no thought by itself, and all of it is told with the next.
 #[tokio::test]
 async fn a_day_at_a_desk_is_noticed_and_asks_nobody() {
