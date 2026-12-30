@@ -23,6 +23,8 @@ pub enum FromCard {
         queued: usize,
         samples: Vec<i16>,
     },
+    /// A line for the journal, printed here and not on the card's thread, where a slow journal would be a gap of its own.
+    Says(String),
 }
 
 pub struct Reference {
@@ -78,6 +80,7 @@ impl Reference {
                     .drain(..most.saturating_sub(CAPACITY_FRAMES).min(self.taken.len()));
                 self.taken.extend(samples);
             }
+            FromCard::Says(line) => crate::log(&line),
         }
     }
 

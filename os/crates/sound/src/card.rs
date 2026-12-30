@@ -227,6 +227,9 @@ pub fn run(
             }
         }
         counts.lost.store(player.lost, Ordering::Relaxed);
+        for line in player.told_silences.drain(..) {
+            let _ = reference.send(FromCard::Says(line));
+        }
     }
 }
 
