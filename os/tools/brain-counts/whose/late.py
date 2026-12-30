@@ -5,7 +5,7 @@
   late.py --test             the script by itself
 
 The judge says whom a line is for. Beside it stands a second question, "is that an answer to what the lamp asked?", and its yes turns the judge's no: of 45 lines
-wrongly taken on 30 Dec it had let in 9, four of them behind a mere greeting (#13196). Not to ask it there would spare such lines, and lose each wish that only it
+wrongly taken on 30 Dec it had let in 9, at least three of them behind a mere greeting (#13196). Not to ask it there would spare such lines, and lose each wish that only it
 had let in. This counts those. `late10.json`: six wishes and four remarks, 33 to 90 s behind the call, and nobody speaks in between: once somebody else has
 spoken the second question isn't asked at all, and a case of that kind could show nothing (Reviewer 1).
 
