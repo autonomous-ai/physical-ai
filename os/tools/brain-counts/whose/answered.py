@@ -9,7 +9,7 @@ It reads `whose-40`, `about-30`, `greets20` and `yes-and-behind`, by the cases' 
 (the PM on #13196, 30 Dec, 19:11), that is no longer whether anybody heard the lamp. For the line each case is about, one of:
 
   a word      a line of the lamp's is said to it (`voice/line`), or something was done for it (`acts` of its `mind/decision`; a move of the body alone is none, as every look and tilt stands there too)
-  only looked it was taken, and the talk chose to say nothing. Its decision's `quiet` is `model_empty` then, as where the model wrote nothing at all; the journal alone parts the two ("quiet was chosen",
+  only looked it was taken, and the talk chose to say nothing. Its decision's `quiet` is `only_looked`; before 7e9477281b it was `model_empty`, as where the model wrote nothing at all; the journal alone parts the two ("quiet was chosen",
               "no word came"). With no journal line on it, it counts as only looked
   went silent it was taken, and nothing was heard for another reason: no word came, the answer was written and nobody heard it (`unsaid`), a newer line, a stop. That isn't `[quiet]`'s doing, and is told beside it
   not taken   its last settled `call/verdict` is not open
@@ -34,7 +34,7 @@ from whose import lies_in, of, sounded  # noqa: E402
 KINDS = {"murmur": (False, "last"), "first": (True, "last"), "answer": (True, "last"), "again": (True, "any of two"), "another-lamp": (False, "each"), "this-lamp": (False, "each"), "to-it": (True, "last"),
          "greets": (True, "last"), "about": (False, "each"), "yes": (True, "last"), "behind": (True, "last")}
 WORD, LOOKED, SILENT, NOT, UNKNOWN = "a word", "only looked", "went silent", "not taken", "not known"
-CHOSE = ("model_empty", "acted")
+CHOSE = ("only_looked", "model_empty", "acted")
 ENDED = re.compile(r"pai-mind: line (\S+): .*first words none.*; (quiet was chosen|no word came)")
 TYPED_MS = 3000
 
@@ -149,7 +149,7 @@ def test():
     clip, call = {"from": 9000, "to": 9500}, {"from": 1000, "to": 2000}
     spans = {"a": (1100, 2000), "b": (9000, 9500)}
     chose = {"b": "model_empty"}
-    for taken, decided, done, want in (({"b": True}, {"b": None}, {"b"}, WORD), ({"b": True}, chose, set(), LOOKED), ({"b": True}, {"b": "unsaid"}, set(), SILENT), ({"b": True}, {"b": "model_failed"}, set(), SILENT), ({"b": False}, {}, set(), NOT),
+    for taken, decided, done, want in (({"b": True}, {"b": None}, {"b"}, WORD), ({"b": True}, chose, set(), LOOKED), ({"b": True}, {"b": "only_looked"}, set(), LOOKED), ({"b": True}, {"b": "unsaid"}, set(), SILENT), ({"b": True}, {"b": "model_failed"}, set(), SILENT), ({"b": False}, {}, set(), NOT),
                                        ({"b": True}, {}, set(), UNKNOWN), ({}, chose, set(), UNKNOWN), ({"a": True, "b": True}, {"a": None, "b": "model_empty"}, {"a"}, LOOKED)):
         assert one(clip, spans, {}, taken, decided, done) == want, (taken, decided, done)
     assert one(clip, {"a": (1100, 2000)}, {}, {"a": True}, {"a": None}, {"a"}) == UNKNOWN, "nobody read a line of it"
