@@ -34584,6 +34584,8 @@ struct AskedOnce {
     /// None: memory gives no list.
     listed: Option<bool>,
     secret: bool,
+    /// Its owner's quiet hours.
+    night: bool,
 }
 
 impl Senses for AskedOnce {
@@ -34594,6 +34596,7 @@ impl Senses for AskedOnce {
             json!({"track": "f2"}),
         ];
         world["people"] = json!(there[..self.there]);
+        world["quiet_hours"] = json!(self.night);
         Some(world)
     }
     fn recall(&self, _: &str, _: &str) -> Vec<String> {
@@ -34650,6 +34653,7 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
             there,
             listed,
             secret,
+            night: false,
         };
         let model = Scripted::new(vec![Turn::says(&["Call the bank!"])]);
         let mind = Mind::new(
@@ -34678,6 +34682,54 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
     }
 }
 
+/// In the quiet night its owner set, what somebody asked for once is said as by day: it is theirs, and no remark of the lamp's own.
+/// Such a remark stays unsaid, and so does what is not on memory's list any more, though it names what was asked.
+#[tokio::test]
+async fn what_was_asked_for_once_is_said_in_their_quiet_night_too() {
+    struct ByWhat;
+    impl model::Model for ByWhat {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let (tx, rx) = mpsc::channel(2);
+            let words = ask.what == "a moment's words";
+            let answer = if words { "Call the bank!" } else { "no" };
+            tx.try_send(model::Piece::Text(answer.into())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+            rx
+        }
+    }
+    let back = json!({(pai_msgs::MindTalk::ASKED):
+        pai_msgs::memory_asked::TakeBack::of(Some(ANA), 7)});
+    for (what, night, args, listed, quiet) in [
+        ("asked for, by day", false, &back, true, None),
+        ("asked for, by night", true, &back, true, None),
+        ("its own, by night", true, &json!({}), true, Some("held")),
+        ("taken back, by night", true, &back, false, Some("not_now")),
+    ] {
+        let senses = AskedOnce {
+            there: 1,
+            listed: Some(listed),
+            secret: false,
+            night,
+        };
+        let stage = Arc::new(says_all());
+        let mind = Mind::new(
+            Arc::new(ByWhat),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let talk =
+            json!({"id": "s-2-once-0", "what": "remind them to call the bank", "args": args});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        assert_eq!(decision.said, quiet.is_none(), "{what}");
+        let said = !stage.said.lock().unwrap().is_empty();
+        assert_eq!(said, quiet.is_none(), "{what}");
+    }
+}
+
 /// A newer moment while it is being worded takes the place of a remark, and never of what somebody asked for once. A
 /// new line of theirs is answered first, and the thinking asks for it again.
 #[tokio::test]
@@ -34696,6 +34748,7 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
             there: 1,
             listed: Some(true),
             secret: false,
+            night: false,
         };
         let mind = Mind::new(
             Arc::new(Asks(tx)),
