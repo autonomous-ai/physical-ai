@@ -5,7 +5,7 @@
   whose.py --beside OLD NEW    two plays, the build without `the judge is told whom each line before was for` and the one with it: the bars
   whose.py --test              the script by itself
 
-`whose-40.json`, ten of each: `murmur`, "yeah" behind half a minute of two others, the lamp's last word before that; `first`, a question to a lamp nobody has
+`whose-40.json`, ten of each: `murmur`, "yeah" behind half a minute of two others, the lamp's last word before that, in every other case a question of its own that nobody answered; `first`, a question to a lamp nobody has
 called; `answer`, to what the lamp has just asked; `again`, a question asked twice, 7 s apart. A case is right where the line is taken, but for `murmur`,
 where it is let go. Taken: the last settled `call/verdict` on the line is open, whatever opened it.
 
@@ -112,6 +112,8 @@ def test():
         assert one(said, 1, began, taken) is got, (began, taken)
     cases = json.loads(pathlib.Path(__file__).with_name("whose-40.json").read_text())
     assert [sum(case["kind"] == kind for case in cases) for kind in KINDS] == [10] * 4
+    calls = [case["say"][0][1] for case in cases if case["kind"] == "murmur"]
+    assert sum(call in ("Hey Lamp.", "Hey Lamp, set a timer.") for call in calls) == 5
     assert all(len(case["say"]) == len(case["voices"]) and case["target"] == len(case["say"]) - 1 for case in cases)
     print("ok")
 
