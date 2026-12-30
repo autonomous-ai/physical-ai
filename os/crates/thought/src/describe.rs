@@ -294,7 +294,8 @@ fn asks_beside(called: &str, older: &Frame, newer: &Frame, now_us: u64) -> Ask {
         taken(older),
         taken(newer)
     );
-    let pictures = match crate::both::cut(&older.jpeg, &newer.jpeg) {
+    let poses = older.pose.zip(newer.pose).map(|(was, now)| [was, now]);
+    let pictures = match crate::both::cut(&older.jpeg, &newer.jpeg, poses) {
         Some(cut) => cut.map(|jpeg| crate::stream::jpeg_url(&jpeg)),
         None => [older.data_url(), newer.data_url()],
     };
