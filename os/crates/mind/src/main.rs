@@ -277,7 +277,7 @@ fn run(args: Args) -> Result<(), String> {
     let asking = match stream {
         Ok(model) => {
             let model: Arc<dyn Model> = Arc::new(model.at_temperature(0.0));
-            mind.at_once_with(Arc::clone(&model));
+            mind.at_once_with(at_once(talks.as_ref(), &model));
             Some(Asking {
                 model,
                 talks,
@@ -458,6 +458,12 @@ async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
     }
 }
 
+/// Who answers a question that somebody's answer waits for: the talk's model, where whom a line was said to is asked of that.
+/// The stream's own has its thoughts and their pictures before it in the same queue (the test lamp, 30 Dec: up to 37 s).
+fn at_once(talks: Option<&Arc<dyn Model>>, own: &Arc<dyn Model>) -> Arc<dyn Model> {
+    Arc::clone(talks.unwrap_or(own))
+}
+
 /// The stream's own model, thinking a little before it answers.
 fn thinks_first(args: &Args) -> Result<Arc<dyn Model>, String> {
     let settings = args.second_config.as_deref().ok_or("no --second-config")?;
@@ -599,6 +605,23 @@ async fn warm_ahead(bus: pai_bus::Bus, model: OwnFirst) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What an answer waits for isn't asked where the thinking stands in the queue.
+    #[test]
+    fn a_question_that_an_answer_waits_for_goes_where_the_answers_go() {
+        let model = |name: &str| -> Arc<dyn Model> {
+            let route = pai_mind::model::Route {
+                url: "http://127.0.0.1:9/v1/chat/completions".to_owned(),
+                model: name.to_owned(),
+                extra: serde_json::Map::new(),
+                deepseek: false,
+            };
+            Arc::new(ChatModel::new(route, "k").unwrap())
+        };
+        let (talks, own) = (model("talk"), model("stream"));
+        assert!(Arc::ptr_eq(&at_once(Some(&talks), &own), &talks));
+        assert!(Arc::ptr_eq(&at_once(None, &own), &own));
+    }
 
     #[test]
     fn the_connection_warms_as_someone_comes_or_a_talk_is_open() {
