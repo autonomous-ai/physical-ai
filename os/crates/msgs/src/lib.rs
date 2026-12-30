@@ -2483,8 +2483,8 @@ pub struct NameHeard {
     /// on each message of it. 0 from a writer before 0.342, which says each hearing once.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hearing: u64,
-    /// How sure the listener is, from 0 to 1: the highest it reached so far. 0 on the hearing's last word: a closer look has turned it down
-    /// (contract 0.570).
+    /// How sure the listener is, from 0 to 1: the highest it reached so far, or 0 on the hearing's last word where a closer look has turned
+    /// it down (contract 0.570).
     pub score: f32,
     /// How long before this was sent the sound was that it is so sure of, in milliseconds.
     pub ago_ms: u32,

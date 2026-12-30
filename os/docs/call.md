@@ -37,6 +37,7 @@ the detector missed: the bridge.
 | `hearing/turn` | a line's start: the first state seen of a line's id, at its `since_us`. A line first seen already ended is not judged. A called line's end starts the call's carry |
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
+| `robot/online` | whether the internet can be reached: a line begun while it says no is called by a hearing of 0.8 |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `act/request` | the stops `pai-gate` asks, and for which hand (`said_us`): that one calls nothing |
 | `voice/state` | whether the lamp speaks or holds the rest back (`holds`, contract 0.455), and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a press of the main button while it speaks stops it. It holds for 3 s (`VoiceState::LASTS`): a voice that is gone or hangs in the middle of its words speaks no more, and a press calls the lamp again |
@@ -92,7 +93,9 @@ A line is called, in this order:
    which the gate reads once the words are over, stops nothing and calls. One
    read more than 2 s after it was let go is not taken.
 2. **`name`**: `pai-name` heard the name at 0.9 or more during the line
-   or up to 1.5 s before it. A caller can enter a radio's line at any time.
+   or up to 1.5 s before it. **Offline** (`robot/online` false as the line began) 0.8 is enough, at once: no words will
+   come to settle the sound, and the lamp would look up only at the line's end, or never (E25 on Kai, 30 Dec: 0.817 and
+   0.851 waited 4.5 and 10.1 s). Not over the lamp's own words, and not asleep: there the bar stays 0.9. A caller can enter a radio's line at any time.
    When hearing separates the two, the sound belongs to the line that
    contains it, even if the earlier line was reported over much later.
    **The sound is the first sign, and the words say what it was.** At the sound the lamp looks up, at once. The line is a call if its name is

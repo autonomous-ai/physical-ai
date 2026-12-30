@@ -1610,7 +1610,7 @@ Fields of `NameHeard` (`crates/msgs/src/lib.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `hearing` | integer (may be absent) | µs | Which hearing: when its first sign was told, in microseconds since the host started, the same on each message of it. |
-| `score` | number | 0 to 1 | How sure the listener is, from 0 to 1: the highest it reached so far. |
+| `score` | number | 0 to 1 | How sure the listener is, from 0 to 1: the highest it reached so far, or 0 on the hearing's last word where a closer look has turned it down (contract 0.570). |
 | `ago_ms` | integer | ms | How long before this was sent the sound was that it is so sure of, in milliseconds. |
 | `rising` | boolean (may be absent) | — | It is still being said, and may get surer. |
 | `greeted` | boolean (may be absent) | — | Whether the listener took the sound for a greeting with the name, "Good morning, Lamp" as "Hey Lamp" (contract 0.570). |

@@ -5560,6 +5560,50 @@ fn a_hearing_that_is_turned_down_leaves_the_one_before_it_as_it_was() {
     }
 }
 
+/// The ears say one word more of a hearing that they had turned down: it is noted at none before it (Reviewer 1 on #13196, 30 Dec).
+#[test]
+fn a_word_behind_the_last_of_a_hearing_changes_none_before_it() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let (first, second) = (100 * S + 300 * MS, 100 * S + 800 * MS);
+    for (hearing, score, rises) in [
+        (first, 0.7, false),
+        (second, 0.5, true),
+        (second, 0.0, false),
+    ] {
+        call.heard(score, hearing, hearing);
+        call.rises(rises, score);
+    }
+    call.heard(0.8, second, second);
+    call.rises(false, 0.8);
+    assert_eq!(call.hearings, [(first, 0.7), (second, 0.8)]);
+}
+
+/// Offline no words come, and an ear that looks closer says only behind the line what it was: a call by its last word, at the lower bar as at any
+/// (E25), and none where it was turned down.
+#[test]
+fn offline_a_line_waits_for_the_last_word_of_a_hearing_too() {
+    for (last, called) in [(0.85, true), (0.0, false)] {
+        let mut call = Call::new();
+        call.online(Some(false));
+        begun(&mut call, "l-1", 100 * S);
+        let hearing = 100 * S + 300 * MS;
+        call.heard(0.5, hearing, hearing);
+        call.rises(true, 0.5);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        let unread = HearingLine {
+            words_unknown: true,
+            ..no_words("l-1", 100 * S)
+        };
+        call.words(&unread, 101 * S);
+        assert!(call.take(101 * S).is_empty(), "{last}");
+        call.heard(last, hearing, hearing);
+        call.rises(false, last);
+        let settled = settled_of(&mut call, 101 * S + 600 * MS);
+        assert_eq!(settled.called.open, called, "{settled:?}");
+    }
+}
+
 /// What the line was in the end is said as of any other, whatever was read in it before.
 #[test]
 fn a_line_whose_name_was_read_is_settled_as_any_other() {
@@ -5575,4 +5619,77 @@ fn a_line_whose_name_was_read_is_settled_as_any_other() {
     words(&mut call, "l-1", "Hey Lamp, what time is it?", 103 * S);
     let settled = settled_of(&mut call, 103 * S);
     assert!(settled.called.open && !settled.name_read, "{settled:?}");
+}
+
+/// Offline no words come to settle a sound of the name, so one at [`NEAR_SCORE`] calls at once, as one at the bar does
+/// online (E25 on Kai, 30 Dec: 0.851 waited 10.1 s for the line's end). Online it waits for the words as before, and under
+/// [`NEAR_SCORE`] it calls nothing offline either.
+#[test]
+fn offline_a_near_hearing_calls_at_once() {
+    for (online, score, called_at_once) in [
+        (Some(false), 0.85, true),
+        (Some(true), 0.85, false),
+        (None, 0.85, false),
+        (Some(false), 0.7, false),
+    ] {
+        let mut call = Call::new();
+        call.online(online);
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(score, 100 * S + 300 * MS, 0);
+        let verdicts = take(&mut call, 101 * S);
+        let named = verdicts.iter().any(|verdict| {
+            verdict.called.why == Some(CalledWhy::Name) && verdict.kind == Some(CallKind::Start)
+        });
+        assert_eq!(named, called_at_once, "{online:?} {score}: {verdicts:?}");
+    }
+    // Over the lamp's own words the bar stays.
+    let mut call = Call::new();
+    call.online(Some(false));
+    call.voice(Voice::Speaking, 99 * S);
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.85, 100 * S + 300 * MS, 0);
+    assert!(take(&mut call, 101 * S).is_empty());
+}
+
+/// The bar goes by where the sound lies, not by how the line began: somebody speaks offline, the lamp answers into it, and its own voice
+/// sounds like its name. That waits for the line's end, as it does online; in the quiet behind its words the same sound calls.
+#[test]
+fn offline_the_lamps_own_words_in_an_open_line_call_nothing() {
+    for (at, called) in [(102 * S, false), (104 * S, true)] {
+        let mut call = Call::new();
+        call.online(Some(false));
+        begun(&mut call, "l-1", 100 * S);
+        call.voice(Voice::Speaking, 101 * S);
+        if called {
+            call.voice(Voice::Resting, 103 * S);
+        }
+        call.heard(0.85, at, 0);
+        let verdicts = take(&mut call, at + S / 2);
+        let named = verdicts
+            .iter()
+            .any(|verdict| verdict.called.why == Some(CalledWhy::Name));
+        assert_eq!(named, called, "{at}: {verdicts:?}");
+    }
+}
+
+/// A call taken by such a sound stays one, whatever the lamp says next: it looks up, says that the internet is gone while the line is still
+/// open, and says something more.
+#[test]
+fn offline_a_near_call_stays_one_while_the_lamp_answers() {
+    let mut call = Call::new();
+    call.online(Some(false));
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.85, 100 * S + 300 * MS, 0);
+    assert!(!take(&mut call, 101 * S).is_empty());
+    call.voice(Voice::Speaking, 102 * S);
+    call.voice(Voice::Resting, 103 * S);
+    call.voice(Voice::Speaking, 104 * S);
+    call.turn("l-1", TurnState::Ended, 105 * S);
+    let unread = HearingLine {
+        words_unknown: true,
+        ..no_words("l-1", 100 * S)
+    };
+    call.words(&unread, 105 * S + 50 * MS);
+    let settled = settled_of(&mut call, 105 * S + 50 * MS);
+    assert_eq!(settled.called.why, Some(CalledWhy::Name));
 }
