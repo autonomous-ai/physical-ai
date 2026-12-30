@@ -111,13 +111,14 @@ class ByTheEyes(where_they_sat.Sat):
         me = self.top(mine)
         same = self.matches(mine, lost)
         if same:
-            denied = [v for v in same if any((mine, one) in self.unlike or (one, mine) in self.unlike for one in lost[v])]
-            if denied:
-                return "both", same
-            if frozenset((me,)) in self.apart:
-                same = [v for v in same if any((mine, one) in self.linked for one in lost[v])]
-                return ("lost" if same else "knot"), same
-            return "lost", same
+            if frozenset((me,)) not in self.apart:
+                return "lost", same
+            # Two in this chain are told to be different, maybe two others. What was said of this very id decides, each lost visit by itself.
+            named = [v for v in same if any((mine, one) in self.linked for one in lost[v])]
+            denied = {v for v in same if any((mine, one) in self.unlike or (one, mine) in self.unlike for one in lost[v])}
+            if left := [v for v in named if v not in denied]:
+                return "lost", left
+            return ("both", named) if named else ("knot", [])
         apart = [v for v, ids in lost.items() if any(frozenset((me, self.top(one))) in self.apart for one in ids)]
         if any(one != mine and self.top(one) == me for one in self.early[visit]):
             return "before", []
@@ -230,6 +231,10 @@ def test():
     told = play(*knot, (6, {}), (8, {"again": {"c": "a"}}, ("c", o + 8, 0.3, 0.3, "c")))
     assert row(told, SAYS["lost"])[-2:] == ["1", "0"] and row(told, SAYS["both"])[-2:] == ["0", "0"], told
     assert row(told, "had said so before the visit began; no reassignment seen") == ["1", "0"], told
+    # And told to be somebody else than y: that fits, as it's a (Learn, 30 December). Only told to be a and not a, they contradict themselves.
+    for other, says in (("y", "lost"), ("a", "both")):
+        told = play(*knot, (6, {}), (8, {"again": {"c": "a"}, "unlike": {"c": [other]}}, ("c", o + 8, 0.3, 0.3, "c")))
+        assert row(told, SAYS[says])[-2:] == ["1", "0"], (other, told)
     # Named as an id that is none of theirs, c is tied to them by that chain alone, which can't say to whom.
     told = play(*knot, (6, {}), (8, {"again": {"c": "z", "z": "a"}}, ("c", o + 8, 0.3, 0.3, "c")))
     assert row(told, SAYS["knot"])[-2:] == ["1", "0"] and row(told, SAYS["lost"])[-2:] == ["0", "0"], told
