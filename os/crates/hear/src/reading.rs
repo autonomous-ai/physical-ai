@@ -106,8 +106,10 @@ pub struct NoneSoFar([Empties; 2], f64);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Empties {
+    /// Whether the line had this reading as it began: one that wasn't there sent nothing, which says nothing of it.
+    there: bool,
     /// How much of the line's sound there was as each came, how far it had listened, both in seconds, and whether they paused then:
-    /// the first of them.
+    /// the first of them, and the last, which is the one that may go past where the first word begins.
     first: Vec<(f64, f64, bool)>,
     many: usize,
     /// How much sound there was as its first word came, and where in it that word begins, from a reader that says so. One that begins
@@ -128,9 +130,10 @@ impl Empties {
             self.word = Some((there, heard.each.first().map(|word| word.from)));
         } else if !heard.asked_for {
             self.many += 1;
-            if self.first.len() < Self::KEPT {
-                self.first.push((there, heard.to, pausing));
+            if self.first.len() == Self::KEPT {
+                self.first.pop();
             }
+            self.first.push((there, heard.to, pausing));
         }
     }
 }
@@ -138,6 +141,10 @@ impl Empties {
 impl std::fmt::Display for NoneSoFar {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (of, one) in ["at the pauses", "; in one piece"].iter().zip(&self.0) {
+            if !one.there {
+                write!(f, "{of} not there")?;
+                continue;
+            }
             write!(f, "{of} {}", one.many)?;
             for (there, to, pausing) in &one.first {
                 let mark = if *pausing { "p" } else { "" };
@@ -279,6 +286,8 @@ pub async fn read(
         None => (first, None),
     };
     let mut none_so_far = NoneSoFar::default();
+    none_so_far.0[0].there = live.is_some();
+    none_so_far.0[1].there = in_one.is_some();
     let mut pausing = false;
     let sure = |second: Option<&Second>, of_two: &Option<OfTwo>, words: &Words, none: NoneSoFar| {
         let second = second.filter(|_| of_two.as_ref().is_some_and(|of| of.language != language));
@@ -1101,15 +1110,22 @@ mod tests {
         none.0[0].came(&result("", 1.5, true), &sound[..24_000], true);
         none.0[0].came(&result("no", 1.9, false), &sound[..32_000], false);
         none.0[0].came(&result("", 2.9, false), &sound, false);
-        for _ in 0..20 {
+        for _ in 0..19 {
             none.0[1].came(&result("", 0.5, false), &sound[..16_000], false);
         }
+        none.0[1].came(&result("", 2.9, false), &sound, false);
+        assert_eq!(
+            none.to_string(),
+            "at the pauses not there; in one piece not there; of 0.00 s"
+        );
+        none.0[0].there = true;
+        none.0[1].there = true;
         none.1 = 3.0;
-        let many = " 1.00/0.50".repeat(12);
+        let many = " 1.00/0.50".repeat(11);
         assert_eq!(
             none.to_string(),
             format!(
-                "at the pauses 2 1.00/0.90 1.25/1.20p, first word 2.00 from -; in one piece 20{many}, no word; of 3.00 s"
+                "at the pauses 2 1.00/0.90 1.25/1.20p, first word 2.00 from -; in one piece 20{many} 3.00/2.90, no word; of 3.00 s"
             )
         );
     }

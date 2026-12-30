@@ -100,12 +100,13 @@ where a sleeping lamp withholds what it read: a line that was read, of which nob
 `read live, its name not known`. Only entries that say one of the six ways of ending count lines: others begin with `line …:`
 too and say something else.
 
-**Beside it, of a line read live by a lamp that's awake: `nothing read so far`.** What came with no word in it before the line's
-first word, by itself and not asked for at a pause, of the reading at the pauses and of the one in one piece: how many, and of the
-first twelve how much of the line's sound there was as it came and how far it had listened, in seconds (`1.00/0.90`, with a `p` behind it if they paused just then), then how
-much sound there was at the first word and where in it that word begins (`first word 2.60 from 2.10`, `from -` where the reader
-doesn't say), and where the line's last speech ended. *It's for a count: whether the voice can be told "listened up to here, and no word" while
-a sound still goes on (#13196, 30 Dec 2026). Nothing goes by it.*
+**Beside it, of a line read live by a lamp that's awake: `nothing read so far`.** What came with no word in it before the
+line's first word, by itself and not asked for at a pause, of the reading at the pauses and of the one in one piece: how
+many, or `not there` of one the line didn't have as it began, and of the first eleven and the last how much of the line's
+sound there was as it came and how far it had listened, in seconds (`1.00/0.90`, with a `p` behind it if they paused just
+then), then how much sound there was at the first word and where in it that word begins (`first word 2.60 from 2.10`, `from
+-` where the reader doesn't say), and where the line's last speech ended. *It's for a count: whether the voice can be told
+"listened up to here, and no word" while a sound still goes on (#13196, 30 Dec 2026). Nothing goes by it.*
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the
 connection for the next line is opened there, ahead of the line, and a line read whole goes there too. It has 5 s to
