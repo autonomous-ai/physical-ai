@@ -22,6 +22,8 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | a part doesn't work | that part's own topic, come since it was told as down |
 | for how long its body has stood so, somebody has been speaking, it hasn't spoken | `body/posture`, `hearing/turn`, `speaker/played` |
 | that it hasn't moved, how long ago it last did | `body/joint_states`: a joint turned by a tenth of a radian within a second, since then |
+| that something pushes it, that nothing does (`ce9c7cb3b3`) | `body/hand`, within a second and a half |
+| how its last move went, how long ago (`ce9c7cb3b3`) | `act/progress`: the newest end of a move that began, that is no piece of an act, no breathing and no giving way to a hand |
 | whether it is dark before its eyes | `eyes/light` within five seconds |
 | of a line just heard, whether it was said to the lamp | the newest `call/verdict` on that very line by then |
 | for how long it has sat the same way | `body/joint_states`: a joint of its arm turned by a tenth of a radian within a second, since then |
@@ -39,7 +41,7 @@ import argparse, base64, bisect, collections, datetime, functools, gzip, json, m
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence", "air/state", "humans/bodies/tracked", "eyes/light")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "body/hand", "room/presence", "air/state", "humans/bodies/tracked", "eyes/light")
 WORLD = "world/state"        # only with `--world`: whole it is 0.7 GB an hour
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
@@ -47,6 +49,7 @@ PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "e
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 WHEN = re.compile(r'"(?:at_unix_ms|at)"\s*:\s*(\d{13})\b')
 NEAR_MS, HERE_MS, HOLE_MS = 1_500, 100_000, 180_000
+REST = {"idle", "tilt_left", "tilt_right", "look_up", "dip", "settle"}        # `pai-world`'s REST_MOVES: with no cause, how it breathes and sits
 GAP_MS = 10_000
 TURNED = 0.1        # 6 degrees within a second: what somebody in the room sees move. How it breathes is under it.
 LONG = r"(\d+) (s|min|h)(?: (\d+) min)?"
@@ -97,6 +100,7 @@ class Bus:
         self.said, self.over, self.settled = [], {}, collections.defaultdict(list)        # each time a line had words: when they were spoken, since when that's known, whose line; when it was over; and whom it was for, as settled
         self.begun, self.calls = {}, []        # when a line was first told as called; and [from, to] of each that was settled as a call
         self.world = None        # (from, to) in ms: only there `world/state` is read
+        self.ends, self.acts = [], set()        # each move that is over: when, how, of what and why; and the ids of the library's acts, whose pieces are no moves by themselves
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
         self.by_joint = collections.defaultdict(list)       # when each joint turned so
         self.joints, self.moves = collections.deque(), []       # the last second of them; and [from, to] of each time one turned by `TURNED` within a second
@@ -213,6 +217,16 @@ class Bus:
             return str(body.get("of"))
         if topic == "voice/line":        # by whom and of which ask; never its words
             return str(body.get("ask")), str(body.get("by")), str(body.get("source"))
+        if topic == "body/hand":
+            return body.get("pushed") is True
+        if topic == "act/progress" and body.get("kind") == "move":
+            if str(body.get("what")).startswith("act."):
+                self.acts.add(body.get("id"))
+            how = {"done": "did", "failed": "failed", "stopped": "cut"}.get(body.get("status"))
+            # As `Moved::of` of `pai-mind` has it: what never began moved nothing, and giving way to a hand is `did` behind the move that was stopped.
+            if how and body.get("began") is not False and not (how == "did" and body.get("why") == "hand") and not (
+                    not body.get("cause") and how != "failed" and str(body.get("what")).removeprefix("move.") in REST):
+                self.ends.append((self.now, how, body.get("cause"), body.get("why")))
         if topic == "act/progress":
             return (str(body.get("id")), str(body.get("status")), str(body.get("what"))) if str(body.get("what")).split(".")[0] in ("move", "act", "body", "posture") else None
         if topic == "hearing/turn":
@@ -408,6 +422,19 @@ def no_ears(why, low, at, bus):
     shut = [one for one, is_open in zip(bus.at["gate/senses"], bus.what["gate/senses"]) if not is_open and one <= at]
     read = [one for one, whole in zip(bus.at["ears/classes"], bus.what["ears/classes"]) if whole and (shut[-1] if shut else 0) < one <= at]
     return f"{told}: they had begun, and read a sound before" if read else ""
+
+
+def last_move(bus, at):
+    """[(when, how, why)] of the newest move over by then, and of any that ended about as the page was made: either may have been read."""
+    ends = sorted((when, how, why) for when, how, cause, why in bus.ends if cause not in bus.acts and when <= at + 300)
+    old = [one for one in ends if one[0] < at - NEAR_MS]
+    return old[-1:] + [one for one in ends if one[0] >= at - NEAR_MS]
+
+
+def how_it_went(words):
+    """The outcome that the page's words for it stand for (`Moved::words`), and whether they say that something pushed."""
+    how = "did" if words == "was done" else "cut" if words.startswith("was cut short") else "failed" if words.startswith(("didn't work", "nobody can tell")) else None
+    return how, "pushed against it" in words
 
 
 def ago(times, at, low, high, began):
@@ -644,6 +671,18 @@ def check(page, at, bus):
     if moved:
         low = min(span(one)[0] for one in moved)
         say("how long ago it last moved", None if low < 5_000 or not bus.around("body/joint_states", at) or at - low < began else "its joints had turned since" if bus.moved(at - low + 3_000, at - NEAR_MS) else "")
+    hands = bus.around("body/hand", at)
+    if find(r"Nothing is pushing against your body\."):
+        say("that nothing pushes against it", None if not hands else "something did" if all(hands) else "")
+    if find(r"A hand is pushing your body"):
+        say("that a hand pushes it", None if not hands else "" if any(hands) else "nothing did, by its body")
+    ended = find(r"Your last move, " + LONG + r" ago, (.*)\.$")
+    if ended:
+        low, high = span(ended.groups(), coarse=True)
+        newest, (how, pushed) = last_move(bus, at), how_it_went(ended[4])
+        unknown = not newest or how is None or newest[0][0] < began
+        say("how long ago its last move ended", None if unknown else "" if any(fits(at - when, low, high) for when, _, _ in newest) else "it was later" if at - newest[-1][0] < low else "it was longer ago")
+        say("how its last move went", None if unknown else "" if any(one == how and (why == "hand") == pushed for _, one, why in newest) else f"told as {how}{', pushed' * pushed}, it was {newest[-1][1]}{', pushed' * (newest[-1][2] == 'hand')}")
     light = find(r"Your light now: (?:(off)|([a-z ]+) at level (\d))")
     if light:
         drawn = bus.around("light/drawn", at)
@@ -1011,6 +1050,34 @@ def test():
         s_ = 1400 + n / 10
         send(s_, "body/joint_states", position=[0.4 * (s_ > 1411), 0, 0, 0.4 * (s_ > 1414), 0.4 * (s_ > 1416)])
         send(s_, "gate/senses", open=True)
+    # Whether anything pushes it, and its last move by the body's own word (30 December).
+    body = Bus()
+    says = lambda s_, topic, **one: body.take(json.dumps({"t": topic, "at": t + int(s_ * 1000), "b": one}).encode())
+    for n in range(300):
+        says(n, "gate/senses", open=True)
+        says(n, "body/hand", pushed=100 <= n < 120, since_us=0)
+    move = dict(kind="move", what="move.look_at_face")
+    says(20, "act/progress", id="m-0", status="done", **move)
+    says(60, "act/progress", id="a-1", kind="move", what="act.nod", status="started", cause="l-1")
+    says(62, "act/progress", id="p-1", kind="move", what="move.drawn", status="stopped", cause="a-1", why="replaced")
+    says(64, "act/progress", id="a-1", kind="move", what="act.nod", status="done", cause="l-1")
+    says(66, "act/progress", id="b-1", kind="move", what="move.dip", status="done")
+    says(68, "act/progress", id="m-1", status="stopped", began=False, why="busy", **move)
+    says(69, "act/progress", id="s-1", kind="speech", what="say", status="done")
+    says(110, "act/progress", id="m-2", status="stopped", why="hand", cause="s-9", **move)
+    says(111, "act/progress", id="y-1", kind="move", what="move.yield", status="done", why="hand")
+    body.settle()
+    says_ = lambda s_, line: dict(check("A new moment.\n" + line, t + s_ * 1000, body))
+    free, last_ = "Nothing is pushing against your body.", "Your last move, {} ago, {}."
+    assert says_(80, free) == {"that nothing pushes against it": ""} and says_(110, free) == {"that nothing pushes against it": "something did"} and says_(400, free) == {}
+    assert says_(110, "A hand is pushing your body, for 9 s.") == {"that a hand pushes it": ""} and says_(80, "A hand is pushing your body, for 9 s.") == {"that a hand pushes it": "nothing did, by its body"}
+    right = {"how long ago its last move ended": "", "how its last move went": ""}
+    assert says_(94, last_.format("30 s", "was done")) == right, "the act, and neither its piece nor what breathes, never began or was said"
+    assert says_(140, last_.format("30 s", "was cut short, as something pushed against it")) == right, "the move that was stopped, and not the giving way"
+    assert says_(140, last_.format("29 s", "was done")) == {**right, "how its last move went": "told as did, it was cut, pushed"}
+    assert says_(140, last_.format("30 s", "was cut short (interrupted)")) == {**right, "how its last move went": "told as cut, it was cut, pushed"}
+    assert says_(140, last_.format("1 min", "was cut short, as something pushed against it")) == {**right, "how long ago its last move ended": "it was later"}
+    assert says_(65, last_.format("45 s", "was done"))["how long ago its last move ended"] == "" and says_(10, last_.format("5 s", "was done")) == {"how long ago its last move ended": None, "how its last move went": None}
     met = "Working in you, but not as it should: body, for {} s: a joint met resistance and stopped pushing, 1 time in the last minute; memory, for 2 min."
     bus.settle()
     assert list(amiss(met.format(9))) == [("body", 9_000, "a joint met resistance and stopped pushing, 1 time in the last minute"), ("memory", 120_000, "")]
