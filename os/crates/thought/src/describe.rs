@@ -4,6 +4,11 @@
 //! shown beside the new one, each with its age (contract 0.123). It is never given its old words: a
 //! mistake in them would be read as something seen. What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
+//!
+//! It is asked only of a picture that is another one than the last it was asked of in that place, which the lamp tells by itself
+//! ([`crate::another`]): the cheap question goes by the finest measure, any cell once nothing moves, as a cup is one cell, and what
+//! it finds begins a thought (the product owner and the PM on #13196, 30 December).
+use crate::another::{Grey, Pictures};
 use crate::record::labelled;
 use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
@@ -18,6 +23,9 @@ pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/descr
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
+/// Nothing moves while at most so many of 100 cells differ from one second to the next. Finer than for a thought: a hand that still holds
+/// the cup is more than that.
+const STILL: usize = 1;
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -114,6 +122,8 @@ pub struct Cost {
     pub unplaced: u32,
     /// Of those asked, pictures of a place it kept none of, so nothing was compared.
     pub new_place: u32,
+    /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
+    pub unasked: u32,
     /// The longest one that ended, from its ask to its end.
     pub longest_ms: u64,
 }
@@ -181,6 +191,8 @@ struct Running {
     frame: Frame,
     at_ms: u64,
     asked: Instant,
+    /// The same, small and grey.
+    grey: Option<Grey>,
     who: Who,
     somebody: bool,
     /// The one last written down of the same place, if it was shown that beside it.
@@ -203,6 +215,9 @@ struct Place {
     frame: Frame,
     /// When that was taken on the wall clock.
     at_ms: u64,
+    /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
+    /// couldn't be read, and then each is asked of.
+    answered: Option<Grey>,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -218,6 +233,11 @@ pub struct Describer {
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
+    /// The newest pictures, one a second, to tell one from another.
+    views: Pictures,
+    /// When a place last showed nothing else and wasn't asked of, and that, until it is taken ([`Self::taken`]).
+    unasked_us: Option<u64>,
+    unasked: Option<Ended>,
     /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
     somebody: bool,
@@ -234,6 +254,9 @@ impl Describer {
             running: None,
             cost: Cost::default(),
             began_us: None,
+            views: Pictures::still_at_most(STILL),
+            unasked_us: None,
+            unasked: None,
             who: Who::default(),
             somebody: false,
             places: Vec::new(),
@@ -265,12 +288,20 @@ impl Describer {
     }
 
     /// A new picture at `now_us`, taken at `at_ms` on the wall clock: described if none is being
-    /// described and [`EVERY`] has passed. Whether it is.
+    /// described, [`EVERY`] has passed, and it isn't known what it shows ([`Self::is_known`]). Whether it is.
     pub fn show(&mut self, frame: &Frame, now_us: u64, at_ms: u64) -> bool {
+        // Seen while one is being described too, or whatever moved meanwhile would count as still.
+        let seen = self.views.is_due(frame.at_us);
+        if seen {
+            self.views.sees(frame.at_us, &frame.jpeg);
+        }
         let due = self
             .began_us
             .is_none_or(|began| now_us.saturating_sub(began) >= EVERY.as_micros() as u64);
         if self.running.is_some() || !due {
+            return false;
+        }
+        if self.is_known(frame, seen, now_us, at_ms) {
             return false;
         }
         let taken = |frame: &Frame| ago(now_us.saturating_sub(frame.at_us));
@@ -313,6 +344,7 @@ impl Describer {
             frame: frame.clone(),
             at_ms,
             asked: Instant::now(),
+            grey: Grey::of(&frame.jpeg),
             who: self.who.clone(),
             somebody: self.somebody,
             beside,
@@ -324,13 +356,49 @@ impl Describer {
         true
     }
 
-    /// The description under way, once it has ended.
+    /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
+    /// that shows nothing else, and the day is told so, as when the model says it. Where something does, it is asked once nothing moves:
+    /// a hand that puts a cup down is not what is there afterwards.
+    fn is_known(&mut self, frame: &Frame, seen: bool, now_us: u64, at_ms: u64) -> bool {
+        let Some(place) =
+            (self.places.iter_mut().rev()).find(|place| same_place(place.frame.pose, frame.pose))
+        else {
+            return false;
+        };
+        if !seen {
+            return true;
+        }
+        let (Some(answered), Some(newest)) = (&place.answered, self.views.newest()) else {
+            return false;
+        };
+        if newest.differs(answered) > 0 {
+            return !self.views.is_still();
+        }
+        place.looked_us = frame.at_us;
+        let told = (self.unasked_us)
+            .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64);
+        if !told {
+            self.unasked_us = Some(now_us);
+            self.cost.unasked += 1;
+            self.unasked = Some(Ended::Same {
+                of_ms: place.at_ms,
+                at_ms,
+            });
+        }
+        true
+    }
+
+    /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
+        if let Some(unasked) = self.unasked.take() {
+            return Some(unasked);
+        }
         let answer = self.running.as_mut()?.call.taken()?;
         let Running {
             frame,
             at_ms,
             asked,
+            grey,
             who,
             somebody,
             beside,
@@ -349,6 +417,7 @@ impl Describer {
             ) => {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
+                    place.answered = grey;
                 }
                 Ended::Same { of_ms, at_ms }
             }
@@ -370,6 +439,7 @@ impl Describer {
                         ..frame
                     },
                     at_ms,
+                    answered: grey,
                     who,
                     somebody,
                     left: false,
@@ -411,6 +481,8 @@ impl Describer {
     pub fn let_go(&mut self) {
         self.running = None;
         self.places.clear();
+        self.views.forget();
+        self.unasked = None;
     }
 }
 
@@ -488,6 +560,85 @@ mod tests {
             text: text.to_owned(),
             new: None,
         }
+    }
+
+    /// A desk in front of a dark screen, `down` lines lower as the lamp breathes, with a cup on it or not, and a hand at `hand`.
+    fn desk(at_us: u64, down: usize, cup: bool, hand: Option<usize>) -> Frame {
+        let grey: Vec<u8> = (0..160 * 120)
+            .map(|at| match (at % 160, at / 160 + down) {
+                (x, 75..=112) if hand.is_some_and(|hand| (hand..hand + 25).contains(&x)) => 40,
+                (20..=34, 90..=107) if cup => 235,
+                (50..=110, 30..=70) => 40,
+                (_, 0..=75) => 200,
+                _ => 120,
+            })
+            .collect();
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 75)
+            .encode(&grey, 160, 120, jpeg_encoder::ColorType::Luma)
+            .unwrap();
+        Frame {
+            jpeg,
+            ..frame(at_us, 0)
+        }
+    }
+
+    /// Shows it a breathing desk each second: in which it asked its model, and in which it knew by itself that nothing else is there.
+    async fn looks(
+        describer: &mut Describer,
+        seconds: std::ops::Range<u64>,
+        cup: bool,
+        hand: bool,
+    ) -> (Vec<u64>, Vec<u64>) {
+        let (mut asked, mut known) = (Vec::new(), Vec::new());
+        for at_s in seconds {
+            let hand = hand.then_some(40 + (at_s % 4) as usize * 25);
+            let picture = desk(at_s * S, (at_s % 3) as usize, cup, hand);
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                asked.push(at_s);
+                ended(describer).await;
+            } else if let Some(same) = describer.taken() {
+                assert!(matches!(same, Ended::Same { at_ms, .. } if at_ms == at_s * 1_000));
+                known.push(at_s);
+            }
+        }
+        (asked, known)
+    }
+
+    /// Of a desk where nothing changes the model is asked once, and the day still hears that it is so. A cup is asked of once the hand has
+    /// gone, and what the model has said of a picture, a no as well, holds until there is another one (the product owner, 30 December, #13196).
+    #[tokio::test]
+    async fn it_asks_only_of_a_place_that_shows_something_else() {
+        let (model, mut describer) = describer(&[
+            "seen: A desk.",
+            "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk and a cup.",
+            "changed: no",
+        ]);
+        let still = looks(&mut describer, 0..60, false, false).await;
+        assert_eq!(still, (vec![0], vec![10, 20, 30, 40, 50]));
+        let hand = looks(&mut describer, 60..75, true, true).await;
+        assert_eq!(hand, (vec![], vec![]), "a hand puts it there");
+        let cup = looks(&mut describer, 75..100, true, false).await;
+        assert_eq!(cup, (vec![78], vec![88, 98]), "the hand has gone");
+        let gone = looks(&mut describer, 100..125, false, false).await;
+        assert_eq!(gone, (vec![103], vec![113, 123]), "it overlooks that");
+        let cost = describer.take_cost();
+        assert_eq!((cost.asked, cost.same, cost.unasked), (3, 1, 9));
+        // Beside the picture it wrote down, as before.
+        let asked = model.asked.lock().unwrap();
+        assert!(asked[2].contains(&desk(78 * S, 0, true, None).data_url()));
+    }
+
+    /// An answer that can't be used is none: it is asked again, no sooner than before.
+    #[tokio::test]
+    async fn a_picture_it_got_no_answer_to_is_asked_of_again() {
+        let (_model, mut describer) = describer(&["seen: A desk.", "I can't tell.", "changed: no"]);
+        looks(&mut describer, 0..20, false, false).await;
+        let cup = looks(&mut describer, 20..50, true, false).await;
+        assert_eq!(cup, (vec![23, 33], vec![43]));
+        // Nor does what it knew outlive the camera's yes.
+        describer.let_go();
+        assert!(describer.show(&desk(50 * S, 0, true, None), 50 * S, 50_000));
     }
 
     /// What is new goes to the stream alone, with how long lay between the two pictures; the whole description is the day's.

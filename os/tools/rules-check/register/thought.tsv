@@ -10,6 +10,7 @@ thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to fi
 thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may take right after a forget, asked beside the loop: longer than it answers nobody then; when it runs out the thinking goes on without the pages
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
+thought/describe.rs STILL	signal	How little differs from one second to the next where nothing moves, for the look that finds a cup: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
