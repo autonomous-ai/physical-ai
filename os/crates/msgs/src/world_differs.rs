@@ -344,11 +344,7 @@ mod tests {
     fn each_fact_that_counts_is_a_change_of_its_own() {
         for (at, value, name) in [
             ("/here/someone", json!(false), "somebody is here"),
-            (
-                "/people/0/photo",
-                json!("asked"),
-                "a photo to ask about",
-            ),
+            ("/people/0/photo", json!("asked"), "a photo to ask about"),
             ("/conversation_open", json!(true), "a talk"),
             (
                 "/signals/waits_for",
