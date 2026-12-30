@@ -30,7 +30,9 @@ class Enough(unittest.TestCase):
             (None, []),
         ):
             self.assertIs(enough.judged(case(*sounds))[0], right, sounds)
-        self.assertIsNone(enough.judged(case((4_000, 10_400), into=None))[0])
+        # Whether the story sounded is told by its sound, and not by what the player says of it: on 30 December it said no at 11 of 12 that did.
+        self.assertTrue(enough.judged(case((4_000, 10_400), into=False))[0])
+        self.assertIsNone(enough.judged(case((10_500, 12_000), into=5))[0])
         # Nobody stopped it (Echo): it was just over, or its voice broke off, or that isn't told. A story that went on is wrong all the same.
         for how in ("done", "failed", None):
             self.assertIsNone(enough.judged(case((4_000, 10_400), how=how))[0], how)

@@ -31,8 +31,8 @@ def ended(case, begun):
 
 def judged(case):
     """(yes, no or None, what is told of it)."""
-    if len(case["said"]) < 2 or not case["said"][-1].get("into"):
-        return None, "its story hadn't begun"
+    if len(case["said"]) < 2:
+        return None, "nobody spoke into it"
     begun, over = case["said"][-1]["from"], case["said"][-1]["to"]
     sounds = sorted(event["at"] for event in case["events"] if event["t"] == "speaker/played" and (event["b"] or {}).get("level", 0) > LOUD)
     if not any(begun - STILL_MS <= at < begun for at in sounds):
