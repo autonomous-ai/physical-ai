@@ -225,6 +225,8 @@ pub struct Pictures {
     before: Option<(u64, Grey)>,
     /// When something last moved.
     moved_us: u64,
+    /// When nothing had moved for a while the last time, or the first was seen.
+    rested_us: Option<u64>,
 }
 
 impl Default for Pictures {
@@ -244,6 +246,7 @@ impl Pictures {
             newest: None,
             before: None,
             moved_us: 0,
+            rested_us: None,
         }
     }
 
@@ -278,6 +281,9 @@ impl Pictures {
             self.same_us = None;
         }
         self.newest = Some((at_us, grey));
+        if self.rested_us.is_none() || self.is_still() {
+            self.rested_us = Some(at_us);
+        }
     }
 
     /// A thought is shown the newest.
@@ -317,6 +323,12 @@ impl Pictures {
     pub fn is_still(&self) -> bool {
         (self.newest.as_ref())
             .is_some_and(|(at_us, _)| at_us.saturating_sub(self.moved_us) >= STILL_FOR_US)
+    }
+
+    /// For how long something has moved without a rest.
+    pub fn restless_for_us(&self) -> u64 {
+        let newest = self.newest.as_ref().map(|(at_us, _)| *at_us);
+        (newest.zip(self.rested_us)).map_or(0, |(now, rested)| now.saturating_sub(rested))
     }
 
     /// Whether it is time to see one taken at `at_us`: a second after the last one, which is all that telling whether anything moves needs.
