@@ -18,6 +18,9 @@
 //!   ways, and the answer goes out once it is whole, without such a call, and the quick word is "no". Else the one that thinks
 //!   decides. Of 48 who wanted the rest it lost 6, as thinking alone did, brought it to none of 32 who didn't, and 28 of
 //!   those no longer waited for thinking (Mood 2, 29 Dec).
+//! - **What is asked at once goes where the talk is asked:** the stream's own model has its thoughts and their pictures before it
+//!   in the same queue. Beside people the answers waited 3.4 s for these questions, one of them 37 s, and nobody of 58 wanted a rest
+//!   (the lamp, 30 Dec).
 //! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
 //!   is said, the talk hasn't its words.
 //! - **The rest and nothing else:** it is said as it was written, and nothing of the talk's. **The rest and something

@@ -134,7 +134,9 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
 - **Whether the rest is said now is asked by itself** (`src/rest.rs`), at each line while one is kept, of the model that
-  thinks first (without thinking it kept 6 of 20 requests), but for the one about older rests. The questions
+  thinks first (without thinking it kept 6 of 20 requests), but for the one about older rests. What is asked without thinking
+  goes to the talk's model (`--judge talk`, as on the lamp), like whom a line was said to: the stream's own has its thoughts and
+  their pictures before it in the same queue. The questions
   go out at a pause in the line already, beside the
   talk that is begun there, and end as every question does: answered, or failed as the service goes silent. A newer line ends
   them.
