@@ -4458,8 +4458,11 @@ impl Mind {
                             let person = self.who_said(answer, &calls[at]).await;
                             let (of, said) = (person.clone(), line.said().theirs().words());
                             let gone = result["ok"] == true;
+                            // Lines only left for them to be asked about are nothing forgotten yet.
+                            let took =
+                                gone && (result["removed"] != 0 || !result["kept_lines"].is_null());
                             let stays = async {
-                                match gone {
+                                match took {
                                     true => self.still_on(of.as_deref(), &said, &about).await,
                                     false => Vec::new(),
                                 }
@@ -4483,6 +4486,26 @@ impl Mind {
                                 result[acts::STAYS] = serde_json::json!(stays);
                                 result["next"] = acts::IF_IT_STAYS.into();
                             }
+                        }
+                        // What memory left as it was, as the words can't tell (`unsure`): told first
+                        // among the closest, held at this line as they are, and asked of them.
+                        let unsure = (result.as_object_mut())
+                            .and_then(|result| result.remove(acts::UNSURE))
+                            .and_then(|unsure| serde_json::from_value::<Vec<String>>(unsure).ok())
+                            .unwrap_or_default();
+                        if !unsure.is_empty() {
+                            let closest = result[acts::CLOSEST].as_array().into_iter().flatten();
+                            let closest = closest.filter_map(|line| line.as_str());
+                            let others: Vec<String> = closest
+                                .filter(|line| !unsure.iter().any(|one| one == line))
+                                .map(str::to_owned)
+                                .collect();
+                            answer.offered.extend(unsure.iter().cloned());
+                            result[acts::CLOSEST] = serde_json::json!([unsure, others].concat());
+                            result["next"] = match result["next"].as_str() {
+                                Some(next) => format!("{next} {}", acts::IF_CLOSEST).into(),
+                                None => acts::IF_CLOSEST.into(),
+                            };
                         }
                     }
                     if acts::is_a_wish(&name) {

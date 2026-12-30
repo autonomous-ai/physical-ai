@@ -2281,6 +2281,10 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             if let Some(kept) = response["kept_lines"].as_u64() {
                 outcome.push_str(&format!(" kept_lines={kept}"));
             }
+            // How many, never their words.
+            if let Some(unsure) = response["unsure"].as_array() {
+                outcome.push_str(&format!(" unsure={}", unsure.len()));
+            }
             if let Some((subjects, words)) = about {
                 outcome.push_str(&format!(" subjects={subjects} words={words}"));
             }
@@ -2359,11 +2363,16 @@ fn entry_ids_field(entries: &[Value]) -> String {
 
 /// A forget by words' answer: how many went whole, and `kept_lines`, when some, how many exchanges
 /// lost only the lamp's reply and kept their own line (`Days::forget_each`). Something was forgotten
-/// when either is above none.
-fn forgot_by_words((removed, kept_lines): (u64, u64)) -> Value {
+/// when either is above none. `unsure`, when some: the lines of exchanges left as they were, as the
+/// words can't tell whether they are about the thing; the person is asked, and their yes forgets one
+/// by its own words.
+fn forgot_by_words((removed, kept_lines, unsure): crate::days::ByWords) -> Value {
     let mut told = json!({"ok": true, "removed": removed});
     if kept_lines > 0 {
         told["kept_lines"] = kept_lines.into();
+    }
+    if !unsure.is_empty() {
+        told["unsure"] = unsure.into();
     }
     told
 }
@@ -2707,60 +2716,72 @@ mod tests {
         assert_eq!(found, 0);
     }
 
-    /// A line of theirs goes with a forget only when it names the thing, or has a word of it beside a
-    /// reply that names it: never by a subject put together from the line and the reply. Nova, 30 Dec
-    /// (kit-nova-1229, s027/s028/s038, follow.journal 1588 `removed=2 subjects=1 words=2`): "forget
-    /// about my yoga class" took the pottery class too, for its line has "class" and the reply to it
-    /// "yoga". The reply, which tells of the yoga, goes; the pottery line stays.
+    /// A line of theirs goes with a forget when it names the thing, or has a word of it beside a reply
+    /// that names it. A subject put together from the line and the reply is no answer either way: the
+    /// exchange is left as it was and its line told back (`unsure`), for the person to be asked, and
+    /// their yes forgets it by its own words. Nova, 30 Dec (kit-nova-1229, s027/s028/s038,
+    /// follow.journal 1588 `removed=2 subjects=1 words=2`): "forget about my yoga class" took the
+    /// pottery class too, for its line has "class" and the reply to it "yoga". "I'm off to yoga
+    /// tonight." answered "Enjoy the class!" is the same words the other way about, and is about yoga:
+    /// after their yes nothing of yoga is left.
     #[test]
     fn a_forget_never_puts_a_subject_together_from_their_line_and_the_reply() {
+        let yoga = (
+            "Hey Lamp, my yoga class is on Thursday mornings.",
+            "Thursday mornings! Is that the one where you stretch out on the mat?",
+        );
         let pottery = (
             "Hey Lamp, my pottery class is on Monday evenings.",
             "Monday evenings! So you've got pottery on Monday and yoga on Thursday. What do you make in pottery?",
         );
-        let (_scratch, mut store) = Scratch::new("forget-by-parts");
-        for (at, (heard, said)) in [
-            (
-                "Hey Lamp, my yoga class is on Thursday mornings.",
-                "Thursday mornings! Is that the one where you stretch out on the mat?",
-            ),
-            pottery,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let at = NOW - 60_000 + at as u64 * 1_000;
-            let line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said});
-            assert!(
-                answer(&mut store, line.to_string().as_bytes(), at)
-                    .line
-                    .contains("\"ok\":true")
+        let tonight = ("I'm off to yoga tonight.", "Enjoy the class!");
+        for (unsure, yes) in [(pottery, None), (tonight, Some(["yoga", "tonight"]))] {
+            let (_scratch, mut store) = Scratch::new("forget-by-parts");
+            for (at, (heard, said)) in [yoga, unsure].into_iter().enumerate() {
+                let at = NOW - 60_000 + at as u64 * 1_000;
+                let line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said});
+                let told = answer(&mut store, line.to_string().as_bytes(), at).line;
+                assert!(told.contains("\"ok\":true"), "{told}");
+            }
+            let forget = |store: &mut Days, words: &[&str]| {
+                let forget = json!({"op":"forget_about","about":[words]});
+                answer(store, forget.to_string().as_bytes(), NOW)
+            };
+            let told = forget(&mut store, &["yoga", "class"]);
+            assert_eq!(
+                told.line,
+                json!({"ok":true,"removed":1,"unsure":[unsure.0]}).to_string()
             );
+            assert_eq!(
+                told.log,
+                "forget_about person=everyone ok removed=1 unsure=1 subjects=1 words=2"
+            );
+            let left = |store: &Days| -> Vec<(String, String)> {
+                store
+                    .db
+                    .prepare("SELECT heard,said||text FROM entries ORDER BY id")
+                    .unwrap()
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .unwrap()
+                    .collect::<rusqlite::Result<_>>()
+                    .unwrap()
+            };
+            // Nothing of it went before they said: a no keeps it as it was.
+            assert_eq!(left(&store), [(unsure.0.to_owned(), unsure.1.to_owned())]);
+            let Some(yes) = yes else { continue };
+            let told = forget(&mut store, &yes);
+            assert_eq!(told.line, json!({"ok":true,"removed":1}).to_string());
+            assert_eq!(left(&store), []);
+            let found: i64 = store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM search WHERE search MATCH 'yoga'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(found, 0);
         }
-        let forget = json!({"op":"forget_about","about":[["yoga", "class"]]});
-        let told = answer(&mut store, forget.to_string().as_bytes(), NOW);
-        assert_eq!(
-            told.line,
-            json!({"ok":true,"removed":1,"kept_lines":1}).to_string()
-        );
-        let left: Vec<(String, String)> = store
-            .db
-            .prepare("SELECT heard,said||text FROM entries ORDER BY id")
-            .unwrap()
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
-        assert_eq!(left, [(pottery.0.to_owned(), String::new())]);
-        let found: i64 = store
-            .db
-            .query_row(
-                "SELECT count(*) FROM search WHERE search MATCH 'yoga'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(found, 0);
     }
 
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101

@@ -1170,6 +1170,52 @@ async fn a_closest_line_is_not_forgotten_without_their_yes() {
     assert_eq!(held[acts::CLOSEST], json!([fiat]), "{held}");
 }
 
+/// Memory leaves an exchange its words can't tell is about the thing as it was, and tells back its line
+/// (`unsure`; Nova, 30 Dec: "my pottery class is on Monday evenings", answered "... and yoga on
+/// Thursday", for [yoga, class]). The model is told it first among the closest, to ask them, and a forget
+/// of it at the same line is held for their yes, whether or not anything else went.
+#[tokio::test]
+async fn a_line_memory_cant_tell_is_asked_of_them_before_it_goes() {
+    let pottery = "Hey Lamp, my pottery class is on Monday evenings.";
+    for removed in [1, 0] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("forget", json!({"words": ["yoga", "class"]})),
+            Turn::says(&[]).calling("forget", json!({"words": ["pottery", "class"]})),
+            Turn::says(&["Done."]),
+        ]);
+        let forgot = json!({"ok": true, "removed": removed, "unsure": [pottery]});
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(forgot)));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, line("l-9", "Forget about my yoga class")).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(
+            asked,
+            [json!({"op": "forget_about", "about": [["yoga", "class"]]})],
+            "{removed}"
+        );
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["ok"], true, "{told}");
+        assert!(told[acts::UNSURE].is_null(), "{told}");
+        assert_eq!(told[acts::CLOSEST][0], pottery, "{told}");
+        assert_eq!(told["next"], acts::IF_CLOSEST, "{told}");
+        let held = model.asked()[2].messages.last().unwrap()["content"].clone();
+        let held: Value = serde_json::from_str(held.as_str().unwrap()).unwrap();
+        assert_eq!(held["why"], acts::ASK_FIRST, "{held}");
+        assert_eq!(held[acts::CLOSEST], json!([pottery]), "{held}");
+    }
+}
+
 /// A thing they named themselves is no guess: "forget the blue Volvo and the red Fiat", with both
 /// forgets in one turn, sends both, though the Fiat line came back as the Volvo's closest first.
 #[tokio::test]

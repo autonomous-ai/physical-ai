@@ -209,7 +209,7 @@ fn forgetting_exchanges_by_words_takes_the_kept_thing_made_only_from_them() {
         store
             .exchanges_forget(&mai, &[vec!["wedding".to_owned()]])
             .unwrap(),
-        (1, 0)
+        (1, 0, Vec::new())
     );
     for id in [said, colour, wedding] {
         assert!(store.record(&mai, id).unwrap().is_none(), "{id} is gone");
@@ -278,7 +278,7 @@ fn a_kept_thing_with_another_live_source_stays() {
         store
             .exchanges_forget(&mai, &[vec!["favourite".to_owned()]])
             .unwrap(),
-        (1, 0)
+        (1, 0, Vec::new())
     );
     assert!(store.record(&mai, violet).unwrap().is_none());
     assert_eq!(

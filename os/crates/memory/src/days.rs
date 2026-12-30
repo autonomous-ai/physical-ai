@@ -2745,17 +2745,14 @@ impl Days {
     /// party", then "what happened with the recheck party?"). The room's
     /// exchanges are everyone's in the house: never reached here. Marked
     /// for the night first, found or not ([`Self::forget_mark`]). How many
-    /// exchanges went whole, and how many lost only the lamp's reply and kept
-    /// their own line ([`Self::forget_each`]).
-    pub fn exchanges_forget(
-        &mut self,
-        person: &Person,
-        about: &[Vec<String>],
-    ) -> Result<(u64, u64)> {
+    /// exchanges went whole, how many lost only the lamp's reply and kept
+    /// their own line, and the lines left for them to be asked about
+    /// ([`Self::forget_each`]).
+    pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<ByWords> {
         crate::subjects::known_only(person)?;
         let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
-            return Ok((0, 0));
+            return Ok((0, 0, Vec::new()));
         }
         self.forget_mark(person)?;
         let matching = self.exchanges_about(person, &subjects)?;
@@ -2773,8 +2770,9 @@ impl Days {
     /// found or not ([`Self::forget_mark`]). A subject so
     /// common that it would take most of what the room has
     /// ([`ROOM_FORGET_FREELY`]) is refused `too_much`, and nothing goes. How
-    /// many of the matching records went whole (with the pages' items), and
-    /// how many exchanges kept their own line ([`Self::forget_each`]).
+    /// many of the matching records went whole (with the pages' items), how
+    /// many exchanges kept their own line, and the lines of those left for the
+    /// person to be asked about ([`Self::forget_each`]).
     ///
     /// The night passes over the unread lines of whoever asked it, `asker`,
     /// for they may say the same in other words; over everybody's when the
@@ -2783,7 +2781,7 @@ impl Days {
         &mut self,
         about: &[Vec<String>],
         asker: Option<&Person>,
-    ) -> Result<(u64, u64)> {
+    ) -> Result<ByWords> {
         let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
             return Err(bad("a forget about a thing names its key words"));
@@ -2821,8 +2819,8 @@ impl Days {
         }
         let known = asker.filter(|who| pai_msgs::known::is_person_id(who.as_str()));
         self.forget_mark(known.unwrap_or(&person))?;
-        let (removed, kept_lines) = self.forget_each(&person, matching, &subjects)?;
-        Ok((removed + self.pages_forget(&subjects)?, kept_lines))
+        let (removed, kept_lines, unsure) = self.forget_each(&person, matching, &subjects)?;
+        Ok((removed + self.pages_forget(&subjects)?, kept_lines, unsure))
     }
 
     /// What the night wrote on anybody's pages from the room's lines, with
@@ -2858,13 +2856,14 @@ impl Days {
 
     /// Each of `person`'s records in `matching` forgotten, all in one
     /// transaction, by the words of `subjects` ([`forget_in`]'s `by_words`).
-    /// How many went.
+    /// How many went whole, how many kept their own line, and the lines of
+    /// those left as they were for the person to be asked ([`line_of`]).
     fn forget_each(
         &mut self,
         person: &Person,
         matching: Vec<u64>,
         subjects: &[Vec<String>],
-    ) -> Result<(u64, u64)> {
+    ) -> Result<ByWords> {
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -2874,8 +2873,16 @@ impl Days {
         // a forget only removes links, so a second time adds none.
         keep_origins(&tx)?;
         let (mut removed, mut kept_lines, mut gone, mut unsent) = (0, 0, Vec::new(), None);
+        let mut unsure = Vec::new();
         for id in matching {
-            let line = line_not_about(&tx, person, id, subjects)?;
+            let line = match line_of(&tx, person, id, subjects)? {
+                Their::Unsure(heard) => {
+                    unsure.push(heard);
+                    continue;
+                }
+                Their::Goes => None,
+                Their::Stays(at, heard, speaker) => Some((at, heard, speaker)),
+            };
             if let Some((count, took, kept)) = forget_in(
                 &tx,
                 person,
@@ -2928,13 +2935,13 @@ impl Days {
         if removed + kept_lines > 0 {
             self.forget_set_aside()?;
         }
-        Ok((removed, kept_lines))
+        Ok((removed, kept_lines, unsure))
     }
 
     /// `person`'s own exchanges with every key word of any of `subjects`,
     /// oldest first ([`Self::exchanges_forget`]). The lamp's reply is looked
     /// through too: what it said back of the thing goes with it, but a line
-    /// of theirs that doesn't name it stays ([`line_not_about`]).
+    /// of theirs that doesn't name it stays ([`line_of`]).
     fn exchanges_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
             "SELECT id,heard,said||' '||text FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
@@ -5057,6 +5064,11 @@ fn event_day(proposal: &tidy::Proposal, at: u64, local: &LocalTime) -> Option<Da
     kept_day(proposal.on.as_deref()?, at, local)
 }
 
+/// What a forget by words came to ([`Days::forget_each`]): how many records went whole, how many
+/// exchanges lost only the lamp's reply and kept their own line, and the lines of those it left as they
+/// were, which the words can't tell are about the thing ([`Their::Unsure`]).
+pub type ByWords = (u64, u64, Vec<String>);
+
 /// A room's forget by subject takes this many records whatever share of the
 /// room's they are; more only when they are at most half of them
 /// ([`Days::room_forget_about`]).
@@ -5272,22 +5284,29 @@ fn record_fields(row: &rusqlite::Row<'_>, person: &Person) -> rusqlite::Result<R
     })
 }
 
+/// What a forget by words does with their own line of an exchange it found ([`line_of`]).
+enum Their {
+    /// It goes with the exchange: it names the thing, or has a word of it beside a reply that names
+    /// it; or it is no exchange.
+    Goes,
+    /// Only the lamp's reply named the thing: the reply goes, and the line stays, at its time `0`, said by
+    /// `2` when somebody was seen saying it.
+    Stays(u64, String, Option<String>),
+    /// The words can't tell whether it is about the thing ([`crate::subjects::unsure`]): nothing of it
+    /// goes, and the line is told back, for the person to be asked.
+    Unsure(String),
+}
+
 /// A forget by words finds what the person named, and a forget takes what was told of it: their own
 /// line when it names the thing, or has any word of it beside a reply that names it; the lamp's reply
-/// whenever it has the thing's words. `person`'s exchange `id` whose line (`heard`) is not taken so: its
-/// time, that line, and who was seen saying it, so the line stays when the exchange goes
-/// ([`Days::forget_each`]). None for anything else. A reply goes over more than its line (Jade, 30
-/// Dec: "my husband drives a red Fiat" was answered "So there's a blue Volvo and a red Fiat on the
-/// drive"), so one forget of "my car" took the husband's too. Nor is a subject put together from the
-/// two (Nova, 30 Dec: "my pottery class is on Monday evenings", answered "... and yoga on Thursday",
-/// went whole with a forget of [yoga, class]): the reply goes, for it tells of the thing, and the line,
-/// which names it neither alone nor beside a reply that does, stays.
-fn line_not_about(
-    db: &Connection,
-    person: &Person,
-    id: u64,
-    subjects: &[Vec<String>],
-) -> Result<Option<(u64, String, Option<String>)>> {
+/// whenever it has the thing's words. A reply goes over more than its line (Jade, 30 Dec: "my husband
+/// drives a red Fiat" was answered "So there's a blue Volvo and a red Fiat on the drive"), so one
+/// forget of "my car" took the husband's too: a line with no word of the thing stays. A subject put
+/// together from the line and the reply is no answer either way (Nova, 30 Dec: "my pottery class is on
+/// Monday evenings", answered "... and yoga on Thursday", went whole with a forget of [yoga, class];
+/// "I'm off to yoga tonight." answered "Enjoy the class!" is the same words the other way about), so
+/// nothing of it goes until the person says ([`Their::Unsure`]). Of `person`'s record `id`.
+fn line_of(db: &Connection, person: &Person, id: u64, subjects: &[Vec<String>]) -> Result<Their> {
     let line = db
         .query_row(
             "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid),e.said||' '||e.text FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
@@ -5302,14 +5321,17 @@ fn line_not_about(
             },
         )
         .optional()?;
-    use crate::subjects::{about_any, has_any_word};
-    Ok(line
-        .filter(|(_, heard, _, reply)| {
-            !heard.trim().is_empty()
-                && !about_any(subjects, heard)
-                && !(has_any_word(subjects, heard) && about_any(subjects, reply))
-        })
-        .map(|(at, heard, speaker, _)| (at, heard, speaker)))
+    let Some((at, heard, speaker, reply)) = line.filter(|(_, heard, ..)| !heard.trim().is_empty())
+    else {
+        return Ok(Their::Goes);
+    };
+    Ok(if crate::subjects::line_goes(subjects, &heard, &reply) {
+        Their::Goes
+    } else if crate::subjects::unsure(subjects, &heard, &reply) {
+        Their::Unsure(heard)
+    } else {
+        Their::Stays(at, heard, speaker)
+    })
 }
 
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {
@@ -9120,7 +9142,7 @@ mod origin_walk {
             };
             let said_before = count(&a.db, "SELECT count(*) FROM said_again");
             let oracle = per_turn(&mut a, &person, &about).unwrap();
-            let (walked, kept_lines) = b.exchanges_forget(&person, &about).unwrap();
+            let (walked, kept_lines, _) = b.exchanges_forget(&person, &about).unwrap();
             assert_eq!(kept_lines, 0, "seed {seed}: every coffee line names it");
             assert_eq!(walked, oracle, "seed {seed}: removed");
             assert_eq!(b.take_forgot(), a.take_forgot(), "seed {seed}: told");
@@ -9346,7 +9368,10 @@ mod origin_walk {
                 }
             }
             let started = std::time::Instant::now();
-            assert_eq!(store.exchanges_forget(&person, &about).unwrap(), (100, 0));
+            assert_eq!(
+                store.exchanges_forget(&person, &about).unwrap(),
+                (100, 0, Vec::new())
+            );
             started.elapsed()
         };
         let first = round(&mut store, 100);

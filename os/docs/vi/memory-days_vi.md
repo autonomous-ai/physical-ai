@@ -1844,15 +1844,21 @@ cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp 
 mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Một lượt nói mà
 lời nghe không có từ nào của bất kỳ chủ đề nào (mỗi từ được tìm như phép
 khớp tìm nó), chỉ khớp nhờ lời đáp của đèn, thì mất lời đáp và giữ lời nghe
-(`line_not_about`; Jade, 30/12: lời đáp cho "my husband drives a red Fiat"
+(`line_of`; Jade, 30/12: lời đáp cho "my husband drives a red Fiat"
 nhắc chiếc Volvo xanh, và quên "my car" đã xóa cả hai). Lời nghe có bất kỳ
 từ nào của chủ đề thì vẫn bị xóa cả lượt như trước ("I drive a Volvo." được
 đáp "A blue Volvo, nice!", quên theo [blue, volvo]). Chủ đề ghép từ cả hai
-cũng giữ lời nghe: lời nghe chỉ bị xóa cả lượt khi tự nó có mọi từ của một
-chủ đề, hoặc có một từ của chủ đề bên cạnh lời đáp có đủ mọi từ (Nova,
-30/12: "my pottery class is on Monday evenings", được đáp "... and yoga on
-Thursday", đã bị xóa cả lượt khi quên theo [yoga, class]; nay lời đáp bị
-xóa, vì nó nói về lớp yoga, còn lời nghe được giữ). Lời nghe được ghi lại
+không cho câu trả lời nào: khi lời nghe có vài từ của một chủ đề, mà cả nó
+lẫn lời đáp đều không có đủ mọi từ của chủ đề nào, thì không gì của lượt
+nói bị xóa, và lời nghe được trả lại trong `unsure: [line]` (nhật ký ghi
+`unsure=N`, chỉ là số đếm) để hỏi người đó (`line_of`,
+`thought_forget::unsure`). Nova, 30/12: "my pottery class is on Monday
+evenings", được đáp "... and yoga on Thursday", đã bị xóa cả lượt khi quên
+theo [yoga, class]; "I'm off to yoga tonight." được đáp "Enjoy the class!"
+là cùng các từ đó theo chiều ngược lại. Mind giữ câu như vậy như một dòng
+`closest`: họ đồng ý thì nó bị quên theo chính lời của nó, họ từ chối thì
+cả lượt nói được giữ nguyên, kể cả lời đáp của đèn. Mỗi chủ đề được xét
+riêng. Lịch sử của luồng suy nghĩ cũng giữ lượt nói như vậy. Lời nghe được ghi lại
 trong cùng giao dịch thành một mục riêng: một dòng mới dưới id của lượt nói,
 cùng thời điểm và người nói, không có lời đáp. Vì vậy `forget_last` và
 `exchanges_after`, vốn đi theo id, thấy nó ở đúng chỗ cũ, còn `said_after`,

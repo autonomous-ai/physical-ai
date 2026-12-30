@@ -2132,16 +2132,20 @@ after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
 took ~15 s at one commit each), and a failure part way removes none. An
 exchange whose heard line has no word of any subject (each word found as
 the match finds it), found by the lamp's reply alone, loses the reply and
-keeps the line (`line_not_about`; Jade, 30 Dec: the reply to "my husband
+keeps the line (`line_of`; Jade, 30 Dec: the reply to "my husband
 drives a red Fiat" named the blue Volvo, and a forget of "my car" took
 both). A heard line with any word of the subject goes whole, as before ("I
 drive a Volvo." answered "A blue Volvo, nice!", forgotten by [blue, volvo]).
-A subject put together from the two keeps the line too: a heard line goes
-whole only when it has every word of a subject itself, or has a word of it
-beside a reply that has them all (Nova, 30 Dec: "my pottery class is on
-Monday evenings", answered "... and yoga on Thursday", went whole with a
-forget of [yoga, class]; now the reply goes, as it tells of the yoga, and
-the line stays).
+A subject put together from the two is no answer either way: when the
+heard line has some words of a subject, and neither it nor the reply has
+all of one, nothing of the exchange goes, and its line is told back in
+`unsure: [line]` (the journal `unsure=N`, a count) for the person to be
+asked (`line_of`, `thought_forget::unsure`). Nova, 30 Dec: "my pottery class
+is on Monday evenings", answered "... and yoga on Thursday", went whole
+with a forget of [yoga, class]; "I'm off to yoga tonight." answered "Enjoy
+the class!" is the same words the other way about. The mind holds such a
+line as a `closest` one: their yes forgets it by its own words, a no keeps
+it whole, the lamp's reply with it. Each subject is read by itself. The thought stream's history keeps such an exchange too.
 The line is written again in the same transaction as an entry of its own: a
 new row under the exchange's id, with its time and speaker and no reply. So
 `forget_last` and `exchanges_after`, which go by id, find it where it was,

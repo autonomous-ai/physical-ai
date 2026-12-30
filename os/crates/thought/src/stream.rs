@@ -2754,21 +2754,27 @@ impl Stream {
         let cut = self.afresh(opening);
         // Once the question has fallen out of history, there is no evidence
         // a bare reply or a draft answering it is independent.
-        let mut exchanges = std::collections::HashMap::<String, String>::new();
+        // Their line and the lamp's reply to it. One the words can't tell is about the thing stays, as
+        // memory keeps it until they say (`thought_forget::unsure`).
+        let mut exchanges = std::collections::HashMap::<String, (String, String)>::new();
         for row in &past {
             if let What::Heard(line) = &row.what {
-                exchanges.insert(line.line.clone(), format!("{} {}", line.read, line.text));
+                let theirs = format!("{} {}", line.read, line.text);
+                exchanges.insert(line.line.clone(), (theirs, String::new()));
             }
         }
         for row in &past {
             if let What::Said(said) = &row.what
-                && let Some(line) = said.answers.as_ref().and_then(|id| exchanges.get_mut(id))
+                && let Some((_, reply)) = said.answers.as_ref().and_then(|id| exchanges.get_mut(id))
             {
-                line.push(' ');
-                line.push_str(&said.text);
+                reply.push(' ');
+                reply.push_str(&said.text);
             }
         }
-        exchanges.retain(|_, line| !change.matches(line));
+        exchanges.retain(|_, (theirs, reply)| {
+            !change.matches(&format!("{theirs} {reply}"))
+                || pai_msgs::thought_forget::unsure(&change.about, theirs, reply)
+        });
         past.retain(|row| match &row.what {
             What::Heard(line) => exchanges.contains_key(&line.line),
             What::Said(said) => said.answers.as_ref().map_or_else(
@@ -7217,6 +7223,60 @@ mod stream_state {
                 vec![&(6, "a garden".into())]
             );
         }
+    }
+
+    /// An exchange the words can't tell is about the thing stays in the history, as it stays in memory
+    /// until they say (Nova, 30 Dec: "my pottery class", answered "... and yoga on Thursday", and "I'm
+    /// off to yoga tonight.", answered "Enjoy the class!", for [yoga, class]); the one that names it goes.
+    #[test]
+    fn an_exchange_the_words_cant_tell_stays_in_the_history() {
+        let change = pai_msgs::thought_forget::ForgetChange {
+            before: "a".into(),
+            after: "b".into(),
+            about: vec![vec!["yoga".into(), "class".into()]],
+        };
+        let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
+        let mut fresh = Fresh::default();
+        for (id, text, reply) in [
+            (
+                "yoga",
+                "My yoga class is on Thursday mornings.",
+                "Thursday mornings!",
+            ),
+            (
+                "pottery",
+                "My pottery class is on Monday evenings.",
+                "So you've got pottery on Monday and yoga on Thursday.",
+            ),
+            ("tonight", "I'm off to yoga tonight.", "Enjoy the class!"),
+        ] {
+            fresh.heard.push(Heard {
+                line: id.into(),
+                text: text.into(),
+                read: text.into(),
+                at_us: 1,
+                to_lamp: None,
+            });
+            fresh.said.push(Said {
+                answers: Some(id.into()),
+                at_us: 2,
+                text: reply.into(),
+                cut: false,
+                heard: None,
+                ask: None,
+                own: true,
+                due: false,
+            });
+        }
+        stream.forget_about("fresh".into(), &change, &mut fresh, 10, &[]);
+        let left: Vec<&str> = (stream.past.iter())
+            .filter_map(|row| match &row.what {
+                What::Heard(line) => Some(line.line.as_str()),
+                What::Said(said) => said.answers.as_deref(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(left, ["pottery", "tonight", "pottery", "tonight"]);
     }
 
     fn view(extra: Value) -> View {
