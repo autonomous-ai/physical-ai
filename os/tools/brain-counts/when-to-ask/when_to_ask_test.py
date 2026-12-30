@@ -31,10 +31,9 @@ class Cases(unittest.TestCase):
         for name, without, cases in [
             ("sways", False, {"it leans to and fro", "something real while it sways", "sounds, and no word in them"}),
             ("small", False, {"a small light turns green", "room for what it had kept"}),
-            ("margin", 0, {"it creeps", "it trembles"}),
+            ("margin", 0, {"it creeps, and a skill waits for it", "it trembles, and a skill waits for it"}),
             ("like", "", {"a hand over the cup and away, twenty times", "the head turns: never looked there, then back"}),
             ("meant", False, {"its own words ended as meant, ten times", "its own words broke off"}),
-            ("worded", False, {"only its own words are others"}),
             ("due", None, {"back in ten minutes, and nobody comes"}),
             ("ends", "", {"back in ten minutes, and there they are"}),
             ("lets_out", False, {"room for what it had kept"}),
@@ -61,10 +60,9 @@ class Cases(unittest.TestCase):
     def test_a_question_holds_no_more_than_it_can(self):
         class All(w.AtEachChange):
             def asks(self, now):
-                told, self.new = self.new, []
-                return w.Ask(told) if told else None
+                return w.Ask(self.new) if len(self.new) > w.ROOM else None
 
-        case = next(case for case in w.CASES if case.name == "more than one question holds")
+        case = next(case for case in w.CASES if case.name == "others have talked for an hour, then a touch")
         with self.assertRaises(AssertionError):
             w.played(case, All())
 
