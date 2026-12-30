@@ -237,6 +237,23 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
 /// `pai-world replay FILE [--check]` (Brain v3's test rig): each moment
 /// pai-world said in the recording, beside what the replay gives for it.
 fn replay(args: &[String]) -> ExitCode {
+    // For a count alone, in no build: what came onto the list, by kind and never by a word.
+    if let [file, flag] = args
+        && flag == "--list"
+    {
+        let read = std::fs::File::open(file)
+            .and_then(|opened| pai_world::replay::replay(std::io::BufReader::new(opened)));
+        return match read {
+            Ok(done) => {
+                print!("{}", done.list.text());
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("pai-world: replay: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let (file, check) = match args {
         [file] => (file, false),
         [file, flag] if flag == "--check" => (file, true),

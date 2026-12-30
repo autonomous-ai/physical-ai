@@ -9,6 +9,7 @@ pub mod contract;
 mod happened;
 mod here;
 pub mod known;
+pub mod list_count;
 mod listening;
 mod open_line;
 pub mod read;
