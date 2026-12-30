@@ -805,8 +805,8 @@ the day.
   for a thought (`another.rs`), but finer: *any* cell differs from the last picture the model answered to in this place, and nothing has moved for three seconds, at most 1 of 100 cells
   from one second to the next. So the cheap question finds the cup, and `looked` begins the thought. While nothing differs nothing is sent, and the day is told
   every 10 s that the place still shows the same, as when the model says so. An answer that can't be used is none, a place it has no picture of is asked of as before,
-  and so is each picture that can't be read. *What gets worse:* while somebody never sits still for three seconds nothing is written down of
-  a place it knows, and what the model once overlooked it isn't asked about again until something else changes there.
+  and so is each picture that can't be read. **What moves for 30 s without such a rest** (a film on a screen, a tree in the window) isn't waited for: then it
+  looks once in 30 s all the same, or a cup beside it would never be found. *What gets worse:* beside a film that cup is found up to 30 s late, and what the model once overlooked it isn't asked about again until something else changes there.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
