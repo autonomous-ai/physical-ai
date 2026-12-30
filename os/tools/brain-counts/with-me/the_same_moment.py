@@ -3,6 +3,7 @@
 Our Qwen, one question at a time, as the lamp asks it: the words of the day's record, thinking first, `reasoning_effort` low, temperature 0.3. Prints numbers and names of skills, never a word of anybody.
 
     the_same_moment.py --test
+    … --keep FILE        what was named goes into FILE, skills and nothing else; --add FILE …  counts those of earlier runs in: a verdict wants thirty picks, and a day may have twenty
     the_same_moment.py RECORD --day 2026-12-29 --from 08:02 --to 18:00 --dry        what would be asked, and nothing is
     … --and RECORD 2026-12-30 08:02 13:11                                           one more stretch in the same verdict, as often as you like
     … --heads                                                                       the same of the picks behind a head that turned and the like; `left` is then the next question that anything else asks
@@ -10,16 +11,16 @@ Our Qwen, one question at a time, as the lamp asks it: the words of the day's re
 
 **Three groups, five times each** (Quiet 2):
 - `picked`  the questions behind such a sentence that picked a skill. Taken because the dice fell so, they'll say yes less often in any case.
-- `none`    for each the nearest in time behind such a sentence that was answered "none"
+- `none`    for each the nearest before it behind such a sentence that was answered "none". Not one after it: there the lamp has just come with that hint, and says "none" for that
 - `left`    for each picked the one question that would be left: as others have been silent for ten seconds, or with whatever else asks before. Its moment in the words of the last question of that talk, with the
             skills on offer as before the pick, and without the pick in what the lamp did. Where the picked one was the last of its talk, it is the same question, and its answers count for both
 
 **Bars, set before any call** (Quiet 2, 15:00):
-- yes in `picked` no more than one and a half times as often as in `none`: THE THROWS. No pick of these is owed to anybody
+- yes in `picked` no more than one and a half times as often as in `none`, or a toss for each pick which of its two was which gives as much in one of twenty: THE THROWS. No pick of these is owed to anybody
 - else THE MOMENT: then `left` says yes at least 8 times where `picked` does 10 times, or the piece isn't built
 - a picked one that is a yes in four or five of five is shown by itself, with what `left` said: read by hand, and none of them may go
 More than 1 in 20 without an answer: no verdict."""
-import argparse, collections, datetime, json, pathlib, re, sys  # noqa: E401
+import argparse, collections, datetime, json, pathlib, random, re, sys  # noqa: E401
 
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "every-skill"))
 from with_me import ZONE, told, of, rows
@@ -93,26 +94,34 @@ def groups(all_, by=LINE):
     free = [one for one in all_ if behind(one, by) and one.how == W.NONE]
     out = []
     for n in picked:
-        near = min(free, key=lambda one: abs(one.at - all_[n].at), default=None)
+        near = max((one for one in free if one.at < all_[n].at), key=lambda one: one.at, default=None)
         if near:
             free.remove(near)
         out.append((all_[n].skill, {"picked": (all_[n].page, all_[n].moment), "none": near and (near.page, near.moment), "left": left(all_, n, by)}))
     return out
 
 
+def by_a_toss(found):
+    """Of a hundred tosses, for each pick, which of its two questions was the picked one: how many give a gap as large."""
+    gaps = [sum(bool(one) for one in each["picked"]) - sum(bool(one) for one in each["none"]) for _, each in found if each["picked"] and each["none"]]
+    draw, all_ = random.Random(1), sum(gaps)
+    return sum(sum(draw.choice((gap, -gap)) for gap in gaps) >= all_ for _ in range(2_000)) / 20 if gaps else 100
+
+
 def tell(found):
     """`found`: [(skill, {group: [skill named, "" for none, None for no answer] or None})]; `left` is None where it is the same question."""
-    yes, whole, lost = collections.Counter(), collections.Counter(), 0
-    for _, each in found:
+    yes, whole, own, lost = collections.Counter(), collections.Counter(), collections.Counter(), 0
+    for skill, each in found:
         for group in GROUPS:
             answers = each[group] if each[group] is not None else each["picked"] if group == "left" else []
+            own[group] += answers.count(skill)
             lost += answers.count(None) if each[group] is not None else 0
             yes[group] += sum(bool(one) for one in answers)
             whole[group] += sum(one is not None for one in answers)
     share = {group: yes[group] / whole[group] if whole[group] else 0 for group in GROUPS}
-    print("\n| | answers | names a skill | of 100 |\n|---|---:|---:|---:|")
+    print("\n| | answers | names a skill | of 100 | the one that was picked |\n|---|---:|---:|---:|---:|")
     for group in GROUPS:
-        print(f"| {group} | {whole[group]} | {yes[group]} | {100 * share[group]:.0f} |")
+        print(f"| {group} | {whole[group]} | {yes[group]} | {100 * share[group]:.0f} | {own[group]} |")
     same = sum(each["left"] is None for _, each in found)
     print(f"\n{same} of {len(found)} picks were the last of their talk: `left` is the same question")
     print("\n| picks that are a yes in four or five of five | that same skill | what would be left: a yes | that same skill |\n|---|---:|---:|---:|")
@@ -124,7 +133,9 @@ def tell(found):
         return f"NO VERDICT: {lost} without an answer"
     if len(found) < W.FEW:
         return f"NO VERDICT: {len(found)} picks, fewer than {W.FEW}"
-    if 2 * share["picked"] <= 3 * share["none"]:
+    toss = by_a_toss(found)
+    print(f"\na toss which of the two was picked gives as much in {toss:.0f} of 100")
+    if 2 * share["picked"] <= 3 * share["none"] or toss >= 5:
         return "THE THROWS: no pick of these is owed to anybody"
     held = 10 * share["left"] >= 8 * share["picked"]
     return "THE MOMENT, and one question " + ("HOLDS what many did; the table above by hand" if held else "MISSES it: not built")
@@ -146,10 +157,11 @@ def test():
     assert found[1][1]["left"] is None and "pat" in found[2][1]["left"][1] and "later" not in found[2][1]["left"][1]
     # Behind a head the next question of any other kind is left, however late.
     head = {HEADS}
-    turned = groups([one(0, W.PICK, head, "sip"), one(4_000, W.NONE, head, text=("head",)), one(50_000, W.NONE, hard, text=("pat",)), one(51_000, W.PICK, soft | head, "sip")], HEADS)
-    assert len(turned) == 1 and "pat" in turned[0][1]["left"][1] and "head" in turned[0][1]["none"][1]
-    # Each "none" is taken once.
-    assert found[0][1]["none"][1].startswith("Now:\nfirst") and found[1][1]["none"] != found[2][1]["none"]
+    turned = groups([one(0, W.NONE, head, text=("before",)), one(2_000, W.PICK, head, "sip"), one(4_000, W.NONE, head, text=("head",)), one(50_000, W.NONE, hard, text=("pat",)), one(51_000, W.PICK, soft | head, "sip")], HEADS)
+    assert len(turned) == 1 and "pat" in turned[0][1]["left"][1] and "before" in turned[0][1]["none"][1]
+    # Each "none" is taken once, and lies before its pick.
+    assert found[0][1]["none"][1].startswith("Now:\nfirst") and found[1][1]["none"][1].startswith("Now:\nc") and found[2][1]["none"] is None
+    assert groups([one(0, W.PICK, skill="sip"), one(3_000, W.NONE)])[0][1]["none"] is None
     def run(picked, none, rest, n=30, lost=0):
         five = lambda k: ["sip"] * k + [""] * (5 - k)
         out = [("sip", {"picked": five(picked), "none": five(none), "left": five(rest)}) for _ in range(n)]
@@ -157,6 +169,9 @@ def test():
         return tell(out)
     assert run(3, 2, 0).startswith("THE THROWS") and run(4, 1, 4).startswith("THE MOMENT, and one question HOLDS")
     assert run(5, 1, 4).startswith("THE MOMENT, and one question HOLDS") and run(5, 1, 3).startswith("THE MOMENT, and one question MISSES") and run(1, 0, 1).startswith("THE MOMENT")
+    # One yes in a hundred and fifty beside none is no moment.
+    few = [("sip", {"picked": ["sip" if n == 0 else ""] + [""] * 4, "none": [""] * 5, "left": [""] * 5}) for n in range(30)]
+    assert tell(few).startswith("THE THROWS")
     assert run(4, 1, 4, n=29).startswith("NO VERDICT") and run(4, 1, 4, lost=40).startswith("NO VERDICT")
 
 
@@ -169,6 +184,8 @@ def main():
     given.add_argument("--and", dest="more", nargs=4, action="append", default=[], metavar=("RECORD", "DAY", "FROM", "TO"))
     given.add_argument("--dry", action="store_true")
     given.add_argument("--heads", action="store_true")
+    given.add_argument("--keep")
+    given.add_argument("--add", nargs="*", default=[])
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -195,6 +212,12 @@ def main():
                     page, moment = each[group]
                     answer = lane.ask([{"role": "system", "content": page}, {"role": "user", "content": moment}], thinks=True)
                     answers[group].append(None if answer is None else named(answer[0], page) or "")
+        # After each round: a server that ends the run would take the whole of it along.
+        if given.keep:
+            pathlib.Path(given.keep).write_text(json.dumps(said))
+    for name in given.add:
+        said += [(skill, each) for skill, each in json.loads(pathlib.Path(name).read_text())]
+    print(f"\n{len(said)} picks counted, {len(found)} of them asked now")
     print("\n" + tell(said))
     return print(dict(lane.used))
 
