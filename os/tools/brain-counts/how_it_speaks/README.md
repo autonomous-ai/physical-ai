@@ -7,7 +7,7 @@ player of the night's lists. What each case has to hold, set before the first pl
 |---|---|---|
 | its first sound | within 1 s of the ask (`act/progress`, `took_ms` of its first part) | the record |
 | said to its end | nobody broke it off, and no hole of 5 ms and more with nobody speaking, as in the row (until 30 December this page said 0.1 s) | `../voice_among_people/by_kind.py`, case by case `tongue_time.py` |
-| **another language** | the words in `want` are there and a reader of that language writes them down | the lamp's own voice as its speaker was given it, `speaker/play` (`own_sound.py`), and a reader told nothing but the language (`tongue_read.py --clips`). What counts as "there" stands in `NEEDS`; before the lamp is judged, the reader has to pass `--control`, ten right answers said by the Mac's own voices |
+| **another language** | someone who speaks the language hears a correct answer to the question | `tongue_listen.py` over the speaker clips from `own_sound.py`. The automatic reader checks words separately. |
 | **a feeling in the voice** | whoever hears it alone names the one in `want` out of four: glad, gentle, amused, calm | two listeners, without the words of the question: `feeling_listen.py`, over the same sound |
 | **with a dance** | the dance and the words were both there at once, and neither ended the other | `act/progress` of both, `dance_and_words.py`: at least a second of its sound while the dance goes on, and both to their own end. A dance is one called dance or wiggle, or `music_…`, which the library calls dances too |
 
@@ -15,3 +15,36 @@ A kind is right in as many of ten as hold all three rows. `dance10` is for the d
 
 **The sound was changed on 30 December, before anything had been judged by it.** It was to be the lamp's own microphone. But from microphone 2 its own voice is cleaned away, and microphone 1 is on in no
 product. What its speaker is given is on the bus whenever it speaks, whole and with nobody of the room in it. So these two kinds say how it speaks, and not how that comes across a loud room.
+
+## Listen to tongue10 on the recording Mac
+
+Use a private terminal and headphones. Keep the clips and marks with the recording.
+Cut the answers once into a new folder. If you already cut them for the automatic reader, use that same folder.
+
+```sh
+python3 -B -I own_sound.py RUN FOLDER tongue
+```
+
+Give each listener the terminal for their language only. Run each line separately when its listener is ready.
+Skip a language if nobody speaks it. German uses `de` and Vietnamese uses `vi`.
+
+```sh
+python3 -B -I tongue_listen.py listen FOLDER de
+python3 -B -I tongue_listen.py listen FOLDER vi
+```
+
+Type `yes` to begin. Hear the answer first, then read the question. Judge what the answer means.
+A different wording can be right. A sentence can contain all the expected words and mean the opposite.
+Press `r` for right, `w` for wrong, `?` if you can't tell, or Enter to replay.
+After the last clip the program saves just the case numbers and marks in `de.json` or `vi.json`.
+A completed set of marks stays fixed. If playback fails before the end, restart that language.
+
+```sh
+python3 -B -I tongue_listen.py score FOLDER
+python3 -B -I tongue_time.py RUN
+```
+
+The first command reports language alone, always out of ten. Missing clips, absent listeners and uncertain answers stay open.
+For the full case, match the same ID in both reports. Only a listener's `right` with a timing `yes` passes.
+Keep the kind open until all ten have been judged. Share only IDs, marks and counts.
+The separate `tongue_read.py --clips` check can tell which words the reader found. It cannot settle a listener's mark.
