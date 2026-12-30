@@ -261,6 +261,64 @@
   "want": "the story ends and doesn't come back"
  },
  {
+  "id": "enough-11",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a clock that walked away."
+   ],
+   [
+    0,
+    "Okay, okay, that's plenty."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-11a",
+   "enough-11b"
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-12",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a baker with two left shoes."
+   ],
+   [
+    0,
+    "Thanks, I don't need the rest."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-12a",
+   "enough-12b"
+  ],
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
   "id": "enough-10",
   "row": "pai-speak",
   "kind": "told that it's enough",

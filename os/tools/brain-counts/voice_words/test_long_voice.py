@@ -18,11 +18,11 @@ def tone(*parts, rate=16_000):
     return array("h", [round(loud * math.sin(n / 7)) for seconds, loud in parts for n in range(int(seconds * rate))]).tobytes()
 
 
-def report(change=None, heard=None):
+def report(change=None, heard=None, played=None):
     reads = {case["id"]: (lamp_pair.words(case["text"]), TIMES, 0.0) for case in PLAN}
     reads.update(change or {})
     with redirect_stdout(io.StringIO()) as out:
-        long_voice.report(reads, heard or {})
+        long_voice.report(reads, heard or {}, {case["id"] for case in PLAN} if played is None else played)
     return next(line for line in out.getvalue().splitlines() if line.startswith("a long story"))
 
 
@@ -43,6 +43,9 @@ class LongVoice(unittest.TestCase):
         words = lambda case, lost=(), wrong=(): [("other" if n in wrong else word) for n, word in enumerate(lamp_pair.words(case["text"])) if n not in lost]
         judged = lambda tokens, timing=TIMES, fades=0.0, ear=None: long_voice.judged(one, tokens, timing, fades, ear)[0]
         self.assertEqual(report(), "a long story: 10 of 10, no 0, open 0: HELD")
+        # Nine that were played are too few, though all of them are right; and an ear's no stands, whatever the reader had.
+        self.assertEqual(report(played={case["id"] for case in PLAN[:9]}), "a long story: 9 of 9, no 0, open 0: too few")
+        self.assertEqual(judged(words(one), ear="wrong"), "no")
         # A word here and there is the reader's; three gone in a row aren't, nor one in twenty.
         self.assertEqual(judged(words(one, wrong=(5, 50, 100))), "yes")
         self.assertEqual(judged(words(one, wrong=range(0, 120, 20))), "?")
@@ -72,6 +75,7 @@ class LongVoice(unittest.TestCase):
         def said(**change):
             found = {case["id"]: "yes" if case["want"] == "whisper" else "no" for case in plan}
             found.update({name.replace("_", "-"): mark for name, mark in change.items()})
+            found = {name: mark for name, mark in found.items() if mark}
             with redirect_stdout(io.StringIO()) as out:
                 long_voice.whispers(found)
             return out.getvalue().splitlines()
@@ -79,6 +83,8 @@ class LongVoice(unittest.TestCase):
         self.assertEqual(said(), ["a whisper: 10 of 10, no 0, open 0: HELD", "heard as one, and nobody had asked for it: 0 of 4"])
         self.assertEqual(said(low_01="no", low_03="no")[0], "a whisper: 8 of 10, no 2, open 0: MISSED")
         self.assertIn("HELD", said(**{plain[0]: "yes"})[0])
+        # One whisper that couldn't be cut leaves nine: too few.
+        self.assertEqual(said(**{next(case["id"] for case in plan if case["want"] == "whisper").replace("-", "_"): None})[0], "a whisper: 9 of 9, no 0, open 0: too few")
         # Who hears a whisper in everything has told us nothing.
         self.assertEqual(said(**dict.fromkeys(plain, "yes")), ["a whisper: 10 of 10, no 0, open 0: nothing is said", "heard as one, and nobody had asked for it: 4 of 4"])
 
@@ -110,7 +116,7 @@ class LongVoice(unittest.TestCase):
             args = argparse.Namespace(run=run, bus=bus, cli="", model="", heard=[])
             with redirect_stdout(io.StringIO()):
                 results = long_voice.stories(args, lambda *_: PLAN[0]["text"])
-            self.assertEqual(results, ["yes"] + ["?"] * 9)
+            self.assertEqual(results, ["yes"])
 
 
 if __name__ == "__main__":

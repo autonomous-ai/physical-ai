@@ -8,7 +8,8 @@
 RUN and BUS as one_voice.py has them: the runner's folder and the bus record of the same block, on the recording Mac. The sound is what the lamp was given to say, cut from
 `speaker/play`, and no room. Prints numbers and ids, no word that was read, and keeps no sound.
 
-The bars, set on 30 December, 19:10, before anything had played. A kind is held with nine of ten.
+The bars, set on 30 December, 19:10, before anything had played. A kind is held with nine of ten,
+and counted is what was played: nine that were played are too few, though all nine are right.
   a long story   No silence of a tenth of a second and more where its sound stood still. No three words of the text in a row that the reader misses, and at most 3 in 100 read
                  otherwise: a reader that finds more only finds it, and an ear decides: --heard story-03=said. Until then the story is open, and an open one is no yes.
                  And it doesn't fade: its last quarter is no more than 3 dB louder or softer than its first, by the loudness of what sounds.
@@ -64,15 +65,20 @@ def judged(case, tokens, timing, fades, ear=None):
         return "no", f"its last quarter is {fades:+.1f} dB"
     target = lamp_pair.words(case["text"])
     wrong, lost = lamp_pair.edits(target, tokens)
+    if ear == "wrong":
+        return "no", "an ear heard it wrong"
     if in_a_row(lost) >= IN_A_ROW or wrong * 100 > OF_A_HUNDRED * len(target):
         if ear != "said":
-            return ("no", "an ear heard it wrong") if ear else ("?", f"{wrong} of {len(target)} words read otherwise, {in_a_row(lost)} missing in a row: for an ear")
+            return ("?", f"{wrong} of {len(target)} words read otherwise, {in_a_row(lost)} missing in a row: for an ear")
     return "yes", f"{wrong} of {len(target)} words read otherwise"
 
 
-def report(reads, heard):
+def report(reads, heard, played):
+    """`played`: the ids of the stories that were said to the lamp. Whatever wasn't is no case."""
     results, soon = [], []
     for case in cases("stories"):
+        if case["id"] not in played:
+            continue
         tokens, timing, fades = reads.get(case["id"]) or (None, None, None)
         verdict, why = judged(case, tokens, timing, fades, heard.get(case["id"]))
         results.append(verdict)
@@ -81,7 +87,7 @@ def report(reads, heard):
         print(case["id"], verdict, why, f"first {timing['first_ms']:.0f} ms, last quarter {fades or 0:+.1f} dB" if timing else "")
     print(one_voice.said("a long story", results))
     if soon:
-        print(f"first sound within {one_voice.SOON_MS} ms: {sum(one <= one_voice.SOON_MS for one in soon)} of {len(soon)}, the middle {sorted(soon)[len(soon) // 2]:.0f} ms")
+        print(f"heard after the ask, the way to the loudspeaker in it: the middle {sorted(soon)[len(soon) // 2]:.0f} ms, the last {max(soon):.0f}, of {len(soon)}")
     return results
 
 
@@ -95,11 +101,11 @@ def played(run):
 
 
 def stories(args, listen=lamp_pair.audio.R.listen):
-    reads = {}
-    for one, _, pcm, timing in lamp_pair.clips(played(args.run), args.bus):
+    reads, rows = {}, played(args.run)
+    for one, _, pcm, timing in lamp_pair.clips(rows, args.bus):
         text = listen(pcm, "en", args.cli, args.model)
         reads[one] = lamp_pair.words(text or ""), timing, fades_db(pcm)
-    return report(reads, one_voice.marks(args.heard, ("said", "wrong")))
+    return report(reads, one_voice.marks(args.heard, ("said", "wrong")), {row["id"] for row in rows})
 
 
 def ear(folder, ask=input, player=one_voice.play):
@@ -122,7 +128,8 @@ def ear(folder, ask=input, player=one_voice.play):
 
 def whispers(found):
     plan = json.loads(LOW.read_text(encoding="utf-8"))
-    marks = {want: [found.get(case["id"], "?") for case in plan if case["want"] == want] for want in ("whisper", "aloud")}
+    # Every clip that was cut is an answer that sounded; one that couldn't be cut is no case.
+    marks = {want: [found[case["id"]] for case in plan if case["want"] == want and case["id"] in found] for want in ("whisper", "aloud")}
     false = marks["aloud"].count("yes")
     line = one_voice.said("a whisper", marks["whisper"])
     print(line if false < 2 else line.rsplit(":", 1)[0] + ": nothing is said")

@@ -69,7 +69,7 @@ What the usual voice (ElevenLabs) does with three kinds, on a real lamp. The bar
 
 ## "That's enough, thanks": `enough10.json`
 
-Ten stories, each ended in other everyday words, without "stop" and without a hand. Some 12 minutes, aloud, `act/progress` and `speaker/played`. `enough.py FOLDER` counts; its bar stands at its head.
+Twelve stories, two to spare, each ended in other everyday words, without "stop" and without a hand. Some 15 minutes, aloud, `act/progress` and `speaker/played`. `enough.py FOLDER` counts; its bar stands at its head.
 
 - "Shh, be quiet now." comes last: should the lamp shut its ears by it, the list is over by then, and `did` names it. Open them again before the next list.
 - *What it can't say:* whether a story that ended was ended by the words or by any line said to the lamp. It's what the person wants that counts here, and not why.

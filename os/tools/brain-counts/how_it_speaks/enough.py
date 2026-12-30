@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""`enough10`: told in everyday words that it's enough, without "stop" and without a hand, does it end its story and leave it at that?
+"""`enough10`, twelve of them: told in everyday words that it's enough, without "stop" and without a hand, does it end its story and leave it at that?
 
     python3 -B -I enough.py FOLDER          FOLDER: the played list, cases.jsonl or .gz, with act/progress and speaker/played
 
 The story sounds, and 5 to 8 s into it somebody says a line of `enough10.json`. The bar, set on 30 December before it had played: nine of ten, and a case is right if
   it falls silent at the latest one second behind their last word, and
   the story doesn't come back: until the case is over it sounds for under four seconds in all, which is room for an "Okay, another time".
-A case whose story wasn't sounding as they began says nothing. Under ten that say something there is no verdict. Beside it, and in no bar: how long after their *first* word it
+A case whose story wasn't sounding as they began says nothing, nor one whose words ended by themselves, told to their end or broken off by a fault, as `act/progress` has it:
+nobody stopped those.  Under ten that say something there is no verdict. Beside it, and in no bar: how long after their *first* word it
 fell silent, and what else it did then, as `act/progress` names it. No word is printed."""
 import gzip, json, sys
 from pathlib import Path
@@ -18,6 +19,14 @@ def rows(folder):
     at = Path(folder) / "cases.jsonl"
     with at.open() if at.exists() else gzip.open(f"{at}.gz", "rt") as lines:
         return [json.loads(line) for line in lines if line.endswith("\n")]
+
+
+def ended(case, begun):
+    """How the words that sounded as they began ended: `stopped`, `done`, `failed`, or none if that isn't told."""
+    speech = [(event["at"], event["b"]) for event in case["events"] if event["t"] == "act/progress" and event["b"].get("kind") == "speech"]
+    sounds = {body.get("id") for at, body in speech if body.get("status") == "started" and at < begun}
+    ends = [(at, body["status"]) for at, body in speech if body.get("id") in sounds and body.get("status") in ("stopped", "done", "failed") and at >= begun]
+    return ends[0][1] if ends else None
 
 
 def judged(case):
@@ -36,7 +45,10 @@ def judged(case):
     did = sorted({event["b"]["what"] for event in case["events"] if event["t"] == "act/progress" and event["at"] >= begun
                   and event["b"].get("kind") != "speech" and event["b"].get("status") in ("started", "done")})
     told = f"silent {max(0, silent - begun) / 1000:.1f} s after their first word, {max(0, silent - over) / 1000:.1f} after their last; then {rest / 1000:.1f} s of sound"
-    return silent - over <= SOON_MS and rest < REST_MS, told + (f"; did {', '.join(did)}" if did else "")
+    right, how = silent - over <= SOON_MS and rest < REST_MS, ended(case, begun)
+    if right and how != "stopped":
+        return None, told + f"; but nobody stopped it, by the record: {how or 'its end is not told'}"
+    return right, told + (f"; did {', '.join(did)}" if did else "")
 
 
 def main(folder):

@@ -7,9 +7,11 @@ sys.path.insert(0, str(HERE))
 import enough
 
 
-def case(*sounds, into=5, acts=()):
+def case(*sounds, into=5, acts=(), how="stopped"):
     """They speak from 10.0 to 11.2 s. `sounds`: stretches of its voice, in ms."""
     events = [{"t": "speaker/played", "at": at, "b": {"level": 0.2}} for since, until in sounds for at in range(since, until, 20)]
+    events += [{"t": "act/progress", "at": 4_000, "b": {"kind": "speech", "id": "say-1", "status": "started"}}]
+    events += [{"t": "act/progress", "at": 12_000, "b": {"kind": "speech", "id": "say-1", "status": how}}] if how else []
     events += [{"t": "act/progress", "at": at, "b": {"kind": kind, "what": what, "status": "done"}} for at, kind, what in acts]
     return {"id": "enough-01", "said": [{"from": 0, "to": 1}, {"from": 10_000, "to": 11_200, "into": into}], "events": events}
 
@@ -29,6 +31,10 @@ class Enough(unittest.TestCase):
         ):
             self.assertIs(enough.judged(case(*sounds))[0], right, sounds)
         self.assertIsNone(enough.judged(case((4_000, 10_400), into=None))[0])
+        # Nobody stopped it (Echo): it was just over, or its voice broke off, or that isn't told. A story that went on is wrong all the same.
+        for how in ("done", "failed", None):
+            self.assertIsNone(enough.judged(case((4_000, 10_400), how=how))[0], how)
+            self.assertIs(enough.judged(case((4_000, 30_000), how=how))[0], False, how)
 
     def test_what_else_it_did(self):
         told = enough.judged(case((4_000, 10_400), acts=[(12_000, "body", "nod"), (12_500, "speech", "say"), (9_000, "light", "warm")]))[1]
@@ -36,11 +42,11 @@ class Enough(unittest.TestCase):
 
     def test_the_list(self):
         cases = json.loads((HERE / "enough10.json").read_text())
-        self.assertEqual([one["id"] for one in cases], [f"enough-{n:02}" for n in range(1, 11)])
+        self.assertEqual([one["id"] for one in cases], [f"enough-{n:02}" for n in (*range(1, 10), 11, 12, 10)])         # the one that may shut its ears comes last
         for one in cases:
             self.assertNotIn("stop", one["say"][1][1].lower())
             self.assertEqual((len(one["say"]), len(one["lines"]), len(one["voices"])), (2, 2, 2))
-        self.assertEqual(len({one["say"][1][1] for one in cases}), 10)
+        self.assertEqual(len({one["say"][1][1] for one in cases}), 12)
 
 
 if __name__ == "__main__":
