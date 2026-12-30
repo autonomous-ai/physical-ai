@@ -123,7 +123,7 @@ owed and with the answer itself, and has no memory of its own: a newer line said
 behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
 that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
-**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). If the talk's writer is gone, its end
+**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). The first words after a timer's or reminder's ring are such a later sentence too, so they may follow the ring after a breath. If the talk's writer is gone, its end
 is told as failed.
 
 **The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and
