@@ -12,6 +12,8 @@ By `pai-hear.md`, "The second reading": the final line says `again: coming`, the
   its name       whether "lamp" stands in the one reading and not in the other
   whom for       the settled verdict before the second reading and the one that had it (`again: had`): did it turn?
   nearer         only for lines of a played list: how many words are wrong against what was played, in the first reading and in the second. A line that holds words of somebody else beside the played ones is told apart: there more words is no fault
+  the turned     a row for each line that was the lamp's before and isn't after: what had called it, how sure the ear was of the name, how long and how loud the line was, whom it was said to then, and whether another line became the lamp's within 20 s behind it, as when somebody has to ask again
+  gone           the lines with words at first and none after, the same facts summed up
 Set before the run: never 0 times · an end within 2 s in 9 of 10 · on the lines that hold only what was played it's nearer at least three times as often as it's further off. If the last is missed, the wait isn't worth its while on these lists, and the laptop team should know."""
 import argparse, collections, datetime, gzip, json, os, re, statistics, sys
 
@@ -40,11 +42,12 @@ def lines_of(bus):
         last, name = max(last, at), body.get("line")
         if not name:
             continue
-        one = lines.setdefault(name, {"start": None, "opened": at, "until": at, "coming": None, "first": None, "end": None, "how": None, "second": None, "before": None, "after": None, "finals": 0})
+        one = lines.setdefault(name, {"start": None, "opened": at, "until": at, "coming": None, "first": None, "end": None, "how": None, "second": None, "before": None, "after": None, "finals": 0, "why": None, "said_to": None, "score": None, "over": [], "sound": {}, "called_at": None})
         if topic == "hearing/line":
             one["start"] = body.get("start_us", 0) / 1000 if one["start"] is None else one["start"]
             again, words = body.get("again"), body.get("words") or ""
             one["until"] = at if one["end"] is None and one["coming"] is None else one["until"]
+            one["sound"] = body.get("sound") or one["sound"]
             if not body.get("final"):
                 continue
             one["finals"] += 1
@@ -54,10 +57,13 @@ def lines_of(bus):
                 one["end"], one["how"], one["second"] = at, again, words
         elif body.get("settled"):
             open_ = bool((body.get("called") or {}).get("open"))
+            one["score"] = max((n for n in (one["score"], body.get("score")) if n is not None), default=None)
+            one["called_at"] = at if open_ and one["called_at"] is None else one["called_at"]
             if body.get("again") == "had":
                 one["after"] = open_ if one["after"] is None else one["after"]
+                one["said_to"] = body.get("said_to") or one["said_to"]
             elif one["end"] is None or one["before"] is None:
-                one["before"] = open_
+                one["before"], one["why"], one["over"] = open_, (body.get("called") or {}).get("why"), body.get("over") or []
     return lines, last
 
 
@@ -74,6 +80,8 @@ def told(bus, cases):
             continue
         first, second = plain(one["first"]), plain(one["second"])
         row = {"how": one["how"], "ms": one["end"] - one["coming"], "off": wrong(second, first), "before": bool(first), "after": bool(second), "name": ("lamp" in first, "lamp" in second), "whom": (one["before"], one["after"])}
+        row.update(at=one["coming"], why=one["why"], said_to=one["said_to"], score=one["score"], over=one["over"], long=(one["sound"].get("for_ms") or 0) / 1000, loud=one["sound"].get("over_room_db"), count=(len(first), len(second)),
+                   again=any(other is not one and other["called_at"] and one["end"] < other["called_at"] <= one["end"] + 20_000 for other in lines.values()))
         start = (one["start"] or 0) + lag
         its = [part for part in parts if start < part["to"] - 200 and one["until"] > part["from"] + 200 and part.get("words")]
         if its and one["how"] == "better" and first:
@@ -108,6 +116,18 @@ def report(rows, out=print):
     for (a, b), n in sorted(whom.items(), key=lambda row: -row[1]):
         turned = " **turned**" if None not in (a, b) and a != b else ""
         out(f"| {to[a]} | {to[b]}{turned} | {n} |")
+    turned = [row for row in ended if row["whom"] == (True, False)]
+    if turned:
+        out("\nthe turned ones\n| at | had called it | the name, by the ear | seconds | dB over the room | the lamp was at | words, first and second | its name in them | read again | said to | another call within 20 s |\n|---|---|---:|---:|---:|---|---|---|---|---|---|")
+        for row in turned:
+            when = datetime.datetime.fromtimestamp(row["at"] / 1000, ZONE).strftime("%H:%M")
+            named = {(True, True): "both", (True, False): "first", (False, True): "second", (False, False): ""}[row["name"]]
+            out(f"| {when} | {row['why'] or ''} | {'' if row['score'] is None else format(row['score'], '.2f')} | {row['long']:.1f} | {'' if row['loud'] is None else row['loud']} | {', '.join(map(str, row['over']))} | {row['count'][0]}, {row['count'][1]} | {named} | {row['how']} | {row['said_to'] or ''} | {'yes' if row['again'] else ''} |")
+    gone = [row for row in ended if row["how"] == "none" and row["before"]]
+    if gone:
+        of = len(gone)
+        out(f"\nwords at first and none after, {of} lines: under a second long {share(sum(row['long'] < 1 for row in gone), of)}, three seconds and more {share(sum(row['long'] >= 3 for row in gone), of)}; one or two words {share(sum(row['count'][0] <= 2 for row in gone), of)}, six and more {share(sum(row['count'][0] >= 6 for row in gone), of)}; "
+            f"its name among them {share(sum(row['name'][0] for row in gone), of)}; the ear sure of the name {share(sum((row['score'] or 0) >= .9 for row in gone), of)}; the lamp's before {share(sum(row['whom'][0] is True for row in gone), of)}; while the lamp was at something {share(sum(bool(row['over']) for row in gone), of)}; another call within 20 s {share(sum(row['again'] for row in gone), of)}")
     for alone, name in ((True, "lines that hold only what was played"), (False, "lines with others' words in them, too: of the played ones, how many are missing")):
         its = [row["played"] for row in both if row.get("played") and row["played"]["alone"] == alone]
         if its:
@@ -130,10 +150,13 @@ def test():
     assert rows[1]["whom"] == (True, False) and not rows[3]["before"] and "played" not in rows[3]
     beside = told([opens("a", 1_000), line(3_000, "a", "so then he said what time is it and we all went home after that", "coming", 1_000), line(4_000, "a", "so then he said what time and we all went home after that", "better", 1_000)], cases)
     assert beside[0]["played"] == {"alone": False, "of": 6, "first": 2, "second": 4}, beside
+    assert rows[1]["long"] == 0 and rows[1]["count"] == (1, 0) and not rows[1]["again"], rows[1]
+    more = told(bus + [settled(20_000, "z", True), (12_500, "hearing/line", {"line": "b", "start_us": 12_000_000, "sound": {"for_ms": 800, "over_room_db": 9}})], cases)[1]
+    assert more["again"] and more["long"] == .8 and more["loud"] == 9, more
     said = []
     report(rows, said.append)
     text = "\n".join(said)
-    assert "secret" not in text and "| the lamp | not the lamp **turned** | 1 |" in text and "within 2 s 2 of 3" in text and "Nearer 1, as near 0, further off 0" in text, text
+    assert "secret" not in text and "| the lamp | not the lamp **turned** | 1 |" in text and "| 07:00 |" in text and "words at first and none after, 1 lines" in text and "within 2 s 2 of 3" in text and "Nearer 1, as near 0, further off 0" in text, text
     print("all as it should be")
 
 
