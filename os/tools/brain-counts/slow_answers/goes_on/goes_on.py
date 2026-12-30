@@ -57,7 +57,7 @@ def among():
 
 
 def judge(folder):
-    starts, said, lines, clocks, causes = {}, {}, {}, [], {}
+    starts, said, lines, clocks, causes, cut = {}, {}, {}, [], {}, {}
     with R.opened(folder, "cases.jsonl") as file:
         cases = [case for case in map(json.loads, filter(str.strip, file)) if isinstance(case, dict) and case.get("said")]
     R.slow.WANTED = ("hearing/line", "voice/line", "act/progress")
@@ -68,6 +68,8 @@ def judge(folder):
         if topic == "act/progress" and body.get("kind") == "speech" and body.get("status") == "started":
             starts.setdefault(body["id"], at)
             causes.setdefault(body["id"], body.get("cause"))
+        elif topic == "act/progress" and body.get("kind") == "speech" and body.get("status") in ("stopped", "failed"):
+            cut[body["id"]] = body.get("heard") or 0
         elif topic == "hearing/line" and body.get("start_us") and (body.get("sound") or {}).get("for_ms"):
             lines.setdefault(body["line"], (body["start_us"], body["sound"]["for_ms"]))
         elif topic == "voice/line" and body.get("by", "lamp") == "lamp" and body.get("text"):
@@ -77,12 +79,20 @@ def judge(folder):
     clock = sorted(clocks)[len(clocks) // 2]
     parts = lambda case: (case["said"][0], case["said"][2 if case["id"].startswith("goes-among") else 1])
 
+    def played(ask, text):
+        """What of `text` sounded: of one that was cut the first `heard` characters, spaces left out, and nothing where nobody told how many."""
+        left = cut.get(ask, len(text))
+        return "".join(c for c in text if (left := left - (not c.isspace())) >= 0)
+
     def answers(ask, at):
-        """The case that sound is for: the last one whose caller spoke in the line it answers, whenever it began (hear-m2, 8214357977). Where that isn't told, the one it falls into."""
+        """The case that sound is for: the last one whose caller spoke in the line it answers, whenever it began (hear-m2, 8214357977). Where that isn't told, the one it falls into. None for a line
+        in which no caller spoke: that was somebody else's (Customize, 8214390528)."""
         begun, long = lines.get(causes.get(ask), (0, 0))
         begun = (begun + clock) / 1000
         spoke = [n for n in mine if min(begun + long, parts(cases[n])[1]["to"]) - max(begun, parts(cases[n])[0]["from"]) >= R.INSIDE_MS]
-        return spoke[-1] if spoke else max((n for n, case in enumerate(cases) if case["said"][0]["from"] <= at), default=None)
+        if causes.get(ask) in lines:
+            return spoke[-1] if spoke else None
+        return max((n for n, case in enumerate(cases) if case["said"][0]["from"] <= at), default=None)
 
     ids, out = {one["id"]: at for which in (plan, among) for at, one in enumerate(which())}, []
     mine = [n for n, case in enumerate(cases) if case.get("id") in ids and len(case["said"]) > (2 if case["id"].startswith("goes-among") else 1)]
@@ -93,7 +103,7 @@ def judge(folder):
         one, two = parts(case)
         # A sound may begin for words that are written down only later, or never.
         sounds = sorted(at for ask, at in starts.items() if its[ask] == n)
-        text = " ".join(text for _, ask, text in sorted(said.values(), key=lambda told: told[0]) if its.get(ask) == n)
+        text = " ".join(played(ask, text) for _, ask, text in sorted(said.values(), key=lambda told: told[0]) if its.get(ask) == n)
         halves = [bool(re.search(rf"(?<![\w.-])(?:{found})(?!\w)", text, re.I)) for found in ASKED[ids[case["id"]]][2:]]
         into = next((at for at in sounds if at < two["to"]), None)
         after = next((at for at in sounds if at >= two["to"]), None)
@@ -126,7 +136,7 @@ def test():
     assert [len(one["say"]) == len(one["voices"]) == 7 and one["voices"][0] == one["voices"][2] and one["voices"].count(one["voices"][0]) == 2 for one in crowd] == [True] * 10
     assert all(one["say"][0][1] == two["say"][0][1] and one["say"][1][1] == two["say"][2][1] for one, two in zip(each, crowd))
 
-    def played(spoil=lambda n: None, count=10, some=each, silent=0, breath=1_200):
+    def played(spoil=lambda n: None, count=10, some=each, silent=0, breath=1_200, ends=lambda n: None, other=0):
         told, cases = [], []
         for n, case in enumerate(some[:count]):
             at = base + n * 30_000
@@ -137,6 +147,11 @@ def test():
             began = at + (7_500 if into is False else 4_800 + (0 if into is True else into))
             told += [{"t": "hearing/line", "at": at + 6_500, "b": {"line": f"l{n}", "final": True, "start_us": (at - base + 100) * 1000, "sound": {"for_ms": 5_800}}}]
             told += [] if n < silent else [{"t": "act/progress", "at": began, "b": {"id": f"s{n}", "kind": "speech", "status": "started", "cause": f"l{n}", "at_us": (began - base) * 1000}}]
+            if ends(n) is not None:
+                told += [{"t": "act/progress", "at": began + 900, "b": {"id": f"s{n}", "kind": "speech", "status": "stopped", "heard": ends(n), "at_us": (began + 900 - base) * 1000}}]
+            if n < other:
+                told[-1]["b"]["cause"] = f"o{n}"
+                told += [{"t": "hearing/line", "at": at + 9_000, "b": {"line": f"o{n}", "final": True, "start_us": (at - base + 7_000) * 1000, "sound": {"for_ms": 900}}}]
             told += [{"t": "voice/line", "at": began + 400, "b": {"by": "lamp", "ask": f"s{n}", "text": text}}]
         with tempfile.TemporaryDirectory() as folder:
             for name, rows in (("bus.jsonl", told), ("cases.jsonl", cases)):
@@ -151,6 +166,10 @@ def test():
     # One that comes only in the breath of the next case is late, and hasn't spoken into that one. A breath too long isn't tried.
     assert played(lambda n: (30_000, spoken[n]) if n == 0 else None) == "held"
     assert played(breath=2_500).endswith("with a breath")
+    # Cut behind the first answer, or nobody told how much was heard; and an answer that is for the bystander's own line.
+    both = lambda text: len(text.split(",")[0].replace(" ", "")) + 1
+    assert played(ends=lambda n: both(spoken[n]) if n < 2 else None) == "missed" and played(ends=lambda n: 0 if n < 2 else None) == "missed" and played(ends=lambda n: 99 if n < 2 else None) == "held"
+    assert played(some=crowd, other=2) == "missed"
     print("ok")
 
 
