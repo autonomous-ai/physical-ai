@@ -319,3 +319,22 @@ The misses on light-scenes and act-it-out come from the talk
 | [tomorrows-plan](tomorrows-plan/) | 2/2 | — | — | yes | yes | — |
 | [light-scenes](light-scenes/) | 3/5 | no | no | yes | yes | yes |
 | [act-it-out](act-it-out/) | 3/5 | no | yes | no | yes | yes |
+
+## On a real lamp, 29 December, evening
+
+**29 December 2026, 21:47–22:09 · [Report](https://github.com/autonomous-ai/physical-ai/issues/13080#issuecomment-8190459615).**
+Team tc69 played **It's yours** on the same lamp for five skills that start
+by themselves. The asks came from a speaker beside the lamp, and each
+result was read from the skills journal. As above, each cell is
+right/played and the first result of each trial is kept. Other speech near
+the lamp joined some lines; each first-try miss worked when asked again.
+Stop needs a running nudge and Explain needs a listener at the lamp, so
+both are still to play.
+
+| Skill | It's yours | Pause today | Stop | Off | On | Explain |
+| --- | ---: | --- | --- | --- | --- | --- |
+| [quiet-focus](quiet-focus/) | 3/3 | yes | — | yes | yes | — |
+| [sip-of-water](sip-of-water/) | 3/3 | yes | — | yes | yes | — |
+| [meal-check](meal-check/) | 3/3 | yes | — | yes | yes | — |
+| [wind-down](wind-down/) | 2/3 | yes | — | no | yes | — |
+| sit-back ([posture](posture/)) | 2/3 | no | — | yes | yes | — |
