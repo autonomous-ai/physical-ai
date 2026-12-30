@@ -1,0 +1,16 @@
+819731b2b7, looked_since.py, the eleven lists of the night, 31 Dec 01:12 to 03:55
+
+4 lines left out: no world/state in the 15 s before them
+209 lines it was called with and had seen something before; 0 more when it had seen nothing
+`saw` was 39 s old in the middle; over 30 s in 118, in 31 talks
+
+| | all lines | `saw` over 30 s old |
+|---|---:|---:|
+| may be told | 37 | 31 |
+| something was found first | 48 | 33 |
+| no look there since | 112 | 44 |
+| can't be placed | 12 | 10 |
+
+Of the 31: `saw` 93 s old in the middle, the last look there 27 s; at most 15 s in 9
+
+**31 of 118: WORTH THE FIELD**
