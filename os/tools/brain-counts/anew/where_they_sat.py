@@ -68,6 +68,8 @@ class Sat(two_at_once.Pairs):
 
     def base(self):
         """Of the visits begun anew how many had a move in their window, and how many would by chance: a window as long at each second with somebody in view."""
+        # A lamp that began anew has another clock: then its moves aren't in the order of their times.
+        self.moved.sort()
         self.starts = [start for start, _ in self.moved]
         had, chance, n = 0, 0.0, 0
         shares = {}
@@ -147,6 +149,11 @@ def test():
     told = play([(0, 0, a, b), (3, 0, b), (5, 0, b, ("c", o + 5, 0.3)), (8, 0, b), (10, 0, b, ("d", o + 10, 0.301)), (12, 0, b, ("c", o + 5, 0.3, "d"))]).says()
     assert "| right | 0 | 1 | 0 |" in told and "**1 right, 0 wrong, by whose visit went on**" in told, told
     # They changed places, and only the other one is known later: wrong, and in no share.
+    # The clock began anew in between: the moves before it are still found.
+    sat = Sat()
+    sat.moved, sat.looks = [[900, 910], [10, 20], [30, 40]], [905, 15]
+    sat.base()
+    assert sat.moved_in(900, 905) and sat.moved_in(15, 15) and not sat.moved_in(21, 29)
     told = play([(0, 0, a, b), (3, 0), (5, 0, ("d", o + 5, 0.3), ("e", o + 5, 0.7)), (7, 0, ("d", o + 5, 0.3), ("a", o, 0.7, "e"))]).says()
     assert "**0 right, 1 wrong, by whose visit went on**" in told and "beside it 1 wrong" in told, told
     # The head moved once in a hundred seconds, and just as they were lost: 1 beside next to nothing by chance.
