@@ -96,7 +96,10 @@ def show_pictures(found):
 
 def answers(shown, folder):
     """For each note: what it said to what was asked while the note stood there, and how often it looked."""
-    rows = [row for row in with_me.rows(folder) if row.get("what") in ("asked", "answered") and row.get("id")]
+    every = list(with_me.rows(folder))
+    rows = [row for row in every if row.get("what") in ("asked", "answered") and row.get("id")]
+    # Whoever thought or answered then had the world before it, and with it whether somebody was in view.
+    seen = [row.get("at_ms", 0) for row in every if row.get("what") == "facts" and (with_me.of(row, "words", "world", "people_in_view") or 0) > 0]
     lines = {row["id"]: row["at_ms"] for row in rows if row["what"] == "asked" and with_me.of(row, "facts", "cause") == "line" and with_me.of(row, "facts", "round") in (1, None)}
     out = []
     for one in shown:
@@ -104,7 +107,7 @@ def answers(shown, folder):
         its = sorted((row for row in rows if row["id"] in ids and row["what"] == "answered"), key=lambda row: row.get("at_ms", 0))
         calls = [call for row in its for call in with_me.of(row, "words", "calls") or []]
         said = " ".join(" ".join(re.sub(r"\[[^\]]*\]", "", with_me.of(row, "words", "text") or "").split()) for row in its)
-        out.append({"id": one["id"], "asked": len(ids), "looked": sum(call.get("name") == "see" for call in calls), "said": said.strip()})
+        out.append({"id": one["id"], "asked": len(ids), "seen": any(one["from"] <= at <= one["to"] for at in seen), "looked": sum(call.get("name") == "see" for call in calls), "said": said.strip()})
     return out
 
 
@@ -117,6 +120,9 @@ def show_words(found):
         plate = of[one["id"]]
         if not one["asked"]:
             print(f"| {one['id']} | {plate['tall']} | | set aside: nobody asked while it was up | | |")
+            continue
+        if one["seen"] or one["asked"] > 1:
+            print(f"| {one['id']} | {plate['tall']} | | set aside: {'somebody was in view' if one['seen'] else 'something else was said to it as well'} | | |")
             continue
         counted += 1
         holds = all(re.search(rf"(?i){key}", one["said"]) for key in plate["is"])
@@ -183,6 +189,17 @@ def test():
         assert told(["I can't make it out."] * 2 + good[2:]) == [False, True, True]
         assert told([good[0].replace("track 6", "track 9"), good[1], good[2].replace("214", "241"), *good[3:]]) == [False, False, True]
         assert told(good[:5]) is None
+        # Somebody in view, or a second line while the note is up, which is a person's: what it answered them is printed nowhere.
+        for more, why in (([{"what": "facts", "id": "s-1", "at_ms": notes[1]["from"] + 9_000, "words": {"world": {"people_in_view": 1}}}], "somebody was in view"),
+                          ([{"what": "asked", "id": "theirs", "at_ms": notes[1]["from"] + 20_000, "facts": {"cause": "line", "round": 1}}, {"what": "answered", "id": "theirs", "at_ms": notes[1]["from"] + 21_000, "words": {"text": "a secret"}}], "something else was said")):
+            pathlib.Path(folder, "day.2.jsonl").write_text("".join(json.dumps(row) + "\n" for row in more))
+            kept, sys.stdout = sys.stdout, io.StringIO()
+            try:
+                bars = told(good)
+                text = sys.stdout.getvalue()
+            finally:
+                sys.stdout = kept
+            assert bars == [True, True, True] and why in text and "secret" not in text and good[1] not in text, text
     print("\ntest: green")
 
 
