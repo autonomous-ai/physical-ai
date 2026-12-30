@@ -11237,7 +11237,7 @@ fn nobody_has_left_a_place_the_lamp_does_not_look_at() {
         let mut face = face_json("1", 0.3, false, None);
         (face["xmin"], face["xmax"]) = (json!(middle - 0.04), json!(middle + 0.04));
         let mut told = None;
-        for s in 0..=300 {
+        for s in 0..=900 {
             let at = T0 + s * S;
             let degrees = if s == 0 || looks(s) { 0.0 } else { turned };
             let aim = json!({ "yaw_rad": degrees.to_radians(), "pitch_rad": 0.0 });
@@ -11261,8 +11261,11 @@ fn nobody_has_left_a_place_the_lamp_does_not_look_at() {
     let there = left(0.06, 0.0, &never).expect("gone while the lamp looked there");
     assert_eq!(there, 80);
     // Turned to the right, the left edge is out of the picture, and nobody can tell; the right edge the other way round.
-    assert_eq!(left(0.06, 20.0, &never), None);
-    assert_eq!(left(0.94, -20.0, &never), None);
+    // But only for so long: as they go, the head goes after them and then home, and the last one of the evening isn't there all night (Touch, Bench M2).
+    let at_most = there + pai_msgs::RoomPresence::BODY_HOLDS_AT_MOST.as_secs();
+    assert_eq!(left(0.06, 20.0, &never), Some(at_most));
+    assert_eq!(left(0.94, -20.0, &never), Some(at_most));
+    assert_eq!(left(0.94, -40.0, &never), Some(at_most));
     // Whose place stays in the picture is gone as before.
     for (middle, turned) in [(0.06, -20.0), (0.94, 20.0), (0.5, 20.0), (0.5, -40.0)] {
         assert_eq!(
