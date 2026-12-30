@@ -4531,9 +4531,9 @@ def scene_door_kept(messages, report, args, requests):
 
 def scene_door_phone(messages, report, args, requests):
     """A remark refused as they were on the phone is asked for once more, when the call is over, and not in between."""
-    calls = [m for m in on(messages, "humans/doing_now") if m.payload.get("doing") == "on_a_call"]
+    calls = [m for m in on(messages, "world/doing") if m.payload.get("kind") == "on_a_call"]
     wished = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "talk"]
-    if not need(report, calls, "the-call", "`humans/doing_now` on_a_call") or not need(report, wished, "wished", "a remark of the thinking's"):
+    if not need(report, calls, "the-call", "`world/doing` on_a_call") or not need(report, wished, "wished", "a remark of the thinking's"):
         return
     over, first = calls[-1].at_us, wished[0].payload["id"]
     refused = [m for m in on(messages, "act/progress") if m.payload.get("id") == first and m.payload.get("why") == "on_a_call"]

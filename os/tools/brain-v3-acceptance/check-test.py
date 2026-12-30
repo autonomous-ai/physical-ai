@@ -1102,7 +1102,7 @@ def first_minute_test():
     expect("door-kept: a thought for the remark fails", door("door-kept", [(30.0, keeps)], *talk[:5], out), 1, "FAIL no-thought-to-go-out")
     expect("door-kept: never said fails", door("door-kept", [], *talk[:5]), 1, "FAIL said")
     def phone(again=(92.0,), said=(94.0,), why="on_a_call", thoughts=()):
-        on_it = [(at, "humans/doing_now", {"doing": "on_a_call", "confidence": 0.9}) for at in range(20, 85, 5)]
+        on_it = [(at, "world/doing", {"kind": "on_a_call", "sure": 0.9, "since_s": 0}) for at in range(20, 85, 5)]
         asked = [(at, "act/request", {"id": f"run-3-0-again-{n}", "from": "thought", "action": {"kind": "talk", "what": "tell them you like their laugh"}}) for n, at in enumerate(again)]
         lines = [(at, "voice/line", {"text": "What a lovely laugh."}) for at in said]
         no = (33.0, "act/progress", {"id": "run-3-0", "status": "stopped", "kind": "speech", "what": "talk", "why": why})
