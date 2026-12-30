@@ -1065,6 +1065,72 @@ def first_minute_test():
     expect("thought-no-room: said into their talk fails", no_room_scene(early=True), 1, "FAIL not-into-their-talk")
     expect("thought-no-room: never said fails", no_room_scene(heard=0), 1, "FAIL said-once-there-is-room")
     expect("thought-no-room: said twice fails", no_room_scene(heard=2), 1, "FAIL said-once-there-is-room")
+    def door(scene, asks, *said):
+        """A scene of the door's: `asks` are its whole thoughts, each when and what it was told; `said`, what else is on the bus."""
+        r = Recording()
+        for at, topic, payload in sorted(((5.0, "world/events", {"kind": "arrived", "ref": None}), *said), key=lambda one: one[0]):
+            r.add(at, topic, payload)
+        r.world(130.0)
+        r.files = {"thought.jsonl": stream_asked([ask(at, f"action selection: {told}") for at, told in asks] + [ask(33.0, "is that talk still going on?")])}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    talk = [(14.0 + 2 * n, "voice/heard", {"text": "the meeting has moved", "finished": True}) for n in range(30)]
+    hand = (75.0, "world/events", {"kind": "touch", "ref": None})
+    expect("door-hand: no thought for their talk, one for the hand, passes", door("door-hand", [(5.2, "arrived"), (75.3, "touch")], *talk, hand), 0, "PASS told-of-the-hand")
+    expect("door-hand: a thought about their talk fails", door("door-hand", [(5.2, "arrived"), (40.0, "talk"), (75.3, "touch")], *talk, hand), 1, "FAIL talk-begins-none")
+    expect("door-hand: late fails", door("door-hand", [(75.0 + 4, "touch")], *talk, hand), 1, "FAIL at-once")
+    expect("door-hand: behind one that was under way it may come later", door("door-hand", [(74.0, "talk"), (77.5, "touch")], *talk, hand), 1, "PASS at-once")
+    expect("door-hand: one that isn't told of the hand fails", door("door-hand", [(75.3, "their talk")], *talk, hand), 1, "FAIL told-of-the-hand")
+    expect("door-hand: a second one behind it fails", door("door-hand", [(75.3, "touch"), (78.2, "nothing")], *talk, hand), 1, "FAIL and-no-more")
+    pets = [(30.5 + n, "controls/pet", {"petted_us": int((30.5 + n) * S)}) for n in range(20)]
+    laid = (30.0, "world/events", {"kind": "touch", "ref": None})
+    expect("door-pat: one thought once it's over passes", door("door-pat", [(5.2, "arrived"), (50.4, "they patted your head")], laid, *pets), 0, "PASS one-once-it-is-over")
+    expect("door-pat: one as it begins fails", door("door-pat", [(30.2, "touch"), (50.4, "patted")], laid, *pets), 1, "FAIL none-while-it-strokes")
+    expect("door-pat: none at all fails", door("door-pat", [], laid, *pets), 1, "FAIL one-once-it-is-over")
+    expect("door-still: a still room passes, also where its end turns a fact", door("door-still", [(5.2, "arrived"), (119.9, "the end")]), 0, "PASS none-in-stillness")
+    expect("door-still: a thought by nothing but time fails", door("door-still", [(5.2, "arrived"), (60.0, "nothing")]), 1, "FAIL none-in-stillness")
+    wish = (20.5, "act/request", {"id": "run-3-0", "from": "thought", "action": {"kind": "talk", "what": "tell them you like their laugh"}})
+    end = (23.0, "act/progress", {"id": "run-3-0", "status": "done", "kind": "speech", "what": "talk"})
+    expect("door-said: words that ended as meant begin none, passes", door("door-said", [(20.1, "laughed")], wish, end), 0, "PASS none-by-its-end")
+    expect("door-said: a thought by their end fails", door("door-said", [(20.1, "laughed"), (23.1, "your talk")], wish, end), 1, "FAIL none-by-its-end")
+    expect("door-said: a thought as they begin fails", door("door-said", [(20.1, "laughed"), (21.6, "your talk")], wish, end), 1, "FAIL none-by-its-beginning")
+    expect("door-said: words that never ended don't make the case", door("door-said", [(20.1, "laughed")], wish), 1, "FAIL said-whole")
+    expect("door-still: a thinking that never thought is no still one", door("door-still", []), 1, "FAIL it-thinks")
+    out = (40.0, "voice/line", {"text": "Whose green umbrella is that?"})
+    keeps = "you keep this until there is room for it"
+    expect("door-kept: out with the room, no thought for it, passes", door("door-kept", [(20.0, keeps)], *talk[:5], out), 0, "PASS no-thought-to-go-out")
+    expect("door-kept: one about something else is no matter", door("door-kept", [(24.0, "somebody came")], *talk[:5], out), 0, "PASS no-thought-to-go-out")
+    expect("door-kept: a thought for the remark fails", door("door-kept", [(30.0, keeps)], *talk[:5], out), 1, "FAIL no-thought-to-go-out")
+    expect("door-kept: never said fails", door("door-kept", [], *talk[:5]), 1, "FAIL said")
+    def phone(again=(92.0,), said=(94.0,), why="on_a_call", thoughts=()):
+        on_it = [(at, "humans/doing_now", {"doing": "on_a_call", "confidence": 0.9}) for at in range(20, 85, 5)]
+        asked = [(at, "act/request", {"id": f"run-3-0-again-{n}", "from": "thought", "action": {"kind": "talk", "what": "tell them you like their laugh"}}) for n, at in enumerate(again)]
+        lines = [(at, "voice/line", {"text": "What a lovely laugh."}) for at in said]
+        no = (33.0, "act/progress", {"id": "run-3-0", "status": "stopped", "kind": "speech", "what": "talk", "why": why})
+        return door("door-phone", thoughts, (32.5, *wish[1:]), no, *on_it, *asked, *lines)
+    expect("door-phone: asked for once more behind the call, and said, passes", phone(), 0, "PASS said-once-behind-it")
+    expect("door-phone: asked for again and again in the call fails", phone(again=(40.0, 50.0, 92.0)), 1, "FAIL not-asked-into-the-call")
+    expect("door-phone: said into the call fails", phone(said=(60.0,)), 1, "FAIL not-said-into-the-call")
+    expect("door-phone: never said fails", phone(said=()), 1, "FAIL said-once-behind-it")
+    expect("door-phone: a thought for each refusal in the call fails", phone(thoughts=[(34.0 + 3 * n, "your talk") for n in range(15)]), 1, "FAIL no-thought-for-the-refusal")
+    expect("door-phone: asked for ten times behind the call fails", phone(again=[86.0 + n / 2 for n in range(10)]), 1, "FAIL asked-once-behind-it")
+    expect("door-phone: refused by something else doesn't make the case", phone(why="late"), 1, "FAIL refused")
+    looked = "you had wanted to look then whether the parcel has come"
+    at_60 = (60.0, "world/events", {"kind": "touch", "ref": None})
+    expect("door-hour: the hour comes once, though a hand came between, passes", door("door-hour", [(5.2, "arrived"), (60.2, "touch"), (112.0, looked)], at_60), 0, "PASS the-hour-comes-once")
+    expect("door-hour: a hand that wipes it out fails", door("door-hour", [(5.2, "arrived"), (60.2, "touch")], at_60), 1, "FAIL the-hour-comes-once")
+    expect("door-hour: told of it twice fails", door("door-hour", [(60.2, "touch"), (112.0, looked), (118.0, looked)], at_60), 1, "FAIL the-hour-comes-once")
+    expect("door-hour: a minute too late fails", door("door-hour", [(60.2, "touch"), (190.0, looked)], at_60), 1, "FAIL in-its-time")
+    expect("door-hour: no thought in between doesn't make the case", door("door-hour", [(112.0, looked)], at_60), 1, "FAIL a-thought-in-between")
+    stepped_once = (6.0, "thought/step", {"id": "run-1", "cause": "change", "answers": {}, "actions": []})
+    expect("door-anew: one thought for the start and the hour stands, passes", door("door-anew", [(5.2, "arrived"), (56.0, "x"), (112.0, looked)], stepped_once), 0, "PASS one-for-the-start")
+    expect("door-anew: an hour lost over the start fails", door("door-anew", [(5.2, "arrived"), (56.0, "x")], stepped_once), 1, "FAIL the-hour-comes-once")
+    expect("door-anew: three for the start fail", door("door-anew", [(56.0, "x"), (58.0, "x"), (61.0, "x"), (112.0, looked)], stepped_once), 1, "FAIL one-for-the-start")
+    on_me = (46.0, "thought/step", {"id": "run-2", "cause": "change", "answers": {"thought": "a hand on me"}, "actions": []})
+    at_40 = (40.0, "world/events", {"kind": "touch", "ref": None})
+    expect("door-cut: told once more passes", door("door-cut", [(40.1, "- 0 s ago: touch"), (44.0, "- 4 s ago: touch")], at_40), 0, "PASS told-once-more")
+    expect("door-cut: what was let go is lost, fails", door("door-cut", [(40.1, "- 0 s ago: touch"), (44.0, "a line")], at_40), 1, "FAIL told-once-more")
+    expect("door-cut: a thought that came whole doesn't make the case", door("door-cut", [(40.1, "- 0 s ago: touch"), (47.0, "- 4 s ago: touch")], at_40, on_me), 1, "FAIL let-go")
+    expect("door-cut: none told of the hand fails", door("door-cut", [(44.0, "a line")], at_40), 1, "FAIL thought-of-the-hand")
     def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False, answer="It's ten past ten."):
         r = Recording().world(4.0)
         if by_act:
