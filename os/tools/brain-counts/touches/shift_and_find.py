@@ -19,7 +19,7 @@ of one bin may also lie farther apart in time, so that stands beside it. **And i
 **Bars, set before any run (31 Dec 2026, 2:45):** the shift is the cause if of the looks with 0.02 and more at least 6 of 10 found something, and of those under 0.01 at most 2 of 10. Under eight looks on
 either side: no verdict. In between, "partly".
 
-**Second question, bars set at 2:52 with the first print read (65 of 96 found something) and this one not:** laying the two on each other and cutting them takes the flat shift away and leaves what the arm's
+**Second question, bars set before 2:50 with the first print read (65 of 96 found something) and this one not:** laying the two on each other and cutting them takes the flat shift away and leaves what the arm's
 rise and the head's roll do. So of the looks whose flat shift, the larger of across and down, was under 0.01: did they find something where the arm and head had yet gone by 0.02 and more? 5 of 10 and more:
 **a second cause, and no cut mends it**; 2 of 10 and fewer: the cut is enough. Under eight such looks: no verdict."""
 import argparse, bisect, math, os, statistics, sys  # noqa: E401
