@@ -1063,19 +1063,19 @@ impl Grown {
     /// The face with this passing id was here before under the id `was`, by the eyes' print of it:
     /// it goes on as that one. Not once the eyes know whose face it is, for a name beats a print,
     /// nor when the number `was` had was only guessed: a guess says nothing of another face.
-    pub(crate) fn here_before(&mut self, id: &str, was: &str) {
+    pub(crate) fn here_before(&mut self, id: &str, was: &str) -> &'static str {
         let (Some(now), Some(before)) = (self.kept(id), self.kept(was)) else {
-            return;
+            return "the old number is forgotten";
         };
         if now.person().is_some() {
-            return;
+            return "it has a name already";
         }
         // Whom the one was only taken for, the other is taken for too, and no more: where they would be somebody new, and for as long as
         // the time alone is good enough to go on with. In a busy room nearly everybody is a guess at some time, and each who came back
         // after it was new. Beyond that a guess isn't handed on, or a stranger would keep somebody's number.
         let guessed = before.guessed;
         if guessed && (now.track != now.id || !self.same_stay(before.seen, now.came)) {
-            return;
+            return "the old number was a guess";
         }
         let track = before.track.clone();
         let mut numbers = before.was.clone();
@@ -1104,7 +1104,7 @@ impl Grown {
         for face in taken {
             self.as_itself(&face);
         }
-        self.goes_on_as(id, &track, guessed);
+        self.goes_on_as(id, &track, guessed)
     }
 
     /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
@@ -1148,12 +1148,12 @@ impl Grown {
     /// `face` is told as `track` from now on, by a name or a print: a guess that said so already is none
     /// any more, unless whom the print names was a guess (`guessed`). Their stay goes on if they were away for less than [`STAY_US`]. Not while that one is
     /// in view: two faces in one look are two people.
-    fn goes_on_as(&mut self, face: &str, track: &str, guessed: bool) {
+    fn goes_on_as(&mut self, face: &str, track: &str, guessed: bool) -> &'static str {
         for kept in &mut self.tracks {
             kept.guessed &= guessed || kept.id != face || kept.track != track;
         }
         let Some(now) = self.tracks.iter().find(|kept| kept.id == face) else {
-            return;
+            return "not kept";
         };
         let seen = self.faces.as_ref().map(|(_, seen)| seen);
         let in_look = seen.is_some_and(|seen| seen.iter().any(|face| face.track == track));
@@ -1162,8 +1162,14 @@ impl Grown {
             .iter()
             .filter(|kept| kept.track == track && kept.id != face)
             .max_by_key(|kept| kept.seen);
-        let Some(before) = before.filter(|_| now.track != track && !in_look) else {
-            return;
+        if now.track == track {
+            return "told as them already";
+        }
+        if in_look {
+            return "that visit is in view under another face";
+        }
+        let Some(before) = before else {
+            return "no number of that visit is left";
         };
         let same_stay = self.same_stay(before.seen, now.came);
         let gone = before.seen;
@@ -1178,6 +1184,22 @@ impl Grown {
         if same_stay && !guessed {
             self.the_other_one(gone);
         }
+        match (same_stay, gone > self.stay_over) {
+            (true, _) => "gone on with",
+            (_, true) => "away for over a minute",
+            _ => "the stay was over",
+        }
+    }
+
+    /// The visit `id` is told under, and when any number of it was last in a look.
+    pub(crate) fn visit_of(&self, id: &str) -> Option<(String, u64, u64)> {
+        let kept = self.kept(id)?;
+        let its = self.tracks.iter().filter(|one| one.track == kept.track);
+        Some((
+            kept.track.clone(),
+            kept.since,
+            its.map(|one| one.seen).max()?,
+        ))
     }
 
     /// Two were lost in the look at `gone`, and the eyes know now which of the new faces is the one:

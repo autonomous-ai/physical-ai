@@ -20,6 +20,7 @@ mod speaker;
 mod talk;
 pub mod under_way;
 mod view;
+pub mod why;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
@@ -185,12 +186,28 @@ impl World {
     pub fn look(&mut self, mut look: FacesAged, at_us: u64) {
         (look.faces.faces).retain(|face| self.grown.is_someone(face));
         self.faces(&look.faces, at_us);
+        let mut told = Vec::new();
         for (id, was) in &look.again {
-            self.grown.here_before(id, was);
+            let lost = self.grown.visit_of(was);
+            let turned = self.grown.here_before(id, was);
+            let face = look.faces.faces.iter().find(|face| face.id == *id);
+            let near = face.is_some_and(|face| face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL);
+            told.push((id.clone(), was.clone(), lost, turned, near));
         }
         for face in &look.faces.faces {
             let others = look.unlike.get(&face.id).map_or(&[][..], Vec::as_slice);
             self.grown.somebody_else(&face.id, others);
+        }
+        for (id, was, lost, turned, near) in told {
+            why::told(
+                &id,
+                &was,
+                lost,
+                self.grown.visit_of(&id),
+                turned,
+                near,
+                at_us,
+            );
         }
         self.signals.faces(look, at_us);
     }
