@@ -76,6 +76,9 @@ impl StopLooked {
     pub const WRITERS: &[Writer] = &[Writer::new("pai-stop.service", "pai")];
     /// From this score on, over its own voice, a hint is looked at again.
     pub const HINT: f32 = 0.3;
+    /// The bar `pai-stop` hears a word at over the lamp's own voice (`pai_stop::LEAST_OVER_ITS_VOICE` is this). A word
+    /// nobody could read stands as a stop only if its look without that voice keeps it at this or more (`pai-mind`).
+    pub const OVER_ITS_VOICE: f32 = 0.7;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
