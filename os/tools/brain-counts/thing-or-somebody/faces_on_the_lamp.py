@@ -20,11 +20,18 @@ ZONE = datetime.timezone(datetime.timedelta(hours=7))
 MOST_LOOKS = 60
 
 
+def lines_of(path):
+    """Open, unpacked where it is packed: by its first bytes, as the lamp's own files are packed and are called `.jsonl` all the same (Pipeline, 8227429040 on #13270)."""
+    with open(path, "rb") as file:
+        packed = file.read(2) == b"\x1f\x8b"
+    return (gzip.open if packed else open)(path, "rt", encoding="utf-8", errors="replace")
+
+
 def rows(folder, since, until):
     """The rows of the faces, oldest first."""
     out = []
     for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*"))):
-        with (gzip.open if path.endswith(".gz") else open)(path, "rt", encoding="utf-8", errors="replace") as lines:
+        with lines_of(path) as lines:
             for line in lines:
                 if "-face" not in line:
                     continue
@@ -89,6 +96,11 @@ def test():
         with open(os.path.join(folder, "day.1.jsonl"), "w", encoding="utf-8") as file:
             file.write("\n".join(map(json.dumps, [*reversed(its), *others])) + "\n{broken -face\n")
         found = rows(folder, 0, 10**9)
+        with open(os.path.join(folder, "day.1.jsonl"), "rb") as file:
+            plain = file.read()
+        with open(os.path.join(folder, "day.1.jsonl"), "wb") as file:
+            file.write(gzip.compress(plain))
+        assert rows(folder, 0, 10**9) == found
     assert len(found) == 20
     out = {name: n for name, n in count(found).items() if n}
     assert out == {"asked": 10, "turned": 2, "failed": 1, "answers": 9, "glad": 4, "glad, new": 2, "looks": 3, "looks, behind a turn": 2, "tired or sad, told nobody": 1}, out
