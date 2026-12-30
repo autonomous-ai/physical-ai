@@ -10755,6 +10755,49 @@ fn a_line_that_is_being_said_goes_on_with_their_talk() {
     assert_eq!(others_quiet(&mut Replay::new(), 0, 90, &unsaid), [(39, 3)]);
 }
 
+/// A television goes on behind them, line after line, each begun before the last one is judged. They've rested all the same.
+#[test]
+fn a_television_does_not_hold_up_that_others_are_quiet() {
+    for (long, between) in [(6, 0), (6, 1), (6, 2), (4, 1), (20, 0)] {
+        let mut lines = vec![(1, 3, "person")];
+        let mut at = 4;
+        while at < 600 {
+            lines.push((at, at + long, "radio"));
+            at += long + between;
+        }
+        let told = others_quiet(&mut Replay::new(), 0, 600, &lines);
+        assert_eq!(told.len(), 1, "{long} s and {between} s: {told:?}");
+        let (at, since) = told[0];
+        assert!(
+            since == 3 && at <= 13 + long + 2,
+            "{long} s and {between} s: at {at}"
+        );
+    }
+}
+
+/// The word on an older line, read again, says nothing of the one that waits for its own.
+#[test]
+fn the_word_on_another_line_ends_no_talk() {
+    let mut run = Replay::new();
+    let mut told = others_quiet(&mut run, 0, 14, &[(1, 3, "person"), (5, 13, "")]);
+    let now = T0 + 14 * S;
+    run.feed(
+        Input::Verdict,
+        "mind",
+        now,
+        said_to("l-0-0", "person", T0 + 3 * S),
+    );
+    told.extend(others_quiet(&mut run, 15, 15, &[]));
+    run.feed(
+        Input::Verdict,
+        "mind",
+        now + S,
+        said_to("l-0-1", "person", T0 + 13 * S),
+    );
+    told.extend(others_quiet(&mut run, 16, 60, &[]));
+    assert_eq!(told, [(23, 13)]);
+}
+
 /// A line told again for its second reading is no new talk, and a forget takes what it was waiting for.
 #[test]
 fn no_old_line_is_a_talk_of_others() {

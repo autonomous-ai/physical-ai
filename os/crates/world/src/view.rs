@@ -1994,6 +1994,9 @@ impl World {
         let open = self.of_a_talk(at_us);
         let by = self.by_a_call_alone(at_us).map(str::to_owned);
         self.open_lines.told(turn, open, by.as_deref(), at_us);
+        if turn.state != TurnState::Ended {
+            self.grown.others.being_said(&turn.line, at_us);
+        }
         if self.open_lines.another_is_said(&turn.line, at_us) {
             return;
         }
@@ -2631,9 +2634,6 @@ impl World {
             .called_at
             .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
         let person_in = called || view.turn.is_some();
-        if view.turn.is_some() {
-            self.grown.others.being_said(now_us);
-        }
         if let Some(since) = self.grown.others.stopped(now_us) {
             (self.grown).tell(WorldEventKind::OthersQuiet, now_us, None, since);
         }
