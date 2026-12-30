@@ -386,12 +386,12 @@ fn built_in_now_paused() -> String {
 
 /// `counted` for a `[watch.words]` from before it (30 Dec), as the one below.
 fn built_in_counted() -> String {
-    "It was turned on {asked} ago. Since then you have kept watch for {long} in all, the last {since} of it without a break.".into()
+    "It was turned on {asked} ago. Since then your eyes have counted for {long} in all, the last {since} of it without a break.".into()
 }
 
 /// `counted_before` for a `[watch.words]` from before it (30 Dec).
 fn built_in_counted_before() -> String {
-    "It was turned on {asked} ago. Since then you have kept watch for {long} in all, and not just now.".into()
+    "It was turned on {asked} ago. Since then your eyes have counted for {long} in all, and right now they aren't counting.".into()
 }
 
 /// `visit_many` for a `[watch.words]` from before it (#2562).
@@ -1817,7 +1817,7 @@ mod tests {
         assert_eq!(
             stands(&mut watches, 40 * SECOND),
             format!(
-                "It was turned on 30 seconds ago. Since then you have kept watch for 0 seconds in all, and not just now. {}",
+                "It was turned on 30 seconds ago. Since then your eyes have counted for 0 seconds in all, and right now they aren't counting. {}",
                 words.waiting
             )
         );
@@ -1827,7 +1827,7 @@ mod tests {
         assert_eq!(
             stands(&mut watches, 55 * SECOND + 400_000),
             format!(
-                "It was turned on 45 seconds ago. Since then you have kept watch for 2 seconds in all, the last 2 seconds of it without a break. {}",
+                "It was turned on 45 seconds ago. Since then your eyes have counted for 2 seconds in all, the last 2 seconds of it without a break. {}",
                 words.watching
             )
         );
@@ -1835,7 +1835,7 @@ mod tests {
         see(&mut watches, false, 56, 70);
         let blind = stands(&mut watches, 90 * SECOND);
         assert!(
-            blind.contains("for 17 seconds in all, and not just now."),
+            blind.contains("for 17 seconds in all, and right now they aren't counting."),
             "{blind}"
         );
         assert!(blind.ends_with(&words.unseeing), "{blind}");
@@ -1849,7 +1849,7 @@ mod tests {
         watches.ring_said(GUARD, false, Some("a skill"), 160 * SECOND);
         let unshown = stands(&mut watches, 160 * SECOND);
         assert!(
-            unshown.contains("for 77 seconds in all, and not just now."),
+            unshown.contains("for 77 seconds in all, and right now they aren't counting."),
             "{unshown}"
         );
         assert!(unshown.ends_with(&words.unshown), "{unshown}");
@@ -1870,7 +1870,7 @@ mod tests {
         watches.ring_said(GUARD, false, Some("person"), 171 * SECOND);
         let paused = stands(&mut watches, 191 * SECOND);
         assert!(
-            paused.contains("for 87 seconds in all, and not just now."),
+            paused.contains("for 87 seconds in all, and right now they aren't counting."),
             "{paused}"
         );
         assert!(paused.ends_with(&words.now_paused), "{paused}");
@@ -1883,7 +1883,7 @@ mod tests {
         }
         let anew = stands(&mut watches, 203 * SECOND);
         assert!(
-            anew.contains("turned on 2 seconds ago. Since then you have kept watch for 0"),
+            anew.contains("turned on 2 seconds ago. Since then your eyes have counted for 0"),
             "{anew}"
         );
     }
