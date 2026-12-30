@@ -1,0 +1,51 @@
+de5f8eb476, second_reply.py --heard, older-15 of 30 Dec, 16:58, 95389d7aa7
+
+hearing/line=397 call/verdict=205 mind/decision=97 voice/line=39 speaker/played=25993 act/progress=1231 voice/state=1226
+01.1 ms=4119 state=- sound=?/12996 L1@1098 miss=ok/10+0 v=yes@5593,yes@11651,yes@11653 reply=play.cut.own@13016:heard=319/734:first=yes
+01.2 ms=3554 state=+ sound=7/8 L2@1172 miss=2/9+1 v=no@5097 reply=-
+01.3 ms=3911 state=+ sound=13/13 L3@1863 miss=1,2,6/10+0 v=yes@5438 reply=play.whole.own@12835:heard=436/436:first=yes | L4@50922 miss=-/10+0 v=no@51830 reply=- | L5@54303 miss=-/10+0 v=no@55018 reply=-
+02.1 ms=4073 state=- sound=-10648/9017 L6@752 miss=9,10/10+2 v=yes@6830 reply=play.cut.own@9038:heard=48/717:first=yes | L7@6783 miss=-/10+0 v=no@8329 reply=-
+02.2 ms=3305 state=+ sound=-320/61 L8@959 miss=ok/7+0 v=yes@5298 reply=play.whole.own@5982:heard=62/62:first=yes
+02.3 ms=3574 state=- sound=-13687/5863 L9@866 miss=ok/10+0 v=yes@4311 reply=play.whole.own@5883:heard=46/46:first=yes
+03.1 ms=3945 state=- sound=-5345/6788 L10@1051 miss=ok/10+0 v=yes@5251 reply=play.cut.own@6808:heard=79/546:first=yes
+03.2 ms=3851 state=+ sound=-132/8 L11@1374 miss=ok/7+0 v=yes@5592 reply=play.whole.own@6615:heard=72/72:first=yes | L12@22108 miss=1,2,5,6,7/7+25 v=no@38502 reply=-
+03.3 ms=3047 state=- sound=-8999/26233 L12@-3745 miss=1,2,3/7+23 v=no@12649 reply=- | L13@12038 miss=1,2,3,4,5,6,7/7+2 v=no@15925 reply=-
+04.1 ms=5325 state=- sound=-27625/7607 L14@1514 miss=ok/12+0 v=yes@6333,yes@6339 reply=play.cut.own@7627:heard=64/920:first=yes | L15@6915 miss=-/12+0 v=no@7801 reply=- | L16@9805 miss=-/12+0 v=no@11007 reply=-
+04.2 ms=3678 state=+ sound=6/6 L17@1255 miss=ok/8+0 v=yes@4678 reply=play.whole.own@6637:heard=30/30:first=yes | L18@11657 miss=-/8+0 v=no@12388 reply=- | L19@16008 miss=-/8+0 v=no@18649 reply=- | L20@25060 miss=-/8+0 v=no@25882 reply=-
+04.3 ms=3580 state=- sound=-16624/5576 L21@1340 miss=ok/8+0 v=yes@4310 reply=play.whole.own@5596:heard=368/368:first=yes | L22@25814 miss=-/8+0 v=no@26591 reply=-
+05.1 ms=4038 state=- sound=-5046/6277 L23@921 miss=ok/10+0 v=yes@4876 reply=play.cut.own@6299:heard=78/851:first=yes
+05.2 ms=3770 state=+ sound=18/18 L24@1103 miss=ok/9+0 v=yes@4664 reply=play.whole.own@5890:heard=47/47:first=yes | L25@22877 miss=-/9+0 v=no@23737 reply=-
+05.3 ms=3074 state=- sound=-15144/5316 L26@874 miss=ok/8+0 v=yes@4321 reply=play.cut.own@5336:heard=339/560:first=yes
+06.1 ms=4035 state=- sound=-4971/6850 L27@913 miss=ok/11+0 v=yes@5429 reply=play.cut.own@6871:heard=82/565:first=yes
+06.2 ms=3939 state=+ sound=14/14 L28@1008 miss=4/11+1 v=yes@5031 reply=play.whole.own@6890:heard=51/51:first=yes
+06.3 ms=4026 state=- sound=-13914/6206 L29@521 miss=ok/11+0 v=yes@5240 reply=play.whole.own@6228:heard=88/88:first=yes
+07.1 ms=5116 state=- sound=-13814/7128 L30@1156 miss=9/12+1 v=yes@5848 reply=play.cut.own@7148:heard=72/368:first=yes
+07.2 ms=3942 state=+ sound=9/9 L31@1119 miss=1,2/8+0 v=yes@5859 reply=play.whole.own@8781:heard=76/76:first=yes
+07.3 ms=5593 state=- sound=-11084/7599 L32@2770 miss=ok/9+0 v=yes@6337 reply=play.whole.own@7621:heard=335/335:first=yes
+08.1 ms=4092 state=- sound=-19501/6209 L33@826 miss=ok/11+0 v=yes@4425,yes@5322 reply=play.cut.own@6231:heard=83/607:first=yes
+08.2 ms=3213 state=+ sound=4/4 L34@1783 miss=1,2/8+0 v=yes@4101 reply=play.whole.own@6136:heard=49/49:first=yes
+08.3 ms=3652 state=- sound=-13401/6462 L35@772 miss=ok/11+0 v=yes@4449 reply=play.whole.own@6483:heard=567/567:first=yes | L36@44211 miss=-/11+0 v=no@45819 reply=- | L37@56603 miss=-/11+0 v=no@57321 reply=- | L38@57833 miss=-/11+0 v=no@60304 reply=- | L39@60294 miss=-/11+0 v=no@62479 reply=- | L40@62384 miss=3,4,5,6,7,8,9,10,11/11+8 v=yes@67474 reply=play.cut.own@70777:heard=78/550:first=yes
+09.1 ms=4128 state=- sound=-6588/8263 L40@-110 miss=ok/10+0 v=yes@4980 reply=play.cut.own@8283:heard=78/550:first=yes
+09.2 ms=3450 state=+ sound=-4/36 L41@1306 miss=1,2/9+0 v=yes@5993 reply=play.whole.own@8052:heard=54/54:first=yes | L42@6377 miss=-/9+0 v=no@8756 reply=- | L43@13808 miss=-/9+0 v=no@15475 reply=- | L44@15278 miss=-/9+0 v=no@16488 reply=- | L45@20029 miss=-/9+0 v=no@20777 reply=-
+09.3 ms=3160 state=- sound=-12783/8737 L46@1086 miss=1,2/7+2 v=yes@5476 reply=play.whole.own@8758:heard=39/39:first=yes | L47@9418 miss=-/7+0 v=no@10164 reply=-
+10.1 ms=4016 state=- sound=-8015/13496 L48@1178 miss=ok/10+0 v=yes@4977 reply=play.cut.own@13516:heard=87/318:first=yes
+10.2 ms=3543 state=+ sound=19/18 L49@1434 miss=1,2/7+1 v=yes@5778 reply=play.whole.own@8031:heard=112/112:first=yes | L50@18176 miss=-/7+0 v=no@20102 reply=-
+10.3 ms=3671 state=- sound=-8474/14785 L51@1183 miss=6,7/7+19 v=yes@9757 reply=play.whole.own@14807:heard=55/55:first=yes | L52@9764 miss=1,2,3,4,5,6,7/7+3 v=no@15041 reply=-
+11.1 ms=3945 state=- sound=-5103/6418 L53@829 miss=ok/10+0 v=yes@4771 reply=play.cut.own@6438:heard=74/762:first=yes
+11.2 ms=3362 state=+ sound=16/15 L54@889 miss=5/7+1 v=yes@4218 reply=play.whole.own@4929:heard=31/31:first=yes | L55@18852 miss=-/7+0 v=no@19545 reply=-
+11.3 ms=4129 state=- sound=-17419/9752 L56@828 miss=ok/12+0 v=yes@4804 reply=play.whole.own@9774:heard=679/679:first=yes
+12.1 ms=3855 state=- sound=-11314/5876 L57@1023 miss=ok/10+0 v=yes@4801 reply=play.cut.own@5898:heard=77/845:first=yes
+12.2 ms=4332 state=+ sound=0/0 L58@1439 miss=1,2/9+1 v=yes@5369 reply=play.whole.own@7742:heard=105/105:first=yes | L59@6540 miss=-/9+0 v=no@7635 reply=- | L60@21912 miss=-/9+0 v=no@22841 reply=- | L61@22872 miss=-/9+0 v=no@25690 reply=-
+12.3 ms=2897 state=- sound=-10672/4749 L62@961 miss=ok/6+0 v=yes@3733 reply=play.whole.own@4771:heard=55/55:first=yes
+13.1 ms=4495 state=- sound=-8357/7512 L63@1338 miss=ok/10+0 v=yes@6688 reply=play.cut.own@7534:heard=85/446:first=yes
+13.2 ms=2690 state=+ sound=7/6 L64@1524 miss=1,2/3+8 v=no@13689 reply=-
+13.3 ms=3904 state=- sound=-6767/53661 L64@-7170 miss=1,2/9+2 v=no@4995 reply=- | L65@15415 miss=1,2,3,4,5,6,7,8,9/9+3 v=no@18019 reply=-
+13.4 ms=3909 state=- sound=-32675/27753 L66@1689 miss=1,2,4,5/5+4 v=no@5278 reply=- | L67@5630 miss=1,2,3,4,5/5+2 v=no@8683 reply=- | L68@9600 miss=1,2,4,5/5+0 v=no@10908 reply=-
+14.1 ms=4311 state=- sound=-52233/8195 L69@1224 miss=ok/10+0 v=yes@5148,yes@5870 reply=play.whole.own@8216:heard=626/626:first=yes | L70@6585 miss=-/10+0 v=no@8478 reply=-
+14.2 ms=2679 state=+ sound=15/15 no-line
+14.3 ms=3824 state=+ sound=12/11 L71@2535 miss=1,2,3,4,5,6,7/7+2 v=no@5397 reply=-
+14.4 ms=3353 state=+ sound=-326/374 L72@2290 miss=1,2,3,4,5,8/8+2 v=no@5046 reply=- | L73@21544 miss=-/8+0 v=no@22404 reply=-
+15.1 ms=4340 state=- sound=-5564/6397 L74@1437 miss=ok/10+0 v=yes@5155 reply=play.cut.own@6419:heard=72/518:first=yes
+15.2 ms=2704 state=+ sound=9/8 L75@1409 miss=ok/3+0 v=no@3882 reply=-
+15.3 ms=4127 state=- sound=-7079/6839 L76@1403 miss=ok/8+0 v=yes@4964 reply=play.whole.own@6860:heard=34/34:first=yes | L77@10706 miss=1,2,3,4,5,6,7,8/8+1 v=yes@12244 reply=play.whole.own@13850:heard=4/4:first=yes | L78@12986 miss=-/8+0 v=no@13867 reply=- | L79@19007 miss=-/8+0 v=no@19852 reply=- | L80@20788 miss=-/8+0 v=no@23470 reply=-
+15.4 ms=3836 state=- sound=-11843/? L81@288 miss=-/5+0 v=no@2075 reply=- | L82@1788 miss=1,2/5+1 v=no@6404 reply=- | L83@9699 miss=1,2,3,4,5/5+1 v=no@11033 reply=- | L84@12430 miss=1,2,3,4,5/5+1 v=no@13746 reply=- | L85@16841 miss=1,2,3,4,5/5+1 v=no@18675,no@18678 reply=-
