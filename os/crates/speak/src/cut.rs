@@ -1,5 +1,6 @@
 //! Words cut into the pieces that go to the voice's service one by one, so that the first is heard
-//! while the rest is still being written: whole sentences, never a few words of one. Each piece is
+//! while the rest is still being written: whole sentences, never a few words of one, as the first voice kept its first
+//! sentence whole (`hal/config.py` REALTIME_FIRST_CHUNK_MAX_CHARS 0). Each piece is
 //! made into sound by itself, so a cut inside a sentence was heard as a break in it: the voice
 //! starting over, and a gap where the next piece came later than the last ended (#13224).
 //!
@@ -28,20 +29,21 @@ impl Cut {
 
     /// Nobody brings the rest any more: what is left if it is a sentence, whole but for the space after it.
     pub fn last_sentence(&mut self) -> Option<String> {
-        let whole = self.pending.trim_end().ends_with(Self::sentence_end);
+        let whole = Self::ends_sentence(&self.pending);
         self.rest().filter(|_| whole)
     }
 
-    pub(crate) fn sentence_end(c: char) -> bool {
-        VoiceSaying::ends_a_sentence(c)
+    /// Whether `words` end a sentence ([`VoiceSaying::ends_a_sentence_in`]).
+    pub(crate) fn ends_sentence(words: &str) -> bool {
+        VoiceSaying::ends_a_sentence_in(words)
     }
 
     /// A piece ends at the space after it, so that "3.5" stays whole.
     fn next(&mut self, c: char) -> Option<String> {
         let before = self.pending.chars().next_back();
         self.pending.push(c);
-        let before = before.filter(|before| c.is_whitespace() && !before.is_whitespace())?;
-        Self::sentence_end(before).then(|| std::mem::take(&mut self.pending))
+        before.filter(|before| c.is_whitespace() && !before.is_whitespace())?;
+        Self::ends_sentence(&self.pending).then(|| std::mem::take(&mut self.pending))
     }
 }
 
@@ -76,6 +78,11 @@ mod tests {
             assert_eq!(of("Noon.  And then?"), ["Noon. ", " And then?"]);
             assert_eq!(of("你好。 今天很暖和。"), ["你好。 ", "今天很暖和。"]);
             assert!(of("").is_empty() && of(" \n ").is_empty());
+            // A dot behind a short form, a lone letter or a number ends no sentence, as in the first voice.
+            assert_eq!(
+                of("Dr. Lan is here, e.g. at 5. Ask J. Doe now. Bye."),
+                ["Dr. Lan is here, e.g. at 5. Ask J. Doe now. ", "Bye."]
+            );
         }
     }
 
@@ -102,6 +109,7 @@ mod tests {
             "Noon.  And then? Oil, then clay; then glass",
             "Dầu… rồi đất sét, rồi kính. Hết rồi.",
             "你好。 今天很暖和，是吗？ 是。",
+            "Dr. Lan is here at 5. Ask J. Doe. Bye.",
         ] {
             let (mut at, mut begins) = (0, 0);
             for piece in pieces(text, 1_000) {
@@ -114,7 +122,7 @@ mod tests {
                     assert_eq!(found, sentence, "{text:?} at {}", at + word);
                 }
                 at += piece.len();
-                if piece.trim_end().ends_with(Cut::sentence_end) {
+                if Cut::ends_sentence(&piece) {
                     begins = at;
                 }
             }

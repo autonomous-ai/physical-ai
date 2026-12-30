@@ -148,7 +148,7 @@ fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
     scene.sound();
     assert_eq!(
         scene.all,
-        ["It is warm and ", "sunny. ", "Take a hat! ", "Bye."]
+        ["It is warm and sunny. ", "Take a hat! ", "Bye."]
     );
     let end = scene.end();
     let heard = letters(text) as u32;
@@ -159,7 +159,7 @@ fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
             heard
         }
     );
-    assert_eq!(scene.heard(), [1, 2, 3, 4]);
+    assert_eq!(scene.heard(), [1, 2, 3]);
 }
 
 /// Words with no sentence's end are held for more, until the writer says they are whole for now: then they are asked at
@@ -209,7 +209,7 @@ fn a_talk_still_being_written_is_not_over() {
     let mut scene = Scene::new();
     scene
         .talk
-        .take(piece(1, "One two three four ", None))
+        .take(piece(1, "One two three four. ", None))
         .unwrap();
     scene.sound();
     for _ in 0..2_000 {
@@ -217,14 +217,14 @@ fn a_talk_still_being_written_is_not_over() {
     }
     assert_eq!(scene.talk.ended(), None);
     // To its very end, though nothing follows yet.
-    assert_eq!(scene.talk.way.heard() as usize, 15 * LONG);
+    assert_eq!(scene.talk.way.heard() as usize, 16 * LONG);
     scene.talk.take(piece(2, "five.", WHOLE)).unwrap();
     scene.sound();
     assert_eq!(
         scene.end(),
         End {
             how: How::Whole,
-            heard: 20
+            heard: 21
         }
     );
 }
