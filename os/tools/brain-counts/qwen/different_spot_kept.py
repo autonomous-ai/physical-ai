@@ -65,7 +65,7 @@ def fetch(folder):
         some = next(iter(about["query"]["pages"].values()))["videoinfo"][0]["derivatives"]
         small = min((one for one in some if one.get("height") and 340 <= min(one["height"], one["width"]) <= 500), key=lambda one: one.get("bandwidth", 9e9))
         (folder / f"{n}.film").write_bytes(get(small["src"]))
-        time.sleep(3)
+        time.sleep(20)       # Commons turns away whoever asks faster
 
 
 def seconds(film):
@@ -155,8 +155,9 @@ def test():
     except ImportError:
         return print("ok, but for what needs torch")
     room = torch.nn.functional.normalize(torch.randn(256, 32, generator=torch.Generator().manual_seed(1)), dim=-1)
-    kept = [room, room]
-    assert told(kept, room)["another"] == 0 and len(kept) == 2
+    other, kept = room.clone(), [room, room]
+    other[100:104] *= -1
+    assert told(kept, room)["another"] == 0 and told(kept, other)["another"] and len(kept) == 2
     return print("ok")
 
 
