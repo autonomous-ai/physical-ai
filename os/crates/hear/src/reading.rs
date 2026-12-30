@@ -87,12 +87,64 @@ pub enum Told {
     /// The line is over and this is how its reading went. The last.
     Read(Read, Option<OfTwo>),
     /// For the journal, before the [`Told::Read`] of a line read live: how many words that reader had of it, and how sure it was of
-    /// them on average and of the one it was least sure of. Neither from one that doesn't say.
-    Sure(usize, Option<(f64, f64)>),
+    /// them on average and of the one it was least sure of. Neither from one that doesn't say. And what came with no word in it before
+    /// the line's first.
+    Sure(usize, Option<(f64, f64)>, NoneSoFar),
     /// As [`Told::Read`], of a line that was read whole in one request.
     Whole(Read, Option<OfTwo>),
     /// For the journal: why it wasn't read live to its end.
     Broke(String),
+}
+
+/// For the journal: what each live reading of a line sent with no word in it, by itself and not asked at a pause, until its first word.
+/// Whether "listened up to here, and no word" can be told while a sound goes on hangs on how often that comes, and how far behind the
+/// sound. The one at the pauses, and the one that hears the line in one piece. Times alone, never a word.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NoneSoFar([Empties; 2]);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Empties {
+    /// How much of the line's sound there was as each came, and how far it had listened, both in seconds: the first of them.
+    first: Vec<(f64, f64)>,
+    many: usize,
+    /// How much sound there was as its first word came.
+    word: Option<f64>,
+}
+
+impl Empties {
+    /// The journal keeps so many of one reading: some seconds of sound with a result for each half of one.
+    const KEPT: usize = 12;
+
+    fn came(&mut self, heard: &crate::words::Heard, sound: &[i16]) {
+        let there = sound.len() as f64 / 16_000.0;
+        if self.word.is_some() {
+            return;
+        }
+        if !heard.words.is_empty() {
+            self.word = Some(there);
+        } else if !heard.asked_for {
+            self.many += 1;
+            if self.first.len() < Self::KEPT {
+                self.first.push((there, heard.to));
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for NoneSoFar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (of, one) in ["at the pauses", "; in one piece"].iter().zip(&self.0) {
+            write!(f, "{of} {}", one.many)?;
+            for (there, to) in &one.first {
+                write!(f, " {there:.2}/{to:.2}")?;
+            }
+            match one.word {
+                Some(at) => write!(f, ", first word {at:.2}")?,
+                None => write!(f, ", no word")?,
+            }
+        }
+        Ok(())
+    }
 }
 
 /// A second reading begun at a pause; empty when there is none. Let go of, it ends.
@@ -220,13 +272,14 @@ pub async fn read(
         }),
         None => (first, None),
     };
-    let sure = |second: Option<&Second>, of_two: &Option<OfTwo>, words: &Words| {
+    let mut none_so_far = NoneSoFar::default();
+    let sure = |second: Option<&Second>, of_two: &Option<OfTwo>, words: &Words, none: NoneSoFar| {
         let second = second.filter(|_| of_two.as_ref().is_some_and(|of| of.language != language));
         let of = second.map_or(words, Second::words);
         let many = of
             .settled()
             .map_or(0, |text| text.split_whitespace().count());
-        Told::Sure(many, of.sure().zip(of.least()))
+        Told::Sure(many, of.sure().zip(of.least()), none)
     };
     // Whether the words told at this pause are the second language's.
     let mut in_second = false;
@@ -421,6 +474,7 @@ pub async fn read(
             said = next(&mut live) => match said {
                 Ok(heard) => {
                     whole.address.words(&heard);
+                    none_so_far.0[0].came(&heard, &sound);
                     let (to, asked_for) = (heard.to, heard.asked_for);
                     if words.add(heard) && let Some(text) = words.settled() {
                         // Behind all they had said it is told once they go on.
@@ -438,6 +492,7 @@ pub async fn read(
             },
             said = next(&mut in_one) => match said {
                 Ok(heard) => {
+                    none_so_far.0[1].came(&heard, &sound);
                     words_in_one.add(heard);
                 }
                 Err(why) => told(broke(whole, &mut in_one, why)),
@@ -506,7 +561,7 @@ pub async fn read(
                 let read = words.settled().map(|text| write(text, &words, &after));
                 let read = read.map_or(Read::Nothing, Read::Words);
                 let (read, of_two) = surer(second.as_ref(), read, &words, &after);
-                told(sure(second.as_ref(), &of_two, &words));
+                told(sure(second.as_ref(), &of_two, &words, none_so_far));
                 told(Told::Read(read, of_two));
                 return Some((sound, ahead));
             }
@@ -518,7 +573,7 @@ pub async fn read(
             second.answers().await;
         }
         let (read, of_two) = surer(second.as_ref(), Read::Words(all), &words, &after);
-        told(sure(second.as_ref(), &of_two, &words));
+        told(sure(second.as_ref(), &of_two, &words, none_so_far));
         told(Told::Read(read, of_two));
         return Some((sound, ahead));
     }
@@ -1007,13 +1062,42 @@ mod tests {
         Told::Read(Read::Words(words.into()), None)
     }
 
+    /// What comes with no word in it, before the first and not asked for, is written with how much sound there was and how far it had
+    /// listened. An answer at a pause is none of those, nor is what comes behind a word.
+    #[test]
+    fn what_came_with_no_word_before_the_first_is_for_the_journal() {
+        let result = |words: &str, to: f64, asked_for: bool| crate::words::Heard {
+            words: words.into(),
+            each: Vec::new(),
+            sure: None,
+            r#final: false,
+            asked_for,
+            from: 0.0,
+            to,
+        };
+        let sound = [0; 48_000];
+        let mut none = NoneSoFar::default();
+        none.0[0].came(&result("", 0.9, false), &sound[..16_000]);
+        none.0[0].came(&result("", 1.5, true), &sound[..24_000]);
+        none.0[0].came(&result("no", 1.9, false), &sound[..32_000]);
+        none.0[0].came(&result("", 2.9, false), &sound);
+        for _ in 0..20 {
+            none.0[1].came(&result("", 0.5, false), &sound[..16_000]);
+        }
+        let many = " 1.00/0.50".repeat(12);
+        assert_eq!(
+            none.to_string(),
+            format!("at the pauses 1 1.00/0.90, first word 2.00; in one piece 20{many}, no word")
+        );
+    }
+
     /// How many words the line has and how sure their reader was of them, for the journal: nothing where it says none of that.
     #[tokio::test]
     async fn how_sure_a_lines_reader_was_of_its_words_is_told_before_them() {
         let whole = whole("500 Not asked", "").await;
         let said = sure_of(&[("May you roy", 0.6), ("hey.", 0.5)]).await;
         let told = line_and_sure(said, &whole).await;
-        let [.., Told::Sure(many, Some((mean, least))), Told::Read(..)] = &told[..] else {
+        let [.., Told::Sure(many, Some((mean, least)), _), Told::Read(..)] = &told[..] else {
             panic!("{told:?}");
         };
         // The least of all the line's words, not of its last results alone.
@@ -1021,13 +1105,13 @@ mod tests {
         let said = sure_of(&[("May you", 0.3), ("roy hey.", 0.9)]).await;
         let told = line_and_sure(said, &whole).await;
         assert!(
-            matches!(&told[..], [.., Told::Sure(4, Some((_, least))), Told::Read(..)] if *least == 0.3),
+            matches!(&told[..], [.., Told::Sure(4, Some((_, least)), _), Told::Read(..)] if *least == 0.3),
             "{told:?}"
         );
         let unsaid = live(&["May you roy", "hey."], Then::Stays).await;
         let told = line_and_sure(Some(unsaid), &whole).await;
         assert!(
-            matches!(&told[..], [.., Told::Sure(4, None), Told::Read(..)]),
+            matches!(&told[..], [.., Told::Sure(4, None, _), Told::Read(..)]),
             "{told:?}"
         );
     }
