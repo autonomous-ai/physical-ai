@@ -1,0 +1,16 @@
+silero/lib.rs CONTEXT	plumbing	the model's own: 64 samples of context before each window
+silero/lib.rs MODEL_BYTES	plumbing	the size of the one pinned model file; another file is refused
+silero/lib.rs RATE	plumbing	the sample rate the model was made for, 16 kHz
+silero/lib.rs WINDOW	plumbing	the model's own window, 512 samples
+silero/network.rs BASIS_TOLERANCE	plumbing	how far the file's transform rows may be from the Fourier transform computed in their place; further is refused
+silero/network.rs BINS	plumbing	frequency bins of the model's transform, half a frame and one
+silero/network.rs FRAME	plumbing	samples in a frame of the model's transform
+silero/network.rs FRAMES	plumbing	frames in a window, from the sizes above
+silero/network.rs GATES	plumbing	the model's memory cell has four gates of its hidden size
+silero/network.rs GRAPH	plumbing	the pinned file's nodes by name, checked one for one; no words of anybody's
+silero/network.rs HIDDEN	plumbing	size of the model's state
+silero/network.rs HOP	plumbing	samples between two frames of the model's transform
+silero/network.rs INPUT	plumbing	the model's input, context and window
+silero/network.rs OUT	plumbing	how many frames each of the model's four layers gives
+silero/network.rs PADDED	plumbing	the input with its mirrored end, as the model's transform takes it
+silero/network.rs WEIGHTS	plumbing	the names and shapes of the model's weights, checked against the file
