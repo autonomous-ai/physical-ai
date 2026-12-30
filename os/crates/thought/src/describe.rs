@@ -188,23 +188,20 @@ pub fn read(answer: &str) -> Said {
         if had.contains(&label) {
             break;
         }
-        // A line of its form that says no says that there is none.
-        let words = match yes_or_no(rest) {
-            Some(false) => String::new(),
-            _ => rest.to_owned(),
-        };
         match label.as_str() {
             "seen" => said.seen = Some(rest.to_owned()).filter(|seen| !seen.is_empty()),
-            "sure" => said.sure = yes_or_no(rest),
+            // Said in any other way than yes it isn't.
+            "sure" => said.sure = Some(yes_or_no(rest) == Some(true)),
             "news" => said.news = yes_or_no(rest),
-            "doing" => said.doing = words,
-            "who" => said.who = words,
+            "doing" if yes_or_no(rest) != Some(false) => said.doing = rest.to_owned(),
+            "who" => said.who = in_its_form(rest, &["came", "left"]),
             "thing" => {
                 said.covered =
                     first_word(rest).is_some_and(|word| word.eq_ignore_ascii_case("covered"));
-                said.thing = Some(words);
+                let how = ["new", "gone", "moved", "changed", "covered"];
+                said.thing = Some(in_its_form(rest, &how));
             }
-            "people" | "looking" => {}
+            "people" | "looking" | "doing" => {}
             "changed" => {
                 said.changed = yes_or_no(rest);
                 break;
@@ -214,6 +211,13 @@ pub fn read(answer: &str) -> Said {
         had.push(label);
     }
     said
+}
+
+/// A line that begins as the question gives it (`describe-again.md`), or nothing: "nobody" is nobody who came.
+fn in_its_form(text: &str, begins: &[&str]) -> String {
+    first_word(text)
+        .filter(|word| begins.iter().any(|one| word.eq_ignore_ascii_case(one)))
+        .map_or_else(String::new, |_| text.to_owned())
 }
 
 fn first_word(text: &str) -> Option<&str> {
@@ -841,6 +845,50 @@ mod tests {
                 (false, true, what("gone, a coat; left, somebody")),
             ]
         );
+    }
+
+    /// Only what is said in the question's own form is a thing or somebody, however else it says that there is none, and only a yes is sure.
+    #[test]
+    fn a_line_in_another_form_is_no_thing_and_nobody() {
+        for none in [
+            "no",
+            "No.",
+            "",
+            "none",
+            "nothing",
+            "nobody came or left",
+            "n/a",
+            "–",
+            "not that I can see",
+        ] {
+            let said = read(&format!(
+                "changed: yes\nthing: {none}\nwho: {none}\nseen: A desk."
+            ));
+            assert_eq!(
+                (said.thing.as_deref(), said.who.as_str()),
+                (Some(""), ""),
+                "{none}"
+            );
+            assert!(said.is_sure() && said.seen.is_some());
+        }
+        let said = read(
+            "changed: yes\nthing: **Moved**, a cup\nwho: Left, somebody\nsure: yes\nseen: A desk.",
+        );
+        assert_eq!(
+            (said.thing.as_deref(), said.who.as_str()),
+            (Some("**Moved**, a cup"), "Left, somebody")
+        );
+        for (sure, is) in [
+            ("yes", true),
+            ("no", false),
+            ("not sure", false),
+            ("unsure", false),
+        ] {
+            let said = read(&format!(
+                "changed: yes\nthing: new, a cup\nsure: {sure}\nseen: A desk."
+            ));
+            assert_eq!(said.is_sure(), is, "{sure}");
+        }
     }
 
     /// A hand is in front of the cup: it can't tell, so that begins nothing, and is written down for the day. As the hand has gone it looks once more beside
