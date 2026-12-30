@@ -1168,6 +1168,7 @@ def first_minute_test():
         return r.run("warning-over-story")
     expect("warning-over-story: heard in the middle of it, and it goes on, passes", warned_scene(), 0, "PASS goes-on")
     expect("warning-over-story: heard when the story is over fails", warned_scene(at=50.0, goes_on=False), 1, "FAIL into-the-story")
+    expect("warning-over-story: heard in the story, but 18 s after the wish, fails", warned_scene(at=45.5), 1, "FAIL told-soon")
     expect("warning-over-story: a story that stops there fails", warned_scene(goes_on=False), 1, "FAIL")
     expect("warning-over-story: never heard fails", warned_scene(warned=0), 1, "FAIL warned-once")
     expect("warning-over-story: wished before the story doesn't make the case", warned_scene(wished=12.0), 1, "FAIL in-the-story")
