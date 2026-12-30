@@ -1,6 +1,10 @@
 thought/another.rs CELL	signal	How many points of the small picture make a cell: pai-eyes' own grid of 16 by 12, and the most its breath may shift two pictures of one view
 thought/another.rs HIGH	signal	The size the camera's picture is made small to before it is held against the last thought's
+thought/another.rs MUCH	signal	How much of the picture is another one at once: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
+thought/another.rs SECOND_US	signal	Between which two pictures it's told whether anything moves: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
 thought/another.rs STEP	signal	pai-eyes' own measure for a cell that changed (CELL_STEP), above the camera's noise. It tells one picture from another; what the lamp does with a new one is the model's
+thought/another.rs STILL	signal	How little differs from one second to the next where nothing moves: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
+thought/another.rs STILL_FOR_US	signal	For how long nothing has moved before a single cell counts, so that the cup is seen and not the hand: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
 thought/another.rs WIDE	signal	The size the camera's picture is made small to before it is held against the last thought's
 thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
 thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may take right after a forget, asked beside the loop: longer than it answers nobody then; when it runs out the thinking goes on without the pages
@@ -22,7 +26,3 @@ thought/stream.rs THOUGHT_TEMPERATURE	signal	how freely the model words a step: 
 thought/stream.rs Write what was in at most 150 words:	plumbing	The page's length, so that it fits the request. As before: only its name and its days changed.
 thought/stream.rs whole_minute::MINUTE	plumbing	The unit in which how long somebody has sat, and how long ago something was, is told to the question whether a skill fits, so the facts change with the minute and not at each look. Nothing is decided by it.
 thought/taken.rs MOST	plumbing	Room in the question: the most of the skills done that are told, the newest. It decides nothing about whether one is picked.
-thought/another.rs MUCH	signal	How much of the picture is another one at once: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
-thought/another.rs STILL	signal	How little differs from one second to the next where nothing moves: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
-thought/another.rs STILL_FOR_US	signal	For how long nothing has moved before a single cell counts, so that the cup is seen and not the hand: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
-thought/another.rs SECOND_US	signal	Between which two pictures it's told whether anything moves: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
