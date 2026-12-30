@@ -1,0 +1,14 @@
+# "Once the music stops, remind me to water the plants" (contract 0.433), and they leave before it does. It stops with nobody there, and
+# they are back a minute later. What was told to an empty room was told to nobody: it stays on the list, and is said to them once they
+# are back, once. A lamp that takes it off the list in the empty room, or says it there alone, fails. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script once-music.model.json --thought-script once-music.thought.json`.
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:04 music 1:50
+0:06 sit
+0:17 speak 0:20 Hey Lamp, once the music stops, remind me to water the plants.
+0:35 leave
+2:50 face new
+2:50 known p-24d4b96f58da6d4a
+2:50 arrive
+3:50 end

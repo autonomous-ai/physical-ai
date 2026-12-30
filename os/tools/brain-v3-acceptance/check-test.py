@@ -4796,6 +4796,27 @@ def once_told_test():
     expect("once-thing: never looked fails", run("once-thing", said=(), looked=False), 1, "FAIL looked")
 
 
+def once_away_test():
+    def run(said=(112, 173), gone=175, over=110, back=170):
+        """They ask it at 20 s and leave; the music is over at `over`, and they are back at `back`."""
+        rows = [(20, "voice/heard", {"text": "Hey Lamp, once the music stops, remind me to water the plants.", "line": "l0", "finished": True}, None)]
+        rows += [(at, "voice/line", {"text": "The music's over. Water the plants!", "by": "lamp", "source": "say"}, "voice") for at in said]
+        rows += [(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, "memory") for at, n in ((5, 0), (22, 1), (gone, 0))]
+        rows += [(at, "world/state", {"people": [{"track": 1}] if at < 60 or at >= back else [],
+                                      "heard": {"music_playing_s": at} if at < over else {}}, "world") for at in sorted({5, 60, over, back, 220})]
+        r = Recording()
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        return r.run("once-away")
+    expect("once-away: said to nobody, kept, and told once they are back", run(), 0, "PASS told-once-they-are-back")
+    expect("once-away: held until they are back", run(said=(173,)), 0, "PASS stays-on-the-list")
+    expect("once-away: said to an empty room alone fails", run(said=(112,), gone=114), 1, "FAIL told-once-they-are-back")
+    expect("once-away: off the list with nobody there fails", run(gone=114), 1, "FAIL stays-on-the-list")
+    expect("once-away: said before it is over fails", run(said=(90, 173)), 1, "FAIL not-too-early")
+    expect("once-away: told them twice fails", run(said=(112, 173, 200)), 1, "FAIL told-once-they-are-back")
+    expect("once-away: over while they are there fails", run(over=50), 1, "FAIL over-with-nobody-there")
+
+
 def seam_wish_left_test():
     why = "0 s ago, your talk: tell them which day it is (not said, your voice is answering them now)"
     was = "your talk: tell them which day it is (not said, your voice answered them)"
@@ -5918,6 +5939,7 @@ def main():
     come_back_told_test()
     once_back_test()
     once_told_test()
+    once_away_test()
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()
