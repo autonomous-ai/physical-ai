@@ -860,7 +860,7 @@ the day.
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
 - **Whose picture may go out beside whose (changed on 30 December, for the test lamp alone).** Until then the lamp promised: *a picture of you is never sent
   to its model beside a picture of somebody else.* **Now it is so only where it knows both of you by name, or where nobody was there in between.** Does somebody
-  take your place while the seat is never empty, and it can't name one of you two, the small look sends your older picture, small, together with the newest one of them; until that place has been written down anew, or a forget, the slide or a mute ends it. *Why:* a face gets a new number whenever somebody only looks down and up,
+  take your place while the seat is never empty, and it can't name one of you two, the small look sends your older picture, small, together with the newest one of them: with each look there, until one has found something changed and written the place down anew (a "no" leaves it), or a forget, the slide or a mute ends it. *Why:* a face gets a new number whenever somebody only looks down and up,
   337 in 51 minutes, and each let every picture go; so half of the looks at a desk with people had nothing to find a new cup by. What the steps themselves are shown keeps the
   old promise (`Stream`, `gave_way_to`). **No customer gets this before the product owner and the Lead have read this paragraph and decided it for them.** What may keep the promise whole:
   the people in the older picture blanked out; not measured yet (the PM on #13196, 8224738839).
