@@ -14,6 +14,7 @@ Of the lines taken for the lamp's without its name written (`what_it_was_told.py
   long enough, none      1.2 s and more, and never a number: the ear can't be asked for more sound here
 And the same for the line before it that was settled as said to a person; `no such line` where there is none: that is no fault of the ear's.
 Set by Builder 4 before the run: one cause behind more than half of those without a number, and it goes to the laptop team as one ask; none, and it's left for the new ear.
+Beside "the lamp sounded": how much of such a line lies behind the lamp's last sound in it. `asks_whose` (`ear.rs`) asks of no line that began before the lamp was silent, also where it goes on for seconds after.
 Each line is counted once in that, however many lines had it before them: one short line with seven behind it is one that has no number, and not seven."""
 import argparse, collections, datetime, os, sys
 
@@ -51,6 +52,10 @@ def lay_out(bus, every, at=None):
         if any(start < one["end"] and end > one["start"] for start, end in played):
             return "the lamp sounded"
         return "under 0.5 s" if one["ms"] < 500 else "under 1.2 s, like none known" if one["ms"] < 1_200 else "long enough, none"
+    def behind(one):
+        """How long the line went on once the lamp had sounded for the last time in it, in ms; None where it didn't sound."""
+        ends = [end for start, end in played if start < one["end"] and end > one["start"]]
+        return max(0, one["end"] - max(ends)) / 1000 if ends else None
     to = {body["line"]: body.get("said_to") for _, topic, body in bus if topic == "call/verdict" and body.get("line") and body.get("settled") and not (body.get("called") or {}).get("open")}
     order = sorted(lines.values(), key=lambda one: one["began"])
     if every:
@@ -65,7 +70,7 @@ def lay_out(bus, every, at=None):
     for one in some:
         theirs = next((other for other in reversed(order) if other["began"] < one["began"] and other is not one and to.get(other["line"]) == "person"), None)
         own, other = cause(one), "no such line" if theirs is None else cause(theirs)
-        out.append({"line": one["line"], "before": theirs and theirs["line"], "own": own, "other": other, "late": one["line"] in late, "same": numbers[one["line"]] == numbers[theirs["line"]] if own == other == "known" else None})
+        out.append({"line": one["line"], "before": theirs and theirs["line"], "free": behind(one), "free_before": theirs and behind(theirs), "own": own, "other": other, "late": one["line"] in late, "same": numbers[one["line"]] == numbers[theirs["line"]] if own == other == "known" else None})
     return out
 
 
@@ -83,6 +88,9 @@ def report(lists, out=print):
         own, other = ({(name, one[key]) for name, some in lists for one in some if one[kind] == cause} for key, kind in (("line", "own"), ("before", "other")))
         both[cause] = len(own | other)
         out(f"| {cause} | {len(own)} | {len(other)} | {both[cause]} |")
+    free = {(name, one[key]): one[how] for name, some in lists for one in some for key, kind, how in (("line", "own", "free"), ("before", "other", "free_before")) if one[kind] == CAUSES[0]}
+    if free:
+        out(f"of the {len(free)} in which the lamp sounded, behind its last sound: 1.8 s of the line and more in {sum(ms >= 1_800 for ms in free.values())}, 1.2 s and more in {sum(ms >= 1_200 for ms in free.values())}, 0.5 s and more in {sum(ms >= 500 for ms in free.values())}")
     many = sum(both.values())
     if not many:
         return out("every line has its number")
@@ -114,6 +122,7 @@ def test():
     lines = []
     report([("one", some)], lines.append)
     text = "\n".join(lines)
+    assert "of the 1 in which the lamp sounded, behind its last sound: 1.8 s of the line and more in 0, 1.2 s and more in 0, 0.5 s and more in 1" in text, text
     assert "| the lamp sounded | 1 | 0 | 1 |" in text and "no one cause" in text and "secret" not in text, text
     bus.clear()
     line("h", 1_000, 2_000, voice=7, why="for_me")
