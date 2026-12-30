@@ -187,16 +187,16 @@ Host tests: `tools/arm-stand-test.py`, `tools/servo-stress-sim-test.py`.
 | Lamp with a v2 arm | |
 |---|---|
 | on 21233, either HAT | passes: the run puts the kit's own body v2 on, which holds the stand (`tools/body-v2`, below) |
-| HAT v2 on an older build | refused at the start: flash it with the card image of 21233 (release `lamp-v2-image-21233`) |
-| HAT v1 on an older build | refused as soon as the arm is known: free its updates, switch it off and on, and let it update itself to a build that holds the stand |
+| on an older build, either HAT | tested as it is, and ends `PARTLY TESTED`: it updates itself after that, and passes when the run is started once more (below). **No new card** |
 | on 23970 or later | passes: the stand is in `lamp.env` |
 
-**An older card that is updated instead of flashed** (the lead, 30 Dec, lamp-0a1f). `V2_ANY_BUILD=yes bench/frun.sh ID IP` tests a lamp the run would refuse, as it is: the record says `BODY_V2_STAND=not written`, and the run ends `PARTLY TESTED`, never `PASS`. Reset and set up from the app again, lamp-0a1f went from 20540 to 28786 by itself in ten minutes. It still looks at the table then: lampOS gives it its own stand only with the update after that one. So:
-- **Factory env once more,** now on the new build: it writes the stand and gives the `PASS`. A stress that this board has passed is not done again, so it takes about 7 minutes.
-- **`bench/stand.sh ID IP`** puts only the stand right, at once, for a lamp that is wanted standing before that. Half a minute, hands off.
-- The app says "Rolled back" after such an update (#13205). The lamp is on the new build all the same.
+**An older card (18890, 20540) is not changed** (30 Dec: lamp-4011, lamp-8f93 and lamp-b55c passed this way). Until 28 December lampOS's updater took no HAT v2 lamp further, and the kit asked for a new card; since 28786 it takes a lamp that a run of this kit has set up. The run tests such a lamp as it is and ends `PARTLY TESTED`, since nobody gets a lamp on that build. Then:
+1. **It updates itself.** `sudo bash /home/orangepi/lamp-updates.sh free` on the lamp, then off and on. Set up from the app, it's on the newest build in about ten minutes. The app says "Rolled back" after that update (#13205); the lamp is on the new build all the same. A v2 arm looks at the table then: lampOS gives it its own stand only with the update after that one.
+2. **Factory env once more,** on the new build. It writes the stand and gives the `PASS`. The calibration and a passed stress are kept, so it takes about 5 minutes.
 
-New HAT v2 lamps are flashed with the image of 21233: there is none of a later build yet (30 Dec). `V2_ANY_BUILD=yes` changes nothing on a lamp that isn't refused.
+`bench/stand.sh ID IP` puts only the stand right, at once, for a lamp that is wanted standing before that. Half a minute, hands off. `V2_ANY_BUILD=no` refuses an older build at the start, for a lamp that is to get a new card anyway.
+
+New HAT v2 lamps are flashed with the image of 21233: there is none of a later build yet (30 Dec).
 
 **Which arm a lamp has** (24 Dec): lamp body v2 is another arm, not only another pose, and either arm comes on either HAT. It's read after the servo check or the calibration and recorded as `ARM`; limits in neither range fail and ask for a calibration.
 
@@ -376,7 +376,7 @@ The main board decides which lines are read. `factory-run.sh` reads it first (`i
   - **Never claimed by the input reads:** line 37 (MUTE_AMP, held only by the run's amp holder below), 96 (the fan's tacho), 97 (ENA_PWR, wired to 3V3), 100 (unused) and PK24 (line 344).
   - **`input-check.py` writes no pins on v2** (`PINS_FILE=not written`). lampOS's wiring for this board is the kit's, next item.
   - **lampOS's Controls gets v2's wiring as soon as the board is read** (`tools/hatv2/hatv2-controls.sh`; `PRIVACY_MAP`, `PRIVACY_PINS`). A lamp set up from the app has v1's, which reads this board's slide backwards: privacy ON reads as open. Until 24 Dec the run changed it only once the inputs had passed (from 19998 on) or at the end of a passed run, so a lamp that failed before that kept it from its next power-on. Now such a lamp is left with the slide the right way round and with lampOS's mark of a HAT v2 lamp, so that its updater holds the rename. A run that ends before that is done asks the files, not the mark, and writes them as it ends.
-    - **A build before 21233 is refused right after** ("flash the lamp with the card image of build 21233"; `V2_ANY_BUILD=yes` tests it as it is, never a `PASS`): lampOS's updater takes no HAT v2 lamp further while it holds them, so such a lamp would stay on its build at its customer's.
+    - **A build before 21233 is tested as it is,** and ends `PARTLY TESTED`: the lamp updates itself after that and passes with one more run ("An older card", above). No new card.
     - **A HAT v1 board with v2's wiring on its card** (the card, or the HAT, was in another lamp) gets the lamp's own two files back in one step (`hatv2-controls.sh stock`), since v2's reads its slide backwards too, and the mark taken away. When the card has more of HAT v2's on it (its services, its sound), the run then fails: flash the card again.
     - The lamp's own files are kept as `controls.before-hatv2-dev.json` and `controls-pins.before-hatv2-dev.json`. The second is that mark.
     - v2's are Touch 2 on line 98, named `head-1`, no buttons and no reset (line 100 floats on v2 and reads as phantom presses), and the slide. Controls starts only when `controls.json` and `controls-pins.json` name the same buttons and pads, place by place, and the stock `controls.json` names a button, so both files are replaced in one step.

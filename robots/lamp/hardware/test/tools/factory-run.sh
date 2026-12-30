@@ -767,13 +767,13 @@ rec "$(grep -m1 '^HAT=' <<<"$out")"
 if [[ $HAT == v2 ]]; then
   v2_wiring || fail "HAT v2: $V2_WHY"
   hat_usb
-  # lampOS's updater takes a HAT v2 lamp nowhere while it holds them, not even the step to 21233: it asks for the mark first
-  # (migration/job/automatic.rs). One on an older build would stay on it at its customer's. Said now, before the arm moves or
-  # anyone touches the lamp. V2_ANY_BUILD=yes tests it all the same, and never passes it.
+  # An older build is no reason for a new card: since 28786 (28 Dec) lampOS's updater takes a HAT v2 lamp that this run has set up to the
+  # newest build by itself (lamp-4011, lamp-8f93 and lamp-b55c, 30 Dec). It is tested as it is, which never ends in a PASS, and passes on the
+  # new build: updates freed, off and on, about 10 minutes, then factory env once more, which keeps the passed stress. V2_ANY_BUILD=no refuses it.
   build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)
   if [[ $PRE == lamp ]] && (( build < V2_FROM_BUILD )); then
-    why="build $build is older than $V2_FROM_BUILD, and lampOS's updater takes no HAT v2 lamp further"
-    [[ ${V2_ANY_BUILD:-no} == yes ]] || fail "HAT v2: $why. Flash the lamp with the card image of build 21233 (release lamp-v2-image-21233) or of a later one. V2_ANY_BUILD=yes tests it as it is, never a PASS"
+    why="build $build is older than $V2_FROM_BUILD. It needs no new card: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and it is on the newest build by itself in about 10 minutes. Then factory env once more, about 5 minutes"
+    [[ ${V2_ANY_BUILD:-} != no ]] || fail "HAT v2: $why"
     not_tested+=("a build this lamp can be sold on: $why")
   fi
 else
@@ -1124,8 +1124,8 @@ body_takes_v2() {
 # 18890, 20540 and 21233 cannot: a v2 arm looks at the table there. The kit's own body v2 (tools/body-v2) holds the stand on 21233, and lampOS's
 # rename knows it and carries its stand over (migration/host/body_v2.rs). Every lamp with a v2 arm gets it from this run, put on where the run starts
 # the lamp's body, further on: with either HAT, since body v2 is what ships (30 Dec; lamp-9adf, a HAT v1, has stood on it since 16 Dec). On an older
-# build nothing holds it, and such a lamp is refused now, not after half an hour; V2_ANY_BUILD=yes counts only for one that would be. It comes out of its
-# next updates on the v1 stand all the same (lamp-0a1f, 30 Dec): factory env once more after them, or bench/stand.sh, gives it its own.
+# build nothing holds it: such a lamp is tested on the kit's own stands and ends PARTLY TESTED (V2_ANY_BUILD=no refuses it now). It comes out of its
+# next updates on the v1 stand (lamp-0a1f, 30 Dec): factory env once more after them, or bench/stand.sh, gives it its own.
 OWN_BODY_V2=/etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf
 own_fits() {   # it came with the kit (bench/frun.sh), and is made for the lampOS this lamp runs: its install.sh asks the same
   local for_build; for_build=$(cat "$HOME_DIR/body-v2/lamp-body.commit" 2>/dev/null)
@@ -1150,12 +1150,12 @@ if [[ $ARM == v1 && $PRE == lamp && -f $OWN_BODY_V2 ]]; then
 elif [[ $ARM == v2 && $PRE == lamp ]] && ! body_takes_v2; then
   if own_fits; then
     own_body=yes; say "a v2 arm on a build that cannot hold its stand: the kit's own body v2 goes on at the end of this run"
-  elif [[ ! -f $OWN_BODY_V2 && ${V2_ANY_BUILD:-no} != yes ]]; then
-    build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)
-    if [[ $build == 21233 ]]; then why="The kit's own body v2, which holds it on 21233, did not come with the kit: start the run with bench/frun.sh, which sends it, and says so when this Mac has no copy (tools/body-v2/README.md)"
-    elif [[ $HAT != v2 ]]; then why="Let it update itself: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and wait until it is on the new build. Then start again"
-    else why="Flash it with the card image of build 21233 (release lamp-v2-image-21233): there the kit's own body v2 holds it"; fi
-    fail "this lamp has a v2 arm, and build $build cannot hold its lower stand by itself (23970 and later can). $why. V2_ANY_BUILD=yes tests it as it is, never a PASS"
+  elif [[ ! -f $OWN_BODY_V2 && ${V2_ANY_BUILD:-} != yes ]]; then
+    build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json); why=""
+    if [[ $build == 21233 ]]; then why="The kit's own body v2, which holds it on 21233, did not come with the kit: start the run with bench/frun.sh, which sends it, and says so when this Mac has no copy (tools/body-v2/README.md). V2_ANY_BUILD=yes tests it as it is, never a PASS"
+    elif [[ ${V2_ANY_BUILD:-} == no ]]; then why="Let it update itself: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and wait until it is on the new build. Then start again"; fi
+    [[ -z $why ]] || fail "this lamp has a v2 arm, and build $build cannot hold its lower stand by itself (23970 and later can). $why"
+    say "a v2 arm on build $build, which cannot hold its stand: it gets its own once the lamp has updated itself and factory env is run again"
   fi
 fi
 

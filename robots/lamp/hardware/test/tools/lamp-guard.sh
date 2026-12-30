@@ -309,7 +309,7 @@ record() {
   v=$(get HAT); case $BOARD in v1|v2) [ "${v%% *}" = "$BOARD" ] || ship "the record is of a HAT ${v:-that no run has read}, and this lamp has a HAT $BOARD: run factory env again" ;; esac
   if [ "$BOARD" = v2 ] && ! renamed; then      # as the run refuses it at its start
     v=$(jq -r .installed.sequence "$R/state.json" 2>/dev/null)
-    [ "$v" -ge 21233 ] 2>/dev/null || ship "a HAT v2 lamp on build ${v:-not known} gets no update of lampOS any more: flash it with the card image of 21233, or of a later build"
+    [ "$v" -ge 21233 ] 2>/dev/null || ship "a HAT v2 lamp ships on 21233 or later, and this one is on ${v:-an unknown build}. It needs no new card: sudo bash /home/orangepi/lamp-updates.sh free, then off and on, and it updates itself in about 10 minutes. Then factory env once more"
   fi
   if ! renamed && [[ $(get ARM) == v2* ]] && ! own_body_on; then   # no lampOS by the old names holds its stand
     ship "this lamp has a v2 arm, lampOS by its old names stands it with the head to the table, and the kit's own body v2, which holds it on 21233, is not on or has no poses of this calibration: hands off, then tools/body-v2/put.sh ID IP on"
