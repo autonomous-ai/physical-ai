@@ -1,0 +1,21 @@
+5cae1dd79e, first_sign.py, asks-12 and asks-21
+
+8 lines for the lamp whose answer began an act
+
+| behind their last sound, s | middle | nine in ten |
+|---|---:|---:|
+| the first sign, whichever | 2.0 | 5.3 |
+| the first word, of 8 | 3.5 | 6.8 |
+| the first act | 2.0 | 5.3 |
+
+the word first in 2 of 8, the act 4 s and more ahead of it in 0; no word at all: 0
+
+**no verdict, fewer than ten:** a first sign within 4 s in 7 of 8, bar nine in ten; the act 4 s ahead in 0, bar none
+  20:02:07  3.6 s word, 1.8 s move.aim_left   5c6e2-line-228
+  20:02:59  6.8 s word, 5.3 s move.aim_up   5c6e2-line-231
+  20:06:47  2.1 s word, 1.4 s move.aim_left   5c6e2-line-243
+  20:08:28  4.6 s word, 2.0 s act.nod   5c6e2-line-249
+  20:08:54  1.9 s word, 1.4 s move.aim_up   5c6e2-line-254
+  20:09:12  2.2 s word, 2.6 s move.aim_desk   5c6e2-line-255
+  20:09:49  2.2 s word, 3.3 s move.aim_right   5c6e2-line-259
+  20:12:44  3.5 s word, 1.6 s move.aim_user   5c6e2-line-270
