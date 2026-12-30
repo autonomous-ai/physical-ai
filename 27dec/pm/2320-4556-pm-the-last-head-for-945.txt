@@ -1,0 +1,5 @@
+the last head for 9:45 (a08b59fdff, the thinking of b965b67dd2), both hours of 30 December, looks by name and without the waiting; --found: 39 things and people, 2 smiles
+first hour: thoughts 180 (that day 682 ) | lost 0 of 19 | to the thought, s {'half': 6.8, 'nine_in_ten': 11.75} | "does a skill fit?" 239 | small looks 334 | looks at a face, at most 360
+   tokens an hour, reckoned: 3.4 M · that day 11.2 M · less by 69 of 100
+second hour: thoughts 117 (that day 435 ) | lost 0 of 22 | to the thought, s {'half': 6.95, 'nine_in_ten': 11.15} | "does a skill fit?" 138 | small looks 326 | looks at a face, at most 360
+   tokens an hour, reckoned: 2.3 M · that day 7.7 M · less by 71 of 100
