@@ -35,6 +35,7 @@
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::another::{Grey, Pictures};
 use crate::record::{self, Refused};
+use crate::waits::{Came as CameOf, On, Waits as WaitsFor};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_mind::now::{Chosen, Now, Posture, Waiting, for_how_long};
@@ -55,7 +56,7 @@ use tokio::task::JoinHandle;
 /// for a third of it (Reviewer 1 on #13196, 30 December).
 pub const STEP_WITHIN: Duration = Duration::from_secs(10);
 /// The most tokens of an answer that has no clock once it is being written ([`Call::start`]): it ends one that has no end, and nothing else. A whole record has some
-/// 500 letters and the longest of a day 1,400 (Reviewer 1); what it sees, a moment kept and the page of the day are a few sentences, where a thing is two numbers.
+/// 500 letters and the longest of a day 1,400 (Reviewer 1); what it sees, a moment kept and the page of the day are a few sentences.
 pub const WRITES_MOST: u32 = 1_000;
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
@@ -721,8 +722,12 @@ pub struct Fresh {
     /// Something happened, or somebody said something, that starts no step while somebody is with it, and does while it is
     /// alone ([`pai_msgs::WorldEventKind::starts_a_step_alone`]); and the event's ref, or the line's id.
     pub stirred: bool,
-    /// An event came that begins a thought by itself ([`crate::weigh::begins`]), with somebody there too.
+    /// An event came that begins a thought by itself ([`crate::weigh::always`]), with somebody there too.
     pub begins: bool,
+    /// A hand was on it: a thought begins once it is off again.
+    pub touched: bool,
+    /// What came that a thought may have waited for ([`crate::waits`]).
+    pub came: Vec<On>,
     /// Its second look found a thing or somebody that wasn't there before, or is gone ([`Self::saw`]): that begins one as well. How somebody sits now
     /// is only told with the next.
     pub finds: bool,
@@ -1280,6 +1285,37 @@ struct ThoughtOf {
     pages: [Vec<String>; 3],
     /// [`Stream::own`].
     own: u64,
+    /// [`Stream::broke`], and the timer that rang.
+    broke: u64,
+    due: Value,
+}
+
+/// Who came, as told, and that no eye sees them any more where that is so: they may have gone as it thought about something else, and nobody greets an empty chair (Learn
+/// on #13196, 30 December). That they left the room it doesn't say.
+fn who_is_out_of_view(what: &str, view: &View) -> String {
+    let came = ["arrived (", "face_came (", "known ("];
+    let track = (came.iter().find_map(|kind| what.strip_prefix(kind)))
+        .and_then(|rest| rest.strip_suffix(')'));
+    let people = view.world["people"].as_array();
+    let gone = track.zip(people).is_some_and(|(track, people)| {
+        !people.iter().any(|one| {
+            let ids = one["ids"].as_array().into_iter().flatten();
+            one["track"] == track || ids.into_iter().any(|id| id == track)
+        })
+    });
+    match gone {
+        true => format!("{what}, out of your sight now"),
+        false => what.to_owned(),
+    }
+}
+
+/// The visits of those who are turned to the lamp now. Each is told of once ([`Stream::turned_told`]): whoever sits at the desk looks up some 360 times an hour, for a second.
+fn turned_to_it(world: &Value) -> Vec<String> {
+    let people = world["people"].as_array().into_iter().flatten();
+    people
+        .filter(|one| one["facing"] == true)
+        .filter_map(|one| one["visit"]["id"].as_str().map(str::to_owned))
+        .collect()
 }
 
 /// What a thought is told from their pages and not by the world: routines that are due, what they asked for, and what is linked.
@@ -1923,6 +1959,10 @@ async fn whole(
 }
 
 struct Running {
+    /// What had come of what was waited for, and how many of [`Stream::came_since`] it was told of; whose turn to it; and the world it was given.
+    came: (CameOf, usize),
+    turned: Vec<String>,
+    world: Value,
     /// The newest picture it was shown, small and grey ([`crate::another`]).
     grey: Option<Grey>,
     /// What was new as it began, where it is asked what it wants to do.
@@ -2105,7 +2145,7 @@ type Asked = Option<(String, std::collections::BTreeSet<String>)>;
 /// Behind the moment of a step that somebody waits for: its opening stays the one the service knows, and what it does stands first. Its
 /// actions were there 0.5 s after the ask where the whole record took 1.2, and on a busy morning 2; two readers liked them as well as
 /// those it writes last (29 Dec, #13080; `os/tools/brain-counts/qwen/acts_first.py`, `thought_after.py`).
-const ACTS_FIRST: &str = "They are waiting for you. This once write your actions first, as they stand in the record, and the eleven \
+const ACTS_FIRST: &str = "They are waiting for you. This once write your actions first, as they stand in the record, and the twelve \
 lines behind them.\n";
 
 /// The temperature a step is asked at that only thinks ([`Stream::thinking_with`]). At the 0.3 of a reply to a person the same scene gave nearly the
@@ -2181,16 +2221,18 @@ pub struct Stream {
     /// Somebody turned to it before it knew whether that is for them.
     turned_first: bool,
     /// The talks its steps asked its voice for, each with who was in view, the newest last: one that found no room is kept.
-    offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who)>,
+    offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who, u64)>,
     /// What found no room, as they were talking with each other or on the phone ([`Stream::kept_for_room`]). One, the newest.
     for_room: Option<ForRoom>,
     /// The runs of skills it picked whose end isn't told yet, each with whom it was for and when it was picked.
-    skills_out: std::collections::VecDeque<(Fit, Who, u64)>,
+    skills_out: std::collections::VecDeque<(Fit, Who, u64, u64)>,
     /// A skill it picked whose run found no room ([`Stream::skill_for_room`]). One, the newest.
     skill_waits: Option<SkillForRoom>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
     /// after a shorter one either. Of none once that is said or let go.
     not_in_us: u64,
+    /// The last words said when it was held so the last time: until somebody speaks again it is the same silence.
+    no_room_since: Option<u64>,
     /// The newest thing that ends it ([`Fresh::over`]).
     over: Option<Over>,
     /// The newest stop or mute ([`Fresh::hushed`]).
@@ -2229,6 +2271,8 @@ pub struct Stream {
     asked_in: Option<crate::find::LookedFor>,
     /// How many questions in a row where it is brought no answer, and when the last of them ended.
     no_place: Option<(u32, u64)>,
+    /// How often in a row it was asked by itself with no picture to hold a newer one against, and when last ([`Self::keeps_in_sight`]).
+    unheld: Option<(u32, u64)>,
     /// When the picture was taken by which the thing was last kept in sight ([`Self::keeps_in_sight`]).
     in_sight_us: u64,
     /// What it attended to before that, oldest first: what, and for how long. Told in every moment,
@@ -2365,7 +2409,16 @@ pub struct Stream {
     only_new: bool,
     /// None before the first, and once one has failed: what it had is new still.
     thought_of: Option<ThoughtOf>,
-    /// An event that begins a thought ([`crate::weigh::begins`]) has come since.
+    /// It asks its model only for what is always waited for and what a thought said it waits for ([`Self::what_it_waited_for`]).
+    only_waited: bool,
+    /// What its thoughts wait for, and what of that has come since.
+    waits_for: WaitsFor,
+    came_since: Vec<On>,
+    /// A hand was on it, and no thought has begun since.
+    touch_waits: bool,
+    /// The visits of whom a whole thought was told that they turned to it.
+    turned_told: std::collections::VecDeque<String>,
+    /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
@@ -2374,6 +2427,8 @@ pub struct Stream {
     weigh_waits: bool,
     /// How many things came to it that it had asked for or done: an act that ended, words of its own, an answer looked up.
     own: u64,
+    /// How many of these came to nothing or broke off, or were an answer it had looked up.
+    broke: u64,
     /// What the camera shows, held against what the last thought was shown.
     views: Pictures,
     /// What was new, for each thought begun since the counts were last taken.
@@ -2553,6 +2608,7 @@ impl Stream {
             first_found: None,
             asked_in: None,
             no_place: None,
+            unheld: None,
             in_sight_us: 0,
             attended: std::collections::VecDeque::new(),
             finding: None,
@@ -2607,6 +2663,7 @@ impl Stream {
             skills_out: std::collections::VecDeque::new(),
             skill_waits: None,
             not_in_us: 0,
+            no_room_since: None,
             over: None,
             hushed: None,
             gap: None,
@@ -2634,10 +2691,16 @@ impl Stream {
             images_refused: 0,
             only_new: false,
             thought_of: None,
+            only_waited: false,
+            waits_for: WaitsFor::default(),
+            came_since: Vec::new(),
+            touch_waits: false,
+            turned_told: std::collections::VecDeque::new(),
             event_waits: false,
             find_waits: false,
             weigh_waits: false,
             own: 0,
+            broke: 0,
             views: Pictures::default(),
             news: std::collections::BTreeMap::new(),
             seen_counts: (0, 0),
@@ -2965,6 +3028,8 @@ impl Stream {
         self.last_look = None;
         self.described = None;
         self.thought_of = None;
+        self.waits_for.forget();
+        self.came_since.clear();
         self.views.forget();
         self.last_aware = None;
         self.last_people = None;
@@ -3246,6 +3311,19 @@ impl Stream {
             _ => false,
         };
         self.own += u64::from(!begun);
+        // What it had asked for and that came to nothing, an answer it looked up, and its words when they broke off. That one ended as it was meant to is told with the
+        // next, and so is what wasn't said for want of room: it is kept, and goes out by itself (Sounds and Reviewer 1, 30 December).
+        self.broke += u64::from(match &what {
+            What::Act(act) => {
+                !begun
+                    && ["failed", "cut"]
+                        .iter()
+                        .any(|end| act.did.went.starts_with(end))
+            }
+            What::Said(said) => said.cut,
+            What::Found(_) => true,
+            _ => false,
+        });
         let place =
             (self.past.iter().rposition(|past| past.came_us <= came_us)).map_or(0, |n| n + 1);
         self.past.insert(
@@ -3529,7 +3607,8 @@ impl Stream {
     }
 
     fn offers(&mut self, say: pai_msgs::ActRequest, to: Who) {
-        self.offered.push_back((say, to));
+        let quiet_us = self.quiet_so_far_us();
+        self.offered.push_back((say, to, quiet_us));
         while self.offered.len() > MOST_KEPT {
             self.offered.pop_front();
         }
@@ -3551,17 +3630,39 @@ impl Stream {
         (!speaks(&view.now)).then(|| now_us.saturating_sub(self.words_us.unwrap_or(now_us)))
     }
 
+    /// How long the silence is that something is asked in, or that has just ended.
+    fn quiet_so_far_us(&self) -> u64 {
+        (self.words_us).map_or(0, |words| self.polled_us.saturating_sub(words))
+    }
+
+    /// There was no room in a silence as long as this one: the one it was asked in, `asked_in_us` by then, also where somebody speaks as the "no" comes. That
+    /// counted as none, and the next try came a second later, four times in a minute (Reviewer 5 on #13196, 30 December).
+    fn no_room_in(&mut self, asked_in_us: u64, view: &View, now_us: u64) {
+        let quiet_us = self.quiet_us(view, now_us).unwrap_or(0);
+        self.not_in_us = self.not_in_us.max(quiet_us).max(asked_in_us);
+        self.no_room_since = self.words_us;
+    }
+
+    /// Whether nobody has spoken for longer than it was held to be no room in. In the very same silence it has to be twice as long: it grows by itself, and behind each moment
+    /// more of it `pai-mind` would be asked again, all through a call in which somebody only listens (Sounds on #13196, 30 December).
+    fn is_there_room(&self, view: &View, now_us: u64) -> bool {
+        let same =
+            self.only_waited && self.no_room_since.is_some() && self.no_room_since == self.words_us;
+        let longer_than = self.not_in_us.saturating_mul(1 + u64::from(same));
+        (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > longer_than)
+    }
+
     /// `ask` wasn't said, as others were talking. Nobody noticed anything of it, so it is kept as it was chosen. Thrown away, it was
     /// wished for again every 12 s: 290 such remarks of a day among people were 24 different things, and 16 of these were never
     /// heard (28 Dec, #13038). True when it is kept.
     fn found_no_room(&mut self, ask: &str, view: &View, now_us: u64) -> bool {
-        let Some(at) = self.offered.iter().position(|(say, _)| say.id == ask) else {
+        let Some(at) = self.offered.iter().position(|(say, ..)| say.id == ask) else {
             return false;
         };
-        let Some((say, to)) = self.offered.remove(at) else {
+        let Some((say, to, asked_in_us)) = self.offered.remove(at) else {
             return false;
         };
-        self.not_in_us = (self.not_in_us).max(self.quiet_us(view, now_us).unwrap_or(0));
+        self.no_room_in(asked_in_us, view, now_us);
         self.keeps_newest(say, to)
     }
 
@@ -3569,10 +3670,10 @@ impl Stream {
     /// "what time is it?", its second wish was taken for a second answer to that, and it was never told (29 Dec, #13080). True when it
     /// is kept. Did nobody speak since its voice was asked, then that has weighed it with their words known, and that was the answer.
     fn gave_way(&mut self, ask: &str, heard: bool, view: &View) -> bool {
-        let Some(at) = self.offered.iter().position(|(say, _)| say.id == ask) else {
+        let Some(at) = self.offered.iter().position(|(say, ..)| say.id == ask) else {
             return false;
         };
-        let Some((say, to)) = self.offered.remove(at) else {
+        let Some((say, to, _)) = self.offered.remove(at) else {
             return false;
         };
         let spoke =
@@ -3607,7 +3708,7 @@ impl Stream {
     fn kept_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
         let kept = self.for_room.as_mut()?;
         kept.stepped |= stepped;
-        let (stepped, not_in_us) = (kept.stepped, self.not_in_us);
+        let stepped = kept.stepped;
         let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
         let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
         let theirs = Self::is_theirs(&kept.to, view);
@@ -3619,10 +3720,11 @@ impl Stream {
         let answered = view.talk.is_none()
             && !view.world["signals"]["line"].is_object()
             && !line_under_way(&view.world);
-        let room = stepped
+        // What waits for room waits for no thought: one would tell it nothing it needs (Builder 4, 30 December). A skill that has just gone out goes first.
+        let room = (stepped || self.only_waited && self.skills_out.is_empty())
             && self.saying.is_empty()
             && answered
-            && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > not_in_us);
+            && self.is_there_room(view, now_us);
         let why = self
             .hushed_since(chosen_us)
             .or((view.nobody_here).then_some("they went before there was room for it"))
@@ -3657,13 +3759,13 @@ impl Stream {
         else {
             return false;
         };
-        let Some((fit, to, chosen_us)) = self.skills_out.remove(at) else {
+        let Some((fit, to, chosen_us, asked_in_us)) = self.skills_out.remove(at) else {
             return false;
         };
         if (self.skill_waits.as_ref()).is_some_and(|kept| kept.chosen_us > chosen_us) {
             return false;
         }
-        self.not_in_us = (self.not_in_us).max(self.quiet_us(view, now_us).unwrap_or(0));
+        self.no_room_in(asked_in_us, view, now_us);
         self.skill_waits = Some(SkillForRoom {
             fit,
             to,
@@ -3697,9 +3799,9 @@ impl Stream {
         let kept = self.skill_waits.as_ref()?;
         let theirs = Self::is_theirs(&kept.to, view);
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
-        let room = kept.stepped
+        let room = (kept.stepped || self.only_waited)
             && self.saying.is_empty()
-            && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > self.not_in_us);
+            && self.is_there_room(view, now_us);
         let why = self
             .over_since(kept.chosen_us)
             .or((view.nobody_here).then_some("they went before there was room for it"))
@@ -3764,7 +3866,8 @@ impl Stream {
     }
 
     fn skill_begins(&mut self, fit: Fit, to: Who, chosen_us: u64) {
-        self.skills_out.push_back((fit, to, chosen_us));
+        let quiet_us = self.quiet_so_far_us();
+        self.skills_out.push_back((fit, to, chosen_us, quiet_us));
         while self.skills_out.len() > MOST_KEPT {
             self.skills_out.pop_front();
         }
@@ -4152,9 +4255,12 @@ impl Stream {
             text.push_str(&talk.told());
         }
         self.attention(&mut text, view, now_us, true);
+        text.push_str(&self.waits_for.words(&self.come(view, now_us), now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
-            text.push_str(&told(&self.events, now_us));
+            let events = self.events.iter();
+            let events = events.map(|(at_us, what)| (*at_us, who_is_out_of_view(what, view)));
+            text.push_str(&told(&events.collect::<Vec<_>>(), now_us));
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
@@ -4616,8 +4722,9 @@ impl Stream {
 
     /// Between two thoughts, which may be minutes where nothing is new: once a second the thing it attends to is held against the newest picture. If
     /// it is still there its place is told with that one's time, as the body turns back to it only by a place a few seconds old. And a question that
-    /// brought no answer is asked again, after the wait of a thought that failed: no thought need begin for that. Of a head that has turned away
-    /// nothing is said, and the last time it was seen there stands.
+    /// brought no answer is asked again, after the wait of a thought that failed; and so is one that no thought with a picture will ask: of a thing that was
+    /// named without one, and where something is different at its place, once nothing moves. No thought need begin for any of these. While something
+    /// moves there, or the head has turned away from it, nothing is said, and the last time it was seen there stands.
     fn keeps_in_sight(&mut self, view: &View, now_us: u64) {
         if !self.only_new
             || !self.attends_to_a_thing()
@@ -4637,12 +4744,19 @@ impl Stream {
         self.keep_no_thing_by_who_has_gone(view);
         let grey = self.views.newest().cloned();
         if self.is_still_there(grey.as_ref(), pose, at_us) {
+            self.unheld = None;
             return;
         }
-        let waited = self.no_place.is_some_and(|(times, ended_us)| {
-            now_us.saturating_sub(ended_us) >= failed_wait(times).as_micros() as u64
-        });
-        if let Some(newest) = self.recent.back().filter(|_| waited) {
+        // One with nothing to be held against, as whoever was in its picture went or it couldn't be read, waits as one that failed from the second time on.
+        let unheld = self.unheld.filter(|_| self.asked_in.is_none());
+        let asks = match self.no_place.or(unheld) {
+            Some((times, last_us)) => {
+                now_us.saturating_sub(last_us) >= failed_wait(times).as_micros() as u64
+            }
+            // Something is different there: once nothing moves any more. And one that a thought named without a picture was never looked for.
+            None => self.asked_in.is_none() || self.views.is_still(),
+        };
+        if let Some(newest) = self.recent.back().filter(|_| asks) {
             let then = crate::find::Then {
                 url: Some(newest.data_url()),
                 pose,
@@ -4651,6 +4765,10 @@ impl Stream {
             };
             let newest = (at_us, newest.newest_url());
             self.find(Some(&newest), Some(then), grey);
+            if self.finding.is_some() && self.asked_in.is_none() {
+                let times = self.unheld.map_or(0, |(times, _)| times);
+                self.unheld = Some((times.saturating_add(1), now_us));
+            }
         }
     }
 
@@ -4712,6 +4830,12 @@ impl Stream {
     /// Asks its model only when something is new ([`Self::what_is_new`]). Without it one thought begins as the last one ends.
     pub fn only_when_something_is_new(mut self) -> Self {
         self.only_new = true;
+        self
+    }
+
+    /// Asks its model only to understand something new or to decide about something it was waiting for ([`Self::what_it_waited_for`]; the product owner, 30 December).
+    pub fn only_for_what_it_waits_for(mut self) -> Self {
+        (self.only_new, self.only_waited) = (true, true);
         self
     }
 
@@ -5762,16 +5886,22 @@ impl Stream {
             world: ToldWorld::of(&view.world),
             pages: pages(view),
             own: self.own,
+            broke: self.broke,
+            due: view.world["signals"]["due"]["id"].clone(),
         });
         (self.event_waits, self.find_waits) = (false, false);
-        self.weigh_waits = false;
+        (self.weigh_waits, self.touch_waits) = (false, false);
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
         let began = Instant::now();
+        let came = self.waits_for.begins(self.come(view, now_us), now_us);
         self.running = Some(Running {
+            came: (came, self.came_since.len()),
+            turned: turned_to_it(&view.world),
+            world: view.world.clone(),
             asked_of: asked.then(|| self.weigh.now()),
             seen,
             rang_us,
@@ -6091,7 +6221,7 @@ impl Stream {
                         .any(|kept| kept.contains(&say.id))
         };
         let offered = self.offered.len();
-        self.offered.retain(|(say, _)| !over(say));
+        self.offered.retain(|(say, ..)| !over(say));
         if self.offered.len() < offered && self.for_room.is_none() && self.skill_waits.is_none() {
             self.not_in_us = 0;
         }
@@ -6143,7 +6273,12 @@ impl Stream {
             self.happens(now_us, at_us, What::Looked(looked));
         }
         self.keep_to_room();
-        let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
+        // With a thought when something comes they are for the next one, however long that takes (Reviewer 1, 30 December).
+        let notes_from = match self.only_waited {
+            true => self.last_whole_us.map_or(0, |last| now_us.min(last)),
+            false => now_us,
+        }
+        .saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
             self.notes.pop_front();
         }
@@ -6167,6 +6302,9 @@ impl Stream {
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
         self.event_waits |= fresh.begins;
+        self.touch_waits |= fresh.touched;
+        self.came_since.append(&mut fresh.came);
+        keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
@@ -6514,7 +6652,7 @@ impl Stream {
                                     }
                                 }
                                 (self.finding, self.first_found) = (None, None);
-                                (self.asked_in, self.no_place) = (None, None);
+                                (self.asked_in, self.no_place, self.unheld) = (None, None, None);
                                 self.keep_no_thing_by_who_has_gone(view);
                                 let grey = running.grey.clone();
                                 self.find(running.newest.as_ref(), running.then(), grey);
@@ -6563,6 +6701,21 @@ impl Stream {
                                 actions,
                             };
                             self.last_whole_us = Some(now_us);
+                            // Told is what stood in a thought that came whole: only now is anything waited for no more.
+                            let (came, n) = &running.came;
+                            self.came_since.drain(..(*n).min(self.came_since.len()));
+                            let clock = view.clock.map(|(minute, _)| minute);
+                            let said = record.waits.unwrap_or_default();
+                            self.waits_for
+                                .told(came, said, &running.world, clock, now_us);
+                            for visit in running.turned {
+                                if !self.turned_told.contains(&visit) {
+                                    self.turned_told.push_back(visit);
+                                }
+                            }
+                            while self.turned_told.len() > MOST_KEPT {
+                                self.turned_told.pop_front();
+                            }
                             // One without pictures leaves it at what an earlier one was shown.
                             if running.seeing {
                                 self.views.is_shown(running.grey);
@@ -6851,6 +7004,122 @@ impl Stream {
         self.names_anew && self.finding.is_some()
     }
 
+    /// Writes down in the day's record that a look was asked, of the pictures taken at `pictures`: the older one of its place and the newest, or that alone.
+    pub fn look_asked(
+        &self,
+        n: u64,
+        ask: &Ask,
+        pictures: Vec<u64>,
+        view: &View,
+        now_us: u64,
+    ) -> Option<About> {
+        let (record, model) = self.record.as_ref()?;
+        let mut about = record.about(&format!("{}-look", step_id(&self.run, n)));
+        about.knows(view.forgot_us());
+        let given = crate::day_rows::Given {
+            cause: "look",
+            cause_id: None,
+            new: if pictures.len() > 1 {
+                "another"
+            } else {
+                "never seen"
+            },
+            pictures,
+            model,
+            world: &Value::Null,
+        };
+        crate::day_rows::given(&about, now_us, &given, ask);
+        Some(about)
+    }
+
+    /// What its thoughts wait for, to be kept over a new start ([`crate::waits::Waits::kept`]); none while it was told something no record may have.
+    pub fn waits_kept(&self, now_us: u64, wall_ms: u64) -> Option<Value> {
+        self.withheld
+            .is_none()
+            .then(|| self.waits_for.kept(now_us, wall_ms))?
+    }
+
+    /// Goes on waiting for what the one before this start had waited for.
+    pub fn takes_up_waits(&mut self, kept: &Value, now_us: u64, wall_ms: u64) {
+        self.waits_for = WaitsFor::taken_up(kept, now_us, wall_ms);
+    }
+
+    /// What has come of what a thought waits for.
+    fn come(&self, view: &View, now_us: u64) -> Vec<On> {
+        use pai_msgs::SaidTo;
+        self.waits_for.come(&view.world, |on| match on {
+            On::Call => self.has_stopped(|to| *to == SaidTo::Phone, view, now_us),
+            On::Talk => self.has_stopped(
+                |to| matches!(to, SaidTo::Person | SaidTo::Themselves | SaidTo::Pet),
+                view,
+                now_us,
+            ),
+            on => self.came_since.contains(&on),
+        })
+    }
+
+    /// Whether lines said to such a one were heard that no thought has been told, and nobody has said a word for a while.
+    fn has_stopped(
+        &self,
+        of: impl Fn(&pai_msgs::SaidTo) -> bool,
+        view: &View,
+        now_us: u64,
+    ) -> bool {
+        let heard = self
+            .line_ids
+            .iter()
+            .any(|id| self.whom(id).is_some_and(&of));
+        heard && (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US)
+    }
+
+    /// Why a thought begins now, in one word, or nothing: the one place that decides it (the page on #13196, 30 December, B and C). Something new to it here, or
+    /// somebody who comes, leaves or turns to it, a hand once it is off, a talk that is over, what it is to do and when, work or an answer that has come or failed: always.
+    /// All else only while a thought waits for it, each wait by its own name; and it looks up by itself when it has said so. What begins none is told with the next.
+    fn what_it_waited_for(&self, of: &ThoughtOf, view: &View, now_us: u64) -> Option<&'static str> {
+        // Shut or asleep it waits for nothing but what was promised for its hour.
+        if self.waits_for.an_hour_is_due(now_us) {
+            return Some("an hour");
+        }
+        if self.event_waits {
+            return Some("event");
+        }
+        let hand = view.now.hand.is_some() || view.world["signals"]["head"]["hand"] == true;
+        if self.touch_waits && !hand {
+            return Some("touch");
+        }
+        // A look has named a thing or somebody that is new here, or gone.
+        if self.find_waits {
+            return Some("looked");
+        }
+        let turned = turned_to_it(&view.world);
+        if turned.iter().any(|visit| !self.turned_told.contains(visit)) {
+            return Some("turned");
+        }
+        if self.broke != of.broke {
+            return Some("own");
+        }
+        if !view.world["signals"]["due"]["id"].is_null()
+            && view.world["signals"]["due"]["id"] != of.due
+        {
+            return Some("a timer");
+        }
+        if of.pages != pages(view) {
+            return Some("a page");
+        }
+        let (times, ended_us) = self.once_failed;
+        let waited = now_us.saturating_sub(ended_us) >= failed_wait(times).as_micros() as u64;
+        if self.once_missed && waited {
+            return Some("asked for");
+        }
+        if view.closed || view.sent_to_sleep {
+            return None;
+        }
+        if let Some(on) = self.come(view, now_us).first() {
+            return Some(on.name());
+        }
+        self.waits_for.looks_up(now_us).then_some("looks up")
+    }
+
     /// What is new since the last thought began, in one word, or nothing: then its model isn't asked. "The key thing here is to detect if there's a
     /// change in the world state, then we process this. Otherwise we don't have to do anything" (the product owner, 30 December). Of the
     /// 650 to 980 thoughts an hour 6 to 8 in 10 had begun only because the last one was over. No time that passes is in it, and no share of a
@@ -6867,6 +7136,9 @@ impl Stream {
         }
         if self.unanswered(view, now_us).is_some() {
             return Some("unanswered");
+        }
+        if self.only_waited {
+            return self.what_it_waited_for(of, view, now_us);
         }
         if self.a_line_counts(view, now_us) {
             return Some("line");
@@ -6959,7 +7231,11 @@ impl Stream {
     /// stirred; else once there is something new ([`crate::weigh`]), as that somebody calls it. Asked at each thought for as long as a face was
     /// turned its way, it moved 115 times an hour with people at the desk before it (29 Dec, #13122).
     fn is_asked(&self, view: &View, now_us: u64) -> bool {
-        view.waits_for_it() || self.weigh.is_due() || self.unanswered(view, now_us).is_some()
+        // A thought that was waited for is there to decide about it.
+        self.only_waited
+            || view.waits_for_it()
+            || self.weigh.is_due()
+            || self.unanswered(view, now_us).is_some()
     }
 
     /// Whose time it is. Nothing where somebody is with it who is neither turned to it nor talks: what its voice owes them, their
@@ -6981,6 +7257,7 @@ impl Stream {
             && self.events.is_empty()
             && self.lines.is_empty()
             && self.unanswered(view, now_us).is_none()
+            && !self.waits_for.an_hour_is_due(now_us)
     }
 
     /// Lets go of what a moment took (`took`: its events, lines and frames), once it was

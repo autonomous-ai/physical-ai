@@ -144,6 +144,8 @@ impl Finding {
         let ask = Ask {
             messages: vec![json!({"role": "user", "content": content})],
             what: "where a thing is",
+            // Two numbers: while it is being asked no newer picture says where the thing is (Echo, 30 December).
+            most: Some(pai_mind::model::A_WORD),
             ..Ask::default()
         };
         Self {
