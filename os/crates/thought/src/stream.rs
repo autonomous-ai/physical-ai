@@ -747,8 +747,8 @@ pub struct Fresh {
     pub stirred: bool,
     /// An event came that begins a thought by itself ([`crate::weigh::always`]), with somebody there too.
     pub begins: bool,
-    /// A hand was on it: a thought begins once it is off again.
-    pub touched: bool,
+    /// A hand was on it, as last told then: a thought begins once it is off again.
+    pub touched: Option<u64>,
     /// What came that a thought may have waited for ([`crate::waits`]).
     pub came: Vec<On>,
     /// Its second look found a thing or somebody that wasn't there before, or is gone ([`Self::saw`]): that begins one as well. How somebody sits now
@@ -1317,6 +1317,29 @@ fn who_is_out_of_view(what: &str, view: &View) -> String {
         true => format!("{what}, out of your sight now"),
         false => what.to_owned(),
     }
+}
+
+/// One hand on the lamp, however often it is told: the controls' run, where it was, and its number there.
+type Contact = (String, pai_msgs::TouchSource, u64);
+
+/// The hand that was last told of at `at_us`, once it is off. Only a state of the pads that is younger than that word says so: the one before it
+/// says as well that there is none. One that is told of as it lets go, a tap or a button, is off by its own word.
+fn hand_off(world: &Value, at_us: u64) -> Option<Contact> {
+    let signals = &world["signals"];
+    let touch: pai_msgs::TouchEvent = serde_json::from_value(signals["touch"].clone()).ok()?;
+    let released = touch.released_us.is_some();
+    let off = if touch.source == pai_msgs::TouchSource::Head {
+        let head = &signals["head"];
+        let since_us = head["since_us"].as_u64().filter(|_| head["hand"] == false);
+        since_us.is_some_and(|since_us| since_us > at_us || since_us == at_us && released)
+    } else {
+        let lies = signals["held"].as_array().into_iter().flatten();
+        released
+            || !lies
+                .into_iter()
+                .any(|hand| hand["contact_id"] == touch.contact_id)
+    };
+    off.then_some((touch.session_id, touch.source, touch.contact_id))
 }
 
 /// The visits of those who are turned to the lamp now. Each is told of once ([`Stream::turned_told`]): whoever sits at the desk looks up some 360 times an hour, for a second.
@@ -2408,8 +2431,10 @@ pub struct Stream {
     /// What its thoughts wait for, and what of that has come since.
     waits_for: WaitsFor,
     came_since: Vec<On>,
-    /// A hand was on it, and no thought has begun since.
-    touch_waits: bool,
+    /// A hand was on it, as last told then, and no thought has begun since it was off.
+    touch_waits: Option<u64>,
+    /// The hand that a thought has begun for.
+    touch_told: Option<Contact>,
     /// The visits of whom a whole thought was told that they turned to it.
     turned_told: std::collections::VecDeque<String>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
@@ -2688,7 +2713,8 @@ impl Stream {
             only_waited: false,
             waits_for: WaitsFor::default(),
             came_since: Vec::new(),
-            touch_waits: false,
+            touch_waits: None,
+            touch_told: None,
             turned_told: std::collections::VecDeque::new(),
             event_waits: false,
             talk_over_us: 0,
@@ -4617,6 +4643,9 @@ impl Stream {
         self.words_to_it().next().is_some()
             && !self.to_look_at
             && self.last_seeing.is_some()
+            // The thought behind a talk is the only one sure to come, and nobody waits for that: what it saw may be a quarter of an hour old, and it looks, at what they held up or put
+            // down meanwhile (Reviewer 5 on #13196, 30 December).
+            && (!self.only_waited || view.waits_for_it())
             && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
                 (*somebody || !view.sees_somebody()) && now.0.iter().all(|one| who.has(one))
             })
@@ -5934,7 +5963,14 @@ impl Stream {
             due: view.world["signals"]["due"]["id"].clone(),
         });
         (self.event_waits, self.find_waits) = (false, false);
-        (self.weigh_waits, self.touch_waits) = (false, false);
+        self.weigh_waits = false;
+        // A hand that is still there when something else begins one has its own once it is off.
+        if let Some(hand) = self
+            .touch_waits
+            .and_then(|at_us| hand_off(&view.world, at_us))
+        {
+            (self.touch_waits, self.touch_told) = (None, Some(hand));
+        }
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
@@ -6345,8 +6381,8 @@ impl Stream {
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
         self.event_waits |= fresh.begins;
-        self.touch_waits |= fresh.touched;
         self.waits_for.sees(&view.world);
+        self.touch_waits = self.touch_waits.max(fresh.touched);
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
@@ -7083,8 +7119,8 @@ impl Stream {
         if self.event_waits {
             return Some("event");
         }
-        let hand = view.now.hand.is_some() || view.world["signals"]["head"]["hand"] == true;
-        if self.touch_waits && !hand {
+        let off = (self.touch_waits).and_then(|at_us| hand_off(&view.world, at_us));
+        if off.is_some() && off != self.touch_told {
             return Some("touch");
         }
         // A look has named a thing or somebody that is new here, or gone.

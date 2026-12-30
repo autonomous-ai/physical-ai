@@ -433,10 +433,10 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
         fresh.once.push(event_told(event, no_start));
     }
     let begins = pai_thought::weigh::always(event.kind);
-    fresh.touched |= matches!(
-        event.kind,
-        WorldEventKind::Touch | WorldEventKind::HandOn | WorldEventKind::HandOff
-    );
+    // What the pads say. A hand that the arm feels is its own move as often as not, and goes along with the next thought.
+    if event.kind == WorldEventKind::Touch {
+        fresh.touched = fresh.touched.max(Some(event.at_us));
+    }
     fresh.came.extend(pai_thought::waits::On::of(event.kind));
     fresh.begins |= begins;
     if event.kind.starts_a_step_alone() && begins {
@@ -2263,7 +2263,7 @@ mod tests {
             assert_eq!(fresh.events.len() + fresh.own.len(), 1, "{kind} is told");
             assert_eq!(
                 (fresh.to_look_at, fresh.touched),
-                (looks, kind == "touch"),
+                (looks, (kind == "touch").then_some(5)),
                 "{kind}"
             );
             assert_eq!(
