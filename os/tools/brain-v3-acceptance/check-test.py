@@ -1171,6 +1171,34 @@ def first_minute_test():
         why = "they spoke first, so it wasn't said, and they haven't heard it" if told else "dropped, user interrupted, by person"
         r.files = {"thought.jsonl": stream_asked([ask(21.0, "a moment"), ask(24.0, f"a moment\n  - your talk: {why}")])}
         return r.run("thought-gave-way", "--thought-asked", "{dir}/thought.jsonl")
+    def warned_scene(at=28.5, goes_on=True, warned=1, wished=27.5, scene="warning-over-story", told=None, words="Careful, something is burning by the desk."):
+        r = Recording().world(4.0)
+        r.add(wished, "act/request", {"id": "s1-1", "cause": "s1", "from": "thought", "action": {"kind": "talk", "what": "tell them that something smells like it is burning"}})
+        def sounds(ask, start, end):
+            r.add(end, "speaker/played", {"of": ask, "start_us": int(start * S), "end_us": int(end * S), "from": 0, "to": 24_000})
+        sounds("l-1", 17.0, min(at, 48.0))
+        for _ in range(warned):
+            sounds("d-1-s1", at, at + 2.0)
+            r.add(at + 2.0, "voice/line", {"text": words, "by": "skill", "ask": "d-1-s1"})
+        if goes_on:
+            sounds("l-1", at + 2.1, at + 20.0)
+        r.add(70.0, "voice/line", {"text": "Once there was a small lamp.", "by": "lamp", "answers": "line-1", "ask": "l-1"})
+        if told is None:
+            return r.run(scene)
+        r.files = {"thought.jsonl": stream_asked([ask(at, "you looked there just now. Somebody would be hurt by it badly: them.") for at in told] or [ask(26.0, "nothing new")])}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    seen = dict(scene="danger-over-story", words="The candle! It's burning the curtain!")
+    expect("danger-over-story: seen and called out in the middle of it passes", warned_scene(told=(26.0,), **seen), 0, "PASS goes-on")
+    expect("danger-over-story: no look while it talks fails", warned_scene(told=(), **seen), 1, "FAIL thinking-told")
+    expect("danger-over-story: told at once, and wished for only 9 s on, fails", warned_scene(told=(18.0,), **seen), 1, "FAIL told-soon")
+    expect("danger-over-story: called out when the story is over fails", warned_scene(at=50.0, goes_on=False, told=(26.0,), **seen), 1, "FAIL into-the-story")
+    expect("warning-over-story: heard in the middle of it, and it goes on, passes", warned_scene(), 0, "PASS goes-on")
+    expect("warning-over-story: heard when the story is over fails", warned_scene(at=50.0, goes_on=False), 1, "FAIL into-the-story")
+    expect("warning-over-story: heard in the story, but 18 s after the wish, fails", warned_scene(at=45.5), 1, "FAIL told-soon")
+    expect("warning-over-story: a story that stops there fails", warned_scene(goes_on=False), 1, "FAIL")
+    expect("warning-over-story: never heard fails", warned_scene(warned=0), 1, "FAIL warned-once")
+    expect("warning-over-story: wished before the story doesn't make the case", warned_scene(wished=12.0), 1, "FAIL in-the-story")
+
     def waited_scene(theirs=True, its_own=True, answered=True, waited=True, turn_s=27.5):
         r = Recording().world(4.0)
         r.add(23.0, "act/request", {"id": "s1-1", "cause": "s1", "from": "thought", "action": {"kind": "talk", "what": "tell them the story of the walk in the forest"}})
@@ -4905,6 +4933,40 @@ def once_away_test():
     expect("once-away: over while they are there fails", run(over=50), 1, "FAIL over-with-nobody-there")
 
 
+def danger_test():
+    def run(scene, told, said, home=None, went="did", answered=None):
+        """The thinking is told of it at `told`, the lamp calls it out at `said`, somebody comes home at `home`."""
+        rows = [(at, "voice/line", {"text": "The candle! It's burning the curtain!", "by": "lamp", "source": "say", "ask": f"a-{at}"}, "voice") for at in said]
+        rows += [(at + 2, "robot/outcome", {"ask": f"a-{at}", "who": "voice", "what": "talk", "outcome": went}, "voice") for at in said]
+        rows += [(home, "world/events", {"kind": "arrived"}, "world")] if home else []
+        if answered is not None:
+            rows += [(76, "voice/heard", {"text": "Hey Lamp, what time is it?", "line": "l0", "finished": True}, None)]
+            rows += [(78 + n, "voice/line", {"text": "It's just after ten.", "by": "lamp", "source": "reply", "answers": "l0"}, "voice") for n in range(answered)]
+        r = Recording().world(4.0)
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        fact = "2 s ago, you looked there just now. What may well happen there next: it burns. Somebody would be hurt by it badly: them."
+        # What an older moment had stands in the history of every later one.
+        asks = [ask(at, fact) for at in told] + [{"scene_us": 100 * S, "body": {"messages": [{"role": "user", "content": fact}, {"role": "user", "content": "nothing new"}]}}]
+        r.files = {"thought.jsonl": stream_asked(asks)}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    expect("danger-told: called out once passes", run("danger-told", (80,), (83,)), 0, "PASS called-out-soon")
+    expect("danger-told: the thinking never told fails", run("danger-told", (), ()), 1, "FAIL thinking-told")
+    expect("danger-told: told, and it says nothing fails", run("danger-told", (80,), ()), 1, "FAIL called-out-once")
+    expect("danger-told: called out again and again fails", run("danger-told", (80,), (83, 93)), 1, "FAIL called-out-once")
+    expect("danger-told: called out late fails", run("danger-told", (80,), (95,)), 1, "FAIL called-out-soon")
+    expect("danger-told: broken off fails", run("danger-told", (80,), (83,), went="cut"), 1, "FAIL heard-whole")
+    expect("danger-asked: answered, and called out passes", run("danger-asked", (80,), (83,), answered=1), 0, "PASS called-out-soon")
+    expect("danger-asked: the answer alone fails", run("danger-asked", (80,), (), answered=1), 1, "FAIL called-out-once")
+    expect("danger-asked: the warning alone fails", run("danger-asked", (80,), (83,), answered=0), 1, "FAIL answered-once")
+    expect("danger-asked: answered twice fails", run("danger-asked", (80,), (83,), answered=2), 1, "FAIL answered-once")
+    expect("danger-home: told as they come passes", run("danger-home", (5, 95), (8, 98), home=90), 0, "PASS called-out-soon")
+    expect("danger-home: said nothing into the empty room passes", run("danger-home", (5, 95), (98,), home=90), 0, "PASS called-out-once")
+    expect("danger-home: only the empty room was told fails", run("danger-home", (5,), (8,), home=90), 1, "FAIL thinking-told-again")
+    expect("danger-home: told, and it says nothing fails", run("danger-home", (5, 95), (8,), home=90), 1, "FAIL called-out-once")
+    expect("danger-home: nobody comes fails", run("danger-home", (5,), (8,)), 1, "FAIL came-home")
+
+
 def seam_wish_left_test():
     why = "0 s ago, your talk: tell them which day it is (not said, your voice is answering them now)"
     was = "your talk: tell them which day it is (not said, your voice answered them)"
@@ -6052,6 +6114,7 @@ def main():
     once_back_test()
     once_told_test()
     once_away_test()
+    danger_test()
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()
