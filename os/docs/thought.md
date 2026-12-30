@@ -105,6 +105,8 @@ however late, `pai-thought` has memory take it back if they were told it (`memor
 memory still has it. They were told it when it was heard to its end, a person stopped it, or they had heard it from the lamp
 already. Cut before that, or left unsaid, it is asked about again. So is a question that got no answer, once a step has one; and what
 the last step saw counts as a change too, as it may be what they wait for. So does music that begins or stops (contract 0.471). The day's record has the question with the cause `once`.
+**Words that ended with nobody here were told to nobody** (`Told::ToNobody`, 31 December): "tell me when the music stops", they fetch a coffee, and the empty room heard it. It stays on memory's list, isn't asked about while nobody is here, and
+once somebody is, it is asked anew, told all that has happened since before it was said. A deed (`acts` of its `mind/decision`: "when I'm gone, turn the light off") is done whoever saw it. *What it costs:* somebody who sits there unseen for over a minute hears it twice.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads

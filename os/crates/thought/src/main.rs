@@ -1390,6 +1390,9 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     // Told again as its words are over, the model gave it long before.
                     fresh.model_answered |= decision.model_answered() && decision.over.is_none();
+                    if decision.cause == MindCause::Moment && !decision.acts.is_empty() {
+                        fresh.did_something.push(decision.cause_id.clone());
+                    }
                     if decision.cause == MindCause::Line {
                         let answered = match decision.model_answered() {
                             true => stream::Became::Answered,
