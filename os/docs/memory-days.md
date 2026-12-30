@@ -2147,9 +2147,15 @@ the class!" is the same words the other way about. The mind holds such a
 line as a `closest` one: their yes forgets it by its own words, a no keeps
 it. The lamp's reply goes at once, so what was forgotten is gone
 everywhere whatever they answer (it always has a word of the subject, the
-one the line lacks). It is counted in neither `removed` nor `kept_lines`,
-as they haven't said yet. Each subject is read by itself. The thought
-stream's history keeps such a line too, and drops its reply.
+one the line lacks). It goes in place: the row keeps its id, its line and
+all that was made from it (the talk's notes, the night's items), and only
+its reply text and its search body change, so a no loses nothing of theirs.
+It is counted in neither `removed` nor `kept_lines`, as they haven't said
+yet, but in `unsure_replies` (the journal `unsure_replies=N`), and the
+learned lists lose what was learned from that line on, as after any forget.
+Each subject is read by itself. The thought stream's history keeps such a
+line too, and drops its reply. A reply that went while a line with no word
+of the subject stayed (`kept_lines`) is done this way instead:
 The line is written again in the same transaction as an entry of its own: a
 new row under the exchange's id, with its time and speaker and no reply. So
 `forget_last` and `exchanges_after`, which go by id, find it where it was,
