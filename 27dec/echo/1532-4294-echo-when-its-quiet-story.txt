@@ -1,0 +1,31 @@
+in it: act/progress 148, call/pause 60, call/verdict 41, hearing/line 80, hearing/turn 764, mind/decision 7, name/heard 21, speaker/played 2482, voice/now 144, voice/saying 47
+3 answers heard, 3 of them with the moment their sound came
+heard over a second after the ask: 3 of 3; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 3 of 3 where nothing of its own did
+from the ask until its sound is here: the middle 418 ms, nine in ten 828
+from there until it is heard: the middle 4275 ms, nine in ten 7294
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 2 | 2 | 1407 | 2360 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 3 | 2 | 2670 | 5620 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 11 | 24 |
+
+the lines not judged, where that took over 0.2 s, were in the end: for the lamp 1, no words 1, for somebody else 1
+stood still over 0.2 s for a line without a word in the end: 1; a person in it by the ears, of a hundred: 50 and more 1, less 0, not said 0  [100]
+
+the longest:
+  15:15:54  308 + 7294 ms: not judged 5620, they talk 1670  (for somebody else)  df70b6.1c8fb3-293-s1
+  15:15:32  828 + 4275 ms: they talk 2360, not judged 1910  (for the lamp)  df70b6.1c8fb3-271-s1
+  15:15:36  418 + 694 ms: not judged 480, they talk 190  (no words)  df70b6.1c8fb3-282-s1
+
+if it began when it's quiet. 3 answers heard, and 0 ready and let go before a sound of them (–)
+control, today's rule played anew against when it really began: within a quarter second in 3 of 3, off by 5 ms in the middle, 5 nine in ten
+| | heard over 1 s after the ask | begin sooner, of all | into a line for the lamp | into the asker's own next words | into somebody's of no number | stand still again for anybody | after, s, middle |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| today | 3 of 3 | – | – | – | – | – | – |
+| no line that is over is waited for | 3 of 3 | 0 of 3 | 0 | 0 | 0 | 0 | – |
+| nor one that pauses | 1 of 3 | 3 of 3 | 1 | 0 | 1 | 2 | 3.1 |
+no line that is over is waited for: TOO FEW
+nor one that pauses: TOO FEW

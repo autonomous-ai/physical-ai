@@ -1,0 +1,16 @@
+| a near face lost, and what came within 60 s | in a turn | still |
+|---|---:|---:|
+| its own number again | 2 | 2 |
+| told as here before | 43 | 25 |
+| it follows it, by the place | 0 | 0 |
+| a new face, and nothing told | 4 | 1 |
+| a new face, told to be somebody else | 13 | 12 |
+| nobody new | 23 | 12 |
+| *the camera was shut in between, not counted* | 0 | 0 |
+| *too near the end, not counted* | 1 | 0 |
+
+- in a turn, back under a new number: 47, told as here before 43, 91 of 100, told 0.0 s after the face came, the middle
+- · of the 4 of whom nothing was told: told as here before only later 0, near for less than 2 s 4, came within 10 s 0
+- still, back under a new number: 26, told as here before 25, 96 of 100, told 0.0 s after the face came, the middle
+- · of the 1 of whom nothing was told: told as here before only later 0, near for less than 2 s 1, came within 10 s 0
+- in a turn, by this stretch: **told**: nothing is to be built
