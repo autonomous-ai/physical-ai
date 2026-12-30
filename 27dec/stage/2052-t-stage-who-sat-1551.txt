@@ -1,0 +1,9 @@
+8159f3ff3f, who_sat_there.py, 30 Dec from 1551
+
+8245 looks for a body, 1 times everybody left
+
+| left, last sign | | looks | a body in 100 | a sure one in 100 | shoulders apart | seen at | where, 0 to 1 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 16:18:11 | half a minute before | 50 | 98 | 0 | 0.02 | 0.47 | 0.47 |
+| | **until it was told, 16:19:32**, its own head moved | 134 | 95 | 0 | 0.03 | 0.60 | 0.50 |
+| | behind the next, 16:31:22, 711 s on | 91 | 98 | 53 | 0.16 | 0.57 | 0.26 |

@@ -1,0 +1,16 @@
+34627ad0c1, radio_or_person.py, 29 Dec 08:00 to 18:00. ONLY THE KINDS OF LINES HOLD: hours and minutes come out as -61.73 and 0, so the clock was read wrongly
+
+-61.73 h, 4270 lines: person 1231, nobody 1212, not_known 1158, phone 520, not said 132, self 14, own 3
+
+| of the lines judged a radio's | |
+|---|---:|
+| all | 0 |
+| with a voice that is known | 0 |
+| **the voice of one who spoke to the lamp: a person after all** | **0** |
+| a voice also judged to talk to somebody, no sign | 0 |
+| somebody's lips in view fit, no sign | 0 |
+| within 10 s behind a person's line, proves nothing | 0 |
+
+Somebody spoke within the last minute: 0.0 min; nothing but a radio: 0.0 min
+
+a person after all, at most 1 in 20: **too few lines** · worth it, at least 1 minute in 20: **nobody spoke**

@@ -1,0 +1,16 @@
+34627ad0c1, radio_or_person.py, 30 Dec 08:02 to 17:35 without our eight lists
+
+9.55 h, 3983 lines: person 1293, not_known 986, nobody 978, phone 380, not said 318, self 16, own 10, radio 2
+
+| of the lines judged a radio's | |
+|---|---:|
+| all | 2 |
+| with a voice that is known | 0 |
+| **the voice of one who spoke to the lamp: a person after all** | **0** |
+| a voice also judged to talk to somebody, no sign | 0 |
+| somebody's lips in view fit, no sign | 0 |
+| within 10 s behind a person's line, proves nothing | 1 |
+
+Somebody spoke within the last minute: 522.7 min; nothing but a radio: 0.0 min
+
+a person after all, at most 1 in 20: **too few lines** · worth it, at least 1 minute in 20: **MISSED**
