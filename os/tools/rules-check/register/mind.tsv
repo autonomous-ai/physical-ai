@@ -1,5 +1,6 @@
 mind/a_no.rs WORDS	plumbing	The four words the model may answer the question of a_no.md with; none is looked for in what a person says.
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
+mind/acts.rs MOST_OFFERED	plumbing	How many lines memory offered for a forget the mind keeps waiting for a yes in one talk; past it the oldest offer drops, and a later yes no longer forgets that line (it stays, nothing is lost)
 mind/acts.rs Never ask when that is.	plumbing	what the function takes: an occasion and no time, so a time asked for has no place in it
 mind/acts.rs \"forget what I told you about Anna\", never \"never mind\" or \"forget it\".	plumbing	what the function is for: words that only end a topic name nothing to forget; it stood there before
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
