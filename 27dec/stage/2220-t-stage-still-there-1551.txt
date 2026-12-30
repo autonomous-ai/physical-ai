@@ -1,8 +1,8 @@
-2ae7190b67, still_there.py, 30 Dec from 1551
+2ae7190b67, still_there.py, 30 Dec from 1551, times as numbers
 
 | when | seconds | answers | doing, in 100 (how sure in the middle) | a face in view | lines |
 |---|---:|---:|---|---|---:|
-| **last sign 16:18:11, until told 16:19:32** | 81 | 2 | none 100 (0.76) | 1 of 100, 0.04 tall | 26 |
-| from there until the next came, 16:31:22 | 711 | 12 | none 100 (0.82) | 1 of 100, 0.04 tall | 129 |
+| **last sign t1, until told t2** | 81 | 2 | none 100 (0.76) | 1 of 100, 0.04 tall | 26 |
+| from there until the next came, t3 | 711 | 12 | none 100 (0.82) | 1 of 100, 0.04 tall | 129 |
 | all the time somebody was there | 2748 | 440 | none 51 (0.71), on_a_call 27 (0.60), resting 10 (0.55), working 9 (0.73), eating 2 (0.56) | 84 of 100, 0.19 tall | 502 |
 | all the time nobody was, by the world | 792 | 14 | none 100 (0.81) | 1 of 100, 0.04 tall | 155 |

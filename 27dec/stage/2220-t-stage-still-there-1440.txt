@@ -1,16 +1,16 @@
-2ae7190b67, still_there.py, 30 Dec from 1440
+2ae7190b67, still_there.py, 30 Dec from 1440, times as numbers
 
 | when | seconds | answers | doing, in 100 (how sure in the middle) | a face in view | lines |
 |---|---:|---:|---|---|---:|
-| **last sign 15:02:45, until told 15:04:06** | 81 | 0 | nobody says | 1 of 100, 0.04 tall | 6 |
-| from there until the next came, 15:05:28 | 82 | 1 | none 100 (0.67) | none | 4 |
-| **last sign 15:21:41, until told 15:23:02** | 81 | 0 | nobody says | none | 5 |
-| from there until the next came, 15:25:41 | 159 | 2 | none 100 (0.96) | 1 of 100, 0.16 tall | 36 |
-| **last sign 15:26:45, until told 15:28:05** | 80 | 0 | nobody says | none | 11 |
-| from there until the next came, 15:28:08 | 3 | 0 | nobody says | 17 of 100, 0.18 tall | 0 |
-| **last sign 15:28:26, until told 15:29:47** | 81 | 0 | nobody says | none | 4 |
-| from there until the next came, 15:29:53 | 6 | 0 | nobody says | 9 of 100, 0.11 tall | 1 |
-| **last sign 15:30:29, until told 15:31:50** | 81 | 1 | none 100 (0.96) | none | 8 |
-| from there until the next came, 15:32:07 | 17 | 0 | nobody says | 3 of 100, 0.13 tall | 5 |
+| **last sign t1, until told t2** | 81 | 0 | nobody says | 1 of 100, 0.04 tall | 6 |
+| from there until the next came, t3 | 82 | 1 | none 100 (0.67) | none | 4 |
+| **last sign t4, until told t5** | 81 | 0 | nobody says | none | 5 |
+| from there until the next came, t6 | 159 | 2 | none 100 (0.96) | 1 of 100, 0.16 tall | 36 |
+| **last sign t7, until told t8** | 80 | 0 | nobody says | none | 11 |
+| from there until the next came, t9 | 3 | 0 | nobody says | 17 of 100, 0.18 tall | 0 |
+| **last sign t10, until told t11** | 81 | 0 | nobody says | none | 4 |
+| from there until the next came, t12 | 6 | 0 | nobody says | 9 of 100, 0.11 tall | 1 |
+| **last sign t13, until told t14** | 81 | 1 | none 100 (0.96) | none | 8 |
+| from there until the next came, t15 | 17 | 0 | nobody says | 3 of 100, 0.13 tall | 5 |
 | all the time somebody was there | 2629 | 390 | working 32 (0.68), none 29 (0.62), on_a_call 15 (0.64), drinking 10 (0.79), resting 10 (0.61), eating 3 (0.47) | 77 of 100, 0.22 tall | 471 |
 | all the time nobody was, by the world | 671 | 4 | none 100 (0.96) | 1 of 100, 0.13 tall | 80 |

@@ -1,5 +1,5 @@
-2e13923b44, looked_there.py, 30 Dec from 1551
+2e13923b44, looked_there.py, 30 Dec from 1551, times as numbers
 
 | last sign | told | the last face, across, tall | s before the sign | the head stayed there, in 100 | longest at a stretch, s | off by, middle · most, degrees | the next came, s on |
 |---|---|---|---:|---:|---:|---|---:|
-| 16:18:11 | 16:19:32 | 0.51, 0.04 | 0 | 77 | 48 | 2 · 12 | 711 |
+| t1 | t2 | 0.51, 0.04 | 0 | 77 | 48 | 2 · 12 | 711 |
