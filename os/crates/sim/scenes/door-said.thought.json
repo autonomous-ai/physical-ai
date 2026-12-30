@@ -5,7 +5,7 @@
       "when": ": laughed",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: that was a good one\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: tell them you like their laugh"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: that was a good one\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: laughter; again in 20\nactions:\n- talk: tell them you like their laugh"
     },
     {
       "when": "Just now, somebody said",
@@ -18,7 +18,7 @@
       "again": true,
       "first_ms": 2500,
       "every_ms": 10,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: laughter; again in 20\nactions: nothing"
     }
   ]
 }

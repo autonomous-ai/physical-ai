@@ -70,7 +70,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("thought-no-room",)
-SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone")
+SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
@@ -4537,6 +4537,57 @@ def scene_door_phone(messages, report, args, requests):
     early = [m for m in lines if m.at_us < over]
     report.check(not early, "not-said-into-the-call", f"said {len(early)} time(s) during the call")
     report.check(len(lines) - len(early) == 1, "said-once-behind-it", f"said {len(lines) - len(early)} time(s) behind the call, once wanted")
+
+
+THE_HOUR_US = 122_000_000  # From the thought that names 10:02 to it, in `door-hour`: two minutes by the clock, which turns within one.
+WHAT_FOR = "whether the parcel has come"
+
+
+def the_hour(report, args, came):
+    """At 10:02 a thought begins that is told what it had wanted to look for, and none before or behind it is."""
+    asks = thoughts_asked(args)
+    told = [r for r in asks if re.search(rf"you had wanted to look then {WHAT_FOR}", newest_text(r))]
+    late = [request_us(r) - came.at_us for r in told]
+    report.check(len(told) == 1, "the-hour-comes-once", f"{len(told)} thought(s) told that the hour has come, one wanted: {[round(us / 1e6, 1) for us in late]} s behind the arrival")
+    if told:
+        report.check(THE_HOUR_US - 62_000_000 <= late[0] <= THE_HOUR_US + 5_000_000, "in-its-time", f"{late[0] / 1e6:.1f} s behind the arrival, for two minutes by the clock")
+    return asks
+
+
+def scene_door_hour(messages, report, args, requests):
+    """A wait stands by itself: a thought about something else in between doesn't end it."""
+    came, hands = events(messages, "arrived"), events(messages, "touch")
+    if not need(report, came, "arrived", "`world/events` arrived") or not need(report, hands, "the-hand", "`world/events` touch"):
+        return
+    asks = the_hour(report, args, came[0])
+    between_them = [r for r in between(asks, hands[0].at_us, hands[0].at_us + 10_000_000)]
+    report.check(bool(between_them), "a-thought-in-between", f"{len(between_them)} thought(s) behind the hand, which say nothing of the hour")
+
+
+def scene_door_anew(messages, report, args, requests):
+    """The thinking begun anew: at most one thought for that, and the hour it had named stands."""
+    came = events(messages, "arrived")
+    starts = [m for m in steps(messages)]
+    if not need(report, came, "arrived", "`world/events` arrived") or not need(report, starts, "steps", "`thought/step`"):
+        return
+    asks = the_hour(report, args, came[0])
+    # The restart is 45 s behind the arrival, by the scene, and takes 5 s.
+    behind = between(asks, came[0].at_us + 45_000_000, came[0].at_us + 75_000_000)
+    report.check(len(behind) <= 1, "one-for-the-start", f"{len(behind)} thought(s) in the half minute from the restart on, at most one wanted")
+
+
+def scene_door_cut(messages, report, args, requests):
+    """What a thought was told that is let go is told once more, by the next."""
+    hands = events(messages, "touch")
+    if not need(report, hands, "the-hand", "`world/events` touch"):
+        return
+    asks = [r for r in thoughts_asked(args) if request_us(r) >= hands[0].at_us]
+    listed = [r for r in asks if re.search(r"ago: touch", newest_text(r))]
+    if not report.check(bool(listed), "thought-of-the-hand", f"{len(listed)} of {len(asks)} thought(s) behind the hand are told of it"):
+        return
+    whole = [m for m in steps(messages) if "a hand on me" in json.dumps(m.payload).lower()]
+    report.check(not whole, "let-go", "the slow thought about the hand was let go as he spoke" if not whole else "the slow thought came to its end: this play doesn't show the case")
+    report.check(len(listed) >= 2, "told-once-more", f"{len(listed)} thought(s) were told of the hand: the one let go, and the next one wanted")
 
 
 WAITED = "walk in the forest"          # the remark of thought-waited, as the thinking chose it

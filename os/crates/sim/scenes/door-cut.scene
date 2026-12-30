@@ -1,0 +1,8 @@
+# The door (#13196, 30 December, the page's version 3): a hand on its head begins a thought, which takes its time. A second later he speaks to the lamp, and it's let go
+# for that. It was told to nobody then: the next thought has the hand in it once more.
+# Run it with `pai-sim run DIR --brain --thought-script door-cut.thought.json`.
+0:05 arrive
+0:08 sit
+0:40 touch
+0:41 say Hey Lamp, good morning.
+1:30 end

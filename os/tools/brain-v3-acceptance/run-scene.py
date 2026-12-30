@@ -583,11 +583,12 @@ SCENES = {
     # When the thinking asks its model (#13196, 30 December, the page's version 3).
     **{name: dict(file=f"{of}.scene", at="10:00", speed=1, run=("--brain", "--thought-script", os.path.join(SCENE_FILES, f"{script}.thought.json")))
        for name, of, script in (("door-hand", "door-hand", "door"), ("door-pat", "door-pat", "door"), ("door-still", "door-still", "door"),
-                                ("door-said", "door-said", "door-said"))},
-    # The same talk and the same umbrella as `thought-no-room`: here it's counted whether the remark cost a thought to go out.
-    "door-kept": dict(file="thought-no-room.scene", at="10:00", speed=1,
+                                ("door-said", "door-said", "door-said"), ("door-hour", "door-hour", "door-hour"),
+                                ("door-anew", "door-anew", "door-hour"), ("door-cut", "door-cut", "door-cut"))},
+    # The umbrella of `thought-no-room`: here it's counted whether the remark cost a thought to go out.
+    "door-kept": dict(file="door-kept.scene", at="10:00", speed=1,
                       run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
-                           "--thought-script", os.path.join(SCENE_FILES, "thought-no-room.thought.json"))),
+                           "--thought-script", os.path.join(SCENE_FILES, "door-kept.thought.json"))),
     "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
                        run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
                             "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),

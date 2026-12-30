@@ -1114,6 +1114,23 @@ def first_minute_test():
     expect("door-phone: a thought for each refusal in the call fails", phone(thoughts=[(34.0 + 3 * n, "your talk") for n in range(15)]), 1, "FAIL no-thought-for-the-refusal")
     expect("door-phone: asked for ten times behind the call fails", phone(again=[86.0 + n / 2 for n in range(10)]), 1, "FAIL asked-once-behind-it")
     expect("door-phone: refused by something else doesn't make the case", phone(why="late"), 1, "FAIL refused")
+    looked = "you had wanted to look then whether the parcel has come"
+    at_60 = (60.0, "world/events", {"kind": "touch", "ref": None})
+    expect("door-hour: the hour comes once, though a hand came between, passes", door("door-hour", [(5.2, "arrived"), (60.2, "touch"), (112.0, looked)], at_60), 0, "PASS the-hour-comes-once")
+    expect("door-hour: a hand that wipes it out fails", door("door-hour", [(5.2, "arrived"), (60.2, "touch")], at_60), 1, "FAIL the-hour-comes-once")
+    expect("door-hour: told of it twice fails", door("door-hour", [(60.2, "touch"), (112.0, looked), (118.0, looked)], at_60), 1, "FAIL the-hour-comes-once")
+    expect("door-hour: a minute too late fails", door("door-hour", [(60.2, "touch"), (190.0, looked)], at_60), 1, "FAIL in-its-time")
+    expect("door-hour: no thought in between doesn't make the case", door("door-hour", [(112.0, looked)], at_60), 1, "FAIL a-thought-in-between")
+    stepped_once = (6.0, "thought/step", {"id": "run-1", "cause": "change", "answers": {}, "actions": []})
+    expect("door-anew: one thought for the start and the hour stands, passes", door("door-anew", [(5.2, "arrived"), (56.0, "x"), (112.0, looked)], stepped_once), 0, "PASS one-for-the-start")
+    expect("door-anew: an hour lost over the start fails", door("door-anew", [(5.2, "arrived"), (56.0, "x")], stepped_once), 1, "FAIL the-hour-comes-once")
+    expect("door-anew: three for the start fail", door("door-anew", [(56.0, "x"), (58.0, "x"), (61.0, "x"), (112.0, looked)], stepped_once), 1, "FAIL one-for-the-start")
+    on_me = (46.0, "thought/step", {"id": "run-2", "cause": "change", "answers": {"thought": "a hand on me"}, "actions": []})
+    at_40 = (40.0, "world/events", {"kind": "touch", "ref": None})
+    expect("door-cut: told once more passes", door("door-cut", [(40.1, "- 0 s ago: touch"), (44.0, "- 4 s ago: touch")], at_40), 0, "PASS told-once-more")
+    expect("door-cut: what was let go is lost, fails", door("door-cut", [(40.1, "- 0 s ago: touch"), (44.0, "a line")], at_40), 1, "FAIL told-once-more")
+    expect("door-cut: a thought that came whole doesn't make the case", door("door-cut", [(40.1, "- 0 s ago: touch"), (47.0, "- 4 s ago: touch")], at_40, on_me), 1, "FAIL let-go")
+    expect("door-cut: none told of the hand fails", door("door-cut", [(44.0, "a line")], at_40), 1, "FAIL thought-of-the-hand")
     def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False, answer="It's ten past ten."):
         r = Recording().world(4.0)
         if by_act:

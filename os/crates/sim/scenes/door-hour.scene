@@ -1,0 +1,7 @@
+# The door (#13196, 30 December, the page's version 3): a thought wants to look at 10:02 whether a parcel has come. A minute later a hand is on its head, and that
+# thought says nothing of it. The hour stands by itself: at 10:02 a thought begins, once, and is told what it had wanted to look for.
+# Run it with `pai-sim run DIR --brain --thought-script door-hour.thought.json`.
+0:05 arrive
+0:08 sit
+1:00 touch
+2:35 end
