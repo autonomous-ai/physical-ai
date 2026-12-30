@@ -36,10 +36,16 @@ def faces_told(names, since, until):
     return lost_where.while_said(names, since, until, lambda line: line.get("face") if line.get("seen_by") == "face" else None)
 
 
-def occasions(times):
-    """How many separate times these are, a new one where none had come for a minute (the PM, 8202193815 on #13165)."""
-    times = sorted(times)
-    return sum(not n or at - times[n - 1] > APART_MS for n, at in enumerate(times))
+def occasions(times, of=None):
+    """How many separate times these are, a new one where none had come for a minute (the PM, 8202193815 on #13165). `of`: all those they are a part of. It's these that part the occasions, or a part has more of them than the whole (Reviewer 6,
+    8206245801)."""
+    here, count, last, mine = set(times), 0, None, set()
+    for at in sorted(of if of is not None else times):
+        count += last is None or at - last > APART_MS
+        last = at
+        if at in here:
+            mine.add(count)
+    return len(mine)
 
 
 def count(rows, told):
@@ -72,7 +78,7 @@ def count(rows, told):
             found[kind] += 1
         if kind in ("own", "two"):
             wrong.append(said_at)
-    return {**found, "occasions": occasions(named), "wrong on": occasions(wrong)}
+    return {**found, "occasions": occasions(named), "wrong on": occasions(wrong, named)}
 
 
 def of_the_other(rows, told):
@@ -130,6 +136,7 @@ def test():
     found = count(sorted(rows, key=lambda row: row[0]), told)
     assert found == {"named": 5, "own": 1, "two": 1, "back": 1, "occasions": 1, "wrong on": 1}, found
     assert [occasions(at) for at in ([], [0, 60_000, 120_000], [120_001, 0, 60_000])] == [0, 1, 2]
+    assert (occasions([0, 120_000]), occasions([0, 120_000], [0, 50_000, 100_000, 120_000]), occasions([0, 500_000], [0, 50_000, 500_000])) == (2, 1, 2)
     show(found)
     show({"named": 20, "own": 1, "two": 1, "back": 0, "occasions": 12, "wrong on": 2})
     show({"named": 20, "own": 1, "two": 2, "back": 0, "occasions": 12, "wrong on": 2})

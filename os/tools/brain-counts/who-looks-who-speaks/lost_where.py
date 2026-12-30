@@ -167,7 +167,8 @@ def place(day, line, own, told, settled_at, known_at):
     return HAD if fits_one else TWO if read[0] >= SAID_IT else OUTSIDE if read[0] < DID_NOT else DOUBT
 
 
-def read(rows, said=None):
+def read(rows, said=None, spans=None):
+    """The counts and each line to the lamp. `spans` is given the begin and end of every line to it, those with nobody in view as well."""
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
     day = day_of.Day(rows)
     if day.offset is None:
@@ -180,6 +181,8 @@ def read(rows, said=None):
         own = looks[bisect.bisect_left(times, begin):bisect.bisect_right(times, end)] or looks[bisect.bisect_left(times, begin - BEFORE_MS):bisect.bisect_right(times, begin)]
         near = max((sum(face["ymax"] - face["ymin"] >= day_of.NEAR for face in faces) for _, faces in own), default=0)
         at, to_it = settled.get(name, (None, False))
+        if to_it and spans is not None:
+            spans.append((begin, end))
         if not any(faces for _, faces in own) or not (to_it or near):
             continue
         told = day.said.get(name)
@@ -193,15 +196,17 @@ def read(rows, said=None):
     return found, sorted(each)
 
 
-def occasions(each):
+def occasions(each, spans=()):
     """On how many separate occasions the lines rest whose speaker's lips could be seen, on how many of these it knew in time at least once, and on how many each time. A new one where nobody had said a
-    line to it for a minute (the PM, 8202193815 on #13165: one talk is one case, however many lines it has)."""
+    line to it for a minute (the PM, 8202193815 on #13165: one talk is one case, however many lines it has). By all lines to it (`spans`) and not by these alone: else a talk in which somebody was in view now
+    and then counts as several (Reviewer 6, 8206245801)."""
     talks, last = [], None
-    for at, long, *_, where, _, _ in each:
+    whole = [(begin, end, None) for begin, end in spans] + [(at, at + long * 1000, where) for at, long, *_, where, _, _ in each]
+    for at, end, where in sorted(whole, key=lambda one: one[:2]):
         if last is None or at - last > APART_MS:
             talks.append([])
-        last = max(last or 0, at + long * 1000)
-        if where not in NO_LIPS:
+        last = max(last or 0, end)
+        if where is not None and where not in NO_LIPS:
             talks[-1].append(where == KNOWN)
     talks = [talk for talk in talks if talk]
     return len(talks), sum(map(any, talks)), sum(map(all, talks))
@@ -212,7 +217,7 @@ def could_be_seen(found):
     return (sum(n for (where, to_it), n in found.items() if to_it and where not in NO_LIPS), found[KNOWN, True], sum(found[where, True] for where in (KNOWN, LATE, LATE_EYES)))
 
 
-def show(found, each):
+def show(found, each, spans=()):
     lost = [where for where in PLACES if where not in (KNOWN, LATE, LATE_EYES, NOBODY)]
     late = found[LATE, True] + found[LATE_EYES, True]
     of = {to_it: sum(n for (_, to), n in found.items() if to == to_it) for to_it in (True, False)}
@@ -225,7 +230,7 @@ def show(found, each):
     print(f"\nlost or late, of the lines to the lamp: {all_}; `pai-world`'s own places {ours}, the eyes' {theirs}: " + (
         "too few" if all_ < 10 else "the eyes' first" if theirs * 3 >= all_ * 2 else "`pai-world`'s first" if ours * 3 >= all_ else "both"))
     row, in_time, known = could_be_seen(found)
-    talks, once, always = occasions(each)
+    talks, once, always = occasions(each, spans)
     print(f"\nThe row, by Stage's word (8192448988 and 8192749472 on #13165): of the {row} lines to the lamp whose speaker's lips could be seen, known in time {in_time}: " + (
         "too few" if row < 20 or talks < OCCASIONS else "held" if in_time * 10 >= row * 9 else "missed") + f"; beside it, in time or later {known}\nThat is on {talks} occasions, a minute apart; ten make a kind. Known in time at least once on {once}, each time on {always}")
     print("\n| clock | s long | dB over the room | near faces | one turned to it | where | known, s after its end | settled whom it was for, s after its end |\n|---|---:|---:|---:|---|---|---:|---:|")
@@ -309,6 +314,12 @@ def test():
     day = [(float(at) * 1000, float(long), 0, 0, False, {"y": KNOWN, "n": DOUBT, "-": AWAY}[how], None, None) for at, long, how in re.findall(r"(\d+)/([\d.]+)([yn-])", clocks)]
     assert len(day) == 61 and occasions(day) == (25, 6, 1), occasions(day)
     assert occasions([]) == (0, 0, 0)
+    # One talk of three minutes: seen in its first and its last line alone, and once it isn't one talk.
+    two = [(0.0, 2.0, 0, 0, False, KNOWN, None, None), (180_000.0, 2.0, 0, 0, False, DOUBT, None, None)]
+    assert occasions(two) == (2, 1, 1) and occasions(two, [(at, at + 2_000) for at in range(0, 200_000, 45_000)]) == (1, 1, 0) and occasions(two, [(0, 2_000), (100_000, 101_000)]) == (2, 1, 1)
+    heard = []
+    read(sorted(rows, key=lambda row: row[0]), spans=heard)
+    assert len(heard) == sum(name not in ("l-18", "l-19") for name in want), "each line to it, whoever was in view"
     # Two of them were the other lamp's: gone from the count, and nothing else is.
     theirs = {next(name for name, where in want.items() if where == how) for how in (KNOWN, DOUBT)}
     mixed = [(at, topic, {**body, "words": "Sorry, my thoughts are slow just now."} if topic == day_of.LINE and body["line"] in theirs else body) for at, topic, body in sorted(rows, key=lambda row: row[0])]
@@ -334,10 +345,10 @@ def main():
     said = while_said(asked.files, since, until)
     print(f"`signals.line` told of {len(said)} lines, and a face of {sum(any(face for _, face in words) for words in said.values())}\n")
     rows = sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])
-    show(*read(rows, said))
+    show(*read(rows, said, spans := []), spans)
     if theirs := other_lamp.lines(rows, day_of.LINE):
         print(f"\n## Without the other lamp's {len(theirs)} lines\n")
-        show(*read(other_lamp.without(rows, day_of.LINE), said))
+        show(*read(other_lamp.without(rows, day_of.LINE), said, spans := []), spans)
 
 
 if __name__ == "__main__":
