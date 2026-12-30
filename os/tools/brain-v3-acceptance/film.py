@@ -9,8 +9,9 @@
 
 **The sheet** is a film's truth, `from,until,kind,words,act,what`, and an **answer** {"film", "at", "came", "by": look, them or thought, "text"}, both as `brain-counts/films/told_by_a_film.py` has them.
 
-**What is real there:** the gate, the world, the thinking, the talk, the acts, the body and the light, and when each looks and speaks. **What isn't:** the eyes. Who is there comes from the sheet, `came` and
-`left`, two at most, a third is counted and not shown. And no model looks at the film: our Qwen's answers were given on a computer that looked at its own seconds. They're the script.
+**What is real there:** the gate, the world, the thinking, the talk, the acts, the body and the light, and when each looks and speaks. **What isn't:** the eyes, unless `pai-sim film-faces FOLDER/pictures`
+has read the film with their own code: then its faces are the ones who are there. Else who is there comes from the sheet, `came` and `left`, two at most, a third is counted and not shown. Which of the two it was
+stands in the play's cases, as `people`. *Somebody with their back to the lamp has no face; on a lamp the bodies tell of them, and those are read on its own chip alone.* And no model looks at the film: our Qwen's answers were given on a computer that looked at its own seconds. They're the script.
 
 **How an answer finds its question.** The thinking asks when it wants to. A look that found something new is given to the first question behind its picture's second, once, and waits until one comes: a model
 would see it then as well. A look that found nothing is given to every other. So nobody is told of a thing before the film shows it. **How far the two lie apart** stands in
@@ -155,12 +156,13 @@ def scene(folder):
     folder = os.path.abspath(os.path.expanduser(folder))
     with open(os.path.join(folder, "film.json"), encoding="utf-8") as file:
         film = json.load(file)
-    words, left_out = people(film["moments"])
+    by_faces = os.path.isfile(os.path.join(folder, "pictures", "faces.jsonl"))
+    words, left_out = ([], 0) if by_faces else people(film["moments"])
     events = [(OPENS_S, "camera open"), (FILM_S, "camera film " + os.path.join(folder, "pictures")), *words, (round(FILM_S + film["long_s"] + BEHIND_S, 1), "end")]
     # What it wishes to say is said as the thinking wrote it: how the talk would word it is a count's to say.
     wishes = dict.fromkeys(wish.strip() for one in film["answers"] if one["by"] == "thought" for wish in re.findall(r"^\W*talk\W*?:[ *]*(.+)$", one["text"], re.I | re.M))
     turns = [{"when": wish[:60], "again": True, "first_ms": 400, "say": wish} for wish in wishes] + [{"again": True, "first_ms": 400, "say": "Okay."}]
-    return events, turns, [{"film": film["film"], "film_from_s": FILM_S, "not_shown": left_out, "moments": film["moments"]}], None, script(film["answers"])
+    return events, turns, [{"film": film["film"], "film_from_s": FILM_S, "people": "the eyes' own finder" if by_faces else "the sheet", "not_shown": left_out, "moments": film["moments"]}], None, script(film["answers"])
 
 
 def test():
@@ -185,7 +187,12 @@ def test():
     with tempfile.TemporaryDirectory() as folder:
         put(folder, "a", 30.0, told, answers)
         events, _, cases, _, _ = scene(folder)
-        assert events[0] == (0, "camera open") and events[1][1].startswith("camera film /") and events[-1] == (76.0, "end") and cases[0]["not_shown"] == 2
+        assert events[0] == (0, "camera open") and events[1][1].startswith("camera film /") and events[-1] == (76.0, "end") and cases[0]["not_shown"] == 2 and cases[0]["people"] == "the sheet"
+        os.makedirs(os.path.join(folder, "pictures"))
+        with open(os.path.join(folder, "pictures", "faces.jsonl"), "w"):
+            pass
+        events, _, cases, _, _ = scene(folder)
+        assert len(events) == 3 and cases[0]["people"] == "the eyes' own finder" and cases[0]["not_shown"] == 0
     print("ok")
 
 
