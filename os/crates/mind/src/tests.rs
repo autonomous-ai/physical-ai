@@ -34933,6 +34933,69 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
     }
 }
 
+/// Whether a reminder was given already has a question of its own, which says that a promise isn't one. A no lets it be
+/// said, a yes doesn't; a remark is asked today's question.
+#[tokio::test]
+async fn a_promise_to_remind_them_is_not_the_reminder() {
+    struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
+    impl model::Model for Asks {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let (tx, rx) = mpsc::channel(2);
+            self.0.send((ask, tx)).unwrap();
+            rx
+        }
+    }
+    let mine = include_str!("reminded.md").trim_end();
+    for (reminder, word) in [(true, "no"), (true, "yes"), (false, "yes")] {
+        let (tx, mut asks) = mpsc::unbounded_channel();
+        let senses = AskedOnce {
+            there: 1,
+            listed: Some(true),
+            secret: false,
+        };
+        let mind = Mind::new(
+            Arc::new(Asks(tx)),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Arc::new(says_all()),
+        );
+        let args = match reminder {
+            true => json!({(pai_msgs::MindTalk::ASKED):
+                pai_msgs::memory_asked::TakeBack::of(Some(ANA), 7)}),
+            false => json!({}),
+        };
+        let talk = json!({"id": "s-2-once-0", "what": "call the bank", "args": args});
+        let mut talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        // Before its promise, which is all it has said.
+        talk.chosen_us = Some(clock::now_us() - 200_000_000);
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {});
+        tokio::pin!(decision);
+        let mut judged = Vec::new();
+        let decision = loop {
+            let (ask, tx) = tokio::select! {
+                decision = &mut decision => break decision,
+                Some(next) = asks.recv() => next,
+            };
+            let answer = match ask.what {
+                "a moment's words" => "Call the bank!",
+                "whether they were reminded" | "whether it did it" => {
+                    let question = ask.messages[0]["content"].as_str().unwrap();
+                    let told = ask.messages.last().unwrap()["content"].to_string();
+                    assert!(told.contains("I'll remind you to call the bank"), "{told}");
+                    judged.push(question == mine);
+                    word
+                }
+                _ => "no",
+            };
+            tx.try_send(model::Piece::Text(answer.into())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+        };
+        assert_eq!(judged, [reminder], "{:?}", decision.quiet);
+        assert_eq!(decision.said, word == "no", "{:?}", decision.quiet);
+    }
+}
+
 /// A program's note lets the lamp off nothing: nobody said it.
 #[tokio::test]
 async fn a_note_lets_the_lamp_off_nothing() {
