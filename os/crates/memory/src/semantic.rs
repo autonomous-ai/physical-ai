@@ -2291,6 +2291,105 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// M4 on Nova (kit-nova-1229, 30 Dec, #13090): all 8 corrections came with no number, each was
+    /// kept beside its told line (journal: `keep` at line 1707, not `correct`), and the old fact stayed
+    /// current. With the words that name it, the one shown line that has them all takes its place;
+    /// two such lines (a said line and a kept copy of it too), or one somebody else said, are
+    /// refused, and nothing is written: which one, only a number says.
+    #[test]
+    fn a_correction_with_no_number_takes_the_place_of_the_one_told_line_with_its_words() {
+        let (mut store, dir) = open("correct-words");
+        // The kit's own lines (plan.tsv c1o, r1o, c2o): its people are invented.
+        for (at, heard, speaker) in [
+            (NOW, "Hey Lamp, I sing in my choir on Tuesdays.", None),
+            (
+                NOW + 1,
+                "Hey Lamp, my sister Ffion works at the bakery.",
+                None,
+            ),
+            (
+                NOW + 2,
+                "Hey Lamp, our van is parked behind the fish market.",
+                Some(SAM),
+            ),
+        ] {
+            let mut line =
+                json!({"op": "append", "at_unix_ms": at, "heard": heard, "said": "Got it."});
+            if let Some(speaker) = speaker {
+                line["speaker"] = speaker.into();
+            }
+            assert_eq!(op(&mut store, line)["ok"], true);
+        }
+        // A fact said and kept too (plan.tsv r2o): two lines with its words.
+        let dog = "Hey Lamp, our dog Biscuit sleeps in the kitchen.";
+        for line in [
+            json!({"op": "append", "at_unix_ms": NOW + 3, "heard": dog, "said": "Got it."}),
+            json!({"op": "remember", "at_unix_ms": NOW + 3, "text": "Biscuit sleeps in the kitchen"}),
+        ] {
+            assert_eq!(op(&mut store, line)["ok"], true);
+        }
+        let recall = |store: &mut Days, query: &str| {
+            let ask = json!({"op": "recall", "query": query, "with_room": true});
+            let found = op(store, ask);
+            let entries = found["entries"].as_array().unwrap().iter();
+            let told = |entry: &serde_json::Value| {
+                [&entry["heard"], &entry["text"]]
+                    .into_iter()
+                    .find_map(|w| w.as_str())
+                    .map(str::to_owned)
+            };
+            entries
+                .map(|entry| (entry["id"].clone(), told(entry).unwrap()))
+                .collect::<Vec<_>>()
+        };
+        let shown_all = |store: &mut Days| {
+            let mut all = recall(store, "Lamp");
+            all.extend(recall(store, "Biscuit"));
+            all.sort_by_key(|(id, _)| id.as_u64());
+            all.dedup();
+            all
+        };
+        let all = shown_all(&mut store);
+        assert_eq!(all.len(), 5, "{all:?}");
+        let number = |words: &str| {
+            let line = all.iter().find(|(_, told)| told.contains(words));
+            line.unwrap().0.clone()
+        };
+        let shown: Vec<_> = all.iter().map(|(id, _)| id.clone()).collect();
+        let correct = |text: &str, words: &[&str], speaker: Option<&str>| {
+            json!({"op": "correct", "at_unix_ms": NOW + 10, "text": text, "words": words,
+                   "shown": shown, "speaker": speaker})
+        };
+        // Words every line has, a fact said and kept, or a line another person said.
+        for ask in [
+            correct("Their van is in the yard now.", &["Lamp"], None),
+            correct("Biscuit sleeps in the hallway now.", &["Biscuit"], None),
+            correct("Their van is in the yard now.", &["van"], Some(MIA)),
+        ] {
+            let refused = op(&mut store, ask);
+            assert_eq!(refused["reason"], "not_one", "{refused}");
+        }
+        assert_eq!(shown_all(&mut store), all, "nothing written");
+        let right = "Their choir is on Wednesdays now, not Tuesdays.";
+        let done = op(&mut store, correct(right, &["choir"], None));
+        assert_eq!(
+            (&done["ok"], &done["replaced"]),
+            (&json!(true), &number("choir")),
+            "{done}"
+        );
+        let after = recall(&mut store, "choir");
+        let texts: Vec<_> = after.iter().map(|(_, told)| told.as_str()).collect();
+        assert_eq!(texts, [right], "only the new fact is current");
+        // The van is Sam's own told line: Sam puts it right by its words.
+        let done = op(
+            &mut store,
+            correct("Their van is in the yard now.", &["van"], Some(SAM)),
+        );
+        assert_eq!(done["replaced"], number("van"), "{done}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// Up to 200 lines, and never more than one message of the bus takes, also of words that take
     /// more room written down than said. The other recalls keep their own most.
     #[test]

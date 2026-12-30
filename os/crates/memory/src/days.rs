@@ -1796,6 +1796,59 @@ impl Days {
         Ok(row.and_then(|(person, id)| Some((Person::new(&person)?, id))))
     }
 
+    /// The one line of `shown` that a correction with no number puts right
+    /// (contract 0.239's `correct` by `words`), by its number in the whole
+    /// store: active, kept or said ([`replaceable`]), with every one of
+    /// `words` in what was told (a said line's `heard`, a kept thing's text),
+    /// as a forget by words finds them ([`crate::subjects`]), and not said by
+    /// (or kept as the own of) a known person other than `speaker`. None when no line or more than one
+    /// has them: which of two it is, only the model can say, by its number.
+    /// Across 8 corrections on Nova (kit-nova-1229, 30 Dec) the model named
+    /// no number, and every told line stayed current beside what put it right
+    /// (M4, #13090).
+    pub(crate) fn told_line_about(
+        &self,
+        shown: &[u64],
+        words: &[String],
+        speaker: Option<&str>,
+    ) -> Result<Option<u64>> {
+        let subjects = crate::subjects::subjects_of(&[words.to_vec()]);
+        if subjects.is_empty() {
+            return Ok(None);
+        }
+        let mut stmt = self.db.prepare_cached(
+            "SELECT e.rid,e.kind,e.heard,e.text,coalesce(s.speaker,nullif(e.person,?2)) FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT value FROM json_each(?1)) AND e.active=1",
+        )?;
+        let rows = stmt.query_map(
+            params![
+                serde_json::to_string(shown).expect("ids are JSON"),
+                Person::EVERYONE
+            ],
+            |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                    r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            },
+        )?;
+        let mut found = None;
+        for row in rows {
+            let (rid, kind, heard, text, said_by) = row?;
+            let told = if kind == "exchange" { &heard } else { &text };
+            let theirs = said_by.is_none() || said_by.as_deref() == speaker;
+            if !replaceable(&kind) || !theirs || !crate::subjects::about_any(&subjects, told) {
+                continue;
+            }
+            if found.replace(rid).is_some() {
+                return Ok(None);
+            }
+        }
+        Ok(found)
+    }
+
     /// Ranked data, never an answer. No overlap means no memory. A caller must
     /// still judge whether any returned record actually answers its question.
     pub fn search(&mut self, person: &Person, ask: &Ask<'_>, history: bool) -> Result<Vec<Record>> {

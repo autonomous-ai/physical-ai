@@ -266,11 +266,16 @@ enum Extra {
     },
     /// A correction by the number a `with_room` recall gave
     /// (contract 0.239): the text takes the place of that kept thing, in
-    /// whosever scope it is. Checked as `remember`'s `replaces`.
+    /// whosever scope it is. Checked as `remember`'s `replaces`. With no
+    /// number, by `words` instead: the one line of `shown` that has them all
+    /// ([`Days::told_line_about`]).
     Correct {
         at_unix_ms: u64,
         text: String,
-        replaces: u64,
+        #[serde(default)]
+        replaces: Option<u64>,
+        #[serde(default)]
+        words: Vec<String>,
         #[serde(default)]
         shown: Vec<u64>,
         #[serde(default)]
@@ -1601,11 +1606,35 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
             at_unix_ms,
             text,
             replaces,
+            words,
             shown,
             speaker,
         } => {
             let refused = |code, message| Err(Error::refused(code, message));
             whole(&text)?;
+            // By its number, or else by its words: one of the two, as a forget by words takes them.
+            let replaces = match replaces {
+                Some(number) if words.is_empty() => number,
+                None if (1..=6).contains(&words.len())
+                    && words.iter().all(|word| word.len() <= 64) =>
+                {
+                    match store.told_line_about(&shown, &words, speaker.as_deref())? {
+                        Some(number) => number,
+                        None => {
+                            return refused(
+                                "not_one",
+                                "no one line that was shown has all these words",
+                            );
+                        }
+                    }
+                }
+                _ => {
+                    return Err(Error::new(
+                        "bad_request",
+                        "a correction names its line by number or by words",
+                    ));
+                }
+            };
             if !shown.contains(&replaces) {
                 return refused(
                     "not_shown",

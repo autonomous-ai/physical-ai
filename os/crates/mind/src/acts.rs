@@ -1221,6 +1221,10 @@ pub fn with_their_yes(call: &Call, yes: Option<bool>) -> Call {
 /// asker was told. The mind writes both ([`crate::Mind`]); a model's own are written over.
 pub(crate) const SPEAKER: &str = "speaker";
 pub(crate) const SHOWN: &str = "shown";
+/// Of a [`CORRECT`] with no number: the words that name what it puts right, as a [`FORGET`]'s.
+const CORRECT_WORDS: &str = "words";
+/// Memory's number of what a [`CORRECT`] put right, told as [`WAS`].
+const REPLACED: &str = "replaced";
 /// What a thing kept or asked of the lamp was before the deed, in its words. A correction has here the
 /// number of what it took the place of, and to the model its words ([`crate::Mind`]).
 pub(crate) const WAS: &str = "was";
@@ -1416,9 +1420,12 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, whole"},
                 "number": {"type": "integer", "description": "of what was kept or said that it puts right, if told"},
+                // With no number memory finds the one line with them all: 8 corrections of 8 came with no number and
+                // the told line stayed current beside each (M4, kit-nova-1229, 30 Dec, #13090).
+                CORRECT_WORDS: {"type": "array", "items": {"type": "string"}, "description": FORGET_WORDS},
                 CHANGES_WISH: {"type": "integer", "description": "the one under \"What they asked of you\"; text is then all they ask now"},
                 UNTIL: {"type": "string", "description": "its end"}},
-                "required": ["text"]}),
+                "required": ["text", CORRECT_WORDS]}),
         ),
         function(
             FORGET,
@@ -1896,9 +1903,13 @@ pub(crate) fn act_with_reader(
             let kept = |ask: &str, body: &Value| match actors.ask(MEMORY_REMEMBER, ask, body) {
                 Err(why) if why == TOO_LONG => too_long(text, holds_of(text, 0)),
                 reply => {
+                    let replaced = reply.as_ref().ok().map(|reply| reply[REPLACED].clone());
                     let mut result = told(reply);
                     if result["ok"] == true {
                         stands(&mut result, KEPT, text);
+                        if let Some(number) = replaced.filter(|number| !number.is_null()) {
+                            result[REPLACED] = number;
+                        }
                     }
                     result
                 }
@@ -1908,12 +1919,20 @@ pub(crate) fn act_with_reader(
                 over(&mut result);
                 result
             };
-            let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
+            if name != CORRECT {
                 return (None, plainly(ask));
-            };
+            }
             let mut linked = body.clone();
-            linked["replaces"] = old.into();
             linked[SHOWN] = call.args[SHOWN].clone();
+            let number = call.args["number"].as_u64();
+            match number {
+                Some(old) => linked["replaces"] = old.into(),
+                // Memory finds the one shown line with all its words, and takes its number as said.
+                None => match forget_words(&call.args[CORRECT_WORDS]) {
+                    words if words.is_empty() => return (None, plainly(ask)),
+                    words => linked[CORRECT_WORDS] = words.into(),
+                },
+            }
             let mut result = kept(ask, &linked);
             // Memory keeps nothing by that number to put it in place of: what is right is kept all
             // the same, and is the newer of the two.
@@ -1928,8 +1947,9 @@ pub(crate) fn act_with_reader(
                                   number. If it is one thing more, keep it with remember."
                     .into();
             }
+            let replaced = (result.as_object_mut()).and_then(|result| result.remove(REPLACED));
             if result["ok"] == true {
-                result[WAS] = old.into();
+                result[WAS] = number.map(Value::from).or(replaced).unwrap_or_default();
             }
             (None, result)
         }

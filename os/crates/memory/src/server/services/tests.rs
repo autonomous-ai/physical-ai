@@ -2566,6 +2566,10 @@ fn only_the_minds_correction_goes_by_the_number_of_a_line() {
         serde_json::from_slice::<Value>(&line).unwrap()["op"].clone()
     };
     assert_eq!(op_of(MIND.unit, &ask), "correct");
+    // With no number, by the words that name it (M4, #13090).
+    let by_words = json!({"op": "remember", "at_unix_ms": NOW, "text": "she is called Hannah",
+        "words": ["called"], "shown": [7]});
+    assert_eq!(op_of(MIND.unit, &by_words), "correct");
     let plain = json!({"at_unix_ms": NOW, "text": "she is called Hannah"});
     assert_eq!(op_of(MIND.unit, &plain), "keep");
     let itself =
