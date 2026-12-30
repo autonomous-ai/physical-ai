@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 
 ROOM_MS = 300
 
@@ -34,7 +35,7 @@ def clips(folders):
         if path is None:
             print("no cases in", os.path.basename(folder.rstrip("/")), file=sys.stderr)
             continue
-        out += [(s["from"], s["to"], s.get("words") or "") for case in rows(path) for s in case.get("said") or [] if s.get("from") and s.get("to")]
+        out += [(s["from"], s["to"], s.get("words") or "") for case in rows(path) for s in case.get("said") or [] if s.get("from") and s.get("to") and s.get("voice") != "in writing"]
     return out
 
 
@@ -54,6 +55,10 @@ def main(argv):
         for began, ended, words, end in ((10_100, 12_500, "Hey, ma'am. What time is it?", "played"), (10_100, 12_500, "Did you see the bike?", "beside"), (13_000, 14_000, "What time is it?", "nobody"),
                                          (9_000, 9_600, "Hey Lamp", "nobody"), (11_900, 15_000, "", "beside")):
             assert whose(began, ended, words, played) == end, (words, end)
+        with tempfile.TemporaryDirectory() as folder:  # A typed line makes no sound: whoever talks meanwhile is a person.
+            with open(f"{folder}/cases.jsonl", "w") as file:
+                file.write(json.dumps({"said": [{"from": 1, "to": 2, "words": "typed", "voice": "in writing"}, {"from": 3, "to": 4, "words": "aloud", "voice": "Samantha"}, {"from": 5, "to": 6, "words": "no voice named"}]}))
+            assert [clip[2] for clip in clips([folder])] == ["aloud", "no voice named"]
         print("ok")
         return
     source, out, *folders = argv
