@@ -98,15 +98,17 @@ pub enum Told {
 
 /// For the journal: what each live reading of a line sent with no word in it, by itself and not asked at a pause, until its first word.
 /// Whether "listened up to here, and no word" can be told while a sound goes on hangs on how often that comes, and how far behind the
-/// sound. The one at the pauses, and the one that hears the line in one piece; and how long the line's sound was in the end, in seconds.
+/// sound. The one at the pauses, and the one that hears the line in one piece; and where the line's last speech ended, in seconds.
+/// What comes while they pause is marked: the service sends one by itself after 0.3 s of quiet, and a pause is told today already.
 /// Times alone, never a word.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NoneSoFar([Empties; 2], f64);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Empties {
-    /// How much of the line's sound there was as each came, and how far it had listened, both in seconds: the first of them.
-    first: Vec<(f64, f64)>,
+    /// How much of the line's sound there was as each came, how far it had listened, both in seconds, and whether they paused then:
+    /// the first of them.
+    first: Vec<(f64, f64, bool)>,
     many: usize,
     /// How much sound there was as its first word came.
     word: Option<f64>,
@@ -116,7 +118,7 @@ impl Empties {
     /// The journal keeps so many of one reading: some seconds of sound with a result for each half of one.
     const KEPT: usize = 12;
 
-    fn came(&mut self, heard: &crate::words::Heard, sound: &[i16]) {
+    fn came(&mut self, heard: &crate::words::Heard, sound: &[i16], pausing: bool) {
         let there = sound.len() as f64 / 16_000.0;
         if self.word.is_some() {
             return;
@@ -126,7 +128,7 @@ impl Empties {
         } else if !heard.asked_for {
             self.many += 1;
             if self.first.len() < Self::KEPT {
-                self.first.push((there, heard.to));
+                self.first.push((there, heard.to, pausing));
             }
         }
     }
@@ -136,8 +138,9 @@ impl std::fmt::Display for NoneSoFar {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (of, one) in ["at the pauses", "; in one piece"].iter().zip(&self.0) {
             write!(f, "{of} {}", one.many)?;
-            for (there, to) in &one.first {
-                write!(f, " {there:.2}/{to:.2}")?;
+            for (there, to, pausing) in &one.first {
+                let mark = if *pausing { "p" } else { "" };
+                write!(f, " {there:.2}/{to:.2}{mark}")?;
             }
             match one.word {
                 Some(at) => write!(f, ", first word {at:.2}")?,
@@ -274,6 +277,7 @@ pub async fn read(
         None => (first, None),
     };
     let mut none_so_far = NoneSoFar::default();
+    let mut pausing = false;
     let sure = |second: Option<&Second>, of_two: &Option<OfTwo>, words: &Words, none: NoneSoFar| {
         let second = second.filter(|_| of_two.as_ref().is_some_and(|of| of.language != language));
         let of = second.map_or(words, Second::words);
@@ -386,6 +390,7 @@ pub async fn read(
                         true
                     }
                     Some(Sound::Speaks) => {
+                        pausing = false;
                         unread = None;
                         in_pieces |= std::mem::take(&mut settles);
                         (pause, said_all) = (None, false);
@@ -405,6 +410,7 @@ pub async fn read(
                         true
                     }
                     Some(Sound::Pause { since_us, spoke }) => {
+                        pausing = true;
                         unread = Some(since_us);
                         pauses = Some((since_us, spoke));
                         if let Some(second) = &mut second {
@@ -475,7 +481,7 @@ pub async fn read(
             said = next(&mut live) => match said {
                 Ok(heard) => {
                     whole.address.words(&heard);
-                    none_so_far.0[0].came(&heard, &sound);
+                    none_so_far.0[0].came(&heard, &sound, pausing);
                     let (to, asked_for) = (heard.to, heard.asked_for);
                     if words.add(heard) && let Some(text) = words.settled() {
                         // Behind all they had said it is told once they go on.
@@ -493,14 +499,14 @@ pub async fn read(
             },
             said = next(&mut in_one) => match said {
                 Ok(heard) => {
-                    none_so_far.0[1].came(&heard, &sound);
+                    none_so_far.0[1].came(&heard, &sound, pausing);
                     words_in_one.add(heard);
                 }
                 Err(why) => told(broke(whole, &mut in_one, why)),
             }
         }
     };
-    none_so_far.1 = sound.len() as f64 / 16_000.0;
+    none_so_far.1 = spoke;
     if let Some(second) = &mut second {
         second.over(spoke);
     }
@@ -1079,19 +1085,20 @@ mod tests {
         };
         let sound = [0; 48_000];
         let mut none = NoneSoFar::default();
-        none.0[0].came(&result("", 0.9, false), &sound[..16_000]);
-        none.0[0].came(&result("", 1.5, true), &sound[..24_000]);
-        none.0[0].came(&result("no", 1.9, false), &sound[..32_000]);
-        none.0[0].came(&result("", 2.9, false), &sound);
+        none.0[0].came(&result("", 0.9, false), &sound[..16_000], false);
+        none.0[0].came(&result("", 1.2, false), &sound[..20_000], true);
+        none.0[0].came(&result("", 1.5, true), &sound[..24_000], true);
+        none.0[0].came(&result("no", 1.9, false), &sound[..32_000], false);
+        none.0[0].came(&result("", 2.9, false), &sound, false);
         for _ in 0..20 {
-            none.0[1].came(&result("", 0.5, false), &sound[..16_000]);
+            none.0[1].came(&result("", 0.5, false), &sound[..16_000], false);
         }
         none.1 = 3.0;
         let many = " 1.00/0.50".repeat(12);
         assert_eq!(
             none.to_string(),
             format!(
-                "at the pauses 1 1.00/0.90, first word 2.00; in one piece 20{many}, no word; of 3.00 s"
+                "at the pauses 2 1.00/0.90 1.25/1.20p, first word 2.00; in one piece 20{many}, no word; of 3.00 s"
             )
         );
     }

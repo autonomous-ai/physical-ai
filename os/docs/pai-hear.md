@@ -102,8 +102,8 @@ too and say something else.
 
 **Beside it, of a line read live by a lamp that's awake: `nothing read so far`.** What came with no word in it before the line's
 first word, by itself and not asked for at a pause, of the reading at the pauses and of the one in one piece: how many, and of the
-first twelve how much of the line's sound there was as it came and how far it had listened, in seconds (`1.00/0.90`), then how
-much sound there was at the first word, and how long the line's sound was in the end. *It's for a count: whether the voice can be told "listened up to here, and no word" while
+first twelve how much of the line's sound there was as it came and how far it had listened, in seconds (`1.00/0.90`, with a `p` behind it if they paused just then), then how
+much sound there was at the first word, and where the line's last speech ended. *It's for a count: whether the voice can be told "listened up to here, and no word" while
 a sound still goes on (#13196, 30 Dec 2026). Nothing goes by it.*
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the
