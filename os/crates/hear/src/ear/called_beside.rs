@@ -153,6 +153,11 @@ impl Ear {
             None => self.calls.push(Called { hearing, began_us }),
         }
         self.another = false;
+        // Known by the sound alone, so also of a line that stays here while the lamp sleeps.
+        let since_us = heard
+            .first_us(sent_us)
+            .saturating_sub(NameHeard::SAID_BEFORE_US);
+        self.turn.called(since_us);
         if self.opened_by_a_call() {
             // It was told after they had said more.
             let open = self.lines.open();
