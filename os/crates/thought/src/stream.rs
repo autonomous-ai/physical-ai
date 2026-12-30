@@ -2226,6 +2226,8 @@ pub struct Stream {
     asked_in: Option<crate::find::LookedFor>,
     /// How many questions in a row where it is brought no answer, and when the last of them ended.
     no_place: Option<(u32, u64)>,
+    /// How often in a row it was asked by itself with no picture to hold a newer one against, and when last ([`Self::keeps_in_sight`]).
+    unheld: Option<(u32, u64)>,
     /// When the picture was taken by which the thing was last kept in sight ([`Self::keeps_in_sight`]).
     in_sight_us: u64,
     /// What it attended to before that, oldest first: what, and for how long. Told in every moment,
@@ -2545,6 +2547,7 @@ impl Stream {
             first_found: None,
             asked_in: None,
             no_place: None,
+            unheld: None,
             in_sight_us: 0,
             attended: std::collections::VecDeque::new(),
             finding: None,
@@ -4613,11 +4616,14 @@ impl Stream {
         self.keep_no_thing_by_who_has_gone(view);
         let grey = self.views.newest().cloned();
         if self.is_still_there(grey.as_ref(), pose, at_us) {
+            self.unheld = None;
             return;
         }
-        let asks = match self.no_place {
-            Some((times, ended_us)) => {
-                now_us.saturating_sub(ended_us) >= failed_wait(times).as_micros() as u64
+        // One with nothing to be held against, as whoever was in its picture went or it couldn't be read, waits as one that failed from the second time on.
+        let unheld = self.unheld.filter(|_| self.asked_in.is_none());
+        let asks = match self.no_place.or(unheld) {
+            Some((times, last_us)) => {
+                now_us.saturating_sub(last_us) >= failed_wait(times).as_micros() as u64
             }
             // Something is different there: once nothing moves any more. And one that a thought named without a picture was never looked for.
             None => self.asked_in.is_none() || self.views.is_still(),
@@ -4631,6 +4637,10 @@ impl Stream {
             };
             let newest = (at_us, newest.newest_url());
             self.find(Some(&newest), Some(then), grey);
+            if self.finding.is_some() && self.asked_in.is_none() {
+                let times = self.unheld.map_or(0, |(times, _)| times);
+                self.unheld = Some((times.saturating_add(1), now_us));
+            }
         }
     }
 
@@ -6470,7 +6480,7 @@ impl Stream {
                                     }
                                 }
                                 (self.finding, self.first_found) = (None, None);
-                                (self.asked_in, self.no_place) = (None, None);
+                                (self.asked_in, self.no_place, self.unheld) = (None, None, None);
                                 self.keep_no_thing_by_who_has_gone(view);
                                 let grey = running.grey.clone();
                                 self.find(running.newest.as_ref(), running.then(), grey);
