@@ -98,9 +98,10 @@ pub enum Told {
 
 /// For the journal: what each live reading of a line sent with no word in it, by itself and not asked at a pause, until its first word.
 /// Whether "listened up to here, and no word" can be told while a sound goes on hangs on how often that comes, and how far behind the
-/// sound. The one at the pauses, and the one that hears the line in one piece. Times alone, never a word.
+/// sound. The one at the pauses, and the one that hears the line in one piece; and how long the line's sound was in the end, in seconds.
+/// Times alone, never a word.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct NoneSoFar([Empties; 2]);
+pub struct NoneSoFar([Empties; 2], f64);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Empties {
@@ -143,7 +144,7 @@ impl std::fmt::Display for NoneSoFar {
                 None => write!(f, ", no word")?,
             }
         }
-        Ok(())
+        write!(f, "; of {:.2} s", self.1)
     }
 }
 
@@ -499,6 +500,7 @@ pub async fn read(
             }
         }
     };
+    none_so_far.1 = sound.len() as f64 / 16_000.0;
     if let Some(second) = &mut second {
         second.over(spoke);
     }
@@ -1084,10 +1086,11 @@ mod tests {
         for _ in 0..20 {
             none.0[1].came(&result("", 0.5, false), &sound[..16_000]);
         }
+        none.1 = 3.0;
         let many = " 1.00/0.50".repeat(12);
         assert_eq!(
             none.to_string(),
-            format!("at the pauses 1 1.00/0.90, first word 2.00; in one piece 20{many}, no word")
+            format!("at the pauses 1 1.00/0.90, first word 2.00; in one piece 20{many}, no word; of 3.00 s")
         );
     }
 
