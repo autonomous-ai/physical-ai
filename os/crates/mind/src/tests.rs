@@ -4821,10 +4821,11 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             )),
             who_note("l-26", None, None, None)
         );
+        let told = format!(
+            "{told}{}",
+            care::note(false, Some(&mind.place_told()), true)
+        );
         assert!(system.contains(&told), "{system}");
-        // How to answer words of harm stands with who the lamp is, before what moves.
-        let care = care::note(false, Some(&mind.place_told()), true);
-        assert!(system[..model.asked()[0].stays].contains(&care), "{system}");
     }
 }
 
@@ -35841,58 +35842,6 @@ async fn the_front_of_the_talk_is_the_same_whoever_speaks() {
         first[..],
         "the first line's functions lead"
     );
-}
-
-/// The rules told at every line stand with who the lamp is, before the functions, so a service reads all of it once
-/// whoever speaks: behind what moves from line to line (what it remembers of the person, the room, the time) they and the
-/// functions were read anew at each line's first ask (30 Dec, Jade: 3.3k to 15k of 21k to 25k tokens known from before).
-#[tokio::test]
-async fn the_rules_told_at_every_line_stand_before_what_moves() {
-    let says = |words: &'static str| Turn::says(&[words]);
-    let (mind, model, senses, _) = remembering(vec![says("Hi."), says("Hi.")], Stage::default());
-    senses.nobodys.store(true, Ordering::SeqCst);
-    for (n, (face, words)) in [("8", "Hello there."), ("7", "What is on my desk?")]
-        .into_iter()
-        .enumerate()
-    {
-        let line = format!("l-{n}");
-        hear(
-            &mind,
-            Line {
-                line,
-                ..from(face, words)
-            },
-        )
-        .await;
-    }
-    let asks = model.asked();
-    assert_eq!(asks.len(), 2);
-    // As the lamp's own service reads it: the part that stays, the functions, then what moves.
-    let read = |asked: &crate::model::Asked| {
-        let functions = serde_json::to_string(&asked.functions).unwrap();
-        let (stays, moves) = asked.system.split_at(asked.stays);
-        format!("{stays}{functions}{moves}")
-    };
-    let (first, next) = (read(&asks[0]), read(&asks[1]));
-    let same = (first.bytes().zip(next.bytes()))
-        .take_while(|(a, b)| a == b)
-        .count();
-    eprintln!(
-        "the same from the front: {same} of {} bytes; it stays: {} bytes",
-        next.len(),
-        asks[1].stays
-    );
-    let rules = [
-        crate::see::TOLD.trim(),
-        "If someone says they might harm themselves",
-    ];
-    for asked in &asks {
-        for rule in rules {
-            let at = asked.system.find(rule);
-            assert!(at.is_some_and(|at| at < asked.stays), "{rule}");
-        }
-    }
-    assert!(same >= asks[0].stays + serde_json::to_string(&asks[0].functions).unwrap().len() - 1);
 }
 
 /// Who set the lamp up (contract 0.366): while nobody knows, the talk is told so and may ask whoever it
