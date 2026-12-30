@@ -1368,8 +1368,13 @@ impl Model for ChatModel {
             let most = ask.most;
             let asked_at = std::time::Instant::now();
             let heads = own.out.heads.load(Ordering::SeqCst);
+            // One that nobody waits for any more was sent all the same: it is counted too.
+            let let_go = || {
+                let ms = asked_at.elapsed().as_millis();
+                eprintln!("pai-mind: an ask was given up at {ms} ms: {sizes}{seen}");
+            };
             let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
-                return;
+                return let_go();
             };
             match &head {
                 Ok(response) => own.said(response.status().as_u16()),
@@ -1444,7 +1449,7 @@ impl Model for ChatModel {
                     by = (since + BODY_END_WITHIN).into();
                     if since.elapsed() >= BODY_END_WITHIN {
                         eprintln!(
-                            "pai-mind: an ask was given up, and its answer didn't end: {sizes}"
+                            "pai-mind: an ask was given up, and its answer didn't end: {sizes}{seen}"
                         );
                         return;
                     }
@@ -1455,7 +1460,7 @@ impl Model for ChatModel {
                         if !handed_on {
                             // The answer let go of here ends its own stream, and no other on the connection.
                             let ms = asked_at.elapsed().as_millis();
-                            eprintln!("pai-mind: an ask was given up at {ms} ms, without a word yet: {sizes}");
+                            eprintln!("pai-mind: an ask was given up at {ms} ms, without a word yet: {sizes}{seen}");
                             return;
                         }
                         left = Some(std::time::Instant::now());
@@ -1536,7 +1541,7 @@ impl Model for ChatModel {
                             let (text, call) = words.push(&text);
                             handed_on |= !text.is_empty();
                             if !text.is_empty() && tx.send(Piece::Text(text)).await.is_err() {
-                                return;
+                                return let_go();
                             }
                             if call {
                                 let _ = tx.send(Piece::Failed(CALL_AS_WORDS.into())).await;
@@ -1545,7 +1550,7 @@ impl Model for ChatModel {
                         }
                         Some(piece) => {
                             if tx.send(piece).await.is_err() {
-                                return;
+                                return let_go();
                             }
                         }
                         None => {}
