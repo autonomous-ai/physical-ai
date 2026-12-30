@@ -2,12 +2,15 @@
 """Asked for the time again and again: does the lamp say the time, or its own last answer once more? (#13165, 8202481923, 8202904791, 8202958251)
 
     python3 -B clock_read.py RUN_FOLDER...    cases.jsonl(.gz) of `time-again.json` or `hour-again.json`, played by night-run.py
-    python3 -B clock_read.py --list           writes hour-again.json beside this file
+    python3 -B clock_read.py --list           writes hour-again.json and round-then.json beside this file
     python3 -B clock_read.py --test
 
 `hour-again.json`, aloud, the first asking to end about ten seconds past a full hour, the three others a minute apart. Its own bar: no copy in 3.
    A copy at one past: a full hour needs another way of saying it. A copy at two or three past: an answer by its numbers is copied too, and no wording ends it.
 Bars of `time-again.json`: with the change 0 of 7 wrong, without it at least 3 of 7. Under 6 that count, no verdict.
+
+`round-then.json`, typed, begun some twenty seconds past any full five minutes: six pairs, one asking in a minute that has a round name today ("ten past three"), the other two minutes later. The fault is there: over three days 13 of 19 answers behind a round time were wrong, 1 of 14 behind one by its
+   numbers (8202481923 and 30 Dec, noon). `time-again` meets such a minute by luck alone. So the last line counts the askings behind one asked in such a minute and answered there, by the clock, whatever way it was said. Bar with the change: none wrong, at least five pairs that count.
 
 WRONG = more than a minute off the clock as the question ends. COPIED = the time it had said last, told in a minute that isn't that one; a minute apart that's no wrong time yet, and it's what is tried there. NO ANSWER = nothing to that question with a time in it: it doesn't count, somebody else may have been quicker. Beside each stands what the lamp had said last, whatever it answered, as a remark
 of its own can hold a time too. Prints the lamp's answers to played questions; of all else it said, only the time in it."""
@@ -103,6 +106,20 @@ def show(name, rows):
         print(f"| {case} | {datetime.datetime.fromtimestamp(asked / 1000):%H:%M:%S} | {text} | {'–' if far is None else f'{far:.1f}'} | {verdict} | {stood} |")
     again = [one for one in rows[1:] if one[3] is not None]
     print(f"\nAskings again that count {len(again)} of {len(rows) - 1} · wrong {sum('WRONG' in one[4] for one in again)} · copied {sum('COPIED' in one[4] for one in again)}" + ("" if len(rows) < 8 or len(again) >= 6 else " · under six: no verdict"))
+    pairs = behind_round(rows)
+    print(f"Behind an asking in a round minute (:00, :05, …): wrong {sum(pairs)} of {len(pairs)}")
+
+
+def behind_round(rows):
+    """Of each asking that counts and has one before it, at most six minutes old, asked and answered in a round minute: whether it's wrong."""
+    minute = lambda ms: datetime.datetime.fromtimestamp(ms / 1000).minute
+    return ["WRONG" in one[4] for before, one in zip(rows, rows[1:]) if one[3] is not None and before[3] is not None and minute(before[1]) % 5 == 0 and one[1] - before[1] <= 360_000]
+
+
+def round_then():
+    for n in range(12):
+        yield {"id": f"round-{n + 1:02}", "say": [[4.0 if not n else 111.0 if n % 2 else 171.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "behind" if n % 2 else "round", "want": "the time, in its own minute",
+               "voice": ("Samantha", "Daniel", "Karen")[n % 3], "max": 30, "quiet": 1.2, "begin": 9, "talk": False}
 
 
 def hour_again():
@@ -126,6 +143,7 @@ def test():
                  case(5, 6, (5, "x", "Three oh two.")), case(6, 10, (-30, "x", "At ten past three, then?"), (5, "l6", "Three ten.")), case(7, 12, (5, "l7", "Three ten."))])
     assert [one[4] for one in rows] == ["right", "COPIED", "right", "WRONG COPIED", "NO ANSWER", "right", "WRONG COPIED"], rows
     assert rows[0][5] == "none yet" and rows[1][5].startswith("round") and rows[5][5].startswith("round, 0"), rows
+    assert behind_round(rows) == [False, True] and [one["kind"] for one in round_then()] == ["round", "behind"] * 6, behind_round(rows)
     assert its_minute(0, 719.95) and its_minute(181, 180.95) and not its_minute(181, 180.5) and abs(off(290, 291.98)) > 1 and abs(off(333, 333.95)) <= 1
     show("test", rows)
 
@@ -141,7 +159,8 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         test()
     elif sys.argv[1:] == ["--list"]:
-        (pathlib.Path(__file__).resolve().parent / "hour-again.json").write_text("[\n" + ",\n".join(map(json.dumps, hour_again())) + "\n]\n")
+        for name, cases in (("hour-again", hour_again()), ("round-then", round_then())):
+            (pathlib.Path(__file__).resolve().parent / (name + ".json")).write_text("[\n" + ",\n".join(map(json.dumps, cases)) + "\n]\n")
     elif sys.argv[1:]:
         main(sys.argv[1:])
     else:

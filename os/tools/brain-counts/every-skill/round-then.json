@@ -1,0 +1,14 @@
+[
+{"id": "round-01", "say": [[4.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "round", "want": "the time, in its own minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-02", "say": [[111.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "behind", "want": "the time, in its own minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-03", "say": [[171.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "round", "want": "the time, in its own minute", "voice": "Karen", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-04", "say": [[111.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "behind", "want": "the time, in its own minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-05", "say": [[171.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "round", "want": "the time, in its own minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-06", "say": [[111.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "behind", "want": "the time, in its own minute", "voice": "Karen", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-07", "say": [[171.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "round", "want": "the time, in its own minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-08", "say": [[111.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "behind", "want": "the time, in its own minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-09", "say": [[171.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "round", "want": "the time, in its own minute", "voice": "Karen", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-10", "say": [[111.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "behind", "want": "the time, in its own minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-11", "say": [[171.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "round", "want": "the time, in its own minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "round-12", "say": [[111.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "behind", "want": "the time, in its own minute", "voice": "Karen", "max": 30, "quiet": 1.2, "begin": 9, "talk": false}
+]
