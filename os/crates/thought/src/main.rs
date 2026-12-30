@@ -14,6 +14,7 @@ use pai_msgs::{
     WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
+use pai_thought::face::Faces;
 use pai_thought::moment::{self, Moments};
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -1279,6 +1280,7 @@ fn run(args: Args) -> Result<(), String> {
             Err(error) => eprintln!("pai-thought: the day's record: {error}"),
         }
         let mut describer = Describer::new(Arc::clone(&model));
+        let mut faces = Faces::new(Arc::clone(&model));
         // How many looks it has asked for, for their names in the day's record.
         let mut looks = 0;
         // What the last step said it felt, for the day's descriptions.
@@ -1578,6 +1580,7 @@ fn run(args: Args) -> Result<(), String> {
                 learned.forget();
                 glimpses.forget();
                 describer.let_go();
+                faces.let_go();
                 if let Some(change) = scope {
                     moments.forget_about(change);
                 } else {
@@ -1721,6 +1724,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if shut {
                 describer.let_go();
+                faces.let_go();
                 moments.let_go();
             }
             eyes_were_open = eyes_open;
@@ -1731,7 +1735,8 @@ fn run(args: Args) -> Result<(), String> {
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
             if !view.world.is_null() {
                 describer.in_view(&view);
-                describer.turns(&view, now);
+                let turned = describer.turns(&view, now);
+                faces.in_view(&view, turned, now);
             }
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
@@ -1747,6 +1752,13 @@ fn run(args: Args) -> Result<(), String> {
                             describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
                         }
                     }
+                    // Its answer is kept nowhere but in the day's record, so it needs no day of its own.
+                    if faces.show(&frame, now)
+                        && let Some((ask, at_us, turned)) = faces.newly_asked()
+                    {
+                        looks += 1;
+                        faces.is_recorded(stream.face_asked(looks, &ask, (at_us, turned), &view, now));
+                    }
                     if let Some(at_ms) = wall_ms {
                         moments.saw(frame.clone(), at_ms);
                     }
@@ -1758,6 +1770,9 @@ fn run(args: Args) -> Result<(), String> {
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
                 Some(pai_thought::glimpse::Given::Failed) if view.awake && eyes_open => stream.look_failed(now),
                 _ => {}
+            }
+            if let Some(new) = faces.taken() {
+                fresh.noticed(&new);
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
@@ -2014,6 +2029,14 @@ fn run(args: Args) -> Result<(), String> {
                         news.join(", ")
                     }
                 );
+                let cost = faces.take_cost();
+                if cost.asked + cost.new + cost.failed > 0 {
+                    eprintln!(
+                        "pai-thought: faces in the last minute: {} asked, {} as somebody turned to it, {} with something new, {} of them begin a thought, {} failed, \
+                         the longest {} ms",
+                        cost.asked, cost.turned, cost.new, cost.begun, cost.failed, cost.longest_ms
+                    );
+                }
                 let cost = describer.take_cost();
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
