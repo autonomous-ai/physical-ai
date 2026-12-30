@@ -1,5 +1,22 @@
 # Hearing while speaking
 
+## Software V3
+
+`pai-sound` compares microphone 2 with what the speaker actually played.
+`pai-hear` uses the cleaned audio to detect a turn and the second stream,
+`mic2/over_voice`, to recognise words during playback. `pai-speak` can
+pause while `pai-mind` decides who was addressed. Follow `hearing/turn`,
+`call/verdict` and `speaker/played` in [Hearing and speaking](hear-and-speak.md).
+The old `--turn-taking duplex` option belongs to the earlier coordinator.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 Scope: `MAIN-050`. The duplex turn-taking mode and the capture-clocked echo
 reference, both opt-in, on `lamp-a1-duplex`. Code:
 `crates/audio/src/{duplex,drift,evidence}.rs`,

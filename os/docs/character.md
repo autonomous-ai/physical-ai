@@ -1,5 +1,7 @@
 # The lamp's character
 
+> **Version note.** The `pai-voice` profile loader and its tests below belong to Software V2. See [how Software V3 prepares replies](programs/pai-mind.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 ## Voice on a robot

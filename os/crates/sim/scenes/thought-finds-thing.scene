@@ -2,6 +2,7 @@
 # the picture and the stream looks at him, so the head follows him. Then a step says `attending: thing, the mug`, and
 # `pai-thought` asks by itself where that is, with the camera's newest picture (the kit's test picture: the places are the
 # script's). First it is to the left; once the head has turned it is in the middle, and the head stays.
+# Found once, it is asked for that same one, by the picture it was first in (`where-again.md`): the script answers that by its own words.
 # A thought on the thing takes 4 s, as the longest on a lamp (half end within 2.2 s): the body keeps its poses for 8 s, and at 7 s the
 # place came at just that age, so the head went there in one play and not in the next.
 # Run it with `pai-sim run DIR --brain --thought-script thought-finds-thing.thought.json`.

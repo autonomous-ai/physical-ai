@@ -11,6 +11,7 @@ use crate::acts::SaidFor;
 use crate::asked_before::{Open, Warning, Words};
 use crate::clauses::Clauses;
 use crate::guest::Guest;
+use crate::looked::{Again, queries};
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::{Drafted, Wording as Owed};
@@ -632,12 +633,14 @@ struct Wording<'a> {
     /// ([`crate::asked_before`]).
     draft: Option<oneshot::Sender<String>>,
     left_open: Option<Checked>,
-    /// What was said lately, when they have spoken since the step that chose these words began.
-    before_theirs: Option<String>,
+    /// What was said lately, for the words the thinking chose.
+    lately: String,
+    /// They have spoken since the step that chose these words began.
+    before_theirs: bool,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
-    again: Option<crate::looked::AskedFor>,
+    again: Option<crate::looked::Again>,
     /// Only written now, and kept for the turn that tells it ([`Mind::word_ahead`]).
     ahead: bool,
     /// The feeling the lamp holds as it is asked.
@@ -1041,8 +1044,7 @@ impl Mind {
             found
         );
         // What somebody asked to be told once is as true after their next line.
-        let before_theirs = (known && talk.asked.is_none() && self.spoke_since(talk.chosen_us))
-            .then(|| lately.clone());
+        let before_theirs = known && talk.asked.is_none() && self.spoke_since(talk.chosen_us);
         if had == Ok(true) {
             let kept = Taken {
                 taken: vec![talk.id.clone()],
@@ -1139,7 +1141,12 @@ impl Mind {
         system.push_str(&learned);
         system.push_str(&crate::photo::note(world.as_ref()));
         system.push_str(&lately);
-        let saying = crate::saying_note(world.as_ref());
+        // The world's page tells of an answer for a moment longer than the voice says it, and in just that moment a remark that
+        // waited has its turn: told as still speaking, it wasn't told what they had said since it came to mind.
+        let saying = match self.senses.answers_nobody() {
+            true => String::new(),
+            false => crate::saying_note(world.as_ref()),
+        };
         system.push_str(&saying);
         if let Some(aware) = self.aware(world.as_ref()) {
             system.push_str(&crate::aware_note(&aware));
@@ -1217,6 +1224,7 @@ impl Mind {
                 answer: left_open,
                 waits: pending.as_ref().is_some_and(|(_, waits)| *waits),
             }),
+            lately,
             before_theirs,
             telling,
             again,
@@ -1342,6 +1350,7 @@ impl Mind {
             already,
             draft,
             left_open,
+            lately,
             before_theirs,
             mut telling,
             again,
@@ -1465,7 +1474,8 @@ impl Mind {
             }
             None => {
                 if ids.iter().any(|id| self.tells_found(id)) {
-                    self.found_late(&ids, again, ahead, async move {
+                    let asked = again.map(|again| again.asked);
+                    self.found_late(&ids, asked, ahead, async move {
                         let mut rest = Vec::new();
                         let whole = rest_of(
                             &mut pieces,
@@ -1552,6 +1562,8 @@ impl Mind {
             }
         };
         let mut danger = false;
+        // Somebody may be hurt, and it is no danger: a remark, that is said all the same, unless they have spoken since.
+        let mut worry = false;
         // What is known of others' talk, for a warning that shows later.
         let mut beside = Guest::default();
         let unfit = if to != SaidFor::Own {
@@ -1590,8 +1602,23 @@ impl Mind {
                             None => guest.await,
                         }
                     };
-                    danger = self.talks_over(guest, wish, &own_words, until).await;
-                    None
+                    match tokio::time::timeout_at(until.into(), guest).await {
+                        // No danger is a remark like any other, and what is known of others' talk counts for it: "Who is that?" had come in
+                        // by this door three times in an afternoon, at a breath of people who were talking (28 Dec, #13122).
+                        Ok(guest) => {
+                            let quiet = guest.quiet;
+                            let guest = std::future::ready(guest);
+                            danger = self
+                                .talks_over(guest, wish, &lately, &own_words, until)
+                                .await;
+                            worry = !danger;
+                            quiet.filter(|_| worry)
+                        }
+                        Err(_) => {
+                            danger = true;
+                            None
+                        }
+                    }
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
                 Ok((repeat, (), turn)) => {
@@ -1616,25 +1643,25 @@ impl Mind {
         // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
         // and the finished words may name one that the wish left out. What can't wait isn't old yet: "Your train leaves in five
         // minutes!" (Quiet on #13038, 28 Dec).
-        let unfit = match &before_theirs {
-            Some(lately)
-                if to == SaidFor::Own
-                    && !danger
-                    && !beside.cant_wait
-                    && unfit.is_none()
-                    && !own_words.is_empty() =>
-            {
-                let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-                match self.may_be_hurt(lately, &own_words, until).await {
-                    Err(Warning) => {
-                        let guest = std::future::ready(beside);
-                        danger = self.talks_over(guest, wish, &own_words, until).await;
-                        None
-                    }
-                    Ok(_) => Some(quiet::SUPERSEDED),
-                }
+        let unfit = if before_theirs
+            && to == SaidFor::Own
+            && !danger
+            && !beside.cant_wait
+            && unfit.is_none()
+            && !own_words.is_empty()
+        {
+            let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+            // "Are you okay?" gets a yes to "may somebody be hurt?" as well, and is no danger: kept behind their question, it would come
+            // after each answer. What is known to be none already isn't asked about again.
+            if !worry && self.may_be_hurt(&lately, &own_words, until).await.is_err() {
+                let guest = std::future::ready(beside);
+                danger = self
+                    .talks_over(guest, wish, &lately, &own_words, until)
+                    .await;
             }
-            _ => unfit,
+            (!danger).then_some(quiet::SUPERSEDED)
+        } else {
+            unfit
         };
         // So that the voice can tell it from a remark.
         let to = if danger { SaidFor::Danger } else { to };
@@ -1718,8 +1745,14 @@ impl Mind {
         // without words goes at once. Left out for the moment it would be said in, its gestures go with
         // the words.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
-        if words.is_empty() || unsaid || unfit.is_some() {
-            if unfit.is_none() {
+        // Where the pages first found call for another look, what it wrote of them is no answer: "The pages don't agree. Let me look
+        // again." was written in 7 look-ups of 46 (the lamp, 29 Dec, #13080), 13 to 20 s to say before the answer. Words written ahead go
+        // the same way ([`Self::found_late`]). What it says of a later look is heard: they have waited long by then.
+        let looks_on = ended
+            && (again.as_ref()).is_some_and(Again::of_the_first)
+            && queries(&calls).next().is_some();
+        if words.is_empty() || unsaid || unfit.is_some() || looks_on {
+            if unfit.is_none() && !looks_on {
                 self.ask_marked_say(id, 1, &marked, false, &mut acts);
             }
             let kept = Taken {
@@ -1736,7 +1769,7 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
-            self.look_again(&ids, again, &calls, "");
+            self.look_again(&ids, again.map(|again| again.asked), &calls, "");
             return self.quiet(reply, kept, decision).await;
         }
         let within = by.saturating_duration_since(Instant::now());
@@ -1873,7 +1906,7 @@ impl Mind {
             whole = false;
         }
         if !rest_waits {
-            self.look_again(&ids, again, &calls, &sent);
+            self.keeps_its_word(&ids, again, &calls, &sent, &system);
         }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);

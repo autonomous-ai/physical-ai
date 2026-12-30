@@ -1,6 +1,8 @@
 name: Script helper and simulator checks
 
 on:
+  # By hand, once for each named head of Brain v3 (its pull requests don't run this, see below): gh workflow run lampos-sdk.yml --ref BRANCH
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.

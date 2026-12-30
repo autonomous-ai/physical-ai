@@ -189,9 +189,11 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 "What is in front of you now, with no move, and where your head points. A move \
                 such as look_left brings your head back: to see another place, use look."
             }
-            // What there is to look at is told: without it it was seldom called (core-loop-m2, #12964, 25 Dec).
+            // What there is to look at is told: without it it was seldom called (core-loop-m2, #12964, 25 Dec). And that the call
+            // speaks for the model, as with `web_search`, or it says that it looks in words of its own, which hold its answer up.
             ToolCaller::Talk => {
-                "Take a picture and look: the room, the desk, somebody, what they wear, do or show you."
+                "Take a picture and look: the room, the desk, somebody, what they wear, do or show you. \
+                The few words that go with this call are its `say`, which they hear while you look, so you write none beside it."
             }
             ToolCaller::Thinking => "What is in front of you now, with no move.",
         },
@@ -402,7 +404,7 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 that can work."
             }
         },
-        parts: &["pai-services", "pai-tasks", "pai-control", "pai-voice"],
+        parts: &["pai-services", "pai-tasks", "pai-control"],
         answers: ToolAnswers::Result,
         callers: ALL,
         inputs: |caller| {
@@ -478,7 +480,7 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
     RobotTool {
         name: "set_setting",
         line: |_| "Change one of your settings. Only when asked.",
-        parts: &["pai-voice", "pai-control", "pai-tasks", "pai-eyes"],
+        parts: &["pai-control", "pai-tasks", "pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: |_| {

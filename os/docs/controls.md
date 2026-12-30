@@ -75,12 +75,12 @@ of the lamp's current state or of an action applied.
 
 | Observation | While awake | Contact began asleep |
 |---|---|---|
-| Qualified head touch (20 ms) | Stop if speaking, Notice (nothing asked) if quiet | No request |
+| Qualified head touch (20 ms) | Stop if speaking, or in the middle of an act somebody or a program told it to do (`act/now`: a dance, not its own answer to a hand); Notice (nothing asked) else | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
 | Head hand kept 3 s | Sleep, except while onboarding is under way, and never for a contact told apart as a pet, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
 | Head pads taking turns alone, 3 swaps within 1.2 s | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
-| Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
+| Qualified three-pad base touch | Stop if speaking or in such an act, Attend else | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
 | Optional primary button, short release | Stop; with `PAI_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 8 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
@@ -1217,6 +1217,16 @@ before detaching a thread stuck in an OS read. It is not respawned per audio
 cycle. These are scheduling/resource choices, not measured physical deadlines.
 
 ## Voice and physical privacy
+
+**Software V3.** `pai-controls` reports the physical slide. [`pai-gate`](programs/pai-gate.md)
+publishes the permissions on `gate/senses`, the mute state on `gate/muted` and
+speech permission on `gate/may_say`. See [the current privacy path](privacy-switch.md).
+
+### Earlier slide integration
+
+The `pai-voice` options, log lines and qualification commands below describe
+Software V2 and its hardware trials. For the current services use the
+[Software V3 voice path](voice-path.md).
 
 With `PAI_PRIVACY_CONTROLS` absent or `off`, the existing Voice GPIO worker
 remains the physical slide reader. Selecting the new Controls producer does

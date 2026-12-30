@@ -1,5 +1,7 @@
 # Coordinator behavior during provider outages
 
+> **Version note.** This describes the earlier voice provider and its test commands. See [the Software V3 reply path](programs/pai-mind.md).
+
 The directed provider CLI explicitly selects `Reporting::Coordinated`, paired
 with this coordinator and the [provider link contract](provider-link-channel.md).
 The library's `provider_worker::run()` retains Legacy for existing explicit

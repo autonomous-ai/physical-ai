@@ -124,6 +124,8 @@ pub struct EarlierLine {
     pub early: bool,
     /// As [`Line::voice`].
     pub voice: Option<u64>,
+    /// As [`Line::sure`].
+    pub sure: Option<u8>,
 }
 
 /// What a line was said over, and when it ended ([`Line::was`]), as its settled `call/verdict` says.
@@ -188,6 +190,8 @@ pub struct Line {
     /// Whose voice it was among those heard lately, a passing number ([`pai_msgs::HeardSound::voice`]):
     /// told of only beside another line ([`whose::Same`]).
     pub voice: Option<u64>,
+    /// How sure that number is ([`pai_msgs::HeardSound::sure`]): a yes goes by it only where it is known.
+    pub sure: Option<u8>,
 }
 
 impl Line {
@@ -243,6 +247,8 @@ impl Line {
             was,
             early,
             voice,
+            // It counts where the number does, and is known with it.
+            sure: _,
         } = self;
         // When it ended is told to nobody.
         let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
@@ -539,26 +545,73 @@ impl Sayer {
     }
 }
 
-/// The words `line` brought, each speaker's apart, oldest first: an answer to two people is still
+/// The words of one of the lines an answer is to, and who said them, as they came.
+struct Spoken {
+    /// The line's id; none once nobody may be found for it any more: memory has forgotten something since.
+    line: Option<String>,
+    by: Sayer,
+    words: String,
+}
+
+/// The lines `line` brought that have words, oldest first.
+fn spoken(line: &Line, world: Option<&Value>) -> Vec<Spoken> {
+    let pieces = line.said().pieces.into_iter();
+    let spoken = pieces.map(|piece| Spoken {
+        by: Sayer::seen(piece.face.as_deref(), world),
+        line: Some(piece.line),
+        words: piece.words.trim().to_owned(),
+    });
+    spoken.filter(|one| !one.words.is_empty()).collect()
+}
+
+impl Spoken {
+    /// With who said it by what the world says now: a line is told before the last second of lips in it is read, and
+    /// whom it named may be somebody else by then, or nobody (`pai-world`, `Mouths::told_late`). As it came where the world
+    /// doesn't hold the line any more, or names the same face.
+    fn by_now(self, world: Option<&Value>) -> Self {
+        let entry = self.line.as_deref().and_then(|line| {
+            let entries = world?["happened"]["entries"].as_array()?;
+            let its = |entry: &&Value| entry["ref"] == line && entry["heard"].is_object();
+            entries.iter().find(its)
+        });
+        let Some(entry) = entry else { return self };
+        let heard = &entry["heard"];
+        let face = heard["face"].as_str();
+        if face == self.by.face.as_deref() {
+            return self;
+        }
+        let person = heard["person"].as_str();
+        let by = Sayer {
+            face: face.map(str::to_owned),
+            face_n: entry["face"]["n"].as_u64(),
+            person: person
+                .filter(|id| pai_msgs::known::is_person_id(id))
+                .map(str::to_owned),
+        };
+        Self { by, ..self }
+    }
+}
+
+/// The words `line` brought, each speaker's apart ([`together`]).
+fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
+    together(spoken(line, world), world)
+}
+
+/// Each speaker's words apart, oldest first: an answer to two people is still
 /// two people's lines. Lines one after another are one entry when one face said them, or when no
 /// face was seen saying either: nobody can tell those apart.
-fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
+fn together(spoken: Vec<Spoken>, world: Option<&Value>) -> Vec<(Sayer, String)> {
     let mut said: Vec<(Sayer, String)> = Vec::new();
-    for piece in line.said().pieces {
-        let by = Sayer::seen(piece.face.as_deref(), world);
-        let words = piece.words.trim();
-        if words.is_empty() {
-            continue;
-        }
+    for Spoken { by, words, .. } in spoken {
         match said.last_mut() {
             Some((before, all))
                 if by.is(before, world) == Some(true)
                     || (by.face.is_none() && before.face.is_none()) =>
             {
                 all.push('\n');
-                all.push_str(words);
+                all.push_str(&words);
             }
-            _ => said.push((by, words.to_owned())),
+            _ => said.push((by, words)),
         }
     }
     said
@@ -1127,6 +1180,10 @@ pub trait Senses: Send + Sync + 'static {
     fn answering_now(&self) -> Option<String> {
         None
     }
+    /// Whether the voice itself says that it answers nobody now: not by default, nor once the voice is gone.
+    fn answers_nobody(&self) -> bool {
+        false
+    }
     /// The line whose answer stands still while somebody speaks, and where (`voice/now`'s `silent`): none by default,
     /// while it sounds, or where the voice doesn't say. How many of its characters were heard is none when nobody heard
     /// any of it.
@@ -1374,6 +1431,10 @@ pub struct Mind {
     doing: std::sync::Mutex<Vec<yours::Doing>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
+    /// The answer that only says that it looks, till what was found is heard.
+    bridge: std::sync::Mutex<looked::Bridge>,
+    /// What was found, for memory to put in the line it was asked in.
+    notes: Arc<looked::Notes>,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
     owed_line_us: AtomicU64,
 }
@@ -1411,8 +1472,8 @@ you, like writing something up, looking into something for them that takes a whi
 options in a write-up or making a file, is your agent's: when start_agent_task is there you hand it \
 over with all they asked, and tell them what it answers. A question answered in a sentence or two \
 stays yours. You use the moment below to answer about \
-yourself and the room truthfully. What you see is what the moment below says. Anything else you \
-haven't seen yet you guess, and say it's a guess. \
+yourself and the room truthfully. What you see is what the moment below says. Anything else in the \
+room that you haven't seen yet you guess, and say it's a guess. \
 When someone asks you to do something one of your \
 functions does, you call it, and a few words go with it. For a move, a pose or your light you write them \
 in that same answer, with the call: they hear them while it is done. You hear them out first: what they take back in \
@@ -1977,6 +2038,8 @@ impl Mind {
             began_ms: clock::wall_ms(),
             doing: std::sync::Mutex::default(),
             looked: looked::LookedUp::default(),
+            bridge: std::sync::Mutex::default(),
+            notes: Arc::default(),
             person_line_us: AtomicU64::new(0),
             in_need_line: std::sync::Mutex::default(),
             in_need_since_us: AtomicU64::new(0),
@@ -2322,7 +2385,7 @@ impl Mind {
         let world = self.senses.world();
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
-        let said_by = by_speaker(&line, world.as_ref());
+        let said_by = spoken(&line, world.as_ref());
         let cared = |words: &str| self.care_of(words, pai_care::Heard::default());
         let earlier: Vec<_> = (line.earlier.iter())
             .map(|earlier| (earlier, cared(&earlier.words)))
@@ -2600,9 +2663,16 @@ impl Mind {
             };
             // Nobody found before a forget is told of after it: it may have been of them.
             let forgot = forgot_us != self.senses.forgot_us();
-            let said_by = said_by.into_iter().map(|(by, words)| match by.person {
-                Some(_) if forgot => (Sayer { person: None, ..by }, words),
-                _ => (by, words),
+            let said_by = said_by.into_iter().map(|one| match forgot {
+                true => Spoken {
+                    line: None,
+                    by: Sayer {
+                        person: None,
+                        ..one.by
+                    },
+                    ..one
+                },
+                false => one,
             });
             self.journal(&line, said_by.collect(), said);
         }
@@ -3003,11 +3073,19 @@ impl Mind {
             // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
             // them is seen, and needs no word.
             let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
-            // Words from the calls' own `say` stand only for the calls that had one: a timer set beside "Nodding!" is
-            // still told (#13174). Words the model wrote of its own beside them stand for them all, as before.
-            let worded = !said.is_empty()
-                && (!repeats || seen)
-                && (!by_say || asked.iter().all(search::has_say));
+            // The calls' own words stand only where they were spoken ([`search::say_of`]): with a look in the round that is the
+            // look's alone, without one each motion's and skill's. A look bridges, a move is seen, and a program that took the
+            // line tells its part itself. So a timer beside "Nodding!" or "Let me check" is still told, and so is a skill begun
+            // beside a look (#13174, Builder 4 and core-loop-m2 on #13196). Words of the model's own stand for them all.
+            let a_look = calls.iter().any(search::looks);
+            let tells = !by_say
+                || asked.iter().zip(&calls).all(|(asked, call)| {
+                    (!a_look && acts::goes_on(&call.name) && search::has_say(asked))
+                        || search::looks(call)
+                        || acts::is_a_move(&call.name)
+                        || call.name == app_phrases::START_APP
+                });
+            let worded = !said.is_empty() && (!repeats || seen) && tells;
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
@@ -3444,9 +3522,16 @@ impl Mind {
     /// what it called and another round. The voice begins a sentence at the space after it, so without one
     /// "Let me look." was heard with what it saw, 1.3 s late (the test lamp, 26 Dec). With the talk cut
     /// meanwhile nothing goes, and what those words promised is asked all the same.
+    ///
+    /// Words with no sentence's end ("Done", "Okay, it's on") the voice holds for more until the talk ends,
+    /// and that waited for the look back: 2.6 s after the words on a light (Jade, 29 Dec). An empty piece
+    /// after them, [`WHOLE_SO_FAR`], tells who says them that they are whole for now.
     async fn whole_so_far(&self, answer: &mut Answer, told: usize) {
-        if answer.stopped.is_none() && !answer.spaced && !answer.text[told..].trim().is_empty() {
-            self.send(answer, " ".to_owned()).await;
+        if answer.stopped.is_none() && !answer.text[told..].trim().is_empty() {
+            if !answer.spaced {
+                self.send(answer, " ".to_owned()).await;
+            }
+            let _ = answer.out.send(WHOLE_SO_FAR.to_owned()).await;
         }
     }
 
@@ -3648,7 +3733,7 @@ impl Mind {
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
-    fn journal(&self, line: &Line, said_by: Vec<(Sayer, String)>, said: &str) {
+    fn journal(&self, line: &Line, said_by: Vec<Spoken>, said: &str) {
         if said_by.is_empty() || line.is_note() || line.care {
             return;
         }
@@ -3676,6 +3761,8 @@ impl Mind {
                     Err(why) => eprintln!("pai-mind: earlier lines not told whose: {why}"),
                 }
             }
+            let said_by = said_by.into_iter().map(|one| one.by_now(world.as_ref()));
+            let said_by = together(said_by.collect(), world.as_ref());
             let last = said_by.len() - 1;
             for (n, (by, heard)) in said_by.into_iter().enumerate() {
                 // One whose face was given a name only while the lamp answered is known now.
@@ -5698,10 +5785,11 @@ impl Mind {
         Some(kept.by.clone())
     }
 
-    /// The number of the voice that said `line`, where no face was seen saying it. Blocking.
+    /// The number of the voice that said `line`, where no face was seen saying it and it is known. Blocking.
     pub(crate) fn voice_said(&self, line: &str) -> Option<u64> {
         let heard = self.senses.heard_line(line)?;
-        heard.sound.filter(|_| heard.face.is_none())?.voice
+        let sound = heard.sound.filter(|_| heard.face.is_none())?;
+        pai_msgs::HeardSound::surely(sound.voice, sound.sure)
     }
 
     /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
@@ -6372,6 +6460,10 @@ fn told_rounds(rounds: &[Round]) -> String {
 /// The most times one answer asks the model: a bound against one that never stops calling, far above
 /// what an ask takes.
 pub const MOST_ROUNDS: usize = 8;
+
+/// What goes on an answer's words as they stop for a call or a look back ([`Mind::whole_so_far`]): no
+/// words, so whoever joins the pieces has the same answer. Said aloud, it is `TalkPiece::whole_so_far`.
+pub(crate) const WHOLE_SO_FAR: &str = "";
 
 /// Why an answer isn't shown what it has done, none where it is, once its words are out ([`Mind::left_undone`]): one to a person's line,
 /// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from

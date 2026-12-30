@@ -3,11 +3,14 @@ use crate::{
     card::{self, Card},
     log,
     microphone::{self, Block, Gate, Hears},
+    pair::Pairs,
     speaker_check::Check,
 };
 use pai_audio::{BLOCK_MS, CAPTURE_RATE, device::CaptureDevice};
-use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
-use pai_msgs::{Audio, Diagnostic, GateSenses, Level, MicrophoneSound, SpeakerPlay, SpeakerPlayed};
+use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us, service::Server};
+use pai_msgs::{
+    Audio, Diagnostic, GateSenses, Level, MicrophoneSound, SpeakerPlay, SpeakerPlayed, sound_pair,
+};
 use std::{
     io,
     sync::{
@@ -34,6 +37,39 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
         bus.subscribe_from(topic, NAME, of, writers)
     } else {
         bus.subscribe_typed(topic, NAME, of)
+    }
+}
+
+/// Hands `pai-stop` the last seconds of the microphone and of the speaker, for each ask, until `over`. It never ends the
+/// program: without it a stop word is heard as ever, and only not looked at again.
+fn gives_pairs(mut asks: Server, pairs: &Pairs, over: &AtomicBool) {
+    while !over.load(Ordering::Relaxed) {
+        let ask = match asks.recv(LOOK) {
+            Ok(Some(ask)) => ask,
+            Ok(None) => continue,
+            // Of one caller: the next look takes the next.
+            Err(error) => {
+                log(&format!("{}: {error}", sound_pair::SERVICE));
+                thread::sleep(LOOK);
+                continue;
+            }
+        };
+        let asked = serde_json::from_value::<sound_pair::SoundPair>(ask.body.clone());
+        let both = asked.map_err(|error| error.to_string()).and_then(|asked| {
+            let both = pairs.until(asked.until_us);
+            both.map(|both| (asked, both))
+                .ok_or(sound_pair::NONE.into())
+        });
+        let done = match both {
+            Ok((asked, (heard, played))) => {
+                let attached = sound_pair::attached(&heard, &played);
+                asks.reply_attached(ask, Ok(serde_json::json!(asked)), Some(&attached))
+            }
+            Err(why) => asks.reply(ask, Err(why)),
+        };
+        if let Err(error) = done {
+            log(&format!("{}: not answered: {error}", sound_pair::SERVICE));
+        }
     }
 }
 
@@ -157,6 +193,14 @@ pub fn serve<D: CaptureDevice>(
     let mut asks = from(bus, SpeakerPlay::TOPIC, SpeakerPlay::TYPE, writers)?;
 
     let mut check = Check::on(bus)?;
+    let pair_asks = Server::bind_private(
+        bus,
+        sound_pair::SERVICE,
+        sound_pair::TYPE,
+        NAME,
+        sound_pair::CALLERS,
+    );
+    let pairs = Pairs::default();
 
     let gate = Gate::default();
     let refused = AtomicU64::new(0);
@@ -169,7 +213,7 @@ pub fn serve<D: CaptureDevice>(
     log(&format!("started, listening to {microphone}"));
 
     thread::scope(|scope| {
-        let (over, gate, refused) = (&over, &gate, &refused);
+        let (over, gate, refused, pairs) = (&over, &gate, &refused, &pairs);
         let (speaker_counts, microphone_counts) = (&speaker_counts, &microphone_counts);
         let named = |name: &str| thread::Builder::new().name(name.into());
         let reader = move || -> io::Result<()> {
@@ -210,13 +254,24 @@ pub fn serve<D: CaptureDevice>(
             let heard = |block| {
                 let _ = tells.send(Told::Heard(Box::new(block)));
             };
-            microphone::run::<D>(microphone, gate, &reference, heard, microphone_counts, over)
+            let counts = microphone_counts;
+            microphone::run::<D>(microphone, gate, &reference, pairs, heard, counts, over)
                 .map_err(|error| io::Error::other(error.to_string()))
         };
         let result = (|| {
             let reader = named("speaker-play").spawn_scoped(scope, reader)?;
             let speaker = named("speaker").spawn_scoped(scope, speaker)?;
             let hears = named("microphone").spawn_scoped(scope, hears)?;
+            // Without it no stop word is looked at again; the lamp still speaks and hears.
+            let answers = pair_asks.and_then(|asks| {
+                named("sound-pair").spawn_scoped(scope, move || gives_pairs(asks, pairs, over))
+            });
+            if let Err(error) = answers {
+                log(&format!(
+                    "{}: nobody is answered: {error}",
+                    sound_pair::SERVICE
+                ));
+            }
             let mut reported: Option<Instant> = None;
             while !stop.load(Ordering::Relaxed) {
                 // A thread that ended says why below.

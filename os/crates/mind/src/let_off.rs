@@ -218,7 +218,7 @@ impl Mind {
         }
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
-        let by = (&line.face, line.voice);
+        let by = (&line.face, line.told_apart_by());
         let theirs = line.said().theirs().pieces.into_iter();
         let now: Vec<_> = (theirs)
             .map(|piece| {
@@ -251,10 +251,13 @@ impl Mind {
             let answer = answer.await.ok().flatten()?;
             (!answer.trim().is_empty()).then(|| over(&answer, most))
         });
+        // Their voice stays known behind a word nobody can tell the voice of: else the next one's line would be taken for theirs.
+        // Not their face: one they no longer show would part them from their own next word.
+        let known = prior.as_ref().and_then(|one| one.voice);
         open.push(Open {
             turn,
             face: line.face.clone(),
-            voice: line.voice,
+            voice: line.told_apart_by().or(known),
             said,
             forgot_us,
             asking: asking.clone(),

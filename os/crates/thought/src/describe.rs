@@ -5,7 +5,7 @@
 //! mistake in them would be read as something seen. What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
 use crate::record::labelled;
-use crate::stream::{Call, Frame, Who, ago, for_how_long, quoted, with_pictures};
+use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::head_settle::Pose;
 use serde_json::json;
@@ -59,10 +59,15 @@ pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
 }
 
 /// What is different in one place, in the model's own words, and how long ago it had last looked there and found nothing else. The whole description says
-/// it among everything that was there before, and the day alone has that.
+/// it among everything that was there before, and the day alone has that. Of what kind it is the model says beside it, with a yes or a no each: in an office
+/// four in five of these said only how a colleague sat now or who walked by, and each asked the thinking what it wants to do (28 Dec, #13080).
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
     pub what: String,
+    /// Whether a thing is different: it came, is gone, lies somewhere else, or is open, lit or done now. So it is where the answer doesn't say.
+    pub thing: bool,
+    /// Whether somebody came into the picture or went out of it.
+    pub who: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -119,10 +124,12 @@ pub struct Said {
     /// Absent when it said neither yes nor no.
     pub changed: Option<bool>,
     pub new: Option<String>,
+    pub thing: Option<bool>,
+    pub who: Option<bool>,
     pub seen: Option<String>,
 }
 
-/// Reads the `changed:`, `new:` and `seen:` lines that end the answer, as the stream's own records are
+/// Reads the `changed:`, `new:`, `thing:`, `who:` and `seen:` lines that end the answer, as the stream's own records are
 /// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
 /// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
@@ -136,13 +143,17 @@ pub fn read(answer: &str) -> Said {
             Some((label, rest)) if label == "new" && said.new.is_none() => {
                 said.new = Some(rest.to_owned());
             }
+            Some((label, rest)) if label == "thing" && said.thing.is_none() => {
+                said.thing = yes_or_no(rest);
+            }
+            Some((label, rest)) if label == "who" && said.who.is_none() => {
+                said.who = yes_or_no(rest);
+            }
             Some((label, rest)) if label == "changed" && said.changed.is_none() => {
-                let word = rest.trim_matches(|c: char| !c.is_alphanumeric());
-                said.changed = match word {
-                    word if word.eq_ignore_ascii_case("yes") => Some(true),
-                    word if word.eq_ignore_ascii_case("no") => Some(false),
-                    _ => break,
-                };
+                said.changed = yes_or_no(rest);
+                if said.changed.is_none() {
+                    break;
+                }
             }
             _ => break,
         }
@@ -152,6 +163,18 @@ pub fn read(answer: &str) -> Said {
     said
 }
 
+/// The yes or the no an answer begins with, whatever stands behind it.
+fn yes_or_no(text: &str) -> Option<bool> {
+    let word = text
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())?;
+    match word {
+        word if word.eq_ignore_ascii_case("yes") => Some(true),
+        word if word.eq_ignore_ascii_case("no") => Some(false),
+        _ => None,
+    }
+}
+
 struct Running {
     call: Call,
     /// The picture it is asked about.
@@ -159,6 +182,7 @@ struct Running {
     at_ms: u64,
     asked: Instant,
     who: Who,
+    somebody: bool,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
 }
@@ -180,6 +204,10 @@ struct Place {
     /// When that was taken on the wall clock.
     at_ms: u64,
     who: Who,
+    /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
+    somebody: bool,
+    /// They have left since: nobody was here.
+    left: bool,
     /// When the last picture of it was taken that showed this or nothing else.
     looked_us: u64,
 }
@@ -190,8 +218,9 @@ pub struct Describer {
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
-    /// Who is in view now ([`Self::in_view`]).
+    /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
+    somebody: bool,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
@@ -206,16 +235,33 @@ impl Describer {
             cost: Cost::default(),
             began_us: None,
             who: Who::default(),
+            somebody: false,
             places: Vec::new(),
             within: WITHIN,
         }
     }
 
     /// Who is in view now. A picture of somebody who gave way to somebody else is let go: nobody's goes out beside
-    /// another's. While nobody is there they stay: what came meanwhile is new when it looks there.
-    pub fn in_view(&mut self, who: Who) {
-        self.places.retain(|place| !place.who.gave_way_to(&who));
-        self.who = who;
+    /// another's. While nobody is there they stay: what came meanwhile is new when it looks there. Whoever comes then may be somebody
+    /// else, and by a body alone nobody can say, before or after: only one it knows again keeps their picture. That nobody was *here* counts,
+    /// not that the picture was empty, as it is while the head is turned away.
+    pub fn in_view(&mut self, view: &View) {
+        let (who, somebody) = (Who::of(&view.world), view.sees_somebody());
+        // By the world's own word too: in an empty room a faint body comes and goes, 663 of a day's 814 with nobody here in the minute behind
+        // it, and by each of those every picture would go (Reviewer 1 on #13122, 29 Dec).
+        let back = somebody && !view.nobody_here;
+        for place in &mut self.places {
+            place.left |= place.somebody && view.nobody_here && !somebody;
+        }
+        self.places.retain(|place| {
+            let another = place.left && back && !place.who.is_there_again(&who);
+            !another && !place.who.gave_way_to(&who)
+        });
+        // Whoever is back is there as before, and may leave anew.
+        for place in &mut self.places {
+            place.left &= !back;
+        }
+        (self.who, self.somebody) = (who, somebody);
     }
 
     /// A new picture at `now_us`, taken at `at_ms` on the wall clock: described if none is being
@@ -268,6 +314,7 @@ impl Describer {
             at_ms,
             asked: Instant::now(),
             who: self.who.clone(),
+            somebody: self.somebody,
             beside,
         });
         self.cost.asked += 1;
@@ -285,6 +332,7 @@ impl Describer {
             at_ms,
             asked,
             who,
+            somebody,
             beside,
             ..
         } = self.running.take()?;
@@ -308,6 +356,8 @@ impl Describer {
                 Ok(Said {
                     seen: Some(text),
                     new,
+                    thing,
+                    who: came,
                     ..
                 }),
                 _,
@@ -321,6 +371,8 @@ impl Describer {
                     },
                     at_ms,
                     who,
+                    somebody,
+                    left: false,
                     looked_us: at_us,
                 });
                 if self.places.len() > MOST_PLACES {
@@ -331,6 +383,8 @@ impl Describer {
                     text,
                     new: new.zip(beside).map(|(what, beside)| New {
                         what,
+                        thing: thing.unwrap_or(true),
+                        who: came.unwrap_or(false),
                         at_us,
                         within_us: beside.within_us,
                     }),
@@ -466,6 +520,47 @@ mod tests {
         assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
     }
 
+    /// What is different is told whatever it is. A thing, who came or went, and how somebody sits now are kept apart by the model's own yes and no.
+    #[tokio::test]
+    async fn what_is_different_is_told_and_of_what_kind_it_is() {
+        let (_model, mut describer) = describer(&[
+            "seen: Somebody at a desk.",
+            "changed: yes\nnew: they lean back\nthing: no\nwho: no\nseen: Somebody.",
+            "changed: yes\nnew: somebody at the door\nthing: No.\nwho: yes, at the door\nseen: Two.",
+            "changed: yes\nnew: a cup by the keyboard\n**thing:** yes\n**who:** no\nseen: A cup.",
+            "changed: yes\nnew: a cup is gone\nseen: A desk.",
+            "changed: yes\nnew: somebody left, the desk is empty\nthing: yes\nwho: yes\nseen: A desk.",
+        ]);
+        let mut all = Vec::new();
+        for n in 0..6 {
+            let at_us = n * 60 * S;
+            assert!(describer.show(&frame(at_us, n as u8), at_us, n));
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            let mut fresh = crate::stream::Fresh::default();
+            if let Some(new) = &new {
+                fresh.saw(new);
+            }
+            let told = fresh.looked.pop().map(|(_, told)| told);
+            assert_eq!(told.is_some(), n > 0);
+            all.push((fresh.new, fresh.passed, new.map(|new| new.what)));
+        }
+        let what = |what: &str| Some(what.to_owned());
+        assert_eq!(
+            all,
+            [
+                (false, false, None),
+                (false, false, what("they lean back")),
+                (false, true, what("somebody at the door")),
+                (true, false, what("a cup by the keyboard")),
+                // It doesn't say, so it may be one.
+                (true, false, what("a cup is gone")),
+                (false, true, what("somebody left, the desk is empty")),
+            ]
+        );
+    }
+
     /// Since when it is there: since it last looked, also where that look found nothing new and wrote nothing down.
     #[tokio::test]
     async fn what_is_new_came_after_the_last_look_and_not_after_the_last_words() {
@@ -571,13 +666,17 @@ mod tests {
     /// Who was in the older picture may leave, and join; once somebody else is there in their place it is let go.
     #[tokio::test]
     async fn nobodys_picture_goes_out_beside_anothers() {
-        let who = |people: serde_json::Value| Who::of(&json!({ "people": people }));
+        let who = |people: serde_json::Value| View {
+            people: people.as_array().unwrap().len() as u8,
+            world: json!({ "people": people }),
+            ..View::default()
+        };
         let (one, known) = (
             json!([{"face": {"n": 4}, "person": null}]),
             json!([{"face": {"n": 4}, "person": "ana"}]),
         );
         let (model, mut describer) = describer(&["seen: A cup.", "changed: no", "seen: A cup."]);
-        describer.in_view(who(one));
+        describer.in_view(&who(one));
         assert!(describer.show(&frame(0, 1), 0, 1));
         ended(&mut describer).await;
         for still in [
@@ -585,11 +684,11 @@ mod tests {
             json!([]),
             json!([{"face": {"n": 4}}, {"face": {"n": 5}}]),
         ] {
-            describer.in_view(who(still));
+            describer.in_view(&who(still));
         }
         assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
         ended(&mut describer).await;
-        describer.in_view(who(json!([{"face": {"n": 6}, "person": "ben"}])));
+        describer.in_view(&who(json!([{"face": {"n": 6}, "person": "ben"}])));
         assert!(describer.show(&frame(40 * S, 3), 40 * S, 3));
         ended(&mut describer).await;
         let asked = model.asked.lock().unwrap();
@@ -597,6 +696,66 @@ mod tests {
             .map(|asked| asked.contains(&frame(0, 1).data_url()))
             .collect();
         assert_eq!(older, [true, true, false]);
+    }
+
+    /// Nobody was here, and then somebody is: by a body without a face, before or after, nobody can say that it's the same one, so the older
+    /// picture goes. One it knows again keeps it, and so does whoever was only out of the picture as the head was turned away.
+    #[tokio::test]
+    async fn who_sits_there_with_no_face_may_be_somebody_else() {
+        let view = |people: serde_json::Value, body: bool, nobody_here: bool| View {
+            people: people.as_array().unwrap().len() as u8,
+            nobody_here,
+            world: json!({"people": people, "signals": {"body": body.then_some(json!({"score": 0.8}))}}),
+            ..View::default()
+        };
+        let back = || view(json!([]), true, false);
+        let ana = |n: u64| view(json!([{"face": {"n": n}, "person": "ana"}]), true, false);
+        let one = || view(json!([{"face": {"n": 4}, "person": null}]), true, false);
+        let (nobody, away) = (view(json!([]), false, true), view(json!([]), false, false));
+        for (what, was, between, now, kept) in [
+            (
+                "a back, and a back after nobody was here",
+                back(),
+                &nobody,
+                back(),
+                false,
+            ),
+            ("a back, and then a face", back(), &nobody, one(), false),
+            ("a face, and then a back", one(), &nobody, back(), false),
+            ("the head was turned away", back(), &away, back(), true),
+            (
+                "ana, and ana again by another number",
+                ana(4),
+                &nobody,
+                ana(9),
+                true,
+            ),
+            (
+                "a faint body where the world has nobody",
+                back(),
+                &nobody,
+                view(json!([]), true, true),
+                true,
+            ),
+            (
+                "nobody is there yet: what came is new",
+                back(),
+                &nobody,
+                view(json!([]), false, true),
+                true,
+            ),
+        ] {
+            let (model, mut describer) = describer(&["seen: A cup.", "seen: A cup."]);
+            describer.in_view(&was);
+            assert!(describer.show(&frame(0, 1), 0, 1), "{what}");
+            ended(&mut describer).await;
+            describer.in_view(between);
+            describer.in_view(&now);
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2), "{what}");
+            ended(&mut describer).await;
+            let asked = model.asked.lock().unwrap();
+            assert_eq!(asked[1].contains(&frame(0, 1).data_url()), kept, "{what}");
+        }
     }
 
     /// One at a time and no oftener than [`EVERY`]. The next is shown the picture last written
@@ -650,8 +809,8 @@ mod tests {
     fn only_the_labelled_lines_are_read() {
         let said = |changed, seen: Option<&str>| Said {
             changed,
-            new: None,
             seen: seen.map(str::to_owned),
+            ..Said::default()
         };
         for (answer, want) in [
             (

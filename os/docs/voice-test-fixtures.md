@@ -1,5 +1,7 @@
 # Voice fixtures on a loaded development host
 
+> **Version note.** Reproduce these `pai-voice` checks only on the revision they describe. See [current virtual lamp checks](brain-v3-try.md).
+
 Task [#739](https://github.com/autonomous-ai/physical-ai/issues/739) concerns host
 tests, not a change to the lamp's timing policy. `scenario_clock` and the
 fixture helpers are compiled only under `cfg(test)`. There is no runtime

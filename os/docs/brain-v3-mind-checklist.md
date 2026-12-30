@@ -1,6 +1,8 @@
 # Brain v3: the mind's checklist
 
-Part of [Brain v3](brain-v3.md), step one. Today about 170 rules sit around the voice's model call: they decide whether a line is answered, which tool runs and many of the sentences (design, section 1, prefrontal cortex). This page lists every one of them, one row each, with the case it fixes and its fate when `pai-mind` takes the thinking over. It's a draft: the fates are a proposal until the PM confirms them.
+> **Version note.** The file names and owners below record the original migration from `pai-voice`. See [current Software V3 program responsibilities](programs/README.md).
+
+Part of [Brain v3](brain-v3.md), step one. At the start of the migration about 170 rules surrounded the voice model call. They decided whether a line is answered, which tool runs and many of the sentences (design, section 1, prefrontal cortex). This page lists every one of them, one row each, with the case it fixes and its fate when `pai-mind` takes the thinking over. It's a draft: the fates are a proposal until the PM confirms them.
 
 **Where the rows come from.** The 171 A and B rows of [the old-rules audit](cleanup-1214/old-rules-audit.md): A rules decide whether speech or a touch starts a turn, and B rules shape the answer. That's the design's 170. The audit's 66 C rows (things the lamp does by itself: greetings, nudges, idle moves) aren't around the model call. They belong to the impulses, the choice and the needs (pieces 4, 5 and 8), and they aren't here. Rows are numbered in the audit's order, A and B together, and named as the audit names them.
 
