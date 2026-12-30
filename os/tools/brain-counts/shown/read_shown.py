@@ -4,6 +4,7 @@
     read_shown.py pictures SHOWN BUS...       SHOWN: `shown.jsonl`. BUS: a record with mind/state and world/state, plain or packed. For "our Qwen, asked with a picture"
     read_shown.py words SHOWN RECORD          RECORD: the folder with `day.*.jsonl` of that build's memory. For "reading words"
     read_shown.py --test
+    read_shown.py pictures rehearsal.jsonl BUS of 30 Dec, 3:00 to 3:12     before the evening: nothing was shown then, so `named` must be 0. Does it find `saw`, and seconds that can be so, in a real record?
 
 **It prints words of the lamp's, and only of a time in which nobody was in view:** a thing during which somebody was is set aside, its words left out.
 
