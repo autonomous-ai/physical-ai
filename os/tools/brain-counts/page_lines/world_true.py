@@ -18,8 +18,8 @@
 A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the picture tall; one that is neither may count or not. Where `world/state` wasn't recorded nothing is a case.
 **An occasion** is what makes a kind count, ten of them (the PM's ruling, 8202193815): one talk, one coming and going. A new one begins where no case of the kind had come for a minute; for the ages and the air, which go on by themselves, with each ten minutes. The share stays that of the cases.
 **Who comes and goes is parted by the stretch and not by its cases:** somebody who sits there and turns away for two seconds every now and then has left seventeen times in twenty minutes else, and three who sit together are eighteen full rooms. A new occasion
-of the first two begins once the eyes had looked for more than a minute and seen no face at all, and one of a full room once they hadn't seen three. Only time they did look counts, looks no more than two seconds apart, as for the ages: what a hole in the
-record hides can be somebody who sat there (Learn, 30 Dec, 8206701701 on #13196). So a kind can come out with fewer occasions than its changes give, or with more: three who are two for a whole minute, again and again, are that many full rooms. A case is still each time the number changes. How many there'd be by the cases alone stands below.
+of the first two begins once a whole minute without any face has been seen, and one of a full room once it was one with fewer than three (Stage's ruling, 8206820708 on #13196). Seen: looks no more than two seconds apart, as for the ages, since the eyes look every 0.6 s into an empty
+room. A hole in the record begins the minute anew: what it hides can be somebody who sat there (Learn). A case is still each time the number changes; how many occasions there'd be by the cases alone stands below.
 For completed speech with zero letters played, an exact `self.last` match from 150 ms before the event through 500 ms after also counts.
 The subtotal includes only cases without an on-time match in `happened`. The remaining misses are split by letters played and whether the same end is in `self.last`. An absent count is unknown.
 A completed talk with letters played may be told under a different ask. A moment's mind/decision links the talk's id (cause_id) to its voice asks (says).
@@ -439,14 +439,18 @@ def stretches(looks):
     """{kind: when each stretch began} of the kinds that go by the faces in view, from [(when, (surely, at most))]."""
     out = {}
     for kinds, least in ((("who is here", "who has left"), 1), (("a full room",), 3)):
-        began, without, last = [], None, None
+        began, since, last, over = [], None, None, True
         for at, (_, high) in looks:
+            if since is not None:
+                if at - last > 2_000:
+                    since = at        # a hole: the minute begins anew
+                over = over or at - since >= 60_000
             if high >= least:
-                if without is None or without > 60_000:
+                if over:
                     began.append(at)
-                without = 0
-            elif without is not None and at - last <= 2_000:
-                without += at - last
+                since, over = None, False
+            elif since is None:
+                since = at
             last = at
         out.update(dict.fromkeys(kinds, began))
     return out
@@ -554,9 +558,15 @@ def test():
     assert sat(lambda s: s >= 5 and s % 70 >= 2) == {"who is here": (18, 1), "who has left": (17, 1)}
     assert sat(lambda s: s % 130 < 40)["who has left"] == (9, 9) and sat(lambda s: 0 if s < 5 else 2 if s % 70 < 2 else 3) == {"a full room": (35, 1)}
     assert sat(lambda s: 3 if s % 130 < 40 else 2)["a full room"] == (18, 10)
-    # Learn's, 30 December: a face for 8 s, two seconds of an empty room and then no look for 70 s; the same with the empty room seen; two of three for a minute and no longer, and for a little more.
-    assert sat(lambda s: None if s % 80 >= 10 else s % 80 < 8, 800)["who has left"] == (10, 1) and sat(lambda s: s % 80 < 8, 800)["who has left"] == (10, 10)
-    assert sat(lambda s: 3 if s % 80 < 20 else 2, 800)["a full room"][1] == 1 and sat(lambda s: 3 if s % 81 < 20 else 2, 800)["a full room"][1] == 10
+    # Learn's, 30 December: a face for 8 s, two seconds of an empty room and then no look for 70 s; the same with the empty room seen; two of three for just a minute, and for a little less; an empty room with a hole in it, that is no minute on either
+    # side, and one that had been a whole minute before the hole.
+    left = lambda count, seconds=800: sat(count, seconds)["who has left"]
+    assert left(lambda s: None if s % 80 >= 10 else s % 80 < 8) == (10, 1) and left(lambda s: s % 80 < 8) == (10, 10)
+    assert sat(lambda s: 3 if s % 80 < 20 else 2, 800)["a full room"][1] == 10 and sat(lambda s: 3 if s % 79.75 < 20 else 2, 800)["a full room"][1] == 1
+    hole = lambda first, second: lambda s: None if 10 + first <= s < 80 + first else s < 10 or 80 + first + second <= s < 100 + first + second
+    assert left(hole(31, 31), 300)[1] == 1 and left(hole(59, 59), 300)[1] == 1 and left(hole(61, 5), 300)[1] == 2 == left(hole(5, 61), 300)[1]
+    slow = [(t + n * 600, (int(n < 9 or 120 < n < 130),) * 2) for n in range(200)]
+    assert len(stretches(slow)["who has left"]) == 2, "an empty room is looked at every 0.6 s"
     # Learn's, 29 December: a forget nobody carried out; a line that has only its id; dust of 0.0; two looks and then none; an answer that comes after a hole.
     old = {"happened": {"forgot_us": 5, "entries": [{"ref": "l-1", "at_us": 9, "heard": {"words": "x"}}]}}
     ten = [(t + n * 100, old) for n in range(50)]
