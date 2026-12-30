@@ -12,15 +12,15 @@ This page gives each of the three facts a place for its third answer. It adds no
 
 | `world/state` | meaning |
 |---|---|
-| `people[].turned: "to"` | seen turned to the lamp |
-| `people[].turned: "away"` | seen turned away |
+| `people[].turned: "to"` | seen looking at the lamp: by the eyes where those were read, else by the head |
+| `people[].turned: "away"` | seen not looking at it, the same way: a turned head, or somebody who faces it and reads their screen |
 | *absent* | the eyes couldn't tell |
 | `people[].facing` | as today for every reader: true only with `"to"` |
 
 - **What the lamp itself reads, `news` and `happened`:** both kinds come only from a turn that was seen, from the one to the other. Losing sight of which way they are turned is none, and neither is finding the same again.
 - **`world/events`, which programs read:** as today, by `facing`. Released programs pause at `facing_away`, and the event says there what the state says.
 - **A new face** that is turned away was never turned to the lamp: no event, as today.
-- **The judge** is told "turned away" only of `"away"`. With nothing known it gets no line about it: that is the form it has today for a voice without a face. What was seen *before* the eyes lost it isn't told as so while they spoke, also of somebody who has left the picture since: the turn itself says since when they couldn't tell (`unsure_us`, [0.509](contract/0.509.md)).
+- **The judge** is told "wasn't looking at you" only of `"away"`. With nothing known it gets no line about it: that is the form it has today for a voice without a face. What was seen *before* the eyes lost it isn't told as so while they spoke, also of somebody who has left the picture since: the turn itself says since when they couldn't tell (`unsure_us`, [0.509](contract/0.509.md)).
 
 ## 2. Whether the eyes saw who said a line
 
@@ -50,7 +50,7 @@ It goes from the sense's message to the text that the decision reads, not to a f
 
 | | yes | no | couldn't tell | corrected |
 |---|---|---|---|---|
-| turned | "was facing you" | "is turned away from you" | no word about it | from couldn't tell to away: the new one, once |
+| turned | "was facing you" | "wasn't looking at you" | no word about it | from couldn't tell to away: the new one, once |
 | who said it (on the line; the judge's words wait for the count) | `face` | `nobody_in_view`, and who it wasn't | absent | the lips read after the line's end: the new one |
 | drinking | "You last saw them drink 5 min ago" | "You have not seen them drink …, in which your eyes were on them for 25 min in all" | "… for 1 min in all" | – |
 
