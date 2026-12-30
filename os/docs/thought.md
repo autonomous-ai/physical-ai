@@ -500,6 +500,11 @@ moment, like a frame, and never makes a step a change.
 reading was had, and is passed over; but where the better words showed that it was for somebody else after all, it is so from then on,
 in the moment and in the time so far.
 
+**Whether one of its skills fits is asked behind a thought** (`Stream::fits`, 30 December, #13196): once a thought has come whole, and only where something it would be told
+has changed since it was asked last. So at most once for each thought; a thought that failed or was let go brings none. Something new while the question is out ends it as before, and it is asked
+anew with that. A skill that got "none" and is due still is asked about behind the next thought. Until then each change asked by itself, 557 to 761 an hour among people, and the same moment asked five
+times named the skill it had picked in 36 of 175 answers.
+
 **It asks its model only when something is new** (`Stream::what_is_new`, the product owner on 30 December: "detect if there's a change in the world
 state, then we process this. Otherwise we don't have to do anything", #13196). Until then one thought began as the last one ended, 650 to 980 an hour,
 and 6 to 8 in 10 had nothing new before them. The lamp looks, listens and breathes as before; all of that is on the lamp. A thought begins by the first of these that
