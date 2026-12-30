@@ -1243,7 +1243,7 @@ fn run(args: Args) -> Result<(), String> {
         if let Some(wall_ms) = pai_mind::clock::wall_ms()
             && let Some(kept) = seen.as_ref().and_then(|seen| seen.waited_for(wall_ms))
         {
-            stream.takes_up_waits(&kept, pai_bus::monotonic_us(), wall_ms);
+            stream.takes_up_waits(&kept, pai_mind::clock::now_us(), wall_ms);
         }
         // What each step was given and answered, handed to memory to keep for a day (contract 0.124).
         match DayRecord::open(&asks, SOURCE, |line| eprintln!("pai-thought: {line}")) {
