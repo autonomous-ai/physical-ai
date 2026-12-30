@@ -202,8 +202,13 @@ def side(sha, since, until, record, names, other=None):
         rows[what] = {"mean": mean, "begun": begun.rate(many), "answered": begun.rate(len(its)), "read": read, "anew": None if read is None else read * shares.get(what, 1.0), "wrote": None if wrote is None else begun.rate(wrote), "pictures": None if pictures is None else begun.rate(pictures)}
     spans, asked, failed, steps = behind_failed(record, since, until)
     good = (until - since - sum(b - a for a, b in spans)) / 3_600_000
-    outside = {what: sum(not any(a <= at < b for a, b in spans) for at in (asked.get(what, []) if what in RECORDED else when[what])) for what in rows}
-    fair = {"hours": good, "failed": failed, "steps": steps, "begun": {what: n / good if good else 0 for what, n in outside.items()}}
+    def is_good(at):
+        return not any(a <= at < b for a, b in spans)
+    outside = {what: sum(map(is_good, asked.get(what, []) if what in RECORDED else when[what])) for what in rows}
+    # The mean of those answered in good time alone: what a failed stretch cost each says nothing of the rest (dev.sh, 8217372343). None there: not known, unless none was answered at all.
+    answered = {what: [one[1] for one in kinds.get(what, []) if is_good(one[5])] for what in rows}
+    means = {what: (None if None in its else sum(its) / len(its)) if its else None if kinds.get(what) or not other else other["fair"]["mean"].get(what) for what, its in answered.items()}
+    fair = {"hours": good, "failed": failed, "steps": steps, "mean": means, "begun": {what: n / good if good else None for what, n in outside.items()}}
     every = {key: sum(row[key] or 0 for row in rows.values()) for key in KEYS}
     unknown = {key for key in KEYS if any(row[key] is None for row in rows.values())}
     return {"sha": sha, "rows": rows, "all": every, "unknown": unknown, "wrong": wrong, "fair": fair, "elsewhere": elsewhere, "news": news(record, since, until), "minutes": minutes(names, since, until), "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000, "record": begun}
@@ -239,17 +244,23 @@ def tell(sides):
                 said[what] = saved["read"]
     print("\n**In good time, without what lies behind a failed thought:** " + " · ".join(f"{one['sha'][:10]} {60 * one['fair']['hours']:.1f} of {60 * one['hours']:.1f} min, {one['fair']['failed']} of {one['fair']['steps']} thoughts failed" for one in sides))
     print("\n| our Qwen, a good hour | build | begun | less by | tokens read | less by |\n|---|---|---:|---:|---:|---:|")
+    timed = all(one["fair"]["hours"] > 0 for one in sides)
+    if not timed:
+        print("| **one side has no good time at all: nothing is compared** | | | | | |")
     for what in [*order, None]:
         was = None
         for one in sides:
-            of = [what] if what is not None else [name for name in one["rows"]]
-            sent = sum(one["fair"]["begun"].get(name, 0) for name in of)
-            read = None if any(one["fair"]["begun"].get(name) and one["rows"][name]["mean"] is None for name in of) else sum(one["fair"]["begun"][name] * one["rows"][name]["mean"] for name in of if one["fair"]["begun"].get(name))
-            saved = lambda now, then: "" if was is None else "–" if not whole or now is None or not then else f"{100 * (1 - now / then):.0f} of 100"  # noqa: B023,E731
-            if what is None or max(side["fair"]["begun"].get(what, 0) for side in sides) >= 100:
-                print(f"| {'**all**' if what is None else what} | {one['sha'][:10]} | {show(sent)} | {saved(sent, was and was[0])} | {show(read)} | {saved(read, was and was[1])} |")
+            fair, of = one["fair"], [what] if what is not None else list(one["rows"])
+            sent = sum(fair["begun"].get(name, 0) for name in of) if fair["hours"] > 0 else None
+            read = None if sent is None or any(fair["begun"].get(name) and fair["mean"][name] is None for name in of) else sum(fair["begun"][name] * fair["mean"][name] for name in of if fair["begun"].get(name))
+            saved = [""] * 2 if was is None else ["–" if not whole or not timed or now is None or not then else f"{100 * (1 - now / then):.0f} of 100" for now, then in zip((sent, read), was)]
+            if what is None or max(side["fair"]["begun"].get(what) or 0 for side in sides) >= 100:
+                name = "**all**" if what is None else what + ("" if what in RECORDED else " *")
+                print(f"| {name} | {one['sha'][:10]} | {show(sent)} | {saved[0]} | {show(read)} | {saved[1]} |")
             was = was or (sent, read)
-            one["fair"].setdefault("all", {})[what] = (sent, read)
+            fair.setdefault("all", {})[what] = (sent, read)
+            fair.setdefault("saved", {})[what] = saved
+    print("\nTokens: the mean of those answered in good time, times those begun in it. Rows with a * go by the time they ended.")
     print("\nOn the talk's service, not counted: " + " · ".join(f"{one['sha'][:10]} {sum(one['elsewhere'].values()) / one['hours']:.0f} an hour" for one in sides))
     print("\n## What became of those in the record (dev.sh)\n")
     picture_meter.compare([(one["sha"], one["record"]) for one in sides])
@@ -352,6 +363,24 @@ def test():
         tell([whole, failing])
         assert round(whole["fair"]["begun"]["a step"]) == round(failing["fair"]["begun"]["a step"]) == 180 and round(failing["rows"]["a step"]["begun"]) == 135
         assert whole["fair"]["hours"] == 1 and round(whole["fair"]["all"]["a step"][1]) == round(whole["rows"]["a step"]["read"])
+        # dev.sh's two (8217372343). No good time at all is no saving; and every other thought fails, with ten times the tokens for a skill's question in those stretches.
+        def failing_ones(name, which):
+            folder, journal_ = play(os.path.join(top, name), 20)
+            kept = [json.loads(line) for line in (folder / "day.1.jsonl").read_text().splitlines()]
+            kept += [{"by": "stream", "what": "answered", "id": row["id"], "at_ms": row["at_ms"] + 3_000, "facts": {"round": 1, "ended": "failed" if which(row["at_ms"]) else "whole"}} for row in kept if (row.get("facts") or {}).get("cause") == "clock"]
+            (folder / "day.1.jsonl").write_text("\n".join(map(json.dumps, kept)))
+            lines = []
+            for line in pathlib.Path(journal_).read_text().splitlines(True):
+                bad = which(int(float(line.split(" ", 1)[0]) * 1000) // 20_000 * 20_000)
+                lines.append(line.replace("; 4000 tokens", "; 40000 tokens") if bad else line)
+            pathlib.Path(journal_).write_text("".join(lines))
+            return measured(name, folder, journal_)
+        none = failing_ones("none", lambda at: True)
+        tell([whole, none])
+        assert none["fair"]["hours"] == 0 and none["fair"]["all"][None] == (None, None) and all(one == ["–", "–"] for one in none["fair"]["saved"].values()), none["fair"]
+        half = failing_ones("half", lambda at: at // 20_000 % 2)
+        tell([whole, half])
+        assert round(half["fair"]["hours"], 2) == 0.5 and round(half["fair"]["all"]["whether a skill fits"][1]) == 720_000 and half["fair"]["saved"]["whether a skill fits"] == ["0 of 100"] * 2, half["fair"]
         broken = measured("hole", *play(os.path.join(top, "c"), 20, hole=True))
         assert broken["wrong"] and tell([old, broken])[None] is None
         still = os.path.join(top, "still.txt")
