@@ -16,7 +16,7 @@ use crate::speaker::{Mouth, SaidBy};
 use crate::under_way::UnderWay;
 use crate::{World, same};
 use pai_msgs::{
-    AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
+    AirDust, AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
     LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, PutRightWhat, SeenLight, SelfUnwell,
     SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
@@ -288,6 +288,8 @@ pub(crate) struct Grown {
     air_not_fitted_at: Option<u64>,
     /// The last reading that knew how it feels: when, how, and since when, once it was heard to turn.
     air_felt: Option<(u64, AirFeel, Option<u64>)>,
+    /// The last word on the fine dust, and when.
+    dust_was: Option<(u64, AirDust)>,
     /// Since when it has been stuffy at all, by that same reading, once that was heard to begin.
     stuffy_since: Option<u64>,
     /// Since when readings have come with no gap longer than `AIR_US` between them, known or not.
@@ -1360,6 +1362,19 @@ fn still_feels(felt: AirFeel, air: &AirState) -> AirFeel {
     }
 }
 
+/// How far the sensor's fine dust may be off, in µg/m³.
+const DUST_OFF_UG_M3: f32 = 5.0;
+
+/// The fine dust, where it `was` so a reading before: dusty by the reading, and no longer only once that is under the mark by more than it may be off. With one mark
+/// alone, 35, each tremble about it was other air to whoever waits for the air (#13196).
+fn still_dusty(was: Option<AirDust>, air: &AirState) -> Option<AirDust> {
+    let near = (air.pm2_5).is_some_and(|dust| dust > AirDust::DUSTY_ABOVE - DUST_OFF_UG_M3);
+    match (was, air.dust) {
+        (Some(AirDust::Dusty), Some(AirDust::NotElevated)) if near => was,
+        (_, now) => now,
+    }
+}
+
 impl World {
     /// `body/posture`, from `pai-posture`.
     pub fn posture(&mut self, posture: &BodyPosture, at_us: u64) {
@@ -1639,7 +1654,7 @@ impl World {
 
     /// `air/state`. Not knowing isn't a way the air feels: nothing turns to it, nor from it. So since when is told by the last
     /// reading that knew: no older than `AIR_US`, or than `AIR_HELD_US` when only unknown readings, none `AIR_US` apart,
-    /// came since (pai-air's hold over a breath). How it feels goes by [`still_feels`],
+    /// came since (pai-air's hold over a breath). How it feels goes by [`still_feels`], the dust by [`still_dusty`],
     /// and not by the reading alone.
     pub fn air(&mut self, air: &AirState, at_us: u64) {
         let gap = (self.grown.air).is_none_or(|(at, _)| at_us.saturating_sub(at) > AIR_US);
@@ -1656,6 +1671,10 @@ impl World {
         if let Some((_, felt, _)) = knew {
             air.feel = still_feels(felt, &air);
         }
+        let dust_was =
+            (self.grown.dust_was).filter(|(at, _)| at_us.saturating_sub(*at) <= AIR_HELD_US);
+        air.dust = still_dusty(dust_was.map(|(_, dust)| dust), &air);
+        self.grown.dust_was = air.dust.map(|dust| (at_us, dust)).or(dust_was);
         self.grown.air = Some((at_us, air));
         if air.feel == AirFeel::Unknown {
             return;

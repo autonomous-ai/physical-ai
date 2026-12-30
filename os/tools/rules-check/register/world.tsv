@@ -14,6 +14,7 @@ world/talk.rs QUIET_ENDS_RUN	signal	moved from pai-voice's room_told.rs with its
 world/view.rs ACCOUNT_US	plumbing	`AccountState::LASTS` in microseconds: past it nobody says that the account is signed out
 world/view.rs AIR_HELD_US	signal	pai-air's hold over a breath (STEP_PPM, CALM_READINGS) with room to spare: a breath on Kai held ~100 s (29 Dec); known readings either side of unknown ones this long apart are one stretch of air, so the time it has felt so is kept
 world/view.rs CO2_OFF_PPM	signal	how far the SEN63C's carbon dioxide may be off, ±100 ppm by Sensirion's page: a reading less than that under a mark is no better air; on 30 Dec 32 changes an hour became 8 by it, 14 by the tremble of two readings in a row (15)
+world/view.rs DUST_OFF_UG_M3	signal	how far the sensor's fine dust may be off, as CO2_OFF_PPM for carbon dioxide: 5 at least by a flyer of Sensirion's, not yet held against the SEN63C's own page; a reading less than that under the mark is no cleaner air
 world/view.rs LIGHT_US	plumbing	the light topics' own LASTS, in microseconds
 world/view.rs MOTORS_US	plumbing	the topic's own LASTS, in microseconds
 world/view.rs MOVED_US	signal	the span a face's movement is measured over, its last second in view; told as a distance, and nothing is decided by it

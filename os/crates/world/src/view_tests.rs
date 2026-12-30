@@ -5358,6 +5358,31 @@ fn a_reading_that_trembles_about_a_mark_changes_the_air_once() {
     assert_eq!(told, [3, 6, 66, 69, 71]);
 }
 
+/// Nor is fine dust that trembles about its one mark: dusty it is at once, and no longer once the reading is under the mark by more than it may be off. What the
+/// reading is stays told, and a reading without it says nothing of it.
+#[test]
+fn dust_that_trembles_about_its_mark_turns_once() {
+    let mut run = Replay::new();
+    let mut at = T0;
+    let mut dust = |dust: Option<f32>| {
+        at += 5 * S;
+        let air = json!({ "pm2_5": dust, "dust": pai_msgs::AirDust::of_pm2_5(dust), "co2_ppm": 530, "feel": "fresh" });
+        run.feed(Input::Air, "air", at, air);
+        let air = run.world.view(at, false).air.unwrap();
+        assert_eq!(air.pm2_5_ug_m3, dust);
+        air.dust.map(|dust| dust == pai_msgs::AirDust::Dusty)
+    };
+    assert_eq!(dust(Some(34.0)), Some(false));
+    for _ in 0..10 {
+        assert_eq!(dust(Some(36.0)), Some(true));
+        assert_eq!(dust(Some(34.0)), Some(true));
+    }
+    assert_eq!(dust(None), None);
+    assert_eq!(dust(Some(31.0)), Some(true));
+    assert_eq!(dust(Some(29.0)), Some(false));
+    assert_eq!(dust(Some(34.0)), Some(false));
+}
+
 /// A breath on the sensor is no other air either: what it felt like before counts for the first reading behind it, as it does for since when. So one that is under
 /// a mark by less than the sensor may be off is no better air; after longer than `AIR_HELD_US` nothing is known of before, and it goes by the reading.
 #[test]

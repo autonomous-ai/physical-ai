@@ -170,7 +170,8 @@ takes a feel within that band as following its CO2. The state is
 ### What the talk and the thinking know
 
 `pai-air` calls PM2.5 over 35 µg/m³ `dusty` and a reading up to 35
-`not_elevated`. A sensor that has no PM2.5 reading gives neither. A low CO2
+`not_elevated`. In `world/state` what was dusty is so until a reading is 5 or more
+under that, so that a tremble about the mark is one change. A sensor that has no PM2.5 reading gives neither. A low CO2
 reading can sit beside a high dust reading.
 
 [Contract 0.362](contract/0.362.md) carries both through the world to the
