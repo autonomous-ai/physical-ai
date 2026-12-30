@@ -769,6 +769,8 @@ pub struct Fresh {
     pub of_faces: Vec<(String, String)>,
     /// A talk with the lamp is over.
     pub talk_over: bool,
+    /// The asks of others than a step, each with what they were for: a line's id where its voice did it.
+    pub of_line: Vec<(String, String)>,
     /// Somebody has arrived: that they turn to it is news again.
     pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
@@ -1117,6 +1119,9 @@ impl Happening {
         }
     }
 }
+
+/// Behind an act that its voice did for a line.
+const FOR_THEM: &str = ", by your voice, for what they had said";
 
 /// Behind a timer's or a reminder's line that sounded to its end, in the thinking's list.
 const TOLD_THEM: &str = " (the timer or reminder they had set: they have been told now)";
@@ -3421,6 +3426,15 @@ impl Stream {
         {
             used -= gone.size();
         }
+    }
+
+    /// Whether `line` is one that somebody said, by now or with what came just now.
+    fn has_heard(&self, line: &str, now: &[Heard]) -> bool {
+        let past = self.past.iter().filter_map(|past| match &past.what {
+            What::Heard(heard) => Some(heard),
+            _ => None,
+        });
+        past.chain(now).any(|heard| heard.line == line)
     }
 
     /// Whether a step of this run asked for the act `ask`. One that no part ever saw has no id.
@@ -6534,6 +6548,11 @@ impl Stream {
                 did.went.push_str(", so you keep it until there is room");
             }
             self.saying.retain(|say| say.ask != did.ask);
+            // "Just nod", and its voice had nodded: the thought behind it was told of a nod with no word of whose it was, and nodded once more (the PM on #13196, 30 December).
+            let of = fresh.of_line.iter().find(|(ask, _)| *ask == did.ask);
+            if of.is_some_and(|(_, line)| self.has_heard(line, &fresh.heard)) {
+                did.went.push_str(FOR_THEM);
+            }
             // Cut by its own next act or by another part of the lamp: 21 in two hours, and nothing it has to understand (Reviewer 1 on #13196, 30 December).
             let (broke, outdone) = (self.broke, fresh.outdone.contains(&did.ask));
             self.keep_act(now_us, did);
