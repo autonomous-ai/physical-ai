@@ -841,7 +841,9 @@ the day.
   for a thought (`another.rs`), but finer: *any* cell differs from the last picture the model answered to in this place.
   So the cheap question finds the cup, and `looked` begins the thought. It doesn't wait until nothing moves: waiting three seconds for that found 44 of 75 moments
   among people within 5 s, asking at once finds 74, for 338 looks an hour in place of 205 (the PM, 30 December). *What gets worse:* a look can fall on a hand that hides a cup.
-  Once the hand is gone the picture is another one, so it's asked again, 10 s later at the soonest. While nothing differs nothing is sent, and the day is told
+  Once the hand is gone the picture is another one, so it's asked again, 10 s later at the soonest.
+  **A thing found beside a picture in which something moved is asked of once more,** beside the last one written down in which nothing did (`Describer::once_more`): the cup that
+  was there all along is no news then, and one put down behind the hand is new beside both. Only a clear no takes it back. With no such picture yet it is told as before. While nothing differs nothing is sent, and the day is told
   every 10 s that the place still shows the same, as when the model says so. An answer that can't be used is none, a place it has no picture of is asked of as before,
   and so is each picture that can't be read. What the model once overlooked it isn't asked about again until something else changes there.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
