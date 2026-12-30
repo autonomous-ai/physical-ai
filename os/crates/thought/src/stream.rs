@@ -4567,7 +4567,9 @@ impl Stream {
         // then they asked "what was that?", the words are the newest cause, and it looks all the same.
         // By its verdict too: the world tells a call without its line, often before the words, and then no change brings them (Stage).
         // Alone, any line begins a step: whose it is, it doesn't know, and looks.
-        self.words_to_it().next().is_some()
+        // Where it thinks only for what is new or waited for, none comes just before: the last look may be a quarter of an hour old, and their voice has long had its answer (Reviewer 5 on #13196, 30 December).
+        !self.only_waited
+            && self.words_to_it().next().is_some()
             && !self.to_look_at
             && self.last_seeing.is_some()
             && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
