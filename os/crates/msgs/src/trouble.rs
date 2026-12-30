@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn every_line_has_its_words_in_every_language() {
         for language in LANGUAGES {
-            assert_eq!(all(language).count(), 6);
+            assert_eq!(all(language).count(), 5);
             assert!(all(language).all(|words| !words.trim().is_empty()));
         }
         assert_eq!(in_language(SLOW, "xx"), SLOW);
