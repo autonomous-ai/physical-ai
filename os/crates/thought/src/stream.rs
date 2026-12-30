@@ -33,7 +33,7 @@
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
-use crate::another::Pictures;
+use crate::another::{Grey, Pictures};
 use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
@@ -2204,6 +2204,12 @@ pub struct Stream {
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
     /// The thing it attends to as it was first found, while it goes on with it: which one was meant ([`crate::find::First`]).
     first_found: Option<crate::find::First>,
+    /// The picture that thing was last looked for in ([`crate::find::LookedFor`]).
+    asked_in: Option<crate::find::LookedFor>,
+    /// How many questions in a row where it is brought no answer, and when the last of them ended.
+    no_place: Option<(u32, u64)>,
+    /// When the picture was taken by which the thing was last kept in sight ([`Self::keeps_in_sight`]).
+    in_sight_us: u64,
     /// What it attended to before that, oldest first: what, and for how long. Told in every moment,
     /// so it knows how its attention went and how long it has stayed.
     attended: std::collections::VecDeque<(String, u64)>,
@@ -2514,6 +2520,9 @@ impl Stream {
             forgot_us: 0,
             attends: None,
             first_found: None,
+            asked_in: None,
+            no_place: None,
+            in_sight_us: 0,
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
@@ -2929,7 +2938,7 @@ impl Stream {
         self.forgot_us = self.polled_us;
         // What it attended to was in the conversation that is gone.
         self.attends = None;
-        self.first_found = None;
+        (self.first_found, self.asked_in) = (None, None);
         self.attended.clear();
         self.finding = None;
         self.let_fitting_go("fresh_start");
@@ -3110,7 +3119,7 @@ impl Stream {
         }
         // The question of where a thing is carries one too, and what it knows the thing by.
         self.finding = None;
-        self.first_found = None;
+        (self.first_found, self.asked_in) = (None, None);
     }
 
     /// It tried to look at `now_us` and got no answer: what it sees may be older than it seems, until a
@@ -4453,38 +4462,140 @@ impl Stream {
         if let Some(first) = &mut self.first_found {
             first.then.keep_nobody_gone(view);
         }
+        self.asked_in
+            .take_if(|asked| asked.who.has_gone(asked.somebody, view));
     }
 
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
     /// taken ([`crate::find`]). Nothing for a person or nothing, without a picture, or while it is
-    /// being asked already, or while the head has turned away from it. No step waits for it. `then` is the same picture small.
-    fn find(&mut self, newest: Option<&(u64, String)>, then: Option<crate::find::Then>) {
-        if let (Some((held, Some(what))), Some((seen_at_us, url)), None) =
-            (&self.attends, newest, &self.finding)
-            && held.to == pai_msgs::AttendsTo::Thing
+    /// being asked already, or while the head has turned away from it. Nor where what was last asked still holds: then its place is that of the
+    /// newer picture, and is told with that one's time, as the body knows for a few seconds only where the head pointed. No step waits for it.
+    /// `then` is the same picture small.
+    fn find(
+        &mut self,
+        newest: Option<&(u64, String)>,
+        then: Option<crate::find::Then>,
+        grey: Option<Grey>,
+    ) {
+        let now = then.as_ref().and_then(|then| then.pose);
+        let Some((at_us, url)) = newest else {
+            return;
+        };
+        if !self.attends_to_a_thing()
+            || self.finding.is_some()
+            || (self.first_found.as_ref()).is_some_and(|first| first.is_out_of(now))
+            || self.is_still_there(grey.as_ref(), now, *at_us)
         {
-            let first = self.first_found.as_ref();
-            let now = then.as_ref().and_then(|then| then.pose);
-            if first.is_some_and(|first| first.is_out_of(now)) {
-                return;
-            }
-            let step = held.step.clone();
-            let at_us = *seen_at_us;
-            let asked = crate::find::Finding::ask(&self.model, what, step, at_us, url, first, then);
+            return;
+        }
+        if let Some((held, Some(what))) = &self.attends {
+            let (step, first) = (held.step.clone(), self.first_found.as_ref());
+            let mut asked =
+                crate::find::Finding::ask(&self.model, what, step, *at_us, url, first, then);
+            asked.grey = grey;
             self.finding = Some(asked);
+        }
+    }
+
+    fn attends_to_a_thing(&self) -> bool {
+        (self.attends.as_ref()).is_some_and(|(held, _)| held.to == pai_msgs::AttendsTo::Thing)
+    }
+
+    /// Whether what was last asked still holds in the picture `grey`, taken at `at_us` from `pose`: then its place is that picture's from now on.
+    fn is_still_there(
+        &mut self,
+        grey: Option<&Grey>,
+        pose: Option<pai_msgs::head_settle::Pose>,
+        at_us: u64,
+    ) -> bool {
+        let asked = self.asked_in.as_ref().zip(grey);
+        let Some(still) = asked.and_then(|(asked, grey)| asked.says_of(grey, pose)) else {
+            return false;
+        };
+        if let (crate::find::Still::At(place), Some((held, _))) = (still, &mut self.attends) {
+            (held.at, held.seen_at_us) = (Some(place), Some(at_us));
+            if let Some(first) = &mut self.first_found {
+                first.last = (place, pose);
+            }
+        }
+        true
+    }
+
+    /// Between two thoughts, which may be minutes where nothing is new: once a second the thing it attends to is held against the newest picture. If
+    /// it is still there its place is told with that one's time, as the body turns back to it only by a place a few seconds old. And a question that
+    /// brought no answer is asked again, after the wait of a thought that failed: no thought need begin for that. Of a head that has turned away
+    /// nothing is said, and the last time it was seen there stands.
+    fn keeps_in_sight(&mut self, view: &View, now_us: u64) {
+        if !self.only_new
+            || !self.attends_to_a_thing()
+            || self.finding.is_some()
+            || view.now.eyes_shut.is_some()
+            || !self.wants_picture(now_us)
+        {
+            return;
+        }
+        let newest = (self.recent.back()).map(|newest| (newest.at_us, newest.pose));
+        let Some((at_us, pose)) =
+            newest.filter(|(at_us, _)| at_us.saturating_sub(self.in_sight_us) >= 1_000_000)
+        else {
+            return;
+        };
+        self.in_sight_us = at_us;
+        self.keep_no_thing_by_who_has_gone(view);
+        let grey = self.views.newest().cloned();
+        if self.is_still_there(grey.as_ref(), pose, at_us) {
+            return;
+        }
+        let waited = self.no_place.is_some_and(|(times, ended_us)| {
+            now_us.saturating_sub(ended_us) >= failed_wait(times).as_micros() as u64
+        });
+        if let Some(newest) = self.recent.back().filter(|_| waited) {
+            let then = crate::find::Then {
+                url: Some(newest.data_url()),
+                pose,
+                who: Who::of(&view.world),
+                somebody: view.sees_somebody(),
+            };
+            let newest = (at_us, newest.newest_url());
+            self.find(Some(&newest), Some(then), grey);
         }
     }
 
     /// The answer of [`Self::find`], once it has come: the place and its picture, together. With no
     /// place in it, what was known before stays.
-    fn found(&mut self) {
-        let Some(place) = self.finding.as_mut().and_then(crate::find::Finding::taken) else {
+    fn found(&mut self, now_us: u64) {
+        use crate::find::{Answer, LookedFor};
+        let Some(answer) = self.finding.as_mut().and_then(crate::find::Finding::taken) else {
             return;
         };
-        if let (Some(asked), Some(place), Some((held, _))) =
-            (self.finding.take(), place, &mut self.attends)
-            && held.step == asked.step
-        {
+        let place = match answer {
+            Answer::At(place) => Some(place),
+            Answer::NotThere => None,
+            // Nothing is known of that picture: it is asked again.
+            Answer::Nothing => {
+                self.finding = None;
+                let times = self.no_place.map_or(0, |(times, _)| times);
+                self.no_place = Some((times.saturating_add(1), now_us));
+                return;
+            }
+        };
+        self.no_place = None;
+        let (Some(mut asked), Some((held, _))) = (self.finding.take(), &mut self.attends) else {
+            return;
+        };
+        if held.step != asked.step {
+            return;
+        }
+        if let Some((grey, then)) = asked.grey.take().zip(asked.then.as_ref()) {
+            self.asked_in = Some(LookedFor {
+                grey,
+                pose: then.pose,
+                who: then.who.clone(),
+                somebody: then.somebody,
+                at: place,
+            });
+        }
+        if let Some(place) = place {
             (held.at, held.seen_at_us) = (Some(place), Some(asked.seen_at_us));
             let pose = asked.then.as_ref().and_then(|then| then.pose);
             match &mut self.first_found {
@@ -5446,6 +5557,7 @@ impl Stream {
         {
             self.recent.clear();
             (self.described, self.first_found) = (None, None);
+            self.asked_in = None;
             self.views.forget();
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
@@ -5598,7 +5710,7 @@ impl Stream {
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         self.polled_us = now_us;
-        self.found();
+        self.found(now_us);
         for (_, ask, end) in &mut self.once_said {
             if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| ended == ask) {
                 *end = Some(*heard);
@@ -6252,7 +6364,8 @@ impl Stream {
                                 // At every step: somebody may have the head for longer than the
                                 // body keeps where it pointed, or have moved the thing.
                                 self.keep_no_thing_by_who_has_gone(view);
-                                self.find(running.newest.as_ref(), running.then());
+                                let grey = self.views.shown().filter(|_| self.only_new).cloned();
+                                self.find(running.newest.as_ref(), running.then(), grey);
                             } else if let Some(record::Attending::On(to, which)) = record.attending
                             {
                                 let named = pai_msgs::ThoughtAttends {
@@ -6274,8 +6387,10 @@ impl Stream {
                                     }
                                 }
                                 (self.finding, self.first_found) = (None, None);
+                                (self.asked_in, self.no_place) = (None, None);
                                 self.keep_no_thing_by_who_has_gone(view);
-                                self.find(running.newest.as_ref(), running.then());
+                                let grey = self.views.shown().filter(|_| self.only_new).cloned();
+                                self.find(running.newest.as_ref(), running.then(), grey);
                             }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.
@@ -6468,6 +6583,7 @@ impl Stream {
                     self.images_refused += 1;
                     self.recent.clear();
                     (self.described, self.first_found) = (None, None);
+                    self.asked_in = None;
                     self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
                     self.pending = true;
                     out.push(Out::ImagesRefused(running.id, self.images_refused));
@@ -6523,6 +6639,7 @@ impl Stream {
             self.larger = None;
             return out;
         }
+        self.keeps_in_sight(view, now_us);
         out.extend(self.kept_until_turned(view, turned, now_us));
         // The skill first: it was what the lamp had wished for longest. The remark then waits for a step that ended since, as after any
         // "no room", and is over once the skill has spoken. By the run's own end it would wait for ever where that is never told.
