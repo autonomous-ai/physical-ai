@@ -91,6 +91,10 @@ def show_pictures(found):
         named, soon, others = named + bool(first), soon + bool(first and first[1] <= SOON_S), others + bool(other)
         words = " / ".join(dict.fromkeys(what for *_, what in one["saw"]))[:300].replace("|", "/")
         print(f"| {one['id']} {is_[one['id']].split('|')[0]} | {'yes' if first else 'no'} | {f'{first[0]:.1f}' if first else '–'} | {f'{first[1]:.1f}' if first else '–'} | {', '.join(is_[n].split('|')[0] for n in other) or '–'} | {words or '*nothing*'} |")
+    # Of all that it told, named or not: whether the seconds can be so at all, also in a rehearsal in which nothing was shown.
+    every = sorted(since for one in found if one["told"] for _, since, _ in one["saw"])
+    if every:
+        print(f"\nfrom a picture until its words were there, all {len(every)} of them: the first {every[0]:.1f} s, the middle {every[len(every) // 2]:.1f}, nine in ten {every[int(len(every) * 0.9)]:.1f}, the last {every[-1]:.1f}")
     return verdict(counted, {f"named: {named} of {counted}": named * 12 >= counted * 11, f"there within {SOON_S:.0f} s: {soon} of {counted}": soon * 12 >= counted * 11, f"another thing as there: {others}": others <= 1})
 
 
@@ -172,6 +176,7 @@ def test():
     finally:
         sys.stdout = kept
     assert "secret 0" in text and "secret 1 " not in text, "words of a time with somebody in view were printed"
+    assert "all 12 of them: the first 2.0 s, the middle 2.0" in text, text
     notes = play("words")
     good = ["It says the train leaves at quarter to nine from track 6.", "Milk, eggs, bread and candles.", "Back at 3:30, room 214.", "Caution, wet paint!", "It's asking you to water the plants on Friday.", "Table for four on Saturday, at 7:15 pm.", "Flight LX 318, gate B27.",
             "Bake it 35 minutes at 180 degrees.", "The total is 48.60 euros.", "Happy birthday, Grandma!"]
