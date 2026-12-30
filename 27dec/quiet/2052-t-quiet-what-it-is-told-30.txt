@@ -1,0 +1,12 @@
+5f0931b78b, what_it_is_told.py, 30 Dec 15:51 to 16:50
+
+578 questions, 11462 letters in the middle, some 2866 tokens
+
+| part | letters, middle | nine in ten | of 100 | the same as last time, of 100 |
+|---|---:|---:|---:|---:|
+| the question | 1331 | 1331 | 12 | 100 |
+| the skills | 1957 | 1959 | 16 | 95 |
+| the page | 0 | 0 | 0 | 0 |
+| the day so far | 5337 | 8504 | 48 | 97 |
+| now | 2006 | 2345 | 18 | 30 |
+| just now | 368 | 1315 | 6 | 47 |
