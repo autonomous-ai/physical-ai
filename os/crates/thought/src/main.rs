@@ -1938,6 +1938,18 @@ mod tests {
         );
     }
 
+    /// A change of the air says how it feels now: "air" alone, on Kai on 29 Dec, couldn't tell stuffy from fresh (#13110).
+    #[test]
+    fn the_air_is_told_with_how_it_feels_now() {
+        let air = WorldEvent {
+            kind: WorldEventKind::Air,
+            at_us: 5,
+            r#ref: Some("stuffy".into()),
+            since_us: None,
+        };
+        assert_eq!(event_told(&air, false), "air (stuffy)");
+    }
+
     /// That they left is told late, and says so: read as just now, the lamp looked after somebody long gone.
     #[test]
     fn a_leaving_says_how_long_before_it_was() {

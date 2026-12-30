@@ -1230,8 +1230,9 @@ impl WorldEventKind {
 pub struct WorldEvent {
     pub kind: WorldEventKind,
     pub at_us: u64,
-    /// What it is about: a track, an outcome's ask. Written as null when
-    /// there is none, as `pai-world` writes it.
+    /// What it is about: a track, an outcome's ask, or the new value of
+    /// `air` (its feel, `stuffy`) or `health` (its code). Written as null
+    /// when there is none, as `pai-world` writes it.
     #[serde(default)]
     pub r#ref: Option<String>,
     /// When it began to be so, on the same clock as `at_us` and never after
