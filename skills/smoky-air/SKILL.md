@@ -1,4 +1,6 @@
 ---
+group: Air and smoke
+position: 19
 name: smoky-air
 description: When the air at the desk suddenly reads like smoke, the lamp says so at once, plainly, and again until somebody has heard it. It can't sense gas or carbon monoxide, nor tell burnt toast from anything else that smokes. Asking doesn't turn it off, only the app does, under Skills.
 ---

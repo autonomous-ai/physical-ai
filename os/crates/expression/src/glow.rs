@@ -23,8 +23,8 @@
 //! out, and a person who changes their light has it back until the lamp feels
 //! something anew. It asks at `idle`, under every app's light.
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, Dials, Light, LightPattern, LightRequest, PatternKind,
-    StepAction,
+    ActBeat, ActFrom, ActRequest, ActionKind, Dials, Light, LightPattern, LightRequest,
+    PatternKind, StepAction,
 };
 
 /// What it is asked for. It names no feeling: the bus is read by others, and
@@ -74,8 +74,30 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
         kind: PatternKind::Breathe,
         period_ms: breath_ms(felt),
         low: person.level.min(level - 1),
+        beat_ms: None,
+        high_us: None,
     });
     (light != *person || pattern.is_some()).then_some((light, pattern))
+}
+
+/// `pattern` with an act that the head makes: its beats are the act's, as many whole ones in a breath as make it long enough
+/// to be one. A quick act has two of its own to each beat. With no act, or one too slow for it, the feeling's own; and one
+/// that only breathes, as a sadness, keeps its breath.
+fn in_time(pattern: LightPattern, felt: Dials, beat: Option<ActBeat>) -> LightPattern {
+    let every_ms = beat.filter(|_| felt.beats() > 0.0).map(|beat| {
+        let quick = beat.every_ms.max(1);
+        let twos = LightPattern::BEAT_MS.start().div_ceil(quick);
+        quick * twos
+    });
+    let every_ms = every_ms.filter(|every| LightPattern::BEAT_MS.contains(every));
+    LightPattern {
+        period_ms: every_ms.map_or(breath_ms(felt), |every| {
+            every * LightPattern::BREATHE_MS.start().div_ceil(every)
+        }),
+        beat_ms: every_ms,
+        high_us: every_ms.and(beat).and_then(|beat| beat.high_us),
+        ..pattern
+    }
 }
 
 /// One breath of a feeling, by its energy.
@@ -159,6 +181,8 @@ pub(crate) fn ask_id(what: &str, clock_id: &str, now_us: u64) -> String {
 pub struct May {
     /// The lamp rests and the ring may begin showing the feeling.
     pub begin: bool,
+    /// The lamp speaks. The voice's face covers a light that begins now, but not the beat of the act the head makes.
+    pub with_an_act: bool,
     /// The ring may renew a glow already underway.
     pub go_on: bool,
 }
@@ -171,6 +195,8 @@ struct Lit {
     person: Light,
     light: Light,
     pattern: Option<LightPattern>,
+    /// The beat of the act it goes with.
+    beat: Option<ActBeat>,
     /// When it is next asked again.
     renew_us: u64,
 }
@@ -197,6 +223,7 @@ impl Glow {
         felt: Option<Dials>,
         may: May,
         person: Option<&Light>,
+        beat: Option<ActBeat>,
     ) -> Option<ActRequest> {
         if felt != self.felt {
             self.felt = felt;
@@ -209,7 +236,9 @@ impl Glow {
         let first = crate::notice::at_first();
         let person = person.unwrap_or(&first);
         if self.lit.is_none() {
-            if !(may.begin && may.go_on) {
+            // Under its words only with an act, and a light they work by waits for the rest: it is lifted once.
+            let with_an_act = may.with_an_act && beat.is_some() && person.level <= LOW;
+            if !(may.go_on && (may.begin || with_an_act)) {
                 return None;
             }
             // In a lively talk one feeling follows another: their work light is lifted for the first.
@@ -223,6 +252,7 @@ impl Glow {
                 person: person.clone(),
                 light,
                 pattern,
+                beat: None,
                 renew_us: now_us,
             });
         }
@@ -235,6 +265,12 @@ impl Glow {
         if !may.go_on {
             self.lit = None;
             return None;
+        }
+        // An act that begins or ends is told at once: the ring goes with it, and then as the feeling alone.
+        if beat != lit.beat {
+            lit.beat = beat;
+            lit.pattern = lit.pattern.map(|pattern| in_time(pattern, felt, beat));
+            lit.renew_us = now_us;
         }
         if now_us < lit.renew_us {
             return None;
@@ -263,19 +299,56 @@ mod tests {
     const S: u64 = 1_000_000;
     const YES: May = May {
         begin: true,
+        with_an_act: false,
         go_on: true,
     };
     const ON_ONLY: May = May {
         begin: false,
+        with_an_act: false,
         go_on: true,
     };
     const NO: May = May {
         begin: false,
+        with_an_act: false,
         go_on: false,
     };
 
     fn light(colour: &str, level: u8) -> Light {
         Light::new(true, colour, level).unwrap()
+    }
+
+    /// Under its words a feeling's light begins with the beat of an act and goes on after it, and alone it waits for the
+    /// rest. A light they work by waits in any case.
+    #[test]
+    fn under_its_words_a_feelings_light_begins_with_an_act() {
+        let speaks = May {
+            begin: false,
+            with_an_act: true,
+            go_on: true,
+        };
+        let beat = Some(ActBeat {
+            every_ms: 900,
+            since_us: 1,
+            high_us: Some(1),
+        });
+        let glad = Some(pai_msgs::FeltKind::Happy.dials());
+        let person = |level| Light {
+            level,
+            ..crate::notice::at_first()
+        };
+        let mut glow = Glow::default();
+        let mut step = |now, beat| glow.step(now, "boot", glad, speaks, Some(&person(LOW)), beat);
+        assert!(step(S, None).is_none(), "the voice's face covers it");
+        let with = step(2 * S, beat).expect("the head moves");
+        let told = |ask: &ActRequest| ask.action.args["pattern"]["beat_ms"].as_u64();
+        assert_eq!(told(&with), Some(900));
+        let after = step(3 * S, None).expect("told at once that the act is over");
+        assert_eq!((told(&after), &after.id), (None, &with.id));
+        let mut works = Glow::default();
+        let ask = works.step(S, "boot", glad, speaks, Some(&person(LOW + 1)), beat);
+        assert!(ask.is_none());
+        let rests = works.step(2 * S, "boot", glad, YES, Some(&person(LOW + 1)), None);
+        assert!(rests.is_some(), "its one lift is still there");
     }
 
     /// Steps of 20 ms, as the planner's, over `[from, to)`: when each ask
@@ -291,7 +364,7 @@ mod tests {
         (from..to)
             .step_by(20_000)
             .filter_map(|now| {
-                glow.step(now, "boot", felt, may, Some(person))
+                glow.step(now, "boot", felt, may, Some(person), None)
                     .map(|ask| (now, ask))
             })
             .collect()

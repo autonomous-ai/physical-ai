@@ -32,9 +32,53 @@ pub struct EyesShut {
     pub since_us: Option<u64>,
 }
 
+/// Whether the lamp could make out sounds in the room (contract 0.497), as `ears/classes` says it. That it heard
+/// none is one thing and that it couldn't tell another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listening {
+    /// Since when it can, or can't, on the monotonic clock.
+    pub since_us: u64,
+    /// Why it can't. Absent while it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cannot: Option<CannotListen>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CannotListen {
+    /// Muted, asleep, or the slide is closed.
+    Shut,
+    /// For the first moment after a start or after it was shut.
+    Starting,
+    /// Too much else to do.
+    Busy,
+    /// Nothing comes from the microphone.
+    NoSound,
+    /// What tells sounds apart doesn't work.
+    Broken,
+}
+
+impl CannotListen {
+    /// Of what `pai-ears` said. None while the lamp's own voice is louder: that is a moment, and it still listens.
+    pub fn of(why: crate::SoundUnavailable) -> Option<Self> {
+        use crate::SoundUnavailable as Why;
+        Some(match why {
+            Why::Privacy => Self::Shut,
+            Why::WarmingUp => Self::Starting,
+            Why::Overloaded => Self::Busy,
+            Why::DeviceGap => Self::NoSound,
+            Why::InvalidModel | Why::InferenceFailed => Self::Broken,
+            Why::OwnVoice | Why::OwnVoiceUnknown => return None,
+        })
+    }
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
+    /// Whether it can make out sounds in the room now. Absent while nobody says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listening: Option<Listening>,
     /// The eyes' newest look, one with nobody in it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faces: Option<SaidAt<FacesAged>>,
@@ -132,8 +176,9 @@ pub struct WorldSignals {
     /// World leaves it out after a person stirs or speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
-    /// When the eyes or a hand last showed somebody stir (contract 0.479): a touch, a hand raised, somebody coming or
-    /// going, nearer or further, turning to the lamp or away. Never by ear: a radio says words too. Absent until then.
+    /// When the eyes or a hand last showed somebody stir (contract 0.479): a touch, a hand raised, nearer or
+    /// further, turning to the lamp or away. Not that the eyes found or lost them: they do that with a sleeper too. Never
+    /// by ear: a radio says words too. Absent until then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stirred_us: Option<u64>,
     /// Whose face has gone out of view, the newest first, four at most (contract 0.484). Nobody still in view under another

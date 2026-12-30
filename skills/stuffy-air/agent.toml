@@ -2,9 +2,19 @@
 grants = []
 
 [[do]]
+on = "stuffy"
 task = { task = "One short, casual sentence that the air at the desk has turned stuffy, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names.", run = "scripts/agent.py" }
 
 [[do]]
+on = "stuffy"
 body = { gesture = "sleepy" }          # a slow droop
 light = { dim = 1 }                    # a shade dimmer, given back when the line ends
 say = { note = "The air at the desk is stuffy. Say so in one short, casual sentence, with at most one practical suggestion, such as letting some fresh air in; no numbers, units or sensor names.", expires = "10m" }
+
+[[do]]
+on = "dusty"
+task = { task = "One short, casual sentence that the air at the desk is dusty; no numbers, units or sensor names, nothing about where it comes from, and no advice to open a window, as the air outside isn't known.", run = "scripts/agent.py" }
+
+[[do]]
+on = "dusty"
+say = { note = "The air at the desk is dusty. Say so in one short, casual sentence; no numbers, units or sensor names, nothing about where it comes from, and no advice to open a window, as you don't know the air outside.", expires = "10m" }

@@ -8,7 +8,7 @@ use std::borrow::Cow;
 /// The languages of the tables, English first.
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
-/// Each whole line, in the order of [`LANGUAGES`]: turning off (`skills/prepare-unplug`), and the air
+/// Each whole line, in the order of [`LANGUAGES`]: turning off (the body's fold), and the air
 /// (`skills/smoky-air`).
 const LINES: [[&str; 8]; 11] = [
     [
@@ -185,11 +185,10 @@ mod tests {
     #[test]
     fn each_line_is_its_askers_own() {
         let askers = [
-            include_str!("../../../../skills/prepare-unplug/skill.toml"),
             include_str!("../../../../skills/smoky-air/skill.toml"),
             include_str!("../../skills/src/lines.rs"),
-            // Older installed unplug skills still ask for the previous warning.
-            include_str!("../../voice/src/language.rs"),
+            // An unplug skill installed earlier says it so.
+            "I could not confirm a safe folded position. Please do not unplug yet.",
         ];
         let plain = |text: &str| {
             text.replace(['\n', '\\', '>', '/'], " ")

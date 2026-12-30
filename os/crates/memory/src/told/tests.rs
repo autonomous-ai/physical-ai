@@ -413,6 +413,55 @@ fn a_persons_last_lines_are_told_and_never_somebody_elses() {
     assert!(lamp.person(PERSON).unwrap().last.is_empty());
 }
 
+/// What they left there is told with the mark (contract 0.527): that exchange alone, and only while it is theirs.
+#[test]
+fn an_exchange_they_left_there_is_told_so_and_no_other() {
+    let mut lamp = Lamp::new("left");
+    let another = "p-fedcba9876543210";
+    // Two in one moment, that begin with the same words for longer than a line is told.
+    let long = "the interview ".repeat(30);
+    let mut append = |speaker: &str, heard: String| {
+        let ask = json!({"op": "append", "person": "everyone", "at_unix_ms": NOW - 9_000,
+            "heard": heard, "said": "How did it go?", "speaker": speaker});
+        lamp.ask(ask);
+    };
+    append(PERSON, format!("{long} one"));
+    append(PERSON, format!("{long} two"));
+    append(another, "my knee".into());
+    let ask = json!({"op": "said_after", "after": 0, "person": PERSON});
+    let theirs = lamp.ask(ask)["exchanges"].clone();
+    let number = |n: usize| theirs[n]["id"].as_u64().unwrap();
+    let mark = |lamp: &mut Lamp, who: &str, number: u64, at: u64| {
+        let left = pai_msgs::memory_told::LeftThere::new(who.into(), number, at);
+        lamp.ask(serde_json::to_value(left).unwrap())["left"] == true
+    };
+    assert!(
+        !mark(&mut lamp, another, number(1), NOW - 9_000),
+        "not theirs"
+    );
+    assert!(
+        !mark(&mut lamp, PERSON, number(1), NOW - 8_999),
+        "another time"
+    );
+    assert!(!mark(&mut lamp, PERSON, 99, NOW - 9_000), "no such one");
+    assert!(mark(&mut lamp, PERSON, number(1), NOW - 9_000));
+    assert!(mark(&mut lamp, PERSON, number(1), NOW - 9_000), "once more");
+    lamp.tell(NOW);
+    let left = |lamp: &mut Lamp, who: &str| -> Vec<bool> {
+        let last = lamp.person(who).unwrap().last;
+        last.iter().map(|line| line.left).collect()
+    };
+    assert_eq!(left(&mut lamp, PERSON), [false, true]);
+    assert_eq!(left(&mut lamp, another), [false]);
+    lamp.ask(json!({"op": "forget_said", "speaker": PERSON}));
+    assert!(
+        !mark(&mut lamp, PERSON, number(0), NOW - 9_000),
+        "forgotten"
+    );
+    lamp.tell(NOW + 1);
+    assert!(lamp.person(PERSON).unwrap().last.is_empty());
+}
+
 /// Memory is up before the eyes: they weren't there to be asked for the names, and are asked again
 /// after the next ask of memory, whatever it is, until they are.
 #[test]
@@ -638,6 +687,41 @@ fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
     assert_eq!(page(&mut lamp).len(), 3);
 }
 
+/// Whether the body stays still at a bang goes by every wish that says so: not by how much of a person's list is told, nor
+/// by those past their end. One that waits for something is none.
+#[test]
+fn a_wish_not_to_start_at_noises_is_lost_behind_no_others() {
+    use pai_msgs::memory_asked::{Keep, TakeBack};
+    const BEN: &str = "p-fedcba9876543210";
+    let mut lamp = Lamp::new("no-start");
+    let keep = |lamp: &mut Lamp, keep: Keep| -> u64 {
+        let keep = serde_json::to_value(keep).unwrap();
+        let kept = lamp.ask(crate::asked::keep(&keep).unwrap());
+        kept["id"].as_u64().unwrap()
+    };
+    let still = |lamp: &mut Lamp, at| {
+        lamp.tell(at);
+        let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
+        said.no_start
+    };
+    let waits = Keep::once(Some(BEN), NOW, "When the baby is here", "don't jump.").unwrap();
+    keep(&mut lamp, waits.no_start(true));
+    assert!(!still(&mut lamp, NOW), "it waits");
+
+    let of = |text: &str| Keep::of(Some(PERSON), NOW, text).unwrap().no_start(true);
+    let id = keep(&mut lamp, of("I don't start at noises."));
+    for n in 0..75 {
+        let long = format!("Wish {n} {}", "a".repeat(230));
+        keep(&mut lamp, of(&long).until(Some(NOW + 1_000)));
+    }
+    assert!(still(&mut lamp, NOW));
+    assert!(lamp.told.to_tell(&lamp.pages, NOW + 1_000));
+    assert!(still(&mut lamp, NOW + 2_000), "it has no end");
+    let back = serde_json::to_value(TakeBack::of(Some(PERSON), id)).unwrap();
+    lamp.ask(crate::asked::take_back(&back).unwrap());
+    assert!(!still(&mut lamp, NOW + 2_000), "the last that held");
+}
+
 /// The room's wish is told on the page for the thinking until it is taken back or ends: "keep your light
 /// on" among them, which `memory/rules` says nothing of. So is what the voice before Brain v3 kept,
 /// without its mark.
@@ -665,10 +749,26 @@ fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     lamp.ask(crate::asked::take_back(&back).unwrap());
     assert_eq!(page(&mut lamp, NOW), "");
 
+    // Not to start at noises holds for the body whoever asked it, a guest too, and ends with the wish.
+    let still = |lamp: &mut Lamp, at| {
+        lamp.tell(at);
+        let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
+        said.no_start
+    };
+    assert!(!still(&mut lamp, NOW));
+    let quiet_end = NOW + 30_000;
+    let keep = Keep::of(Some(PERSON), NOW, "I don't start at noises.").unwrap();
+    let keep = keep.until(Some(quiet_end)).no_start(true);
+    let keep = serde_json::to_value(keep).unwrap();
+    lamp.ask(crate::asked::keep(&keep).unwrap());
+    assert!(still(&mut lamp, NOW));
+    assert!(lamp.told.to_tell(&lamp.pages, quiet_end));
+    assert!(!still(&mut lamp, quiet_end));
+
     // For a time: past its end memory looks again by itself.
     let end = NOW + 60_000;
     wish(&mut lamp, None, Some(end));
-    lamp.tell(NOW);
+    lamp.tell(quiet_end);
     assert!(page(&mut lamp, end - 1).contains("Keep the light on."));
     assert!(!lamp.told.to_tell(&lamp.pages, end - 1));
     assert!(lamp.told.to_tell(&lamp.pages, end));

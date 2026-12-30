@@ -1,4 +1,6 @@
 ---
+group: Your wellbeing
+position: 12
 name: sip-of-water
 description: After someone has sat at the desk a while without a drink, the lamp turns to them and its light breathes once, a slow cool blue, a hint to drink some water, with one short, friendly line suggesting a sip.
 when: Suggests a sip of water in one short, friendly line, for somebody who hasn't drunk for a long while.
@@ -18,8 +20,8 @@ above (`when`). No timer or trigger starts it.
 - "Not today" snoozes it until tomorrow morning, and "stop the water reminders" turns it off
   until you ask for it again. The wellbeing nudges share that one function: it stops the one
   that came last, unless you ask for all of them.
-- "I just had water" (or any drink) rests this nudge alone for 30 minutes, for when the lamp
-  can't see you drink. "I haven't had water yet" or "I'll have some later" rests nothing.
+- "I just had water" (or any drink) is something the lamp then knows, for when it can't see you
+  drink. It goes by that as by a drink it saw.
 
 It takes no picture and keeps nothing about you. Off is one line with its name.
 

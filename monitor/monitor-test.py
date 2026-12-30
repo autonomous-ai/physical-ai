@@ -15,6 +15,7 @@ import json
 import tempfile
 import threading
 import unittest
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -75,6 +76,11 @@ class Reaching(unittest.TestCase):
         serve.STAYS = []
         with self.assertRaises(ValueError):
             serve.remote_command()
+
+    def test_its_folder_alone_says_what_is_missing(self):
+        self.assertEqual(serve.missing(os.path.join(HERE, "..")), [])
+        with tempfile.TemporaryDirectory() as alone:
+            self.assertIn("os/crates/msgs/src", serve.missing(alone))
 
     def test_the_stays_list_is_pai_msgs_own_and_whole(self):
         """Read from this checkout's pai_msgs: every entry resolved to a topic (the crates' stay-home tests keep
@@ -186,6 +192,18 @@ class TenMinutes(unittest.TestCase):
             self.assertEqual(self.held(d), ["x"])
             hub.line({"k": "m", "w": [["thought/step", t + 5010, {}, 7]]})
             self.assertEqual(self.held(d), ["x", "thought/step"])
+        finally:
+            serve.KEPT = old
+
+    def test_why_it_failed_stays_until_the_robot_answers(self):
+        old, serve.KEPT = serve.KEPT, kept.Kept()
+        try:
+            hub = serve.Hub()
+            told = []
+            for state, why in (("connecting", None), ("down", "timed out"), ("connecting", None), ("live", None), ("connecting", None)):
+                hub.set_conn(state, error=why)
+                told.append(hub.conn["error"])
+            self.assertEqual(told, [None, "timed out", "timed out", None, None])
         finally:
             serve.KEPT = old
 
@@ -469,6 +487,14 @@ class TheDaysRecord(unittest.TestCase):
         with open(os.path.join(self.dir.name, "day.%010d.jsonl" % hour), "w") as f:
             f.write("".join(json.dumps(r) + "\n" for r in rows) + end)
 
+    def packed(self, rows, at=0, whole=False, end=""):
+        """As pai-memory writes one since 28 Dec 2026: row by row, and with no end while it is still being written."""
+        packs = zlib.compressobj(wbits=31)
+        with open(os.path.join(self.dir.name, "day.%013d.jsonl" % (H + at)), "wb") as f:
+            for r in [json.dumps(r) + "\n" for r in rows] + [end]:
+                f.write(packs.compress(r.encode()) + packs.flush(zlib.Z_SYNC_FLUSH))
+            f.write(packs.flush() if whole else b"")
+
     def ask(self, **ask):
         with open(serve.RECORD_PY) as f:
             script = f.read().replace('"/var/lib/pai-memory/Record"', json.dumps(self.dir.name)).encode()
@@ -523,6 +549,23 @@ class TheDaysRecord(unittest.TestCase):
         self.write([self.row("far", "asked", 3 * 3600000)], 480003)
         self.assertEqual(self.ids(id="d-3", at_ms=H + 50), [("d-3", "asked"), ("d-3", "ended")])
         self.assertEqual(self.ask(id="far", at_ms=H), {"why": "not_there"})
+
+    def test_packed_files_are_read_one_for_each_start_and_beside_plain_ones(self):
+        long = "x" * 300000                                                                       # over more than one read
+        self.write([self.row("d-3", "asked", -50)], 479999)                                       # an older build's
+        self.packed([{"what": "part", "by": "talker", "is": "aa", "text": "You are a lamp."},
+                     self.row("d-1", "asked", 100, words={"world": {"happened": {"entries": [{"part": "aa"}]}}}),
+                     self.row("d-3", "ended", 150, words={"text": long})], at=100, whole=True)
+        self.packed([self.row("d-1", "ended", 900, words={"text": "Hi.\u2028"}), self.row("d-4", "asked", 950)],
+                    at=900, end='{"id":"d-4","what":"answ')                                       # after a start in the same hour
+        got = self.ask(id="d-1", at_ms=H + 100)
+        self.assertEqual([(r["what"], r["at_ms"] - H) for r in got["rows"]], [("asked", 100), ("ended", 900)])
+        self.assertEqual((got["parts"], got["rows"][1]["words"]["text"]), ({"aa": "You are a lamp."}, "Hi.\u2028"))
+        got = self.ask(id="d-3", at_ms=H)
+        self.assertEqual([r["what"] for r in got["rows"]], ["asked", "ended"])
+        self.assertEqual(got["rows"][1]["words"]["text"], long)
+        self.assertEqual(self.ids(at_ms=H + 940), [("d-4", "asked")])
+        self.assertEqual(self.ask(id="d-9", at_ms=H), {"why": "not_there"})
 
     def test_nothing_is_shown_while_a_forget_is_not_finished_or_there_is_no_record(self):
         self.write([self.row("d-4", "asked", 0)])

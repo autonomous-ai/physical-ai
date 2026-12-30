@@ -117,7 +117,7 @@ fn searched(token: &str, query: &str) -> String {
 }
 
 const DEEPSEEK: &str = r#"{"results":[
-  {"title":"Lamp news","url":"https://example.com/a","summary":"The summary.","date":"2026-11-20"},
+  {"title":"Lamp news","url":"https://example.com/a","summary":"The summary.","date":"2026-11-20","rerank_score":2.1},
   {"title":"Second","url":"https://example.org/b","text":"Its text."},
   {"title":"No address","summary":"dropped"},
   {"title":"Bad address","url":"javascript:alert(1)","summary":"dropped"}
@@ -249,7 +249,7 @@ async fn deepseeks_answer_is_searxngs_json() {
             "number_of_results": 2,
             "results": [
                 {"title": "Lamp news", "url": "https://example.com/a", "content": "The summary.",
-                 "publishedDate": "2026-11-20", "engine": "deepseek"},
+                 "publishedDate": "2026-11-20", "engine": "deepseek", "score": 2.1},
                 {"title": "Second", "url": "https://example.org/b", "content": "Its text.",
                  "engine": "deepseek"},
             ],

@@ -71,6 +71,8 @@ mod auto_update;
 
 #[path = "round/cut_short.rs"]
 mod cut_short;
+#[path = "round/kept_no.rs"]
+mod kept_no;
 #[path = "round/product_adds.rs"]
 mod product_adds;
 #[path = "round/product_carrier.rs"]
@@ -5952,6 +5954,7 @@ fn the_round_rejects_a_done_matching_a_rewritten_request_instead_of_its_own_requ
                 sequence,
                 image: false,
                 image_journal: false,
+                hat_v2: false,
                 parts: Vec::new(),
             };
             let done = apply::Done {

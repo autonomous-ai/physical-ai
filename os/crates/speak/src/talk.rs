@@ -150,6 +150,11 @@ impl Talk {
         self.sounded(0);
     }
 
+    /// Whether it rings on until somebody is awake.
+    pub fn rings_on(&self) -> bool {
+        self.rings.is_some()
+    }
+
     /// Once all of the ring is on its way to the speaker, its words follow.
     pub fn rings_out(&mut self) {
         if self.rings.is_some() && self.way.is_empty() {
@@ -192,6 +197,13 @@ impl Talk {
         }
         for words in self.cut.words(&piece.text) {
             self.part(words);
+        }
+        // Whole for now, though no sentence ended: what it held for more is said, and more may follow.
+        if piece.whole_so_far
+            && piece.ended.is_none()
+            && let Some(rest) = self.cut.rest()
+        {
+            self.part(rest);
         }
         if let Some(ended) = piece.ended {
             let whole = ended == AnswerEnd::Whole;

@@ -593,8 +593,15 @@ mod tests {
             .unwrap();
         let mut say = |open: bool| {
             let why = (!open).then(|| "slide".to_owned());
-            gate.publish_json(pai_bus::monotonic_us(), &GateSenses { open, why })
-                .unwrap();
+            gate.publish_json(
+                pai_bus::monotonic_us(),
+                &GateSenses {
+                    open,
+                    why,
+                    name: false,
+                },
+            )
+            .unwrap();
         };
         let until = |wanted: &dyn Fn(Option<u64>) -> bool| {
             let waited = std::time::Instant::now();

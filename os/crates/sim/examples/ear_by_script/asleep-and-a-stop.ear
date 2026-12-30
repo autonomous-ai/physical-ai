@@ -1,0 +1,17 @@
+# "Hey Lamp, stop." to a sleeping lamp: nothing is said ahead of the line's end. What it does then is as before.
+asleep
+model lamp Hey Lamp
+wait 500
+sounds 0.97
+wait 200
+line a
+wait 400
+words Hey Lamp,
+wait 400
+words Hey Lamp, stop
+wait 300
+pause Hey Lamp, stop.
+wait 600
+over Hey Lamp, stop.
+wait 2500
+expect name-read no

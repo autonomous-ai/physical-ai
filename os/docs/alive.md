@@ -295,7 +295,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   the standing colour (a `pulse`, 4 s, at level 2 at the least) as the work begins to wait and the lamp isn't talking.
   Somebody who comes, or turns to the lamp, gets the arc in the place of the plain lift, with the same rests between two,
   until the question is answered. Nothing shows between these, over a light they put out, in an empty room or under a hold on
-  the lamp's own light. A guest sees it too: it says that something waits, and never what.
+  the lamp's own light. A guest sees it too: it says that something waits, and never what. It asks with the `cause`
+  `waits_for_them`, so whoever asks what that light was hears that, and not that the lamp noticed them.
 - **Work that failed** has no sign of its own. The talk tells it, and marks what it feels with those words; the ring has
   that feeling to the last one ([mood.md](mood.md)).
 - **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the
@@ -402,7 +403,9 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
   0.5 s, so a stopped Controls never leaves it leaning. Only awake, and only
   with the body free.
 - **A hand kept three seconds** (Hold) puts it to sleep at once, by day too,
-  as the night's own sleep does: the same bow and breath. Never while
+  as the night's own sleep does: the same bow and breath. Not the hand that has just
+  stopped its words: that one has had its answer, and whoever wants it to sleep lets
+  go and lays the hand on again. Never while
   onboarding is under way (#3747): the voice declines that hold, and its
   word that it is awake keeps Expression from folding.
   The voice says so first, with `PAI_SLEEP_LINE=on` (on in the product,
@@ -415,7 +418,7 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
   lost" is a name heard in the sleep that a voice event (a new session, a
   lost input, a turn's end) left without its speech to count it: the sleep
   is kept, only that name is let go (#6028).
-- **A tap**, or a hand kept a second, wakes it when asleep (#3747). Awake, a tap is "are you there?" (First,
+- **A tap** on a lamp put to sleep opens its ears and lights it low, and it sleeps on unless somebody speaks to it (#13006); a hand kept a second wakes it (#3747), without a sound; the button wakes it with one. Awake, a tap is "are you there?" (First,
   #711, 05:05). It looks up: the head lifts (`LOOK_UP`, pitch -0.06 rad,
   made plain by #8635 from 0.035, under the wake's 0.065), and toward a face
   the eyes saw in the last second, more for one high in the picture and

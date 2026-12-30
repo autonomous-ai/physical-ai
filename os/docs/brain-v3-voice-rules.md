@@ -1,6 +1,8 @@
 # Brain v3: the voice's rule hooks, in code
 
-Part of [Brain v3](brain-v3.md), decision 2: the mind is built new, beside the voice, and replaces nothing until it wins the comparison on a test lamp. [The mind's checklist](brain-v3-mind-checklist.md) lists the 171 rules around the voice's model call by name, each with the case it fixes and its test. This page is the same work seen from the code: **every hook in `pai-voice` that decides by a fixed rule around its model call, with its file and line**, and what becomes of it. It is the map for step 3 of the voice's plan (design, section 5: delete, don't operate).
+> **Version note.** The file names and owners below record the original migration from `pai-voice`. See [current Software V3 program responsibilities](programs/README.md).
+
+Part of [Brain v3](brain-v3.md), decision 2: the mind was built alongside the voice, with replacement conditional on winning the comparison on a test lamp. [The mind's checklist](brain-v3-mind-checklist.md) lists the 171 rules around the voice's model call by name, each with the case it fixes and its test. This page is the same work seen from the code: **every hook in `pai-voice` that decides by a fixed rule around its model call, with its file and line**, and what becomes of it. It is the map for step 3 of the voice's plan (design, section 5: delete, don't operate).
 
 Files and lines are at `first/brain-v3` `13b33536bd`, under `os/crates/voice/src/`. A hook behind a `PAI_*` switch gives the switch and its value in `deploy/product/pai-voice.service`.
 

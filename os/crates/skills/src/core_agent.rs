@@ -38,7 +38,7 @@ const THIS_TASKS_LINE: &str = "the line this run's task names, for this moment";
 /// whose fire is only light, a fixed sound or a move, a fixed line, a
 /// `do.read`, or a skill a conversation calls (its line is the
 /// conversation's reply) never does.
-pub const PILOTS: [Pilot; 11] = [
+pub const PILOTS: [Pilot; 8] = [
     Pilot {
         name: "sip-of-water",
         fire: "someone has sat at the desk a while, half an hour or more",
@@ -51,28 +51,26 @@ pub const PILOTS: [Pilot; 11] = [
         }],
     },
     Pilot {
-        name: "stretch-break",
-        fire: "someone has been at the desk about fifty minutes without getting up, and the lamp \
-               stretches",
-        says: "one short, playful line, as an invitation to take a break, as the lamp stretches \
-               too; never a lecture",
-        tasks: &[Task {
-            on: None,
-            task: "One short, playful line, as an invitation to take a break, as the lamp \
-                   stretches too; never a lecture.",
-        }],
-    },
-    Pilot {
         name: "stand-up",
-        fire: "someone has sat at the desk about seventy minutes without getting up, and the \
-               lamp tilts toward them",
-        says: "one short, friendly line inviting them to stand up and move about for a minute; \
-               never a word about posture",
-        tasks: &[Task {
-            on: None,
-            task: "One short, friendly line inviting them to stand up and move about for a \
-                   minute; never a word about posture.",
-        }],
+        fire: "someone has sat at the desk for a long while without getting up",
+        says: THIS_TASKS_LINE,
+        tasks: &[
+            Task {
+                on: Some("stand_up"),
+                task: "One short, friendly line inviting them to stand up and move about for a \
+                       minute; never a word about posture.",
+            },
+            Task {
+                on: Some("stretch"),
+                task: "One short, playful line, as an invitation to take a break, as the lamp \
+                       stretches too; never a lecture.",
+            },
+            Task {
+                on: Some("pause"),
+                task: "One short, light line, the way a friend would, that it is a good moment for a \
+                       short break; name no place and no reason, and nothing about health.",
+            },
+        ],
     },
     Pilot {
         name: "rest-your-eyes",
@@ -87,21 +85,17 @@ pub const PILOTS: [Pilot; 11] = [
         }],
     },
     Pilot {
-        name: "sit-back",
-        fire: "someone has leaned in toward the desk a while",
-        says: THIS_TASKS_LINE,
-        tasks: &[Task {
-            on: None,
-            task: "One short, kind line, the way a friend would, that it might be a good \
-                       moment to sit back for a bit; nothing about their body, back, neck or \
-                       looks, and nothing about health.",
-        }],
-    },
-    Pilot {
         name: "posture",
-        fire: "the posture reading has read the last minute at the desk, two checks, as bad",
+        fire: "someone has leaned in toward the desk a while, or the posture reading has read the \
+               last minute there as bad",
         says: THIS_TASKS_LINE,
         tasks: &[
+            Task {
+                on: Some("leaning_in"),
+                task: "One short, kind line, the way a friend would, that it might be a good \
+                       moment to sit back for a bit; nothing about their body, back, neck or \
+                       looks, and nothing about health.",
+            },
             Task {
                 on: Some("neck"),
                 task: "One short, kind line, the way a friend would, saying a head bent down a while, \
@@ -146,17 +140,6 @@ pub const PILOTS: [Pilot; 11] = [
         }],
     },
     Pilot {
-        name: "comfort-break",
-        fire: "someone has sat at the desk a long while, an hour or more",
-        says: "one short, light line, the way a friend would, that it is a good moment for a \
-               short break; name no place and no reason, and nothing about health",
-        tasks: &[Task {
-            on: None,
-            task: "One short, light line, the way a friend would, that it is a good moment for a \
-                   short break; name no place and no reason, and nothing about health.",
-        }],
-    },
-    Pilot {
         name: "meal-check",
         fire: "someone has been at the desk through most of lunchtime or dinnertime, with nobody \
                else in view",
@@ -191,16 +174,23 @@ pub const PILOTS: [Pilot; 11] = [
     },
     Pilot {
         name: "stuffy-air",
-        fire: "the air at the desk has been stuffy for five minutes, and the lamp droops and dims",
-        says: "one short, casual sentence that the air at the desk has turned stuffy, with at most \
-               one practical suggestion, such as letting some fresh air in; no numbers, units or \
-               sensor names",
-        tasks: &[Task {
-            on: None,
-            task: "One short, casual sentence that the air at the desk has turned stuffy, with at \
-                   most one practical suggestion, such as letting some fresh air in; no numbers, \
-                   units or sensor names.",
-        }],
+        fire: "the air at the desk has turned stuffy, and the lamp droops and dims, or it has turned \
+               dusty",
+        says: THIS_TASKS_LINE,
+        tasks: &[
+            Task {
+                on: Some("stuffy"),
+                task: "One short, casual sentence that the air at the desk has turned stuffy, with at \
+                       most one practical suggestion, such as letting some fresh air in; no numbers, \
+                       units or sensor names.",
+            },
+            Task {
+                on: Some("dusty"),
+                task: "One short, casual sentence that the air at the desk is dusty; no numbers, units \
+                       or sensor names, nothing about where it comes from, and no advice to open a \
+                       window, as the air outside isn't known.",
+            },
+        ],
     },
 ];
 

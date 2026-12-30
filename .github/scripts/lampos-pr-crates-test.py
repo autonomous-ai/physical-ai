@@ -277,7 +277,7 @@ class Contracts(unittest.TestCase):
                 return out.read_text()
 
         plain = ["os/crates/mind/src/lib.rs", "os/crates/skills/tests/it/main.rs", "os/docs/mind.md",
-                 "os/tools/no-orphans/orphans.py", "skills/company-lean/SKILL.md", "os/crates/mind/src/main.rs"]
+                 "os/tools/no-orphans/orphans.py", "skills/pose/SKILL.md", "os/crates/mind/src/main.rs"]
         self.assertEqual(due(plain), "due=no\n")
         for path in ("os/Cargo.lock", "os/Cargo.toml", "os/crates/mind/Cargo.toml", "os/crates/ears/build.rs",
                      "os/deploy/product/pai-mind.service", "os/deploy/package-binaries.json", "os/.cargo/config.toml",
@@ -404,20 +404,20 @@ class Contracts(unittest.TestCase):
         notice.assert_called_once()
         self.assertIn("::warning::Skipping x86 package tests (unknown-status)", notice.call_args.args[0])
 
-    def test_quick_budget_counts_voice_and_preserves_standalone_tests(self):
+    def test_quick_budget_counts_owners_and_preserves_standalone_tests(self):
         limit = selector.QUICK_OWNER_LIMIT
-        voice = ("os", ["-p", "pai-voice", "--no-run"])
+        speak = ["-p", "pai-speak"]
         others = ["-p", "pai-bus"]
         tools = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
         args = [arg for i in range(limit - 1) for arg in ("-p", f"pkg-{i}")]
         with patch.object(selector, "quick_tests") as quick, patch.object(
                 selector.subprocess, "run") as run, patch("builtins.print") as notice:
-            quick.return_value = [voice, ("os", args)]
+            quick.return_value = [("os", speak + args)]
             selector.main(["--quick"])
-            self.assertEqual(run.call_count, 3)  # clean, link voice, test others
+            self.assertEqual(run.call_count, 2)  # clean, test all owners
             run.reset_mock()
             notice.reset_mock()
-            quick.return_value = [voice, ("os", args + others)]
+            quick.return_value = [("os", speak + args + others)]
             selector.main(["--quick"])
             run.assert_not_called()
             notice.assert_called_once()
@@ -435,11 +435,11 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 selector.main(["--quick"])
 
-    def test_quick_voice_only_links_while_mixed_owners_still_run(self):
-        voice = ("M", ("os/crates/voice/src/lib.rs",))
+    def test_quick_mixed_owners_run_together(self):
+        speak = ("M", ("os/crates/speak/src/lib.rs",))
         bus = ("M", ("os/crates/bus/src/lib.rs",))
         tool = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
-        owners = {"crates/voice": "pai-voice", "crates/bus": "pai-bus"}
+        owners = {"crates/speak": "pai-speak", "crates/bus": "pai-bus"}
         with patch.object(selector, "changes") as changes, patch.object(
                 selector.subprocess, "check_output", return_value="{}"), patch.object(
                 selector, "workspace", return_value=(owners, {})), patch.object(
@@ -447,15 +447,14 @@ class Contracts(unittest.TestCase):
             changes.return_value = [("M", ("skills/startle/skill.toml",))]
             self.assertEqual(list(selector.quick_tests([])),
                              [("os", ["-p", "pai-skills", "-p", "pai-update"])])
-            changes.return_value = [voice]
+            changes.return_value = [speak]
             self.assertEqual(list(selector.quick_tests([])),
-                             [("os", ["-p", "pai-voice", "--no-run"])])
-            changes.return_value = [voice, bus, tool]
+                             [("os", ["-p", "pai-speak"])])
+            changes.return_value = [speak, bus, tool]
             selector.main(["--quick"])
         self.assertEqual([c.args[0] for c in run.call_args_list], [
             ["cargo", "clean", "--profile", "dev"],
-            ["cargo", "test", "--locked", "-p", "pai-voice", "--no-run"],
-            ["cargo", "test", "--locked", "-p", "pai-bus", "--", "--test-threads=1"],
+            ["cargo", "test", "--locked", "-p", "pai-bus", "-p", "pai-speak", "--", "--test-threads=1"],
             ["cargo", "test", "--locked", "--manifest-path",
              ".github/tools/lampos-promote/Cargo.toml", "--", "--test-threads=1"],
         ])

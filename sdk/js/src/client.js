@@ -50,8 +50,9 @@ function older(version, than) {
 }
 
 // An apps/deploy request with this library's files added when the robot's is older or of a former
-// name: not for a program with its own pai or websockets folder, nor past 5 MiB in all.
-export async function withLibrary(request, metadata = {}) {
+// name: not for a program with its own pai or websockets folder, nor past 5 MiB in all, which
+// `say` is told in a sentence, as pai program deploy prints it.
+export async function withLibrary(request, metadata = {}, say = () => {}) {
   const files = request.files;
   if (files === null || typeof files !== "object" || Array.isArray(files)) return request;
   const named = metadata.library, theirs = metadata.library_version;
@@ -61,7 +62,10 @@ export async function withLibrary(request, metadata = {}) {
   if (!own || !(former || (named === DISTRIBUTION && older(theirs, own.version)))) return request;
   if (Object.keys(files).some((path) => ["pai", "websockets"].includes(path.split("/")[0]))) return request;
   const bytes = (all) => Object.values(all).reduce((sum, data) => sum + (typeof data === "string" ? Buffer.byteLength(data, "base64") : 0), 0);
-  if (bytes(files) + bytes(own.files) > MOST_APP_BYTES) return request;
+  if (bytes(files) + bytes(own.files) > MOST_APP_BYTES) {
+    say(`the program runs with the robot's ${named} ${theirs}, older than this ${own.version}: with ${DISTRIBUTION} ${own.version} it would be over 5 MiB`);
+    return request;
+  }
   return { ...request, files: { ...files, ...own.files } };
 }
 
@@ -348,7 +352,8 @@ export class Robot {
       return Promise.reject(new TypeError(`a service request is an object, such as {text: "Hello"}, not ${typeName(request)}`));
     }
     if (currentName(service) === "apps/deploy") {
-      return withLibrary(request, this.serverInfo?.metadata ?? {}).then((sent) => this._call(service, sent, timeout));
+      const say = (message) => this._onStatus({ level: 1, message: `robot: ${message}` });
+      return withLibrary(request, this.serverInfo?.metadata ?? {}, say).then((sent) => this._call(service, sent, timeout));
     }
     return this._call(service, request, timeout);
   }

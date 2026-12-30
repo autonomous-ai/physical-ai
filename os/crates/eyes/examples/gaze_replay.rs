@@ -48,6 +48,7 @@ struct Looked {
     eyes_px: Option<f32>,
     face: Option<[f32; 5]>,
     features: Option<gaze::Features>,
+    iris_blur: Option<f32>,
     head_iris: Option<f32>,
     fused: Option<f32>,
     blend: Option<f32>,
@@ -98,11 +99,12 @@ fn one(
     let Some(input) = mesh::crop_full(&frame, face) else {
         return Ok(looked);
     };
-    let landmarks = mesh.landmarks_of(input)?;
+    let landmarks = mesh.landmarks_of(input.clone())?;
     let Some(features) = gaze::features(&landmarks) else {
         return Ok(looked);
     };
     looked.features = Some(features);
+    looked.iris_blur = gaze::iris_blur(&input, &landmarks);
     // The patch is cut only when the model is there to read it.
     let angles = match model {
         Some(model) => gaze::patch(&frame, face, features.head_yaw)
@@ -256,6 +258,8 @@ fn main() -> Result<()> {
                 "open": round(x.open),
                 "iris_yc": round(x.iris_yc),
             })),
+            "iris_blur": look.iris_blur.map(round),
+            "head_deg": look.features.map(|x| round(gaze::head_angle_deg(&x))),
             "head_iris_deg": look.head_iris.map(round),
             "fused_deg": look.fused.map(round),
             "blend_deg": look.blend.map(round),

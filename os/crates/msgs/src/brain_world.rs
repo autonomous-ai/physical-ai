@@ -187,6 +187,10 @@ pub struct LastAct {
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_ask: Option<String>,
+    /// How many letters of its words were heard, as the voice says at its end; absent for anything else. 0 is a sound alone:
+    /// a timer that rang while they were on the phone (contract 0.538).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
 }
 
 /// The lamp's posture, as `body/posture` last said it.
@@ -417,13 +421,14 @@ pub enum LightOwner {
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
     /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`) or starts
-    /// at a sound (`ActRequest::STARTLED`): a sign over a light, for as
-    /// long as a line is said and answered, or a face is new.
+    /// at a sound (`ActRequest::STARTLED`), or that work waits for somebody (`ActRequest::WAITS`): a sign over a light,
+    /// for as long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
         source == crate::LightRequest::CALLED
             || source.strip_prefix("expression-").is_some_and(|cause| {
-                [crate::ActRequest::NOTICED, crate::ActRequest::STARTLED].contains(&cause)
+                use crate::ActRequest;
+                [ActRequest::NOTICED, ActRequest::STARTLED, ActRequest::WAITS].contains(&cause)
             })
     }
 
@@ -627,6 +632,10 @@ pub struct WorldFocus {
 /// Whether someone is at the lamp, seen (`room/presence`), heard saying something to it or felt by
 /// their hand on it, held a minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
+///
+/// A face seen across the room alone is nobody at the lamp (contract 0.539): they have come once they are near it, say
+/// something to it or lay a hand on it, and stay so for as long as the eyes see them. Until then they stand in
+/// [`WorldView::people`] beside a `someone` that is false.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
     pub someone: bool,
@@ -658,6 +667,11 @@ pub struct WorldHere {
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
+    /// With nobody in view, once whoever spoke is no longer taken to be there (then it is `heard_us`): when somebody the eyes
+    /// didn't see last said something to the lamp (contract 0.537). It says for how
+    /// long nobody has spoken to it, never that somebody may still be there, as `heard_us` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_heard_us: Option<u64>,
     /// The eyes have looked at the place since they last saw somebody and there is nobody in it
     /// (`RoomPresence::seen_empty`, contract 0.390). `someone` false alone doesn't say so: whoever sleeps
     /// there with their face down is no longer counted, and is there.
@@ -675,6 +689,11 @@ pub struct WorldTurn {
     /// line, or people's among themselves, is open too (contract 0.355).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub of_a_talk: bool,
+    /// A talk with the lamp is open without this line too: the lamp thinks of an answer or says it, the time after its
+    /// words isn't over, or it was called just now (contract 0.560). `conversation_open` says so for the line's own sake
+    /// as well, for as long as it is said: whoever holds a line for a talk goes by this, or each keeps the other open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub talk_without_it: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
@@ -1171,6 +1190,32 @@ impl WorldEventKind {
         )
     }
 
+    /// Whether the stream starts a step at once on it while the lamp is alone: anything that happens, a line with nobody
+    /// turned to it, a hand on its arm, the air, its slide. In an empty room there is no rhythm of talk to keep
+    /// ([`Self::starts_a_step`]), and whatever happens there is news. Only its own doing is none.
+    pub fn starts_a_step_alone(self) -> bool {
+        !self.is_the_lamps_own() && !self.is_of_the_list_alone()
+    }
+
+    /// Whether its `ref`, when it has one, names something with an id (a track, a line, an ask) that a step can be
+    /// about. A change of the air or the health has its new value there instead (`stuffy`), which is no id.
+    pub fn ref_is_an_id(self) -> bool {
+        !matches!(self, Self::Air | Self::Health)
+    }
+
+    /// Whether it says only that a face came, went or turned: `ref` is its track.
+    pub fn is_of_a_face(self) -> bool {
+        matches!(
+            self,
+            Self::FaceCame
+                | Self::FaceGone
+                | Self::Facing
+                | Self::FacingAway
+                | Self::Near
+                | Self::MovedBack
+        )
+    }
+
     /// Whether it says only that somebody is talking, which the lines heard (`hearing/line`) say
     /// themselves, with the words: the stream tells it as it comes, and not again among what has
     /// happened.
@@ -1196,8 +1241,9 @@ impl WorldEventKind {
 pub struct WorldEvent {
     pub kind: WorldEventKind,
     pub at_us: u64,
-    /// What it is about: a track, an outcome's ask. Written as null when
-    /// there is none, as `pai-world` writes it.
+    /// What it is about: a track, an outcome's ask, or the new value of
+    /// `air` (its feel, `stuffy`) or `health` (its code). Written as null
+    /// when there is none, as `pai-world` writes it.
     #[serde(default)]
     pub r#ref: Option<String>,
     /// When it began to be so, on the same clock as `at_us` and never after
@@ -1242,6 +1288,10 @@ pub struct GateSenses {
     /// Why, as a short code; always given when shut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Shut, but its own name may be listened for: a lamp put to sleep, by a word or a hand. The sound for it goes to
+    /// `pai-name` alone ([`crate::Audio::SLEEP_TOPIC`]). Absent is no, and it lasts no longer than the rest of the word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name: bool,
 }
 
 impl GateSenses {
@@ -1256,6 +1306,12 @@ impl GateSenses {
     pub const LASTS: Duration = Duration::from_millis(1_500);
     /// Said again this often while nothing changes, and at once on a change.
     pub const EVERY: Duration = Duration::from_millis(500);
+    /// `why` while the ears are open on a lamp that somebody sent to sleep, as a hand has just touched it. The sleep still
+    /// stands (`gate/muted`), so the eyes stay shut ([`Self::may_see`]).
+    pub const TOUCHED: &str = "touched";
+    /// `why` while the ears are open on such a lamp because its name was at least nearly heard, until it is known whether anybody spoke to it.
+    /// Nobody has asked for anything yet, so nothing shows it, and whoever hears the room is the only reader that is given it.
+    pub const LIKE_ITS_NAME: &str = "like_its_name";
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
@@ -1273,7 +1329,24 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
+    /// Whether the camera may look: on a sleeping lamp the ears open alone.
+    pub fn may_see(&self) -> bool {
+        self.open && !self.asleep()
+    }
+
+    /// Whether it sleeps because somebody sent it to sleep, also while its ears are open.
+    pub fn asleep(&self) -> bool {
+        matches!(
+            self.why.as_deref(),
+            Some(Self::PUT_TO_SLEEP | Self::TOUCHED | Self::LIKE_ITS_NAME)
+        )
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
+        // Never of a mute or a closed slide: then nothing is listened for.
+        if self.name && (self.open || self.why.as_deref() != Some(Self::PUT_TO_SLEEP)) {
+            return invalid("only a lamp put to sleep hears its name alone".into());
+        }
         match &self.why {
             Some(why) => check_code("why", why),
             None if self.open => Ok(()),

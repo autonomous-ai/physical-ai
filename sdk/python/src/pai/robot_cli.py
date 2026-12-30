@@ -5,6 +5,8 @@ from __future__ import annotations
 from contextlib import ExitStack
 import json
 import os
+from pathlib import Path
+import shutil
 import sys
 from typing import NamedTuple
 
@@ -45,6 +47,24 @@ def is_virtual(name=None):
         return "id" in _lookup(db, name)[1]
 
 
+def _show_viewer(viewer: Path):
+    """Give a new robot the bundled viewer. A room opened there earlier stays."""
+    index = viewer / "index.html"
+    if index.exists() and index.stat().st_size:
+        return
+    from . import testing
+    pages = testing.mirror_pages()
+    if not pages:
+        index.touch()
+        return
+    # index.html last and whole: an interrupted copy starts over at the next start.
+    shutil.copytree(pages, viewer, dirs_exist_ok=True,
+                    ignore=lambda folder, names: ["index.html"] if Path(folder) == pages else [])
+    ready = viewer / ".index.html.new"
+    shutil.copyfile(pages / "index.html", ready)
+    ready.replace(index)
+
+
 def _resolve(name, item, start=False):
     _scope(item)
     model = item["model"]
@@ -60,8 +80,7 @@ def _resolve(name, item, start=False):
         if viewer.is_symlink() or index.is_symlink():
             raise ValueError("Use a viewer directory and index.html without symbolic links.")
         viewer.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if not index.exists():
-            index.touch()
+        _show_viewer(viewer)
         said, started = sim_background.start(["--mirror", str(viewer), "--port", "0"])
         address = said["robot"]
         if started:

@@ -4134,7 +4134,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
             .contains("no Hermes install lock: the lasting Hermes has not run")
     );
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")),
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")),
         "{lines:?}"
     );
     fs::write(&lock, "").unwrap();
@@ -4146,7 +4146,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Hermes runtime lock not shown"));
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")),
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")),
         "{lines:?}"
     );
     fs::write(&prepare, "").unwrap();
@@ -4163,7 +4163,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Hermes leases not shown"));
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")),
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")),
         "{lines:?}"
     );
     assert!(
@@ -4183,7 +4183,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(
         !lines
             .iter()
-            .any(|line| line.contains("tmpfs") || line.contains("/lk/")),
+            .any(|line| line.contains(" -t tmpfs ") || line.contains("/lk/")),
         "{lines:?}"
     );
     fs::remove_file(&linked).unwrap();
@@ -4201,7 +4201,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Hermes leases not shown"));
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")
             || line.contains("environments/g1/.leases")
             || line.contains("elsewhere")),
         "{lines:?}"
@@ -4402,9 +4402,9 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
             );
             assert_eq!(lines.last(), Some(&last), "{source} {lines:?}");
             assert!(
-                !lines
-                    .iter()
-                    .any(|line| line.ends_with(&format!(" {target}")) || line.contains("tmpfs")),
+                !lines.iter().any(
+                    |line| line.ends_with(&format!(" {target}")) || line.contains(" -t tmpfs ")
+                ),
                 "{source} {lines:?}"
             );
         }

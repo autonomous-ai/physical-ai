@@ -21,12 +21,21 @@ pai-msgs = { path = "../msgs" }
 # Pure Rust ONNX inference, pinned as in pai-turn-end and pai-eyes.
 # Default features pull an unused transformer layer.
 tract-onnx = { version = "=0.23.8", default-features = false }
+# The pair's models are run by ONNX Runtime, by the pin pai-turn-end has (`engine.rs`).
+pai-turn-end = { path = "../turn-end" }
+ort = { version = "=2.0.0-rc.14", default-features = false, features = ["std", "load-dynamic", "api-30"] }
+serde.workspace = true
+# The pair's program runs below the ear's (`beside.rs`).
+rustix = { version = "=1.1.5", features = ["process"] }
 # The stop model's pinned SHA-256, checked as it loads (`hear::STOP_SHA256`).
 sha2.workspace = true
+# What is said beside the sound that is given to the ear (`asleep.rs`).
+serde_json.workspace = true
 
 [dev-dependencies]
-# `stop_words_replay` reads a replay's `operations.jsonl`.
-serde_json.workspace = true
+pai-bus = { path = "../bus", features = ["test-seam"] }
+# `stop_words_replay` reads a replay's `operations.jsonl`, by `serde_json` above.
+tempfile = "3"
 
 # Offline, run only when named: played stops scored on each canceller
 # stage (#828, docs/stop-word.md). Its tests run with the crate's.

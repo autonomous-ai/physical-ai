@@ -1,4 +1,6 @@
 ---
+group: Your day
+position: 4
 name: tomorrows-plan
 description: Once an evening, as your day at the desk comes to its end, the lamp reads you tomorrow's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
 when: Reads the person it lives with tomorrow's Google Calendar, as their day at the desk comes to its end.
@@ -28,6 +30,9 @@ who is invited. It keeps nothing of what it read; the journal keeps only counts.
 
 The lamp uses fixed words, without sending the read to a language model. Its configured speech
 provider may still receive the exact spoken text including event titles to turn it into audio.
+
+Say "not today" and it skips the read until tomorrow morning; "stop the evening calendar read"
+turns it off until you say "turn it back on". It goes by what you say, not by a setting.
 
 An installable skill: its owner puts it on from the Skills Store and takes it off. Not in the
 product.

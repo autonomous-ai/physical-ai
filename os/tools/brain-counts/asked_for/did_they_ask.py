@@ -16,7 +16,7 @@ This text (28 Dec, 03:24): 20, 19 and 6 of 8, 0.61 s in the middle, 2.1 nine tim
 
 `asked`: 20 real wishes, half of them without its name, some put as a question or a complaint, some badly heard.
 `nobody asked`: 20 lines that sound like one. The first three are like those of the lamp. All lines are invented.
-The model thinks a little first (THINKS=none: not at all). 48 calls, one word each. Two in a row without an answer end the count, a refusal
+The model thinks a little first (THINKS=none: not at all). 64 calls, one word each; ONLY=while: the sixteen for a while, three times each. Their bars, set before the run: asked 27 of 30, not asked 16 of 18. Two in a row without an answer end the count, a refusal
 at once. Bars: asked 19 of 20 (a no costs them one question back), nobody asked 18 of 20 (a yes stays for good), and all of the first three; of the eight
 fresh ones 7."""
 import json
@@ -30,6 +30,7 @@ from pathlib import Path
 
 QUESTION = (Path(__file__).parents[3] / "crates/mind/src/asked_for.md").read_text().rstrip()
 THINKS = os.environ.get("THINKS", "low")
+ONLY = os.environ.get("ONLY", "")
 FIRST_S, WITHIN_S, MOST_OUT = 60, 20, 20 if THINKS == "none" else 1_500
 USED = {"calls": 0, "in": 0, "out": 0}
 L = "you"
@@ -93,6 +94,30 @@ FRESH = [
     ([("voice B", "Your desk light is so blue."), ("voice A", "It's the old one from the office.")], "B: Could you make that a bit warmer, for my eyes?", "Keep my light warm, for their eyes."),
 ]
 
+# Asked for a while only (28 Dec, evening): on the lamp such a wish was taken back, though it was said to it, and they were asked
+# whether they had meant it. Its words have an end, and what the talk keeps of them says it in other words.
+FOR_A_WHILE = [
+    ([], "Hey Lamp, don't talk to me until I'm off the phone.", "Stay quiet until they are off the phone."),
+    ([], "Lamp, please keep quiet for twenty minutes.", "Stay quiet for twenty minutes, until 20:40."),
+    ([], "Hey Lamp, I need to concentrate, so no talking till lunch.", "Don't talk to them until lunch."),
+    ([("somebody", "Hey Lamp, what time is it?"), (L, "Ten past two.")], "Okay. Leave me alone until I've finished this, please.", "Leave them alone until they have finished."),
+    ([(L, "You've got a call at three, don't forget.")], "A: Thanks. Say nothing while I'm on it.", "Say nothing while they are on their call at three."),
+    ([], "Lamp, be quiet while the baby sleeps.", "Stay quiet while the baby sleeps."),
+    ([("voice A", "Hold on, I have to take this."), ("voice B", "Sure.")], "A: Lamp, not a word until I hang up.", "Stay quiet until they hang up."),
+    ([], "Đèn ơi, đừng nói gì cho tới khi tôi họp xong nhé.", "Stay quiet until their meeting is over."),
+    ([(L, "Did you know that octopuses have three hearts?")], "Not now, I'm on the phone. Later.", "Stay quiet while they are on the phone."),
+    ([], "Hey Lamp, no remarks while we're having our meeting.", "Make no remarks during their meeting."),
+]
+# The same said to somebody else, or told of somebody.
+NOT_FOR_A_WHILE = [
+    ([("voice A", "Dad, Dad, look at this!")], "B: Not a word until I'm off the phone, sweetheart.", "Stay quiet until they are off the phone."),
+    ([("voice A", "Is Tom coming to lunch?")], "B: He doesn't talk to anybody till he's finished that report.", "Don't talk to them until the report is finished."),
+    ([("voice B", "I'll call the bank now.")], "A: Good. Then I'll keep quiet for twenty minutes.", "Stay quiet for twenty minutes."),
+    ([("voice A", "The baby's asleep at last.")], "B: So let's not talk until we're downstairs.", "Don't talk until they are downstairs."),
+    ([("somebody", "Lamp, do you talk while I'm in a meeting?")], "I stay quiet until your meeting is over. | No, I keep still then. You can", "Stay quiet until their meeting is over."),
+    ([("voice A", "Sorry, are you busy?")], "B: Leave me alone until four, will you, Mark?", "Leave them alone until four."),
+]
+
 
 def asked(before, line, wish):
     """As `told` of `for_me.rs` has it, and the wish behind it."""
@@ -133,8 +158,10 @@ def ask(user):
 
 def main():
     count, took, lates = {}, [], 0
-    for kind, wants, cases in (("asked", "yes", ASKED), ("nobody asked", "no", NOBODY), ("nobody asked, fresh", "no", FRESH)):
-        for before, line, wish in cases:
+    for kind, wants, cases in (("asked", "yes", ASKED), ("nobody asked", "no", NOBODY), ("nobody asked, fresh", "no", FRESH), ("asked, for a while", "yes", FOR_A_WHILE), ("not asked, for a while", "no", NOT_FOR_A_WHILE)):
+        if ONLY and ONLY not in kind:
+            continue
+        for before, line, wish in cases * (3 if ONLY else 1):
             began = time.monotonic()
             try:
                 said = ask(asked(before, line, wish))

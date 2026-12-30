@@ -862,6 +862,7 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
         let senses = GateSenses {
             open: !closed,
             why: closed.then(|| "slide".to_owned()),
+            name: false,
         };
         gate.publish_json(at, &senses).unwrap();
         let message = bus.latest(GateSenses::TOPIC).unwrap().unwrap();

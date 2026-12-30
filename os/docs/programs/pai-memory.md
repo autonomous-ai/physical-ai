@@ -76,9 +76,9 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | Rule | What replaces it |
 |---|---|
 | Lines that end in "?" are sorted last (`TOLD_FIRST`) | Ranking by meaning, with the same question asked twice folded into one |
-| What no read has used for 30 days is deleted (`UNUSED_DAYS`) | It is kept with its age and ranked by meaning |
+| A thing the lamp noticed that no read has used for 30 days is deleted (`UNUSED_DAYS`) | It is kept with its age and ranked by meaning |
 | A list of common words is taken out of a search (`TALK_WORDS`), and a search of only common words finds nothing | Ranking by meaning |
-| A search covers 14 days at most (`SPAN_DAYS`) | Any span. The answer's size is the only bound |
+| A search that names a span of days covers 14 at most (`SPAN_DAYS`) | Any span. The answer's size is the only bound |
 
 ## Run it alone
 

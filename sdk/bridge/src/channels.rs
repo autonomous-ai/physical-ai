@@ -231,7 +231,7 @@ impl Table {
             }
             changed = true;
         }
-        for (topic, type_name, _) in crate::offered::GONE {
+        for &(topic, type_name, _) in crate::offered::GONE {
             let told = |channel: &Channel| channel.source == Source::Gone && channel.topic == topic;
             let telling = self.by_id.values().any(|channel| told(channel));
             if telling && listed(topic) {
@@ -377,16 +377,20 @@ impl ClientTopics {
 }
 
 /// Whether no program gets `topic` nor publishes on it: one that stays on the lamp, or the sound of
-/// the lamp's own words on its way to the speaker, which would tell an answer that is not told.
+/// the lamp's own words on its way to the speaker, which would tell an answer that is not told, or the room of a sleeping
+/// lamp, which is for its name alone (contract 0.521).
 pub fn never_offered(topic: &str) -> bool {
-    pai_msgs::stays_on_the_lamp(topic) || topic == pai_msgs::SpeakerPlay::TOPIC
+    pai_msgs::stays_on_the_lamp(topic)
+        || topic == pai_msgs::SpeakerPlay::TOPIC
+        || topic == pai_msgs::Audio::SLEEP_TOPIC
 }
 
 /// Every topic under the bus root with its declared type, or [`UNDECLARED`];
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
-/// each no program gets ([`never_offered`]) or is offered ([`crate::offered::not_offered`]).
+/// each no program gets ([`never_offered`]) or is offered ([`crate::offered::not_offered`]), and what is
+/// left of a topic nothing says any more ([`crate::offered::left_over`]).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
@@ -414,6 +418,7 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
                     topic: topic.name,
                 },
             })
+            .filter(|found| !crate::offered::left_over(&found.topic, &found.schema_name))
             .collect(),
     )
 }

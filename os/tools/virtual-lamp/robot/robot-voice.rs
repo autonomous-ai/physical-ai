@@ -37,6 +37,7 @@ fn main() -> io::Result<()> {
     thread::spawn(move || {
         let open = GateSenses {
             open: true,
+            name: false,
             why: Some("no_slide".to_owned()),
         };
         while gate.publish_json(pai_ipc::monotonic_us(), &open).is_ok() {

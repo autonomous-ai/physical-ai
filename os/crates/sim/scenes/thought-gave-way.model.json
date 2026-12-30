@@ -16,6 +16,13 @@
       "say": "burning: no"
     },
     {
+      "first": "A small lamp lives on a desk. You are given what was said there lately",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "yes"
+    },
+    {
       "when": "smells like it is burning",
       "first_ms": 1400,
       "every_ms": 10,

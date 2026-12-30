@@ -1,10 +1,12 @@
 """The named robot CLI only uses isolated state and loopback test bridges."""
 from contextlib import closing
 import json
+import shutil
+import urllib.request
 
 import pytest
 
-from pai import cli, client, robot_cli, robots, sim_background
+from pai import cli, client, robot_cli, robots, sim_background, testing
 from pai.testing import lamp_bridge
 
 
@@ -44,6 +46,82 @@ def test_lifecycle_two_workers_and_rename(command):
         for row in command("ls"):
             if row["address"]:
                 command("stop", row["name"])
+
+
+@pytest.fixture
+def viewer(monkeypatch, tmp_path):
+    """A small build of the viewer. Returns where the lamp keeps its own copy."""
+    pages = tmp_path / "pages"
+    (pages / "assets").mkdir(parents=True)
+    (pages / "index.html").write_text("<title>the viewer</title>")
+    (pages / "assets" / "main.js").write_text("// the lamp")
+    monkeypatch.setattr(testing, "mirror_pages", lambda: pages)
+    with robots.registry() as db:
+        ident = db["robots"]["lamp"]["id"]
+    return sim_background.folder(ident) / "environment-viewer"
+
+
+def page(row, path=""):
+    with urllib.request.urlopen(f"http://{row['address']}/{path}", timeout=5) as answer:
+        return answer.read().decode()
+
+
+def test_new_robot_shows_the_viewer_at_its_address(command, viewer):
+    row = command("new", "lamp", "desk")
+    try:
+        assert page(row) == "<title>the viewer</title>"
+        assert page(row, "assets/main.js") == "// the lamp"
+    finally:
+        command("stop", "desk")
+
+
+def test_empty_page_from_an_older_kit_is_filled_at_the_next_start(command, viewer):
+    viewer.mkdir(parents=True)
+    (viewer / "index.html").touch()
+    row = command("start", "lamp")
+    try:
+        assert page(row) == "<title>the viewer</title>"
+    finally:
+        command("stop", "lamp")
+
+
+def test_an_opened_room_stays_after_a_restart(command, viewer):
+    viewer.mkdir(parents=True)
+    (viewer / "index.html").write_text("a room")
+    row = command("start", "lamp")
+    try:
+        assert page(row) == "a room"
+        assert not (viewer / "assets").exists()
+    finally:
+        command("stop", "lamp")
+
+
+def test_an_interrupted_copy_starts_over(viewer, monkeypatch):
+    viewer.mkdir(parents=True)
+    copy = shutil.copyfile
+
+    def interrupted(source, target, **options):
+        if target == viewer / ".index.html.new":
+            raise KeyboardInterrupt
+        return copy(source, target, **options)
+
+    monkeypatch.setattr(shutil, "copyfile", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        robot_cli._show_viewer(viewer)
+    assert (viewer / "assets" / "main.js").is_file()
+    assert not (viewer / "index.html").exists()
+    monkeypatch.setattr(shutil, "copyfile", copy)
+    robot_cli._show_viewer(viewer)
+    assert (viewer / "index.html").read_text() == "<title>the viewer</title>"
+
+
+def test_without_a_viewer_build_the_robot_still_starts(command, viewer, monkeypatch):
+    monkeypatch.setattr(testing, "mirror_pages", lambda: None)
+    row = command("start", "lamp")
+    try:
+        assert page(row) == ""
+    finally:
+        command("stop", "lamp")
 
 
 def test_add_probes_bridge_select_nods_then_forget(command, monkeypatch):

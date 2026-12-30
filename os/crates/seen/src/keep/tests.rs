@@ -42,6 +42,14 @@ fn track(id: &str, x: f32) -> Track {
     }
 }
 
+/// One face in view, or none, and no word of the world's.
+fn seen(face: Option<&Track>) -> OnTrack {
+    OnTrack {
+        track: face.cloned(),
+        ..OnTrack::default()
+    }
+}
+
 fn owner(scene: &mut Scene, keep: &mut Keep, at: u64) -> Plan {
     owner_as(scene, keep, "f1", at)
 }
@@ -127,46 +135,52 @@ fn a_keep_begun_with_no_face_known_never_goes_on() {
     let mut away = Away::default();
     let (f1, f2) = (track("f1", 0.4), track("f2", 0.4));
     // Held from its first step with no face in view: whose it is not known.
-    assert_eq!(away.step(S, true, None, true, None, Some(0)), Step::Began);
     assert_eq!(
-        away.step(2 * S, false, None, true, Some(&f1), Some(1)),
+        away.step(S, true, None, true, &seen(None), Some(0)),
+        Step::Began
+    );
+    assert_eq!(
+        away.step(2 * S, false, None, true, &seen(Some(&f1)), Some(1)),
         Step::Wiped(Why::OtherFace)
     );
     // Open with f1, kept, reopened with no face in view: not known either.
     assert_eq!(
-        away.step(3 * S, false, None, true, Some(&f1), Some(1)),
+        away.step(3 * S, false, None, true, &seen(Some(&f1)), Some(1)),
         Step::Open
     );
     assert_eq!(
-        away.step(4 * S, true, None, true, None, Some(0)),
+        away.step(4 * S, true, None, true, &seen(None), Some(0)),
         Step::Began
     );
     assert_eq!(
-        away.step(5 * S, false, None, true, None, Some(0)),
+        away.step(5 * S, false, None, true, &seen(None), Some(0)),
         Step::Wiped(Why::OtherFace)
     );
     // A face lost for a step while open keeps whose it is.
     assert_eq!(
-        away.step(6 * S, false, None, true, Some(&f2), Some(1)),
+        away.step(6 * S, false, None, true, &seen(Some(&f2)), Some(1)),
         Step::Open
     );
     assert_eq!(
-        away.step(7 * S, false, None, true, None, Some(0)),
+        away.step(7 * S, false, None, true, &seen(None), Some(0)),
         Step::Open
     );
     assert_eq!(
-        away.step(8 * S, true, None, true, None, Some(0)),
+        away.step(8 * S, true, None, true, &seen(None), Some(0)),
         Step::Began
     );
     assert_eq!(
-        away.step(9 * S, false, None, true, Some(&f2), Some(1)),
+        away.step(9 * S, false, None, true, &seen(Some(&f2)), Some(1)),
         Step::Resumed
     );
     // A timer's keep begun with no face known never carries either.
     let mut timer = Away::timer();
-    assert_eq!(timer.step(S, true, None, true, None, Some(0)), Step::Began);
     assert_eq!(
-        timer.step(2 * S, false, None, true, Some(&f1), Some(1)),
+        timer.step(S, true, None, true, &seen(None), Some(0)),
+        Step::Began
+    );
+    assert_eq!(
+        timer.step(2 * S, false, None, true, &seen(Some(&f1)), Some(1)),
         Step::Wiped(Why::OtherFace)
     );
     assert_eq!(timer.detail(), Some("no face known when it was kept"));
@@ -287,22 +301,28 @@ fn standing_up_or_a_forget_wipes_at_once() {
 #[test]
 fn nothing_to_keep_is_as_before() {
     let mut away = Away::default();
-    assert_eq!(away.step(0, true, None, false, None, None), Step::Open);
     assert_eq!(
-        away.step(0, true, Some(Hard::Asleep), false, None, None),
+        away.step(0, true, None, false, &seen(None), None),
         Step::Open
     );
-    assert_eq!(away.step(S, true, None, true, None, None), Step::Began);
     assert_eq!(
-        away.step(S + KEEP_US - 1, true, None, true, None, None),
+        away.step(0, true, Some(Hard::Asleep), false, &seen(None), None),
+        Step::Open
+    );
+    assert_eq!(
+        away.step(S, true, None, true, &seen(None), None),
+        Step::Began
+    );
+    assert_eq!(
+        away.step(S + KEEP_US - 1, true, None, true, &seen(None), None),
         Step::Kept
     );
     assert_eq!(
-        away.step(S + KEEP_US, true, None, true, None, None),
+        away.step(S + KEEP_US, true, None, true, &seen(None), None),
         Step::Wiped(Why::Expired)
     );
     assert_eq!(
-        away.step(S + KEEP_US, true, None, false, None, None),
+        away.step(S + KEEP_US, true, None, false, &seen(None), None),
         Step::Open
     );
 }
@@ -364,6 +384,7 @@ fn seat_step(
     hold_notes: &[crate::hold::Note],
 ) -> Plan {
     scene.renew(at);
+    scene.readings.sitting_of(seat.whose(), seat.face());
     let inputs = scene.readings.inputs(scene.opted_in, true, at);
     let seen = scene.readings.on_track(at);
     let gate = crate::gate::may_request(&inputs);
@@ -590,21 +611,21 @@ fn a_keep_about_a_person_never_carries_onto_a_new_id() {
     let mut timer = Away::timer();
     for away in [&mut person, &mut timer] {
         assert_eq!(
-            away.step(S, false, None, true, Some(&f1), Some(1)),
+            away.step(S, false, None, true, &seen(Some(&f1)), Some(1)),
             Step::Open
         );
         assert_eq!(
-            away.step(2 * S, true, None, true, None, Some(0)),
+            away.step(2 * S, true, None, true, &seen(None), Some(0)),
             Step::Began
         );
     }
     assert_eq!(
-        person.step(4 * S, false, None, true, Some(&f3), Some(1)),
+        person.step(4 * S, false, None, true, &seen(Some(&f3)), Some(1)),
         Step::Wiped(Why::OtherFace)
     );
     assert_eq!(person.detail(), None);
     assert_eq!(
-        timer.step(4 * S, false, None, true, Some(&f3), Some(1)),
+        timer.step(4 * S, false, None, true, &seen(Some(&f3)), Some(1)),
         Step::Carried
     );
     // Both of the keep's kinds are timers.
@@ -667,4 +688,576 @@ fn seat_desk_time_goes_on_across_a_carry() {
     assert_eq!(desk_s(&seat, 66 * S), 60, "kept across the carry");
     seat.sitting_mut().unwrap().saw_more(&desk, 121 * S);
     assert_eq!(desk_s(&seat, 121 * S), 120, "and it runs on");
+}
+
+/// Whoever sits there looks down for three seconds, leans aside, and has another passing id then, and somebody beside them: by the world's number
+/// it is them, so all goes on. It wipes for another number, in the very same place too.
+#[test]
+fn whose_it_is_goes_by_the_worlds_number_for_them() {
+    let back = [("f2", 0.7), ("f3", 0.1)];
+    for (faces, whose, does) in [
+        (&back[..1], &[("f2", "a")][..], Step::Resumed),
+        (&back[..], &[("f2", "a"), ("f3", "b")], Step::Resumed),
+        (&back[1..], &[("f3", "b")], Step::Wiped(Why::OtherFace)),
+        (&[("f3", 0.4)], &[("f3", "b")], Step::Wiped(Why::OtherFace)),
+        // The world has no number for one of them yet.
+        (&back[..], &[("f3", "b")], Step::Kept),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut keep = Keep::default();
+        scene.numbers(&[("f1", "a")], S);
+        owner(&mut scene, &mut keep, S);
+        scene.faces(&[], 2 * S);
+        scene.numbers(&[], 2 * S);
+        plan(&mut scene, &mut keep, 2 * S, false, false);
+        scene.faces(faces, 5 * S);
+        scene.numbers(whose, 5 * S);
+        let now = plan(&mut scene, &mut keep, 5 * S, false, false);
+        assert_eq!(
+            (now.posture, now.sitting),
+            (does, does),
+            "{faces:?} {whose:?}"
+        );
+    }
+}
+
+/// A face is in view a moment before the world has a number for it: nothing is wiped or said until it has. Is the world silent, the
+/// passing id is all there is, as before.
+#[test]
+fn the_worlds_word_for_a_new_face_is_waited_for() {
+    for (says, does) in [
+        (Some("a"), Step::Resumed),
+        (Some("b"), Step::Wiped(Why::OtherFace)),
+        (None, Step::Wiped(Why::OtherFace)),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut keep = Keep::default();
+        scene.numbers(&[("f1", "a")], S);
+        owner(&mut scene, &mut keep, S);
+        scene.faces(&[], 2 * S);
+        plan(&mut scene, &mut keep, 2 * S, false, false);
+        scene.faces(&[("f2", 0.7)], 10 * S);
+        if let Some(number) = says {
+            scene.numbers(&[], 10 * S);
+            let waits = plan(&mut scene, &mut keep, 10 * S, false, false);
+            assert!(waits.sitting.holds() && waits.posture.holds());
+            scene.numbers(&[("f2", number)], 11 * S);
+        }
+        scene.faces(&[("f2", 0.7)], 11 * S);
+        let now = plan(&mut scene, &mut keep, 11 * S, false, false);
+        assert_eq!(now.sitting, does, "{says:?}");
+    }
+}
+
+/// Somebody leaves at 2 s and another sits down at 5 s, whom the world takes for the first by the time alone. At 11 s it knows better:
+/// all begins anew, alone or beside somebody, whether they are new or were there earlier that day (World on #13038, 28 Dec). Whoever
+/// had their own number and is known again after that goes on.
+#[test]
+fn a_number_the_world_takes_back_was_somebody_else() {
+    let sat = [("f2", 0.7), ("f3", 0.1)];
+    for (faces, says, does) in [
+        (&sat[..1], "f2", Step::Wiped(Why::OtherFace)),
+        (&sat[..], "f2", Step::Wiped(Why::OtherFace)),
+        (&sat[..1], "earlier", Step::Wiped(Why::OtherFace)),
+        (&sat[..], "earlier", Step::Wiped(Why::OtherFace)),
+        (&sat[..1], "a", Step::Open),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut keep = Keep::default();
+        scene.numbers(&[("f1", "a")], S);
+        owner(&mut scene, &mut keep, S);
+        scene.faces(&[], 2 * S);
+        plan(&mut scene, &mut keep, 2 * S, false, false);
+        let mut step = |at: u64, number: &str| {
+            scene.faces(faces, at);
+            scene.numbers(&[("f2", number), ("f3", "b")], at);
+            plan(&mut scene, &mut keep, at, false, false).sitting
+        };
+        assert_eq!(step(5 * S, "a"), Step::Resumed);
+        assert_eq!(step(6 * S, "a"), Step::Open);
+        assert_eq!(step(11 * S, says), does, "{faces:?} {says}");
+        assert_eq!(step(12 * S, says), Step::Open);
+        if says == "f2" {
+            assert_eq!(step(20 * S, "earlier"), Step::Open, "known again");
+        }
+    }
+}
+
+/// They drink at 10 s and turn away at 20 s. Somebody else is alone in view from 23 s on, and at 30 s they are back, under another passing id.
+/// It is still theirs. Was that one only at the back of the room, nothing was theirs who passed. Did they come to the lamp, they had one of their
+/// own; and a world that doesn't say how far anybody is has nobody passed over.
+#[test]
+fn only_somebody_within_reach_takes_the_sitting() {
+    for (near, gap) in [
+        (Some(false), true),
+        // They go while the other is in view already: nothing closes in between.
+        (Some(false), false),
+        (Some(true), true),
+        (None, true),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        let mut step = |at: u64, faces: &[(&str, f32)]| {
+            scene.faces(faces, at);
+            match near {
+                Some(near) => scene.people(
+                    &[("f1", "a", true), ("f2", "b", near), ("f3", "a", near)],
+                    at,
+                ),
+                None => scene.numbers(&[("f1", "a"), ("f2", "b"), ("f3", "a")], at),
+            }
+            let plan = seat_step(&mut scene, &mut seat, at, None, &[]);
+            if at == 10 * S {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at);
+            }
+            (plan.sitting, timers(&seat, at).1)
+        };
+        step(S, &[("f1", 0.4)]);
+        step(10 * S, &[("f1", 0.4)]);
+        if gap {
+            assert_eq!(step(20 * S, &[]).0, Step::Began);
+        } else {
+            assert_eq!(step(20 * S, &[("f1", 0.4), ("f2", 0.7)]).0, Step::Open);
+        }
+        for at in 23..30 {
+            let passes = step(at * S, &[("f2", 0.7)]).0;
+            assert_eq!(passes.holds(), near == Some(false), "{at}: {passes:?}");
+        }
+        let back = step(30 * S, &[("f3", 0.4)]);
+        assert_eq!(back.1, 20, "{near:?} {gap} {back:?}");
+    }
+}
+
+/// Whoever sits there may lean as far back as they like; and at the back of the room somebody has a sitting where nobody else has one.
+#[test]
+fn out_of_reach_is_no_matter_without_somebody_elses_sitting() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in 1..200 {
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.people(&[("f1", "a", false)], at * S);
+        let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        assert_eq!(plan.sitting, Step::Open, "{at}");
+    }
+    assert_eq!(seat.whose(), Some("a"));
+    // They go for good, and the other stays where they are: 120 s later it is that one's.
+    let mut had = None;
+    for at in 200..330 {
+        scene.faces(&[("f2", 0.7)], at * S);
+        scene.people(&[("f2", "b", false)], at * S);
+        seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        had = had.or((seat.whose() == Some("b")).then_some(at));
+    }
+    assert!(had.is_some_and(|at| (320..=322).contains(&at)), "{had:?}");
+}
+
+/// Somebody sits down a step out of reach where nobody sat; a moment later their print says they were here before, and the world gives them
+/// their earlier number. It is the same face, and it goes on.
+#[test]
+fn whoever_sits_there_and_is_known_a_moment_later_is_not_passed_over() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in 1..60 {
+        let number = if at < 5 { "f1" } else { "earlier" };
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.people(&[("f1", number, false)], at * S);
+        let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        assert_eq!(plan.sitting, Step::Open, "{at}");
+    }
+    assert_eq!(seat.whose(), Some("earlier"));
+}
+
+/// Taken for whoever left while still far off, and known better before they are at the lamp: nothing of the other's is theirs (first-hey on
+/// #13080, 29 Dec).
+#[test]
+fn a_number_taken_back_at_the_back_of_the_room_is_wiped_too() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    let mut wiped = false;
+    for (at, face, number, near) in [
+        (1, "f1", "a", true),
+        (10, "f1", "a", true),
+        (20, "", "", false),
+        (21, "f2", "a", false),
+        (22, "f2", "a", false),
+        (23, "f2", "b", false),
+        (24, "f2", "b", false),
+        (26, "f2", "b", true),
+    ] {
+        if face.is_empty() {
+            scene.faces(&[], at * S);
+        } else {
+            scene.faces(&[(face, 0.4)], at * S);
+            scene.people(&[(face, number, near)], at * S);
+        }
+        wiped |= seat_step(&mut scene, &mut seat, at * S, None, &[])
+            .sitting
+            .wipes();
+    }
+    assert!(wiped, "what was a's is b's now");
+}
+
+/// Two at the lamp; `a` drank at 10 s and gets up at 20 s, `b` stays. What `a` did is not `b`'s, and it is `a`'s again if they are alone there within
+/// the 120 s: `b` keeps their own then too. After that both begin anew.
+#[test]
+fn whoever_takes_the_place_has_their_own_times_and_the_first_one_keeps_theirs() {
+    for (back_at, theirs) in [(60, true), (150, false)] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        let mut step = |at: u64, faces: &[(&str, f32)], drinks: bool| {
+            scene.faces(faces, at * S);
+            scene.people(
+                &[("f1", "a", true), ("f2", "b", true), ("f3", "a", true)],
+                at * S,
+            );
+            let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+            if drinks {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at * S);
+            }
+            (plan.sitting, timers(&seat, at * S).1)
+        };
+        step(1, &[("f1", 0.4)], false);
+        step(10, &[("f1", 0.4)], true);
+        assert_eq!(
+            step(19, &[("f1", 0.4), ("f2", 0.7)], false),
+            (Step::Open, 9)
+        );
+        let taken = step(20, &[("f2", 0.7)], false);
+        assert_eq!(
+            taken,
+            (Step::Wiped(Why::HandedOn), 0),
+            "b sat down just now"
+        );
+        for at in 21..back_at {
+            let (plan, drank) = step(at, &[("f2", 0.7)], at == 30);
+            assert_eq!(plan, Step::Open, "{at}");
+            assert_eq!(
+                drank,
+                (at - if at > 30 { 30 } else { 20 }) as u32 * u32::from(at != 30),
+                "{at}"
+            );
+        }
+        // Back, under another passing id.
+        let (plan, drank) = step(back_at, &[("f3", 0.4)], false);
+        assert_eq!(plan, Step::Wiped(Why::HandedOn));
+        assert_eq!(drank, if theirs { back_at as u32 - 10 } else { 0 });
+        let (_, drank) = step(back_at + 5, &[("f2", 0.7)], false);
+        assert_eq!(drank, back_at as u32 + 5 - 30, "b's own");
+    }
+}
+
+/// The picture was empty in between: the first one's is theirs again all the same. A stand-up leaves nobody's aside.
+#[test]
+fn what_is_set_aside_goes_with_a_stand_up() {
+    for (stood_up, drank_s_ago) in [(None, 40), (Some(40 * S), 0)] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        let mut last = 0;
+        for (at, face) in [
+            (1, "f1"),
+            (10, "f1"),
+            (20, ""),
+            (30, "f2"),
+            (31, "f2"),
+            (40, "f2"),
+            (41, "f2"),
+            (50, "f3"),
+        ] {
+            if face.is_empty() {
+                scene.faces(&[], at * S);
+            } else {
+                scene.faces(&[(face, 0.4)], at * S);
+            }
+            scene.people(
+                &[("f1", "a", true), ("f2", "b", true), ("f3", "a", true)],
+                at * S,
+            );
+            seat_step(&mut scene, &mut seat, at * S, stood_up, &[]);
+            if at == 10 {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at * S);
+            }
+            last = timers(&seat, at * S).1;
+        }
+        assert_eq!(last, drank_s_ago, "{stood_up:?}");
+    }
+}
+
+/// The picture is ahead of the world by a second or more. `a` drank at 10 s; at 20 s `b` is there alone, and the world still names `a`; at 40 s `a` is back
+/// under a new face, whose number comes late, or is that face's own at first. Each has their own all the same, and nothing is said until it's known
+/// whose it is (Rooms 16 on #13080, 29 Dec).
+#[test]
+fn a_number_that_comes_late_gives_nobody_anothers_times() {
+    for late in [0, 1, 3] {
+        for itself_first in [false, true] {
+            let mut scene = Scene::owner_at(0);
+            let mut seat = Seat::default();
+            let mut drank = [0; 60];
+            for at in 1..60 {
+                let (face, whose) = match at {
+                    1..20 => ("f1", Some("a")),
+                    20..40 => ("f2", (at >= 20 + late).then_some("b")),
+                    _ => (
+                        "f3",
+                        match at >= 40 + late {
+                            true => Some("a"),
+                            false => itself_first.then_some("f3"),
+                        },
+                    ),
+                };
+                scene.faces(&[(face, 0.4)], at * S);
+                scene.people(
+                    &[(
+                        if whose.is_some() { face } else { "gone" },
+                        whose.unwrap_or("a"),
+                        true,
+                    )],
+                    at * S,
+                );
+                let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+                if at == 40 + late {
+                    assert!(plan.timers_changed(), "publish the restored sitting");
+                }
+                if at > 40 + late {
+                    assert!(!plan.timers_changed(), "only once");
+                }
+                assert!(whose.is_some() || plan.sitting.holds(), "{at}: {plan:?}");
+                if at == 10 {
+                    let drank = pai_msgs::DoingSeen {
+                        what: pai_msgs::Doing::Drinking,
+                        confidence: 0.9,
+                    };
+                    seat.sitting_mut().unwrap().saw(&[drank], at * S);
+                }
+                drank[at as usize] = timers(&seat, at * S).1;
+            }
+            let case = format!("{late} s late, itself first {itself_first}");
+            assert!(
+                drank[25] <= 5,
+                "b has nothing of a's, {case}: {}",
+                drank[25]
+            );
+            assert_eq!(drank[50], 40, "a has their own again, {case}");
+        }
+    }
+}
+
+/// `a` drank at 6 s, and at 20 s `b` is there alone, whom the world hasn't numbered. Then the world is silent for 4 s, so that its last word runs out:
+/// that tells nobody who `b` is, and all stays unsaid until it speaks again. So it is after an empty picture too (Rooms 16 on #13080, 29 Dec).
+#[test]
+fn a_world_that_falls_silent_hands_nothing_on() {
+    for empty_ms in [0, 500] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        for tick in 1..300 {
+            let at = tick * S / 10;
+            let b_is_here = at >= 20 * S + empty_ms * 1000;
+            match (at < 20 * S, b_is_here) {
+                (true, _) => scene.faces(&[("f1", 0.4)], at),
+                (_, true) => unlike(&mut scene, "f2", "f1", at),
+                _ => scene.faces(&[], at),
+            }
+            if at < 21 * S {
+                scene.people(&[("f1", "a", true)], at);
+            } else if at >= 25 * S {
+                scene.people(&[("f2", "b", true)], at);
+            }
+            let plan = seat_step(&mut scene, &mut seat, at, None, &[]).sitting;
+            if at == 6 * S {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at);
+            }
+            if (20 * S..25 * S).contains(&at) {
+                assert!(plan.holds(), "{empty_ms} {at}: {plan:?}");
+            }
+        }
+        let own = timers(&seat, 29 * S + 900_000);
+        assert_eq!(own, (9, 9, 9), "since b sat down, gap {empty_ms} ms");
+    }
+}
+
+/// The 120 s of what is set aside count from when it was last open, not from when the world said whose the new face is.
+#[test]
+fn what_is_set_aside_lasts_from_when_they_were_last_there() {
+    for (back_ms, theirs) in [(119_500, true), (120_100, false)] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        let back = 20 * S + back_ms * 1000;
+        for tick in 1..=back / 100_000 {
+            let at = tick * 100_000;
+            let (face, number) = match at {
+                _ if at < 20 * S => ("f1", "a"),
+                _ if at < 21 * S => ("f2", ""),
+                _ if at < back => ("f2", "b"),
+                _ => ("f3", "a"),
+            };
+            scene.faces(&[(face, 0.4)], at);
+            let known = if number.is_empty() {
+                ("f1", "a")
+            } else {
+                (face, number)
+            };
+            scene.people(&[(known.0, known.1, true)], at);
+            seat_step(&mut scene, &mut seat, at, None, &[]);
+            if at == 6 * S {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at);
+            }
+        }
+        let own = timers(&seat, back).1;
+        assert_eq!(own > 100, theirs, "{back_ms}: {own}");
+    }
+}
+
+/// The room's clock runs through an empty picture. The second sitter
+/// starts fresh, and the first still has their own time on coming back.
+#[test]
+fn another_sitter_after_a_gap_starts_at_their_own_arrival() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in [599, 600] {
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.numbers(&[("f1", "a")], at * S);
+        seat_step(&mut scene, &mut seat, at * S, None, &[]);
+    }
+    assert_eq!(timers(&seat, 600 * S), (600, 600, 600));
+    scene.faces(&[], 601 * S);
+    scene.numbers(&[], 601 * S);
+    seat_step(&mut scene, &mut seat, 601 * S, None, &[]);
+
+    unlike(&mut scene, "f2", "f1", 604 * S);
+    scene.numbers(&[("f2", "b")], 604 * S);
+    seat_step(&mut scene, &mut seat, 604 * S, None, &[]);
+    assert_eq!(seat.whose(), Some("b"));
+    assert_eq!(timers(&seat, 604 * S), (0, 0, 0));
+
+    scene.faces(&[("f3", 0.4)], 605 * S);
+    scene.numbers(&[("f3", "a")], 605 * S);
+    seat_step(&mut scene, &mut seat, 605 * S, None, &[]);
+    assert_eq!(timers(&seat, 605 * S), (605, 605, 605));
+}
+
+fn unlike(scene: &mut Scene, id: &str, previous: &str, at: u64) {
+    let mut faces = pai_msgs::FacesAged {
+        faces: pai_msgs::Faces {
+            faces: vec![crate::scene::face(id, 0.4)],
+        },
+        age_ms: None,
+        again: Default::default(),
+        unlike: Default::default(),
+    };
+    faces
+        .unlike
+        .insert(id.to_owned(), vec![previous.to_owned()]);
+    scene.readings.tracked(&faces, at);
+}
+
+#[test]
+fn a_missed_look_during_the_wait_keeps_the_first_look_of_that_face_only() {
+    for before in [false, true] {
+        for back in ["f2", "f3"] {
+            let mut scene = Scene::owner_at(0);
+            let mut seat = Seat::default();
+            for at in [599, 600] {
+                scene.faces(&[("f1", 0.4)], at * S);
+                scene.numbers(&[("f1", "a")], at * S);
+                seat_step(&mut scene, &mut seat, at * S, None, &[]);
+            }
+            if before {
+                scene.faces(&[], 601 * S);
+                seat_step(&mut scene, &mut seat, 601 * S, None, &[]);
+            }
+            scene.faces(&[("f2", 0.4)], 602 * S);
+            scene.numbers(&[], 602 * S);
+            assert!(
+                seat_step(&mut scene, &mut seat, 602 * S, None, &[])
+                    .sitting
+                    .holds()
+            );
+            scene.faces(&[], 603 * S);
+            seat_step(&mut scene, &mut seat, 603 * S, None, &[]);
+            unlike(&mut scene, back, "f1", 604 * S);
+            scene.numbers(&[(back, "b")], 604 * S);
+            seat_step(&mut scene, &mut seat, 604 * S, None, &[]);
+            let age = if back == "f2" { 2 } else { 0 };
+            assert_eq!(timers(&seat, 604 * S), (age, age, age));
+        }
+    }
+}
+
+#[test]
+fn after_a_gap_a_new_number_alone_does_not_restart_the_desk_clock() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in [2999, 3000] {
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.numbers(&[("f1", "a")], at * S);
+        seat_step(&mut scene, &mut seat, at * S, None, &[]);
+    }
+    scene.faces(&[], 3001 * S);
+    seat_step(&mut scene, &mut seat, 3001 * S, None, &[]);
+    scene.faces(&[("f2", 0.4)], 3004 * S);
+    scene.numbers(&[("f2", "b")], 3004 * S);
+    seat_step(&mut scene, &mut seat, 3004 * S, None, &[]);
+    assert_eq!(timers(&seat, 3004 * S), (3004, 3004, 3004));
+    unlike(&mut scene, "f2", "f1", 3006 * S);
+    scene.numbers(&[("f2", "b")], 3006 * S);
+    assert!(seat_step(&mut scene, &mut seat, 3006 * S, None, &[]).timers_changed());
+    assert_eq!(timers(&seat, 3006 * S), (2, 2, 2));
+    assert!(!seat_step(&mut scene, &mut seat, 3007 * S, None, &[]).timers_changed());
+}
+
+#[test]
+fn a_number_withdrawn_across_an_empty_look_keeps_each_drink_with_its_sitter() {
+    for different in [false, true] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        for at in [580, 590] {
+            scene.faces(&[("f1", 0.4)], at * S);
+            scene.numbers(&[("f1", "f1")], at * S);
+            seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        }
+        let drink = pai_msgs::DoingSeen {
+            what: pai_msgs::Doing::Drinking,
+            confidence: 0.9,
+        };
+        seat.sitting_mut().unwrap().saw(&[drink], 590 * S);
+        scene.faces(&[("f2", 0.4)], 600 * S);
+        scene.numbers(&[("f2", "f1")], 600 * S);
+        seat_step(&mut scene, &mut seat, 600 * S, None, &[]);
+        scene.faces(&[], 601 * S);
+        scene.numbers(&[], 601 * S);
+        seat_step(&mut scene, &mut seat, 601 * S, None, &[]);
+        if different {
+            unlike(&mut scene, "f2", "f1", 602 * S);
+        } else {
+            scene.faces(&[("f2", 0.4)], 602 * S);
+        }
+        scene.numbers(&[("f2", "f2")], 602 * S);
+        seat_step(&mut scene, &mut seat, 602 * S, None, &[]);
+        let age = if different { 2 } else { 602 };
+        assert_eq!(timers(&seat, 602 * S), (age, age, age));
+        assert_eq!(seat.sitting().unwrap().doing(602 * S).seen, None);
+        scene.faces(&[("f3", 0.4)], 603 * S);
+        scene.numbers(&[("f3", "f1")], 603 * S);
+        seat_step(&mut scene, &mut seat, 603 * S, None, &[]);
+        assert_eq!(timers(&seat, 603 * S), (603, 13, 603));
+    }
 }

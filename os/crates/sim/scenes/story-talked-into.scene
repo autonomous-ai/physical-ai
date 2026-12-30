@@ -1,0 +1,13 @@
+# A timer that rings while the lamp tells a long story and somebody in the room talks into it, two seconds in every four: the story
+# stands still each time, so its sentence takes long. The timer waits for the end of that sentence. Do its words wait with it, or are
+# they given up and made anew, and the break is missed (on the lamp 38 s late, 27 Dec)?
+# Run it with `run-scene.py story-talked-into`: the lamp's own `pai-speak` says it (`--lamp-speaks`), at real time.
+0:00 remind 0:27 Take the eggs off.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me a long story.
+0:28 sound 0:30
+0:32 sound 0:34
+0:36 sound 0:38
+0:46 sound 0:48
+1:35 end

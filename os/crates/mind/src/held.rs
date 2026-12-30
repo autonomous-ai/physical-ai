@@ -249,7 +249,7 @@ pub struct Telling {
 #[derive(Clone)]
 struct Paused {
     told: Telling,
-    /// Where its rest begins, in bytes: with the phrase it was cut in, as a person takes it up again.
+    /// Where its rest begins, in bytes: with the sentence it was cut in, as the voice begins one once more.
     from: usize,
     /// When they said "wait", or the line after the cut came.
     at: Instant,
@@ -259,6 +259,8 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
+    /// What the lamp asked them in an answer before it, and whether no line has come since ([`Held::asked_them`]).
+    asked: Option<(AskedThem, bool)>,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -280,6 +282,7 @@ impl Paused {
             at_us,
             offered: true,
             just_cut: true,
+            asked: None,
             by: None,
         })
     }
@@ -291,9 +294,12 @@ impl Paused {
     }
 
     /// Its rest, and each mark where it stood. The feeling that held where it was cut goes before it: a feeling lasts up
-    /// to the next one, and the voice begins anew (contract 0.337).
+    /// to the next one, and the voice begins anew (contract 0.337). What else stood in the words they heard was done with them,
+    /// and isn't done twice.
     fn rest(&self) -> Vec<Bit> {
         let mut bits = Vec::new();
+        let unheard = split(&self.told.words, self.told.heard.unwrap_or(0)).1;
+        let cut = self.told.words.trim_end().len() - unheard.len();
         let mut at = self.from;
         let place = |chars: usize| {
             let mut places = self.told.words.char_indices().map(|(place, _)| place);
@@ -312,7 +318,8 @@ impl Paused {
         );
         for (chars, mark) in &self.told.marks {
             let place = place(*chars);
-            if place < self.from {
+            let done = place < cut && !matches!(mark, Marked::Feel(_));
+            if place < self.from || done {
                 continue;
             }
             if place > at {
@@ -333,6 +340,13 @@ impl Paused {
 What they say now may be about something else, and then answer that.)"
         )
     }
+}
+
+/// They wanted something before the rest, and the lamp's answer to that asked them something back: the rest waits for what they say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskedThem {
+    pub wanted: String,
+    pub asked: String,
 }
 
 /// An act of the lamp's own library that a "wait" ended.
@@ -389,6 +403,15 @@ pub struct StillOpen {
     pub asked_for: String,
     /// It was said in need: its answer is a care turn, whichever line it is given with.
     pub care: bool,
+}
+
+/// What is known of an act by its actor's word, once the answer that asked for it is over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Known {
+    /// Let go before it began, and why.
+    NeverBegan(String),
+    /// It began, or was done.
+    Began,
 }
 
 /// An act an answer asked for.
@@ -529,13 +552,30 @@ impl ThoughtBack {
 /// A call, what came of it, and the kept things it told, by memory's number.
 type Told = (Call, Value, Vec<(u64, String)>);
 
+/// What a skill has the lamp say: the talk or the decision, whose it is, since when, and why the thinking picked it
+/// then, in its own words. Told for the wording alone, "why are you asking me that?" got "I just wanted to check on you".
+#[derive(Clone)]
+struct ASkills {
+    id: String,
+    skill: String,
+    why: Option<Why>,
+    at_us: u64,
+}
+
+/// Why it was picked, and the newest forget the thinking knew of as it said so: what was let go since may be in it.
+#[derive(Clone)]
+pub(crate) struct Why {
+    pub words: String,
+    pub forgot_us: u64,
+}
+
 /// The last answer, and the last lines answered.
 #[derive(Default)]
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
-    /// The talks and the decisions on them that are a skill's line, whose, and since when.
-    skills: Mutex<VecDeque<(String, String, u64)>>,
+    /// The talks and the decisions on them that are a skill's line.
+    skills: Mutex<VecDeque<ASkills>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
     /// What the answer to the newest line that asked its memory thought back to.
@@ -706,13 +746,33 @@ impl Held {
     /// The acts their actors let go before they began, each with why, as `dropped` finds it by the id its
     /// actor was asked under: their ends come after the answer has gone on without them, and a dance
     /// that waited its turn and never began was told as one they had seen.
-    pub fn let_go(&self, dropped: impl Fn(&str) -> Option<String>) {
+    ///
+    /// And those kept as not done for want of an answer: their actor may have had them all the same, and an answer
+    /// that was stopped is gone before its acts' ends are waited for. Their next line was told "not done: no_answer"
+    /// of a timer that ran (Mirror PM, 27 Dec).
+    pub fn now_known(&self, known: impl Fn(&str) -> Option<Known>) {
         if let Ok(mut asked) = self.asked.lock() {
-            let acts = asked.iter_mut().flat_map(|asked| &mut asked.acts);
-            for act in acts.filter(|act| act.not_done.is_none()) {
-                act.not_done = dropped(&act.ask);
+            for act in asked.iter_mut().flat_map(|asked| &mut asked.acts) {
+                let unanswered = act.not_done.as_deref() == Some(crate::outcomes::NO_ANSWER);
+                if act.not_done.is_some() && !unanswered {
+                    continue;
+                }
+                match known(&act.ask) {
+                    Some(Known::NeverBegan(why)) => act.not_done = Some(why),
+                    Some(Known::Began) => (act.not_done, act.answer) = (None, None),
+                    None => {}
+                }
             }
         }
+    }
+
+    /// Why each act of the answer to `line` is kept as not done.
+    #[cfg(test)]
+    pub(crate) fn not_done_of(&self, line: &str) -> Vec<String> {
+        let asked = self.asked.lock().unwrap();
+        let its = asked.iter().filter(|asked| asked.line == line);
+        its.flat_map(|asked| asked.acts.iter().filter_map(|act| act.not_done.clone()))
+            .collect()
     }
 
     /// What was told as not done yet ([`Held::not_done`]) is done now.
@@ -813,10 +873,19 @@ impl Held {
         }
     }
 
-    /// The talk `id` is what `skill` has the lamp say.
-    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, now_us: u64) {
+    /// The talk `id` is what `skill` has the lamp say, picked because of `why`.
+    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, why: Option<Why>, now_us: u64) {
+        self.keep_a_skills(ASkills {
+            id: id.to_owned(),
+            skill: skill.to_owned(),
+            why,
+            at_us: now_us,
+        });
+    }
+
+    fn keep_a_skills(&self, one: ASkills) {
         if let Ok(mut skills) = self.skills.lock() {
-            skills.push_back((id.to_owned(), skill.to_owned(), now_us));
+            skills.push_back(one);
             while skills.len() > crate::LINES_KEPT {
                 skills.pop_front();
             }
@@ -825,12 +894,16 @@ impl Held {
 
     /// The decision `id` words the talk `talk`: its lines are the skill's whose that is.
     pub(crate) fn words_for(&self, id: &str, talk: &str) {
-        let of = self.skills.lock().ok().and_then(|skills| {
-            let (_, skill, at_us) = skills.iter().rfind(|(of, ..)| of == talk)?;
-            Some((skill.clone(), *at_us))
-        });
-        if let Some((skill, at_us)) = of {
-            self.is_a_skills(id, &skill, at_us);
+        let of = self
+            .skills
+            .lock()
+            .ok()
+            .and_then(|skills| skills.iter().rfind(|one| one.id == talk).cloned());
+        if let Some(of) = of {
+            self.keep_a_skills(ASkills {
+                id: id.to_owned(),
+                ..of
+            });
         }
     }
 
@@ -840,13 +913,21 @@ impl Held {
         if let Some(skill) = of.iter().find_map(|one| one.strip_prefix(A_SKILLS)) {
             return Some(skill.to_owned());
         }
+        Some(self.a_skills(of)?.skill)
+    }
+
+    /// Why the thinking had a skill say the line `of` these, where it said why.
+    pub(crate) fn why_it_did(&self, of: &[String]) -> Option<String> {
+        Some(self.a_skills(of)?.why?.words)
+    }
+
+    fn a_skills(&self, of: &[String]) -> Option<ASkills> {
         let skills = self.skills.lock().ok()?;
         let said_for = |id: &str| {
             let mut asks = of.iter().filter_map(|ask| ask.strip_prefix(id));
             asks.any(|rest| rest.starts_with("-s"))
         };
-        let (_, skill, _) = skills.iter().rfind(|(id, ..)| said_for(id))?;
-        Some(skill.clone())
+        skills.iter().rfind(|one| said_for(&one.id)).cloned()
     }
 
     /// Whether words of the lamp's for one of the lines `of` were said from a picture.
@@ -866,6 +947,17 @@ impl Held {
         let at_us = crate::clock::now_us();
         (self.calls).fetch_add(calls.len() as u64, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut did) = self.did.lock() {
+            // One too many before, and called again now: this is what came of it. Kept both, of eleven cancelled two had no
+            // place left. One that was refused stays, whatever comes after it.
+            for (_, call, _) in &calls {
+                if let Some(at) = did.iter().position(|deed| {
+                    deed.line == line
+                        && crate::acts::was_too_many(&deed.result)
+                        && (&deed.call.name, &deed.call.args) == (&call.name, &call.args)
+                }) {
+                    did.remove(at);
+                }
+            }
             did.extend(calls.into_iter().map(|(ask, call, result)| Deed {
                 line: line.to_owned(),
                 said_us,
@@ -880,6 +972,21 @@ impl Held {
             let over = did.len().saturating_sub(crate::OWN_MOST);
             did.drain(..over);
         }
+    }
+
+    /// Whether what `call` asks for was done for a line said after `since_us`: they said it again. What was done for the same line
+    /// is another part of it: of two reminders for five o'clock the first was set, and a stop came before the second.
+    /// Unless it is the very same to the word: the talk calls a thing twice in one answer now and then, and it is done.
+    pub(crate) fn done_since(&self, call: &Call, since_us: u64) -> bool {
+        (self.did.lock()).is_ok_and(|did| {
+            let mut since = did
+                .iter()
+                .filter(|deed| deed.at_us > since_us && deed.result["ok"] == true);
+            since.any(|deed| match deed.said_us > since_us {
+                true => crate::taken_back::is_the_same(&deed.call, call),
+                false => deed.call.name == call.name && deed.call.args == call.args,
+            })
+        })
     }
 
     /// The task reader and the voice may finish in either order. Keep the
@@ -1006,7 +1113,11 @@ impl Held {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);
         }
         if let Ok(mut skills) = self.skills.lock() {
-            skills.retain(|(.., at_us)| *at_us > forgot_us);
+            skills.retain(|one| one.at_us > forgot_us);
+            // Its line came after the forget, its reason was thought before it.
+            for one in skills.iter_mut() {
+                one.why.take_if(|why| why.forgot_us < forgot_us);
+            }
         }
         if let Ok(mut asked) = self.asked.lock() {
             asked.retain(|asked| asked.at_us > forgot_us);
@@ -1301,6 +1412,15 @@ impl Held {
         offered(&kept.unwrap_or_default())
     }
 
+    /// The rest of `decision` waits for what they say to what the lamp `asked` them. That holds for their next line alone.
+    pub fn asked_them(&self, decision: &str, asked: AskedThem) {
+        if let Ok(mut paused) = self.paused.lock()
+            && let Some(paused) = (paused.iter_mut()).find(|one| one.told.decision == decision)
+        {
+            paused.asked = Some((asked, true));
+        }
+    }
+
     /// The rests whose decision is `one` of those are let go.
     pub fn no_more_of(&self, one: impl Fn(&String) -> bool) {
         if let Ok(mut paused) = self.paused.lock() {
@@ -1506,6 +1626,8 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         let mut paused = self.paused.lock().ok()?.clone();
         paused.retain_mut(|paused| {
             paused.just_cut = false;
+            let asked = paused.asked.take().filter(|(_, next)| *next);
+            paused.asked = asked.map(|(asked, _)| (asked, false));
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
@@ -1611,6 +1733,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
             just_cut: paused.just_cut,
+            asked: paused.asked.as_ref().map(|(asked, _)| asked.clone()),
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -1697,24 +1820,15 @@ impl Cut {
     }
 }
 
-/// Where `words` go on after their first `heard` characters, spaces left out, in bytes: with the phrase they were cut in.
-/// None when they were heard to their end.
+/// Where `words` go on after their first `heard` characters, spaces left out, in bytes: with the sentence they were cut in,
+/// where the voice begins it once more itself. None when they were heard to their end.
 pub(crate) fn goes_on_from(words: &str, heard: u32) -> Option<usize> {
     let rest = split(words, heard).1;
     if rest.is_empty() {
         return None;
     }
     let cut = words.trim_end().len() - rest.len();
-    // A phrase ends at a mark with a space after it: "10:00" is one word.
-    let ends = |(at, c): (usize, char)| {
-        let after = at + c.len_utf8();
-        let mark = matches!(c, '.' | '!' | '?' | '…' | ',' | ';' | ':');
-        (mark && words[after..].starts_with(char::is_whitespace)).then_some(after)
-    };
-    let from = (words[..cut].char_indices().rev())
-        .find_map(ends)
-        .unwrap_or(0);
-    Some(words.len() - words[from..].trim_start().len())
+    Some(pai_msgs::VoiceSaying::sentence_begins(words, cut))
 }
 
 /// `words` where their first `heard` characters end, spaces left out.
@@ -2020,6 +2134,7 @@ mod tests {
             start_us: 1,
             early: false,
             voice: None,
+            sure: None,
         }
     }
 
@@ -2181,8 +2296,12 @@ mod tests {
             held.moved_for("l-1")
                 .is_some_and(|told| told.contains(turn))
         );
-        held.let_go(|ask| (ask == "d-1-a5").then(|| "outranked".to_owned()));
+        let never = |why: &str| Some(Known::NeverBegan(why.to_owned()));
+        held.now_known(|ask| (ask == "d-1-a5").then(|| never("outranked")).flatten());
         assert_eq!(held.moved_for("l-1").as_deref(), Some(dance));
+        // Only what nobody answered for is asked about again: a refusal stays one, whatever is said of its ask later.
+        held.now_known(|_| Some(Known::Began));
+        assert!(!held.not_done_of("l-1").is_empty());
         held.acted(
             "l-1",
             ("c-3", String::new()),
@@ -2363,7 +2482,9 @@ moving too, which makes a sound of its own. "
             said_to: None,
             name_confirmed: false,
             seems_for_it: false,
+            name_read: false,
             again: None,
+            care: false,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));
@@ -2978,14 +3099,29 @@ moving too, which makes a sound of its own. "
         assert_eq!(last.wait.as_deref(), Some("wait-l-2"));
     }
 
-    /// It takes up the phrase it was cut in, with the gestures that stood in it. What was heard to its end, or was
-    /// still being written, has no rest to say as it stands.
+    /// "… and the beam went round": behind an answer of its own, the rest of a story began in the middle of a sentence. It takes
+    /// up the sentence it was cut in, as the voice does, with the gestures they didn't see yet. What was heard to its end, or
+    /// was still being written, has no rest to say as it stands.
     #[test]
-    fn it_goes_on_with_the_phrase_it_was_cut_in_and_its_gestures() {
+    fn it_goes_on_with_the_sentence_it_was_cut_in_and_the_gestures_to_come() {
         let text = |text: &str| Bit::Text(text.into());
         for (words, heard, rest) in [
-            ("Oil, then clay, then glass.", 9, "then clay, then glass."),
-            ("Oil, then clay, then glass.", 13, "then glass."),
+            (
+                "It was dark. The lamp turned, and the beam went round. Then it slept.",
+                30,
+                "The lamp turned, and the beam went round. Then it slept.",
+            ),
+            // Between two sentences nothing is said twice.
+            (
+                "It was dark. The lamp turned, and the beam went round. Then it slept.",
+                10,
+                "The lamp turned, and the beam went round. Then it slept.",
+            ),
+            (
+                "Oil, then clay, then glass.",
+                13,
+                "Oil, then clay, then glass.",
+            ),
             (
                 "Oil, then clay, then glass.",
                 0,
@@ -2996,7 +3132,11 @@ moving too, which makes a sound of its own. "
                 11,
                 "It's at 10:00, by the door.",
             ),
-            ("Dầu… rồi đất sét, rồi kính.", 8, "rồi đất sét, rồi kính."),
+            (
+                "Hết dầu. Rồi đất sét, rồi kính.",
+                15,
+                "Rồi đất sét, rồi kính.",
+            ),
         ] {
             let held = waited(words, heard);
             assert_eq!(kept(&held), Some(vec![text(rest)]), "{words:?} {heard}");
@@ -3007,23 +3147,26 @@ moving too, which makes a sound of its own. "
         let act = |name: &str| Marked::Act(name.into());
         for (at, words, mark) in [
             (0, "Far away. ", "sway"),
-            (10, "Bang! ", "shock"),
-            (16, "Quiet.", "shy"),
+            (10, "Then ", "shock"),
+            (15, "a bang! ", "nod"),
+            (23, "Quiet.", "shy"),
         ] {
             held.marked("l-1", "d-1", at, act(mark));
             held.telling("l-1", "d-1", words);
         }
         let cut = CutHeard {
             line: "l-1".into(),
-            heard: 10,
+            heard: 12,
             unheard: false,
         };
         held.whole("d-1");
         held.cut(None, Some(&cut));
         held.for_the_next(Some(&judged(CallKind::Pause)), 0, &somebody());
+        // "Then" was heard, and its gesture made. That of the word it was cut before is still to come.
         let rest = [
-            Bit::Mark(act("shock")),
-            text("Bang! "),
+            text("Then "),
+            Bit::Mark(act("nod")),
+            text("a bang! "),
             Bit::Mark(act("shy")),
             text("Quiet."),
         ];

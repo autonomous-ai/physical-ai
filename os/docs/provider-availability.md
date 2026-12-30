@@ -1,5 +1,7 @@
 # Provider availability and request outcomes
 
+> **Version note.** This describes the earlier voice provider and its test commands. See [the Software V3 reply path](programs/pai-mind.md).
+
 This is a prerequisite for coordinator outage handling. The runtime still uses
 the legacy provider contract; typed recovery remains disabled. The changes here
 do not yet make the listening cue, coordinator admission or failure speech

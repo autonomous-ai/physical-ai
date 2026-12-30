@@ -53,13 +53,10 @@ pub const THERE: &str = "the_time";
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": THERE,
-        "description": "The time somewhere else, for \"what time is it in London\": give the \
-    place as its time zone. The time here is in what you were told, read as you were asked: answer the \
-    time here, the date and how long until something from that.",
+        "description": "The time in another place; the time here you were told.",
         "parameters": {"type": "object", "properties": {"place": {
             "type": "string",
-            "description": "The time zone of the place asked about, as its IANA name: \
-    Europe/London, America/New_York, Asia/Tokyo."
+            "description": "IANA name, such as Europe/London"
         }}, "required": ["place"]}
     }})
 }
@@ -91,14 +88,10 @@ pub const CALENDAR: &str = "the_calendar";
 pub fn calendar_tool() -> Value {
     json!({"type": "function", "function": {
         "name": CALENDAR,
-        "description": "Your own calendar, read at once: which day of the week a date is, how far it \
-    is from today, and how many of each weekday lie between. For \"how many days until Easter\", \
-    \"what day is the third of May\", \"how many Sundays are left this month\". A sum of days done in \
-    your head comes out wrong.",
+        "description": "Which weekday a date is, how many days until it, how many of each weekday between. Never count days yourself.",
         "parameters": {"type": "object", "properties": {"date": {
             "type": "string",
-            "description": "The date asked about, as YYYY-MM-DD: the last day of the month or the \
-    year when they ask what is left of it."
+            "description": "YYYY-MM-DD; for what is left of a month or year, its last day"
         }}, "required": ["date"]}
     }})
 }
@@ -358,19 +351,20 @@ pub fn local_of(zone: &LocalTime, unix_ms: u64) -> String {
 /// when the kernel says the host's clock is not set and the mind runs on it; nothing when the
 /// zone can't be read. Blocking: it reads the zone's files.
 pub fn told_now() -> Option<String> {
+    told_at(crate::clock::wall_ms()?)
+}
+
+/// The same as it will be at `unix_ms`, for words that are said then.
+pub fn told_at(unix_ms: u64) -> Option<String> {
     let synced = if crate::clock::other() {
         None
     } else {
         pai_ipc::clock_synced()
     };
-    told_when(
-        synced,
-        &LocalTime::zone("system").ok()?,
-        crate::clock::wall_ms()?,
-    )
+    told_when(synced, &LocalTime::zone("system").ok()?, unix_ms)
 }
 
-/// [`told_now`]'s choice: [`TOLD_UNSET`] for a clock the kernel says is not set, else the time.
+/// [`told_at`]'s choice: [`TOLD_UNSET`] for a clock the kernel says is not set, else the time.
 fn told_when(synced: Option<bool>, zone: &LocalTime, unix_ms: u64) -> Option<String> {
     if synced == Some(false) {
         return Some(TOLD_UNSET.to_owned());

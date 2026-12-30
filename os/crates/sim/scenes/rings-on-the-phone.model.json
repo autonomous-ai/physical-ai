@@ -1,0 +1,12 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "Heard of the lamp's words", "again": true, "first_ms": 200, "say": "yes"},
+    {"when": "is due now", "holds": ["call Anna back"], "again": true, "first_ms": 300, "say": "You wanted to call Anna back."},
+    {"when": "is due now", "again": true, "first_ms": 300, "say": "Your rice is done."},
+    {"role": "tool", "again": true, "say": "Okay, I will."},
+    {"role": "user", "when": "to call Anna back", "calls": [{"name": "set_timer", "arguments": {"text": "call Anna back", "seconds": 50}}]},
+    {"role": "user", "when": "timer for the rice", "calls": [{"name": "set_timer", "arguments": {"text": "rice", "seconds": 60}}]},
+    {"again": true, "say": "[quiet]"}
+  ]
+}

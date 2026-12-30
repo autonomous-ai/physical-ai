@@ -25,6 +25,7 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 | `mind/decision` | event | `pai-mind` |
 | `relay/near` | kept | `pai-cloud` |
 | `speaker/played` | – | `pai-sound` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
@@ -35,10 +36,10 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `speaker/play` | – | `pai-sound` |
 | `voice/line` | – | `lamp-update`, `pai-act`, `pai-bridge`, `pai-control`, `pai-mind`, `pai-name`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
-| `voice/now` | – | `pai-act`, `pai-bridge`, `pai-expression`, `pai-light`, `pai-mind`, `pai-seen`, `pai-world` |
+| `voice/now` | – | `pai-act`, `pai-bridge`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-seen`, `pai-world` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/saying` | event | `pai-mind`, `pai-name`, `pai-stop` |
-| `voice/state` | – | `lamp-update`, `pai-body`, `pai-bridge`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | – | `lamp-update`, `pai-body`, `pai-bridge`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 
 ## Services and actions
 
@@ -54,7 +55,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-speak.service`
 - **Tests:** beside the code and in `os/crates/speak/tests/a_talk_over_the_bus.rs`, `os/crates/speak/tests/sounds_as_the_old_voice_did.rs`
 - From `os/` run `cargo test --locked -p pai-speak`.
-- **Scenes that check a topic it writes:** `act-sounds-talk`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `asleep-called-off`, `cut-then-go-on`, `due-no-model`, `first-faced`, `first-hold-new-wish`, `first-hold-silent`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-minute`, `first-pause`, `first-stop`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `light-at-its-lowest`, `night-rest`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-need-focus`, `seam-record`, `seam-same-ask`, `seam-stop-waits`, `seam-tap-stop`, `seam-wish-left`, `see-says`, `see-unwatched`, `sleeps-and-rings`, `split-stop`, `story-due`, `task-long-talk`, `thought-gave-way`, `thought-looks-alone`, `thought-pale`, `thought-reply`, `thought-said`, `thought-waited`, `unplug-asks`, `words-of-harm`, `yours-later`
+- **Scenes that check a topic it writes:** `act-sounds-talk`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `asleep-called-off`, `cut-then-go-on`, `due-no-model`, `first-faced`, `first-hold-new-wish`, `first-hold-silent`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-minute`, `first-pause`, `first-stop`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `light-at-its-lowest`, `need-as-it-rings`, `news-on-the-phone`, `night-rest`, `reminder-asked`, `repeat-focus`, `repeat-long`, `rings-on-the-phone`, `seam-answer-waits`, `seam-need-focus`, `seam-record`, `seam-same-ask`, `seam-stop-waits`, `seam-tap-stop`, `seam-wish-left`, `see-says`, `see-unwatched`, `skill-light-out`, `sleeps-and-rings`, `split-stop`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-looks-alone`, `thought-no-room`, `thought-pale`, `thought-reply`, `thought-said`, `thought-waited`, `two-second-calls`, `two-talk-one-calls`, `unplug-asks`, `words-of-harm`, `yours-later`
 
 <!-- /facts -->
 

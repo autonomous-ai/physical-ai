@@ -349,15 +349,26 @@ lần thử bị hoãn mang thêm các thông tin đó sau tên bước, dạng 
 | Tên | Cho biết |
 |---|---|
 | `detail` | điều gì chặn lần thử ([các tên](#vì-sao-một-lượt-cập-nhật-bị-từ-chối)) |
+| `at` | nơi trong mã nguồn của lamp-update đã viết ra văn bản lý do từ chối: `crates/update/src/<file>.rs:<line>`; cùng với `build` của báo cáo, đó là đúng một dòng của một commit. `build.rs` đối chiếu với mọi chuỗi ký tự trong mã nguồn của chính lamp-update (`src/site.rs`): chuỗi có đủ các từ trong văn bản, ưu tiên nguyên nhân mở đầu phần lời bao quanh nó, rồi chuỗi dài nhất. Chuỗi chỉ dùng để đọc lời của chương trình khác (của systemd: để tìm, so sánh, làm mẫu khớp) không bao giờ được tính, nên lời lamp-update chỉ trích lại sẽ chỉ tới dòng đã bao nó; mọi dòng viết giống nhau đều được báo, cách nhau bằng `+`, nên dòng đã viết ra nó luôn nằm trong đó. Bỏ qua khi không chuỗi nào khớp. Không bao giờ gửi văn bản |
 | `unit` | dịch vụ đầu tiên của sản phẩm mà lý do trong nhật ký nhắc tới, nếu có |
 | `run` | mục trong `/run` mà lý do `runtime_path` nói tới, nếu có |
-| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về |
+| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về. Lần chuyển thất bại trước khi OS mới khởi động sẽ ghi lý do vào bản ghi của tác vụ trước, rồi mới trả về, nên bản ghi trả về vẫn giữ lý do đó; lần trả về mà chính việc trả về cũng thất bại cũng vậy. Lần trả về do trình cập nhật trước thay đổi này thực hiện, hoặc từ bản ghi không ghi được lý do, thì không có: khi đó trường này bị bỏ qua và `journal` có thể cho biết lý do thay thế |
+| `before_at` | dòng đã viết ra lỗi mà `before` gọi tên, tìm theo cách giống `at`, trong mã nguồn của bản dựng này: bản ghi do trình cập nhật cũ hơn để lại có thể chỉ tới một dòng đã dời chỗ |
+| `record` | khi `detail=migration_blocked`, bản ghi đang chặn: bản đầu tiên có mặt trong `kept` (`migration-kept.json`), `self` (`self.json`, đang chờ chuyển trình cập nhật) và `reversed` (`migration-reversed.json`), theo thứ tự lần thử đọc chúng, sau đó là `held` (`migration-held.json`) |
+| `phase` | khi `record=reversed`, bước của tác vụ lúc bị trả về: `programs`, `parking` (cả hai trước hàng rào: thử lại sau 6 giờ), `stopping`, `graph`, `settings`, `switch`, `started`, hoặc `unknown` nếu không đọc được bản ghi |
+| `flags` | khi `record=reversed`, các dấu mà bản ghi giữ, nối bằng `+`: `body_only` (trả về với Body đang chờ: thử lại khi Body chạy), `after_body_only` (lần thử thứ hai sau lần trả về như vậy: không thử lại nữa), `chosen_return` (người dùng tự trả về: không thử lại nữa) |
+| `journal` | khi `record=reversed` không ghi lỗi và không phải do người dùng tự trả về: vì sao tác vụ trả về lần chuyển, theo dòng cuối của chính nó `migration failed (…), old product restored` trong nhật ký của `lamp-product-migration.service` kể từ khi bản ghi được ghi, dùng cùng các tên như `detail`; `unknown` khi không có dòng đó hoặc không đọc được nhật ký. Đọc một lần cho mỗi bản ghi, bằng `journalctl -o json -n 50`, trong 5 giây và tối đa 1 MiB; không bao giờ báo nội dung dòng |
+| `guard` | `held`: lamp-update này đã giữ khóa bảo vệ chuyển đổi khi khởi động, lúc một tác vụ đang chạy, và giữ đến khi khởi động lại, nên trong lúc đó không thử. Mỗi lượt bị từ chối báo điều này như một lần thử dừng ở `checking` do `migration_blocked`, kèm các bản ghi như một lần thử sẽ thấy. Chỉ báo, khi bản ghi của tác vụ đó đã không còn: bản thân khóa không thay đổi |
 | `updater` | mức của trình cập nhật đang chạy và 12 ký tự đầu của mã băm |
 | `hat`, `body`, `sound` | [phần cứng](#phần-cứng-của-đèn-hardware): `hat` kèm nơi đọc được, các card âm thanh nối bằng `+` |
 
 Tên nào không có thông tin thì được bỏ qua. Chỉ báo các tên cố định, dịch vụ
 và mục do chính sản phẩm liệt kê, và mã băm, không bao giờ báo dịch vụ của
-ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên. Cảnh
+ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên, và bỏ
+qua tên nó không biết: các tên trước `updater` được thêm theo thứ tự này, nên
+bên đọc lấy mỗi thông tin theo tên, không theo vị trí. Ví dụ, đèn có lần
+chuyển bị trả về sau hàng rào báo
+`checking;detail=migration_blocked;at=crates/update/src/migration/job/automatic.rs:203;record=reversed;phase=graph;journal=health_missing;updater=…`. Cảnh
 báo cập nhật của 21233 chỉ biết các tên bước đứng một mình, nên cảnh báo cho
 lần thử này không có mã. `reason` của đèn đã đổi tên vẫn chỉ là tên bước.
 Đèn còn chạy sản phẩm cũ mà `reason` chỉ có tên bước là đang chạy trình cập
@@ -1215,8 +1226,13 @@ Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệ
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
 giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
 thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
-nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. **Hiện tại mọi máy HAT
-v2 đều bị giữ lại** (Leo trên #12192, c7984578274): máy có bất kỳ dấu vết nào
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. **Từ 25/12 không máy HAT
+v2 nào bị giữ** (Leo, HAT v2 tới tay người dùng): `HATV2_MOVES` đã bật, các
+kiểm tra bên dưới quyết định máy HAT v2 nào chuyển, không cần giấy phép Gate,
+và máy từng bị giữ sau khi đổi tên thì ra khỏi vòng chỉ-trình-cập-nhật để chạy
+các bước của agent (gateway keeper, Harness, Hermes, OpenClaw; hw-first
+c8050428241). **Trước đó mọi máy HAT v2 đều bị giữ lại** (Leo trên #12192,
+c7984578274): máy có bất kỳ dấu vết nào
 của bộ công cụ (dịch vụ thay thế nút reset, trình đọc riêng tư, các chân mà
 cách dev đã để riêng, hoặc drop-in dev dưới một trong hai unit Controls) bị từ
 chối "HAT v2 reset kit present; rename held for its handoff" trước các kiểm
@@ -1232,8 +1248,8 @@ rename held". Máy không phân biệt được (chân đang bị dùng, không 
 đổi mức trong lúc đọc) bị từ chối "cannot tell a HAT v1 board from a v2; rename
 held", kèm nguyên nhân, và được hỏi lại ở vòng sau. Khi dưới thư mục gốc không
 có chip này, như ở bản chụp đĩa, chỉ các tệp của bộ công cụ được đọc.
-Đó là `HATV2_MOVES` trong `migration/job.rs`, đang tắt; khi bật, các kiểm tra
-bên dưới quyết định. **Máy thử Gate là ngoại lệ** (Lead, #12192 c7991906886,
+Đó là `HATV2_MOVES` trong `migration/job.rs`, bật từ 25/12; khi bật, các kiểm
+tra bên dưới quyết định. Khi còn tắt, **máy thử Gate là ngoại lệ** (Lead, #12192 c7991906886,
 để R11a, R11d và R11e2 thử lần chuyển thật): máy HAT v2 được một giấy phép Gate
 còn hạn ghi tên cho bản phát hành đang có thì không bị giữ, và các kiểm tra bên
 dưới quyết định nó có chuyển hay không (`hatv2_held`, cách đọc của bước kiểm
@@ -1306,6 +1322,30 @@ nên mọi máy khác có nó cũng được giữ lại ("HAT v2 reset kit pres
 trên đĩa là của bộ công cụ, theo kiểu v1, nhưng lần chuyển mang chúng theo
 kiểu v2 và cất trình đọc đi. Máy v1 không có những thứ này và được chuyển
 như trước.
+
+**Máy HAT v2 đang đọc công tắc trượt bằng sơ đồ chân của v1 được nối lại theo
+đúng bo mạch của nó** (`apply::follow_board`, trong mỗi lần cập nhật thường).
+Vòng cập nhật hỏi bo mạch một lần rồi báo cho `lamp-update-apply` trong yêu cầu
+(`hat_v2`), nên tệp được ghi đúng là tệp mà vòng khởi động lại Controls để đọc.
+Máy HAT v2 mới được thiết lập từ ứng dụng không có tệp nào của bộ công cụ,
+nên trước khi bo mạch được hỏi, nó đã tự đổi tên với pin v1 của bản dựng
+(#12192): bật riêng tư lại bị đọc thành mở. Vì vậy, khi mục `privacy` trong
+tệp pin giống hệt của bản dựng và không phải của v2, trình cập nhật hỏi bo
+mạch (`hat_board.rs`). Bo mạch trả lời rõ ràng là v2 thì máy nhận công tắc
+của v2 (`active_low: false`) và `button_chip` thay cho `buttons` và `reset`
+v1 của bản dựng. Các nút được giữ nguyên nếu có nút là của riêng máy, hoặc
+nếu một unit không phải của bộ công cụ đang giữ BT_3; công tắc trượt vẫn được
+sửa. Các điểm chạm trên đầu được thay khi có điểm nằm trên một đường không phải
+điểm chạm của bo v2 (đường 37 tắt tiếng ampli, 96 là tốc độ quạt, 97 là chân bật
+12 V): điểm chạm duy nhất của v2, Touch 2 trên đường 98, mức thấp khi chạm, nhận
+tên của điểm đầu tiên nên `controls.json` vẫn gọi đúng tên, còn hiệu chỉnh đo
+trên các đường của v1 thì bỏ. Mọi mục khác được giữ. Bo mạch v1, bo mạch không xác định được hoặc không có thì không đổi
+gì; bo mạch không xác định được sẽ được hỏi lại ở bản dựng sau. Nhật ký ghi
+`wired PATH for HAT v2, which its board says it is: …`. Tệp đã nối lại không được
+ghi vào bản ghi, nên từ đó nó là tệp của riêng máy và bản dựng sau để yên nó. Nếu bản cập
+nhật bị hoàn tác, tệp cũ trở lại, nên công tắc lại bị đọc ngược cho đến khi
+một bản dựng được giữ. Việc bật tiếng ampli không nằm trong thay đổi này, nhưng
+đường 37 đã được nhả cho chương trình làm việc đó.
 
 Giấy phép phát hành ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 

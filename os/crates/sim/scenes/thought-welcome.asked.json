@@ -1,7 +1,7 @@
 {
   "model": "lamp-asked",
   "turns": [
-    {"ends": "said: \"Thanks, I will.\"", "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": ": \"Thanks, I will.\"", "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
   ]
 }

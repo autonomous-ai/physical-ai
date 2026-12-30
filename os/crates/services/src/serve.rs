@@ -1,8 +1,6 @@
-//! The two doors: the admin socket, which only `pai-cloud.service` may
-//! ask, and the tools' call socket, which only `pai-voice.service` may
-//! call. Each takes one JSON line and answers one, and each refuses any
-//! other peer before reading its line (by `SO_PEERCRED` and its cgroup, as
-//! setup's keys helper does).
+//! The admin socket serves pai-cloud. The tools socket serves only the
+//! restricted requests of pai-skills, pai-control and pai-tasks. Each
+//! checks the peer before reading even one line.
 mod questions;
 use crate::catalog::{self, Method};
 use crate::mail::{self, Failure, Mail, MailAsk, MailItem, Pick};
@@ -39,15 +37,12 @@ pub const AT_ONCE: usize = 8;
 /// Where the system's manager puts `pai-cloud.service`, the admin
 /// socket's one asker (`Slice=pai-parts.slice`).
 pub const ADMIN_ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
-/// Where it puts `pai-voice.service`, the tools' one caller
-/// (`Slice=pai-voice.slice`).
-pub const TOOLS_ASKER_CGROUP: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 /// Where it puts `pai-skills.service` (`Slice=pai-parts.slice`): with
-/// `PAI_SKILL_READS=on`, a second caller of the tools' socket, for a made
+/// `PAI_SKILL_READS=on`, a caller of the tools' socket, for a made
 /// skill's read alone ([`Services::skill_tool`], #5288).
 pub const SKILLS_ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
 /// Where it puts `pai-control.service` (`Slice=pai-parts.slice`):
-/// a third caller of the tools' socket, for a skill
+/// a caller of the tools' socket, for a skill
 /// run's read or a write it prepares, under the grants pai-control holds it
 /// to ([`Services::run_tool`], #6432).
 pub const CONTROL_ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-control.service";
@@ -82,12 +77,8 @@ pub fn read_back_sha256(read_back: &str) -> String {
 /// The room a skill run's read-back has in the voice's note, in bytes as
 /// the note writes it ([`run_read_back_bytes`]), before the skill's name
 /// (said twice there) and the service's code ([`run_read_back_room`]):
-/// `pai_gemini::wire::MAX_NOTE_BYTES` (1,024) less the note's fixed words,
-/// its 32-character send id and three digits of time left (pai-voice's
-/// `run_write_yes::RunWrite::note`, whose test holds it to this exactly).
-/// The voice never cuts a longer one, only says it was too long and sends
-/// nothing, so a run's write over it is refused here, held nowhere, with
-/// the room named for the run's agent to shorten it and call again.
+/// Keep the existing limit on what a run can prepare for a read-back.
+/// No part of the read-back may be cut off.
 pub const RUN_NOTE_ROOM: usize = 591;
 
 /// The most bytes `read_back` of `skill`'s run's write to `service` (the
@@ -2605,13 +2596,6 @@ pub enum Door {
 }
 
 impl Door {
-    fn asker(self) -> &'static str {
-        match self {
-            Self::Admin => ADMIN_ASKER_CGROUP,
-            Self::Tools => TOOLS_ASKER_CGROUP,
-        }
-    }
-
     fn line_most(self) -> usize {
         match self {
             Self::Admin => ADMIN_LINE_MOST,
@@ -2622,9 +2606,34 @@ impl Door {
     fn refusal(self) -> Value {
         let why = match self {
             Self::Admin => "only the app's link may change the lamp's services",
-            Self::Tools => "only the voice may use the lamp's services",
+            Self::Tools => "this caller cannot use the lamp's services",
         };
         json!({"ok": false, "error": why})
+    }
+}
+
+/// Each peer gets one operation set. There is no general tools caller.
+#[derive(Debug, PartialEq, Eq)]
+enum Caller {
+    Admin,
+    Skill,
+    Run,
+    Keys,
+}
+
+impl<H: Http, M: Mail> Services<H, M> {
+    fn caller(&self, door: Door, group: &str) -> Option<Caller> {
+        if door == Door::Admin && from_asker(group, ADMIN_ASKER_CGROUP) {
+            Some(Caller::Admin)
+        } else if self.skill_caller(door, group) {
+            Some(Caller::Skill)
+        } else if self.run_caller(door, group) {
+            Some(Caller::Run)
+        } else if self.secrets_caller(door, group) {
+            Some(Caller::Keys)
+        } else {
+            None
+        }
     }
 }
 
@@ -2636,39 +2645,29 @@ fn answer_one<H: Http, M: Mail>(
 ) -> io::Result<()> {
     stream.set_read_timeout(Some(PEER_WITHIN))?;
     stream.set_write_timeout(Some(PEER_WITHIN))?;
-    // A made skill's read (#5288) or its approved write (#6066):
-    // `pai-skills`, only with a switch on, and then only `service_read` or
-    // `skill_write`, each with its own switch ([`Services::skill_tool`]).
     let cgroup = peer_cgroup(stream).unwrap_or_default();
-    let asker = from_asker(&cgroup, door.asker());
-    let skill = !asker && services.skill_caller(door, &cgroup);
-    // A skill's run (#6432): `pai-control`.
-    let run = !asker && !skill && services.run_caller(door, &cgroup);
-    // A run's keys (`PAI_SKILL_SECRETS`): `pai-tasks`, for that alone.
-    let keys = !asker && !skill && !run && services.secrets_caller(door, &cgroup);
-    if !asker && !skill && !run && !keys {
+    let Some(caller) = services.caller(door, &cgroup) else {
         return writeln!(&*stream, "{}", door.refusal());
-    }
+    };
     let mut line = String::new();
     let most = door.line_most();
     BufReader::new(stream.take(most as u64 + 1)).read_line(&mut line)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let answer = match door {
-        Door::Admin => {
+    let answer = match caller {
+        Caller::Admin => {
             let (answer, said) = runtime.block_on(services.admin(&line));
             eprintln!("pai-services: {said}");
             answer
         }
-        Door::Tools if skill => runtime.block_on(services.skill_tool(&line)),
-        Door::Tools if run => runtime.block_on(services.run_tool(&line)),
-        Door::Tools if keys => {
+        Caller::Skill => runtime.block_on(services.skill_tool(&line)),
+        Caller::Run => runtime.block_on(services.run_tool(&line)),
+        Caller::Keys => {
             let (answer, said) = services.run_secrets(&line);
             eprintln!("pai-services: {said}");
             answer
         }
-        Door::Tools => runtime.block_on(services.tool(&line)),
     };
     writeln!(&*stream, "{answer}")
 }
@@ -2916,10 +2915,6 @@ pub(crate) mod tests {
             "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
             ADMIN_ASKER_CGROUP
         ));
-        assert!(from_asker(
-            "1:name=systemd:/pai.slice/pai-voice.slice/pai-voice.service/x\n",
-            TOOLS_ASKER_CGROUP
-        ));
         for refused in [
             "0::/pai.slice/pai-parts.slice/pai-cloud.service-evil\n",
             "0::/user.slice/user@1000.service/pai.slice/pai-parts.slice/pai-cloud.service\n",
@@ -2928,10 +2923,29 @@ pub(crate) mod tests {
         ] {
             assert!(!from_asker(refused, ADMIN_ASKER_CGROUP), "{refused}");
         }
-        assert!(!from_asker(
-            "0::/pai.slice/pai-parts.slice/pai-cloud.service",
-            TOOLS_ASKER_CGROUP
-        ));
+    }
+
+    #[test]
+    fn the_tools_socket_has_no_unrestricted_caller() {
+        let dir = tempfile::tempdir().unwrap();
+        let services = services(dir.path(), "[]").with_skill_reads(true);
+        let caller = |door, path| services.caller(door, &format!("0::{path}\n"));
+        for path in [
+            "/pai.slice/pai-voice.slice/pai-voice.service",
+            ADMIN_ASKER_CGROUP,
+            "",
+            "/",
+        ] {
+            assert_eq!(caller(Door::Tools, path), None);
+        }
+        assert_eq!(caller(Door::Admin, ADMIN_ASKER_CGROUP), Some(Caller::Admin));
+        assert_eq!(caller(Door::Admin, CONTROL_ASKER_CGROUP), None);
+        assert_eq!(caller(Door::Tools, CONTROL_ASKER_CGROUP), Some(Caller::Run));
+        assert_eq!(
+            caller(Door::Tools, SKILLS_ASKER_CGROUP),
+            Some(Caller::Skill)
+        );
+        assert_eq!(caller(Door::Tools, skill_secrets::RUN_ASKER_CGROUP), None);
     }
 
     /// #5288: a made skill's caller, `pai-skills.service`, is its own
@@ -2942,12 +2956,6 @@ pub(crate) mod tests {
             "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
             SKILLS_ASKER_CGROUP
         ));
-        for other in [
-            "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
-            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
-        ] {
-            assert!(!from_asker(other, TOOLS_ASKER_CGROUP), "{other}");
-        }
         assert!(!from_asker(
             "0::/pai.slice/pai-parts.slice/lamp-skills-manage@1.service\n",
             SKILLS_ASKER_CGROUP

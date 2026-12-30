@@ -241,7 +241,9 @@ impl Facts<'_> {
             }
             SkillNeed::OutOfView { for_s } => {
                 let unseen = self.ago_s(&here["unseen_since_us"]);
-                let is = unseen.or(since.filter(|_| !someone))?;
+                // Who is seen across the room is nobody at the lamp, and in view (contract 0.539).
+                let nobody = !someone && self.world["people_in_view"].as_u64().unwrap_or(0) == 0;
+                let is = unseen.or(since.filter(|_| nobody))?;
                 lasts("nobody is in view", "nobody in view", is, *for_s)
             }
             SkillNeed::StoodUp { sat_s } => {
@@ -734,5 +736,23 @@ mod tests {
             away_s: 0,
         };
         assert_eq!(told(view, world, None), None);
+    }
+
+    /// Who is seen across the room is nobody at the lamp, and nobody is out of view (contract 0.539).
+    #[test]
+    fn who_is_across_the_room_is_in_view() {
+        for (in_view, met) in [(1, false), (0, true)] {
+            let world = json!({"people_in_view": in_view, "here": {"someone": false, "since_us": 9_000 * S}});
+            let need = SkillNeed::OutOfView { for_s: 60 };
+            assert_eq!(
+                told(need, world.clone(), None).is_some_and(|told| told.contains("(met)")),
+                met
+            );
+            assert!(
+                told(SkillNeed::Gone { for_s: 60 }, world, None)
+                    .unwrap()
+                    .contains("(met)")
+            );
+        }
     }
 }

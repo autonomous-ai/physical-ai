@@ -695,3 +695,232 @@ fn a_gate_begun_again_ends_nothing_that_is_said() {
         assert_eq!(first(&mut told), before);
     }
 }
+
+/// The program itself, put to sleep: the name that sent it to sleep, told once more as it is over, wakes nothing, and
+/// called anew it hears at once. A gate begun again meanwhile sleeps on, and hears its name as well.
+#[test]
+fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
+    use pai_msgs::{GateMuteBy, GateMuteRequest, MuteReason, MutedBy, NameHeard};
+    let root = root("gn");
+    let state = root.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut senses = bus
+        .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
+        .unwrap();
+    let mut controls = bus
+        .publisher_declared(ControlsState::TOPIC, &ControlsState::declaration(), "test")
+        .unwrap();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test")
+        .unwrap();
+    let start = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+                .env_clear()
+                .env("LAMPOS_CONTAINER", "1")
+                .arg("--bus-root")
+                .arg(root.path().join("bus"))
+                .arg("--state-dir")
+                .arg(&state)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let mut says = |want: (bool, bool)| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let now = pai_bus::monotonic_us();
+            controls.publish_json(now, &slide(false, now)).unwrap();
+            let said = senses.recv(Duration::from_millis(100)).unwrap();
+            let said = said.and_then(|said| said.parse::<GateSenses>().ok());
+            if (said.as_ref()).is_some_and(|said| (said.open, said.name) == want) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "never said {want:?}: {said:?}");
+        }
+    };
+    let mut heard = |hearing: u64| {
+        let name = NameHeard {
+            hearing,
+            score: 0.97,
+            ago_ms: 0,
+            rising: false,
+        };
+        names.publish_json(pai_bus::monotonic_us(), &name).unwrap();
+    };
+    let first = start();
+    says((true, false));
+    let called_us = pai_bus::monotonic_us();
+    let body = serde_json::to_value(GateMuteRequest {
+        muted: true,
+        reason: Some(MuteReason::Sleep),
+        muted_by: Some(MutedBy::Sleep),
+        by: GateMuteBy::Said,
+    })
+    .unwrap();
+    let (service, stem) = (GateMuteRequest::SERVICE, GateMuteRequest::STEM);
+    pai_bus::service::Client::new_private(&bus, service, stem, "test")
+        .unwrap()
+        .call("sleep-1", &body, Duration::from_secs(5))
+        .unwrap();
+    says((false, true));
+    // "Hey Lamp, go to sleep": the hearing of that name is over only now.
+    heard(called_us);
+    std::thread::sleep(Duration::from_millis(400));
+    says((false, true));
+    drop(first);
+    let reads = || {
+        let all = bus.subscribers(NameHeard::TOPIC).unwrap();
+        all.iter().any(|one| one.listening)
+    };
+    // The first one's last words may still be on their way: the second is there once it reads what is heard.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while reads() {
+        assert!(Instant::now() < deadline, "the first gate is gone");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _second = start();
+    while !reads() {
+        assert!(Instant::now() < deadline, "the second gate reads the names");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    says((false, true));
+    heard(0);
+    let called = Instant::now();
+    says((true, false));
+    assert!(
+        called.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        called.elapsed()
+    );
+    eprintln!("woke {:?} after its name", called.elapsed());
+    // Awake it stays, also with the gate begun once more.
+    let kept = std::fs::read_to_string(state.join("mute.json")).unwrap();
+    assert!(kept.contains("\"name\""), "{kept}");
+}
+
+/// The same with an ear beside it: a sound that is only a little like its name opens the ears of the sleeping lamp, and what was
+/// said decides. Nobody spoke, or it was a cough: it sleeps on. That a line for the lamp wakes it is told by `pai-mind.service`
+/// alone, which no test is (`a_sound_like_its_name_opens_its_ears_and_what_was_said_decides`).
+#[test]
+fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_it() {
+    use pai_msgs::{HearingHeard, HearingTurn, NameHeard, OpenLine, StopSettled};
+    let root = root("gp");
+    let state = root.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let kept =
+        r#"{"version":1,"muted":true,"sleep":true,"muted_by":"sleep","by":"said","at_ms":1}"#;
+    std::fs::write(state.join("mute.json"), kept).unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut senses = (bus.subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)).unwrap();
+    let publisher = |topic, declaration| bus.publisher_declared(topic, &declaration, "test");
+    let mut controls = publisher(ControlsState::TOPIC, ControlsState::declaration()).unwrap();
+    let mut names = publisher(NameHeard::TOPIC, NameHeard::declaration()).unwrap();
+    let mut turns = publisher(HearingTurn::TOPIC, HearingTurn::declaration()).unwrap();
+    // Somebody is there to judge a line, though nobody is told anything here.
+    let mut mind = publisher(StopSettled::TOPIC, StopSettled::declaration()).unwrap();
+    let mut listened = publisher(HearingHeard::TOPIC, HearingHeard::declaration()).unwrap();
+    let gate = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+            .env_clear()
+            .env("LAMPOS_CONTAINER", "1")
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .arg("--state-dir")
+            .arg(&state)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    // The ear has listened up to `until_us`, with `line` open there.
+    let tells = std::cell::RefCell::new(|until_us: u64, line: Option<&str>| {
+        let now = pai_bus::monotonic_us();
+        controls.publish_json(now, &slide(false, now)).unwrap();
+        let line = line.map(|id| OpenLine {
+            id: id.into(),
+            start_us: 1,
+        });
+        let heard = HearingHeard { until_us, line };
+        listened.publish_json(now, &heard).unwrap();
+        let _ = mind.alive();
+    });
+    let mut says = |until_us: u64, line: Option<&str>, want: (bool, Option<&str>)| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            (tells.borrow_mut())(until_us, line);
+            let said = senses.recv(Duration::from_millis(50)).unwrap();
+            let said = said.and_then(|said| said.parse::<GateSenses>().ok());
+            if (said.as_ref()).is_some_and(|said| (said.open, said.why.as_deref()) == want) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "never said {want:?}: {said:?}");
+        }
+    };
+    let asleep = (false, Some(GateSenses::PUT_TO_SLEEP));
+    let listens = (true, Some(GateSenses::LIKE_ITS_NAME));
+    // It has slept for a while, and nobody spoke: `hearing/turn` is said only in a line, so by now it looks as if nobody gave it.
+    let slept = Instant::now();
+    while slept.elapsed() < Duration::from_millis(3_500) {
+        says(1, None, asleep);
+    }
+    let mut heard = |score: f32| {
+        let at = pai_bus::monotonic_us();
+        let name = NameHeard {
+            hearing: at,
+            score,
+            ago_ms: 0,
+            rising: false,
+        };
+        names.publish_json(at, &name).unwrap();
+        at
+    };
+    // As sure as a call can be, and nobody spoke.
+    let over_us = heard(0.97);
+    let began = Instant::now();
+    says(over_us, None, listens);
+    eprintln!("its ears are open {:?} after the sound", began.elapsed());
+    let began = Instant::now();
+    says(over_us + 1, None, asleep);
+    eprintln!("and shut {:?} after nobody spoke", began.elapsed());
+    // Only a little like it: nothing opens.
+    let little_us = heard(0.5);
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_millis(300) {
+        says(little_us, None, asleep);
+    }
+    let over_us = heard(0.92);
+    says(over_us, None, listens);
+    let now = pai_bus::monotonic_us();
+    let turn = serde_json::json!({"line": "l-1", "state": "speaking", "since_us": now});
+    turns.publish_json(now, &turn).unwrap();
+    says(over_us + 1, Some("l-1"), listens);
+    // The gate gets no time for a while, and the ear is there all along: the call isn't lost.
+    let signal = |name: &str| {
+        let pid = gate.0.id().to_string();
+        let sent = Command::new("kill").args([name, &pid]).status().unwrap();
+        assert!(sent.success(), "{name}");
+    };
+    signal("-STOP");
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_millis(2_500) {
+        (tells.borrow_mut())(over_us + 1, Some("l-1"));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    signal("-CONT");
+    let kept = || std::fs::read_to_string(state.join("mute.json")).unwrap();
+    assert!(kept().contains("\"sleep\":true"), "{}", kept());
+    // "Lamp?", and no reader could write it.
+    let now = pai_bus::monotonic_us();
+    let bare =
+        serde_json::json!({"line": "l-1", "state": "ended", "since_us": now, "words": false});
+    turns.publish_json(now, &bare).unwrap();
+    says(over_us + 2, None, (true, None));
+    assert!(!kept().contains("\"sleep\":true"), "{}", kept());
+}

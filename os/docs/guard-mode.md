@@ -24,32 +24,33 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
 
 - **On only when asked, out loud.** "Lamp, keep an eye on things while I'm
   out." The model calls `keep_watch` with `turn = "on"`. The watch turns on
-  only if the newest thing the lamp heard, within 30 s of the call
-  (`[watch] asked_within`), asks for it in words: one of `[watch] if_heard`
-  ("keep an eye", "keep watch", "watch my desk", "guard", "while I'm out",
-  and a few more) among its whole words, any case. So a typed message from
-  the app can't turn it on, nor can the model's own call after talk of
-  something else (the peer read's P3 on #1807). It also needs its mark to be
+  only if that call answers a line somebody said aloud at the lamp: the call
+  names its line, and `pai-skills` knows by `hearing/line` which ones were
+  (`Watches::said_aloud`). In whatever words and whatever language: until
+  28 December one of ten English phrases had to be in it, so "keep my seat for
+  me" and every other language was refused. A typed message can't turn it on,
+  nor can a call of the lamp's own. Whether what was said asks for a watch is
+  the model's to judge. It also needs its mark to be
   showable. Any voice at the lamp can ask, not only yours: the texts still
-  go only to you, and the mark shows. Tying the call to the very turn that
-  asked waits for the voice to give a skill's call its request number. Refused, the model is told why in words the lamp
+  go only to you, and the mark shows. On the older socket the voice's own word counts (`spoken_ask`). Refused, the model is told why in words the lamp
   can say ("I keep an eye on things only when someone asks me out loud, at
   the lamp."). It never turns itself on: a watch has no trigger, and a load,
   a reload or a restart of `pai-skills` leaves it off.
-- **Off when you're back, in any words** (#2827). The model reads `keep_watch`
-  in `pai-skills`' `tools.json` (`/run/pai-skills/tools.json`), which
-  the voice declares as it is: the skill's `SKILL.md` description and its
-  `[choice]` `about`. Those put on first and name "keep an eye" for it, and
-  on lamp-06c1 (22 Oct 09:14) "I'm back. You can stop keeping an eye on
-  things." was called `{"turn":"on"}`. With the switch, the tool's
-  description and its choice put off first: off when you say you're back or
-  here now, thank it for watching, or say it can stop or there's no need,
-  even in "keep an eye" or "watch" words ("I'm back, you can stop keeping
-  an eye on things", "thanks, I'm here now", "no need to keep watch"); on
-  only when you ask it to start (`watch::WORDS_V2_DESCRIPTION`,
-  `watch::WORDS_V2_TURN`). Without it, both are as the skill says, byte for
-  byte. Only the words change: `[watch] if_heard` still gates on. Not yet
-  measured on the real model.
+- **What the model is told** is the skill's `SKILL.md` description and its
+  `[choice]` `about`, as for every skill. Until 28 December a text in the
+  code stood in their place. It never said that nobody is watched until the
+  function is called, and the talk promised "Sure, I'll keep an eye on them"
+  and called nothing. On our Qwen, with ten lines that its writer had seen,
+  the old text came 7 of 10 and the new one 9 of 10, and both stayed out 10
+  of 10 (#13038). A line said to somebody else beside the lamp ("Ben, watch
+  my desk, will you?") turns it on with either: whether a line is for the
+  lamp is judged before, not here.
+- **Asked whether it is watching,** the call is `turn = "how_it_stands"`: it
+  answers by what is so and changes nothing. Off; watching; waiting for the
+  desk to be empty; on with its mark not shown, or with nothing heard from
+  its eyes for three seconds, so that nobody counts; or
+  paused by their own light (`Watch::stands`). It says nothing of who came.
+  Anybody may ask, by a typed message too.
 - **It says so, and shows it.** The model says in one short line that it's
   on. While it's on, the ring keeps a faint mark, blue at level 1, asked of
   the ring at skill priority on `light/request` and renewed every 10 s, so
@@ -203,8 +204,7 @@ wait in `pai-cloud`'s memory (`unasked::KEPT_OFFLINE`), and a restart of
 kept", and in its answer when asked about it (the first builder's 08:49 on
 #1685, 7 Nov: the person turning it on should know). Asked by anyone but
 the owner, the answer is of the person who turned it on, not "while
-you're out", in `SKILL.md`'s description and `watch::WORDS_V2_DESCRIPTION`
-alike
+you're out", in `SKILL.md`'s description
 (the played row on #1685, 7 Nov, 15:36: a visitor was told "while you're
 out").
 
@@ -225,7 +225,7 @@ the text's type `pai_msgs::MessageOut` (`crates/msgs/src/chat.rs`).
 ```toml
 [watch]
 every = "10m"
-asked_within = "30s"
+most = "12h"
 mark = { colour = "blue", level = 1 }
 ```
 

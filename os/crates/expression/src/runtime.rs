@@ -413,6 +413,8 @@ pub struct Counts {
 
 pub struct Service {
     engine: Engine,
+    /// Where `memory/rules` is read as it is about to start at a sound.
+    wishes: Bus,
     clock: String,
     inputs: Vec<Subscriber>,
     /// What was taken from the lamp's one picture, and when what goes on in
@@ -505,6 +507,7 @@ impl Service {
             .map_err(|error| invalid(error.to_string()))?;
         Ok(Self {
             engine,
+            wishes: bus.clone(),
             clock: clock.to_owned(),
             inputs: INPUTS
                 .iter()
@@ -777,8 +780,14 @@ impl Service {
                     Duration::from_micros(began.saturating_sub(*at)) <= WorldState::LASTS
                 })
                 .map(|(_, view)| view);
+            let says = self.engine.is_saying(began);
             let around = crate::held::Around {
-                talks: self.engine.talks(began),
+                talks: says || self.engine.talks(began),
+                says,
+                acts: self
+                    .head
+                    .as_ref()
+                    .is_some_and(|head| head.beat(began).is_some()),
                 line: view.and_then(|view| {
                     let line =
                         crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
@@ -999,7 +1008,9 @@ impl Service {
         // sleep itself. Pause and unplug hold both the head and the glow,
         // even on a tick with no joint measurements.
         let free = (self.head.as_mut()).is_some_and(|head| head.free(at_us));
-        let starts = self.engine.take_glance();
+        // The head and the ring go by this one word: neither starts where somebody asked for that.
+        let starts =
+            (self.engine.take_glance()).filter(|_| !pai_msgs::Rules::no_start_on(&self.wishes));
         let started = starts.is_some();
         let glance = starts
             .filter(|(_, _, head)| *head && output.body.is_some() && !paused)
@@ -1024,7 +1035,8 @@ impl Service {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
-            let may = if paused || self.unplug.as_ref().is_some_and(|unplug| unplug.latched) {
+            let latched = self.unplug.as_ref().is_some_and(|unplug| unplug.latched);
+            let may = if paused || latched {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -1035,6 +1047,7 @@ impl Service {
                 felt.map(|felt| felt.dials()),
                 may,
                 self.engine.person_light(),
+                self.head.as_ref().and_then(|head| head.beat(at_us)),
             ) {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
@@ -1606,6 +1619,106 @@ mod unplug_tests {
             }
             let asked = ring.recv(Duration::ZERO).unwrap().is_some();
             assert_eq!(asked, !ready, "ready to unplug: {ready}");
+        }
+    }
+
+    /// A real bang, in the world's picture: the lamp starts at it, and neither head nor ring does while somebody's wish
+    /// that it doesn't holds.
+    #[test]
+    fn it_starts_at_a_bang_until_somebody_asks_it_not_to() {
+        use pai_msgs::{ActRequest, JointState, Rules, SuddenSound};
+        let rules = |no_start| -> Rules {
+            serde_json::from_value(serde_json::json!({
+                "person": "r-everyone", "quiet": false, "quiet_mornings": false, "rules": 1,
+                "no_start": no_start,
+            }))
+            .unwrap()
+        };
+        for (wishes, starts) in [
+            (vec![], true),
+            (vec![false], true),
+            (vec![true], false),
+            (vec![true, false], true),
+        ] {
+            let mut catalogue = Catalogue::builtin();
+            catalogue
+                .behaviours
+                .push(crate::startle::parse(crate::startle::MOVE).unwrap());
+            let mut fixture = Fixture::with_initial_voice(true, false, catalogue, false, false);
+            let bus = fixture.bus.clone();
+            let asks = bus
+                .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "expression")
+                .unwrap();
+            fixture.service.feeling = Some((asks, Default::default(), Default::default()));
+            let mut asked = bus.subscribe(ActRequest::TOPIC, "act").unwrap();
+            let mut said = bus
+                .publisher_declared(Rules::TOPIC, &Rules::declaration(), "memory")
+                .unwrap();
+            for no_start in &wishes {
+                said.publish_json(1, &rules(*no_start)).unwrap();
+            }
+            bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
+                .unwrap()
+                .publish_json(
+                    1,
+                    &VoiceTiming {
+                        stamp: ClockStamp {
+                            clock_id: "test".into(),
+                            at_us: 1_000_000,
+                            sequence: 1,
+                        },
+                        session_id: "voice".into(),
+                        turn: 1,
+                        request: 1,
+                        state: Voice::Resting,
+                        accepting_input: false,
+                        event: VoiceEvent::State,
+                        first_audio_us: None,
+                    },
+                )
+                .unwrap();
+            Fixture::publish_world(&bus, WorldSignals::default());
+            let mut joints = bus
+                .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                .unwrap();
+            for at_us in (1_000_000..=1_600_000).step_by(50_000) {
+                let still = JointState {
+                    name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    position: vec![0.; 5],
+                    velocity: vec![0.; 5],
+                    effort: vec![0.; 5],
+                    commanded: vec![0.; 5],
+                };
+                joints.publish_json(at_us, &still).unwrap();
+                if at_us == 1_200_000 {
+                    let bang = SuddenSound {
+                        peak_db: -18.0,
+                        floor_db: -52.0,
+                        loud_ms: 60,
+                        short: true,
+                        ago_ms: 10,
+                    };
+                    let sudden = Some(pai_msgs::SaidAt { at_us, it: bang });
+                    let signals = WorldSignals {
+                        sudden,
+                        ..WorldSignals::default()
+                    };
+                    Fixture::publish_world(&bus, signals);
+                }
+                // Read anew each time: its joints are no older than that, however slow the machine is.
+                fixture.service.step(|| at_us, unix_ms());
+            }
+            let (mut head, mut ring) = (0, 0);
+            while let Some(message) = asked.recv(Duration::ZERO).unwrap() {
+                let ask: ActRequest = message.parse().unwrap();
+                head += usize::from(ask.action.what == crate::startle::ASKED_AS);
+                let startled = ask.cause.as_deref() == Some(ActRequest::STARTLED);
+                ring += usize::from(startled && ask.action.what == "warm");
+            }
+            assert_eq!(head > 0, starts, "its head: {wishes:?}");
+            assert_eq!(ring > 0, starts, "its ring: {wishes:?}");
         }
     }
 

@@ -158,30 +158,35 @@ def test_the_real_bridge_serves_the_catalogs_services(host_bridge):
     assert set(conformance.REQUIRED_SERVICES) <= set(catalog["services"])
 
 
-def test_real_client_forwards_say_and_think_fast_to_private_producers(host_bridge):
-    client, speech, fast, _, _ = host_bridge
-    assert client.call("voice/say", {"text": "Hello"}, timeout=3) == {"outcome": "spoken"}
+def test_real_client_forwards_think_fast_to_its_private_producer(host_bridge):
+    client, _, fast, _, _ = host_bridge
     assert client.think_fast("Reply OK", timeout=3) == "OK"
-    assert speech.requests[-1]["text"] == "Hello"
-    assert speech.requests[-1]["expires_in_ms"] > 0
     assert fast.requests[-1]["prompt"] == "Reply OK"
 
 
+def test_words_to_say_are_asked_on_the_bus_and_of_no_socket(host_bridge):
+    """No robot is on this bus. That pai-act gets the words: sdk/bridge/tests/bridge.rs."""
+    client, speech, _, _, _ = host_bridge
+    with pytest.raises(importlib.import_module("pai").ServiceError, match="the voice is not on the bus"):
+        client.call("voice/say", {"text": "Hello"}, timeout=3)
+    assert speech.requests == []
+
+
 def test_real_missing_producers_cannot_pass_full_conformance(host_bridge):
-    client, _, fast, tasks, _ = host_bridge
+    client, speech, fast, tasks, _ = host_bridge
     fast.response = {"error": "PRIVATE_PRODUCER_ERROR"}
     lines = []
     result = conformance.run(client, observe_seconds=0.03, timeout=3, slow_timeout=3, emit=lines.append)
     assert not result["passed"]
     rows = {r["check"]: r for r in result["rows"]}
     assert rows["publish/readback"]["status"] == "PASS"
-    assert rows["service/voice/say"]["status"] == "PASS"
     assert rows["service/tasks/call"]["status"] == "PASS"
     assert rows["service/robot/socket"]["status"] == "PASS"
     # tasks/call, slow-task preflight, and robot/socket each read the private status.
     assert tasks.requests == [{"op": "status"}] * 3
-    for service in ("memory/call", "think/fast", "think/slow"):
+    for service in ("voice/say", "memory/call", "think/fast", "think/slow"):
         assert rows["service/" + service]["status"] == "FAIL"
+    assert speech.requests == []
     assert "PRIVATE_PRODUCER_ERROR" not in "\n".join(lines) + json.dumps(result)
 
 

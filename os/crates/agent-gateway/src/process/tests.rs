@@ -215,15 +215,18 @@ fn a_stop_mid_run_kills_the_whole_group_and_says_stopped() {
 
 #[test]
 fn a_process_that_ignores_sigterm_is_killed_after_the_grace() {
-    let (_dir, cfg) = fake(
+    let (dir, cfg) = fake(
         "{\"type\":\"turn.started\"}\n",
-        "trap '' TERM\nwhile :; do sleep 0.1; done",
+        "trap '' TERM\n: > \"$(dirname \"$0\")/deaf\"\nwhile :; do sleep 0.1; done",
     );
     let mut s = quiet(crate::codex::session(cfg));
     let run = s.send(&turn("t1")).unwrap();
     until("started", || {
         s.progress(&run).is_some_and(|p| p.phase == Phase::Thinking)
     });
+    // It says that it has started before it ignores SIGTERM: one that came in between ended it at once.
+    let deaf = dir.path().join("deaf");
+    until("it ignores SIGTERM", || deaf.exists());
     let began = Instant::now();
     s.abort(&run).unwrap();
     assert!(

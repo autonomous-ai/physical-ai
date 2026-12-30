@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""If the thinking is asked whether it wants to do something only where there is something new since it was last asked: how often is that, and how many of its moves are left?
+It depends on what counts as new. No model is asked, no word is printed, nothing is written.
+
+    python3 -B what_is_new.py RECORD [--from 10:07] [--to 18:17] [--day YYYY-MM-DD]        RECORD: the folder with `day.*.jsonl`
+    python3 -B what_is_new.py --test
+
+Each thought of the day with the `world/state` it was worded from. New is what stands in `happened` beyond the entries of the thought before, and a change it is told of in its picture:
+- *somebody*: they came, went, were known, turned to it or away, came near, touched it, called it, laughed, raised a hand, a talk with it began or ended, or a line was for it
+- *a line between others*: each sentence that wasn't for it, or of which nobody knew yet
+- *a face*: one came into view or was gone, no more
+- *itself*: how an act of its own ended, or what it said
+- *the room*: air, a sudden sound, quiet or busy, a mute, the slide, a sign, a job
+- *the picture*: "different there now"
+**The ways** put these together, the PM's list of 28 December, 20:57, first as it stands and then with one kind after the other taken out.
+
+**How to read it:** a move is counted as left where its thought had something new. So it is what would be left if it said yes as often as it does today and nothing were put off.
+Asked less often, a wish may wait and come with the next question: then more are left than stand here. It is a floor, no forecast.
+**What it is held against,** the PM's bars: at most 12 moves an hour with nobody there or with others there; with somebody with it 9 of 10 of today's moves and talks where something did happen."""
+import argparse, collections, datetime, json, re, sys  # noqa: E401
+
+from with_me import KINDS, MOVES, ZONE, told, of, rows, where, wishes  # noqa: F401
+
+SOMEBODY = set("arrived left paused known facing facing_away near moved_back touch hand_on hand_off called faced_line laughed hand_raised conversation conversation_over talking talking_over".split())
+FACE, ITSELF = {"face_came", "face_gone"}, {"outcome", "said"}
+WAYS = {"every thought, as today": None, "the list as it stands": {"somebody", "a line between others", "a face", "itself", "the room", "the picture"}}
+for gone in ("a face", "itself", "a line between others", "the picture"):
+    WAYS[f"… without {gone}"] = set(list(WAYS.values())[-1]) - {gone}
+
+
+def kind_of(entry):
+    kind = entry.get("kind")
+    if kind in ("heard", "judged"):
+        return "somebody" if entry.get("to_the_lamp") is True else "a line between others"
+    return "somebody" if kind in SOMEBODY else "a face" if kind in FACE else "itself" if kind in ITSELF else "the room"
+
+
+def changes(question):
+    """The pictures it is told are different now, by what is different: as long ago as they are, each is one."""
+    return set(re.findall(r'you looked where .*? different there now: "(.*?)"', question))
+
+
+def thoughts(folder, since, until):
+    """(ms, where people were, what was new, what it wished) of every whole thought."""
+    parts, worlds, asked, last_n, seen, for_it = {}, {}, {}, None, set(), set()
+    for row in rows(folder):
+        what, name = row.get("what"), row.get("id")
+        if what == "part":
+            parts[row["is"]] = row["text"]
+        elif row.get("by") != "stream":
+            continue
+        elif what == "facts":
+            worlds[name] = of(row, "words", "world") or {}
+        elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
+            world, new = worlds.pop(name, {}), set()
+            entries = []
+            for entry in of(world, "happened", "entries") or []:
+                text = parts.get(entry.get("part")) if "part" in entry else json.dumps(entry)
+                if text:
+                    entries.append(json.loads(text))
+            newest = max((entry.get("n", 0) for entry in entries), default=last_n or 0)
+            if last_n is not None and newest >= last_n:     # a world that began anew has nothing new by its numbers
+                new |= {kind_of(entry) for entry in entries if entry.get("n", 0) > last_n}
+                # A line known already, of which it is known only now that it was for the lamp.
+                if any(entry.get("to_the_lamp") is True and entry.get("n") not in for_it for entry in entries):
+                    new.add("somebody")
+            for_it = {entry.get("n") for entry in entries if entry.get("to_the_lamp") is True}
+            messages = of(row, "words", "messages") or []
+            now = changes(told(messages[-1].get("content"), parts) or "") if messages else set()
+            if now - seen:
+                new.add("the picture")
+            last_n, seen = newest, now
+            asked[name] = (row["at_ms"], where(world), new)
+        elif what == "answered" and name in asked:
+            at, place, new = asked.pop(name)
+            wished = wishes(of(row, "words", "text"))
+            if wished is not None and row["facts"].get("ended") == "whole" and since <= at < until:
+                yield at, place, new, wished
+
+
+def count(found):
+    hours, sums, kinds, last = collections.Counter(), collections.Counter(), collections.Counter(), None
+    for at, place, new, wished in found:
+        if last and at - last[0] < 20_000:
+            hours[last[1]] += (at - last[0]) / 3_600_000
+        last = (at, place)
+        move, talk = any(one in MOVES for one in wished), any(one in ("talk", "when they turn to me") for one in wished)
+        for kind in new or {"nothing"}:
+            kinds[place, kind] += 1
+            kinds[place, kind, "move"] += move
+        for way, counts in WAYS.items():
+            if counts is None or new & counts:
+                sums[way, place, "asked"] += 1
+                sums[way, place, "move"] += move
+                sums[way, place, "talk"] += talk
+    return hours, sums, kinds
+
+
+def show(found):
+    hours, sums, kinds = count(found)
+    for place in KINDS:
+        if not hours[place]:
+            continue
+        h = hours[place]
+        print(f"\n## {place}: {60 * h:.0f} min\n\n| it is asked for | times an hour | moves left, an hour | talks left, an hour |\n|---|---:|---:|---:|")
+        for way in WAYS:
+            print(f"| {way} | {sums[way, place, 'asked'] / h:.0f} | {sums[way, place, 'move'] / h:.0f} | {sums[way, place, 'talk'] / h:.1f} |")
+        its = {kind: n for (one, kind, *more), n in kinds.items() if one == place and not more}
+        print("\nNew, of its thoughts, and with a move of 100: " + " · ".join(f"{kind} {n} ({100 * kinds[place, kind, 'move'] / n:.0f})" for kind, n in sorted(its.items(), key=lambda one: -one[1])))
+
+
+def test():
+    assert [kind_of(one) for one in ({"kind": "heard", "to_the_lamp": True}, {"kind": "heard"}, {"kind": "outcome"}, {"kind": "arrived"}, {"kind": "face_gone"}, {"kind": "air"})] == \
+        ["somebody", "a line between others", "itself", "somebody", "a face", "the room"]
+    assert changes('- 5 s ago, you looked where the cup is: different there now: "a cup"\n') == {"a cup"} and list(WAYS)[-1] == "… without the picture" and WAYS["… without the picture"] == {"somebody", "the room"}
+    import pathlib, tempfile  # noqa: E401
+    day = [{"what": "part", "is": "p", "text": json.dumps({"n": 1, "kind": "heard"})}, {"what": "part", "is": "q", "text": json.dumps({"n": 2, "kind": "outcome"})}]
+    for n, (entries, act) in enumerate(((["p"], ""), (["p", "q"], "\n- act: nod"), (["p", "q"], "\n- look: left"))):
+        ask = {"by": "stream", "id": f"s-{n}", "at_ms": 1_000 * n}
+        day += [{**ask, "what": "facts", "words": {"world": {"people_in_view": 1, "happened": {"entries": [{"part": part} for part in entries]}}}},
+                {**ask, "what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "user", "content": "Now."}]}},
+                {**ask, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": "seeing: x\nactions:" + (act or " none")}}]
+    with tempfile.TemporaryDirectory() as folder:
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
+        found = list(thoughts(folder, 0, 10_000))
+    assert [(new, wished) for _, _, new, wished in found] == [(set(), []), ({"itself"}, ["act"]), (set(), ["look"])], found
+    _, sums, _ = count(found)
+    assert (sums["every thought, as today", "in the room", "move"], sums["the list as it stands", "in the room", "move"], sums["… without itself", "in the room", "move"]) == (2, 1, 0)
+    show(found)
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("record", nargs="?")
+    given.add_argument("--from", dest="begin", default="10:07")
+    given.add_argument("--to", default="18:17")
+    given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
+    found = list(thoughts(given.record, ms(given.begin), ms(given.to)))
+    if not found:
+        sys.exit("no thought in that time")
+    print(f"{len(found)} whole thoughts")
+    return show(found)
+
+
+if __name__ == "__main__":
+    main()

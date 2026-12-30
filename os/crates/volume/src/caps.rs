@@ -234,6 +234,9 @@ struct Entry {
     /// the rest of that night.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     volume_waived: bool,
+    /// The ceiling they went over then, as the entry may be put anew without one for a while. None from an older build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    waived_max: Option<u8>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -465,17 +468,19 @@ impl Controller {
         }
         let mut next = self.state.clone();
         next.expire(Some(now));
+        // Put anew to the same end, as its light went or its volume did for a while, what they asked for the volume stands: but
+        // for a ceiling quieter than the one they went over.
+        let waived = index
+            .map(|index| &next.sources[index])
+            .filter(|before| before.status == Status::Active && before.volume_waived)
+            .filter(|before| before.request.valid_until_unix_ms == put.valid_until_unix_ms)
+            .map(|before| before.waived_max.or(before.request.volume_raw_max))
+            .filter(|over| put.volume_raw_max.is_none_or(|max| Some(max) >= *over));
         let entry = Entry {
             request: put.clone().into(),
             status: Status::Active,
-            // The same ceiling to the same end, put anew as its light went: what they asked for the volume stands.
-            volume_waived: index.is_some_and(|index| {
-                let before = &next.sources[index];
-                before.status == Status::Active
-                    && before.volume_waived
-                    && before.request.volume_raw_max == put.volume_raw_max
-                    && before.request.valid_until_unix_ms == put.valid_until_unix_ms
-            }),
+            volume_waived: waived.is_some(),
+            waived_max: waived.flatten(),
         };
         match index {
             Some(index) => next.sources[index] = entry,
@@ -521,7 +526,10 @@ impl Controller {
         let mut next = self.state.clone();
         for entry in &mut next.sources {
             let below = entry.request.volume_raw_max.is_some_and(|max| max < raw);
-            entry.volume_waived |= entry.status == Status::Active && below;
+            if entry.status == Status::Active && below {
+                entry.volume_waived = true;
+                entry.waived_max = entry.request.volume_raw_max;
+            }
         }
         self.commit(next)?;
         self.snapshot()
@@ -657,6 +665,35 @@ mod tests {
         };
         let held = caps.put(tomorrow, Some(NOW + 70_000)).unwrap();
         assert_eq!(held.effective.volume_raw_max, Some(40));
+    }
+
+    /// "Louder" at ten, and a wake-up call at half past six: for the call the night has no ceiling for the volume, and after it
+    /// the one from before, which they had gone over. Nobody who hadn't is louder after it.
+    #[test]
+    fn after_a_wake_up_call_the_night_is_as_loud_as_it_was() {
+        for louder in [true, false] {
+            let (_root, mut caps) = controller();
+            let night = put("quiet-at-night", "one", NOW);
+            caps.put(night.clone(), Some(NOW)).unwrap();
+            if louder {
+                caps.waive_volume(60).unwrap();
+            }
+            let call = Put {
+                token: "two".into(),
+                issued_unix_ms: NOW + 1_000,
+                volume_raw_max: None,
+                ..night.clone()
+            };
+            let sounds = caps.put(call, Some(NOW + 1_000)).unwrap();
+            assert_eq!(sounds.effective.volume_raw_max, None);
+            let after = Put {
+                token: "three".into(),
+                issued_unix_ms: NOW + 40_000,
+                ..night
+            };
+            let after = caps.put(after, Some(NOW + 40_000)).unwrap();
+            assert_eq!(after.effective.volume_raw_max, (!louder).then_some(40));
+        }
     }
 
     #[test]

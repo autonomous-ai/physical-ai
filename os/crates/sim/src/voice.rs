@@ -57,6 +57,8 @@ struct State {
     bus: Bus,
     /// When it was last said, on the bus's time.
     said_us: Option<u64>,
+    /// The lamp's own `pai-speak` says it (`--lamp-speaks`), so this one doesn't.
+    another_says: bool,
     /// The lines being spoken: one, or an answer and the call it gave way to.
     saying: Vec<Saying>,
     /// They stopped it by beginning to speak, with a line of theirs that is open since.
@@ -89,6 +91,7 @@ impl State {
             progress: Voice::Resting,
             bus: bus.clone(),
             said_us: None,
+            another_says: false,
             saying: Vec::new(),
             spoken_over: false,
             stopped_us: None,
@@ -167,7 +170,9 @@ impl State {
         self.now = now;
         let at_us = self.bus.now().monotonic_us;
         self.said_us = Some(at_us);
-        let _ = self.publisher.publish_json(at_us, &now);
+        if !self.another_says {
+            let _ = self.publisher.publish_json(at_us, &now);
+        }
     }
 
     /// Whether a second has gone by on the bus's time since it was last said. Counted on that clock, not in turns of
@@ -202,11 +207,14 @@ fn standing(
     bus: &Bus,
     for_expression: bool,
     scene: Option<Clock>,
+    another_says: bool,
 ) -> std::io::Result<Arc<Mutex<State>>> {
-    let state = Arc::new(Mutex::new(State::new(
+    let mut state = State::new(
         bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")?,
         bus,
-    )));
+    );
+    state.another_says = another_says;
+    let state = Arc::new(Mutex::new(state));
     let mut lease = Lease::new(bus, scene)?;
     // The voice's own mute, never on here: a person's is `pai-gate`'s.
     let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
@@ -396,28 +404,30 @@ fn expression_due(said_us: Option<u64>, at_us: u64, every_us: u64) -> bool {
 /// declared before the socket exists, so a socket that is there means a
 /// subscriber can already find them. `for_expression`: see [`standing`].
 pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Result<()> {
-    serve_say_in(path, bus, for_expression, None)
+    serve_say_in(path, bus, for_expression, None, false)
 }
 
 /// [`serve_say`], in the scene of that clock, which `bus` is on: the lease is
-/// of the slide the scene leaves beside it.
+/// of the slide the scene leaves beside it. With `lamp_speaks` the lamp's own `pai-speak` is on that bus
+/// (`lamp_speaks.rs`): `voice/say` and all it says of its lines are its own.
 pub fn serve_say_in(
     path: &Path,
     bus: &Bus,
     for_expression: bool,
     scene: Option<Clock>,
+    lamp_speaks: bool,
 ) -> std::io::Result<()> {
     let lines = Arc::new(Mutex::new(bus.publisher_declared(
         SaidLine::TOPIC,
         &SaidLine::declaration(),
         "voice",
     )?));
-    let state = standing(bus, for_expression, scene)?;
+    let state = standing(bus, for_expression, scene, lamp_speaks)?;
     // Phonon speaks the lines when the container asked for it (`PAI_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
     // `voice/say` on the bus, beside the socket: the mind's words have no other way. Its asks on the
     // host's clock, as every ask is (contract 0.12): `bus` may be a scene's.
-    {
+    if !lamp_speaks {
         let asks = Bus::new(bus.root())?;
         let (bus, lines, state, phonon) = (
             bus.clone(),
@@ -1613,7 +1623,7 @@ mod tests {
             .unwrap();
         {
             let (socket, bus, scene) = (dir.join("say.sock"), bus.clone(), clock.clone());
-            thread::spawn(move || serve_say_in(&socket, &bus, false, Some(scene)));
+            thread::spawn(move || serve_say_in(&socket, &bus, false, Some(scene), false));
         }
         let now = clock.read().unwrap();
         for (slide, permitted, physical_muted) in [

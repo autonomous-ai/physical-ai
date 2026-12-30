@@ -15,7 +15,10 @@
 //!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
 //!   press the controls read as one (`controls/state`'s `latest_stop`), or a
 //!   hand on the head while the lamp speaks (`controls/touch`'s
-//!   `when_speaking`, by `voice/state`; contract 0.293).
+//!   `when_speaking`, by `voice/state`; contract 0.293), or is in the middle of
+//!   an act that somebody asked for (`act/now`): who lays a hand on it in a
+//!   dance wants it still, as who says "stop" does. A hand on it at rest, or in
+//!   something of its own, is a hand.
 //!   Every actor ends what it has under way, a person's own included, and
 //!   `pai-body` stops the motors on it without waiting for any other part.
 //!   After it, `gate/hold` holds `all` (why `stop`) for [`GateStop::HOLDS`], so
@@ -42,10 +45,16 @@
 //! A person's mute, and a person putting the lamp to sleep, shut the senses
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
+//! Put to sleep, a sound like its name ([`Gate::woken_by`]) opens the ears for
+//! one line, a touch for as long as `call/open` stands. The settled word on the
+//! line wakes the lamp or lets it sleep on, and so does its end where it had no
+//! word ([`Gate::turn`]). Its name read in the line, as a call, wakes it while they
+//! still speak.
 use pai_msgs::{
-    CallKind, CallVerdict, ControlIntent, ControlsState, GateAskStopRequest, GateHold, GateMaySay,
-    GateScope, GateSenses, GateStop, MaySay, StopBy, StopHeard, StopSettled, ToldToWait,
-    TouchEvent, TouchIntent, TouchSource, Voice, VoiceState,
+    ActNow, Acting, CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState,
+    GateAskStopRequest, GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard,
+    HearingTurn, MaySay, NameHeard, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent,
+    TouchGesture, TouchIntent, TouchSource, TurnState, Voice, VoiceState,
 };
 
 pub mod mute;
@@ -118,6 +127,35 @@ pub struct Gate {
     word_us: Option<u64>,
     /// What a person last let the lamp say, and since when that is less than before.
     wanted: Option<(MaySay, Option<u64>)>,
+    /// Until when `pai-mind`'s word holds that a line may begin now, as somebody touched the lamp (`call/open`).
+    ear_until_us: u64,
+    /// What opened the ears of the sleeping lamp, while it may be followed by a word.
+    ajar: Option<Ajar>,
+    /// Somebody spoke to the sleeping lamp then: it is to be woken.
+    spoken_awake: bool,
+    /// When `pai-hear` last said how far it has listened (`hearing/heard`).
+    ear_us: Option<u64>,
+    /// Whether an act that somebody asked for has its turn, as "stop" goes by it too.
+    acting: Acting,
+}
+
+/// A short touch on a lamp that somebody sent to sleep, or a sound like its name, wakes it quietly: its ears open, and nothing
+/// else. The sleep still stands, and unless they speak to it, it sleeps on.
+#[derive(Clone, Debug)]
+struct Ajar {
+    by: OpenedAsleep,
+    /// The line begun since, until whom it is for is known.
+    line: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenedAsleep {
+    /// For as long as the mind says that a line may begin.
+    Hand,
+    /// Until the ear has listened past this moment, the hearing's end by `pai-name`'s stamp, and nobody spoke; then no longer
+    /// than their one line.
+    /// `sure`: as sure as a call has to be. Only then is a line without any word a call.
+    Name { over_us: u64, sure: bool },
 }
 
 impl Gate {
@@ -203,6 +241,18 @@ impl Gate {
     /// Whether `verdict`, for good, says that somebody spoke to the lamp since it was told to wait, or
     /// that the "wait" was none.
     fn spoken_to(&mut self, verdict: &CallVerdict) {
+        // A line heard in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word, or by one that says that its
+        // name was read in it, written as a call (contract 0.562): the line can be open for long yet, beside a television. Never by the first
+        // word alone, which is said as the line begins, before anybody knows whether it has words at all.
+        if (verdict.settled || verdict.name_read)
+            && let Some(ajar) = &mut self.ajar
+            && ajar.line.as_ref() == Some(&verdict.line)
+        {
+            let stops = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
+            self.spoken_awake |= verdict.called.open && !stops;
+            ajar.line = None;
+            self.name_alone_shuts();
+        }
         let waits = verdict.kind == Some(CallKind::Pause);
         self.told_to_wait.take_if(|told| {
             let its_own = told.line == verdict.line;
@@ -211,18 +261,37 @@ impl Gate {
         });
     }
 
-    /// A `controls/touch` read at `now_us`: a hand that means stop while the lamp speaks is a stop to
-    /// ask, once for each hand. A button's press comes in `controls/state`, spoken over or not.
+    /// `act/now` read at `now_us`.
+    pub fn act(&mut self, act: &ActNow, now_us: u64) {
+        self.acting.act(act, now_us);
+    }
+
+    /// A `controls/touch` read at `now_us`: a hand that means stop while the lamp speaks, or does what somebody asked of it, is a stop
+    /// to ask, once for each hand. A button's press comes in `controls/state`, spoken over or not.
     pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) -> Option<GateStop> {
         let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
         self.told_to_wait
             .take_if(|told| fresh && touch.enabled && touch.began_us > told.since_us);
+        if self.mute == Some(Mute::PutToSleep)
+            && self.slide_closed == Some(false)
+            && fresh
+            && touch.enabled
+            && (touch.source, touch.gesture) == (TouchSource::Head, TouchGesture::Tap)
+        {
+            // A line begun since something like its name was heard goes on.
+            let line = self.ajar.take().and_then(|ajar| ajar.line);
+            let by = OpenedAsleep::Hand;
+            self.ajar = Some(Ajar { by, line });
+        }
         let speaks = self.speaks(now_us);
         // Asleep it says only what they set: the hand that wakes it ends that too.
         let asks = fresh
             && touch.enabled
             && touch.source != TouchSource::Primary
-            && touch.intent(speaks, self.resting() && !speaks) == Some(TouchIntent::Stop);
+            && touch.intent(
+                speaks || self.acting.told_to(now_us),
+                self.resting() && !speaks,
+            ) == Some(TouchIntent::Stop);
         let stopped_by_it =
             (self.stop.as_ref()).is_some_and(|stop| stop.said() >= touch.began_us.max(1));
         (asks && !stopped_by_it).then(|| {
@@ -275,6 +344,7 @@ impl Gate {
     /// `pai-mind` is not there, and nobody else can say that a word heard was no
     /// stop: it was one, to be asked on `act/request`.
     pub fn unjudged(&mut self, now_us: u64) -> Option<GateStop> {
+        self.ajar = None;
         let word_us = self.word_us.take()?;
         Some(self.stopped(format!("heard-{word_us}"), StopBy::Said, word_us, now_us))
     }
@@ -307,6 +377,117 @@ impl Gate {
     /// the senses at once, before it is kept.
     pub fn muted(&mut self, mute: Mute) {
         self.mute = Some(mute);
+        self.ajar = None;
+    }
+
+    /// `call/open` read at `now_us`: whether the ear of the lamp is open to whoever touched it. It may be read before the
+    /// touch it is for.
+    pub fn ear(&mut self, said: &CallOpen, now_us: u64) {
+        let touched = said.open.filter(|open| open.why == CalledWhy::Touch);
+        let until_us = touched.map_or(0, |open| {
+            open.until_us
+                .min(now_us + CallOpen::LASTS.as_micros() as u64)
+        });
+        let closes = std::mem::replace(&mut self.ear_until_us, until_us) > 0 && until_us == 0;
+        if closes {
+            (self.ajar).take_if(|ajar| ajar.by == OpenedAsleep::Hand && ajar.line.is_none());
+        }
+    }
+
+    /// `hearing/turn` read: a line begun since the ears opened keeps them open until it is known whom it was for.
+    pub fn turn(&mut self, turn: &HearingTurn, now_us: u64) {
+        let Some(ajar) = &mut self.ajar else {
+            return;
+        };
+        let may_begin = match ajar.by {
+            OpenedAsleep::Hand => self.ear_until_us > now_us,
+            // One line: the next is no longer about that sound.
+            OpenedAsleep::Name { .. } => ajar.line.is_none(),
+        };
+        if turn.may_ask() && may_begin {
+            ajar.line = Some(turn.line.clone());
+        } else if turn.words == Some(false) && ajar.line.as_ref() == Some(&turn.line) {
+            let by_its_name = ajar.by != OpenedAsleep::Hand;
+            let sure = matches!(ajar.by, OpenedAsleep::Name { sure: true, .. });
+            // "Lamp?" and no more: surely heard, and no reader made a word of it. They may go on; once it is over, it was a call.
+            if by_its_name && turn.state != TurnState::Ended {
+                return;
+            }
+            self.spoken_awake |= sure;
+            ajar.line = None;
+            self.name_alone_shuts();
+        }
+    }
+
+    /// `hearing/heard` read at `now_us`: how far the ear has listened. Past a sound like its name with no line begun, nobody spoke.
+    pub fn listened(&mut self, said: &HearingHeard, now_us: u64) {
+        self.ear_us = Some(now_us);
+        let nobody = |ajar: &mut Ajar| {
+            let OpenedAsleep::Name { over_us, .. } = ajar.by else {
+                return false;
+            };
+            let none_begun = ajar.line.is_none() && said.line.is_none();
+            none_begun && said.until_us > over_us
+        };
+        self.ajar.take_if(nobody);
+    }
+
+    /// Another ear than before says `hearing/heard`: it knows nothing of what was said before it began. One that only wasn't heard for a
+    /// while, as it or this gate had no time, still knows its line.
+    pub fn ear_began_again(&mut self) {
+        (self.ajar).take_if(|ajar| ajar.by != OpenedAsleep::Hand);
+    }
+
+    /// Whether anybody listens where the senses are open, by the ear's own word.
+    fn ear_there(&self, now_us: u64) -> bool {
+        let lasts = HearingHeard::LASTS.as_micros() as u64;
+        (self.ear_us).is_some_and(|at_us| now_us.saturating_sub(at_us) < lasts)
+    }
+
+    /// Something the mind said was lost before `next`, or it is another mind than before: whom the awaited line was for may have been
+    /// that, and it is said once (Welcome, 28 Dec: the ears stayed open for hours, and no call woke it). The line that `next` is about
+    /// was said into the same open ears, so it is the one that is awaited now. None: `next` can't be read.
+    pub fn missed_a_verdict(&mut self, next: Option<&CallVerdict>) {
+        if let Some(ajar) = &mut self.ajar
+            && ajar.line.is_some()
+        {
+            ajar.line = next.map(|next| next.line.clone());
+            self.name_alone_shuts();
+        }
+    }
+
+    /// Ears that only a sound like its name opened: nothing is awaited any more, they shut.
+    fn name_alone_shuts(&mut self) {
+        (self.ajar).take_if(|ajar| ajar.by != OpenedAsleep::Hand && ajar.line.is_none());
+    }
+
+    /// Whether somebody is in the middle of a line, or it isn't known yet whom it was for, in its sleep.
+    fn spoken_to_asleep(&self) -> bool {
+        self.ajar.as_ref().is_some_and(|ajar| ajar.line.is_some())
+    }
+
+    /// Whether the ears of a lamp put to sleep are open at `now_us`.
+    fn listens_asleep(&self, now_us: u64) -> bool {
+        let open = |ajar: &Ajar| match ajar.by {
+            OpenedAsleep::Hand => ajar.line.is_some() || self.ear_until_us > now_us,
+            OpenedAsleep::Name { .. } => self.ear_there(now_us),
+        };
+        self.ajar.as_ref().is_some_and(open)
+    }
+
+    /// Nobody tells of a line now: one begun after a touch will not be told as over. One that hasn't begun may still begin. Ears that a
+    /// sound like its name opened go by `hearing/heard`, which is said in the quiet too: a line is told of only while somebody speaks.
+    pub fn deaf(&mut self) {
+        if let Some(ajar) = &mut self.ajar
+            && ajar.by == OpenedAsleep::Hand
+        {
+            ajar.line = None;
+        }
+    }
+
+    /// Whether somebody has spoken to the sleeping lamp since this was last asked: the sleep is over.
+    pub fn spoken_awake(&mut self) -> bool {
+        std::mem::take(&mut self.spoken_awake)
     }
 
     /// `slide` as it counts: a closed one that reads open is closed until it has done so for
@@ -348,20 +529,74 @@ impl Gate {
         let shut = |why: &str| GateSenses {
             open: false,
             why: Some(why.to_owned()),
+            name: false,
         };
         match self.mute {
             None => shut("unknown"),
             Some(Mute::Muted) => shut("muted"),
-            Some(Mute::PutToSleep) => shut(GateSenses::PUT_TO_SLEEP),
+            Some(Mute::PutToSleep) if self.listens_asleep(now_us) => GateSenses {
+                open: true,
+                why: Some(match self.ajar.as_ref().map(|ajar| ajar.by) {
+                    Some(OpenedAsleep::Name { .. }) => GateSenses::LIKE_ITS_NAME.to_owned(),
+                    _ => GateSenses::TOUCHED.to_owned(),
+                }),
+                name: false,
+            },
+            Some(Mute::PutToSleep) => GateSenses {
+                name: true,
+                ..shut(GateSenses::PUT_TO_SLEEP)
+            },
+            Some(Mute::PutToSleepAndMuted) => shut(GateSenses::PUT_TO_SLEEP),
             Some(Mute::Open) => senses,
         }
+    }
+
+    /// Its name, `heard` at `sent_us`, heard well enough to listen: put to sleep and with its slide open, the lamp pricks up its ears.
+    /// Whether somebody called it is told by what they said, as awake. Not while it is still being said:
+    /// open ears are given another sound than sleeping ones, and `pai-name` would hear the name cut in two.
+    ///
+    /// Whether that wakes it: only where no ear is there to listen, and then as surely as a name has to be heard to call it.
+    pub fn woken_by(&mut self, heard: &NameHeard, sent_us: u64, now_us: u64) -> bool {
+        // Called once more, and surely now, while a name nearly heard has its ears open: "Lamp? Lamp!" is as sure as the second.
+        if let Some(Ajar {
+            by: OpenedAsleep::Name { sure, .. },
+            ..
+        }) = &mut self.ajar
+        {
+            *sure |= heard.score >= NameHeard::ITS_NAME;
+        }
+        let since = self.wanted.and_then(|(_, since)| since);
+        let called =
+            self.senses(now_us).name && since.is_some_and(|since| heard.first_us(sent_us) >= since);
+        if !called {
+            return false;
+        }
+        // Open ears send what they hear out to be read, to a server: a lamp that somebody sent to sleep does that for its name alone.
+        // One hardly heard as well, as only what is written of it wakes the lamp then.
+        if heard.score < NameHeard::OPENS_EARS {
+            return false;
+        }
+        let sure = heard.score >= NameHeard::ITS_NAME;
+        if !self.ear_there(now_us) {
+            return sure;
+        }
+        if !heard.rising {
+            self.ajar = Some(Ajar {
+                by: OpenedAsleep::Name {
+                    over_us: sent_us,
+                    sure,
+                },
+                line: None,
+            });
+        }
+        false
     }
 
     /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.
     fn wanted(&self) -> Option<MaySay> {
         match (self.slide_closed, self.mute) {
             (Some(true), _) | (_, Some(Mute::Muted)) => Some(MaySay::Nothing),
-            (Some(false), Some(Mute::PutToSleep)) => Some(MaySay::Set),
+            (Some(false), Some(Mute::PutToSleep | Mute::PutToSleepAndMuted)) => Some(MaySay::Set),
             (Some(false), Some(Mute::Open)) => Some(MaySay::All),
             _ => None,
         }
@@ -378,6 +613,16 @@ impl Gate {
             _ => Some(now_us.max(1)),
         };
         self.wanted = Some((wanted, since));
+        // Somebody is speaking to it in its sleep, after a touch or its name: it may answer them, however soon its answer is there. Waiting
+        // for the word that this wakes it, an answer that is quicker than that was passed over for good (Sounds, Pipeline: one
+        // in twelve is there within 150 ms of the settled word, the first after 2). A cough takes it back, and the sleep is as
+        // old as it was, so that nothing that rings meanwhile ends by it. With its ears shut by a fault it answers nobody.
+        if self.mute == Some(Mute::PutToSleep)
+            && self.spoken_to_asleep()
+            && self.senses(now_us).open
+        {
+            return Some(GateMaySay::of(MaySay::All));
+        }
         let deaf = wanted == MaySay::All && !self.senses(now_us).open;
         Some(GateMaySay {
             may: if deaf { MaySay::Set } else { wanted },
@@ -389,10 +634,12 @@ impl Gate {
         let shut = |why: &str| GateSenses {
             open: false,
             why: Some(why.to_owned()),
+            name: false,
         };
         let open = GateSenses {
             open: true,
             why: None,
+            name: false,
         };
         let Some((slide, at_us)) = self.slide else {
             return shut("unknown");
@@ -406,6 +653,7 @@ impl Gate {
             Slide::NotWired => GateSenses {
                 open: true,
                 why: Some("no_slide".to_owned()),
+                name: false,
             },
             Slide::Fault => shut("slide_fault"),
             Slide::Unsaid if self.slide_seen => shut("slide_unsaid"),

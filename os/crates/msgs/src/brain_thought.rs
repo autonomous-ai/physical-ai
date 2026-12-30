@@ -19,9 +19,10 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StepCause {
-    /// A new moment: a line heard, an event in the world, a new look.
+    /// One of the world's events began it ([`crate::WorldEventKind::starts_a_step`]), or, while nobody was there, anything that
+    /// happened and any line said ([`crate::WorldEventKind::starts_a_step_alone`]).
     Change,
-    /// Nothing changed: the step the stream takes every 5 to 15 s awake.
+    /// None of those: the next step begins as the last one ends.
     Clock,
 }
 
@@ -892,8 +893,8 @@ pub struct ActRequest {
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
-    /// When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker
-    /// marks in its words, or at a moment, for an act. None, at once.
+    /// When it goes: as the voice begins a phrase (`voice/phrase`), for a move, a light or a feeling the
+    /// talker marks in its words, or at a moment, for an act. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
     /// The step that asks it was told of words the record may not have (0.124, 0.162), so the act may
@@ -1138,6 +1139,9 @@ impl ActRequest {
     pub const NOTICED: &str = "notice";
     /// The `cause` of the light's dip as the lamp starts at a sudden sound (contract 0.464).
     pub const STARTLED: &str = "startled";
+    /// The `cause` of the one arc that goes round the ring as work the lamp does for somebody waits for their answer: it
+    /// notices nobody then (contract 0.491).
+    pub const WAITS: &str = "waits_for_them";
 
     /// Whether this is the light answering a call, or that it thinks of what was said. It goes with the head's turn
     /// to who called, so over a dance's light and a skill's, and is over with the line.
@@ -1463,9 +1467,16 @@ impl ActRequest {
         if let Some(when) = self.phrase() {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
-            let kinds = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
+            let kinds = [
+                ActionKind::Act,
+                ActionKind::Body,
+                ActionKind::Light,
+                ActionKind::Feel,
+            ];
             if !kinds.contains(&self.action.kind) {
-                return invalid("only an act, a move or a light goes with a phrase".into());
+                return invalid(
+                    "only an act, a move, a light or a feeling goes with a phrase".into(),
+                );
             }
         }
         if let Some(drawn) = &self.drawn {

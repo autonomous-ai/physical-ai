@@ -16,8 +16,6 @@ use std::time::{Duration, Instant};
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
-/// The voice, the one caller of `mind/hear` on a lamp.
-pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
 /// The app's way to the lamp, whose welcome page has lines to be worded.
 pub const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 /// Memory, the one server whose recall is taken.
@@ -230,10 +228,10 @@ fn keep_may_say(may_say: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// The person's yeses as `pai-voice` last said them, and when that came.
+/// The person's yeses as `pai-setup-settings` last said them, and when that came.
 type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
 
-/// `consent/state`, from its one writer (`pai-voice.service`), checked by the kernel on a lamp.
+/// `consent/state`, from its one writer (`pai-setup-settings.service`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ConsentState;
@@ -241,7 +239,7 @@ fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(topic, "mind", kind, ConsentState::WRITERS)
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+/// Off Linux no kernel names a writer, and Linux test senders have no service identity: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ConsentState;
@@ -463,6 +461,10 @@ impl SaidLately {
                             wordless.retain(|(_, known)| known.line != line.line);
                             heard_kept.push_back((at_us, line));
                         } else if line.again == Some(ReadAgain::None) {
+                            // What nobody could read has been read now, and there was no word in it.
+                            for (_, known) in wordless.iter_mut() {
+                                known.words_unknown &= known.line != line.line;
+                            }
                             // The first words stay for who judges whether it is a line all the same
                             // (`aloud::read_better`): to everybody else nobody said them.
                             let first = heard_kept.iter_mut().map(|(_, known)| known);
@@ -697,7 +699,7 @@ fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(topic, "mind", kind, VoiceCare::WRITERS)
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+/// Off Linux no kernel names a writer, and Linux test senders have no service identity: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::VoiceCare;
@@ -961,7 +963,7 @@ impl BusSenses {
         (!message.expired).then(|| message.parse().ok())?
     }
 
-    /// Which skill keeps the volume low now, and until when (`output/caps`). Nothing once somebody asked for more.
+    /// What keeps the volume low now, the night or a skill, and until when (`output/caps`). Nothing once somebody asked for more.
     fn held_quiet(&self) -> Option<String> {
         let caps: pai_msgs::OutputCaps = self.kept(pai_msgs::OutputCaps::TOPIC)?;
         let now_ms = crate::clock::wall_ms()?;
@@ -969,13 +971,16 @@ impl BusSenses {
         let tightest = holds
             .filter(|cap| cap.volume_raw_max.is_some())
             .min_by_key(|cap| cap.volume_raw_max)?;
-        let who = tightest.source.strip_prefix("skill-")?;
+        let why = match tightest.source.as_str() {
+            pai_msgs::OutputCap::NIGHT => "it is your quiet night, and stays".to_owned(),
+            source => format!("your skill {} keeps it", source.strip_prefix("skill-")?),
+        };
         let until = crate::time::zone_now().map_or_else(String::new, |(zone, _)| {
             let at = crate::time::local_of(&zone, tightest.valid_until_unix_ms);
             format!(" until {}", &at[at.len() - 5..])
         });
         Some(format!(
-            " Your voice is quiet now because your skill {who} keeps it so{until}, unless somebody asks for louder."
+            " Your voice is quiet now because {why} so{until}, unless somebody asks for louder."
         ))
     }
 
@@ -996,6 +1001,18 @@ impl BusSenses {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
+    }
+}
+
+/// The lamp's quiet night as its owner `set` it, or what it does before they set any.
+fn quiet_at_night(set: Option<Option<pai_local_time::QuietWindow>>) -> Value {
+    match set {
+        Some(Some(night)) => json!(night.setting()),
+        Some(None) => json!("off"),
+        None => json!(format!(
+            "not set. Your light and voice are low from {} unless somebody turned that off before, and you may still speak first",
+            pai_local_time::UNSET_NIGHT
+        )),
     }
 }
 
@@ -1042,6 +1059,15 @@ pub enum Recalling {
     /// The lamp thinks back ([`crate::remembered::RECALL`]): what it answered too.
     ThinkingBack,
 }
+
+/// How many of a recall's lines say that memory found them closest to the words, by its `rank`: told
+/// only by time, the told line among the 52 a line's recall gave wasn't answered from (Nova, 29 Dec,
+/// "what do I need to sleep well?" against "I only sleep with the window wide open": store id 13,
+/// journal 1798551508.89).
+/// ponytail: a fixed count, as the fused rank has no score to cut at; a score from memory if it gets one.
+pub const CLOSEST: u64 = 3;
+/// What such a line says, as [`crate::prompt_now`] tells it.
+pub const CLOSEST_MARK: &str = " (closest)";
 
 /// A recall's entries for the model, oldest first: each day once, with the day before it and the
 /// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
@@ -1104,7 +1130,12 @@ pub fn recalled_lines(
     lines
 }
 
+/// One entry as the model is told it; [`CLOSEST_MARK`] right after its own words, before what is said of it.
 fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
+    let closest = match entry["rank"].as_u64().is_some_and(|rank| rank <= CLOSEST) {
+        true => CLOSEST_MARK,
+        false => "",
+    };
     if entry["kind"] == "kept" {
         let whose = whose(entry);
         let text = entry["text"].as_str()?;
@@ -1114,7 +1145,7 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
             ""
         };
         return Some(format!(
-            "kept{}, from {whose}{since}: {text}",
+            "kept{}, from {whose}{since}: {text}{closest}",
             number(entry)
         ));
     }
@@ -1124,8 +1155,8 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
     let back = why == Recalling::ThinkingBack;
     let line = match (side("heard"), side("said")) {
-        (Some(heard), _) => format!("{} said: {heard}", whose(entry)),
-        (None, Some(said)) if back => return Some(format!("you said: {said}")),
+        (Some(heard), _) => format!("{} said{}: {heard}{closest}", whose(entry), number(entry)),
+        (None, Some(said)) if back => return Some(format!("you said: {said}{closest}")),
         _ => return None,
     };
     let found = side("found");
@@ -1143,13 +1174,15 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     Some(line + &answered + &found.unwrap_or_default())
 }
 
-/// A kept entry's number, which a correction names it by.
+/// A kept entry's number, or a said one's, which a correction names it by.
 fn number(entry: &Value) -> String {
     let id = entry["id"].as_u64();
     id.map_or_else(String::new, |id| format!(" (number {id})"))
 }
 
-/// Memory's answer to a recall: its lines, and the kept ones among them by number.
+/// Memory's answer to a recall: its lines, and the kept and said ones among them by number. A told
+/// line is most often only said: with no number a correction kept the right fact beside it, and
+/// the told line stayed (M4, 29-30 Dec).
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> Found {
     let entries = || reply["entries"].as_array().into_iter().flatten();
     let said = entries()
@@ -1161,8 +1194,14 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> F
         not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
         kept: entries()
-            .filter(|entry| entry["kind"] == "kept")
-            .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
+            .filter_map(|entry| {
+                let words = match entry["kind"].as_str()? {
+                    "kept" => entry["text"].as_str()?,
+                    "exchange" => entry["heard"].as_str().filter(|heard| !heard.is_empty())?,
+                    _ => return None,
+                };
+                Some((entry["id"].as_u64()?, words.to_owned()))
+            })
             .collect(),
     }
 }
@@ -1295,6 +1334,20 @@ impl BusSenses {
     }
 }
 
+impl BusSenses {
+    /// The gate's newest word on what may come in, while it is good.
+    fn gate_senses(&self) -> Option<pai_msgs::GateSenses> {
+        use pai_msgs::GateSenses;
+        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
+        (gate.filter(|said| !said.expired)).and_then(|said| said.parse::<GateSenses>().ok())
+    }
+
+    /// Whether the gate says that it is awake with its senses open, and not merely that a hand has opened its ears.
+    fn awake(&self) -> bool {
+        self.gate_senses().is_some_and(|gate| gate.may_see())
+    }
+}
+
 impl Senses for BusSenses {
     fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
         self.library.now()
@@ -1306,18 +1359,24 @@ impl Senses for BusSenses {
         gate.filter(|said| !said.expired)
             .and_then(|said| said.parse::<GateMaySay>().ok())
             .filter(|may| may.check().is_ok())
+            // Somebody speaks to it after a touch in its sleep, and it may answer them (contract 0.470). An answer goes to
+            // `pai-act` and asks nothing here. What it would say by itself, news, something it looked up, waits until the gate
+            // says that it is awake: a gate that stops says no more than that it stops, and it may have been asleep.
+            .map(|may| match self.awake() {
+                false if may.may == MaySay::All => GateMaySay::of(MaySay::Set),
+                _ => may,
+            })
             .unwrap_or_else(|| GateMaySay::of(MaySay::Nothing))
     }
 
     fn open(&self) -> bool {
-        use pai_msgs::GateSenses;
-        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
-        gate.filter(|said| !said.expired)
-            .and_then(|said| said.parse::<GateSenses>().ok())
-            .is_some_and(|gate| gate.open)
+        self.gate_senses().is_some_and(|gate| gate.open)
     }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
+    }
+    fn time_at(&self, unix_ms: u64) -> Option<String> {
+        crate::time::told_at(unix_ms)
     }
     fn private_room(&self) -> bool {
         pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
@@ -1329,6 +1388,9 @@ impl Senses for BusSenses {
     }
     fn answering_now(&self) -> Option<String> {
         self.voice_now()?.answers
+    }
+    fn answers_nobody(&self) -> bool {
+        self.voice_now().is_some_and(|now| now.answers.is_none())
     }
     fn silent(&self) -> Option<(String, Option<u32>)> {
         let mut now = self.voice_now().into_iter();
@@ -1543,7 +1605,10 @@ impl Senses for BusSenses {
     fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let mut said = self.said.lock().ok()?;
         said.read();
-        let mut wordless = said.wordless.iter().rev();
+        // Of one read again in vain too, whose first words were made of that sound.
+        let in_vain = (said.heard_kept.iter())
+            .filter(|(_, heard)| heard.again == Some(pai_msgs::ReadAgain::None));
+        let mut wordless = said.wordless.iter().rev().chain(in_vain);
         let (_, heard) = wordless.find(|(_, heard)| heard.line == line)?;
         let heard = heard.clone();
         drop(said);
@@ -1675,6 +1740,15 @@ impl Senses for BusSenses {
         Ok(seen)
     }
 
+    fn body_moves(&self) -> Option<bool> {
+        let said = self.bus.latest(pai_msgs::BodyPosture::TOPIC).ok()??;
+        let said = said
+            .parse::<pai_msgs::BodyPosture>()
+            .ok()
+            .filter(|_| !said.expired)?;
+        Some(said.moving)
+    }
+
     fn area(&self) -> Option<String> {
         let set = self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
         set.filter(|set| set.check().is_ok())?.name
@@ -1695,13 +1769,17 @@ impl Senses for BusSenses {
                     now.map_or(0, |since| since.as_secs()),
                 )
             }
-            status::SETTINGS => status::settings(
-                self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
-                self.open(),
-                self.consents().as_ref(),
-            ),
+            status::SETTINGS => {
+                let mut told = status::settings(
+                    self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
+                    self.open(),
+                    self.consents().as_ref(),
+                );
+                told[pai_msgs::QUIET_AT_NIGHT] = quiet_at_night(pai_local_time::quiet_setting());
+                told
+            }
             status::COMPUTER => self
                 .with_computers(status::WITHIN, |answer| match answer {
                     Ok(answer) => status::computer(&answer),
@@ -1713,14 +1791,39 @@ impl Senses for BusSenses {
     }
 
     fn places(&self) -> Vec<String> {
+        self.places_taking().0
+    }
+
+    /// The places from one `tasks/targets` answer, and whether an agent can take work now: the lamp's
+    /// own default engine ready (`tasks/engines`), or a computer of theirs online with an agent there.
+    /// Work that names no place goes to a remote default first (`pai-tasks`' `goes_to`), so with one set
+    /// the lamp's own engine doesn't count: that computer takes it, or another one they can name.
+    fn places_taking(&self) -> (Vec<String>, bool) {
+        let engines = self.kept::<pai_msgs::TaskEngines>(pai_msgs::TaskEngines::TOPIC);
+        let own = engines
+            .filter(|engines| engines.check().is_ok())
+            .is_some_and(|engines| {
+                (engines.engines.iter())
+                    .any(|one| one.ready && engines.default.as_deref() == Some(one.engine.as_str()))
+            });
         // As the skills' list: late is answered without it.
         self.with_computers(BRIEF_LIMIT, |answer| {
             answer.map_or_else(
-                |_| Vec::new(),
-                |answer| pai_msgs::places(&pai_msgs::computers(&answer)),
+                |_| (Vec::new(), own),
+                |answer| {
+                    let own = own && answer["remote_default"]["computer"].is_null();
+                    let computers = pai_msgs::computers(&answer);
+                    let on = |computer: &pai_msgs::Computer<'_>| {
+                        computer.online == Some(true) && !computer.agents.is_empty()
+                    };
+                    (
+                        pai_msgs::places(&computers),
+                        own || computers.iter().any(on),
+                    )
+                },
             )
         })
-        .unwrap_or_default()
+        .unwrap_or((Vec::new(), own))
     }
 
     fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
@@ -2043,6 +2146,48 @@ impl Decisions for BusDecisions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Touched in its sleep and spoken to, it may answer (contract 0.470), and what it would say by itself waits for the morning:
+    /// news told while two people talk beside a sleeping lamp would wake somebody (Reviewer 4, #13038).
+    #[test]
+    fn asleep_it_says_nothing_by_itself_though_it_may_answer() {
+        use pai_msgs::{GateMaySay, GateSenses, MaySay};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let senses = BusSenses::reading(bus.clone(), bus.clone());
+        assert_eq!(senses.may_say().may, MaySay::Nothing, "nobody has said");
+        let mut says =
+            (bus.publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate"))
+                .unwrap();
+        let mut gate =
+            (bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate"))
+                .unwrap();
+        for (open, why, may, by_itself) in [
+            (
+                false,
+                Some(GateSenses::PUT_TO_SLEEP),
+                MaySay::Set,
+                MaySay::Set,
+            ),
+            (true, Some(GateSenses::TOUCHED), MaySay::Set, MaySay::Set),
+            (true, Some(GateSenses::TOUCHED), MaySay::All, MaySay::Set),
+            (true, None, MaySay::All, MaySay::All),
+            (false, Some("slide"), MaySay::Nothing, MaySay::Nothing),
+            // The gate stops in the middle of somebody's line, and what it said last of the saying still holds (Bus, #13038).
+            (false, Some("gate_stopping"), MaySay::All, MaySay::Set),
+        ] {
+            let now = pai_bus::monotonic_us();
+            says.publish_json(now, &GateMaySay::of(may)).unwrap();
+            let word = GateSenses {
+                open,
+                why: why.map(str::to_owned),
+                name: false,
+            };
+            gate.publish_json(now, &word).unwrap();
+            assert_eq!(senses.may_say().may, by_itself, "{word:?} {may:?}");
+            assert_eq!(senses.open(), open);
+        }
+    }
 
     #[test]
     fn vector_wait_is_a_duration_or_unavailable() {

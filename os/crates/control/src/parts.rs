@@ -60,7 +60,7 @@ use std::time::Duration;
 use pai_ipc::act_ask::{self, NotDone};
 use pai_msgs::{
     ActFrom, ActRequest, ActionKind, AnswerEnd, Drawn, DrawnMove, DrawnPath, Light, LightPattern,
-    PatternKind, TalkPiece, Went,
+    PatternKind, RobotOutcome, TalkPiece, Went,
 };
 use serde_json::{Value, json};
 
@@ -69,7 +69,7 @@ use crate::feelings;
 use crate::protocol::{
     Angles, Error, ErrorCode, LookAt, LookTarget, Op, Pattern, StateKind, VolumeStep,
 };
-use crate::session::{Parts, Reply};
+use crate::session::{Given, Parts, Reply};
 use crate::turns;
 
 /// How long a `say` may wait to begin before the voice lets it go.
@@ -666,6 +666,8 @@ impl Lamp {
                 kind,
                 period_ms: LightPattern::default_ms(kind),
                 low: 1,
+                beat_ms: None,
+                high_us: None,
             }
         });
         if let Some(pattern) = &pattern {
@@ -974,6 +976,7 @@ impl Lamp {
                 None
             }
             Talks::Words(words) => Some(TalkPiece {
+                whole_so_far: false,
                 unbroken: false,
                 talk: id.clone(),
                 n: 1,
@@ -1218,6 +1221,8 @@ fn said_by_act(
         Ok(end) => match end.outcome {
             Went::Did => ("finished", None),
             Went::Cut => ("cut_short", end.why),
+            // Nobody knows how far it came, as of a move: "dropped" would say that nobody heard it.
+            went if RobotOutcome::is_not_known(went, end.why.as_deref()) => ("cut_short", end.why),
             Went::Dropped | Went::Failed if stopped() => {
                 dropped(&format!("dropped: {STOPPED_BY_ASKER}"))
             }
@@ -1472,9 +1477,10 @@ impl Parts for Lamp {
                     .clone()
                     .ok_or_else(|| Error::new(ErrorCode::Off, crate::tools::OFF))?;
                 let (task, name, args) = (*task, name.clone(), Value::Object(args.clone()));
-                Ok(Reply::Later(Box::new(move || {
-                    tools.call(task, &name, &args)
-                })))
+                let given = Given::default();
+                let says = given.clone();
+                let run = Box::new(move || tools.call(task, &name, &args, &says));
+                Ok(Reply::Given(run, given))
             }
             // Up to five round trips to pai-tasks: run off the door's and
             // the parts' locks, its answer to the asking connection (Seventh's
@@ -1666,6 +1672,8 @@ impl Parts for Lamp {
                 kind: PatternKind::Pulse,
                 period_ms: LightPattern::PULSE_DEFAULT_MS,
                 low: 1,
+                beat_ms: None,
+                high_us: None,
             }),
             fade_ms: None,
             pixels: None,
@@ -1766,7 +1774,7 @@ mod tests {
     fn answer(lamp: &mut Lamp, client: &str, re: u64, op: &Op) -> Result<Value, Error> {
         match lamp.reply(client, re, op, 0)? {
             Reply::Now(answer) => Ok(answer),
-            Reply::Later(run) => run(),
+            Reply::Later(run) | Reply::Given(run, _) => run(),
         }
     }
 
@@ -1886,6 +1894,31 @@ mod tests {
             frames: vec![[0; 5], [70_000, 0, 0, 0, 0], [0; 5]],
         };
         assert!(answer(&mut lamp, "c_1", 6, &far).is_err());
+    }
+
+    /// A line whose end nobody knows may have been heard, so its computer isn't told that it was dropped. One the voice
+    /// had no way to say was.
+    #[test]
+    fn a_line_nobody_knows_the_end_of_isnt_told_as_never_said() {
+        let ends =
+            |ask: &ActRequest| match ask.piece.as_ref().map_or("", |piece| piece.text.as_str()) {
+                "one" => ("failed", Some("not_known")),
+                "two" => ("failed", Some("no_service")),
+                _ => ("cut", Some("stopped")),
+            };
+        let (mut lamp, _act, told) = with_acts(given, ends);
+        for (text, how, why) in [
+            ("one", "cut_short", "not_known"),
+            ("two", "dropped", "dropped: no_service"),
+            ("three", "cut_short", "stopped"),
+        ] {
+            let say = op(&json!({"id": 5, "op": "say", "text": text}).to_string());
+            answer(&mut lamp, "c_1", 5, &say).unwrap();
+            assert_eq!(
+                told.recv_timeout(Duration::from_secs(5)).unwrap().1,
+                json!({"ev": "done", "re": 5, "how": how, "why": why})
+            );
+        }
     }
 
     /// The pairing cue (#7471): one light request, the ring's own "something
@@ -2187,7 +2220,7 @@ mod tests {
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
         let mut lamp = Lamp::new(quiet()).watching(watch.clone()).posing(npu);
         let later = |reply: Result<Reply, Error>| match reply.unwrap() {
-            Reply::Later(run) => run(),
+            Reply::Later(run) | Reply::Given(run, _) => run(),
             Reply::Now(now) => panic!("answered at once: {now}"),
         };
         let answer = later(lamp.reply("c_1", 1, &pose, 0)).unwrap();
@@ -2647,7 +2680,7 @@ mod tests {
     /// The part's wait, on a thread as the door runs it.
     fn later(reply: Result<Reply, Error>) -> std::thread::JoinHandle<Result<Value, Error>> {
         match reply.unwrap() {
-            Reply::Later(run) => std::thread::spawn(run),
+            Reply::Later(run) | Reply::Given(run, _) => std::thread::spawn(run),
             Reply::Now(with) => panic!("a reply later was wanted, not {with}"),
         }
     }

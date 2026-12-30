@@ -89,6 +89,10 @@ pub struct Diagnostic {
     pub operation: &'static str,
     pub code: Option<i32>,
     pub detail: String,
+    /// The line its step began at, for the stop note
+    /// (`pai_ipc::stop_note`); never in the printed report.
+    #[serde(skip)]
+    pub at: Option<pai_ipc::stop_note::Site>,
 }
 impl Diagnostic {
     fn new(operation: &'static str, error: io::Error) -> Self {
@@ -96,6 +100,7 @@ impl Diagnostic {
             operation,
             code: error.raw_os_error(),
             detail: error.to_string().chars().take(192).collect(),
+            at: None,
         }
     }
 }
@@ -732,7 +737,7 @@ impl Owner {
         origin: Instant,
         cancelled: &mut impl FnMut() -> io::Result<bool>,
     ) -> Result<(), Diagnostic> {
-        let mut stage = "preflight";
+        let mut stage = ("preflight", pai_ipc::site!());
         let result = (|| -> io::Result<()> {
             checkpoint(origin, cancelled)?;
             reject_exclusive_bypass()?;
@@ -755,11 +760,11 @@ impl Owner {
             if expected_identity.is_some_and(|expected| expected != identity) {
                 return Err(denied("device identity differs before tty open"));
             }
-            stage = "pre_open_lock";
+            stage = ("pre_open_lock", pai_ipc::site!());
             let directory = trusted_lock_directory(&config.lock_directory, origin, cancelled)?;
             self.lock = Some(acquire_bus_lock(&directory, identity)?);
             checkpoint(origin, cancelled)?;
-            stage = "tty_open";
+            stage = ("tty_open", pai_ipc::site!());
             report.tty_open_started_us = Some(micros(origin));
             self.fd = Some(fs::open(
                 &path,
@@ -773,7 +778,7 @@ impl Owner {
             report.tty_open_completed_us = Some(micros(origin));
             checkpoint(origin, cancelled)?;
             let fd = self.fd.as_ref().expect("tty was opened");
-            stage = "tty_identity";
+            stage = ("tty_identity", pai_ipc::site!());
             let actual = fs::fstat(fd)?;
             if stat_width::dev(actual.st_dev) != identity.filesystem_device
                 || actual.st_ino != identity.inode
@@ -784,14 +789,14 @@ impl Owner {
                     "device identity changed between lock selection and tty open",
                 ));
             }
-            stage = "tty_exclusive";
+            stage = ("tty_exclusive", pai_ipc::site!());
             fs::flock(fd, FlockOperation::NonBlockingLockExclusive)?;
             checkpoint(origin, cancelled)?;
             termios::ioctl_tiocexcl(fd)?;
             self.exclusive = true;
             report.tty_exclusive_applied = true;
             checkpoint(origin, cancelled)?;
-            stage = "prior_termios";
+            stage = ("prior_termios", pai_ipc::site!());
             let prior = termios::tcgetattr(fd)?;
             report.prior_settings = Some(SerialSettings::read(&prior));
             // Changing B0 to a nonzero rate can deliberately raise DTR in drivers.
@@ -819,7 +824,7 @@ impl Owner {
             desired.special_codes[SpecialCodeIndex::VMIN] = 1;
             desired.special_codes[SpecialCodeIndex::VTIME] = 0;
             desired.set_speed(BAUD)?;
-            stage = "configure_termios";
+            stage = ("configure_termios", pai_ipc::site!());
             checkpoint(origin, cancelled)?;
             termios::tcsetattr(fd, OptionalActions::Now, &desired)?;
             checkpoint(origin, cancelled)?;
@@ -831,12 +836,15 @@ impl Owner {
                     "driver did not retain requested 1Mbaud raw 8N1 settings",
                 ));
             }
-            stage = "discard_waiting_input";
+            stage = ("discard_waiting_input", pai_ipc::site!());
             discard_waiting_input(fd)?;
             checkpoint(origin, cancelled)?;
             Ok(())
         })();
-        result.map_err(|error| Diagnostic::new(stage, error))
+        result.map_err(|error| Diagnostic {
+            at: Some(stage.1),
+            ..Diagnostic::new(stage.0, error)
+        })
     }
 
     fn finish(&mut self, origin: Instant, flush: bool) -> CleanupReport {

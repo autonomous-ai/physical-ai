@@ -1,4 +1,6 @@
 ---
+group: Play
+position: 21
 name: act-it-out
 description: Someone asks you to act something out or be something, such as a cat waking up, a rocket or a storm at sea.
 ---

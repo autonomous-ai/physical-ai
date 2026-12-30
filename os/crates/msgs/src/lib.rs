@@ -50,6 +50,8 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in pai_bus::logging.
 pub use pai_bus::logging::{Log, LogLevel};
 
+/// Why `pai-body` stopped: a fixed list.
+pub mod body_stop;
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
 pub mod lan;
@@ -110,9 +112,11 @@ pub use acting::Acting;
 mod brain_v3;
 pub use brain_v3::*;
 mod brain_happened;
+mod brain_lamps;
 mod brain_signals;
 mod brain_world;
 pub use brain_happened::*;
+pub use brain_lamps::*;
 pub use brain_signals::*;
 pub use brain_world::*;
 mod faced;
@@ -208,6 +212,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (SaidLine::TOPIC, "private_read"),
     (ScheduleDue::TOPIC, "oldest.words"),
     (ScheduleDue::TOPIC, "oldest.rang"),
+    (ScheduleDue::TOPIC, "oldest.wake"),
     (ScheduleDue::TOPIC, "skill.words"),
     (ScheduleDue::TOPIC, "yours.words"),
     (ScheduleDue::TOPIC, "told"),
@@ -304,6 +309,7 @@ mod attention;
 pub use attention::*;
 mod speaker_check;
 mod tasks;
+pub use sound_pair::{StopLooked, stop_looked_topics};
 pub use speaker_check::*;
 pub use tasks::*;
 mod agent_step;
@@ -415,6 +421,7 @@ mod microphone_sound;
 pub use microphone_sound::*;
 mod speaker_play;
 pub use speaker_play::*;
+pub mod sound_pair;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -499,6 +506,9 @@ pub mod harness_hold;
 /// full look waits on, in the eyes and in the voice's look from
 /// `camera/image` (#836, #10152).
 pub mod head_settle;
+
+/// Whether two pictures of the world differ in anything a thought is told: what `pai-thought` asks its model again for.
+pub mod world_differs;
 
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `pai-setup shutdown-now` and rendered ahead into the voice's speech
@@ -589,7 +599,8 @@ impl Audio {
     /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
     /// word it knows, or reads what is said; who asks whether anybody speaks at all reads `mic2/audio`.
     pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
-    /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
+    /// Microphone 2 of a lamp put to sleep, 20 ms to a message: said by `pai-sound` while [`GateSenses::name`] stands, and
+    /// for `pai-name` alone. With another listener on it nothing is said.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
     /// docs/control.md "The speaker"): the same header and `json+pcm` payload
@@ -1684,9 +1695,8 @@ pub struct SaidLine {
     /// have said in full. Absent when the line played to its end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut: bool,
-    /// `owner` on a reply said while the owner was alone in view, every
-    /// moment of it (`voice/src/said_scope.rs`): the only reply a computer
-    /// may be told (pai-control's `lamp.said`). Absent otherwise.
+    /// Nobody says it now: absent means "not known", not that somebody else
+    /// was there. `owner` was a reply said while the owner was alone in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
     /// The Brain v3 ask this line says, when the voice took it as one
@@ -2107,6 +2117,9 @@ impl Light {
     pub const COLOURS: [&str; 10] = [
         "yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm",
     ];
+    /// What a light may be asked for by a scene and not by a colour: several colours that move slowly. `pai-light` draws them. A skill asks for
+    /// them; the talk's own `light` doesn't list them, so that one wish has one way.
+    pub const LOOKS: [&str; 5] = ["candlelight", "sunset", "sea", "party", "festive"];
     pub const BRIGHTEST: u8 = 5;
     /// Each colour as the ring draws it, each channel a share of the
     /// brightest, in the order of [`Light::COLOURS`]. The ring's face and
@@ -2486,10 +2499,18 @@ impl NameHeard {
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
+    /// Who may write it, for a reader that opens the senses by it (`pai-gate`).
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-name.service", "pai")];
     /// How sure `pai-name` is when a hearing is taken for the lamp's name in the sound. The words
     /// may still show a mention rather than a call. Both `pai-mind` and
     /// `pai-act` when alone use this bar.
     pub const ITS_NAME: f32 = 0.9;
+    /// From here on it is nearly heard: no call by itself, and one with words that say so. 4 of 16 "Hey Lamp"s on a lamp were between the two
+    /// (hear-m2 on #12464, 24 Dec), and 11 of 75 of a sleeping one (#13038, 28 Dec).
+    pub const NEARLY: f32 = 0.8;
+    /// From here on a sleeping lamp opens its ears. It calls nobody: only what is written then wakes the lamp. 17 of 19 calls by people were
+    /// this sure and 13 nearly heard (the PM on #13080, 29 Dec).
+    pub const OPENS_EARS: f32 = 0.6;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.
@@ -3643,8 +3664,7 @@ pub struct VoiceMute {
     /// voice before it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub control: bool,
-    /// Legacy sleep status. Older voices set this while listening for the
-    /// lamp's name during sleep. The current voice omits it (false).
+    /// Put to sleep, it listens for its name alone (`gate/senses`' `name`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hears_name: bool,
 }
@@ -3698,7 +3718,7 @@ impl VoiceMute {
 /// words of a wish. In `quiet`, `quiet_mornings`, `hello` and `news` a
 /// `false` or a null means "not known", not that nobody asked: a wish about
 /// speaking up is told to the talk and the stream in its words, and to no
-/// program.
+/// program. `no_start` is said by the talk as it keeps the wish.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
     /// Whose: `everyone`, as these are the room's.
@@ -3723,6 +3743,10 @@ pub struct Rules {
     /// that holds nothing about the light is as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_light_on: bool,
+    /// Asked not to start at a sudden noise (contract 0.502): the body stays still at a bang. True while such a wish
+    /// holds, whoever asked it, as a start is seen by everybody. Absent from an older message, or false: not asked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_start: bool,
 }
 
 /// When the lamp was asked not to say one kind of thing unprompted, every
@@ -3748,6 +3772,14 @@ impl Rules {
     /// Said when it changes and kept until the next, like the pause.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    /// Whether somebody asked the lamp not to start at noises, and it holds ([`Self::no_start`]): as it stands on
+    /// `bus` now. With nobody to say so it starts, as it always did.
+    pub fn no_start_on(bus: &pai_bus::Bus) -> bool {
+        let said = bus.latest(Self::TOPIC).ok().flatten();
+        said.and_then(|message| message.parse::<Self>().ok())
+            .is_some_and(|rules| rules.no_start)
     }
 }
 
@@ -3818,13 +3850,12 @@ pub fn mute_topics() -> Vec<(&'static str, Declaration)> {
 /// words.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Decision {
-    /// Which decision this is, by name: `attention` is "is this said to
-    /// the lamp?", `progress` "say this progress now?", `hello` "say hello
-    /// now?".
+    /// Which decision this is, by name: `impulse` alone comes now, one for
+    /// each request's turn. `attention`, `progress` and `hello` don't come
+    /// any more, nor what only they had: `request`, `task`, `arrival`,
+    /// `ask`, `proposal` and the model's `answers`.
     pub about: String,
-    /// What was chosen, by the decision's own names: for `attention`,
-    /// `answer`, `look_up` or `stay_quiet`; for `progress` and `hello`,
-    /// `say_now` or `wait`.
+    /// What was chosen: for `impulse`, `go`, `wait` or `dropped`.
     pub choice: String,
     /// How likely the policy holds it that the lamp should act, from 0 to
     /// 1: what the choice was made from.
@@ -4009,6 +4040,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(body_topics())
         .chain(arbitration_topics())
         .chain(stop_topics())
+        .chain(stop_looked_topics())
         .chain(sleep_audio_topics())
         .chain(over_voice_topics())
         .chain(speaker_audio_topics())
@@ -4216,6 +4248,7 @@ mod tests {
                 ("voice/line", "private_read"),
                 ("schedule/due", "oldest.words"),
                 ("schedule/due", "oldest.rang"),
+                ("schedule/due", "oldest.wake"),
                 ("schedule/due", "skill.words"),
                 ("schedule/due", "yours.words"),
                 ("schedule/due", "told"),
@@ -6087,6 +6120,7 @@ mod tests {
                     ..Unprompted::default()
                 },
                 keep_light_on: false,
+                no_start: false,
             },
             "{\"person\":\"p-be9688998f085098\",\"quiet\":false,\"quiet_mornings\":true,\"rules\":2,\
              \"hello\":{\"never\":false,\"not_before_minute\":540,\"not_from_minute\":null,\"not_while_talking\":false},\
