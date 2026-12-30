@@ -4219,7 +4219,13 @@ impl Stream {
         text.push_str(&self.waits_for.words(&self.come(view, now_us), now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
-            text.push_str(&told(&self.events, now_us));
+            let shown = self.weightiest(MOST_PER_MOMENT);
+            let left = self.events.len() - shown.len();
+            if left > 0 {
+                text.push_str(&format!("  ({left} more, not told)\n"));
+            }
+            let shown: Vec<_> = shown.iter().map(|n| self.events[*n].clone()).collect();
+            text.push_str(&told(&shown, now_us));
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
@@ -4313,6 +4319,8 @@ impl Stream {
             // An unanswered call carries its own elapsed time below. The last step
             // may have ended just now even when nobody has stirred for a while.
             && self.unanswered(view, now_us).is_none()
+            // Somebody has spoken, or speaks still, and none of it is read yet.
+            && (self.voices.last_us()).is_none_or(|words| since.is_none_or(|after| words <= after))
             && let Some(last) = self.last_whole_us
         {
             // With a new picture, only the picture may be new: never "nothing new" over it.
@@ -4369,7 +4377,12 @@ impl Stream {
         }
         if !self.notes.is_empty() {
             // Asked: its page is memory's, and nothing here knows yet that it has them.
-            text.push_str("Notes you asked to be kept in the last 10 minutes:\n");
+            let old = (self.notes.front())
+                .is_some_and(|(at, _)| now_us.saturating_sub(*at) > NOTES_KEEPS.as_micros() as u64);
+            text.push_str(match old {
+                false => "Notes you asked to be kept in the last 10 minutes:\n",
+                true => "Notes you asked to be kept:\n",
+            });
             for (at_us, what) in &self.notes {
                 let words: String = what.chars().take(SAID_CHARS).collect();
                 text.push_str(&format!(
@@ -5134,6 +5147,35 @@ impl Stream {
     /// Whether what happened at `at_us`, told as `what`, is nothing new to weigh by itself ([`Fresh::slight`]).
     fn is_slight(&self, at_us: u64, what: &str) -> bool {
         (self.slight.iter()).any(|(at, told)| *at == at_us && told == what)
+    }
+
+    /// Which of the events that wait are told, or kept, where there is room for `most`: what is new to it before a face that passed or turned
+    /// ([`crate::weigh::is_new`]), and of each the newest; in the order they came. Thoughts are a minute and more apart now, and the newest twelve of everything
+    /// were faces at the edge of the picture: of 100 other events 20 were in no thought's text, and with these behind them 2 (30 December, #13196).
+    fn weightiest(&self, most: usize) -> Vec<usize> {
+        let mut which: Vec<usize> = (0..self.events.len()).rev().collect();
+        which.sort_by_key(|n| {
+            let (at_us, what) = &self.events[*n];
+            self.is_slight(*at_us, what)
+        });
+        which.truncate(most);
+        which.sort_unstable();
+        which
+    }
+
+    /// Lets the events go for which there is no room ([`Self::weightiest`]), and says how many. What a running step took of them is counted anew.
+    fn keep_weightiest(&mut self) -> usize {
+        let over = self.events.len().saturating_sub(MOST_KEPT);
+        if over > 0 {
+            let kept = self.weightiest(MOST_KEPT);
+            if let Some(running) = self.running.as_mut() {
+                running.took.0 = kept.partition_point(|n| *n < running.took.0);
+            }
+            let mut at = 0..;
+            self.events
+                .retain(|_| at.next().is_some_and(|n| kept.binary_search(&n).is_ok()));
+        }
+        over
     }
 
     /// Whether what was said is known to have been for somebody else, a phone or a pet, or to have come out of a radio or from nobody: it ends no question
@@ -6215,7 +6257,9 @@ impl Stream {
         }
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
-        while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
+        // And until a thought has been told them, however long that takes to begin.
+        let told = |at: u64| self.last_whole_us.is_some_and(|whole_us| whole_us > at);
+        while (self.notes.front()).is_some_and(|(at, _)| *at < notes_from && told(*at)) {
             self.notes.pop_front();
         }
         while self.notes.len() > NOTES_MOST {
@@ -6356,13 +6400,12 @@ impl Stream {
             frame.large = None;
         }
         let let_go = (
-            keep_newest(&mut self.events, MOST_KEPT),
+            self.keep_weightiest(),
             keep_newest(&mut self.lines, MOST_KEPT),
         );
         keep_newest(&mut self.line_ids, MOST_KEPT);
         self.let_go += let_go.0 + let_go.1;
         if let Some(running) = self.running.as_mut() {
-            running.took.0 = running.took.0.saturating_sub(let_go.0);
             running.took.1 = running.took.1.saturating_sub(let_go.1);
         }
         // A step in flight is never cut by a new moment: an event waits for it to end, and

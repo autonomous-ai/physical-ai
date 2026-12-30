@@ -162,9 +162,10 @@ step's request appends a new moment, made of:
   zone's name);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
   told too and wait for it, so a
-  step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
-  every line in a busy room brings. Each, and each line heard, says how long ago it came:
-  `  - 1 s ago: arrived (track-1)`;
+  step's own nod doesn't start the next one, nor do the `conversation` and its end that a talk brings. Each, and each line heard,
+  says how long ago it came: `  - 1 s ago: arrived (track-1)`. **That somebody talks or has paused (`talking`, `talking_over`, `paused`) is a
+  state and no event here:** "Someone is speaking, for 40 s." says it. At most twelve are told and 48 kept (`Stream::weightiest`): what is new to
+  it (`weigh::is_new`) before a face that passed or turned, of each the newest, and how many are left out (`(9 more, not told)`);
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   who, and the words and how they sounded once piece 4 adds them to the message, with whether it
   called the lamp and why as `pai-mind` last said it (`call/verdict`, contract 0.114). The line goes
@@ -200,8 +201,8 @@ with all its fields, isn't told twice.
   somebody speaks to it or touches it (`signals.told_to_wait`, contract 0.346). What it was at is among what happened, as
   cut short. The gate holds nothing after a "wait": whether to ask if it should go on, and when, is the stream's to judge.
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
-  still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
-  `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
+  still known ten minutes later. An event that says only what a line does (`WorldEventKind::is_of_a_line`:
+  `conversation`, its end, `called`, `faced_line`) isn't kept: the line itself is.
 - **A full or unverified forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
 
@@ -349,11 +350,11 @@ with their times. What it means is the stream's to say (the PM's 22:14 on #12831
 short may be a "stop" or a "yes, thanks!". `manners.md` shows four such moments. Nothing in code holds or
 slows the lamp on them.
 
-**When nothing came** since the last whole step (no event, line or frame), the moment says so
+**When nothing came** since the last whole step (no event, line or frame, and nobody has spoken), the moment says so
 plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it
 asked to be kept** in the last ten minutes are told too, each with its age: `Notes you asked to be kept in the last 10
 minutes:` (asked: whether memory took one is not known here), then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
-steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
+steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12; an older one stays until a whole thought has had it), so it doesn't write the same note again (the
 PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
 room). A forget lets the notes go with its own lines; a wake keeps them. **A step told a line of
 self-harm keeps no note** (`care` on `hearing/line`, contract 0.121; `stream::kept_nowhere`), nor does

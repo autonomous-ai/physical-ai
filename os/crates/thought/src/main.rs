@@ -411,6 +411,14 @@ fn event_told(event: &WorldEvent, no_start: bool) -> String {
 
 /// What an event of the world is to the stream: whether it starts a step or is told in the next one, and whether it is something new.
 fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
+    // That somebody talks, or has paused, is a state: the page says who speaks and for how long, or for how long nobody has. Told as events these were
+    // three in four of all, 40 a minute among people, and took the places of who came and who left (Reviewer 1 on #13196, 30 December).
+    if matches!(
+        event.kind,
+        WorldEventKind::Talking | WorldEventKind::TalkingOver | WorldEventKind::Paused
+    ) {
+        return;
+    }
     fresh.turned |= event.kind == WorldEventKind::Facing;
     fresh.new |= pai_thought::weigh::is_new(event.kind);
     if event.kind == WorldEventKind::FacedLine {
@@ -2180,6 +2188,24 @@ mod tests {
             told("sudden_sound"),
             (one("sudden_sound"), vec![], vec![], true)
         );
+    }
+
+    /// That somebody talks is a state the page says by itself: it takes no place among what happened. That a talk with the lamp began is told.
+    #[test]
+    fn that_somebody_talks_is_no_event() {
+        for (kind, told) in [
+            ("talking", 0),
+            ("talking_over", 0),
+            ("paused", 0),
+            ("conversation", 1),
+            ("called", 1),
+        ] {
+            let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
+            let mut fresh = Fresh::default();
+            happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
+            assert_eq!(fresh.events.len() + fresh.own.len(), told, "{kind}");
+            assert_eq!(fresh.once.len(), told, "{kind}");
+        }
     }
 
     /// Of what happens only what is always waited for begins a thought by itself, by whichever way it comes in; all of it is told, and what happened is looked at. A hand counts once it is off.
