@@ -17,7 +17,7 @@ What a record can say, and what it can't:
 - `world/state` and `schedule/due` are kept: each says all there is, the newest counts, and it is said again each second. So the longest time without one is told. Who reads them says nothing of it; of them only FILE knows.
 
 By what went on (Results on #13165: six kinds for each topic, one with fewer than ten occasions counts nothing, by the PM: ten messages
-of one talk are one talk. An occasion of talking or of dancing is a new one where that has not been for a minute; in the quiet it is a stretch of ten minutes; so is
+of one talk are one talk. An occasion of talking or of dancing is a new one where nobody has talked or danced for a minute, however seldom this topic said something meanwhile; in the quiet it is a stretch of ten minutes; so is
 beginning anew: all that begins anew within a minute is one switch). What the share is of is a message: while the lamp danced
 (an act or a skill with "dance" or "music" in its name), else while somebody talked (a line open, or the lamp's own words), else in the quiet. It is right if it is
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
@@ -163,6 +163,14 @@ class Going:
                 return kind
         return "quiet"
 
+    def occasions(self, kind, times):
+        """On how many occasions of `kind` these came. They are parted by what went on, and not by the gaps between these."""
+        starts, spans = self.whole[kind]
+        nth = [0]
+        for (_, end), (start, _) in zip(spans, spans[1:]):
+            nth.append(nth[-1] + (start - end > APART_S))
+        return len({nth[bisect.bisect_right(starts, at) - 1] for at in times})
+
 
 def occasions(times):
     """How many there were, where what is less than a minute apart is one."""
@@ -189,7 +197,7 @@ def by_kind(topic, going, wrong):
     for seen in wrong:
         out[going.at(seen)][0] -= 1
     for what, its in times.items():
-        out[what][2] = len({at // QUIET_S for at in its}) if what == "quiet" else occasions(its)
+        out[what][2] = len({at // QUIET_S for at in its}) if what == "quiet" else going.occasions(what, its)
     first = {}  # {source: {boot: (when, number)}}
     for (name, source, boot), came in topic.numbers.items():
         its = min(zip(topic.when[name, source, boot], came))

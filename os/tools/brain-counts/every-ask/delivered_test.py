@@ -163,6 +163,14 @@ class Delivered(unittest.TestCase):
         self.assertIn("| 3 | 2 | 1 | 0 |", text)
         self.assertIn("2 have one, 1 missing", text)
 
+    def test_one_long_talk_is_one_occasion_however_seldom_a_topic_says_something(self):
+        # Half an hour of talk without a pause; a message every two minutes in it, and one every second.
+        talk = [said("hearing/turn", "hear", n + 1, n / 5, {"line": "l", "state": "speaking"}) for n in range(9000)]
+        for every_s in (120, 1):
+            count = 1800 // every_s
+            rows = talk + [said("schedule/due", "schedule", n + 1, n * every_s + 0.05, {}) for n in range(count)]
+            self.assertIn(f"| {count} of {count}, 1 occasions, counts 0 |", printed(rows))
+
     def test_one_switch_is_one_occasion_however_many_programs_begin_anew(self):
         asked = lambda source, seq, after_s, boot: said("act/request", source, seq, after_s, {"id": f"{source}{boot}{seq}", "action": {"kind": "act"}}, boot)
         # Five writers begin anew at each switch, a second apart; ten switches two minutes apart, and nine.
