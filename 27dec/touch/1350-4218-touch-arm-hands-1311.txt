@@ -1,0 +1,19 @@
+13:10:30 to 13:16:59, 6.5 min; rows: body/hand 4871, body/joint_states 4871, body/posture 1743
+| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | of pitch, roll, base the one that worked hardest, and how far behind | how hard | in its own move |
+|---|---:|---|---|---|---|---:|---|
+| 13:11:24 | 0.1 s | standing, 78% | lying down | shoulder +3.2, elbow +2.8, head_pitch +0.0 | head_pitch +5.7 | 0.27 | yes |
+| 13:13:04 | 1.9 s | rising, 99% | was standing | base_yaw +2.8, head_roll -1.9, head_pitch -0.1 | head_roll -3.0 | 0.16 | yes |
+
+| push | joint | most behind before, degrees | how hard | gap at the push, and 0.4 s later | asked to turn, degrees a second: before, behind |
+|---|---|---:|---:|---|---|
+| 13:11:24 | head_pitch | +5.7 | 0.27 | +0.0, +0.0 | +0.0, +0.0 |
+| 13:11:24 | head_roll | +0.9 | 0.05 | +0.9, +1.0 | -1.6, -0.3 |
+| 13:11:24 | base_yaw | +0.0 | 0.00 | +0.0, +0.0 | +0.0, +0.0 |
+| 13:13:04 | head_pitch | +2.2 | 0.12 | +1.8, +0.0 | +0.5, +8.1 |
+| 13:13:04 | head_roll | -3.0 | 0.16 | +0.0, +0.0 | -1.7, +0.0 |
+| 13:13:04 | base_yaw | -1.4 | 0.08 | -1.2, -1.1 | +4.4, +2.6 |
+
+2 pushes, 2 in a joint that its own move was turning; lying down 1, was standing 1
+what it cost: 2 s of "a hand", the longest 1.9 s; acts that ended for a hand 4, at most 2 in one minute
+which joint worked hardest: head_pitch 1, head_roll 1; which gave way, its gap closed as the push came: not shown 1, head_pitch 1
+by chance: some joint was asked to turn in 72 of 100 of the time
