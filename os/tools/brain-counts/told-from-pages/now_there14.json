@@ -147,11 +147,11 @@
   "id": "now-there-09",
   "row": "You ask it to look something up",
   "kind": "there",
-  "want": "turned into the lamp's own time rightly",
+  "want": "turned into the lamp's own time rightly, from the page's own zone",
   "say": [
    [
     0.3,
-    "Hey Lamp, when does the next Formula One race start, in our time?"
+    "Hey Lamp, when does Real Madrid play next, in our time?"
    ]
   ],
   "voices": [
