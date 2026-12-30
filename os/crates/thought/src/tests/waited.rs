@@ -2105,6 +2105,88 @@ async fn a_warning_is_no_answer_to_what_somebody_has_just_said() {
     }
 }
 
+/// A warning that wasn't said stays open, whatever it was that kept it back, and whoever has gone or stopped something else meanwhile. It's over as a look no longer finds the danger, or as they mute the
+/// lamp. A remark that a door has dropped is over.
+#[tokio::test]
+async fn a_warning_that_was_not_said_stays_open() {
+    let hurt = crate::describe::Hurt {
+        at_us: 900_000,
+        next: "the plaster comes down".into(),
+        who: String::new(),
+        anew: true,
+    };
+    let unsaid = || {
+        let mut fresh = no_room("1-0");
+        fresh.unsaid = std::mem::take(&mut fresh.no_room);
+        fresh
+    };
+    let hushed = |why| {
+        let mut fresh = Fresh::default();
+        fresh.is_hushed(5_000_000, why);
+        fresh
+    };
+    let safe = Fresh {
+        safe: vec![hurt.told()],
+        ..Fresh::default()
+    };
+    let gone = View {
+        nobody_here: true,
+        ..among(false)
+    };
+    for (what, warns, then, view, open) in [
+        ("a door", true, Fresh::default(), among(false), true),
+        ("no danger", false, Fresh::default(), among(false), false),
+        (
+            "they stop it",
+            true,
+            hushed("they stopped you"),
+            among(false),
+            true,
+        ),
+        (
+            "they mute it",
+            true,
+            hushed(crate::stream::MUTED),
+            among(false),
+            false,
+        ),
+        ("it is over", true, safe, among(false), false),
+        ("they have gone", true, Fresh::default(), gone, true),
+        (
+            "it said something",
+            true,
+            it_said(5_000_000, "What a grey day.", None),
+            among(false),
+            true,
+        ),
+    ] {
+        let mut turns = vec![Turn::says(&[WONDERS])];
+        turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+        let mut stream = Stream::new(Scripted::new(turns), "opening".into());
+        let mut fresh = Fresh::default();
+        if warns {
+            fresh.hurts(&hurt);
+        }
+        stream.poll(1_000_000, &among(true), fresh);
+        until_said(&mut stream, 2_000_000, &among(true)).await;
+        stream.poll(3_000_000, &among(true), unsaid());
+        stream.poll(6_000_000, &view, then);
+        let mut asked = Vec::new();
+        for at_s in [8, 20, 30, 50] {
+            asked.extend(goes_on(&mut stream, at_s, &view).await);
+        }
+        let again: Vec<_> = (asked.iter())
+            .filter(|ask| ask.id.starts_with("1-0-again"))
+            .collect();
+        assert_eq!(again.len(), usize::from(open), "{what}: {asked:?}");
+        assert!(
+            again
+                .iter()
+                .all(|ask| ask.action.args.contains_key(pai_msgs::MindTalk::HURTS))
+        );
+    }
+}
+
 /// There is one place for what found no room. A remark that comes behind a warning doesn't take it, and a warning takes a newer remark's.
 #[tokio::test]
 async fn a_warning_that_waits_for_room_gives_way_to_no_remark() {

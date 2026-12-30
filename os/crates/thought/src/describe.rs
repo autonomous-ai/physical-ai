@@ -555,6 +555,9 @@ pub struct Describer {
     met: Option<(u64, Option<Pose>)>,
     /// What the look that has just answered says is about to hurt somebody ([`Self::sees_hurt`]).
     hurt: Option<Hurt>,
+    /// What was called a danger, each with how the lamp stood, until a look at that place no longer finds one; and those of which one no longer has ([`Self::sees_no_more`]).
+    dangers: Vec<(Option<Pose>, String)>,
+    safe: Vec<String>,
     /// Places that were met and aren't written down yet, and who was there: a look that fails keeps no picture, and the next one would meet them anew.
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
@@ -584,6 +587,8 @@ impl Describer {
             meets: None,
             met: None,
             hurt: None,
+            dangers: Vec::new(),
+            safe: Vec::new(),
             unwritten: Vec::new(),
             places: Vec::new(),
             within: WITHIN,
@@ -942,6 +947,8 @@ impl Describer {
             ..
         } = self.running.take()?;
         let took = asked.elapsed();
+        let pose = frame.pose;
+        self.hurt = None;
         let ended = match (answer, beside) {
             (Err(why), _) => Ended::Failed(why),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
@@ -1053,6 +1060,17 @@ impl Describer {
             }
             (Ok(_), _) => Ended::Failed("no line that says what is seen".to_owned()),
         };
+        if let Some(hurt) = self.hurt.as_ref().filter(|hurt| hurt.anew) {
+            self.dangers.push((pose, hurt.told()));
+            if self.dangers.len() > MOST_PLACES {
+                self.dangers.remove(0);
+            }
+        }
+        if self.hurt.is_none() && matches!(ended, Ended::Written { .. }) {
+            let gone = |(at, _): &mut (Option<Pose>, String)| same_place(*at, pose);
+            let gone = self.dangers.extract_if(.., gone);
+            self.safe.extend(gone.map(|(_, told)| told));
+        }
         match ended {
             Ended::Written { .. } => self.cost.written += 1,
             Ended::Same { .. } => self.cost.same += 1,
@@ -1076,6 +1094,11 @@ impl Describer {
     /// What is about to hurt somebody by the look that has just answered, once.
     pub fn sees_hurt(&mut self) -> Option<Hurt> {
         self.hurt.take()
+    }
+
+    /// The dangers that a look at their place no longer found, each as it had been told ([`Hurt::told`]), once.
+    pub fn sees_no_more(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.safe)
     }
 
     /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
@@ -2046,6 +2069,32 @@ mod tests {
             }
             assert_eq!(all, [Some(true), Some(false), told], "heard: {heard}");
         }
+    }
+
+    /// What was called a danger is over once a look at that place finds none, and by nothing else: not by one that has failed, nor by one that says no more than that nothing has changed.
+    #[tokio::test]
+    async fn a_danger_is_over_once_its_place_shows_none() {
+        let burns = "next: the curtain burns\nhurt: badly, who sits there\nseen: A candle.";
+        let out = "changed: yes\nthing: gone, the candle\nwho: no\nnext: nothing\nhurt: not at all\nseen: A curtain.";
+        let (_model, mut describer) = describer(&[burns, "no answer", "changed: no", out, out]);
+        let mut over = Vec::new();
+        for n in 0..5 {
+            assert!(describer.show(&frame(n * 60 * S, n as u8), n * 60 * S, n));
+            ended(&mut describer).await;
+            over.push(describer.sees_no_more());
+        }
+        let told = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits there.";
+        let none = Vec::<String>::new();
+        assert_eq!(
+            over,
+            [
+                none.clone(),
+                none.clone(),
+                none.clone(),
+                vec![told.to_owned()],
+                none
+            ]
+        );
     }
 
     /// A place with a danger in it hides no other one: whoever comes and whatever is new counts anew. That somebody there does something doesn't, or the candle beside them would be called out at every look.

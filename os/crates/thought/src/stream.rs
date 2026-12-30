@@ -826,6 +826,10 @@ pub struct Fresh {
     pub no_room: Vec<String>,
     /// Those that weren't said as somebody spoke first, by their asks: kept as well ([`Stream::gave_way`]).
     pub gave_way: Vec<String>,
+    /// Those that weren't said, for whatever else: a warning among them is kept ([`Stream::is_open_still`]).
+    pub unsaid: Vec<String>,
+    /// The dangers that a look no longer found ([`crate::describe::Describer::sees_no_more`]).
+    pub safe: Vec<String>,
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
     /// swept past.
     pub turned: bool,
@@ -4121,6 +4125,12 @@ impl Stream {
         self.keeps_newest(say, to, false)
     }
 
+    /// Whether `ask`, which wasn't said, is a warning. That stays open whatever kept it back, until it is said or a look no longer finds the danger: each door on its way had
+    /// a word of its own for "no", and by each that wasn't known here a warning was lost for good (Builder 4 on #13270, 31 December).
+    fn is_open_still(&self, ask: &str) -> bool {
+        (self.offered.iter()).any(|(say, ..)| say.id == ask && warns(say))
+    }
+
     /// `ask` wasn't said, as somebody spoke first. A question of theirs is no reason to drop it: "something is burning" gave way to
     /// "what time is it?", its second wish was taken for a second answer to that, and it was never told (29 Dec, #13080). True when it
     /// is kept. Did nobody speak since its voice was asked, then that has weighed it with their words known, and that was the answer.
@@ -4133,7 +4143,7 @@ impl Stream {
         };
         let spoke =
             heard || speaks(&view.now) || self.words_us.is_some_and(|words| words > say.at_us);
-        spoke && self.keeps_newest(say, to, true)
+        (spoke || warns(&say)) && self.keeps_newest(say, to, true)
     }
 
     /// Keeps `say`, unless what it keeps already was chosen later, or is a warning and this is none. True when it is kept.
@@ -4142,7 +4152,7 @@ impl Stream {
             let args = &say.action.args;
             let chosen = args.get(pai_msgs::MindTalk::CHOSEN_US);
             (
-                args.contains_key(pai_msgs::MindTalk::HURTS),
+                warns(say),
                 chosen.and_then(Value::as_u64).unwrap_or(say.at_us),
             )
         };
@@ -4176,7 +4186,7 @@ impl Stream {
         // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
         // back within five seconds (Builder 3, 28 Dec).
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
-        let gave_way = kept.gave_way;
+        let (gave_way, warns) = (kept.gave_way, warns(&kept.say));
         // Whatever they asked is answered first.
         let answered = view.talk.is_none()
             && !view.world["signals"]["line"].is_object()
@@ -4186,17 +4196,23 @@ impl Stream {
             && self.saying.is_empty()
             && answered
             && self.is_there_room(gave_way, view, now_us);
-        let why = self
-            .hushed_since(chosen_us)
-            .or((view.nobody_here).then_some("they went before there was room for it"))
-            .or((room && theirs == Some(false)).then_some("somebody else is there"));
+        // A warning is for whoever is there, and for whoever comes. "Stop" was said to something else (the PM on #13270, 31 December); muted, the lamp says nothing at all.
+        let why = match warns {
+            true => (self.hushed.filter(|over| chosen_us < over.at_us))
+                .map(|over| over.why)
+                .filter(|why| *why == MUTED),
+            false => self
+                .hushed_since(chosen_us)
+                .or((view.nobody_here).then_some("they went before there was room for it"))
+                .or((room && theirs == Some(false)).then_some("somebody else is there")),
+        };
         if let Some(why) = why {
             let kept = self.for_room.take()?;
             self.not_in_us = 0;
             self.lets_go(kept.say.id, why, now_us);
             return None;
         }
-        if !room || theirs.is_none() || misses {
+        if !room || !warns && (theirs.is_none() || misses) {
             return None;
         }
         let ForRoom {
@@ -6957,6 +6973,21 @@ impl Stream {
         for request in self.asked_skill.values_mut() {
             request.observe(view.works.as_ref(), &fresh.did, now_us);
         }
+        // It may be cut where it stands with what was kept ([`brings_the_danger`]).
+        let safe = std::mem::take(&mut fresh.safe);
+        let is_over = |kept: &mut ForRoom| {
+            let of = kept.say.action.args.get(pai_msgs::MindTalk::HURTS);
+            let of = of.and_then(Value::as_str);
+            of.is_some_and(|of| safe.iter().any(|told| told.starts_with(of)))
+        };
+        if let Some(kept) = self.for_room.take_if(is_over) {
+            self.lets_go(kept.say.id, "you no longer see the danger", now_us);
+        }
+        fresh.no_room.extend(
+            std::mem::take(&mut fresh.unsaid)
+                .into_iter()
+                .filter(|ask| self.is_open_still(ask)),
+        );
         // Said, or not to be said any more: how long they weren't through goes with it.
         let over = |say: &pai_msgs::ActRequest| {
             let ends = fresh.did.iter().map(|did| &did.ask);
@@ -8684,6 +8715,14 @@ fn its_own(
     record.asked.clear();
     (record, theirs, talks)
 }
+
+/// Whether `say` is a warning: it has with it what a look said of a danger ([`pai_msgs::MindTalk::HURTS`]).
+fn warns(say: &pai_msgs::ActRequest) -> bool {
+    say.action.args.contains_key(pai_msgs::MindTalk::HURTS)
+}
+
+/// Why what it kept is over once somebody has muted it.
+pub const MUTED: &str = "they muted you";
 
 /// What it says once it was told of a danger is about no line, whoever has spoken meanwhile, and waits for nobody to turn to it. Taken for the answer to "what time is it?" a warning was left
 /// to the talk, which knows nothing of it, and nobody ever heard it; by the line of a television `pai-act` lets it go (Reviewer 5 and Light on #13270, 31 December).
