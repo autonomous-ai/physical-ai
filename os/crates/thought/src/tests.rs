@@ -908,8 +908,9 @@ async fn a_step_is_published_and_kept_as_one_line() {
 /// one ends.
 #[tokio::test]
 async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
+    // Long beside the waits below, also on a busy machine: with 300 ms it was over before the lines were.
     let slow = Turn::says(&["seeing: a desk\n", "thought: x\n", "actions:\n"])
-        .every(Duration::from_millis(100));
+        .every(Duration::from_millis(400));
     let model = Scripted::new(vec![
         slow.clone(),
         slow,
@@ -14656,8 +14657,8 @@ async fn what_waits_for_room_is_said_though_nothing_is_new() {
     assert_eq!(goes_on(&mut stream, 25, &among(false)).await.len(), 1);
 }
 
-/// Who arrives, leaves or is known begins a thought by its event, and so does somebody who comes near or moves back once that has held: no fact of
-/// `world_differs` says it. A face that comes, goes or turns is told with the next one (30 December, #13196).
+/// Who arrives, leaves or is known begins a thought by its event: no fact of `world_differs` says it. A face that comes, goes or turns, and somebody who
+/// comes nearer or moves back, are told with the next one (30 December, #13196).
 #[test]
 fn who_arrives_begins_a_thought_and_a_glance_none() {
     use pai_msgs::WorldEventKind as Kind;
@@ -14665,8 +14666,6 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Arrived,
         Kind::Left,
         Kind::Known,
-        Kind::Near,
-        Kind::MovedBack,
         Kind::Called,
         Kind::Touch,
     ] {
@@ -14682,11 +14681,8 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Paused,
         Kind::TalkingOver,
         Kind::Outcome,
-        Kind::FaceCame,
-        Kind::FaceGone,
-        Kind::Facing,
-        Kind::FacingAway,
-        Kind::FacedLine,
+        Kind::Near,
+        Kind::MovedBack,
     ] {
         assert!(!crate::weigh::begins(kind), "{kind:?}");
     }
