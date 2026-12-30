@@ -1090,7 +1090,9 @@ mod tests {
         let many = " 1.00/0.50".repeat(12);
         assert_eq!(
             none.to_string(),
-            format!("at the pauses 1 1.00/0.90, first word 2.00; in one piece 20{many}, no word; of 3.00 s")
+            format!(
+                "at the pauses 1 1.00/0.90, first word 2.00; in one piece 20{many}, no word; of 3.00 s"
+            )
         );
     }
 
