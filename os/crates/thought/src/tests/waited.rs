@@ -1180,10 +1180,18 @@ async fn that_it_is_ready_by_now_begins_one() {
         (50, &starting),
         (60, &ready),
     ] {
-        thought.push(thoughts_in(&mut stream, &model, (from, 5), view, false, quiet()).await);
+        // They mute it, and it thinks of something else meanwhile.
+        let fresh = match from {
+            50 => Fresh {
+                begins: true,
+                ..quiet()
+            },
+            _ => quiet(),
+        };
+        thought.push(thoughts_in(&mut stream, &model, (from, 5), view, false, fresh).await);
     }
-    // The last: a part of it had gone and is back with no thought in between, which is nothing it has to understand.
-    assert_eq!(thought, [1, 0, 1, 0, 0, 0]);
+    // The last: that it hears again has an event of its own, and this is no other news.
+    assert_eq!(thought, [1, 0, 1, 0, 1, 0]);
 }
 
 /// A bang, and it looks over there: as that look has ended it thinks of what it sees. What that one looks at begins no other, nor does a look at a person or a nod.

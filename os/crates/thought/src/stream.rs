@@ -1333,8 +1333,6 @@ struct ThoughtOf {
     /// [`Stream::broke`], and the timer that rang.
     broke: u64,
     due: Value,
-    /// It heard, understood and spoke by then ([`is_ready`]).
-    ready: bool,
 }
 
 /// Its parts have started, so that whoever sits there can talk with it (`self.ready`).
@@ -2569,6 +2567,8 @@ pub struct Stream {
     event_waits: bool,
     /// When the slide was opened, until a picture from after that was thought about: "it is open" by itself began one before there was anything to see (Radio on #13196, 30 December).
     opened_slide_us: Option<u64>,
+    /// A thought was told since the start that it hears, understands and speaks ([`is_ready`]). Once: that it hears again after it was muted has an event of its own.
+    was_ready: bool,
     /// So is that a look it had asked for has ended ([`is_a_look`]): what it wanted to see is there now.
     look_waits: bool,
     /// The steps that began by that. What these look at is told with the next: a lamp that looks round an empty room would think on without an end.
@@ -2874,6 +2874,7 @@ impl Stream {
             talk_waits: false,
             deed_waits: None,
             opened_slide_us: None,
+            was_ready: false,
             look_waits: false,
             by_a_look: Vec::new(),
             on_the_phone: false,
@@ -6230,11 +6231,11 @@ impl Stream {
             own: self.own,
             broke: self.broke,
             due: view.world["signals"]["due"]["id"].clone(),
-            ready: is_ready(&view.world),
         });
         (self.event_waits, self.find_waits) = (false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
         self.look_waits = false;
+        self.was_ready |= is_ready(&view.world);
         if self.opens_its_eyes(view) {
             self.opened_slide_us = None;
         }
@@ -7496,7 +7497,7 @@ impl Stream {
             return Some("looked");
         }
         // Whoever set it up may have sat there since before it could say a word, and waits to know whether it hears them: its first hello (`first-minute-there`).
-        if is_ready(&view.world) && !of.ready {
+        if is_ready(&view.world) && !self.was_ready {
             return Some("ready");
         }
         if turns_anew(&view.world, &self.turned_told) {
