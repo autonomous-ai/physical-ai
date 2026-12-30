@@ -1018,6 +1018,45 @@ async fn a_call_goes_on_while_the_eyes_see_it() {
     }
 }
 
+/// Somebody comes in while its voice answers a question: the thought that begins is the first that is told of the line too. What it would say of who came is its own, and
+/// goes out, as nothing begins another for it. What answers the line stays the talk's.
+#[tokio::test]
+async fn a_word_about_what_came_while_its_voice_answers_is_its_own() {
+    use pai_msgs::{Called, CalledWhy};
+    for (listening, said) in [("nothing", 1), ("for me: he asks about lamps", 0)] {
+        let record = RECORD.replace("actions:", "waits for: laughter; again in 20\nactions:");
+        let says = format!("listening: {listening}\nactions:\n- talk: say hello to who came in\n");
+        let model = Scripted::new(vec![Turn::says(&[&record]), Turn::says(&[says.as_str()])]);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        stream.poll(1_000_000, &plain(), Fresh::default());
+        until_said(&mut stream, 2_000_000, &plain()).await;
+        let mut fresh = heard("tell me about the history of lamps");
+        let line = fresh.line_ids[0].clone();
+        let called = Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        };
+        fresh.called.push((line, called));
+        stream.poll(3_000_000, &plain(), fresh);
+        let came = Fresh {
+            begins: true,
+            events: vec!["arrived".into()],
+            ..Fresh::default()
+        };
+        stream.poll(4_000_000, &plain(), came);
+        let out = until_said(&mut stream, 5_000_000, &plain()).await;
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let talks = (step.expect("a thought of who came").actions.iter())
+            .filter(|action| action.kind == Kind::Talk);
+        assert_eq!(talks.count(), said, "{listening}");
+    }
+}
+
 /// "Just nod", and its voice nods. The thought behind that talk is told whose nod it was; one that nobody had asked for is told as before.
 #[tokio::test]
 async fn what_its_voice_did_for_them_is_told_as_that() {

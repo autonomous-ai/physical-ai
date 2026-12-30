@@ -663,7 +663,8 @@ for (`record::ASKED`). **What a person says to the lamp is the talker's alone** 
 none of it. A `talk`, a `task` and an act marked `(asked)` belong to the line the step is about. When
 the step says that line was for the lamp, or `pai-mind` called it, they are left out of the step
 (`stream::its_own`) before the rest is packaged, and the journal counts them (`N action(s) left to the
-talker`). The stream's history keeps
+talker`). Not so a `talk` in a thought that an event, a hand, a look or a turned face began, and that says itself the line wasn't for it: somebody came in while its voice
+answered, and that word is of them. No thought is begun by the line, so this is the first that is told of it, and none would come behind it to say hello (`BESIDE_THEIR_WORDS`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
 old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
 (core-loop-m2, 24 Dec). The next step is told of a talk left out so, and why: `0 s ago, your talk: tell him the

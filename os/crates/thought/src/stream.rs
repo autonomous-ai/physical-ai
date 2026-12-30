@@ -2080,6 +2080,8 @@ struct Running {
     grey: Option<Grey>,
     /// What was new as it began, where it is asked what it wants to do.
     asked_of: Option<u64>,
+    /// Something other than their words began it ([`BESIDE_THEIR_WORDS`]).
+    beside: bool,
     seen: crate::handover::Seen,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
@@ -4716,7 +4718,7 @@ impl Stream {
         let written: Vec<_> = (record.actions.iter())
             .map(|action| (action.kind, action.what.clone()))
             .collect();
-        let (record, _, _) = its_own(record, None, called, looked_for, None);
+        let (record, _, _) = its_own(record, None, called, looked_for, None, false);
         // What stood before a move is the voice's now, and may be its own again by the end: the move would have its number, and its
         // words be taken for asked already and heard by nobody (Mood 2 on #13122).
         let moved_up = |(n, action): (usize, &record::Action)| {
@@ -6251,6 +6253,7 @@ impl Stream {
             turned: turned_to_it(&view.world),
             world: view.world.clone(),
             asked_of: asked.then(|| self.weigh.now()),
+            beside: BESIDE_THEIR_WORDS.contains(&new),
             seen,
             rang_us,
             id,
@@ -6911,8 +6914,14 @@ impl Stream {
                         let before = self
                             .heard_last(running.at_us)
                             .filter(|_| running.line_ids.is_empty());
-                        let (mut record, left_out, talks) =
-                            its_own(record, said.as_ref(), called, looked_for, before);
+                        let (mut record, left_out, talks) = its_own(
+                            record,
+                            said.as_ref(),
+                            called,
+                            looked_for,
+                            before,
+                            running.beside,
+                        );
                         // Only now: what somebody said to the lamp is the talk's by now, and a line between others was only beside
                         // what it thought of by itself (Moves, 28 Dec).
                         let mut not_asked = Vec::new();
@@ -8051,6 +8060,7 @@ fn its_own(
     called: impl Fn(&str) -> bool,
     looked_for: impl Fn(&str) -> bool,
     before: Option<&str>,
+    beside: bool,
 ) -> (record::Record, Vec<usize>, Vec<What>) {
     let for_me = matches!(said, Some(Listened::ForMe(_)));
     let (mut theirs, mut talks) = (Vec::new(), Vec::new());
@@ -8091,6 +8101,11 @@ fn its_own(
             }
             return true;
         }
+        // Somebody came in, or something banged, while its voice answered them: that began this one, and it says itself that the line isn't what it is about. So the
+        // word is of what came. Left to the talk, nobody ever said it, as no thought behind it is begun by the same (Radio on #13196, 30 December).
+        if beside && !for_me && action.kind == record::Kind::Talk {
+            return true;
+        }
         theirs.extend(written);
         talks.extend((action.kind == record::Kind::Talk).then(|| What::Left {
             what: action.what.clone(),
@@ -8115,6 +8130,8 @@ fn name_the_line(record: &mut record::Record, line: &str) {
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.
 pub const TURNED_TO_YOU: &str = "said_turned_to_you";
+/// The reasons ([`Stream::what_it_waited_for`]) a thought begins for that are something other than what was said to it. It is told their line as well, as no thought is begun by that.
+const BESIDE_THEIR_WORDS: [&str; 4] = ["event", "touch", "looked", "turned"];
 /// What a called line's field says of the talk, which has the same line and is answering it.
 const VOICE_ANSWERS: &str = "your_voice_is_answering_this";
 
