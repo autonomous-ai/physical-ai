@@ -1,0 +1,26 @@
+joints for 51.9 min · large moves of its following: 68, 79 an hour
+
+| from | to | moves of 5 cm or more | an hour |
+|---|---|---:|---:|
+| nothing | a face | 28 | 32 |
+| a thing | nothing | 10 | 12 |
+| nothing | a thing | 9 | 10 |
+| a thing | the thing, placed anew | 7 | 8 |
+| a face | nothing | 5 | 6 |
+| a thing | a face | 5 | 6 |
+| the same | nothing | 4 | 5 |
+
+| what it was to follow, from | to | changes an hour |
+|---|---|---:|
+| a face | nothing | 261 |
+| nothing | a face | 250 |
+| a thing | the thing, placed anew | 127 |
+| nothing | a thing | 70 |
+| a thing | nothing | 59 |
+| a thing | a face | 40 |
+| a face | a thing | 29 |
+
+minutes with each: nothing 29 · a thing 17 · a face 9
+a face between two looks at a thing: 18, 20 an hour, for 0.8 s in the middle, 17 of them under 3 s
+
+**There and back between a thing and a face, or a thing placed anew: 12 of 68, bar half: missed, it isn't**
