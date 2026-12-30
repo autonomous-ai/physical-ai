@@ -52,6 +52,8 @@ tempfile = "3"
 pai-eyes = { path = "../eyes" }
 # The bus's calls with their callers named in the kernel's place (tests only).
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 
 [lints]
 workspace = true

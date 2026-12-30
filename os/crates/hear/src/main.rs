@@ -123,6 +123,8 @@ fn run(args: &Args) -> io::Result<()> {
 }
 
 fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let Some(args) = args() else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
