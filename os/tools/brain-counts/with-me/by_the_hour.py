@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The build that asks only when something has changed, beside today's: does as much come of it, an hour? From the lamp's own records; no model is asked, no word is printed.
 
-    by_the_hour.py --record FOLDER [FOLDER...] --bus FILE [FILE...] --old "2026-12-30 08:02/10:20" [--old ...] --new "2026-12-30 17:00/18:00" [--new ...]
+    by_the_hour.py --record FOLDER [FOLDER...] --bus FILE [FILE...] --old "2026-12-30 08:02/10:20" [--old ...] --new "2026-12-30 17:00/18:00" [--new ...] [--alive]
     by_the_hour.py --test
     topics: world/state act/request act/progress mind/decision voice/line
 
@@ -10,11 +10,13 @@ Each span is cut into hours from its beginning. An hour counts for a place, *wit
 **Bar, set on 30 Dec, 12:31 and 12:35, before any hour of the new build:** at a place, what was carried out an hour isn't under the lowest of the old hours there, and the same for what was noted. The middle of the old ones stands beside it: one dead hour makes the lowest say little (Reviewer 5). **Fewer than three old hours at a place, or none new: too few.**
 **And under three new hours it says "not shown to be the same", held or not** (Reviewer 6, 8211824760, before the first new hour): by this morning's numbers a build that brings half as much would pass one time in four, and one that's as good would fail one time in five. The plain numbers stand beside it.
 **Of those no move:** a remark, a light, a skill. It stands beside, without a bar of its own: fewer unasked moves are wanted (row 3), so a build that only holds stiller isn't to look like one that has grown dull.
+**`--alive`, tomorrow's fifth row** (the PM's 8 of 10, 8218945541; both pairs of hours together, Reviewer 6, 8219141798; set on 30 Dec, before any hour of the door): all old hours against all new ones, wherever people were there, and by itself where nobody was. Did, said and noted are one sum; what was carried out stands beside it, as nobody sees a note. **Held: 8 of 10 or more an hour. With people there for half an hour or more in fewer than two of the new hours it says only "under a half" or "can't be told yet".** Under a half: less than half as much, and a lamp that still had 8 of 10 would show so little in at most 5 of 100 times. Beside each verdict: how often a lamp as alive as before would show no more, and one half as alive no less.
 It muses less when nothing happens, and that's wanted: the thoughts are shown and have no bar.
 *It can't say* that the hours were alike. Another hour has other people in it; whether a change was noticed says Mirror PM's list with a known truth."""
 import argparse
 import collections
 import datetime
+import math
 import pathlib
 import sys
 
@@ -24,6 +26,7 @@ import with_me  # noqa: E402
 
 HOUR, LEAST_S = same.HOUR, 1_800
 HALVES = ("carried out", "noted")
+PEOPLE = ("with me", "in the room")
 
 
 def placed(row):
@@ -92,6 +95,34 @@ def tell(old, new):
     return said
 
 
+def chance(before, after, share):
+    """[how often `after`'s share of both sums is 0, 1, 2 …], if a lamp truly does `share` as much an hour as before. `before` and `after`: (how many, seconds)."""
+    (was, its_s), (is_, new_s) = before, after
+    p, total = share * new_s / (share * new_s + its_s), was + is_
+    return [math.comb(total, n) * p**n * (1 - p) ** (total - n) for n in range(total + 1)]
+
+
+def alive(old, new):
+    said = {}
+    print("\n| all hours together | today's an hour | new an hour | of 100 | as alive would show no more | half as alive no less | |\n|---|---:|---:|---:|---:|---:|---|")
+    for where, places in (("people there", PEOPLE), ("nobody there", ("nobody",))):
+        some = [[[its for place, its in each.items() if place in places] for _, each in hours_] for hours_ in (old, new)]
+        lived = sum(sum(its[0] for its in each) >= LEAST_S for each in some[1])
+        for name, columns in (("did, said and noted", (2, 3)), ("did and said", (2,))):
+            before, after = ((sum(its[n] for each in side for its in each for n in columns), sum(its[0] for each in side for its in each)) for side in some)
+            if not before[0] or not before[1] or not after[1]:
+                said[where, name] = "nothing to hold it against"
+                print(f"| {where}: {name} | – | – | – | – | – | {said[where, name]} |")
+                continue
+            rate = [3600 * many / seconds for many, seconds in (before, after)]
+            share = rate[1] / rate[0]
+            few = sum(chance(before, after, 0.8)[: after[0] + 1])
+            how = ("held" if share >= 0.8 else "MISSED") if lived >= 2 else "under a half" if share < 0.5 and few <= 0.05 else "can't be told yet"
+            said[where, name] = how if name.endswith("noted") else "no bar"
+            print(f"| {where}: {name} | {rate[0]:.1f} ({before[0]}) | {rate[1]:.1f} ({after[0]}) | {100 * share:.0f} | {100 * sum(chance(before, after, 1)[: after[0] + 1]):.0f} of 100 | {100 * sum(chance(before, after, 0.5)[after[0]:]):.0f} of 100 | **{said[where, name]}** |")
+    return said
+
+
 def test():
     def build(first, every, notes, acts):
         """An hour with somebody in view from its first minute to the 50th, a thought each `every` s, of which each `notes`th notes and each `acts`th nods."""
@@ -125,6 +156,15 @@ def test():
     found, told = day(*old, good)
     assert len(hours(found, told, cut)) == 3 and [round(places["in the room"][0] / 60) for _, places in hours(found, told, spans)] == [50, 50, 50]
     assert set(tell(hours(found, told, spans[:2]), hours(found, told, [(3 * HOUR, 4 * HOUR)])).values()) == {"too few"}
+    # Both pairs together: as much is held, half is missed; behind one new hour only the worst can be told.
+    row = lambda many, notes, place="in the room", seconds=3600: (0, {place: [seconds, 0, many, notes, 0]})  # noqa: E731
+    before, key = [row(7, 16), row(7, 16)], ("people there", "did, said and noted")
+    assert [alive(before, after)[key] for after in ([row(7, 16)] * 2, [row(6, 13)] * 2, [row(3, 8)] * 2, [row(7, 16)], [row(1, 3)], [row(4, 9)], [])] == ["held", "held", "MISSED", "can't be told yet", "under a half", "can't be told yet", "nothing to hold it against"]
+    # Fewer minutes with people are no fewer deeds an hour, and an empty room is held against an empty one alone.
+    assert alive(before, [row(4, 8, seconds=1800)] * 2)[key] == "held"
+    apart = alive(before + [row(5, 5, "nobody")], [row(7, 16)] * 2 + [row(0, 0, "nobody")])
+    assert apart[key] == "held" and apart["nobody there", key[1]] == "under a half", apart
+    assert abs(sum(chance((46, 7200), (40, 7200), 0.8)) - 1) < 1e-9
     # Its nods are moves; a remark among them is told apart.
     found, told = old[0]
     told = told + [(9, "voice/line", {"ask": "v"}), (10, "mind/decision", {"cause": "moment", "cause_id": f"{found[1]['id']}-0", "said": True, "says": ["v"]})]
@@ -142,6 +182,7 @@ def main():
     given.add_argument("--bus", nargs="+")
     given.add_argument("--old", action="append", default=[])
     given.add_argument("--new", action="append", default=[])
+    given.add_argument("--alive", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -171,7 +212,7 @@ def main():
     for name, each in (("today's", was), ("new", is_)):
         for at, places in each:
             print(f"{name}, from {datetime.datetime.fromtimestamp(at / 1000, with_me.ZONE):%d %b, %H:%M}: " + ", ".join(f"{place} {its[0] / 60:.0f} min, {its[2]} carried out ({its[4]} no move), {its[3]} noted" for place, its in sorted(places.items())))
-    return tell(was, is_)
+    return (tell(was, is_), alive(was, is_) if given.alive else None)
 
 
 if __name__ == "__main__":
