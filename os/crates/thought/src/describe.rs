@@ -367,12 +367,17 @@ impl Describer {
         }
         self.places.retain(|place| {
             let another = place.left && back && !place.who.is_there_again(&who);
-            !another && !place.who.gave_way_by_name_to(&who)
+            !another
+                && !place.who.gave_way_by_name_to(&who)
+                && !place.who.gave_way_plainly_to(&who, &view.world)
         });
         // The still one is older than that, and goes by whoever was in it.
         for place in &mut self.places {
             let gone = place.left;
-            (place.still).take_if(|still| gone || still.who.gave_way_by_name_to(&who));
+            (place.still).take_if(|still| {
+                gone || still.who.gave_way_by_name_to(&who)
+                    || still.who.gave_way_plainly_to(&who, &view.world)
+            });
         }
         // Whoever is back is there as before, and may leave anew.
         for place in &mut self.places {
@@ -1277,11 +1282,65 @@ mod tests {
         assert_eq!(older, [true, true, false]);
     }
 
+    /// A new number alone is nobody else, but where the eyes are sure that it's another face the picture goes, by whichever of the two they say it of (the laptop team on #13270).
+    #[tokio::test]
+    async fn a_picture_goes_where_the_eyes_are_sure_that_it_is_somebody_else() {
+        let view = |people: &serde_json::Value, told: serde_json::Value| View {
+            people: people.as_array().unwrap().len() as u8,
+            world: json!({"people": people, "happened": {"entries": told}}),
+            ..View::default()
+        };
+        let one = json!([{"face": {"n": 4}}]);
+        let ana = json!([{"face": {"n": 4}, "person": "ana"}]);
+        let other = json!([{"face": {"n": 7}}]);
+        let both = json!([{"face": {"n": 4}}, {"face": {"n": 7}}]);
+        let sure = || json!([{"face": {"n": 7}, "unlike": [2, 4]}]);
+        for (what, was, now, told, kept) in [
+            (
+                "the eyes can't tell",
+                &one,
+                &other,
+                json!([{"face": {"n": 7}}]),
+                true,
+            ),
+            ("plainly another", &one, &other, sure(), false),
+            ("a guest where ana sat", &ana, &other, sure(), false),
+            (
+                "told of the one before",
+                &one,
+                &other,
+                json!([{"face": {"n": 4}, "unlike": [7]}]),
+                false,
+            ),
+            (
+                "told of somebody else",
+                &one,
+                &other,
+                json!([{"face": {"n": 7}, "unlike": [2]}]),
+                true,
+            ),
+            ("another joins the one", &one, &both, sure(), true),
+        ] {
+            let (_, mut describer) = describer(&["seen: A cup."]);
+            describer.in_view(&view(was, json!([])));
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            assert_eq!(describer.places.len(), 1, "{what}");
+            describer.in_view(&view(now, told));
+            assert_eq!(!describer.places.is_empty(), kept, "{what}");
+        }
+    }
+
     /// The still picture that a find is asked of beside is older than the place's own: Ana was in it, then somebody without a name, and Ben sits there now. It goes as Ben comes,
-    /// so the find is told as it is.
+    /// so the find is told as it is. So it is as somebody comes whom the eyes are sure not to be her, name or not.
     #[tokio::test]
     async fn nor_does_the_still_one() {
-        for (third, asks) in [("ben", 3), ("ana", 4)] {
+        for (third, sure, asks) in [
+            (Some("ben"), false, 3),
+            (None, true, 3),
+            (None, false, 4),
+            (Some("ana"), false, 4),
+        ] {
             let (model, mut describer) = describer(&[
                 "seen: A desk.",
                 "changed: yes\nthing: no\nwho: no\nseen: An arm.",
@@ -1300,7 +1359,11 @@ mod tests {
                 describer.in_view(&match at_s {
                     0..=16 => there(1, Some("ana")),
                     17..=24 => there(2, None),
-                    _ => there(3, Some(third)),
+                    _ => {
+                        let mut view = there(3, third);
+                        view.world["happened"] = json!({"entries": [{"face": {"n": 3}, "unlike": if sure { vec![1] } else { vec![] }}]});
+                        view
+                    }
                 });
                 let arm = (18..23).contains(&at_s).then(|| 5 + at_s as usize % 2 * 9);
                 let picture = desk(at_s * S, 0, at_s >= 23, arm);
@@ -1312,7 +1375,11 @@ mod tests {
             let asked = model.asked.lock().unwrap();
             let ana = desk(0, 0, false, None).data_url();
             let hers = asked.iter().skip(2).filter(|asked| asked.contains(&ana));
-            assert_eq!((asked.len(), hers.count()), (asks, asks - 3), "{third}");
+            assert_eq!(
+                (asked.len(), hers.count()),
+                (asks, asks - 3),
+                "{third:?} {sure}"
+            );
         }
     }
 
