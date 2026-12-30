@@ -11269,10 +11269,24 @@ fn a_guess_taken_back_is_no_entry_and_what_the_eyes_said_is() {
             assert_eq!(run.counts.unreadable, 0);
         }
         let list = run.world.happened();
+        let people = run.world.view(T0 + 20 * S, false).people;
+        let second = people.iter().find(|one| one.track == "f2").unwrap();
+        let theirs = second.face.as_ref().unwrap().n;
+        // Of the second face, by the number each entry had when it was told: whether it is still theirs.
+        let turned = (list.entries.iter()).filter(|one| one.kind == WorldEventKind::FacingAway);
+        let numbers: Vec<_> = turned.map(|one| one.face.unwrap().n == theirs).collect();
         let told = put_right(&list);
-        told.into_iter().map(|(what, _)| what).collect::<Vec<_>>()
+        let told: Vec<_> = told.into_iter().map(|(what, _)| what).collect();
+        (told, numbers)
     };
-    assert_eq!(play(json!({"follows": "f1"})), []);
+    // By its place alone: a guess, and told with a number of its own.
+    assert_eq!(play(json!({})), (vec![], vec![true]));
+    // The eyes' "it goes on from that one" is a guess too, but it was told with that one's number: "it's number 5 who turned away".
+    let not_them = vec![What::NotTheOneBefore];
+    assert_eq!(
+        play(json!({"follows": "f1"})),
+        (not_them.clone(), vec![false])
+    );
     let by_print = play(json!({"again": {"f2": "f1"}}));
-    assert_eq!(by_print, [What::NotTheOneBefore]);
+    assert_eq!(by_print.0, not_them);
 }

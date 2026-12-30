@@ -1244,23 +1244,21 @@ impl Grown {
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
     fn as_itself(&mut self, face: &str) {
-        // A guess taken back puts nothing right: it had told nothing of who they are.
-        let Some((n, came, as_another)) = (self.kept(face))
-            .map(|kept| (kept.n, kept.came, kept.track != kept.id && !kept.guessed))
+        let Some((n, came, as_another, guessed)) =
+            (self.kept(face)).map(|kept| (kept.n, kept.came, kept.track != kept.id, kept.guessed))
         else {
             return;
         };
-        if as_another {
+        // Told with the lost one's number, as a face that goes on from another is.
+        let shared = (self.tracks.iter()).any(|kept| kept.n == n && kept.id != face);
+        // A guess taken back puts nothing right, unless that number had said who they are.
+        if as_another && (shared || !guessed) {
             let at_us = self.look_us();
             self.happened
                 .put_right((n, came), PutRightWhat::NotTheOneBefore, at_us);
         }
         // The number, and how long the lost one was away, are not theirs.
-        if self
-            .tracks
-            .iter()
-            .any(|kept| kept.n == n && kept.id != face)
-        {
+        if shared {
             self.face_n += 1;
             for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
                 kept.n = self.face_n;
