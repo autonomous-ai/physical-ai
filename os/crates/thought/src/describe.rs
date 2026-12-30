@@ -411,6 +411,8 @@ struct Place {
     looked_us: u64,
     /// Something was about to hurt somebody in it.
     hurts: bool,
+    /// So it was, and nobody was here to be told ([`Describer::in_view`]).
+    to_nobody: bool,
     /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
     sight: Option<Sight>,
     /// Whether anything moved as its picture was taken: then a hand may have been before what lies there.
@@ -599,6 +601,11 @@ impl Describer {
         let back = somebody && !view.nobody_here;
         for place in &mut self.places {
             place.left |= place.somebody && view.nobody_here && !somebody;
+        }
+        // Somebody is here again: where nobody had heard of a danger it is looked at as a place it doesn't know. By the picture it kept it had told of it already, and one that shows the same
+        // isn't asked of. So it goes by what is there now: a fire that is out, or was none, is told to nobody.
+        if !view.nobody_here {
+            self.places.retain(|place| !place.to_nobody);
         }
         self.places.retain(|place| {
             let another = place.left && back && !place.who.is_there_again(&who);
@@ -947,11 +954,13 @@ impl Describer {
                 }),
                 Some(Beside { of_us, of_ms, .. }),
             ) => {
+                let to_nobody = hurt.is_some() && !self.anybody_since(frame.at_us);
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
+                        place.to_nobody = to_nobody;
                         self.hurt = Some(Hurt {
                             at_us: frame.at_us,
                             next,
@@ -976,6 +985,7 @@ impl Describer {
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
                 let was = was.map(|at| self.places.remove(at));
                 let hurts = said.hurt.is_some();
+                let to_nobody = hurts && !self.anybody_since(at_us);
                 let another = said.names_new() || came(&said.who);
                 self.hurt = said.hurt.take().map(|who| Hurt {
                     at_us,
@@ -1015,6 +1025,7 @@ impl Describer {
                     left: false,
                     looked_us: at_us,
                     hurts,
+                    to_nobody,
                     sight,
                 });
                 if self.places.len() > MOST_PLACES {
@@ -1971,6 +1982,47 @@ mod tests {
         }
         let what = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits beside it.".to_owned();
         assert_eq!(all, [None, Some((true, what.clone())), Some((false, what))]);
+    }
+
+    /// The curtain burns while nobody is here, and it's called out into the empty room. As somebody is back the place shows just the same, and is asked of all the same: they are told. With the fire out by then, or
+    /// where they had been there all along, nothing is told once more.
+    #[tokio::test]
+    async fn a_danger_that_nobody_heard_of_is_told_as_somebody_is_back() {
+        let burns = "next: the curtain burns\nhurt: badly, who sits beside it\nseen: A candle.";
+        let out = "next: nothing\nhurt: not at all\nseen: A black curtain.";
+        let view = |nobody_here: bool| View {
+            people: u8::from(!nobody_here),
+            nobody_here,
+            world: json!({"people": if nobody_here { json!([]) } else { json!([{"visit": {"id": "v-1"}}]) }}),
+            ..View::default()
+        };
+        for (was_nobody, later, told) in [
+            (true, burns, Some(true)),
+            (true, out, None),
+            (false, burns, None),
+        ] {
+            let (_model, mut describer) = describer(&[burns, later]);
+            let mut look = async |at_s: u64, nobody| {
+                describer.in_view(&view(nobody));
+                describer.turns(&view(nobody), at_s * S);
+                // One that can be read: by it the lamp knows that the place shows the same.
+                let same = Frame {
+                    jpeg: crate::both::tests::office((0, 0), false, None),
+                    ..frame(at_s * S, 0)
+                };
+                if describer.show(&same, at_s * S, at_s) {
+                    ended(&mut describer).await;
+                } else {
+                    // That the place shows the same.
+                    describer.taken();
+                }
+                describer.sees_hurt().map(|hurt| hurt.anew)
+            };
+            assert_eq!(look(0, was_nobody).await, Some(true));
+            assert_eq!(look(60, was_nobody).await, None, "the same picture");
+            assert_eq!(look(120, false).await, told, "{was_nobody} {later}");
+            assert_eq!(look(180, false).await, None, "once");
+        }
     }
 
     /// A place with a danger in it hides no other one: whoever comes and whatever is new counts anew. That somebody there does something doesn't, or the candle beside them would be called out at every look.
