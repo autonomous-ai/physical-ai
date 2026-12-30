@@ -30,6 +30,8 @@ def played(run):
     with (gzip.open if path.endswith(".gz") else open)(path, "rt") as rows:
         for case in map(json.loads, filter(str.strip, rows)):
             for said in case.get("said") or []:
+                # What tells the Mac's voice how to say it is no word (`child20.json`).
+                said["words"] = re.sub(r"\[\[.*?\]\]", "", said["words"])
                 if said.get("from") and LAMP.search(said["words"]) and len(said["words"].split()) > 3 and own(said["words"]):
                     yield case["id"], said["from"], said["to"], own(said["words"])
 
