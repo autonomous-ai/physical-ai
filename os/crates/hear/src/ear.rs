@@ -1386,7 +1386,8 @@ impl Ear {
         sound: Vec<i16>,
         tell: impl FnOnce(Read) -> Heard + Send + 'static,
     ) {
-        let (tells, (_, service)) = (self.tells.clone(), self.reader());
+        // The room's own reader, in a talk too: `reader` is who hears a line that begins now, and a surely heard name opens a talk by itself.
+        let (tells, service) = (self.tells.clone(), self.services.live.clone());
         let line = format!("name-{hearing}");
         let of = line.clone();
         let task = self.runtime.spawn(async move {

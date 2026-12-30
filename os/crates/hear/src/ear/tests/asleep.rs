@@ -643,6 +643,55 @@ fn awake_a_name_that_only_the_piece_has_goes_with_the_line() {
     }
 }
 
+/// A surely heard name opens a talk, whose lines the better reader hears. The piece with the name is read by the room's own all the same.
+#[test]
+fn in_a_talk_the_names_piece_is_read_by_the_rooms_own_reader() {
+    let (mut room, _says) = asleep("piece-talk");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    room.senses(true);
+    let state = serde_json::json!({
+        "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+        "talking_to": "unknown", "voices_recent": 0, "conversation_open": true,
+        "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+        "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+    });
+    world.publish_json(monotonic_us(), &state).unwrap();
+    thread::sleep(Duration::from_millis(300));
+    let begins_us = room.clock.unwrap();
+    room.voice = ITS_NAME;
+    room.hears(900, true);
+    room.voice = called_beside::RADIO;
+    room.hears(600, true);
+    thread::sleep(Duration::from_millis(300));
+    // What the room's reader opened so far is not the piece's.
+    while room.opened.try_recv().is_ok() {}
+    let now_us = room.clock.unwrap();
+    let heard = NameHeard {
+        hearing: begins_us + 500_000,
+        score: 0.95,
+        ago_ms: u32::try_from((now_us - begins_us - 700_000) / 1_000).unwrap(),
+        rising: false,
+        greeted: None,
+    };
+    names.publish_json(now_us, &heard).unwrap();
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        room.opened.try_recv().is_ok(),
+        "the room's reader was not asked"
+    );
+    room.hears(600, true);
+    let line = room.over_in_quiet();
+    let sound = line.sound.unwrap();
+    assert_eq!(sound.heard_by, Some(HeardBy::Nova), "a talk's line");
+    assert!(sound.named);
+}
+
 /// Somebody has spoken for three seconds, and then something sounds a little like the lamp's name.
 #[test]
 fn awake_a_weak_name_behind_other_words_is_told_as_such() {
