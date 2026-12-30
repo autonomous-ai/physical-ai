@@ -18,7 +18,9 @@ was of a person, whether the lamp's answer ended with a question, and what it di
   its name       somebody had called it by name
   typed          one of our typed lines
   the judge      a line without the name, with no talk open, taken as said to the lamp
-  its timer      a timer the talk had set for itself · its own remark: words of the lamp's that answered no line
+  its timer      a timer the talk had set for itself · its reminder, its own remark: words of the lamp's that answered no line
+And apart, as Builder 4 asks (8205370004): how many lines came right behind such words of its own, the timer's, the reminder's or the remark's. "Did you take your pills?", "Yes, just now." has no name in it, and is meant for
+it as much as a line can be: whatever is told of who began a talk must not lose these.
 So "the judge" and "its timer" are talks that nobody ever called it for. A talk begun before the record does so says "before the record".
 **Whose they were,** first of all: `its` is hear-m2's rule of `their_lines.py` (`8bbb8ad3d8`, 8204799019), word for word: a line is the other lamp's if three in four of its words come from our own trouble
 sentences. The table of the ways stands three times: all, the other lamp's, and the rest. The rest may hold scraps of it too. For counts alone, never for the lamp.
@@ -97,13 +99,13 @@ def lay_out(bus):
             begun = {"by name": "its name"}.get(way, way)
         elif way == "no talk open":
             begun = "the judge"
-        elif last and not last.get("answers") and not after_timer:
-            begun = "its own remark"
+        elif last and not last.get("answers"):
+            begun = "its reminder" if last.get("own") == "reminder" else "its own remark"
         else:
             begun = out[-1]["begun"] if out else "before the record"
         answers = [said for at, said in spoken if said.get("answers") == one["line"]]
         now = near[-1] if near else {}
-        out.append({"way": way, "at": one["at"], "begun": begun, "whose": "nobody's" if way == "its timer" else "the other lamp's" if line and its(line["words"]) else "the rest", "faces": now.get("faces"), "unseen": one["at"] - now["lag"] - now["unseen_us"] / 1000 if now.get("unseen_us") else None, "sure": (line or {}).get("sure"),
+        out.append({"way": way, "at": one["at"], "begun": begun, "answers_it": way in ("after a timer", "its question", "open talk") and bool(last) and (after_timer or not last.get("answers")), "whose": "nobody's" if way == "its timer" else "the other lamp's" if line and its(line["words"]) else "the rest", "faces": now.get("faces"), "unseen": one["at"] - now["lag"] - now["unseen_us"] / 1000 if now.get("unseen_us") else None, "sure": (line or {}).get("sure"),
                     "asks": bool(answers) and asks(answers[-1].get("text")), "said": one["said"], "acts": one["acts"], "last_asked": bool(last) and asks(last.get("text")),
                     "over": any(began is not None and began < at < one["at"] and said.get("answers") != one["line"] for at, said in spoken)})
     return out
@@ -123,6 +125,7 @@ def ways(name, some, out):
             out(f"| {way} | {len(group)} | {sum(one['asks'] for one in group)} | {sum(any(act.startswith(('set_', 'repeat_')) for act in one['acts']) for one in group)} | {sum(one['faces'] == 0 for one in group)} |")
     out("")
     out("the talk had been begun by: " + ", ".join(f"{who} {n}" for who, n in collections.Counter(one["begun"] for one in some).most_common()))
+    out(f"right behind words the lamp itself had begun with: {sum(one['answers_it'] for one in some)}")
     way, most = collections.Counter(one["way"] for one in some).most_common(1)[0]
     talk = [one for one in some if one["way"] in ("its question", "open talk", "after a timer")]
     out("")
@@ -216,6 +219,11 @@ def test():
     heard("t-4", 45_000, "for_me")
     decided("t-4", 46_000, "Hm.")
     assert [one["begun"] for one in report(bus, lambda text: None)] == ["typed", "its own remark", "its own remark"]
+    say(80_000, "voice/line", {"text": "Did you take your pills?", "by": "lamp", "source": "exact", "own": "reminder"})
+    state(81_000, True)
+    heard("t-5", 82_000, "for_me")
+    decided("t-5", 83_000, "Good.")
+    assert [(one["begun"], one["answers_it"]) for one in report(bus, lambda text: None)] == [("typed", False), ("its own remark", True), ("its own remark", False), ("its reminder", True)]
     bus[:] = more
     assert [one["whose"] for one in some] == ["the rest", "the other lamp's", "the rest", "the rest", "nobody's", "the rest", "the rest"]
     assert its("ask me again in a moment") and its("Sorry, I couldn't answer that.") and not its("Can you ask Anna to call me?") and not its("What time is it?") and not its("")
