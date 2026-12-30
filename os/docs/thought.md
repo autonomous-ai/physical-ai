@@ -959,7 +959,7 @@ first. It names no length as long: the stream decides when to look elsewhere.
 
 **Where a thing is** (`at`, 0.134) comes from a short question of its own (`find.rs`,
 `deploy/robots/lamp/thought/where.md`), with the step's newest picture alone and none of the conversation. It is
-asked at every step that has a thing, one at a time, and no step waits for it: the head goes as the answer comes,
+asked behind a step that has a thing, one at a time, and no step waits for it: the head goes as the answer comes,
 about half a second later. The step itself writes no numbers: beside its own last answers it wrote the old ones
 again once the head had turned (12 times in 13; asked by itself it was right 14 in 14, Builder 4's count,
 c8031141609 on #12872). With no place in the answer the last one stays with its own picture. The camera closing,
@@ -970,6 +970,17 @@ right one in 9 (29 December, #13080; `os/tools/brain-counts/qwen/which_one.py`).
 nobody asks:** either question then named the other one, 9 times in 10. That goes by where it was found last and how the lamp stood then and now (`First::is_out_of`); where
 that isn't known it is asked. The first picture goes once whoever was in it has gone, also where they were seen by their body alone, looked at anew
 before each question: then its words are all there is again, and where it was stays.
+
+**It is asked once of each picture, and its answer counts for every later one that shows the same there** (`find::LookedFor`, `another::Grey::still_at`; #13196,
+30 December: behind each thought it was asked 665 times an hour, mostly of the same thing in the same picture). The two pictures are held against each other on the lamp,
+small and grey, only where the thing lies and right beside it: somebody who moves elsewhere is no reason to ask, a hand that takes it is. If it is the same there, the place
+is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it: the body knows for eight seconds only where
+the head pointed (`pai-body`, `placed.rs`), and with an older time a head that somebody called away wouldn't find its way back. It is held against the picture it was *asked* in, so what changes slowly adds up.
+It is asked all the same once something is different there, the head has turned, it is named otherwise, whoever was in that picture has gone, or the last question brought no answer.
+**Between two thoughts it is kept in sight** (`Stream::keeps_in_sight`): in a still room none begins for minutes, so once a second the newest picture says that it is still there, and
+nobody is asked. A question that brought no answer is asked again by itself, after the wait of a thought that failed (`failed_wait`: five seconds, up to a minute).
+That the thing isn't in the picture is an answer: it is asked again once anything in it is different. **What it can't tell:** a thing as bright as what it lies on, or a small one, a key on a table, moved without a hand in the picture, keeps its old place: a cell counts as different
+from 8 levels of 255 in the mean of its hundred points.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
