@@ -12,7 +12,9 @@ So HELD wants nine in ten with every one that isn't known counted as late, MISSE
 as in time. Between the two, or with fewer than ten asked: no verdict.
 **"The rest" goes by the answers and not by the asks.** It goes out at a pause already, several asks side by side, and they are let go
 as soon as nobody needs them (`rest.rs`): how many are given up says nothing of a wait. `pai-mind: waits for LINE: …, the rest N ms, …` says how long an
-answer stood for it. Counted are those that stood for it at all; nine in ten for no more than 1 s, fewer than ten no verdict.
+answer stood for it. Every answer has that line, and 0 ms where the question was answered in time or there was none: the journal doesn't tell
+the two apart. Left out, the good ones would go as the queue empties and the slow ones stay. So nine in ten *of all answers* for no more than
+1 s; fewer than ten that stood for it at all say nothing against it, fewer than ten answers no verdict. Those that stood are shown beside it.
 What this can't see: an answer without that line, and an ask given up before the service had sent anything at all has no line, in builds without `fourth/pictures-weighed`."""
 import gzip
 import re
@@ -33,7 +35,7 @@ SOON_MS = 1000
 
 def read(lines, asks):
     for line in lines:
-        if (stood := STOOD.search(line)) and int(stood[1]):
+        if (stood := STOOD.search(line)):
             asks["stood"].append(int(stood[1]))
         if (hit := ASK.search(line)) and hit["what"] in QUESTIONS:
             begun = BEGUN.search(line)
@@ -58,11 +60,12 @@ def tell(asks):
         soon = sum(ms <= SOON_MS for ms in begun)
         at = lambda share: f"{begun[min(len(begun) - 1, int(len(begun) * share))] / 1000:.1f} s" if begun else "–"
         print(f"| {name} | {len(its)} | {soon} | {len(begun) - soon} | {its.count(LATE)} | {its.count(None)} | {at(0.5)} | {at(0.9)} | {'see below' if what == REST else verdict(its)} |")
-    stood = sorted(asks["stood"])
-    soon = sum(ms <= SOON_MS for ms in stood)
+    every = asks["stood"]
+    stood = sorted(ms for ms in every if ms)
+    longer = sum(ms > SOON_MS for ms in stood)
     at = lambda share: f"{stood[min(len(stood) - 1, int(len(stood) * share))] / 1000:.1f} s" if stood else "–"
-    print("\n| | answers that stood for it | up to 1 s | longer | the middle | nine in ten | the longest | |\n|---|---:|---:|---:|---:|---:|---:|---|")
-    print(f"| {QUESTIONS[REST]} | {len(stood)} | {soon} | {len(stood) - soon} | {at(0.5)} | {at(0.9)} | {at(1)} | {verdict(stood)} |")
+    print("\n| | answers | stood for it | longer than 1 s | the middle of those that stood | nine in ten of them | the longest | |\n|---|---:|---:|---:|---:|---:|---:|---|")
+    print(f"| {QUESTIONS[REST]} | {len(every)} | {len(stood)} | {longer} | {at(0.5)} | {at(0.9)} | {at(1)} | {verdict(every)} |")
 
 
 def test():
@@ -76,7 +79,8 @@ def test():
           f"{told}: who a line is for, told 9 bytes, functions 0, lines 2; begun at 5 ms", "pai-call: line x, 3 words",
           "pai-mind: waits for 9f-line-1: the talk begun 66 ms, the rest 793 ms, not to be heard 0 ms",
           "pai-mind: waits for 9f-line-2: the talk begun 66 ms, the rest 0 ms, not to be heard 9 ms"], asks)
-    assert asks.pop("stood") == [793]
+    assert asks.pop("stood") == [793, 0]
+    assert verdict([0] * 48 + [600] * 9 + [1500] * 3) == "HELD" and verdict([0] * 39 + [1500] * 17) == "MISSED"
     assert asks["whose words they are"] == [1001, None, LATE, None, LATE] and sum(map(len, asks.values())) == 5
     assert verdict([900] * 9 + [1001]) == "HELD" and verdict([900] * 9 + [None]) == "HELD"
     assert verdict([900] * 8 + [None] * 2).endswith("not known") and verdict([900] * 18 + [LATE] * 12) == "MISSED" and verdict([900] * 8 + [1001] * 2) == "MISSED"
