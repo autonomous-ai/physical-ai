@@ -745,8 +745,6 @@ fn written(mind: &Standin, before: usize) -> Vec<usize> {
         let messages = asked.body["messages"].as_array()?;
         let last = messages.iter().rfind(|message| message["role"] == "user")?;
         let words = last["content"].as_str()?;
-        // Without the note to the model that stands behind them.
-        let words = words.split_once("\n\n(").map_or(words, |(said, _)| said);
         Some(words.trim_end_matches([',', '.', '?', '!']).to_owned())
     };
     let asked = mind.asked();

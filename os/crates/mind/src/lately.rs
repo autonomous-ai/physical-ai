@@ -57,15 +57,6 @@ pub(crate) fn renew(told: &mut Value, deeds: &str) {
     }
 }
 
-/// `message` no longer offers a look without a word ([`crate::ONLY_LOOK`]).
-pub(crate) fn has_to_say(message: &mut Value) {
-    if let Value::String(text) = &mut message["content"]
-        && text.ends_with(crate::ONLY_LOOK)
-    {
-        text.truncate(text.len() - crate::ONLY_LOOK.len());
-    }
-}
-
 /// For whom the list is told, and from what.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Told<'a> {
@@ -629,12 +620,8 @@ fn just_said<'a>(
     if !told.spoke || own.iter().any(hard) {
         return None;
     }
-    // What it only looked up at took nothing from the talk: its own question stands as it did.
-    let looked = |line: &Own| mind.is_some_and(|mind| mind.held.looked_up_at(&line.of));
-    let own: Vec<&'a Own> = own.iter().rev().filter(|line| !looked(line)).collect();
-    let last = own.iter().copied().min_by_key(|line| line.ago)?;
-    let theirs = own.iter().copied().filter(|line| line.theirs);
-    let before = theirs.min_by_key(|line| line.ago);
+    let last = own.iter().rev().min_by_key(|line| line.ago)?;
+    let before = (own.iter().rev().filter(|line| line.theirs)).min_by_key(|line| line.ago);
     let anothers = before.is_some_and(|line| is_now(&line.by, told) == Some(false));
     let words = before.filter(|line| !line.as_is && is_now(&line.by, told) == Some(true));
     let whole = last.lamps() && !last.cut && !last.as_is && !last.text.trim().is_empty();
@@ -681,13 +668,8 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
             None => said,
         };
     }
-    let looked = mind.is_some_and(|mind| mind.held.looked_up_at(&line.of));
-    let looked = if looked { LOOKED_UP } else { "" };
-    format!("{}: \"{words}\"{looked}", they_said(&line.by, told))
+    format!("{}: \"{words}\"", they_said(&line.by, told))
 }
-
-/// Behind a line it said nothing to.
-const LOOKED_UP: &str = " (you only looked up)";
 
 /// Another's words than the one's speaking now only when their faces or names say so
 /// ([`Sayer::is`]).
