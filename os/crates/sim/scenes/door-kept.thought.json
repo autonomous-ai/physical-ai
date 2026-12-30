@@ -1,0 +1,24 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "Just now, somebody said",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "person"
+    },
+    {
+      "when": "face_came (another0)",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk, looking away\nlistening: not for me: they talk with each other\nthe people: him, and someone I can't see\nthe mood: calm\nawareness: two people talking to each other\nthought: whose umbrella is that\nhabits: nothing\naction selection: ask them\nlearning: nothing\nwaits for: nothing; again in 20\nactions:\n- talk: ask whose green umbrella that is"
+    },
+    {
+      "again": true,
+      "first_ms": 3000,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk, looking away\nlistening: not for me: they talk with each other\nthe people: him, and someone I can't see\nthe mood: calm\nawareness: two people talking to each other\nthought: nothing\nhabits: nothing\naction selection: stay out of it\nlearning: nothing\nwaits for: another person; again in 20\nactions: nothing"
+    }
+  ]
+}

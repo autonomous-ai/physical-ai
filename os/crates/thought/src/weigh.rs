@@ -59,33 +59,24 @@ pub fn is_new(kind: WorldEventKind) -> bool {
     }
 }
 
-/// Whether an event begins a thought that nothing else has begun (the product owner, 30 December: only when something has changed). Not that
-/// somebody talks or has paused: the line says it, with its words, and in an empty hour the ear told 558 of these. Nor what is said of a
-/// line afterwards, or what the lamp does itself.
-/// Nor does a face that comes, goes, turns to the lamp or away, or a line said facing it: with people at the desk these were 722 of 908 an hour, and a look at the
-/// lamp lasts 0.9 s in the middle, over before any thought is (the PM on #13196). Who arrives or leaves is an event of its own, the head turns to a look by itself,
-/// and a line begins one by whom it was for. Nor does somebody who comes nearer or moves back: it is one height of the face, which whoever sits just there crosses by
-/// leaning, and 79 of 281 thoughts hung on it alone (Reviewer 1). Who comes up to the lamp from across the room wasn't here until then, and that somebody is here
-/// begins one (Stage). They are all told with the next thought.
-pub fn begins(kind: WorldEventKind) -> bool {
+/// Whether an event is always something a thought is waited for by (the page on #13196, 30 December, B 7): somebody comes, leaves or is known, a hand raised to it, a
+/// bang, a talk that is over, work that has ended, and that it may see and hear again. A hand that its pads feel, once it is off, and a turn to it once in a visit,
+/// are told apart by the stream ([`Fresh::touched`](crate::stream::Fresh::touched)). Everything else that happens is told with the next thought, and begins one
+/// only while a thought waits for it ([`crate::waits`]): a face that comes or goes, a laugh, the air, how loud it is. That it was shut on purpose is no news.
+/// That a talk with it is over is for the stream to weigh, by whether anything was said in it ([`crate::stream::Fresh::talk_over`]).
+pub fn always(kind: WorldEventKind) -> bool {
     use WorldEventKind as Kind;
-    !matches!(
+    matches!(
         kind,
-        Kind::Talking
-            | Kind::TalkingOver
-            | Kind::Paused
-            | Kind::Said
-            | Kind::Heard
-            | Kind::Judged
-            | Kind::Outcome
-            | Kind::TaskBegan
-            | Kind::FaceCame
-            | Kind::FaceGone
-            | Kind::Facing
-            | Kind::FacingAway
-            | Kind::FacedLine
-            | Kind::Near
-            | Kind::MovedBack
+        Kind::Arrived
+            | Kind::Left
+            | Kind::Known
+            | Kind::HandRaised
+            | Kind::SuddenSound
+            | Kind::TaskEnded
+            | Kind::Unmuted
+            | Kind::SlideOpen
+            | Kind::QuietHoursOver
     )
 }
 

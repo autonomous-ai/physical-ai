@@ -190,6 +190,8 @@ fn yes_or_no(text: &str) -> Option<bool> {
 }
 
 struct Running {
+    /// Its rows in the day's record, if one is kept.
+    about: Option<pai_ipc::day_record::About>,
     call: Call,
     /// The picture it is asked about.
     frame: Frame,
@@ -245,6 +247,8 @@ pub struct Describer {
     /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
     somebody: bool,
+    /// The look just asked, and when its pictures were taken, until it is written into the day's record ([`Self::newly_asked`]).
+    asked: Option<(Ask, Vec<u64>)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
@@ -263,6 +267,7 @@ impl Describer {
             unasked: None,
             who: Who::default(),
             somebody: false,
+            asked: None,
             places: Vec::new(),
             within: WITHIN,
         }
@@ -343,7 +348,12 @@ impl Describer {
             what: "what it sees",
             ..Ask::default()
         };
+        let pictures = (beside.iter().map(|beside| beside.of_us))
+            .chain([frame.at_us])
+            .collect();
+        self.asked = Some((ask.clone(), pictures));
         self.running = Some(Running {
+            about: None,
             call: Call::start(&self.model, ask, self.within),
             frame: frame.clone(),
             at_ms,
@@ -395,12 +405,37 @@ impl Describer {
         true
     }
 
+    /// The look it has just asked its model for, once, for the day's record: with a thought only when it is needed, the looks are what else says what
+    /// really happened (the PM on #13196, 30 December).
+    pub fn newly_asked(&mut self) -> Option<(Ask, Vec<u64>)> {
+        self.asked.take()
+    }
+
+    /// Where the answer to that is written down too.
+    pub fn is_recorded(&mut self, about: Option<pai_ipc::day_record::About>) {
+        if let Some(running) = &mut self.running {
+            running.about = about;
+        }
+    }
+
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
         if let Some(unasked) = self.unasked.take() {
             return Some(unasked);
         }
         let answer = self.running.as_mut()?.call.taken()?;
+        if let Some(about) = self.running.as_ref()?.about.as_ref() {
+            let running = self.running.as_ref()?;
+            let took = (
+                running.asked.elapsed().as_millis() as u64,
+                running.call.came(),
+            );
+            let (how, text, why) = match &answer {
+                Ok(text) => ("whole", Some(text.as_str()), None),
+                Err(why) => ("failed", None, Some(why.as_str())),
+            };
+            crate::day_rows::came_back(about, pai_mind::clock::now_us(), took, how, text, why);
+        }
         let Running {
             frame,
             at_ms,
@@ -486,6 +521,7 @@ impl Describer {
     /// The camera closed, or something was forgotten: every picture goes, those last written
     /// down and the one under way, which began before it.
     pub fn let_go(&mut self) {
+        self.asked = None;
         self.running = None;
         self.places.clear();
         self.views.forget();
@@ -1090,6 +1126,40 @@ mod tests {
         for old in [1, 2] {
             assert!(!asked[2].contains(&frame(0, old).data_url()));
         }
+    }
+
+    /// Each look stands in the day's record, what it was asked of and what it said, whole: once each, and nothing of a picture but when it was taken.
+    #[tokio::test]
+    async fn each_look_stands_in_the_days_record() {
+        const S: u64 = 1_000_000;
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (model, mut describer) = describer(&["seen: A desk.", "changed: no"]);
+        let stream = crate::stream::Stream::new(model.clone(), "opening".into())
+            .marked("r1")
+            .recorded(hand, "qwen");
+        for (n, at_us) in [(1, S), (2, 40 * S)] {
+            describer.show(&frame(at_us, n as u8), at_us, at_us / 1_000);
+            let (ask, pictures) = describer.newly_asked().unwrap();
+            assert!(describer.newly_asked().is_none());
+            describer.is_recorded(stream.look_asked(n, &ask, pictures, &View::default(), at_us));
+            ended(&mut describer).await;
+        }
+        let rows: Vec<_> = kept.try_iter().collect();
+        let of = |what: &str| {
+            rows.iter()
+                .filter(|row| row.what == what)
+                .collect::<Vec<_>>()
+        };
+        let (asked, answered) = (of("asked"), of("answered"));
+        assert_eq!((asked.len(), answered.len()), (2, 2), "{rows:?}");
+        assert_eq!(asked[1].facts["pictures"], json!([S, 40 * S]));
+        assert_eq!(
+            (&asked[0].facts["cause"], &asked[0].facts["new"]),
+            (&json!("look"), &json!("never seen"))
+        );
+        assert_eq!(answered[0].id, "r1-1-look");
+        assert_eq!(answered[0].words["text"], "seen: A desk.");
+        assert!(!json!(asked[1].words).to_string().contains("base64"));
     }
 
     /// A model that never answers is let go after [`WITHIN`], and the next picture is described.

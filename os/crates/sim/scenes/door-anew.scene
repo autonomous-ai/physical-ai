@@ -1,0 +1,7 @@
+# The door (#13196, 30 December, the page's version 3): as `door-hour`, but in between the thinking is begun anew. Nothing in the room has changed by that: one thought
+# at most, as nobody knows what was in between, and the hour it had named stands.
+# Run it with `pai-sim run DIR --brain --thought-script door-hour.thought.json`.
+0:05 arrive
+0:08 sit
+0:50 restart pai-thought 5
+2:35 end

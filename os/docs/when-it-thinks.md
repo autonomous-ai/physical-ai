@@ -4,7 +4,18 @@
 
 **B is withdrawn, 29 December** (the PM on #13165). Step 1 is built and stays: anything that happens wakes it at once. The pause was built, counted on our Qwen from four moments alone with their thoughts, and not taken: it chose 2 to 10 minutes in the middle and an hour at the longest, so it would have thought 9 times an hour in place of some 1,400. It was late for what it had meant to look at in 11 of 30 (bar: none). And its thoughts were no newer by it: held against as many earlier ones, 62 of 100 with the pause and 60 without. *What it does have to wait for is its own head, and never longer: [thought.md](thought.md), "It waits until it has seen what it turned to".*
 
-**Since 30 December it thinks only when something is new** (the product owner, #13196), with people there too: [thought.md](thought.md), "It asks its model only when something is new". No pause is chosen, and no clock begins a thought.
+**Since 30 December, by the product owner's word (#13196):** *"decide when to call qwen […] so that we call qwen exactly when we need qwen to understand without wasteful llm call and lamp still fully aware understand the environment around it via all its sensors with no lagging."* The page they were shown, in short:
+
+> The lamp notices everything by itself, all the time. It asks our Qwen only to understand something new, or to decide about something it was waiting for.
+
+| | |
+|---|---|
+| **notice** | its senses, always, without our Qwen |
+| **look** | "what is new here?", one spot, small: only where it is unlike what it has understood of it |
+| **think** | the whole thought: only for what it always waits for, what a thought said it waits for, and when that said it looks up again |
+
+How it is built stands in [thought.md](thought.md), "It asks its model only to understand something new". Not built yet: a list of what happened that holds what a look found and what changed (`happened`), the look's fixed fields, a spot known again wherever it lies in the picture, and skills' own waits. **What it can't do:** what it was sure of
+and got wrong stays wrong until something makes it look. *What follows is the page of 28 December, for how it came about.*
 
 As of 28 December 2026, on `first/brain-v3`.
 
@@ -60,7 +71,7 @@ So it has a good sense of it. It isn't sure enough to be trusted where somebody 
 3. **It wakes late or not at all.** Then it is a dead lamp until something touches it.
 4. **It thinks less, so it finds less.** Things it would have wondered about alone don't come. In the night above there was nothing of the kind to lose, and one night is little.
 
-*What doesn't depend on it:* "Hey Lamp" and its answers, timers and reminders, which skill fits the moment, the light, its breathing and small idle moves. They are asked or run apart from its thoughts.
+*What doesn't depend on it:* "Hey Lamp" and its answers, timers and reminders, the light, its breathing and small idle moves. They are asked or run apart from its thoughts. Which skill fits the moment is a question of its own as well, and since 30 December it comes behind a thought that has come whole, once for each at most ([thought.md](thought.md)).
 
 ## Three ways
 
