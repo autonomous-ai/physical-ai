@@ -13,10 +13,10 @@ Each who came or left, whether a face was in view within a minute of it (of the 
 
 | when | | a face | its occasion began |
 |---|---|---|---|
-| 30., 12:40:31 | arrived | yes | 30., 12:40:31 |
-| 30., 12:42:41 | left | yes | 30., 12:42:41 |
-| 30., 13:04:29 | arrived | yes | 30., 13:04:29 |
-| 30., 13:06:15 | left | yes | 30., 13:06:15 |
+| (time left out) | arrived | yes | (time left out) |
+| (time left out) | left | yes | (time left out) |
+| (time left out) | arrived | yes | (time left out) |
+| (time left out) | left | yes | (time left out) |
 
 **4 of the 4 occasions with a face in view.** One without is a case only if somebody in the room says so.
 
