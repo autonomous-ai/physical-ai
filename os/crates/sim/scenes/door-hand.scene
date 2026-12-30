@@ -1,0 +1,39 @@
+# The door (#13196, 30 December, the page's version 3): two people talk with each other for a minute, and nobody needs a thought for it. Then a hand on its
+# head: the thought that begins is told of the hand, at once, and isn't one of several about the talk. A thought takes three seconds, as on a lamp.
+# Run it with `pai-sim run DIR --brain --thought-script door.thought.json`.
+0:05 arrive
+0:08 sit
+0:12 look away
+0:13 talk 1:18
+0:14 say did you see the mail
+0:16 say not yet, later
+0:18 say the meeting has moved
+0:20 say to when
+0:22 say to three, I think
+0:24 say fine by me
+0:26 say do you want a coffee
+0:28 say yes please
+0:30 say with milk
+0:32 say a little
+0:34 say here you go
+0:36 say the printer is jammed
+0:38 say what, again
+0:40 say again
+0:42 say I'll call them
+0:44 say good idea
+0:46 say lunch at one
+0:48 say sure
+0:50 say where
+0:52 say the usual place
+0:54 say they've changed the menu
+0:56 say have they
+0:58 say there is a soup now
+1:00 say what kind
+1:02 say tomato, I think
+1:04 say I'd rather have the rice
+1:06 say me too
+1:08 say then rice it is
+1:10 say shall we ask Tom
+1:12 say if he's back by then
+1:15 pat 1:16
+1:35 end

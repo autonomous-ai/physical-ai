@@ -1,0 +1,5 @@
+# The door (#13196, 30 December, the page's version 3): somebody sits there, nothing happens, and the last thought waits for nothing. Nothing begins another.
+# Run it with `pai-sim run DIR --brain --thought-script door.thought.json`.
+0:05 arrive
+0:08 sit
+2:00 end
