@@ -4343,9 +4343,10 @@ impl Mind {
                     // The first light mark is this one. Asked in the words before it, it is taken back: still waiting for its
                     // phrase, it would come on over theirs. Not yet written, it isn't asked ([`Answer::set_light`]).
                     if name == acts::LIGHT && result["ok"] == true {
-                        let marked = std::mem::take(&mut answer.lit);
-                        answer.set_light = marked.is_empty();
-                        for mark in marked {
+                        // The marks behind that one go on, as they do behind the call.
+                        let first = std::mem::take(&mut answer.lit).into_iter().next();
+                        answer.set_light = first.is_none();
+                        if let Some(mark) = first {
                             self.take_back(&mark).await;
                         }
                     }

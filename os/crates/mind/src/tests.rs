@@ -26296,6 +26296,14 @@ async fn no_light_mark_lies_over_the_light_it_has_just_set_for_them() {
             1,
         ),
         ("[nod] Sure.", "", true, vec!["nod"], 0),
+        // The story told first, and theirs set at its end.
+        (
+            "[warm] Long ago there was a lamp. [dim] And it was night.",
+            "",
+            true,
+            vec!["warm", "dim"],
+            1,
+        ),
         // Refused: its own light is all they get.
         ("[warm] Warmer it is.", "", false, vec!["warm"], 0),
     ] {
@@ -26328,13 +26336,14 @@ async fn no_light_mark_lies_over_the_light_it_has_just_set_for_them() {
         assert!(heard.unwrap().decision.said);
         let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
         assert_eq!(asked, left, "{first} / {then} {taken}");
-        // What was marked before the call is taken back by its own name.
+        // The first one marked before the call is taken back by its own name, and it alone.
         let marks = stage.requests.lock().unwrap();
-        let warm = marks.iter().filter(|one| one.action.what == "warm");
-        let warm: Vec<String> = warm.map(|one| format!("goal-{}", one.id)).collect();
         let unsaid = stage.unsaid.lock().unwrap();
-        let taken_back = unsaid.iter().filter(|one| warm.contains(one)).count();
-        assert_eq!(taken_back, back, "{first} / {then} {taken}");
+        let gone = marks
+            .iter()
+            .filter(|one| unsaid.contains(&format!("goal-{}", one.id)));
+        let gone: Vec<&str> = gone.map(|one| one.action.what.as_str()).collect();
+        assert_eq!(gone, vec!["warm"; back], "{first} / {then} {taken}");
     }
 }
 
