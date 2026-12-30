@@ -5264,6 +5264,7 @@ async fn what_waits_for_the_music_to_stop_is_asked_as_it_stops() {
             back: pai_msgs::memory_asked::TakeBack::of(Some("p-ana"), 7),
             what: "what they asked you to do once".into(),
             waits: "\"when the music stops\". Asked by them, 1 min ago.".into(),
+            since_ms: None,
         }],
         world: json!({"people": [], "heard": heard}),
         ..awake()
@@ -15480,6 +15481,7 @@ async fn what_they_wait_for_is_asked_again_when_nobody_answered() {
             back: pai_msgs::memory_asked::TakeBack::of(Some("p-ana"), 7),
             what: "what they asked you to do once".into(),
             waits: "\"When I'm back\". Asked by them, 45 min ago.".into(),
+            since_ms: None,
         }],
         ..awake()
     };
