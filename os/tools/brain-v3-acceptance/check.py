@@ -4537,7 +4537,8 @@ NOD_WITHIN_US = 5_000_000  # Behind their line: the answer, the look to who aske
 
 def scene_door_nod(messages, report, args, requests):
     """A nod they asked for and its voice made: one nod, soon and with no word, and the thought behind the talk is told whose it was."""
-    lines, over = [m for m in heard_lines(messages) if "just nod" in m.payload["text"].lower()], events(messages, "conversation_over")
+    lines = [m for m in heard_lines(messages) if "just nod" in m.payload["text"].lower()]
+    over = [m for m in events(messages, "conversation_over") if lines and m.at_us > lines[0].at_us]  # Of this talk, not of one before it.
     nods = [m for m in on(messages, "robot/outcome") if "nod" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
     if not (need(report, lines, "the-line", "\"just nod\"") and need(report, nods, "nodded", "a nod that was made") and need(report, over, "talk-over", "`world/events` conversation_over")):
         return
@@ -4550,9 +4551,9 @@ def scene_door_nod(messages, report, args, requests):
     during, behind = between(asks, lines[0].at_us, over[0].at_us), between(asks, over[0].at_us, over[0].at_us + 10_000_000)
     report.check(not during, "talk-asks-nobody", f"{len(during)} thought(s) from the line to the end of the talk, none wanted")
     if report.check(bool(behind), "thought-behind-it", f"{len(behind)} thought(s) within 10 s behind the talk"):
-        told = [line for line in newest_text(behind[0]).splitlines() if "your act" in line and "nod" in line]
-        report.check(any(DONE_FOR_THEM in line for line in told), "told-whose", f"it's told of the nod in {len(told)} line(s)"
-                     + (", as its voice's, for them" if any(DONE_FOR_THEM in line for line in told) else ", and not that it was for them"))
+        told = [line for line in newest_text(behind[0]).split("\\n") if "your act" in line and "nod" in line]
+        bare = [line for line in told if DONE_FOR_THEM not in line]
+        report.check(bool(told) and not bare, "told-whose", f"it's told of the nod in {len(told)} line(s), {len(bare)} without that it was its voice's, for them")
 
 
 def scene_door_kept(messages, report, args, requests):
