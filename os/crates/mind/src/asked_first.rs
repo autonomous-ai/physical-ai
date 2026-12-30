@@ -754,7 +754,8 @@ pub fn declared(mut function: Value) -> Value {
 
 /// Whether what it waited for is over, by what was said since (`over`, `on`).
 const OVER: &str = include_str!("waits_over.md");
-/// What it waits for after an answer, with nothing open before it.
+/// What it waits for after an answer, with nothing open before it. Behind the words that asked for it: with those not asked
+/// for, "It's a soft warm glow, like a candle" was a riddle to it, though nobody had begun one (30 Dec, #13196).
 const NEW: &str = include_str!("waits_new.md");
 /// The same with something open, which hasn't ended.
 const STILL: &str = include_str!("waits_still.md");
@@ -991,8 +992,13 @@ async fn waits_after(
     };
     // Too long for `talk/state`, it is none in any case.
     let ask = Ask::line(question, &told, Vec::new()).of("what it waits for", 200);
-    let Some(what) = whole_of(model.ask(ask)).await else {
+    let Some(text) = written(model.ask(ask)).await else {
         return outlives.filter(|_| on);
+    };
+    // Something new stands behind the words that asked for it ([`NEW`]).
+    let what = match on {
+        true => one_line(&text),
+        false => one_line(text.trim().lines().last().unwrap_or_default()),
     };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
     let what = what.trim().trim_matches(['"', '.']).trim().to_owned();
@@ -1033,12 +1039,21 @@ async fn waits_after(
 }
 
 /// All that `pieces` write, on one line; none of an answer that failed.
-pub(crate) async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
+pub(crate) async fn whole_of(pieces: mpsc::Receiver<Piece>) -> Option<String> {
+    written(pieces).await.map(|text| one_line(&text))
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// All that `pieces` write, as it is; none of an answer that failed.
+async fn written(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
             Piece::Text(more) => text.push_str(&more),
-            Piece::Done => return Some(text.split_whitespace().collect::<Vec<_>>().join(" ")),
+            Piece::Done => return Some(text),
             _ => return None,
         }
     }
@@ -1056,7 +1071,7 @@ mod tests {
         use crate::model::{Scripted, Turn};
         let model = Scripted::new(
             [
-                "You are waiting for their first guess.",
+                "\"Think of an animal.\"\n\nYou are waiting for their first guess.",
                 "on",
                 "their first guess",
                 "over",
