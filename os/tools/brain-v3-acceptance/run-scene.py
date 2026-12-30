@@ -243,6 +243,8 @@ SCENES = {
                              run=(*LOOP, "--lamp-speaks", "--mind-script", ASKED_AT_A_PAUSE)),
     "need-as-it-rings": dict(file="need-as-it-rings.scene", at="10:00", speed=1,
                              run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
+    "need-and-a-call": dict(file="need-and-a-call.scene", at="10:00", speed=1,
+                            run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
     "light-at-its-lowest": dict(file="light-at-its-lowest.scene", at="10:00", speed=1,
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST,
                                      "--asked-script", os.path.join(SCENE_FILES, "light-at-its-lowest.asked.json"))),

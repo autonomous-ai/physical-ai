@@ -54,7 +54,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked", "asked-at-a-pause", "need-as-it-rings", "asked-while-writing", "light-at-its-lowest")
+SCENES += ("reminder-asked", "asked-at-a-pause", "need-as-it-rings", "need-and-a-call", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-pairs")
 SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
@@ -1342,12 +1342,20 @@ def scene_need_as_it_rings(messages, report, args, requests):
     begun = [m for m in on(messages, "hearing/turn") if m.payload.get("line") == line]
     report.check(bool(begun) and begun[0].n < due[0].n < heard[0].n, "due-in-the-line", f"it fell due at n={due[0].n}, the line heard at n={heard[0].n}")
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.n > due[0].n]
-    theirs = [m for m in said if m.payload.get("answers") == line]
+    lines = {m.payload.get("line") for m in heard}
+    theirs = [m for m in said if m.payload.get("answers") in lines]
     report.check(bool(theirs) and said[0] is theirs[0], "answered-first", f"the lamp's first words after that answer them ({ns(said[:1])})")
     text = " ".join(str(m.payload.get("text")) for m in theirs)
     report.check(any(place in text for place in places_to_turn()), "a-place-to-turn", f"with the line with a place to turn ({ns(theirs)})")
     rang = [m for m in said if m.payload.get("own") == "reminder"]
     report.check(len(rang) == 1 and bool(theirs) and rang[0].n > theirs[-1].n, "told-behind-it", f"what they set was told {len(rang)} time(s) ({ns(rang)}), and once behind it is right")
+
+
+def scene_need_and_a_call(messages, report, args, requests):
+    """The same, and they call the lamp right behind it: whichever line its answer goes by, nothing rings before that is over."""
+    heard = [m for m in on(messages, "hearing/line") if m.payload.get("final", True)]
+    if need(report, heard[1:], "call", "a second line of theirs"):
+        scene_need_as_it_rings(messages, report, args, requests)
 
 
 def scene_asked_while_writing(messages, report, args, requests):

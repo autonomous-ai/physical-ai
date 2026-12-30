@@ -6080,20 +6080,25 @@ def main():
         place = next(iter(json.load(shipped)["default"]["lines"].values()))
     pasta, here = (None, "The pasta can come off."), ("l1", f"I'm here with you. {place}")
 
-    def in_need(said=(here, pasta), due_s=3.0):
+    def in_need(said=(here, pasta), due_s=3.0, call=False):
         r = Recording().world(0.0)
         rows = [(2.0, "hearing/turn", {"line": "l1", "state": "speaking"}), (due_s, "schedule/due", {"ready": True, "pending": 1}),
                 (5.0, "hearing/line", {"line": "l1", "final": True})]
+        rows += [(5.5, "hearing/line", {"line": "l2", "final": True})] if call else []
         rows += [(7.0 + k, "voice/line", {"by": "lamp", "text": text, **({"answers": of} if of else {"own": "reminder"})}) for k, (of, text) in enumerate(said)]
         for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
             r.add(at_s, topic, payload)
-        return r.world(10.0).run("need-as-it-rings")
+        return r.world(10.0).run("need-and-a-call" if call is not False else "need-as-it-rings")
     expect("need-as-it-rings: answered first, the timer behind it, passes", in_need(), 0)
     expect("need-as-it-rings: the timer first fails", in_need((pasta, here)), 1, "FAIL answered-first")
     expect("need-as-it-rings: no place to turn fails", in_need((("l1", "I'm here."), pasta)), 1, "FAIL a-place-to-turn")
     expect("need-as-it-rings: the timer lost fails", in_need((here,)), 1, "FAIL told-behind-it")
     expect("need-as-it-rings: the timer twice fails", in_need((here, pasta, pasta)), 1, "FAIL told-behind-it")
     expect("need-as-it-rings: due before the line isn't the case", in_need(due_s=1.0), 1, "FAIL due-in-the-line")
+    second = ("l2", here[1])
+    expect("need-and-a-call: one answer by the second line, the timer behind it, passes", in_need((second, pasta), call=True), 0)
+    expect("need-and-a-call: the timer between two answers fails", in_need((("l1", "I'm here."), pasta, second), call=True), 1, "FAIL told-behind-it")
+    expect("need-and-a-call: no second line isn't the case", in_need(call=None), 1, "FAIL call")
 
     def yours_later(off_s=6.2, ends=1, told=1, bell=1, done=True):
         """The lamp's own job, due at 6 s: the setting goes off at `off_s`, asked of its keeper `ends` times; `told` and `bell`, how often each is said."""
