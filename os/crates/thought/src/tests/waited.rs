@@ -1026,7 +1026,11 @@ async fn a_word_about_what_came_while_its_voice_answers_is_its_own() {
     for (listening, said) in [("nothing", 1), ("for me: he asks about lamps", 0)] {
         let record = RECORD.replace("actions:", "waits for: laughter; again in 20\nactions:");
         let says = format!("listening: {listening}\nactions:\n- talk: say hello to who came in\n");
-        let model = Scripted::new(vec![Turn::says(&[&record]), Turn::says(&[says.as_str()])]);
+        let model = Scripted::new(vec![
+            Turn::says(&[&record]),
+            Turn::says(&[says.as_str()]),
+            Turn::says(&[&record]),
+        ]);
         let mut stream = Stream::new(model.clone(), "opening".into())
             .marked("run")
             .only_for_what_it_waits_for();
@@ -1038,7 +1042,7 @@ async fn a_word_about_what_came_while_its_voice_answers_is_its_own() {
             open: true,
             why: Some(CalledWhy::Name),
         };
-        fresh.called.push((line, called));
+        fresh.called.push((line.clone(), called));
         stream.poll(3_000_000, &plain(), fresh);
         let came = Fresh {
             begins: true,
@@ -1054,6 +1058,17 @@ async fn a_word_about_what_came_while_its_voice_answers_is_its_own() {
         let talks = (step.expect("a thought of who came").actions.iter())
             .filter(|action| action.kind == Kind::Talk);
         assert_eq!(talks.count(), said, "{listening}");
+        // Left to the talk, it's told behind it as what it is: nobody has heard it, and it sees whether it still fits.
+        let over = Fresh {
+            answered: vec![(line, crate::stream::Became::Answered)],
+            begins: true,
+            ..Fresh::default()
+        };
+        stream.poll(30_000_000, &plain(), over);
+        until_said(&mut stream, 31_000_000, &plain()).await;
+        let told = model.asked().pop().unwrap().words;
+        let nobody = "nobody has heard it";
+        assert_eq!(told.contains(nobody), said == 0, "{listening}: {told}");
     }
 }
 

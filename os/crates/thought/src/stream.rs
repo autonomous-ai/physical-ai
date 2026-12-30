@@ -1025,6 +1025,8 @@ enum What {
     Left {
         what: String,
         line: String,
+        /// Something other than that line began the thought, so it may have been of that.
+        beside: bool,
     },
 }
 
@@ -3070,7 +3072,7 @@ impl Stream {
                 |id| exchanges.contains_key(id),
             ),
             What::World(text) | What::Looked(text) => !change.matches(text),
-            What::Left { line, what } => exchanges.contains_key(line) && !change.matches(what),
+            What::Left { line, what, .. } => exchanges.contains_key(line) && !change.matches(what),
             What::Act(act) => {
                 !change.matches(&act.did.what)
                     && !change.matches(&act.did.went)
@@ -4176,8 +4178,12 @@ impl Stream {
                     }
                 }
                 What::Act(act) => act.line(past.at_us),
-                What::Left { what, line: to } => Line {
-                    came_to: vec![(self.why_left(to, voice), 1)],
+                What::Left {
+                    what,
+                    line: to,
+                    beside,
+                } => Line {
+                    came_to: vec![(self.why_left(to, voice, *beside), 1)],
                     ..line(format!("your talk: {}", quoted(what)))
                 },
             };
@@ -4249,7 +4255,10 @@ impl Stream {
     /// for, and what the voice made of it. `voice` is what the voice does with one it answers. The step's own
     /// "for me" is no word on either: it was told that its voice had answered a line said to somebody else,
     /// and wished the same again (the laptop team's busy room, 26 Dec).
-    fn why_left(&self, to: &str, voice: &str) -> String {
+    ///
+    /// One written `beside` such a line, as somebody came in or something fell, may have been of that, and "your voice answered them" reads as if it had been said (Reviewer 5 on
+    /// #13196, 30 December). So it's told that nobody has heard it, and the thought behind the talk sees whether it still fits.
+    fn why_left(&self, to: &str, voice: &str, beside: bool) -> String {
         let of = |(line, _): &&(String, Became)| line == to;
         let called = self.called.iter().find(|(line, _)| line == to);
         match (self.answered.iter().find(of), called) {
@@ -4257,6 +4266,7 @@ impl Stream {
             (Some((_, Became::Nothing)), _) => {
                 "not said, and your voice said nothing to it".to_owned()
             }
+            (Some((_, Became::Answered)), _) if beside => NOBODY_HEARD_IT.to_owned(),
             (Some((_, Became::Answered)), _) => format!("not said, your voice {voice}"),
             (None, Some((_, called))) if called.open && voice == ANSWERS_NOW => {
                 format!("not said, your voice {voice}")
@@ -7977,13 +7987,14 @@ fn its_own(
         }
         // Somebody came in, or something banged, while its voice answered them: that began this one, and it says itself that the line isn't what it is about. So the
         // word is of what came. Left to the talk, nobody ever said it, as no thought behind it is begun by the same (Radio on #13196, 30 December).
-        if beside && !for_me && action.kind == record::Kind::Talk {
+        if beside && matches!(said, Some(Listened::NotForMe)) && action.kind == record::Kind::Talk {
             return true;
         }
         theirs.extend(written);
         talks.extend((action.kind == record::Kind::Talk).then(|| What::Left {
             what: action.what.clone(),
             line,
+            beside,
         }));
         false
     });
@@ -8006,6 +8017,9 @@ fn name_the_line(record: &mut record::Record, line: &str) {
 pub const TURNED_TO_YOU: &str = "said_turned_to_you";
 /// The reasons ([`Stream::what_it_waited_for`]) a thought begins for that are something other than what was said to it. It is told their line as well, as no thought is begun by that.
 const BESIDE_THEIR_WORDS: [&str; 4] = ["event", "touch", "looked", "turned"];
+/// Of a word written beside a line its voice was answering, once that is over.
+const NOBODY_HEARD_IT: &str =
+    "not said, as your voice was busy with their question: nobody has heard it";
 /// What a called line's field says of the talk, which has the same line and is answering it.
 const VOICE_ANSWERS: &str = "your_voice_is_answering_this";
 
