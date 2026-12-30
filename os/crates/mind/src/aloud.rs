@@ -1918,10 +1918,6 @@ impl Mind {
             if said && place.is_some() {
                 return Part::Over(Said::Whole);
             }
-        } else if let Some((Went::Did, _)) = went
-            && left.trouble == Some(Trouble::Line(trouble::OFFLINE))
-        {
-            self.say_when_online_again();
         }
         Part::Over(match went {
             Some((Went::Dropped, _)) => Said::Unheard,
