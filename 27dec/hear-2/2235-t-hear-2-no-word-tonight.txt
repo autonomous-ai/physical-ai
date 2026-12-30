@@ -1,0 +1,19 @@
+1053895fc5, no_word_and_then_one.py, eleven lists, 30 Dec 19:30 to 22:16
+
+told "no word" at a pause: 431 lines; the sound went on in 31, and a word came after all in 16
+
+| it had sounded before that pause | went on | a word after all |
+|---|---:|---:|
+| up to 0.3 s | 8 | 4 |
+| 0.3 to 1 s | 12 | 6 |
+| longer | 11 | 6 |
+
+| the pause lasted at least | went on | a word after all |
+|---|---:|---:|
+| – *(told, and on within 0.3 s)* | 23 | 12 |
+| 0.3 s | 8 | 4 |
+| 1 s | 0 | 0 |
+
+from the sound's going on to the word: 5.9 s in the middle, 0.4 to 15.3. So long an answer could have begun over them
+
+NO VERDICT, fewer than 40 went on: 16 of 31, bar 1 in 20

@@ -1,0 +1,19 @@
+1053895fc5, no_word_and_then_one.py, 29 Dec 08:00 to 18:02
+
+told "no word" at a pause: 873 lines; the sound went on in 202, and a word came after all in 81
+
+| it had sounded before that pause | went on | a word after all |
+|---|---:|---:|
+| up to 0.3 s | 76 | 39 |
+| 0.3 to 1 s | 64 | 24 |
+| longer | 62 | 18 |
+
+| the pause lasted at least | went on | a word after all |
+|---|---:|---:|
+| – *(told, and on within 0.3 s)* | 156 | 68 |
+| 0.3 s | 45 | 13 |
+| 1 s | 1 | 0 |
+
+from the sound's going on to the word: 0.4 s in the middle, 0.1 to 19.0. So long an answer could have begun over them
+
+MISSED: 81 of 202, bar 1 in 20
