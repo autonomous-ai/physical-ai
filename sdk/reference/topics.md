@@ -2350,8 +2350,8 @@ Example values (made up from the type, not from a lamp):
 
 Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true` when it has, absent when nothing tracks it. The voice's reply scope needs it present and `false`
 
-- **Published by:** Voice, later the situation; the voice's provider worker, on each change and once a second
-- **Listened to by:** the policy, and Expression
+- **Published by:** `pai-bridge`, for apps. No program of the lamp says or reads it since the old voice went; nobody on the lamp since the old voice went
+- **Listened to by:** nobody
 
 Fields of `RoomState` (`crates/msgs/src/lib.rs`):
 
@@ -2694,7 +2694,7 @@ Example values (made up from the type, not from a lamp):
 
 **Said by nobody in Brain v3:** `pai-mind` says that line itself, from its own copy (`crates/care`). It was the old voice's line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, it is said by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
 
-- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
+- **Published by:** nobody since the old voice went: the line with a place to turn is `pai-mind`'s own (`pai-care`), and that the lamp keeps still goes by `world/state`'s `signals.in_need_us`. It was the voice's own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
 - **Listened to by:** pai-mind; pai-body, for `still`
 
 Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
