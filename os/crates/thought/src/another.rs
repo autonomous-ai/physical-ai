@@ -216,10 +216,8 @@ const STILL_FOR_US: u64 = 3_000_000;
 const SECOND_US: u64 = 1_000_000;
 
 /// What the camera shows, held against what it showed the last thought.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Pictures {
-    /// How little differs from one second to the next where nothing moves.
-    still: usize,
     /// The one the last thought was shown.
     had: Option<Grey>,
     /// The newest, and when it was taken: nothing in it where it can't be read.
@@ -228,29 +226,9 @@ pub struct Pictures {
     before: Option<(u64, Grey)>,
     /// When something last moved.
     moved_us: u64,
-    /// When nothing had moved for a while the last time, or the first was seen.
-    rested_us: Option<u64>,
-}
-
-impl Default for Pictures {
-    fn default() -> Self {
-        Self::still_at_most(STILL)
-    }
 }
 
 impl Pictures {
-    /// For whom nothing moves while at most so many cells differ in a second.
-    pub fn still_at_most(still: usize) -> Self {
-        Self {
-            still,
-            had: None,
-            newest: None,
-            before: None,
-            moved_us: 0,
-            rested_us: None,
-        }
-    }
-
     /// Takes the one taken at `at_us`.
     pub fn sees(&mut self, at_us: u64, jpeg: &[u8]) {
         self.takes(at_us, Grey::of(jpeg));
@@ -267,17 +245,13 @@ impl Pictures {
             && (self.before.as_ref())
                 .is_none_or(|(was_us, _)| at_us.saturating_sub(*was_us) >= SECOND_US)
         {
-            let still =
-                (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) <= self.still);
+            let still = (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) == STILL);
             if !still {
                 self.moved_us = at_us;
             }
             self.before = Some((at_us, now.clone()));
         }
         self.newest = Some((at_us, grey));
-        if self.rested_us.is_none() || self.is_still() {
-            self.rested_us = Some(at_us);
-        }
     }
 
     /// A thought was shown `grey`, and is whole. Not once it is asked: one that is let go or fails has seen nothing, and what was new to it is new still.
@@ -303,12 +277,6 @@ impl Pictures {
             .is_some_and(|(at_us, _)| at_us.saturating_sub(self.moved_us) >= STILL_FOR_US)
     }
 
-    /// For how long something has moved without a rest.
-    pub fn restless_for_us(&self) -> u64 {
-        let newest = self.newest.as_ref().map(|(at_us, _)| *at_us);
-        (newest.zip(self.rested_us)).map_or(0, |(now, rested)| now.saturating_sub(rested))
-    }
-
     /// Whether it is time to see one taken at `at_us`: a second after the last one, which is all that telling whether anything moves needs.
     pub fn is_due(&self, at_us: u64) -> bool {
         (self.newest.as_ref()).is_none_or(|(was_us, _)| at_us.saturating_sub(*was_us) >= SECOND_US)
@@ -320,7 +288,7 @@ impl Pictures {
     }
 
     pub fn forget(&mut self) {
-        *self = Self::still_at_most(self.still);
+        *self = Self::default();
     }
 }
 

@@ -837,11 +837,14 @@ the day.
 - **Beside the thought:** a call of its own to the stream's model, so no step waits for it. One runs
   at a time, and one starts at most every 10 s. One with no first word in 20 s is let go.
 - **Only of a picture that is another one** (the product owner on #13196, 30 December: nothing changed, nothing sent). The lamp tells it by itself, as
-  for a thought (`another.rs`), but finer: *any* cell differs from the last picture the model answered to in this place, and nothing has moved for three seconds, at most 1 of 100 cells
-  from one second to the next. So the cheap question finds the cup, and `looked` begins the thought. While nothing differs nothing is sent, and the day is told
+  for a thought (`another.rs`), but finer: *any* cell differs from the last picture the model answered to in this place.
+  So the cheap question finds the cup, and `looked` begins the thought. It doesn't wait until nothing moves: waiting three seconds for that found 44 of 75 moments
+  among people within 5 s, asking at once finds 74, for 338 looks an hour in place of 205 (the PM, 30 December). *What gets worse:* a look can fall on a hand that hides a cup.
+  Once the hand is gone the picture is another one, so it's asked again, 10 s later at the soonest.
+  **A thing found beside a picture in which something moved is asked of once more,** beside the last one written down in which nothing did (`Describer::once_more`): the cup that
+  was there all along is no news then, and one put down behind the hand is new beside both. Only a clear no takes it back. With no such picture yet it is told as before. While nothing differs nothing is sent, and the day is told
   every 10 s that the place still shows the same, as when the model says so. An answer that can't be used is none, a place it has no picture of is asked of as before,
-  and so is each picture that can't be read. **What moves for 30 s without such a rest** (a film on a screen, a tree in the window) isn't waited for: then it
-  looks once in 30 s all the same, or a cup beside it would never be found. *What gets worse:* beside a film that cup is found up to 30 s late, and what the model once overlooked it isn't asked about again until something else changes there.
+  and so is each picture that can't be read. What the model once overlooked it isn't asked about again until something else changes there.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
