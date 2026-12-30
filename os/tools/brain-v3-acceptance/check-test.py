@@ -4838,6 +4838,7 @@ def same_ask_test():
     expect("seam-same-ask: said once, and each step told, passes", run(), 0, "PASS said-once")
     expect("seam-same-ask: whether a skill fits is no step", run(beside=[ask_of_skills(21.0, "just now: you said it")]), 0, "PASS told-unanswered")
     expect("seam-same-ask: said three times is told as a count", run(times=(10.0, 18.0, 26.0)), 0, "WARN said-again")
+    expect("seam-same-ask: words that asked nothing are told as that", run(after=told.replace("nobody has answered yet", "asked them nothing")), 0)
     expect("seam-same-ask: a step not told its own line fails", run(after="nobody has answered yet"), 1, "FAIL told-its-own-line")
     expect("seam-same-ask: an age far off fails", run(after='90 s ago, you said: "do you like the tea?" nobody has answered yet'), 1,
            "FAIL told-its-own-line")

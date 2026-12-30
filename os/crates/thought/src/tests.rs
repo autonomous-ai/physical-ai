@@ -8439,7 +8439,7 @@ async fn while_it_speaks_it_didnt_speak_last_some_time_ago() {
         let said = said.map(|at_us| Said {
             answers: None,
             at_us,
-            text: "Once there was a boat.".into(),
+            text: "Once there was a boat. Shall I go on?".into(),
             cut: false,
             heard: None,
             ask: None,
@@ -8473,6 +8473,59 @@ async fn while_it_speaks_it_didnt_speak_last_some_time_ago() {
         last.as_deref(),
         Some("You spoke last, 5 s ago, and nobody has answered yet.")
     );
+}
+
+/// Behind an "Okay. Good." nobody owes it an answer. A question further in is one, too.
+#[tokio::test]
+async fn words_that_asked_nothing_wait_for_no_answer() {
+    for (text, told) in [
+        (
+            "Okay. Good.",
+            "You spoke last, 6 s ago, and asked them nothing.",
+        ),
+        (
+            "休憩しませんか？",
+            "You spoke last, 6 s ago, and nobody has answered yet.",
+        ),
+        (
+            "Do you need a break?",
+            "You spoke last, 6 s ago, and nobody has answered yet.",
+        ),
+        (
+            "Is it done? I'd love to see it.",
+            "You spoke last, 6 s ago, and nobody has answered yet.",
+        ),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 6]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let said = crate::stream::Said {
+            answers: None,
+            at_us: 4_000_000,
+            text: text.into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: true,
+            due: false,
+        };
+        let fresh = Fresh {
+            said: vec![said],
+            ..Fresh::default()
+        };
+        stream.poll(10_000_000, &awake(), fresh);
+        let_pass(20).await;
+        let words = model.asked().last().unwrap().words.clone();
+        assert!(words.contains(told), "{words}");
+        // The page of the day takes the words along, and not what they were.
+        stream.paged(11_000_000);
+        for at_us in [12_000_000, 20_000_000, 20_000_001] {
+            stream.poll(at_us, &awake(), Fresh::default());
+            let_pass(20).await;
+        }
+        let words = model.asked().last().unwrap().words.clone();
+        let later = told.replace("6 s", "16 s");
+        assert!(words.contains(&later), "{words}");
+    }
 }
 
 /// The ears made words of the lamp's own motor, and a second later it is said that nobody spoke: the quiet goes on from where it was,

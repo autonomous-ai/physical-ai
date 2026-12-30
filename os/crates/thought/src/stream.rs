@@ -972,6 +972,14 @@ pub struct Again {
     pub words: Option<String>,
 }
 
+/// What is told of its last words where no question was in them.
+const ASKED_NOTHING: &str = "asked them nothing";
+
+/// One further in is a question too: what comes behind it may go on. By each script's own mark, as in `pai-mind` (`for_me.rs`).
+fn has_a_question(words: &str) -> bool {
+    words.contains(['?', '？', '؟'])
+}
+
 /// One line the lamp said, as `voice/line` gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {
@@ -2605,6 +2613,8 @@ pub struct Stream {
     spoke_own: bool,
     /// The scheduled call that nobody has answered, as this look has it ([`Stream::unanswered`]): a sleeper hasn't been told.
     unanswered_call: Option<u64>,
+    /// No question was in those words ([`has_a_question`]), and they were no wake-up call. Kept with their time, as the words themselves go with the page of the day.
+    asked_nothing: bool,
     /// The latest scheduled call a step has asked to repeat. A step that
     /// chooses to wait leaves the same observation for the next one.
     called_again_us: u64,
@@ -2952,6 +2962,7 @@ impl Stream {
             voice_us: None,
             spoke_own: false,
             unanswered_call: None,
+            asked_nothing: false,
             called_again_us: 0,
             heard_us: None,
             once: Vec::new(),
@@ -3279,6 +3290,7 @@ impl Stream {
             .max_by_key(|said| said.at_us);
         self.spoke_us = newest.map(|said| said.at_us);
         self.spoke_own = newest.is_some_and(|said| said.own);
+        self.asked_nothing = newest.is_some_and(|said| !has_a_question(&said.text));
         let stays = |ask: &pai_msgs::ActRequest| {
             let action = &ask.action;
             ask.withheld.is_none()
@@ -4584,6 +4596,8 @@ impl Stream {
             }
         }
         self.spoke_own |= self.spoke_us == Some(call_us);
+        // Whoever slept through it still owes a sign.
+        self.asked_nothing &= self.spoke_us != Some(call_us);
     }
 
     /// The whole moment the model is told.
@@ -4781,10 +4795,15 @@ impl Stream {
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
             let own = self.spoke_own || self.unanswered_call == Some(said);
+            // Behind an "Okay. Good." nobody owes one either: told so, it asked once more what they had just settled (Reviewer 4 and the PM on #13270, 31 December).
+            let waits = match self.asked_nothing && self.unanswered_call != Some(said) {
+                true => ASKED_NOTHING,
+                false => "nobody has answered yet",
+            };
             text.push_str(&match (own, last) {
-                (true, true) => format!("You spoke last, {when}, and nobody has answered yet.\n"),
+                (true, true) => format!("You spoke last, {when}, and {waits}.\n"),
                 (true, false) => format!(
-                    "You spoke {when}, and nobody has answered yet: what you heard since wasn't said to you.\n"
+                    "You spoke {when}, and {waits}: what you heard since wasn't said to you.\n"
                 ),
                 (false, true) => format!(
                     "The last words here, {when}, were said in your voice for a timer, a skill or a computer.\n"
@@ -6658,6 +6677,7 @@ impl Stream {
             if self.spoke_us <= Some(said.at_us) {
                 self.spoke_us = Some(said.at_us);
                 self.spoke_own = said.own && !said.due;
+                self.asked_nothing = !has_a_question(&said.text);
             }
             self.happens(now_us, said.at_us, What::Said(said));
         }
