@@ -1,0 +1,36 @@
+in it: act/progress 631, call/pause 120, call/verdict 149, hearing/line 285, hearing/turn 6204, mind/decision 50, speaker/played 4732, voice/saying 132
+12 answers heard, 12 of them with the moment their sound came
+heard over a second after the ask: 5 of 12; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 5 of 12 where nothing of its own did
+from the ask until its sound is here: the middle 282 ms, nine in ten 377
+from there until it is heard: the middle 165 ms, nine in ten 5606
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 4 | 4 | 1487 | 10190 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 4 | 1 | 378 | 2970 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 1 | 1 | 140 | 1117 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 3, for the lamp 1
+stood still over 0.2 s for a line without a word in the end: 3; a person in it by the ears, of a hundred: 50 and more 2, less 0, not said 1  [100, 100]
+
+the longest:
+  10:42:03  292 + 13187 ms: they talk 10190, not judged 2970  (no words)  asked for 2 times  af9.16b51d-801-p2-s1
+  10:36:26  267 + 5606 ms: they talk 5160, not judged 430  (for the lamp)  f7daf9.16b51d-695-s1
+  10:40:54  377 + 2077 ms: they talk 1590, not judged 470  (no words)  f7daf9.16b51d-792-s1
+  10:37:37  269 + 1427 ms: they talk 900, not judged 500  (no words)  f7daf9.16b51d-731-s1
+  10:45:34  236 + 1117 ms: nothing 1117  f7daf9.16b51d-860-s1
+  10:39:26  371 + 165 ms: nothing 125  (no words)  f7daf9.16b51d-765-s1
+  10:42:49  346 + 140 ms: not judged 120  (no words)  f7daf9.16b51d-809-s1
+  10:44:35  260 + 134 ms: nothing 134  f7daf9.16b51d-843-s1
+  10:46:11  446 + 124 ms: nothing 124  f7daf9.16b51d-871-s1
+  10:43:31  242 + 40 ms:   f7daf9.16b51d-827-s1
+  10:40:14  261 + 16 ms:   f7daf9.16b51d-785-s1
+  10:46:33  282 + 13 ms:   f7daf9.16b51d-892-s1
+
+4 answers stood still over 0.2 s for 4 lines; for more than one line: 0
+| the line was in the voice of | lines | stood still, s, all | in the end for the lamp | for somebody else | no words | never judged | the line lasted, s, middle | known that it needn't wait, s after it began, middle | under 1.2 s long |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| whoever asked | 3 | 9.1 | 1 | 0 | 2 | 0 | 7.3 | 7.6 | 0 |
+| no number | 1 | 13.2 | 0 | 0 | 1 | 0 | 13.7 | 14.0 | 0 |

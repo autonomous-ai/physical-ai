@@ -1,0 +1,36 @@
+in it: act/progress 535, call/pause 2586, call/verdict 2431, hearing/line 4528, hearing/turn 16513, mind/decision 47, speaker/played 3463, voice/saying 83
+12 answers heard, 12 of them with the moment their sound came
+heard over a second after the ask: 3 of 12; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 3 of 12 where nothing of its own did
+from the ask until its sound is here: the middle 292 ms, nine in ten 346
+from there until it is heard: the middle 155 ms, nine in ten 1466
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 1 | 1 | 118 | 1150 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 4 | 3 | 330 | 1660 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 101 | 157 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 2, for somebody else 2
+stood still over 0.2 s for a line without a word in the end: 2; a person in it by the ears, of a hundred: 50 and more 0, less 2, not said 0  [4, 45]
+
+the longest:
+  09:19:54  285 + 2817 ms: not judged 1660, they talk 1150  (for somebody else)  c4d64.145743-1826-s1
+  09:24:14  291 + 1466 ms: not judged 1450  (for somebody else)  c4d64.145743-1977-s1
+  08:55:02  312 + 744 ms: not judged 510, they talk 160, nothing 74  (no words)  c4d64.145743-1339-s1
+  10:03:07  339 + 354 ms: not judged 340  (no words)  c4d64.145743-2712-s1
+  09:18:20  260 + 157 ms: nothing 157  c4d64.145743-1749-s1
+  09:28:48  247 + 155 ms: nothing 155  c4d64.145743-2218-s1
+  10:18:58  346 + 153 ms: nothing 153  c4d64.145743-3653-s1
+  09:18:27  442 + 152 ms: nothing 152  c4d64.145743-1760-s1
+  08:54:39  292 + 151 ms: nothing 151  c4d64.145743-1328-s1
+  09:29:20  278 + 150 ms: nothing 150  c4d64.145743-2232-s1
+  09:22:57  286 + 146 ms: they talk 106  c4d64.145743-1933-s1
+  09:00:43  295 + 146 ms: nothing 146  c4d64.145743-1348-s1
+
+4 answers stood still over 0.2 s for 4 lines; for more than one line: 0
+| the line was in the voice of | lines | stood still, s, all | in the end for the lamp | for somebody else | no words | never judged | the line lasted, s, middle | known that it needn't wait, s after it began, middle | under 1.2 s long |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| whoever asked | 1 | 2.8 | 0 | 1 | 0 | 0 | 5.9 | 5.3 | 0 |
+| no number | 3 | 2.5 | 0 | 1 | 2 | 0 | 0.8 | 0.8 | 2 |
