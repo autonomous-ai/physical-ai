@@ -6,13 +6,15 @@ usage: calls.py MERGE...       each of these merges by itself
 One side gives a function one more argument, or a struct one more field; the other side brings a use of the old form, in another place. Git joins
 the two without a clash, and nothing builds. This reads git alone and builds nothing, in the crates that both sides changed.
 - **a call**: `f(..)` with a number of arguments that no function `f` of that crate takes.
-- **a field**: `Name { .. }` without one of the fields of that crate's `Name`, and without `..`.
+- **a field**: `Name { .. }` without one of the fields of that crate's `Name`, or of the message `Name` of `pai-msgs`, and without `..`. Every program
+  fills in messages by hand, its tests above all: so where one side changed `pai-msgs`, the crates that the other changed are read as well.
 Only what neither side has by itself is told, so whatever this reads wrongly in both is left out. It knows no types, so a hit is a place to look
 at. And no hit is no proof: a changed type, a macro or a call into another crate it doesn't see. Only the build does.
 Exit: 0 nothing, 1 hits, 2 it couldn't look."""
 import collections, concurrent.futures, re, subprocess, sys
 
 OUT = re.compile(r'//[^\n]*|/\*.*?\*/|b?r(#*)".*?"\1|b?"(?:\\.|[^"\\])*"|b?\'(?:\\[^\n]{1,8}?|[^\\\'\n])\'', re.S)
+MESSAGES = "os/crates/msgs"
 NO_CALLS = {"if", "while", "match", "for", "in", "return", "fn", "let", "move", "Some", "Ok", "Err", "loop", "else"}
 
 
@@ -47,20 +49,27 @@ def parts(text, at):
     return None
 
 
-def misfits(files):
-    """{(path, what): line} of one crate, given as {path: text}."""
+def structs(files):
+    """{name: [its fields, ...]} of one crate's bare code."""
+    has = collections.defaultdict(list)
+    for text in files.values():
+        for hit in re.finditer(r"\bstruct\s+(\w+)[^;{(]*\{", text):
+            its = parts(text, hit.end() - 1)
+            names = [re.match(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:r#)?(\w+)\s*:", one) for one in its or []]
+            has[hit[1]].append({name[1] for name in names if name})
+    return has
+
+
+def misfits(files, messages):
+    """{(path, what): line} of one crate, given as {path: text}, beside the structs of `pai-msgs`."""
     files = {path: bare(text) for path, text in files.items()}
-    takes, has = collections.defaultdict(set), collections.defaultdict(list)
+    takes, has = collections.defaultdict(set), {**messages, **structs(files)}
     for text in files.values():
         for hit in re.finditer(r"\bfn\s+(\w+)\s*(?:<[^({;]*?>)?\s*\(", text):
             its = parts(text, hit.end() - 1)
             if its is not None:
                 me = bool(its) and re.match(r"\s*(?:&\s*(?:'\w+\s+)?)?(?:mut\s+)?self\b", its[0]) is not None
                 takes[hit[1]].add((len(its), me))
-        for hit in re.finditer(r"\bstruct\s+(\w+)[^;{(]*\{", text):
-            its = parts(text, hit.end() - 1)
-            names = [re.match(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:r#)?(\w+)\s*:", one) for one in its or []]
-            has[hit[1]].append({name[1] for name in names if name})
     found = {}
     for path, text in files.items():
         own = {name for two in re.findall(r"\blet\s+(?:mut\s+)?([a-z_]\w*)|\b([a-z_]\w*)\s*:\s*(?:&\s*)?(?:mut\s+)?(?:impl|dyn)\b", text) for name in two}
@@ -123,13 +132,17 @@ def of(merge):
         sys.exit(2)
     base = git("merge-base", *parents).strip()
     changed = [{crate(path) for path in git("diff", "--name-only", base, side).split("\n") if path.endswith(".rs")} for side in parents]
-    crates = sorted(changed[0] & changed[1])
+    crates = changed[0] & changed[1]
+    for mine, theirs in (changed, changed[::-1]):
+        crates |= theirs if MESSAGES in mine else set()
+    crates = sorted(crates)
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        first, second, joined = pool.map(lambda commit: read(commit, crates), (*parents, merge))
+        first, second, joined = pool.map(lambda commit: read(commit, sorted({*crates, MESSAGES})), (*parents, merge))
+    messages = [structs({path: bare(text) for path, text in side[MESSAGES].items()}) for side in (first, second, joined)]
     hits = []
     for one in crates:
-        known = set(misfits(first[one])) | set(misfits(second[one]))
-        hits += [(path, line, said) for (path, said), line in misfits(joined[one]).items() if (path, said) not in known]
+        known = set(misfits(first[one], messages[0])) | set(misfits(second[one], messages[1]))
+        hits += [(path, line, said) for (path, said), line in misfits(joined[one], messages[2]).items() if (path, said) not in known]
     return sorted(hits)
 
 

@@ -83,6 +83,22 @@ class Merged(unittest.TestCase):
         code, said = self.one_side_each(NOTHING, "fn lit(on: bool, level: u8) {}\n", "fn see() {\n    let lit = |n: u32| n;\n    lit(3);\n}\n")
         self.assertEqual(code, 0, said)
 
+    def test_a_message_of_another_crate_without_its_new_field(self):
+        """30 December 2026: a list's entry got two fields in `pai-msgs`, and a test in `pai-skills` filled one in by hand."""
+        def tree(message, use):
+            path = os.path.join(self.folder.name, "os/crates/msgs/src/lib.rs")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as file:
+                file.write("pub " + message)
+            return self.tree(use, NOTHING)
+        for use, code in (("fn keep() {\n    see(pai_msgs::Kept {\n        say,\n        again: 0,\n    });\n}\n", 1), ("struct Kept {\n    say: u8,\n}\nfn keep() {\n    see(Kept { say });\n}\n", 0)):
+            root = self.git("commit-tree", tree(KEPT, NOTHING), "-m", "base")
+            wider = self.git("commit-tree", tree(MARKED, NOTHING), "-p", root, "-m", "side")
+            uses = self.git("commit-tree", tree(KEPT, use), "-p", root, "-m", "side")
+            got, said = self.run_on(self.git("commit-tree", tree(MARKED, use), "-p", wider, "-p", uses, "-m", "join"))
+            self.assertEqual(got, code, said)
+            self.assertEqual("`Kept` is filled in without `gave_way`" in said, code == 1, said)
+
     def test_what_is_no_merge(self):
         code, said = self.run_on(self.git("commit-tree", self.tree(ROOM, NOTHING), "-m", "alone"))
         self.assertEqual(code, 2, said)
