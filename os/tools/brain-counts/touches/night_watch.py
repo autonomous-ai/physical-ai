@@ -9,8 +9,11 @@ FOLDER holds the thinking's own record, `day.*.jsonl`; BUS as for `nobody.py`, w
 missing. No model is asked, nothing is started or written. It prints counts, times of day, and codes of our own (what was new, events, names of acts): **no
 word that anybody said or the lamp wrote.** `--empty`: the room is known to have been empty, whatever the lamp believed.
 
-- **A thought** is a row `asked` of the stream with `new` in it, `round` 1; what began it is that word, with the events that always begin one beside `event`. A small look's question has no `new`
-  and is counted apart. *"Nobody there"* is the world it was told (`here.someone` false).
+- **A thought** is a row `asked` of the stream with `new` in it, `round` 1; what began it is that word, with the events that always begin one beside `event`. *"Nobody there"* is the world it was
+  told (`here.someone` false). A small look's question stands there too, with `cause` `look`, and is none.
+- **What the small look finds** (the PM, 31 Dec, 1:20: "in the empty room the small look sees people who aren't there"): of the looks that had an older picture beside them (`new` `another`) how many
+  name a thing as new, gone, moved or changed, or somebody as come or left, read as the lamp reads it (`describe::read`); and how many write a person into the picture. **With `--empty` each of these
+  is wrong.** Our own words for it alone are printed, never what it was.
 - **What it did:** the acts, looks, lights, remarks and skills that its answer asks for, by our names of them. What the body really did stands on `act/progress`, by who asked.
 - **In a window shorter than an hour** the bar of 40 goes by the rate. While a list of ours speaks to the lamp nobody is there and yet it's spoken to: only a stretch with nothing played says something about "alone".
 - **A look round** is an act whose name says scan, around, round, peek or search. Two of them, the second beginning within three minutes of the first, are "one after another" (`AFTER_S`).
@@ -32,6 +35,9 @@ HEAD, HOUR, MOST, AFTER_S, SAME_DEG, MOVE_DEG, STEP_S, AGAIN_S = ("head_pitch", 
 ROUND, DANCE = re.compile(r"scan|a?round|peek|search", re.I), re.compile(r"danc|529|groov|boogie", re.I)
 LINE = re.compile(r"^- *([a-z_ ]+?) *: *([^\n]*)", re.M)
 NAMED = ("act", "look", "light", "body", "skill")
+SAID = re.compile(r"^\W*(changed|thing|who|doing|seen)\W*:\s*(.*)$", re.I)
+SOMEBODY = re.compile(r"\b(?:somebody|someone|persons?|people|man|men|woman|women|they|he|she|him|her|his|their|hands?|arms?|face|hair)\b", re.I)
+NOBODY = re.compile(r"\b(?:nobody|no one|no-one|no (?:\w+ )?(?:person|people|one|hands?|face)|without (?:a |any )?(?:person|people|anybody|anyone)|empty of people)\b", re.I)
 
 
 def of(row, *path):
@@ -69,6 +75,16 @@ def deeds(text):
     return out
 
 
+def look_said(text):
+    """What a small look's answer names, by its own form: (its word for a thing, its word for somebody, whether a person is in what it wrote down)."""
+    said = {label.lower(): rest.strip() for label, rest in (found.groups() for found in map(SAID.match, (text or "").splitlines()) if found)}
+    if said.get("changed", "").lower().startswith("no"):
+        return "", "", None
+    word = lambda label, form: next((one for one in form if re.match(rf"\W*{one}\b", said.get(label, ""), re.I)), "")  # noqa: E731
+    seen = said.get("seen")
+    return word("thing", ("new", "gone", "moved", "changed")), word("who", ("came", "left")), None if not seen else bool(SOMEBODY.search(NOBODY.sub("", seen)))
+
+
 def thoughts(folder, inside):
     worlds, asked, found, looks = {}, {}, [], []
     for row in day_rows(folder):
@@ -77,14 +93,19 @@ def thoughts(folder, inside):
             world = of(row, "words", "world")
             worlds[name] = of(json.loads(world) if isinstance(world, str) else world, "here", "someone")
         elif what == "asked" and of(row, "facts", "round") in (1, None) and inside(at):
+            if of(row, "facts", "cause") == "look":
+                asked[name] = one = {"at": at, "beside": row["facts"].get("new") == "another", "said": None}
+                looks.append(one)
+                continue
             if of(row, "facts", "new") is None:
-                looks.append(at)
                 continue
             asked[name] = one = {"at": at, "new": row["facts"]["new"], "events": row["facts"].get("events") or [], "someone": worlds.pop(name, None), "does": None, "took": None}
             found.append(one)
+        elif what == "answered" and name in asked and of(row, "facts", "ended") == "whole" and "said" in asked[name]:
+            asked[name]["said"] = look_said(of(row, "words", "text"))
         elif what == "answered" and name in asked and of(row, "facts", "ended") == "whole":
             asked[name].update(does=deeds(of(row, "words", "text")), took=at - asked[name]["at"])
-    return sorted(found, key=lambda one: one["at"]), sorted(looks)
+    return sorted(found, key=lambda one: one["at"]), sorted(looks, key=lambda one: one["at"])
 
 
 def most_in(times, long):
@@ -160,6 +181,13 @@ def show(found, looks, body, first, last, empty):
     else:
         rounds = [one["at"] for one in alone for kind, name in one["does"] or () if kind in ("act", "look", "body") and ROUND.search(name)]
         dances = [name for one in alone for _, name in one["does"] or () if DANCE.search(name)]
+    whole = [one["said"] for one in looks if one["said"]]
+    beside = [one["said"] for one in looks if one["said"] and one["beside"]]
+    finds = [said for said in beside if said[0] or said[1]]
+    wrote = [said[2] for said in whole if said[2] is not None]
+    by = collections.Counter(word for said in finds for word in said[:2] if word)
+    print(f"\n**small looks: {len(looks)}, {len(looks) / hours:.0f} an hour, {len(whole)} whole; {len(beside)} had an older picture beside them, {len(finds)} of these found something** ({', '.join(f'{word} {n}' for word, n in by.most_common()) or 'nothing'}); "
+          f"**a person written into {sum(wrote)} of {len(wrote)}{'. The room was empty: each of these is wrong' if empty else ''}**; thoughts begun by `looked`: {sum(one['new'] == 'looked' for one in alone)}")
     gaps = [b - a for a, b in zip(rounds, rounds[1:])]
     out["rounds"], out["dances"] = not any(gap <= AFTER_S for gap in gaps) and (not gaps or statistics.median(gaps) >= 600), not dances
     print(f"\n**looks round: {len(rounds)}, {sum(gap <= AFTER_S for gap in gaps)} within three minutes of the one before, {f'{statistics.median(gaps) / 60:.0f} min apart in the middle' if gaps else 'no two'}: {say(out['rounds'])}; dances {len(dances)}: {say(out['dances'])}**")
@@ -197,7 +225,11 @@ def test():
     for n in range(30):  # A calm two hours: a thought each four minutes, a glance with each fifth, the base turned a little further each time.
         think(began + 240 * n, "looks up", "actions:\n- look: left" if n % 5 == 0 else "actions: none")
     think(began + 100, "event", "actions: none", ["sudden_sound"], True)
-    rows.append({"by": "stream", "id": "look-1", "what": "asked", "at_ms": int((began + 5) * 1000), "facts": {}, "words": {}})
+    said = ("changed: no", "changed: yes\nthing: moved, a secret\nwho: no\nseen: A desk, nobody there.", "changed: yes\nthing: no\nwho: came, a secret\nseen: Somebody at the desk.", "seen: A desk with no person at it.")
+    for n, text in enumerate(said):
+        head = {"by": "stream", "id": f"l-{n}-look", "at_ms": int((began + 5 + n) * 1000)}
+        rows += [{**head, "what": "asked", "facts": {"round": 1, "cause": "look", "new": "never seen" if n == 3 else "another", "events": []}, "words": {}},
+                 {**head, "what": "answered", "facts": {"round": 1, "ended": "whole"}, "words": {"text": text}}]
     turned = lambda t: 10.0 * (t // 1200)  # noqa: E731
     for t in range(0, 7200):
         body.take(began + t, JOINTS, {"name": [*HEAD, "shoulder"], "position": [0.0, 0.0, math.radians(turned(t)), 0.0]})
@@ -206,7 +238,8 @@ def test():
         with gzip.open(os.path.join(folder, "day.2026-12-31.jsonl"), "wt") as file:  # Packed, as the lamp's own.
             file.write("".join(json.dumps(row) + "\n" for row in rows) + '{"by": "stream" broken\n')
         found, looks = thoughts(folder, lambda at: began <= at < began + 7200)
-    assert (len(found), len(looks)) == (31, 1) and sum(one["someone"] is False for one in found) == 30
+    assert (len(found), len(looks)) == (31, 4) and sum(one["someone"] is False for one in found) == 30
+    assert [one["said"] for one in looks] == [("", "", None), ("moved", "", False), ("", "came", True), ("", "", False)], looks
     assert all(show(found, looks, body, began, began + 7200, False).values())
     assert [since is None for _, since in places(found, body)].count(True) == 6
     # A lamp that scans every minute, back and forth between two places, begun by its own looks: each bar must fall but for the thing's.
