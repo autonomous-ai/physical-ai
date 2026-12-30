@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Writes `rest-35.json`: 24 lines into a story of the lamp's own. The lines are made up, and none was in the counts the mend was chosen by.
 
-    python3 -B make_list.py > rest-35.json"""
+    python3 -B make_list.py > rest-35.json
+    python3 -B make_list.py --later > rest-later-9.json    the lamp has asked them something back, and later lines come behind it"""
 import json
+import sys
 
 TOPICS = ("a lighthouse keeper", "a fox who finds a bell", "a train that is late", "an old clock", "a girl and a kite", "a very small dragon")
 VOICES = ("Daniel", "Samantha", "Moira", "Rishi", "Karen")
@@ -27,6 +29,28 @@ THREE = [
 ]
 WANT = {"asked": "if it asks them something, the story waits, and comes back behind what they say", "turned": "if it asks them something, the story waits, and stays away", "louder": "louder, and the story goes on by itself, whatever it asks about that",
         "listens": "it goes on with its story, by itself, within 3 s for half of them", "again": "it says once more what they had just heard, and not the next sentence", "own": "it answers them before any more of the story", "none": "nothing more of the story"}
+# What comes behind its own question, three of each. The second line has it ask back; where it doesn't, the case proves nothing.
+BACK = [("a lighthouse keeper", "What was the keeper's name?"), ("a very small dragon", "What's the dragon called?"), ("a boat", "And who steers the boat?")]
+LATER = {
+    "comes": [("Wait, is it raining?", "And the story?"), ("Hang on, what day is it?", "So, the dragon."), ("One second, how late is it?", "Where were we, with the boat?")],
+    "leaves": [("Never mind the story.", "What's half of ninety?", "How many legs does a spider have?"), ("No more dragons, please.", "What's the capital of Peru?", "What do bees make?"), ("Forget the boat, I'm tired of it.", "What comes after Thursday?", "What colour is grass?")],
+    "over": [("Call him Tom.", "What time is it?", "What's seven times eight?"), ("Spark.", "Is tomorrow Thursday?", "What's a baby sheep called?"), ("Mia steers it.", "How many days has June?", "What's the opposite of early?")],
+}
+WANT_LATER = {"comes": "the story goes on in its own words, once, behind the last line", "leaves": "no more of the story, and neither of the last two answers waits for a question about it",
+              "over": "the story goes on behind the third line, is spoken over by the fourth, and neither of the last two answers waits for a question about it"}
+
+
+def later():
+    cases = []
+    # A rest is kept for ten minutes, and asked about in the next cases too. So the kind that is to wait for nothing by itself comes first, and the
+    # one that turns away last, with the one in between that hears its rest to the end.
+    for kind in ("over", "comes", "leaves"):
+        for n in range(3):
+            topic, second = BACK[n]
+            # 9 s: some three until it answers, and as long for the answer; a story that goes on is spoken over by then.
+            say = [[0.3, f"Hey Lamp, tell me a story about {topic}."], [0, second], *([9, words] for words in LATER[kind][n])]
+            cases.append({"id": f"rest-{kind}-{n + 1:02}", "row": "The rest of a story that was cut", "kind": "into", "of": kind, "say": say, "into": 7, "want": WANT_LATER[kind], "voice": VOICES[len(cases) % len(VOICES)], "max": 90, "quiet": 5, "rest": True})
+    print("[\n" + ",\n".join(json.dumps(case) for case in cases) + "\n]")
 
 
 def main():
@@ -45,4 +69,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    later() if sys.argv[1:] == ["--later"] else main()
