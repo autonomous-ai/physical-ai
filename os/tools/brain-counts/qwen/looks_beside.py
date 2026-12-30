@@ -359,7 +359,8 @@ def one_row(plain, way, ask, steps):
                 looks += 1
                 new = field(words, "new").lower().strip(" .")
                 called += bool(new) and not re.match(r"(nothing|none|no\b|n/a)", new)
-        text = ask(thought(before[0], now[1], words, was, notes, 3), 1.0)[2]
+        _, whole, text = ask(thought(before[0], now[1], words, was, notes, 3), 1.0)
+        print(f"  {way}, {step}, {whole:.2f} s: {field(text, 'thought') or '(no thought)'}", flush=True)
         notes, was = field(text, "my notes"), field(text, "seeing")
         notes = "" if notes.lower() == "nothing" else notes.replace('"', "'")
         if at is None and step >= 5 and named(text, "a red box"):
