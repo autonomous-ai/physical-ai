@@ -720,9 +720,8 @@ fn who_calls_a_sleeping_lamp_twice_beside_a_television_is_heard() {
         (told.r#final && said.contains("call")).then_some(said)
     });
     let theirs = theirs.expect("their line is over");
-    assert!(theirs.starts_with("call "), "{theirs}");
-    assert!(
-        theirs.ends_with("call 6"),
-        "the second call whole: {theirs}"
+    assert_eq!(
+        theirs, "call 3 news 2 call 6",
+        "both calls, and nothing of the television before and behind them"
     );
 }
