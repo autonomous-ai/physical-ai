@@ -59,6 +59,12 @@ impl Grey {
         )
     }
 
+    /// How light it is on the whole: 0 is black, 255 white.
+    pub fn light(&self) -> u8 {
+        let sum: usize = self.0.iter().map(|point| usize::from(*point)).sum();
+        (sum / self.0.len().max(1)) as u8
+    }
+
     /// How many of 100 cells show something else in the two; any at all is 1 at least.
     pub fn differs(&self, other: &Self) -> usize {
         let shift = self.lies_on(other);

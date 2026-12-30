@@ -9,6 +9,7 @@
 //! ([`crate::another`]): the cheap question goes by the finest measure, any cell once nothing moves, as a cup is one cell, and what
 //! it finds begins a thought (the product owner and the PM on #13196, 30 December).
 use crate::another::{Grey, Pictures};
+use crate::laying::{Laying, Numbers};
 use crate::record::labelled;
 use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
@@ -502,6 +503,8 @@ pub struct Describer {
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
+    /// One of these beside the newest picture, for the journal's numbers alone ([`Self::lies`]).
+    laying: Laying,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
 }
@@ -528,6 +531,7 @@ impl Describer {
             met: None,
             unwritten: Vec::new(),
             places: Vec::new(),
+            laying: Laying::default(),
             within: WITHIN,
         }
     }
@@ -559,6 +563,7 @@ impl Describer {
                     || still.who.gave_way_plainly_to(&who, &view.world)
             });
         }
+        self.lays_only_what_is_kept();
         (self.unwritten).retain(|(_, who, somebody)| !who.has_gone(*somebody, view));
         // Whoever is back is there as before, and may leave anew.
         for place in &mut self.places {
@@ -664,6 +669,13 @@ impl Describer {
                 with_pictures("What you see now:", &[&frame.data_url()]),
             ),
         };
+        // Alone though one is kept from a little beside it: how well that would lie on this one is measured, and nobody is asked or shown otherwise by it.
+        let near = (self.places.iter())
+            .filter_map(|place| Some((place, place.frame.pose?.moved(&frame.pose?))))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let (None, Some((near, _))) = (last, near) {
+            (self.laying).begin(&near.frame, frame, [near.somebody, somebody]);
+        }
         let pictures = (beside.iter().map(|beside| beside.of_us))
             .chain([frame.at_us])
             .collect();
@@ -961,7 +973,20 @@ impl Describer {
             Ended::Failed(_) => self.cost.failed += 1,
         }
         self.cost.longest_ms = self.cost.longest_ms.max(took.as_millis() as u64);
+        self.lays_only_what_is_kept();
         Some(ended)
+    }
+
+    /// How the older picture lies on the newest one, once that is known ([`crate::laying`]).
+    pub fn lies(&mut self) -> Option<Numbers> {
+        self.laying.taken()
+    }
+
+    /// A picture that is let go here is let go there.
+    fn lays_only_what_is_kept(&mut self) {
+        let kept = (self.places.iter().map(|place| &place.frame))
+            .chain(self.running.as_ref().map(|running| &running.frame));
+        (self.laying).only_of(|at_us| kept.clone().any(|frame| frame.at_us == at_us));
     }
 
     /// Whether the look it has just asked for has no older picture to hold its own against, once: it won't be able to say what is new there, so all of it is, to the lamp. As it is asked and
@@ -1020,6 +1045,7 @@ impl Describer {
         self.asked = None;
         self.running = None;
         self.places.clear();
+        self.laying.let_go();
         self.views.forget();
         self.unasked = None;
         self.turned.clear();
@@ -2442,5 +2468,94 @@ mod tests {
         assert!(describer.show(&frame(0, 1), 0, 1));
         assert!(matches!(ended(&mut describer).await, Ended::Failed(_)));
         assert!(describer.show(&frame(30 * S, 1), 30 * S, 2));
+    }
+
+    /// Where the newest picture is asked of alone though one is kept from a little beside it, the two are laid on each other for the journal's numbers, and the question
+    /// is the same to the letter as with no such picture. Of the same place, from too far off, or with no word of how it stood nothing is laid.
+    #[tokio::test]
+    async fn an_older_picture_from_a_little_beside_is_measured_and_not_shown() {
+        for (share, says, lays) in [
+            (0.1, true, true),
+            (0.19, true, true),
+            (0.03, true, false),
+            (0.3, true, false),
+            (0.1, false, false),
+        ] {
+            let [older, newest] = crate::laid::tests::two_looks(share);
+            let look = |at_us, (jpeg, pose): (Vec<u8>, Pose)| Frame {
+                jpeg,
+                pose: says.then_some(pose),
+                ..frame(at_us, 0)
+            };
+            let (older, newest) = (look(0, older), look(20 * S, newest));
+            let (model, mut describer) = describer(&["seen: A desk.", "seen: A desk."]);
+            assert!(describer.show(&older, 0, 1));
+            ended(&mut describer).await;
+            assert!(describer.show(&newest, 20 * S, 2), "{share}");
+            assert_eq!(describer.laying.is_under_way(), lays, "{share} {says}");
+            if share == 0.1 && says {
+                let (alone, mut other) = self::describer(&["seen: A desk."]);
+                assert!(other.show(&newest, 20 * S, 2));
+                ended(&mut other).await;
+                ended(&mut describer).await;
+                let asked = model.asked.lock().unwrap();
+                assert_eq!(asked[1], alone.asked.lock().unwrap()[0]);
+            }
+            let mut lies = None;
+            for _ in 0..2_000 {
+                lies = lies.or_else(|| describer.lies());
+                if lies.is_some() || !lays {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert_eq!(lies.is_some(), lays, "{share} {says}");
+            if let Some(lies) = lies {
+                let (before, after) = (lies.before.unwrap(), lies.laid.unwrap().1.unwrap());
+                assert!(after * 3 <= before, "{lies}");
+                assert!((lies.moved - share).abs() < 0.001, "{lies}");
+                assert_eq!(lies.apart_us, 20 * S);
+                assert!(describer.lies().is_none(), "told once");
+            }
+        }
+    }
+
+    /// Neither picture is kept longer for it: whatever lets one go here ends that work too, and no number of it is told.
+    #[tokio::test]
+    async fn what_is_let_go_is_not_laid_either() {
+        let there = |person: &str| {
+            let mut view = View {
+                people: 1,
+                ..View::default()
+            };
+            view.world = json!({"people": [{"face": {"n": person.len()}, "person": person}]});
+            view
+        };
+        for how in ["kept", "let go", "somebody else", "no answer"] {
+            let [older, newest] = crate::laid::tests::two_looks(0.1);
+            let look = |at_us, (jpeg, pose): (Vec<u8>, Pose)| Frame {
+                jpeg,
+                pose: Some(pose),
+                ..frame(at_us, 0)
+            };
+            let (_, mut describer) = describer(&["seen: A desk."]);
+            describer.in_view(&there("ana"));
+            assert!(describer.show(&look(0, older), 0, 1));
+            ended(&mut describer).await;
+            describer.in_view(&there("ana"));
+            if how == "no answer" {
+                describer.within = Duration::from_millis(5);
+            }
+            assert!(describer.show(&look(20 * S, newest), 20 * S, 2));
+            assert!(describer.laying.is_under_way());
+            match how {
+                // The newest one is written down nowhere then.
+                "no answer" => assert!(matches!(ended(&mut describer).await, Ended::Failed(_))),
+                "let go" => describer.let_go(),
+                "somebody else" => describer.in_view(&there("benjamin")),
+                _ => describer.in_view(&there("ana")),
+            }
+            assert_eq!(describer.laying.is_under_way(), how == "kept", "{how}");
+        }
     }
 }

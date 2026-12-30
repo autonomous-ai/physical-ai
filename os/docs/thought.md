@@ -935,6 +935,10 @@ the day.
   one under way and the pictures held go. A factory reset wipes the folder.
 - **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
+- **How well an older picture would lie on the newest one** (`laying.rs`; numbers for the journal, nothing else yet): where a look has none beside it, though one is kept that the
+  lamp's own move shifted by at most 20 %, the two are laid on each other (`laid.rs`) beside the loop, and one line says how long before the newest it was taken, how far it had moved, how light each of the two is (0 to 255), which part both show, how many of 100 cells
+  differ before and after, whether the eyes had anybody in either, and how long it took. No picture is written or kept longer for it: either of the two let go ends that work, and no line comes. One that isn't 4 by 3, the camera's whole picture, is
+  not laid. The model is asked just as before. In a room with people the cells that differ count the people too. On a lamp drawn pairs took 87 ms in the middle and 268 at the worst (30 December).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, 1 of a place it kept no picture of,
   0 with no word of how it stood, the longest 3100 ms, 0 not asked as nothing else was there`, never their words.
