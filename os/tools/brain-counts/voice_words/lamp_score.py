@@ -6,8 +6,6 @@ import gzip
 import json
 from pathlib import Path
 
-from lamp_list import cases
-
 KINDS = {"short": "short", "long": "long", "times": "names/numbers",
          "numbers": "names/numbers", "names": "names/numbers",
          "German": "other-words", "Vietnamese": "other-words"}
@@ -124,6 +122,7 @@ def recover_playback(rows, path):
 
 
 def report(folder, bus=None):
+    from lamp_list import cases
     meta = json.loads((folder / "run.json").read_text())
     if meta["block"] not in ("core", "more"):
         raise ValueError("Unknown block")
