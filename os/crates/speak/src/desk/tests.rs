@@ -1944,6 +1944,43 @@ fn whoever_is_in_need_and_says_one_line_more_is_answered_before_anything_rings()
     }
 }
 
+/// Behind it they call it by its name, "Lamp?". That is known as they say it, and for good only after: what falls due in between is no more
+/// let in than before.
+#[test]
+fn nothing_rings_between_the_early_and_the_last_word_on_the_line_behind_it() {
+    let due = Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer("d")
+    };
+    let mut room = Room::new();
+    let said = |room: &mut Room, line: &str, state, since_us| {
+        let turn = of_line(line, state, Some(true)).unwrap();
+        room.desk.talks(Some(HearingTurn { since_us, ..turn }));
+    };
+    said(&mut room, "l-1", TurnState::Speaking, S / 2);
+    said(&mut room, "l-1", TurnState::Ended, S);
+    room.desk.judged(&CallVerdict {
+        care: true,
+        ..verdict("l-1", false)
+    });
+    said(&mut room, "l-2", TurnState::Speaking, 3 * S / 2);
+    room.desk.judged(&early("l-2"));
+    let taken = room.desk.ask(due, line("t-d"));
+    said(&mut room, "l-2", TurnState::Ended, 2 * S);
+    room.desk.judged(&verdict("l-2", true));
+    let last = Ask {
+        cause: Some("l-2".to_owned()),
+        ..answer("a")
+    };
+    room.desk.ask(last, line("t-a")).unwrap();
+    let heard = room.steps(300).to_vec();
+    assert_eq!(heard, ["a: begun", "a: Did - - 8"], "the ring: {taken:?}");
+}
+
 /// What rings waits for that answer and for nothing else: none comes, the mind is gone, or it is a second reading behind the answer.
 #[test]
 fn nothing_that_rings_waits_for_an_answer_that_never_comes() {
