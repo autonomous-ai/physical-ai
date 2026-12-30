@@ -669,7 +669,8 @@ second one, is sent it whole.
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md), `pai_ipc::near`): while
 `pai-cloud` says that the relay has one for the talk's model, the lamp's own model is asked there, on a
-connection of its own, which the warming opens too. When it gives no answer's head in 4 s, no
+connection of its own, which the warming opens too. When it gives no answer's head in 2 s (`NEAR_HEAD_WITHIN`:
+on Nova the talk's heads came at 1181 ms p90; the warming keeps 4 s, as it connects too; with 4 s a dead one held a line's headers to 5812 ms, #13112), no
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
 off an answer it began loses that one. **With no connection, or refused, it is left alone until the relay has been asked again,** as
 that is the server's own doing. **After an answer that stopped midway it keeps its place:** it had begun, so it is there. **After silence it is left only until it answers one:** the model behind both

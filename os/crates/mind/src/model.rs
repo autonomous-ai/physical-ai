@@ -160,6 +160,11 @@ pub trait Model: Send + Sync + 'static {
 /// The most the first piece of an answer is waited for, the request included. A ceiling, not the
 /// target: the target is a first word at about two seconds (decision 7).
 pub const FIRST_WITHIN: Duration = Duration::from_secs(8);
+/// The most the relay's nearer server is waited for to begin an answer before the same ask goes to the relay's own
+/// address, which then has [`FIRST_WITHIN`] as before. On Nova (#13112, 31 Dec) the talk's heads came at 755 ms p50 and
+/// 1181 ms p90; a dead nearer one held a line 4 s first ([`crate::own::OWN_HEAD_WITHIN`], the person's model's bound):
+/// headers at 5812 ms. The first word's target is about 2 s (decision 7).
+pub const NEAR_HEAD_WITHIN: Duration = Duration::from_secs(2);
 /// The most one later piece is waited for.
 pub const NEXT_WITHIN: Duration = Duration::from_secs(10);
 /// The temperature a reply to a person is asked at, as the voice's reply chats ask it.
@@ -785,7 +790,7 @@ impl ChatModel {
                 ..Route::clone(&self.route)
             }),
             last_used: Arc::default(),
-            head_within: crate::own::OWN_HEAD_WITHIN,
+            head_within: NEAR_HEAD_WITHIN,
             nearer: Arc::default(),
             is_nearer: true,
             // What it was silent to says nothing of the relay's own address, which is there to answer in its place.
@@ -994,7 +999,13 @@ impl ChatModel {
         let request = client
             .get(url)
             .header("authorization", self.authorization.as_str());
-        let within = self.head_within;
+        // The warming opens a cold connection (DNS, TCP, TLS) as well as asking: the nearer one keeps the 4 s it had, as
+        // [`NEAR_HEAD_WITHIN`] is measured on an ask's head on a warm one, and a warming that runs out marks it silent.
+        let within = if self.is_nearer {
+            crate::own::OWN_HEAD_WITHIN
+        } else {
+            self.head_within
+        };
         let mut response = match tokio::time::timeout(within, request.send()).await {
             Ok(Ok(response)) => response,
             none => {

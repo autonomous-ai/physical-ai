@@ -442,7 +442,9 @@ Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần
 
 **Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `pai_ipc::near`): khi
 `pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên
-một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở đó không bắt đầu trả lời trong 4 s, không kết nối
+một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở đó không bắt đầu trả lời trong 2 s
+(`NEAR_HEAD_WITHIN`: trên Nova, p90 lúc bắt đầu trả lời của mô hình trò chuyện là 1181 ms; với 4 s, một máy chủ chết
+đã giữ phần đầu câu trả lời đến 5812 ms, #13112; lần mở sẵn kết nối vẫn có 4 s, vì nó còn phải kết nối), không kết nối
 được, hoặc trả về 5xx hay 401, 403, 404, chính lần hỏi ấy được gửi đến địa chỉ của relay. Nếu nó bỏ dở một câu
 trả lời đã bắt đầu thì mất câu đó. Khi không kết nối được
 hoặc bị từ chối, nó được để yên cho đến khi relay được hỏi lại. Khi nó ngừng giữa một câu trả lời thì nó giữ
