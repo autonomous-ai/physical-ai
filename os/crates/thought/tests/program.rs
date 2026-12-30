@@ -1111,6 +1111,44 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
                 assert_eq!(causes, Vec::from_iter(id.map(Some)), "{someone} {n}");
             }
         }
+        // That somebody paused begins none. One that was lost before it does, as nobody knows what it was: held up, the
+        // program has more waiting than its queue takes. And so does the first of a world that was begun anew.
+        let paused = |events: &mut pai_bus::Publisher| {
+            let event = WorldEvent {
+                kind: WorldEventKind::Paused,
+                at_us: monotonic_us(),
+                r#ref: None,
+                since_us: None,
+            };
+            events.publish_json(event.at_us, &event).unwrap().dropped
+        };
+        assert_eq!(paused(&mut events), 0);
+        assert_eq!(until_still().len(), 0, "a pause alone");
+        let told = |signal: &str| {
+            let pid = program.0.id().to_string();
+            assert!(
+                Command::new("kill")
+                    .args([signal, &pid])
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        told("-STOP");
+        let lost = (0..20_000).any(|_| paused(&mut events) > 0);
+        told("-CONT");
+        assert!(lost, "its queue never filled");
+        until_still();
+        paused(&mut events);
+        assert_eq!(until_still().len(), 1, "one was lost before it");
+        assert_eq!(paused(&mut events), 0);
+        assert_eq!(until_still().len(), 0, "none since");
+        drop(events);
+        let mut events = bus
+            .publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), source)
+            .unwrap();
+        paused(&mut events);
+        assert_eq!(until_still().len(), 1, "a world begun anew");
     });
 }
 

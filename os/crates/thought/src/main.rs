@@ -1244,6 +1244,8 @@ fn run(args: Args) -> Result<(), String> {
             let now = pai_mind::clock::now_us();
             let mut fresh = Fresh::default();
             for message in take(&mut events) {
+                // One was lost before it, or while the world was begun anew: what it was nobody knows, and no clock makes up for it.
+                fresh.begins |= message.gap > 0 || message.publisher_restarted;
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
