@@ -10,7 +10,7 @@ use pai_audio::RENDER_RATE;
 use std::io;
 
 /// The line that mutes it while it is high, as `/dev/gpiochip0:37`. Absent, there is none.
-const ENVIRONMENT: &str = "PAI_AMP_MUTE_LINE";
+pub(crate) const ENVIRONMENT: &str = "PAI_AMP_MUTE_LINE";
 /// Silence for so long, in samples, and it is off: the pauses between two sentences leave it on. As the board's own service had it.
 const QUIET: usize = 2 * RENDER_RATE as usize;
 /// How long it takes to wake, in samples: 50 ms, the TPA3138D2's turn-on time by its data sheet (SLOS993).
@@ -156,6 +156,7 @@ fn switch(chip: String, line: u32) -> Option<Switch> {
             .as_output(muted)
             .request();
         held = Some(request.map_err(io::Error::other)?);
+        eprintln!("pai-voice: speaker: it switches the amplifier now, by line {line} of {chip}");
         Ok(())
     }))
 }
