@@ -5,7 +5,7 @@ lamp thinks a room quiet in which they talk, and speaks into it.
     radio_or_person.py [--day YYYY-MM-DD --from HH:MM --to HH:MM] BUS...
     radio_or_person.py --test
 
-Of each line judged `radio`, by the last word on it, whether something says that a person said it: somebody's lips in view fit it; or its voice, by the ears' number and no guess, is one that
+Of each line judged `radio`, by the last word on it, whether something says that a person said it: somebody's lips in view fit it; or its voice, by the ears' number where it is known (`sure` 99), is one that
 also said a line for the lamp, or one with lips that fit. A line right behind a person's is shown and proves nothing. And how many minutes of the stretch only such lines had kept busy.
 
 **Bars, set before any run (30 Dec 2026), from 20 such lines on:**
@@ -18,6 +18,7 @@ import argparse, collections, datetime, glob, sys
 from facts_moved import ICT, read
 
 MINUTE = 60_000_000
+SURE = 99  # HeardSound::SURE: from here on a number is known; under it, or with no word on it, it proves nothing
 
 
 def lines(rows):
@@ -41,7 +42,7 @@ def lines(rows):
                 continue
             sound, last = heard.get("sound") or {}, verdicts.get(one["ref"], one)
             before = out.get((begun, one["ref"]), {})
-            voice = sound.get("voice") if sound.get("sure") is None else None
+            voice = sound.get("voice") if (sound.get("sure") or 0) >= SURE else None
             out[begun, one["ref"]] = {"at": one["at_us"], "to": last.get("said_to") or before.get("to"), "lamp": last.get("to_the_lamp") or before.get("lamp"),
                                       "voice": voice if voice is not None else before.get("voice"), "lips": bool(heard.get("face")) or before.get("lips", False)}
     return out, span
@@ -70,7 +71,7 @@ def count(rows):
         alone += bool(near) and all(to == "radio" for to in near)
     n, minutes = len(radio), lambda seconds: seconds / 60
     out = [f"{(span[1] - span[0]) / 3_600_000:.2f} h, {len(every)} lines: " + ", ".join(f"{to or 'not said'} {k}" for to, k in collections.Counter(one["to"] for one in every).most_common()),
-           "", "| of the lines judged a radio's | |", "|---|---:|", f"| all | {n} |", f"| with a voice's number | {signs['numbered']} |", f"| somebody's lips in view fit | {signs['lips']} |",
+           "", "| of the lines judged a radio's | |", "|---|---:|", f"| all | {n} |", f"| with a voice that is known | {signs['numbered']} |", f"| somebody's lips in view fit | {signs['lips']} |",
            f"| the voice of one who spoke to the lamp, or whose lips fit | {signs['voice']} |", f"| **either: a person after all** | **{signs['either']}** |", f"| within 10 s behind a person's line, proves nothing | {signs['behind']} |", "",
            f"Somebody spoke within the last minute: {minutes(busy):.1f} min; nothing but a radio: {minutes(alone):.1f} min", ""]
     harm = "too few lines" if n < 20 else "HELD" if signs["either"] * 20 <= n else "MISSED"
@@ -80,7 +81,7 @@ def count(rows):
 
 def test():
     def heard(n, second, to, voice=None, face=None, **more):
-        sound = {"for_ms": 700, **({"voice": voice} if voice is not None else {}), **more}
+        sound = {"for_ms": 700, **({"voice": voice, "sure": 99} if voice is not None else {}), **more}
         return {"n": n, "kind": "heard", "ref": f"l-{n}", "at_us": second * 1_000_000, "since_us": 1, "said_to": to, "heard": {"sound": sound, **({"face": face} if face else {})}}
     state = lambda second, entries: ("world/state", 0, {"at_ms": second * 1000, "happened": {"n": 99, "entries": entries}})
     radio = [heard(n, 100 + n * 10, "radio", voice=7) for n in range(1, 25)]
@@ -94,6 +95,8 @@ def test():
     told = count([state(10, []), state(400, [*radio, {**mine, "heard": {"sound": {"voice": 7, "sure": 40}}}, heard(60, 390, "radio", face="f1"), heard(61, 391, "radio"),
                                             {"n": 62, "kind": "judged", "ref": "l-61", "at_us": 392_000_000, "since_us": 1, "judged": {"open": False}, "said_to": "person"}])])
     assert "| all | 25 |" in told and "**1**" in told and "person 1" in told, told
+    told = count([state(10, []), state(400, [*radio, {**mine, "heard": {"sound": {"voice": 7}}}])])
+    assert "**0**" in told, told
     print("ok")
 
 
