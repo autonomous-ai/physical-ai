@@ -6564,6 +6564,10 @@ impl Stream {
                     (self.cut.iter()).find(|(of, _)| said.ask.as_ref() == Some(of))
             {
                 said.heard = Some(*heard);
+                // A remark of its own is told as it begins, so its line can't know that somebody will speak over it: six of a day's
+                // stood here as said whole (Reviewer 4 on #13270, 31 December).
+                let letters = said.text.chars().filter(|c| !c.is_whitespace()).count();
+                said.cut |= (*heard as usize) < letters;
             }
         }
         // The talk's words are told too, and may come here before the line itself does.
