@@ -1153,6 +1153,9 @@ pub fn serve(
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {
                     call.turn(&turn.line, turn.state, turn.since_us);
+                    if turn.state != TurnState::Ended {
+                        call.still_open(&turn.line, message.header.at_us);
+                    }
                     if turn.state == TurnState::Ended && turn.words == Some(false) {
                         call.no_word(&turn.line);
                     }
