@@ -36,13 +36,9 @@ def second_lamps(words):
     return bool(said) and sum(word in TROUBLE for word in said) / len(said) >= 0.75 and bool({"sorry", "again", "slow", "answer", "thoughts", "ask"} & set(said))
 
 
-def with_second(told, heard):
-    """The open talks one of its lines is in: [(begin, end)], and how many lines were its. `heard`: (ms, the body of a `hearing/line`)."""
-    words, times, talks, last = {}, collections.defaultdict(list), [], None
-    for at, body in heard:
-        words[body.get("line")] = (body.get("words") or "").strip() or words.get(body.get("line"), "")
-        times[body.get("line")].append(at)
-    its = sorted(at for line, said in words.items() if second_lamps(said) for at in times[line])
+def open_talks(told):
+    """[[begin, end]] of each time a talk was open, whoever had opened it."""
+    talks, last = [], None
     for at, topic, body in sorted(told, key=lambda one: one[0]):
         if topic == "world/state":
             if body.get("conversation_open") is True:
@@ -50,7 +46,25 @@ def with_second(told, heard):
                     talks.append([at, at])
                 talks[-1][1] = at + 1
             last = body.get("conversation_open") is True
-    return [(begin, end) for begin, end in talks if (n := bisect.bisect_left(its, begin - NEAR_MS)) < len(its) and its[n] < end], sum(map(second_lamps, words.values()))
+    return talks
+
+
+def in_talks(found, talks):
+    """(unasked moves of 5 cm and more in an open talk, all of them, seconds with joints in one). A noise opens a talk as well (Quiet, 8206981228 on #13196)."""
+    moves, *_ = how_big.measure(found)
+    inside = lambda ms: any(since <= ms < until for since, until in talks)
+    big = [at * 1_000 for at, by, _, size, *_ in moves if size >= how_big.SEEN_CM and by not in (restless.PERSON, restless.ANSWER)]
+    return sum(map(inside, big)), len(big), sum(inside(second * 1_000) for second in {at // 1_000 for at, topic, _ in found if topic == how_big.JOINTS})
+
+
+def with_second(told, heard):
+    """The open talks one of its lines is in: [(begin, end)], and how many lines were its. `heard`: (ms, the body of a `hearing/line`)."""
+    words, times = {}, collections.defaultdict(list)
+    for at, body in heard:
+        words[body.get("line")] = (body.get("words") or "").strip() or words.get(body.get("line"), "")
+        times[body.get("line")].append(at)
+    its = sorted(at for line, said in words.items() if second_lamps(said) for at in times[line])
+    return [(begin, end) for begin, end in open_talks(told) if (n := bisect.bisect_left(its, begin - NEAR_MS)) < len(its) and its[n] < end], sum(map(second_lamps, words.values()))
 
 
 def count(found, told, begin=0, lamps=()):
@@ -126,6 +140,9 @@ def test():
     assert sum(seconds for seconds, _ in apart.values()) == sum(seconds for seconds, _ in out.values())
     assert with_second(told, heard[3:]) == ([], 0) and with_second(told, [(30_000, heard[1][1])]) == ([], 1)
     tell(apart, whom, lines)
+    # Two talks, 60 to 89 and 95 to 109 s: the moves at 70 and 100 s are in one, whoever opened it, the one at 20 s isn't.
+    talks = open_talks(told)
+    assert [(begin // 1_000, end // 1_000) for begin, end in talks] == [(60, 89), (95, 109)] and in_talks(found, talks)[:2] == (2, 3) and 41 <= in_talks(found, talks)[2] <= 45, (talks, in_talks(found, talks))
     print("ok")
 
 
@@ -152,6 +169,8 @@ def main():
         sys.exit("no joints or no world/state in that time")
     second, many = with_second(told, heard)
     tell(*count(found, told, begin, second))
+    inside, big, seconds = in_talks(found, open_talks(told))
+    print(f"\nin an open talk, whoever or whatever opened it: {inside} of all {big} of these moves, in {seconds / 60:.0f} minutes")
     print(f"\nlines heard {len({body.get('line') for _, body in heard})}, by their words the second lamp's {many}, in {len(second)} talks" if heard else "\nno line heard at all: a second lamp can't be told")
 
 
