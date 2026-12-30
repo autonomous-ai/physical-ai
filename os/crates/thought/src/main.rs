@@ -411,6 +411,14 @@ fn event_told(event: &WorldEvent, no_start: bool) -> String {
 
 /// What an event of the world is to the stream: whether it starts a step or is told in the next one, and whether it is something new.
 fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
+    // That somebody is speaking and for how long is a state the moment tells, and the lines are told with their words. Three in four events were these: with a thought a minute
+    // they pushed out of its text who had come and who had left meanwhile (Reviewer 1 on #13196, 30 December).
+    if matches!(
+        event.kind,
+        WorldEventKind::Talking | WorldEventKind::TalkingOver | WorldEventKind::Paused
+    ) {
+        return;
+    }
     fresh.turned |= event.kind == WorldEventKind::Facing;
     fresh.new |= pai_thought::weigh::is_new(event.kind);
     if event.kind == WorldEventKind::FacedLine {
@@ -447,14 +455,6 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
             event.kind,
             WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
         );
-    // That somebody is speaking and for how long is a state the moment tells, and the lines are told with their words. Three in four events were these: with a thought a minute
-    // they pushed out of its text who had come and who had left meanwhile (Reviewer 1 on #13196, 30 December).
-    if matches!(
-        event.kind,
-        WorldEventKind::Talking | WorldEventKind::TalkingOver | WorldEventKind::Paused
-    ) {
-        return;
-    }
     // One that begins no thought is told with the next, though a step once began by it.
     if !event.kind.starts_a_step() || !begins {
         fresh.own.push(event_told(event, no_start));
@@ -2205,6 +2205,24 @@ mod tests {
             told("sudden_sound"),
             (one("sudden_sound"), vec![], vec![], true)
         );
+    }
+
+    /// That somebody talks is a state the moment tells: it is no event, nor does it push out of the short list what a line says itself.
+    #[test]
+    fn that_somebody_talks_is_no_event() {
+        for (kind, told) in [
+            ("talking", 0),
+            ("talking_over", 0),
+            ("paused", 0),
+            ("conversation", 1),
+            ("called", 1),
+        ] {
+            let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
+            let mut fresh = Fresh::default();
+            happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
+            let many = (fresh.events.len() + fresh.own.len(), fresh.once.len());
+            assert_eq!(many, (told, told), "{kind}");
+        }
     }
 
     /// Of what happens only what is always waited for begins a thought by itself, by whichever way it comes in; all of it is told, and what happened is looked at. A hand counts once it is off.

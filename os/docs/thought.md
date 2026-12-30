@@ -162,9 +162,11 @@ step's request appends a new moment, made of:
   zone's name);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
   told too and wait for it, so a
-  step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
+  step's own nod doesn't start the next one, and the `conversation` and its end that
   every line in a busy room brings. Each, and each line heard, says how long ago it came:
-  `  - 1 s ago: arrived (track-1)`;
+  `  - 1 s ago: arrived (track-1)`. That somebody talks or has paused is a state, told as "Someone is speaking, for 40 s.", and no event. At most
+  twelve are told and 48 kept (`Stream::weightiest`): what is new to it (`weigh::is_new`) before a face that passed or turned, of each the
+  newest, and how many are left out (`(9 more, not told)`);
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   who, and the words and how they sounded once piece 4 adds them to the message, with whether it
   called the lamp and why as `pai-mind` last said it (`call/verdict`, contract 0.114). The line goes
@@ -201,7 +203,7 @@ with all its fields, isn't told twice.
   cut short. The gate holds nothing after a "wait": whether to ask if it should go on, and when, is the stream's to judge.
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
-  `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
+  `conversation` and its end, `called`, `faced_line`) isn't kept: the line itself is.
 - **A full or unverified forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
 
