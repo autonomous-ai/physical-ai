@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The thinking asks only when something has changed (the product owner, 30 Dec: "less work, but deliver the exact same result"). Is the result the same? A replay over a day's record: of what came of its thoughts, how much lies in thoughts that would no longer be asked? No model is asked.
 
-    same_result.py RECORD --day 2026-12-30 --from 08:02 --to 10:20 [--kept FILE]        RECORD: the folder with `day.*.jsonl`; FILE: the ids of the thoughts that would be asked, one a line
+    same_result.py RECORD --day 2026-12-30 --from 08:02 --to 10:20 [--kept FILE] [--bus FILE...]        RECORD: the folder with `day.*.jsonl`; FILE: the ids of the thoughts that would be asked, one a line
     same_result.py --test
 
 Prints counts and seconds, never a word. **Without `--kept` a stand-in for the gate is taken, the PM's three (8211086906 on #13196):** an event that says something, a line with words, a fact of the world that differs from the last asked thought's. It knows no picture, so it loses what only the eyes had.
@@ -10,7 +10,10 @@ Prints counts and seconds, never a word. **Without `--kept` a stand-in for the g
 **New** is what isn't alike (`what_it_sees.alike`) to one of its kind in the ten minutes before; a note is held against an hour. The same note once more is no loss.
 **Late** is what a thought that would be asked says within a minute behind it; **lost** is all else, with how much of that comes later still.
 
-**Bars, set on 30 Dec, 12:31, before this read anything:** at most 1 in 20 of the new lost, *and* as many thoughts taken out at random lose at least twice as much. Fewer than 40 new ones: too few to say.
+**Carried out,** with `--bus` (act/request act/progress mind/decision voice/line): a remark that was said, a move, a light or a skill that began. A wish that never came to anything isn't missed by anybody (Reviewer 5, 8211171927).
+
+**Bars, set on 30 Dec, 12:31, before this read anything:** at most 1 in 20 of the new lost, of what was carried out and of what was noted, each by itself; *and* as many thoughts taken out at random lose at least twice as much. Fewer than 40 new ones: too few to say.
+**The dice throw among the clock's thoughts alone,** as many as the gate leaves out of them (Reviewer 5): over all of them a gate that is blind to every fact would win by its events, as most comes of a thought that a line or somebody's coming began.
 *It can't say* what a lamp that thinks less often would write the next time: it'd have other notes and another page. Only two hours on the lamp say that."""
 import argparse
 import bisect
@@ -29,6 +32,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "qwen")]
 import what_it_sees as sees  # noqa: E402
+import lost_remarks  # noqa: E402
 import why_it_moved as why  # noqa: E402
 import with_me  # noqa: E402
 
@@ -118,6 +122,21 @@ def news(found):
     return out
 
 
+def carried(told):
+    """{(the thought's id, kind)} of what began or was said. Its ask is the thought's id and a number (`request`, `stream.rs`)."""
+    kinds, out = {}, {(name, "a remark") for name in lost_remarks.said(told)}
+    for _, topic, body in told:
+        if topic == "act/request" and body.get("from") == "thought":
+            # A feeling has no beginning to tell: its body and light show it as soon as it's asked for.
+            if (body.get("action") or {}).get("kind") == "feel":
+                out.add((re.sub(r"-feel$", "", body.get("id") or ""), "a feeling that shows"))
+            kinds[body.get("id")] = KINDS.get(re.sub(r"[_-]", " ", (body.get("action") or {}).get("kind") or ""))
+    for _, topic, body in told:
+        if topic == "act/progress" and body.get("status") in ("started", "done") and kinds.get(body.get("id")) not in (None, "a remark"):
+            out.add((lost_remarks.step(body["id"]), kinds[body["id"]]))
+    return out
+
+
 def judge(found, all_deeds, kept):
     """{kind: Counter of deeds, new, kept, late, later, lost}, and the seconds of the late ones."""
     out, seconds = collections.defaultdict(collections.Counter), []
@@ -153,7 +172,7 @@ def lost(table):
     return table["all"]["lost"] + table["all"]["later"]
 
 
-def tell(found, kept, by=None, since=0):
+def tell(found, kept, by=None, since=0, began=None):
     all_deeds = news(found)
     # Read from an hour before, so that what it had noted by then isn't new; counted from `since` on.
     before = sum(step["at"] < since for step in found)
@@ -181,14 +200,25 @@ def tell(found, kept, by=None, since=0):
     looked = [n for n, kind, _, new in all_deeds if new and outcome(found, all_deeds, kept, (n, kind, _, new)) in ("lost", "later")]
     seen = sum(bool(why.DIFFERENT.search(found[n]["page"])) for n in looked)
     print(f"\nof the {len(looked)} lost, the page told in {seen} of something different to see")
-    ids, draw = [step["id"] for step in found], random.Random(1)
-    chance = sorted(lost(judge(found, all_deeds, set(draw.sample(ids, many)))[0]) for _ in range(DRAWS))
-    middle = chance[len(chance) // 2]
-    new = table["all"]["new"]
-    print(f"as many thoughts taken out at random lose {share(middle, new)} of 100, nine in ten draws between {share(chance[DRAWS // 20], new)} and {share(chance[-DRAWS // 20], new)}")
-    holds, knows = lost(table) * 20 <= new, middle >= 2 * lost(table)
-    said = "fewer than 40 new: too few to say" if new < 40 else f"nothing lost: {'held' if holds else 'MISSED'}, {share(lost(table), new)} of 100, bar 5 · better than luck: {'held' if knows else 'MISSED'}"
-    print(f"\n**{said}**")
+    # What began by a change and is asked stays asked; the dice choose which of the clock's are.
+    clocks = [step["id"] for step in found if step["cause"] == "clock"]
+    stays, many, draw = kept - set(clocks), sum(name in kept for name in clocks), random.Random(1)
+    draws = [stays | set(draw.sample(clocks, many)) for _ in range(DRAWS)]
+    print(f"of {len(clocks)} thoughts the clock began {many} are asked, of {len(found) - len(clocks)} others {sum(step['id'] in stays for step in found)}\n\n| | new | lost | of 100 | bar | as many of the clock's out at random lose, of 100 | |\n|---|---:|---:|---:|---:|---:|---|")
+    halves = {"what was noted": {n for n, one in enumerate(all_deeds) if one[1] == "a note"}}
+    if began is not None:
+        halves = {"what was carried out": {n for n, (m, kind, *_) in enumerate(all_deeds) if (found[m]["id"], kind) in began}, **halves}
+    else:
+        halves = {"what it wished to do": {n for n, one in enumerate(all_deeds) if one[1] != "a note"}, **halves}
+    said = {}
+    for name, its in halves.items():
+        # What isn't in this half is left out as news, and still counts as said again behind it.
+        deeds_ = [(n, kind, words, new and m in its) for m, (n, kind, words, new) in enumerate(all_deeds)]
+        one = judge(found, deeds_, kept)[0]
+        new, gone = one["all"]["new"], lost(one)
+        middle = sorted(lost(judge(found, deeds_, some)[0]) for some in draws)[DRAWS // 2]
+        said[name] = "too few" if new < 40 else "held" if gone * 20 <= new and middle >= 2 * gone and middle else "MISSED: lost" if gone * 20 > new else "MISSED: no better than luck"
+        print(f"| {name} | {new} | {gone} | {share(gone, new)} | 5 | {share(middle, new)} | **{said[name]}** |")
     return said
 
 
@@ -239,12 +269,21 @@ def test():
     found = day([("", base, text) for text in notes])
     table, seconds = judge(found, news(found), {"s-2", "s-64"})
     assert dict(table["all"]) == {"deeds": 6, "new": 3, "late": 1, "later": 1, "lost": 1} and seconds == [10.0], (table, seconds)
-    # A gate that asks just where something new comes, one that asks anywhere, and one that asks where nothing does.
-    many = day([(event if n % 5 == 0 else "", base, note(n) if n % 5 == 0 else record()) for n in range(400)])
-    assert tell(many, *stand_in(many)) == "nothing lost: held, 0 of 100, bar 5 · better than luck: held"
-    assert "MISSED" in tell(many, {f"s-{n}" for n in range(0, 400, 4)}) and tell(many, {f"s-{n}" for n in range(400) if n % 5}).endswith("better than luck: MISSED")
-    assert tell(many[:100], *stand_in(many[:100])).startswith("fewer than 40")
-    assert tell(many, {one["id"] for one in many}).startswith("nothing lost: held")
+    # Three gates (Reviewer 5): one that knows where something new comes, one that throws dice, one that is blind to what the clock's thoughts see. Only the first passes.
+    def mixed(n):
+        return {"id": f"s-{n}", "at": n * 5_000, "cause": "change" if n % 10 == 0 else "clock", "page": "", "facts": "", "where": "nobody", "thought": frozenset(), "deeds": [("a note", f"today: {word(n)}q {word(n)}w {word(n)}e")] if n % 5 == 0 else []}
+    many = [mixed(n) for n in range(800)]
+    knows, blind, dice = {f"s-{n}" for n in range(0, 800, 5)}, {f"s-{n}" for n in range(0, 800, 10)}, random.Random(3)
+    assert tell(many, knows)["what was noted"] == "held"
+    assert tell(many, blind)["what was noted"].startswith("MISSED") and tell(many, {name for name in (one["id"] for one in many) if dice.random() < 0.5})["what was noted"].startswith("MISSED")
+    assert tell(many[:150], knows)["what was noted"] == "too few" and tell(many, {one["id"] for one in many})["what was noted"] == "MISSED: no better than luck", "a gate that leaves nothing out saves nothing"
+    # A wish that never began is in nobody's sight; one that did is.
+    told = [(1, "act/request", {"id": "s-1-0", "from": "thought", "action": {"kind": "act", "what": "nod"}}), (2, "act/progress", {"id": "s-1-0", "status": "started"}), (1, "act/request", {"id": "s-12-0", "from": "thought", "action": {"kind": "light", "what": "warm"}}), (2, "act/progress", {"id": "s-12-0", "status": "dropped"}),
+            (1, "voice/line", {"ask": "v-1"}), (3, "mind/decision", {"cause": "moment", "cause_id": "s-3-1", "said": True, "says": ["v-1"]}), (1, "act/request", {"id": "s-4-feel", "from": "thought", "action": {"kind": "feel", "what": "curious"}})]
+    assert carried(told) == {("s-1", "a move"), ("s-3", "a remark"), ("s-4", "a feeling that shows")}, carried(told)
+    for one in many:
+        one["deeds"] = [("a move", f"{word(int(one['id'][2:]))}")] if one["deeds"] else []
+    assert tell(many, knows, began={(one["id"], "a move") for one in many[:400]})["what was carried out"] == "held"
     # A note of before the time asked for is none that's new in it.
     again = day([("", base, note(1))] + [("", base, record())] * 5 + [("", base, note(1)), ("", base, note(2))])
     out = io.StringIO()
@@ -261,6 +300,7 @@ def main():
     given.add_argument("--from", dest="begin", default="00:00")
     given.add_argument("--to", default="23:59")
     given.add_argument("--kept")
+    given.add_argument("--bus", nargs="+")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -270,15 +310,17 @@ def main():
     found = steps(given.record, begin - HOUR, ms(given.to))
     if sum(step["at"] >= begin for step in found) < 2:
         sys.exit(f"NOTHING READ from {given.begin} to {given.to}: is it the record of the memory the lamp was on?")
+    lost_remarks.real_talk.WANTED = ("act/request", "act/progress", "mind/decision", "voice/line")
+    began = carried([row for file in given.bus for row in lost_remarks.real_talk.rows(file) if begin - HOUR <= row[0] < ms(given.to) + MINUTE]) if given.bus else None
     if not given.kept:
         kept, _ = stand_in(found)
         by = stand_in([step for step in found if step["at"] >= begin])[1]
-        return tell(found, kept, by, begin)
+        return tell(found, kept, by, begin, began)
     kept = set(open(given.kept).read().split())
     known = sum(step["id"] in kept for step in found if step["at"] >= begin)
     if not known:
         sys.exit(f"none of the {len(kept)} ids in {os.path.basename(given.kept)} is a whole thought of that time")
-    return tell(found, kept, None, begin)
+    return tell(found, kept, None, begin, began)
 
 
 if __name__ == "__main__":
