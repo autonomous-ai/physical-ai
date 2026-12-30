@@ -71,10 +71,10 @@ async fn says(stream: &mut Stream, at_s: u64, view: &View, fresh: Fresh) -> Vec<
 }
 
 /// The bang comes while nobody is there. Told to the empty room it stays on the list and isn't said again for as long as nobody is there; as soon as somebody is, it is asked anew, with the bang
-/// that lies some minutes back, and told them. A dream isn't there any more by then. And a deed is done, whoever saw it.
+/// that lies some minutes back, and told them. A dream isn't there any more by then.
 #[tokio::test]
 async fn what_was_told_to_an_empty_room_is_told_to_them() {
-    for (yes, deed) in [(9, false), (1, false), (9, true)] {
+    for yes in [9, 1] {
         let model = std::sync::Arc::new(Hears {
             yes: Mutex::new(yes),
             asked: Mutex::default(),
@@ -101,11 +101,6 @@ async fn what_was_told_to_an_empty_room_is_told_to_them() {
         assert_eq!(first.len(), 1, "{:?}", model.asked.lock().unwrap());
         let ended = |ask: &str| Fresh {
             ended: vec![(ask.to_owned(), true)],
-            did_something: if deed {
-                vec![ask.to_owned()]
-            } else {
-                Vec::new()
-            },
             ..Fresh::default()
         };
         assert!(
@@ -114,10 +109,7 @@ async fn what_was_told_to_an_empty_room_is_told_to_them() {
                 .is_empty()
         );
         let taken = Some(TakeBack::of(Some("p-ana"), 7));
-        assert_eq!(
-            stream.heard_once(&wish(true)),
-            taken.clone().filter(|_| deed)
-        );
+        assert_eq!(stream.heard_once(&wish(true)), None);
         // Another bang, and still nobody.
         let bang = Fresh {
             events: vec!["sudden_sound".into()],
@@ -127,15 +119,14 @@ async fn what_was_told_to_an_empty_room_is_told_to_them() {
         assert!(says(&mut stream, 200, &wish(true), bang).await.is_empty());
         let back = says(&mut stream, 400, &wish(false), Fresh::default()).await;
         let last = model.asked.lock().unwrap().last().unwrap().clone();
-        assert_eq!(
+        assert!(
             last.contains("you took it to have happened and said so aloud, but nobody was here"),
-            !deed,
             "{last}"
         );
         assert_eq!(
             back.len(),
-            usize::from(!deed && yes > 1),
-            "{yes} {deed}: {:?}",
+            usize::from(yes > 1),
+            "{yes}: {:?}",
             model.asked.lock().unwrap().last()
         );
         if let Some(ask) = back.first() {
