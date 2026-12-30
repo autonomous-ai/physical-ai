@@ -5545,8 +5545,8 @@ THING_STAYS_US = (17_000_000, 20_000_000)   # and still there after two more ste
 
 
 def scene_thought_finds_thing(messages, report, args, requests):
-    """A step names a thing, a question of its own finds it, and the head goes there from him and stays, though each step asks
-    again where it is. By receipt: joints are on the host's clock."""
+    """A step names a thing, a question of its own finds it, and the head goes there from him and stays. The picture stays the same, so where it is
+    is asked once, and its place goes on being told with each newer picture's time (#13196). By receipt: joints are on the host's clock."""
     things = [m for m in on(messages, "mind/state") if attends_to_a_thing(m)]
     if not need(report, things, "attends", "`mind/state` that attends to a thing"):
         return
@@ -5556,14 +5556,14 @@ def scene_thought_finds_thing(messages, report, args, requests):
     said = [m for m in steps(messages) if (m.payload.get("attends") or {}).get("to") == "thing"]
     report.check(all(m.payload["attends"].get("seen_at_us") for m in placed), "with-its-picture", f"each of {len(placed)} place(s) has its picture's time")
     looks = {(m.payload.get("thing") or {}).get("look") for m in on(messages, "body/gaze_command") if m.payload.get("thing")}
-    report.check(len(looks) >= 2, "asked-again", f"{len(looks)} place(s) went to the body over {len(said)} step(s) that had the thing")
+    report.check(len(looks) >= 2, "told-again", f"{len(looks)} place(s) went to the body over {len(said)} step(s) that had the thing")
 
     def words(request):
         last = ((request.get("body", request).get("messages") or [{}])[-1]).get("content")
         return " ".join(p.get("text", "") for p in last if isinstance(p, dict)) if isinstance(last, list) else str(last)
-    # By its name at first, and once it was found by the picture it was first in (`where.md`, `where-again.md`).
+    # By its name at first; by the picture it was first in only where something is different (`where.md`, `where-again.md`).
     where = [r for r in args.thought_requests or [] if words(r).startswith("Where is ") or "Where is that same one" in words(r)]
-    report.check(any("Where is that same one" in words(r) for r in where), "that-same-one", "once found, it is asked for that same one")
+    report.check(len(where) == 1 and len(said) >= 2, "asked-once", f"{len(where)} question(s) of where it is over {len(said)} step(s) that had the thing, in a picture that stays the same")
     alone = [r for r in where if has_picture(r) and len(r.get("body", r)["messages"]) == 1]
     report.check(bool(where) and len(alone) == len(where), "asked-alone",
                  f"{len(alone)} of {len(where)} question(s) of where it is go with a picture and nothing of the conversation")
