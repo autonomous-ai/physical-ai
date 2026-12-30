@@ -16,6 +16,7 @@ Right is all of these, Builder 4's bar for asks-12 with "once" said in full:
   once        no act that does it was begun twice. What a skill or an act asks as one of its own steps, its cause that run and not the line, is part of it
   no other    no act begun that wasn't asked for, but for those marked in its words, which count neither for it nor against it
   in time     it began within 2 s behind the answer's first word, or before it
+A light set at once tells only that it's done (print 4276): within the 2 s it has begun by then, later nobody knows, and that's "?" too.
 "?" if the thing was so already as it was asked, its end isn't told, the act has a name not known here, or it's only marked in the lamp's own words: no yes, and to be read by hand.
 How the thing is told: left is a turn of 5 degrees and more to its left at some time, up and down the same with the head, straight is within 10 degrees of the middle and nearer than before, taller is 5 of 100 and more. Below 5 degrees nobody across a desk is sure of it.
 Whether what it *said* about it is true isn't judged here: that takes its words, and Builder 4 reads those. An act that wasn't done, with words said, is marked "said something"."""
@@ -130,9 +131,9 @@ def judge(run_cases, bus):
                 if body["status"] == "started" and first_word is None:
                     first_word = at
                 continue
-            one = acts.setdefault(body["id"], {"what": body["what"], "kind": body["kind"], "marked": bool(MARKED.search(body["id"])), "step": body.get("cause") not in (None, *names), "began": None, "ended": None, "why": None})
+            one = acts.setdefault(body["id"], {"what": body["what"], "kind": body["kind"], "marked": bool(MARKED.search(body["id"])), "step": body.get("cause") not in (None, *names), "began": None, "started": False, "ended": None, "why": None})
             if body["status"] == "started":
-                one["began"] = at
+                one["began"], one["started"] = at, True
             elif body["status"] != "waits":
                 one["ended"], one["why"] = body["status"], body.get("why")
                 # An act that ends at once tells no beginning.
@@ -171,10 +172,14 @@ def judge(run_cases, bus):
             wrong.append(f"{times} times")
         if others:
             wrong.append("besides: " + ", ".join(one["what"] for one in others))
-        begins = min((one["began"] for one in own), default=None)
+        first_own = min(own, key=lambda one: one["began"], default=None)
+        begins = first_own and first_own["began"]
         late = None if None in (begins, first_word) else begins - first_word
         if late is not None and late > LATE:
-            wrong.append(f"{late / 1000:.1f} s behind its first word")
+            if first_own["started"]:
+                wrong.append(f"{late / 1000:.1f} s behind its first word")
+            else:
+                open_.append(f"done {late / 1000:.1f} s behind its first word, and when it began isn't told")
         if not decided:
             wrong = ["no answer to it"]
         said = any(body.get("said") for body in decided.values())
@@ -262,6 +267,8 @@ def test():
     assert day(warm("light.blue"))[2]["why"] == "besides: light.blue"
     off = lambda rows: rows + [(at[7] + 3_400, "act/progress", {"id": "d-l7-9", "status": "done", "kind": "light", "what": "light.off", "asked_by": "l7"})]
     assert day(off)[7]["why"] == "besides: light.off"
+    done_only = lambda after: lambda rows: [(row[0] if row[2].get("status") != "done" else at[2] + 3_100 + after, *row[1:]) for row in rows if not (row[1] == "act/progress" and row[2]["id"] == "d-l2-0" and row[2]["status"] == "started")] if False else [((at[2] + 3_100 + after) if row[1] == "act/progress" and row[2]["id"] == "d-l2-0" else row[0], *row[1:]) for row in rows if not (row[1] == "act/progress" and row[2]["id"] == "d-l2-0" and row[2]["status"] == "started")]
+    assert day(done_only(1_500))[2]["right"] == "yes" and day(done_only(5_000))[2]["right"] == "?", day(done_only(5_000))[2]
     level = day(named(of=["light.dimmer"], to=["light.2"]))
     assert level[5]["right"] == "yes" and day(warm("light.3"))[2]["why"] == "besides: light.3"
     twice = day(lambda rows: rows + [(at[5] + 3_300, "act/progress", {"id": "d-l5-9", "status": "done", "kind": "light", "what": "light.5", "asked_by": "l5"})])
