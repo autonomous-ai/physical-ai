@@ -3949,6 +3949,33 @@ async fn what_they_say_to_somebody_else_asks_whether_a_skill_fits() {
     }
 }
 
+/// Somebody listens on the phone and a television talks on beside them: whether a skill fits what they said is asked once the eyes see no call any more, and not in the middle of it.
+#[tokio::test]
+async fn beside_a_television_a_call_still_waits_for_its_end() {
+    use pai_msgs::SaidTo::{Phone, Radio};
+    const S: u64 = 1_000_000;
+    let skills = [skill("stand-up", "Somebody has sat for long.", &[], false)];
+    let (model, stream) = Picks::stream(&[], &skills);
+    let mut stream = stream.only_for_what_it_waits_for();
+    picked(&mut stream, 10 * S, &awake(), Fresh::default()).await;
+    let before = model.asked().len();
+    let mut came = Vec::new();
+    for at_s in (20..=56).step_by(6) {
+        let to = if at_s == 20 { Phone } else { Radio };
+        let view = View {
+            on_a_call: at_s <= 38,
+            ..awake()
+        };
+        let fresh = Fresh {
+            said_to: vec![(format!("line-{}", at_s * S), to)],
+            ..judged(at_s * S, &format!("I sat over it since {at_s}."))
+        };
+        picked(&mut stream, at_s * S, &view, fresh).await;
+        came.push(model.asked().len() - before);
+    }
+    assert_eq!(came, [0, 0, 0, 0, 0, 1, 1], "{:?}", model.asked());
+}
+
 /// Somebody who looks up after a time head down is a change at once, and not with the next whole minute they
 /// sit. Going down again is none, nor is a second glance up within the same minute of it.
 #[tokio::test]

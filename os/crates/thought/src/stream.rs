@@ -6543,7 +6543,8 @@ impl Stream {
                 Radio => {
                     let rested_us = now_us.saturating_sub(self.theirs_us);
                     self.radio_alone = rested_us >= RADIO_ALONE_US;
-                    if rested_us >= OTHERS_REST_US {
+                    // Whoever is on the phone beside it listens for longer than that.
+                    if rested_us >= OTHERS_REST_US && !self.is_on_a_call(now_us) {
                         self.fit_owed |= std::mem::take(&mut self.fit_rests);
                     }
                 }
