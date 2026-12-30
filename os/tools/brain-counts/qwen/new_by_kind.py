@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The seven kinds of `pai-thought`'s row on the board, each with its own number: how many of its thoughts were new? From the lamp's own record; no model is asked.
 
-    new_by_kind.py RECORD --from "2026-12-29 19:35" --to "2026-12-30 00:10" [--without "2026-12-30 01:26" "2026-12-30 02:27"]...
+    new_by_kind.py RECORD --from "2026-12-29 19:35" --to "2026-12-30 00:10" [--without "2026-12-30 01:26" "2026-12-30 02:27"]... [--bus FILE...]
     new_by_kind.py --test
 
 Prints numbers alone, never a word. What a thought is, and when it is new against its last ten minutes, is `what_it_sees.py`'s, beside this: each is held against *all* of the last ten minutes, of whatever kind.
@@ -17,6 +17,10 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 | somebody works | a face is in view |
 | *somebody here, out of sight* | `here.someone` true or not known, and no face. No kind of the row; shown beside it. *Before 30 Dec, 03:50, these stood under the two above; that nobody can say what they do is dev.sh's (8199009612)* |
 | nobody there | *alone*, or *at night*, by which hours are given. Words the ear makes out of an empty room don't put anybody there |
+
+**With `--bus`** (world/doing world/state) a second table (Quiet 2, #13196, set on 30 Dec, 18:55, before any run). Two things are read off the lamp's senses and no longer off its thoughts:
+- *somebody works* is also whoever the eyes read as working or reading in the last 15 s (`world/doing`), though others talk behind them. Until then a word anywhere in the room within half a minute made a talk of it, and five hours of an office had five such occasions.
+- a scene goes on while `world/state` has somebody in view, or nobody, all the time, and no thought of another kind came between. By the thoughts alone a gap of a minute begins a new one, and a lamp that thinks fifty times an hour would make fifty occasions of one still hour.
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
 **A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, thoughts that came to nothing counted as well (`goes_on`), for *a sound* with each
@@ -75,10 +79,30 @@ def goes_on(last, at, seen, lost):
     return all(b - a <= MINUTE for a, b in zip(times, times[1:]))
 
 
-def kinds(found, named, whoever=COMES, credited=None, lost=()):
+def senses(files):
+    """([(when, whether they work)] by the eyes, [(when, whether anybody is in view)] one a 10 s), of the bus."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "restless"))
+    import real_talk
+    real_talk.WANTED = ("world/doing", "world/state")
+    works, there = [], {}
+    for name in files:
+        for at, topic, body in real_talk.rows(name):
+            if topic == "world/doing":
+                works.append((at, body.get("kind") in ("working", "reading")))
+            else:
+                there[at // 10_000] = at, (body.get("people_in_view") or 0) > 0
+    return sorted(works), sorted(there.values())
+
+
+def at_work(works, at):
+    n = bisect.bisect_right(works, (at, True))
+    return n > 0 and works[n - 1][1] and at - works[n - 1][0] <= 15_000
+
+
+def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), there=()):
     """(when, its words, its kind) of each whole thought. In `credited`, for each occasion of somebody who came or left, when it was first known: when its first thought came."""
     talk, sound, comes, known = -10**15, -10**15, -10**15, None
-    began = {}
+    began, just = {}, None
     for at, _, _, _, world, text, _ in found:
         told = [named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or []]
         entries = {(one.get("n"), one.get("kind"), one.get("at_us")) for one in told}
@@ -88,7 +112,7 @@ def kinds(found, named, whoever=COMES, credited=None, lost=()):
         sound, comes = at if "sudden_sound" in new else sound, at if new & whoever else comes
         ms = with_me.of(world, "heard", "spoke_ms_ago")
         seen = (world.get("people_in_view") or 0) > 0
-        there = seen or with_me.of(world, "here", "someone") is not False
+        here = seen or with_me.of(world, "here", "someone") is not False
         if world.get("conversation_open"):
             talk, kind = at, "in a talk"
         elif at - talk <= 2 * MINUTE:
@@ -97,18 +121,20 @@ def kinds(found, named, whoever=COMES, credited=None, lost=()):
             kind = "a sound"
         elif at - comes <= MINUTE:
             kind = "somebody comes or goes"
-        elif seen and isinstance(ms, (int, float)) and ms < MINUTE / 2:
+        elif seen and isinstance(ms, (int, float)) and ms < MINUTE / 2 and not at_work(works, at):
             kind = "people talk"
         else:
-            kind = "somebody works" if seen else BESIDE[1] if there else "nobody there"
+            kind = "somebody works" if seen else BESIDE[1] if here else "nobody there"
         words, first = sees.bag(sees.field(text, "thought")), False
         if len(words) >= 2:
             since, last, before = began.get(kind, (None, None, None))
             its = {"a sound": sound, "somebody comes or goes": comes}.get(kind)
-            first = last is None or not goes_on(last, at, seen, lost) or at - since >= sees.TEN_MIN or before != its
+            stays = last is not None and (goes_on(last, at, seen, lost) or just == kind and goes_on(last, at, seen, there))
+            first = not stays or at - since >= sees.TEN_MIN or before != its
             began[kind] = (at if first else since, at, its)
             if first and credited is not None and kind == "somebody comes or goes":
                 credited[comes] = at
+            just = kind
         yield at, words, kind, first
 
 
@@ -230,6 +256,16 @@ def test():
     whole = [(at, 0, 0, 0, one, "thought: a grey sky", 0) for at, cut in desk if not cut]
     works = lambda lost: count(kinds(whole, {}, lost=lost))[2]["somebody works"]  # noqa: E731
     assert [works([(at, there) for at, cut in desk if cut]) for there in (True, False)] == [6, 9] and works(()) == 9, [works([(at, True) for at, cut in desk if cut]), works(())]
+    # A door that lets fifty thoughts an hour through: by the senses the still hour is one scene again, and whoever was out of view for a while begins a new one. A minute of talk between is a scene between.
+    few = [(at, 0, 0, 0, {**one, "heard": {"spoke_ms_ago": 1_000 if talks else 90_000}}, "thought: a grey sky", 0) for at, talks in ((n * 72_000, False) for n in range(50))]
+    view = [(at, True) for at in range(0, 3_600_000, 10_000)]
+    gone = [(at, not 1_000_000 < at < 1_200_000) for at, _ in view]
+    say = [(*few[21][:4], {**one, "heard": {"spoke_ms_ago": 1_000}}, *few[21][5:]) if n == 21 else each for n, each in enumerate(few)]
+    works = lambda these, **more: count(kinds(these, {}, **more))[2]["somebody works"]  # noqa: E731
+    assert [works(few), works(few, there=view), works(few, there=gone), works(say, there=view)] == [50, 6, 7, 7], [works(few), works(few, there=view), works(few, there=gone), works(say, there=view)]
+    # Others talk behind somebody who types: they work, by the eyes and for 15 s.
+    noisy = [(at, 0, 0, 0, {**one, "heard": {"spoke_ms_ago": 1_000}}, "thought: a grey sky", 0) for at in (0, 10_000, 40_000)]
+    assert [kind for _, _, kind, _ in kinds(noisy, {}, works=[(0, True)])] == ["somebody works", "somebody works", "people talk"] and [kind for _, _, kind, _ in kinds(noisy[:1], {}, works=[(0, False)])] == ["people talk"]
     # Over a boundary it counts once in both windows together.
     parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
     assert sum(parts) == 1, parts
@@ -260,5 +296,12 @@ if __name__ == "__main__":
         seen = {at for at, _, face in came if face}
         its = [at for at, first in credited.items() if inside(first)]
         print(f"\n**{sum(at in seen for at in its)} of the {len(its)} occasions with a face in view.** One without is a case only if somebody in the room says so.")
+        if "--bus" in sys.argv:
+            works, there = senses(sys.argv[sys.argv.index("--bus") + 1:])
+            inside_ = [(at, yes) for at, yes in works if inside(at)]
+            if not works or not there:
+                sys.exit("NOTHING READ of world/doing or world/state: is the bus of that time among the files?")
+            print(f"\nBy the senses (`--bus`); the eyes said what somebody does {len(inside_)} times, working or reading in {100 * sum(yes for _, yes in inside_) / max(1, len(inside_)):.0f} of 100:\n")
+            tell(*count(kinds(found, named, lost=lost, works=works, there=there), out))
         print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")
         tell(*count(kinds(found, named, FACES_TOO, lost=lost), out))
