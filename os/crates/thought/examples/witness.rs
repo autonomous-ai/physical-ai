@@ -20,15 +20,17 @@
 use pai_bus::Bus;
 use pai_mind::model::{Ask, Model, Piece};
 use pai_mind::{door, route};
-use pai_msgs::head_settle::Pose;
+use pai_msgs::head_settle::{FRESH_MS, Pose};
 use pai_msgs::{ImageRef, JointState};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "usage: witness --bus-root DIR --second-config FILE --out FILE --minutes N [--every SECONDS] [--models FILE]";
@@ -62,8 +64,29 @@ struct Seen {
     pose: Option<Pose>,
 }
 
-/// The newest picture: none while the camera is shut.
-fn picture(bus: &Bus, file: &Path) -> Option<Seen> {
+/// The newest picture: none while the camera is shut. The file always has the newest frame, so what a message says of one may be read beside the next: taken
+/// anew until the two belong together, or its time would be another's (Learn on #13270).
+fn picture(bus: &Bus, file: &Path, arm: &Arm) -> Option<Seen> {
+    (0..PAIRS)
+        .find_map(|n| {
+            std::thread::sleep(if n == 0 { Duration::ZERO } else { AGAIN });
+            frame(bus, file)
+        })
+        .and_then(|(at_ms, jpeg)| {
+            Some(Seen {
+                at_ms,
+                jpeg: small(&jpeg)?,
+                pose: arm.at(at_ms),
+            })
+        })
+}
+
+/// How often a frame and what was said of it are looked for together, a few milliseconds apart.
+const PAIRS: u32 = 10;
+const AGAIN: Duration = Duration::from_millis(15);
+
+/// The camera's own frame, and when it was taken, by the digest the eyes give with it.
+fn frame(bus: &Bus, file: &Path) -> Option<(u64, Vec<u8>)> {
     let message = bus.latest(ImageRef::TOPIC).ok()??;
     let said = message.parse::<ImageRef>().ok()?;
     if message.expired
@@ -85,13 +108,59 @@ fn picture(bus: &Bus, file: &Path) -> Option<Seen> {
         .ok()?;
     let mut jpeg = Vec::new();
     open.take(MOST_BYTES).read_to_end(&mut jpeg).ok()?;
-    let joints = bus.latest(JointState::TOPIC).ok().flatten();
-    let joints = joints.filter(|said| !said.expired);
-    Some(Seen {
-        at_ms,
-        jpeg: small(&jpeg)?,
-        pose: joints.and_then(|said| Pose::of(&said.parse::<JointState>().ok()?)),
-    })
+    let digest = message.parse::<Value>().ok()?["sha256"]
+        .as_str()?
+        .to_owned();
+    (format!("{:x}", Sha256::digest(&jpeg)) == digest).then_some((at_ms, jpeg))
+}
+
+/// How the arm stood lately, each with when that was said.
+#[derive(Clone, Default)]
+struct Arm(Arc<Mutex<VecDeque<(u64, Pose)>>>);
+
+impl Arm {
+    /// Followed on a thread of its own: a question may take seconds.
+    fn follow(bus: &Bus) -> std::io::Result<Self> {
+        let mut joints = bus.subscribe_typed(JointState::TOPIC, SOURCE, JointState::TYPE)?;
+        let arm = Self::default();
+        let told = arm.clone();
+        std::thread::Builder::new()
+            .name("arm".into())
+            .spawn(move || {
+                loop {
+                    match joints.recv(Duration::from_secs(1)) {
+                        Ok(Some(message)) => {
+                            let joints = message.parse::<JointState>().ok();
+                            if let Some(pose) = joints.and_then(|joints| Pose::of(&joints)) {
+                                told.stood(message.header.at_unix_ms, pose);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => std::thread::sleep(Duration::from_secs(1)),
+                    }
+                }
+            })?;
+        Ok(arm)
+    }
+
+    fn stood(&self, at_ms: u64, pose: Pose) {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.push_back((at_ms, pose));
+        let most = (FRESH + Duration::from_secs(1)).as_millis() as u64;
+        while (held.front()).is_some_and(|(first, _)| at_ms.saturating_sub(*first) > most) {
+            held.pop_front();
+        }
+    }
+
+    /// As a frame was taken: by the reading nearest to it, before or behind, as the eyes take it for the thinking's. None where none is near.
+    fn at(&self, at_ms: u64) -> Option<Pose> {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        (held.iter())
+            .map(|(at, pose)| (at.abs_diff(at_ms), *pose))
+            .filter(|(off, _)| *off <= FRESH_MS)
+            .min_by_key(|(off, _)| *off)
+            .map(|(_, pose)| pose)
+    }
 }
 
 /// `O_NOFOLLOW`.
@@ -196,6 +265,8 @@ struct Told {
     unanswered: u32,
     /// Times it was due and there was no picture, or no yes.
     without: u32,
+    /// Times it was due and the camera had no other picture than the one asked of last.
+    again: u32,
     /// Answers that came once the yes was gone, or after a forget.
     dropped: u32,
     forgets: u32,
@@ -225,7 +296,7 @@ impl Witness<'_> {
     ) -> std::io::Result<&'static str> {
         let began = Instant::now();
         let mut due = began;
-        let mut blind = false;
+        let (mut blind, mut last_ms) = (false, None);
         while began.elapsed() < self.minutes {
             if self.stop.load(Ordering::Relaxed) {
                 return Ok("it was told to stop");
@@ -235,8 +306,8 @@ impl Witness<'_> {
                 tokio::time::sleep(TICK).await;
                 continue;
             }
-            // Not made up for: after a long answer the next is due an interval on.
-            due = (due + self.every).max(Instant::now());
+            // From this one on: what a long answer took isn't made up for.
+            due = Instant::now() + self.every;
             let seen = (self.may_look)().then(self.picture).flatten();
             let Some(seen) = seen else {
                 told.without += 1;
@@ -246,6 +317,11 @@ impl Witness<'_> {
                 continue;
             };
             blind = false;
+            if last_ms.replace(seen.at_ms) == Some(seen.at_ms) {
+                // The camera has taken no other since.
+                told.again += 1;
+                continue;
+            }
             let asked = Instant::now();
             let answer =
                 tokio::time::timeout(self.within, answer(model, question(&seen.jpeg))).await;
@@ -315,6 +391,7 @@ fn run() -> Result<(), String> {
     let told_of = |error: std::io::Error| format!("a forget: {error}");
     let mut all = pai_thought::day::forgets(&bus, SOURCE).map_err(told_of)?;
     let mut one = pai_thought::day::forgets_one(&bus, SOURCE).map_err(told_of)?;
+    let arm = Arm::follow(&bus).map_err(|error| format!("{}: {error}", JointState::TOPIC))?;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -360,7 +437,7 @@ fn run() -> Result<(), String> {
         every: Duration::from_secs_f64(every),
         minutes: Duration::from_secs_f64(minutes * 60.0),
         within: WITHIN,
-        picture: &|| picture(&bus, Path::new(PICTURE)),
+        picture: &|| picture(&bus, Path::new(PICTURE), &arm),
         may_look: &|| consent.allowed(pai_msgs::consent::SEEN_ACTIVITY),
         forgot: &mut forgot,
         stop: &stop,
@@ -594,9 +671,10 @@ mod tests {
     fn the_picture_is_the_eyes_own_and_small() {
         let folder = tempfile::tempdir().unwrap();
         let bus = Bus::new(folder.path().join("bus")).unwrap();
+        let arm = Arm::follow(&bus).unwrap();
         let file = folder.path().join("camera.jpg");
         std::fs::write(&file, desk(true)).unwrap();
-        assert!(picture(&bus, &file).is_none(), "nobody said it");
+        assert!(picture(&bus, &file, &arm).is_none(), "nobody said it");
         let say = |source: &str, path: &Path, ago_s: f64| {
             let mut eyes = bus
                 .publisher_declared(ImageRef::TOPIC, &ImageRef::declaration(), source)
@@ -608,15 +686,17 @@ mod tests {
                 encoding: "jpeg".into(),
                 stamp: unix_ms() as f64 / 1_000.0 - ago_s,
             };
-            eyes.publish_json(pai_mind::clock::now_us(), &image)
-                .unwrap();
+            let digest = format!("{:x}", Sha256::digest(desk(true)));
+            let mut said = json!(image);
+            said["sha256"] = json!(digest);
+            eyes.publish_json(pai_mind::clock::now_us(), &said).unwrap();
         };
         say("eyes", &file, 5.0);
-        assert!(picture(&bus, &file).is_none(), "too old");
+        assert!(picture(&bus, &file, &arm).is_none(), "too old");
         say("eyes", &folder.path().join("other.jpg"), 0.0);
-        assert!(picture(&bus, &file).is_none(), "another file");
+        assert!(picture(&bus, &file, &arm).is_none(), "another file");
         say("eyes", &file, 0.0);
-        let seen = picture(&bus, &file).unwrap();
+        let seen = picture(&bus, &file, &arm).unwrap();
         assert!(unix_ms() - seen.at_ms < 1_000 && seen.pose.is_none());
         let mut decoder = zune_jpeg::JpegDecoder::new(&seen.jpeg);
         decoder.decode_headers().unwrap();
@@ -635,15 +715,114 @@ mod tests {
         };
         body.publish_json(pai_mind::clock::now_us(), &joints)
             .unwrap();
-        let pose = picture(&bus, &file).unwrap().pose.unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while arm.0.lock().unwrap().is_empty() && Instant::now() < until {
+            std::thread::sleep(TICK);
+        }
+        say("eyes", &file, 0.0);
+        let pose = picture(&bus, &file, &arm).unwrap().pose.unwrap();
         assert_eq!((pose.base_yaw, pose.head_pitch), (0.5, -0.1));
+        // The next frame lies there already, and the message is still of the one before: neither goes with the other.
+        std::fs::write(&file, desk(false)).unwrap();
+        assert!(picture(&bus, &file, &arm).is_none(), "another's time");
+        std::fs::write(&file, desk(true)).unwrap();
+        assert!(picture(&bus, &file, &arm).is_some());
         let link = folder.path().join("link.jpg");
         std::os::unix::fs::symlink(&file, &link).unwrap();
         say("eyes", &link, 0.0);
-        assert!(picture(&bus, &link).is_none(), "through a link");
+        assert!(picture(&bus, &link, &arm).is_none(), "through a link");
         std::fs::remove_file(&file).unwrap();
         say("eyes", &file, 0.0);
-        assert!(picture(&bus, &file).is_none(), "the camera is shut");
+        assert!(picture(&bus, &file, &arm).is_none(), "the camera is shut");
         assert_eq!(base64(b"any carnal pleas"), "YW55IGNhcm5hbCBwbGVhcw==");
+    }
+
+    /// The arm as the frame was taken and not as it is by now, and unknown where nothing was said near it.
+    #[test]
+    fn the_arm_stands_as_it_did_when_the_picture_was_taken() {
+        let arm = Arm::default();
+        let turned = |base_yaw: f64| Pose {
+            base_yaw,
+            shoulder: 0.0,
+            elbow: 0.0,
+            head_roll: 0.0,
+            head_pitch: 0.0,
+        };
+        for (at_ms, yaw) in [(10_000, 0.0), (10_100, 0.1), (10_500, 0.5)] {
+            arm.stood(at_ms, turned(yaw));
+        }
+        assert_eq!(arm.at(10_060), Some(turned(0.1)));
+        assert_eq!(arm.at(10_010), Some(turned(0.0)));
+        assert_eq!(arm.at(10_500 + FRESH_MS), Some(turned(0.5)));
+        assert_eq!(arm.at(10_501 + FRESH_MS), None);
+        arm.stood(20_000, turned(1.0));
+        assert_eq!(arm.0.lock().unwrap().len(), 1);
+    }
+
+    /// A slow answer brings no second question about the same moment behind it, and a frame that stands still is asked of once.
+    #[test]
+    fn a_long_answer_is_not_made_up_for_and_one_picture_is_one_question() {
+        struct Slow(Mutex<Vec<Instant>>);
+        impl Model for Slow {
+            fn ask(&self, _: Ask) -> mpsc::Receiver<Piece> {
+                let (to, from) = mpsc::channel(2);
+                let first = {
+                    let mut asked = self.0.lock().unwrap();
+                    asked.push(Instant::now());
+                    asked.len() == 1
+                };
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(if first { 650 } else { 1 })).await;
+                    let _ = to.send(Piece::Text("seen: a desk".into())).await;
+                    let _ = to.send(Piece::Done).await;
+                });
+                from
+            }
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let mut out = std::fs::File::create(folder.path().join("out")).unwrap();
+        let (jpeg, began) = (small(&desk(false)).unwrap(), Instant::now());
+        for stands in [false, true] {
+            let model = Slow(Mutex::default());
+            let mut told = Told::default();
+            let at_ms = || {
+                if stands {
+                    1
+                } else {
+                    began.elapsed().as_millis() as u64
+                }
+            };
+            let mut witness = Witness {
+                every: Duration::from_millis(300),
+                minutes: Duration::from_millis(1_400),
+                within: WITHIN,
+                picture: &|| {
+                    Some(Seen {
+                        at_ms: at_ms(),
+                        jpeg: jpeg.clone(),
+                        pose: None,
+                    })
+                },
+                may_look: &|| true,
+                forgot: &mut || false,
+                stop: &AtomicBool::new(false),
+            };
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime
+                .block_on(witness.watch(&model, &mut out, &mut told))
+                .unwrap();
+            let asked = model.0.lock().unwrap();
+            if stands {
+                assert_eq!(asked.len(), 1);
+                assert!(told.again > 0);
+            } else {
+                assert!(asked.len() >= 3 && told.again == 0, "{told:?}");
+                let apart = asked.windows(2).map(|two| two[1] - two[0]);
+                assert!(apart.min().unwrap() >= Duration::from_millis(290));
+            }
+        }
     }
 }

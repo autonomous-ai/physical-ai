@@ -26,6 +26,8 @@ zune-jpeg = "=0.4.21"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "sync"] }
 
 [dev-dependencies]
+# A frame is told from the next by its digest (`examples/witness.rs`).
+sha2.workspace = true
 # A test names memory/page's server and caller (`day.rs`).
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # The day's record handed to a test instead of memory.
