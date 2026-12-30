@@ -1,0 +1,8 @@
+# The speech split (the PM's 15:26 on #12464, the owner's condition: "Deepgram handles all of the speech correctly when
+# it's needed, and the rest is Parakeet"). Row 10: Deepgram unreachable: Parakeet's words still answer, and nothing hangs (scene word `stt deepgram down`).
+# Needs, from Builder 2b's split: `hearing/line` `heard_by` and `reread`, `voice/stt`, and the scene words named below.
+0:02 stt deepgram down
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what time is it?
+0:35 end
