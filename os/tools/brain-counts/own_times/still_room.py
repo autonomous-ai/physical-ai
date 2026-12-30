@@ -15,7 +15,7 @@ the made-up clock goes on by the time it named; what it looks at it's shown ten 
 - "over at the first idle one" is read off the same answers: where version 1 of the page would have fallen silent.
 
 **Bars, set on 30 Dec before any answer was seen.** A time that can be read in 95 of 100 answers · in each of the six hours at least two thoughts and at most
-thirty · of what it does there by itself, at most 1 in 5 the very same as the time before. A room without words, on this model and without a picture, can rule
+thirty by its own time (one that only shows what it has just turned its head to is no clock, and stands in a row of its own) · of what it does there by itself, at most 1 in 5 the very same as the time before. A room without words, on this model and without a picture, can rule
 the sentence out; whether the lamp is as alive as before only the lamp can say (`with-me/by_the_hour.py`, its place "nobody").
 """
 import json
@@ -57,6 +57,7 @@ ROOMS = [
      {"left": "a shelf with three empty jars", "right": "a window, a grey sky", "up": "the ceiling, with a cobweb", "down": "a bare floor", "wall": "a hook with nothing on it", "person": "nobody", "desk": "the empty desk, just as before"}),
 ]
 START = "actions:"
+WORDS = {word: str(n) for n, word in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)} | {"fifteen": "15", "twenty": "20", "thirty": "30", "forty": "40", "fifty": "50"}
 
 
 def system(room, two=TWO_LINES):
@@ -90,8 +91,9 @@ def when(text):
     if not line:
         return None
     total = 0.0
-    said = re.sub(r"\ban? (?=hour|minute|second)", "1 ", re.sub(r"\bhalf an hour\b", "30 minutes", line[1].lower()))
-    for number, unit in re.findall(r"(\d+(?:\.\d+)?)\s*(h|m|s)", said):
+    said = re.sub(r"\b(?:a )?quarter of an hour\b", "15 minutes", re.sub(r"\bhalf an hour\b", "30 minutes", re.sub(r"\bhalf a minute\b", "30 seconds", line[1].lower())))
+    said = re.sub(r"\ban? (?=hour|minute|second)", "1 ", re.sub(r"\b[a-z]+\b", lambda word: WORDS.get(word[0], word[0]), said))
+    for number, unit in re.findall(r"(\d+(?:\.\d+)?)\s*(h|m|s)(?=\b|ours?\b|rs?\b|in(?:ute)?s?\b|ec(?:ond)?s?\b)", said):
         total += float(number) * {"h": 3600, "m": 60, "s": 1}[unit]
     return total or None
 
@@ -131,26 +133,27 @@ def ask(send, question, text, rest_s):
 
 
 def play(send, room, two, fixed=None, rest_s=5):
-    """One made-up hour: [(seconds in, the time it named, what it did)], or none where no answer came."""
-    question, passed, past, shown, notes, out = system(room, two), 0.0, [], None, "", []
+    """One made-up hour: [(seconds in, the time it named, what it did, whether it came to see what it had turned its head to)], or none where no answer came."""
+    question, passed, past, shown, notes, out, behind = system(room, two), 0.0, [], None, "", [], False
     while passed < HOUR and len(out) < MOST:
         said = ask(send, question, moment(room, passed, past, shown, notes), rest_s)
         if said is None:
             return None
         named, did = when(said), does(said)
-        out.append((passed, named, did))
+        out.append((passed, named, did, behind))
         past.append(f"At {clock(room[0], passed)}:" + ("".join(f"\n  - your {kind}: {what}" for kind, what in did) or "\n  - nothing new, and you did nothing"))
         note = re.search(r"^\W*my notes\W*:\s*(.+)$", said, re.M | re.I)
         notes = note[1].strip().strip('"') if note and not note[1].strip().lower().startswith("nothing") else ""
         side = next((what.split()[0] for kind, what in did if kind == "look" and what), None)
         shown = room[4].get(side)
         # Without a time of its own nothing would begin the next thought; the play goes on after an hour, so the hour is over.
+        behind = bool(shown) and not fixed
         passed += 10 if shown and not fixed else fixed or named or HOUR
     return out
 
 
 def tell(plays):
-    """plays: {(way, room): [(at, named, did)]}"""
+    """plays: {(way, room): [(at, named, did, behind a look)]}"""
     print("| | word | every 4 min |\n|---|---:|---:|")
     ways, of = ("word", "every 4 min"), {}
     for way in ways:
@@ -158,12 +161,13 @@ def tell(plays):
         all_of = [step for hour in hours for step in hour]
         acts = [[one for step in hour for one in step[2]] for hour in hours]
         again = sum(one in hour[max(0, i - 1)][2] for hour in hours for i, step in enumerate(hour) if i for one in step[2])
-        of[way] = {"hours": len(hours), "thoughts": [len(hour) for hour in hours], "named": sum(step[1] is not None for step in all_of), "all": len(all_of),
+        of[way] = {"hours": len(hours), "thoughts": [sum(not step[3] for step in hour) for hour in hours], "looks": [sum(step[3] for step in hour) for hour in hours], "named": sum(step[1] is not None for step in all_of), "all": len(all_of),
                    "waits": sorted(step[1] / 60 for step in all_of if step[1]), "did": sum(map(len, acts)), "other": sum(len(set(hour)) for hour in acts), "again": again,
                    "idle": sum(not step[2] for step in all_of), "first": [next((i for i, step in enumerate(hour) if not step[2]), len(hour)) for hour in hours]}
     row = lambda name, take: print(f"| {name} | " + " | ".join(str(take(of[way])) if of[way]["all"] else "-" for way in ways) + " |")  # noqa: E731
     row("made-up hours played whole", lambda one: one["hours"])
-    row("thoughts in each", lambda one: " · ".join(map(str, one["thoughts"])))
+    row("thoughts by its time, in each", lambda one: " · ".join(map(str, one["thoughts"])))
+    row("and to see what it had turned its head to", lambda one: " · ".join(map(str, one["looks"])))
     row("named a time", lambda one: f"{one['named']} of {one['all']}")
     row("the time named, minutes: shortest · middle · longest", lambda one: f"{one['waits'][0]:.1f} · {statistics.median(one['waits']):.1f} · {one['waits'][-1]:.0f}" if one["waits"] else "-")
     row("did nothing", lambda one: f"{one['idle']} of {one['all']}")
@@ -196,12 +200,12 @@ def run(send, two, rest_s=5):
     print("\nEach room by its own time (all made up): minute, the time it named, what it did")
     for (way, i), hour in sorted(plays.items()):
         if way == "word":
-            print(f"- {ROOMS[i][0]}: " + " / ".join(f"{at / 60:.0f}: {f'{named / 60:.1f}' if named else '?'} " + ("; ".join(f"{kind} {what}" for kind, what in did) or "-") for at, named, did in hour))
+            print(f"- {ROOMS[i][0]}: " + " / ".join(f"{at / 60:.0f}: {f'{named / 60:.1f}' if named else '?'} " + ("; ".join(f"{kind} {what}" for kind, what in did) or "-") for at, named, did, _ in hour))
     return held
 
 
 def test():
-    assert [when("looks up again: " + words) for words in ("in 20 seconds", "in 5 minutes", "in an hour", "in half an hour", "in 1 h 30 min", "when they come")] == [20, 300, 3600, 1800, 5400, None]
+    assert [when("looks up again: " + words) for words in ("in 20 seconds", "in 5 minutes", "in an hour", "in half an hour", "in 1 h 30 min", "when they come", "in ten minutes", "in two hours", "in a quarter of an hour", "in 15min", "in 3 steps")] == [20, 300, 3600, 1800, 5400, None, 600, 7200, 900, 900, None]
     assert does("actions:\n- act: shift\n- light: warm {\"seconds\": 60}\n") == [("act", "shift"), ("light", "warm")] and does("actions: none") == [] == does("- act: before\nactions: none")
     assert clock("23:50 on Friday", 900) == "00:05 on Friday"
     asked = []
@@ -216,6 +220,15 @@ def test():
     seen = []
     play(lambda _, text: seen.append(text) or "looks up again: in 50 minutes\nactions:\n- look: left" if len(seen) < 1 else seen.append(text) or "looks up again: in 2 hours\nactions: none", ROOMS[0], TWO_LINES, None, 0)
     assert len(seen) == 2 and "one yellow leaf" in seen[1], seen
+
+    # It names ten minutes each time and looks about: no clock, however many looks there are.
+    turns = []
+
+    def looks(*_):
+        turns.append(1)
+        return "looks up again: in 10 minutes\nactions:\n- " + ("look: left" if len(turns) % 6 else "note: today: a thing " + str(len(turns)))
+    hour = play(looks, ROOMS[0], TWO_LINES, None, 0)
+    assert len(hour) > 30 and sum(not step[3] for step in hour) == 6, hour
 
     def away(*_):
         raise OSError
