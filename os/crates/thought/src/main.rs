@@ -1382,7 +1382,8 @@ fn run(args: Args) -> Result<(), String> {
                     // Told again as its words are over, the model gave it long before.
                     fresh.model_answered |= decision.model_answered() && decision.over.is_none();
                     if decision.cause == MindCause::Line {
-                        let answered = match decision.model_answered() {
+                        // The voice's own sorry is something said to it too, though no model gave it.
+                        let answered = match decision.said || !decision.acts.is_empty() {
                             true => stream::Became::Answered,
                             false => stream::Became::Nothing,
                         };
