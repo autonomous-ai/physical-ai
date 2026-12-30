@@ -375,7 +375,7 @@ const WAKE_MOVED: u16 = 3;
 /// short of home, the yaw 11 and the roll 17: from below, these servos
 /// (pitch gain P 32, roll and yaw 16) do not close the last 30 to 40
 /// counts. Farther than this from home it has not woken, and the run ends.
-const WAKE_SETTLE: u16 = 50;
+pub(crate) const WAKE_SETTLE: u16 = 50;
 /// How far the shoulder or the elbow may sway while the lamp wakes before
 /// that is taken for a move: on lamp-4ace on 2026-10-14 the shoulder moved
 /// from 2,050 to 2,057 as the base turned 189 counts of its wake, one over
