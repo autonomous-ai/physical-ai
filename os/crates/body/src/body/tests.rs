@@ -34703,31 +34703,33 @@ fn a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_be
     }
 }
 
-/// Not to be joined: beside "a hand", for how long the pitch's goal stands still although it is wanted further on (Touch, after Light's bench).
+/// Not to be joined: beside "a hand", for how long the pitch's goal stands still although it is wanted further on (Touch, after Light's
+/// bench). Twice: a head that stops so many counts short of any goal, and one that sticks: it doesn't start until its goal is so many counts
+/// ahead, and reads 4.5 for each (the PM's print 3920, 29 Dec). `TT` is one line a case, `MISSED` one in which the goal stood over 5 s.
 #[test]
 #[ignore = "prints how long the head stands"]
 fn touch_how_long_a_head_that_lags_stands() {
     let ms = Duration::from_millis;
-    for (load, short) in [
-        (210, 33.0),
-        (210, 47.0),
-        (210, 49.0),
-        (210, 51.0),
-        (210, 55.0),
-        (210, 60.0),
-        (272, 65.0),
-    ] {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(60));
-        lamp.servos[PITCH].load = 130;
-        lamp.strains = vec![(ms(6_000), ms(60_000), PITCH, load)];
-        lamp.short = Some((PITCH, short));
+    let short = [33.0, 47.0, 49.0, 51.0, 55.0, 60.0].map(|by| (false, by, 210));
+    let sticks = [33.0, 40.0, 47.0, 50.0, 52.0, 55.0, 58.0, 65.0, 70.0].map(|by| (true, by, 0));
+    for (sticky, by, load) in short.into_iter().chain([(false, 65.0, 272)]).chain(sticks) {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(100));
+        if sticky {
+            lamp.costs = Some((PITCH, 0.0, 0.0));
+            lamp.sticks = Some((by, 4.5));
+        } else {
+            lamp.servos[PITCH].load = 130;
+            lamp.strains = vec![(ms(6_000), ms(100_000), PITCH, load)];
+            lamp.short = Some((PITCH, by));
+        }
         let limits = Limits {
             wake: true,
             speed: 100.0,
             ..giving_way(GiveWay::Return)
         };
-        let (mut hands, mut stands, mut line) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut hand, mut since, mut goal, mut told) = (None, ms(0), 0u16, 0u64);
+        let (mut hands, mut stands) = (Vec::new(), Vec::new());
+        let (mut hand, mut since, mut goal, mut last) = (None, ms(0), 0u16, ms(0));
+        let (mut wanted_on, mut end) = (false, (0u16, 0u16, 0u16));
         let time = clock.time.clone();
         let report = run(
             &mut lamp,
@@ -34740,33 +34742,35 @@ fn touch_how_long_a_head_that_lags_stands() {
                 match (g.hand, hand) {
                     (true, None) => hand = Some(now),
                     (false, Some(at)) => {
-                        hands.push((Duration::as_secs_f32(&at), (now - at).as_secs_f32()));
+                        hands.push((now - at).as_secs_f32());
                         hand = None;
                     }
                     _ => {}
                 }
-                if g.goals[0].abs_diff(goal) > 1 || g.wanted[0].abs_diff(g.goals[0]) <= 10 {
-                    if now - since > ms(1_000) {
-                        stands.push((since.as_secs_f32(), (now - since).as_secs_f32()));
+                // Its goal stands, and either it is wanted further on or the head isn't there yet.
+                let on = g.wanted[0].abs_diff(g.goals[0]) > 10
+                    || g.goals[0].abs_diff(g.positions[0]) >= 20;
+                if g.goals[0].abs_diff(goal) > 1 || !on {
+                    if wanted_on && last - since > ms(1_000) {
+                        stands.push((last - since).as_secs_f32());
                     }
                     (since, goal) = (now, g.goals[0]);
                 }
-                if now.as_secs() / 2 > told {
-                    told = now.as_secs() / 2;
-                    line.push((g.wanted[0], g.goals[0], g.positions[0]));
-                }
+                (wanted_on, last) = (on, now);
+                end = (g.wanted[0], g.goals[0], g.positions[0]);
             },
         );
+        if wanted_on && last - since > ms(1_000) {
+            stands.push((last - since).as_secs_f32());
+        }
+        let missed = stands.iter().any(|s| *s > 5.0);
         println!(
-            "TT load {load} short {short}: hand (at, s) {hands:.1?}{} | goal stands, wanted on (at, s) {stands:.1?} last since {:.1} | eased {:?} {:?}",
-            hand.map_or(String::new(), |at| format!(
-                " and since {:.1}",
-                at.as_secs_f32()
-            )),
-            since.as_secs_f32(),
-            report.eased,
+            "TT {} {by}: {} hand {hands:.1?}{} | goal stands {stands:.1?} | at the end wanted, goal, is {end:?}, eased {}, {:?}",
+            if sticky { "sticks" } else { "short" },
+            if missed { "MISSED" } else { "ok" },
+            if hand.is_some() { " and still" } else { "" },
+            report.eased[0],
             report.stop
         );
-        println!("TL {short}: wanted, goal, is, each 2 s: {line:?}");
     }
 }
