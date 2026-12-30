@@ -4909,7 +4909,7 @@ impl Stream {
     /// What it saw to the sides as it looked round, for a moment that shows the newest picture behind it.
     fn seen_round(&self) -> Vec<&Frame> {
         let both = self.round.as_ref().zip(self.recent.back());
-        both.map_or_else(Vec::new, |(round, newest)| round.beside(newest))
+        both.map_or_else(Vec::new, |(round, newest)| round.beside(newest).into_iter().take(0).collect())
     }
 
     /// An ask of a step's own, with the words it was asked in.
