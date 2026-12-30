@@ -51,12 +51,15 @@ pub(crate) type AskedOf = (Vec<Wish>, Vec<Of>);
 
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place. Dropped, for that or as something was forgotten, its question is closed at the model too:
-/// its answer would count for nothing.
+/// its answer would count for nothing. One that came to nothing stays, its words with it: they are asked about with the next line
+/// ([`Mind::take_back_let_off`]).
 pub(crate) struct Open {
     pub turn: u64,
     pub face: Option<String>,
     pub voice: Option<u64>,
     pub said: Vec<(String, String)>,
+    /// What stood as it was asked, by what takes each back.
+    pub of: Vec<pai_msgs::memory_asked::TakeBack>,
     /// The newest forget as what it asks was read: after a later one it is asked no more, and nobody's line takes it along.
     pub forgot_us: u64,
     pub asking: Asking,
@@ -143,6 +146,11 @@ impl Asking {
                 );
             }
         }
+    }
+
+    /// It is over, and nobody could tell.
+    pub(crate) fn came_to_nothing(&self) -> bool {
+        self.producer.is_finished() && self.answer.borrow().is_none()
     }
 
     /// Cancellation leaves the question unanswered. Only an answer can
@@ -308,6 +316,14 @@ impl Mind {
         let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
         // Pass the replacement to any waiting job before closing the old stream.
         let mut prior = at.map(|at| open.remove(at));
+        // Words whose question came to nothing say nothing of what was asked of the lamp since: "be quiet until lunch" isn't over by the "you can
+        // talk again" before it.
+        if let Some(one) = &mut prior
+            && one.asking.came_to_nothing()
+            && !wishes.iter().all(|wish| one.of.contains(&wish.back))
+        {
+            one.said.clear();
+        }
         let mut said = prior
             .as_mut()
             .map_or_else(Vec::new, |one| std::mem::take(&mut one.said));
@@ -332,6 +348,7 @@ impl Mind {
             face: line.face.clone(),
             voice: line.told_apart_by().or(known),
             said,
+            of: wishes.iter().map(|wish| wish.back.clone()).collect(),
             forgot_us,
             asking: asking.clone(),
         });
@@ -340,7 +357,8 @@ impl Mind {
 
     /// Whether somebody's line is still asked what it lets the lamp off.
     pub(crate) fn asks_let_off(&self) -> bool {
-        (self.let_off_open.lock()).is_ok_and(|open| !open.is_empty())
+        let asks = |one: &Open| !one.asking.came_to_nothing();
+        (self.let_off_open.lock()).is_ok_and(|open| open.iter().any(asks))
     }
 
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
@@ -352,7 +370,8 @@ impl Mind {
         open.is_ok_and(|open| open.iter().any(counts)) && !self.taken_back(turn)
     }
 
-    /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.
+    /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known. Where nobody could tell, its words are kept
+    /// and asked about with their next line: they have said it, and needn't say it twice.
     pub(crate) fn take_back_let_off(
         &self,
         turn: u64,
@@ -366,7 +385,9 @@ impl Mind {
         let (line, said_us) = (line.line.clone(), line.said_us());
         asking.out.notify_one();
         tokio::spawn(async move {
-            let over = asking.removed().await.unwrap_or_default();
+            let Some(over) = asking.removed().await else {
+                return;
+            };
             for at in over {
                 // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
                 if !mind.let_off_counts(turn) {
