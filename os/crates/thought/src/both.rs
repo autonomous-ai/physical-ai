@@ -273,38 +273,54 @@ pub(crate) mod tests {
     /// Somebody fills three quarters of the picture and moves by some points, while the lamp has breathed by eight. Laid by what fits best, everything goes after them; the joints know better.
     #[test]
     fn somebody_who_fills_the_picture_draws_nothing_after_them() {
-        let stands = |base_yaw: f64| Pose {
-            base_yaw,
+        use pai_msgs::head_settle::CAMERA_TURN;
+        // How far a joint turns to shift a still thing by so much of the picture.
+        let turn =
+            |share: f64, edge: i16| share * f64::from(edge) * std::f64::consts::TAU / 2_048.0;
+        let stands = |yaw: f64, pitch: f64| Pose {
+            base_yaw: 0.2 + yaw,
             shoulder: 0.9,
             elbow: 0.8,
             head_roll: 0.0,
-            head_pitch: -0.4,
+            head_pitch: -0.4 + pitch,
         };
-        let turned =
-            8.0 / 320.0 * f64::from(pai_msgs::head_settle::CAMERA_TURN[0]) * std::f64::consts::TAU
-                / 2_048.0;
         let older = office((0, 0), false, None);
-        for by in [-22, 10] {
-            let (room, them) = (
-                office((8, 0), false, None),
-                office((8 + by, 0), false, None),
-            );
+        // To the side, and down as well. Two points of the small picture are four of these.
+        for (right, down, by) in [(8, 0, -26), (8, 0, 10), (4, 10, 12), (-6, -8, -10)] {
+            let room = office((right, down), false, None);
+            let them = office((right + by, down), false, None);
             let (mut newer, them) = (Picture::of(&room).unwrap(), Picture::of(&them).unwrap());
             for line in 0..240 {
                 let part = (line * 320 + 80) * 3..(line + 1) * 320 * 3;
                 newer.points[part.clone()].copy_from_slice(&them.points[part]);
             }
             let newer = newer.jpeg((0, 0), (320, 240)).unwrap();
-            let wide = |poses| {
-                Picture::of(&cut(&older, &newer, poses).unwrap()[1])
-                    .unwrap()
-                    .wide
+            let size = |poses| {
+                let [_, now] = cut(&older, &newer, poses).unwrap();
+                let now = Picture::of(&now).unwrap();
+                (now.wide, now.high)
             };
-            assert!(wide(None).abs_diff(312) > 4, "{by}: {}", wide(None));
-            let by_joints = wide(Some([stands(0.2), stands(0.2 + turned)]));
-            assert!(by_joints.abs_diff(312) <= 4, "{by}: {by_joints}");
-            // Hasn't the head gone at all, nothing is cut, whoever has moved.
-            assert!(cut(&older, &newer, Some([stands(0.2), stands(0.2)])).is_none());
+            let wide = 320 - right.unsigned_abs();
+            assert!(
+                size(None).0.abs_diff(wide) > 4,
+                "{right} {by}: {:?}",
+                size(None)
+            );
+            let now = stands(
+                turn(right as f64 / 320.0, CAMERA_TURN[0]),
+                turn(down as f64 / 240.0, CAMERA_TURN[1]),
+            );
+            let by_joints = size(Some([stands(0.0, 0.0), now]));
+            assert!(
+                by_joints.0.abs_diff(wide) <= 4,
+                "{right} {by}: {by_joints:?}"
+            );
+            assert!(
+                by_joints.1.abs_diff(240 - down.unsigned_abs()) <= 2,
+                "{down}: {by_joints:?}"
+            );
+            // The head hasn't gone: whoever moves there, nothing is cut.
+            assert!(cut(&older, &newer, Some([now; 2])).is_none());
         }
     }
 
