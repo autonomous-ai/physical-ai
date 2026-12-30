@@ -1375,10 +1375,9 @@ fn turns_anew(world: &Value, told: &[(String, Option<String>)]) -> bool {
         .collect();
     (turned_to_it(world).iter())
         .filter(|(visit, _)| !told.iter().any(|(of, _)| of == visit))
-        .any(|(_, person)| {
-            there > told.len()
-                || !knew.is_empty() && person.as_ref().is_some_and(|one| !knew.contains(&one))
-        })
+        // Told of already, in another visit: whoever sits beside them makes it no news (Learn on #13196, 30 December).
+        .filter(|(_, person)| !person.as_ref().is_some_and(|one| knew.contains(&one)))
+        .any(|(_, person)| there > told.len() || !knew.is_empty() && person.is_some())
 }
 
 /// A whole thought with `world` before it was told that `turned` had turned to it. A face lost and found is another visit of the same one: it stands in the place of the

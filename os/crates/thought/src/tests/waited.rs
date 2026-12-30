@@ -906,3 +906,24 @@ async fn those_who_walked_by_hide_nobody_who_comes_later() {
         assert_eq!(count, expected, "{at}: {:?}", stream.take_news());
     }
 }
+
+/// Somebody it knows is told of once, however often their face is lost and found, also while another sits beside them who never turned to it. That one's own turn is news still.
+#[tokio::test]
+async fn one_it_knows_is_no_news_beside_another() {
+    let (model, mut stream) = waits("nothing").await;
+    let ana = |visit: usize| json!({"track": format!("t-{visit}"), "visit": {"id": format!("v-{visit}")}, "facing": true, "person": "p-ana"});
+    let beside = |visit: usize, facing: bool| {
+        let other = json!({"track": "t-b", "visit": {"id": "v-b"}, "facing": facing});
+        desk(json!({"people": [ana(visit), other]}))
+    };
+    let mut began = Vec::new();
+    for n in 0..12 {
+        let view = match n {
+            0 => desk(json!({"people": [ana(0)]})),
+            n => beside(n, n == 11),
+        };
+        let at = (20 + 20 * n as u64, 20);
+        began.push(thoughts_in(&mut stream, &model, at, &view, false, Fresh::default()).await);
+    }
+    assert_eq!(began, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+}
