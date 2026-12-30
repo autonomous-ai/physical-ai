@@ -6789,10 +6789,7 @@ impl Stream {
     /// takes. In an hour at noon 370 of 439 thoughts would have come by such lines, 133 an hour by one that nobody had said (30 Dec, #13196).
     fn a_line_counts(&self, view: &View, now_us: u64) -> bool {
         use pai_msgs::SaidTo;
-        let to = |id: Option<&String>| {
-            let (_, to) = id.and_then(|id| self.said_to.iter().find(|(line, _)| line == id))?;
-            Some(to)
-        };
+        let to = |id: Option<&String>| id.and_then(|id| self.whom(id));
         // Nor does a television that talks on keep them talking: a line that wasn't theirs and came so long after their last says that they have stopped
         // (Mirror PM, 30 December).
         // One of which nobody has told yet is neither: among the lines of a television there is always one.
