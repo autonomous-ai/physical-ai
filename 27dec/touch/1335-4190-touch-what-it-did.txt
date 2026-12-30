@@ -1,0 +1,51 @@
+13:11:16 to 13:15:33, 41 hands on the head, 1 sittings; no end told of 37
+
+| the lamp was, the hand | right | of | s until it changed, middle and most | bar 9 of 10 |
+|---|---:|---:|---|---|
+| awake, held: asleep | 0 | 0 | – | too few |
+| awake, short: still awake | 13 | 13 | – | held |
+| asleep, held: awake | 10 | 10 | 1.03, 1.05 | held |
+| asleep, short: sleeps on | 1 | 1 | – | too few |
+- aside: awake, and let go just at 3 s: 14
+- aside: asleep, and let go just at 1 s: 3
+    13:11:16 1.00 s, awake, short: still awake: right
+    13:11:23 0.02 s, awake, short: still awake: right
+    13:11:28 1.00 s, awake, short: still awake: right
+    13:11:30 1.00 s, awake, short: still awake: right
+    13:11:52 1.00 s, awake, short: still awake: right
+    13:12:35 0.91 s, awake, short: still awake: right
+    13:12:47 1.00 s, awake, short: still awake: right
+    13:12:48 0.89 s, awake, short: still awake: right
+    13:12:50 1.00 s, awake, short: still awake: right
+    13:12:53 0.85 s, awake, short: still awake: right
+    13:13:12 1.00 s, awake, short: still awake: right
+    13:14:19 1.00 s, awake, short: still awake: right
+    13:15:04 1.00 s, awake, short: still awake: right
+    13:12:00 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.03 s
+    13:12:19 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.01 s
+    13:12:37 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:12:54 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.01 s
+    13:13:06 3.01 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:13:15 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:13:30 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.01 s
+    13:13:39 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:13:58 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:14:20 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:14:48 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.01 s
+    13:15:07 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:15:19 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:15:30 3.00 s, aside: awake, and let go just at 3 s: aside, changed after 3.02 s
+    13:12:16 1.00 s, aside: asleep, and let go just at 1 s: aside, changed after 1.03 s
+    13:13:02 1.00 s, aside: asleep, and let go just at 1 s: aside, changed after 0.17 s
+    13:13:11 1.00 s, aside: asleep, and let go just at 1 s: aside, changed after 1.04 s
+    13:12:27 3.00 s, asleep, held: awake: right, changed after 1.03 s
+    13:12:42 3.00 s, asleep, held: awake: right, changed after 1.05 s
+    13:13:26 3.01 s, asleep, held: awake: right, changed after 1.03 s
+    13:13:34 3.00 s, asleep, held: awake: right, changed after 1.03 s
+    13:13:47 3.00 s, asleep, held: awake: right, changed after 1.02 s
+    13:14:14 3.00 s, asleep, held: awake: right, changed after 1.02 s
+    13:14:28 3.00 s, asleep, held: awake: right, changed after 1.03 s
+    13:14:54 3.00 s, asleep, held: awake: right, changed after 1.04 s
+    13:15:15 3.00 s, asleep, held: awake: right, changed after 1.02 s
+    13:15:23 3.00 s, asleep, held: awake: right, changed after 1.03 s
+    13:12:41 0.24 s, asleep, short: sleeps on: right

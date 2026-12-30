@@ -1,0 +1,36 @@
+13:05:00 to 13:24:59, 20 min; never said in it: none
+by a hand: 1 of 1, too few; ms 34 in the middle, 34 at most
+    13:12:48 34 ms
+by the button: 0 cases
+while it dances, by a hand: another act: 1 of 1, too few; ms 30 in the middle, 30 at most
+    13:12:48 30 ms
+mute on and off: put_to_sleep off: 13 times, seen, not judged
+    13:12:17  by pai-controls
+    13:12:28  by pai-controls
+    13:12:43  by pai-controls
+    13:13:02  by not in the record
+    13:13:12  by pai-controls
+    13:13:27  by pai-controls
+    13:13:35  by pai-controls
+    13:13:48  by pai-controls
+    13:14:15  by pai-controls
+    13:14:29  by pai-controls
+    13:14:55  by pai-controls
+    13:15:16  by pai-controls
+    13:15:24  by pai-controls
+mute on and off: put_to_sleep on: 14 times, seen, not judged
+    13:12:03  by not in the record
+    13:12:22  by not in the record
+    13:12:40  by not in the record
+    13:12:57  by not in the record
+    13:13:09  by not in the record
+    13:13:18  by not in the record
+    13:13:33  by not in the record
+    13:13:42  by not in the record
+    13:14:01  by not in the record
+    13:14:23  by not in the record
+    13:14:51  by not in the record
+    13:15:10  by not in the record
+    13:15:22  by not in the record
+    13:15:33  by not in the record
+muted through a restart: 0 cases

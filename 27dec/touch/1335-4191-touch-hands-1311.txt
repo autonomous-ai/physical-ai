@@ -1,0 +1,53 @@
+13:05:00 to 13:24:59, 20.0 min
+never said in it: none
+contacts: 41 (head 41)
+taken for: hold 24, stroke 12, tap 4, touch 1
+wrong: none
+told after: middle 21 ms, nine in ten 22 ms, longest 24 ms
+over its words: 1, of these a stop asked 1; not known: 0; in the quiet: 40
+stop asked after: middle 32 ms, nine in ten 32 ms, longest 32 ms
+stops by a touch with no hand to them: 0
+words said and not in the record: 0; out of their order: 0
+    13:11:16 head: stroke, 1004 ms
+    13:11:23 head: touch, 21 ms
+    13:11:28 head: stroke, 1002 ms
+    13:11:30 head: stroke, 1003 ms
+    13:11:52 head: stroke, 1004 ms
+    13:12:00 head: hold, 3005 ms
+    13:12:16 head: stroke, 1001 ms
+    13:12:19 head: hold, 3003 ms
+    13:12:27 head: hold, 3005 ms
+    13:12:35 head: tap, 909 ms
+    13:12:37 head: hold, 3002 ms
+    13:12:41 head: tap, 241 ms
+    13:12:42 head: hold, 3002 ms
+    13:12:47 head: stroke, 1001 ms
+    13:12:48 head: tap, 892 ms
+    13:12:50 head: stroke, 1002 ms
+    13:12:53 head: tap, 849 ms
+    13:12:54 head: hold, 3004 ms
+    13:13:02 head: stroke, 1003 ms
+    13:13:06 head: hold, 3006 ms
+    13:13:11 head: stroke, 1005 ms
+    13:13:12 head: stroke, 1003 ms
+    13:13:15 head: hold, 3003 ms
+    13:13:26 head: hold, 3005 ms
+    13:13:30 head: hold, 3001 ms
+    13:13:34 head: hold, 3005 ms
+    13:13:39 head: hold, 3004 ms
+    13:13:47 head: hold, 3001 ms
+    13:13:58 head: hold, 3004 ms
+    13:14:14 head: hold, 3003 ms
+    13:14:19 head: stroke, 1002 ms
+    13:14:20 head: hold, 3002 ms
+    13:14:28 head: hold, 3003 ms
+    13:14:48 head: hold, 3003 ms
+    13:14:54 head: hold, 3000 ms
+    13:15:04 head: stroke, 1004 ms
+    13:15:07 head: hold, 3002 ms
+    13:15:15 head: hold, 3005 ms
+    13:15:19 head: hold, 3001 ms
+    13:15:23 head: hold, 3003 ms
+    13:15:30 head: hold, 3001 ms
+right, bar 9 of 10: held; not told or told twice, bar 1 in 100: held
+ROW | hands told, once, at once, with their stop | 41 of 41 | virtual 0, lamp 41
