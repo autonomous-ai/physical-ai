@@ -9,6 +9,7 @@ AGREED and EVIDENCE are the two of Results' form (8220039737): what two readers 
 
 - **known, how soon:** `known_ms` less `at_ms`. What it never knew stands last, later than all, so the middle and nine in ten are of all moments. `coverage: gap` is not known either way and stands apart
 - **did something:** a thing of its own began within 15 s of `at_ms` (`would_a_friend.doings`: a remark aloud, a move, a light, a skill of the thinking's; not the head that follows a face, nor an answer)
+- **… or its head turned:** the same, and a turn of the head to somebody that began (`act/request` from `attention`) counts as well: a smile it looks up at was seen. Shown beside, no bar
 - **by chance:** in how many of 100 seconds with people there something of its own began within the next 15. *A lamp that does something 143 times an hour is there for 35 of 100 moments whatever they are.* So beside "did something" stands how much that is over chance
 
 **Bars, the PM's, before any of these hours:**
@@ -36,7 +37,7 @@ from with_me import ZONE  # noqa: E402
 TOPICS = ("act/request", "act/progress", "mind/decision", "voice/line", "thought/step", "world/state")
 WITHIN_MS, NEVER, DEALS, FEW = 15_000, 10**12, 4_000, 8
 FRIEND = ("act", "might", "no")
-Moment = collections.namedtuple("Moment", "kind friend soon did")
+Moment = collections.namedtuple("Moment", "kind friend soon did turned")
 
 
 def sheet(path, needs):
@@ -47,7 +48,17 @@ def sheet(path, needs):
     return [{name: (value or "").strip() for name, value in row.items() if name} for row in rows]
 
 
-def moments(agreed, evidence, began):
+def turns(told):
+    """When its head began to turn to somebody."""
+    asked = {body.get("id") for _, topic, body in told if topic == "act/request" and body.get("from") == "attention"}
+    first = {}
+    for at, topic, body in told:
+        if topic == "act/progress" and body.get("id") in asked and body.get("status") in ("started", "done"):
+            first.setdefault(body["id"], at)
+    return sorted(first.values())
+
+
+def moments(agreed, evidence, began, turned):
     """The moments of one hour that both lists, joined, take in. `soon`: ms until known, NEVER, or None where nobody can tell."""
     links = {row["event_id"]: row for row in evidence}
     out = []
@@ -58,7 +69,7 @@ def moments(agreed, evidence, began):
             raise ValueError(f"moment {row['event_id']}: a friend's word, a time and its evidence, all three")
         link, at = links[row["event_id"]], int(row["at_ms"])
         soon = None if link["coverage"] != "full" else max(0, int(link["known_ms"]) - at) if link["known_ms"] else NEVER
-        out.append(Moment(row["change"].split(":")[0].strip().lower() or "not said", row["friend"], soon, follows(began, at)))
+        out.append(Moment(row["change"].split(":")[0].strip().lower() or "not said", row["friend"], soon, follows(began, at), follows(began, at) or follows(turned, at)))
     return out
 
 
@@ -108,22 +119,23 @@ def said_of(name, before, door, worse):
 
 
 def tell(sides):
-    """`sides`: {"before" and "door": ([Moment], its chance)}. Gives {bar: what it says}."""
+    """`sides`: {"before" and "door": ([Moment], its chance, the chance with the head's turns)}. Gives {bar: what it says}."""
     shown = lambda ms: "never" if ms >= NEVER else f"{ms / 1000:.0f} s"  # noqa: E731
     of = lambda some: f"{sum(some)} of {len(some)}, {100 * share(some):.0f}" if some else "–"  # noqa: E731
-    print("| moments a friend … | | known | in the middle · nine in ten | did something within 15 s, of 100 | over chance |\n|---|---|---:|---:|---:|---:|")
+    print("| moments a friend … | | known | in the middle · nine in ten | did something within 15 s, of 100 | over chance | … or its head turned | over chance |\n|---|---|---:|---:|---:|---:|---:|---:|")
     for word in FRIEND:
-        for side, (its, chance) in sides.items():
+        for side, (its, chance, wide) in sides.items():
             mine = [one for one in its if one.friend == word]
             soon = [one.soon for one in mine if one.soon is not None]
             did = [one.did for one in mine]
-            over = f"{100 * share(did) - chance:+.0f}" if did and chance is not None else "–"
-            print(f"| {'would act on' if word == 'act' else 'might act on' if word == 'might' else 'would leave alone'} | {side} | {of([ms < NEVER for ms in soon])} | {f'{shown(rank(soon, 50))} · {shown(rank(soon, 90))}' if soon else '–'} | {of(did)} | {over} |")
-    print("\nby chance something of its own begins within 15 s, of 100 seconds with people there: " + " · ".join(f"{side} {chance:.0f}" if chance is not None else f"{side} –" for side, (_, chance) in sides.items()))
-    gaps = {side: sum(one.soon is None for one in its) for side, (its, _) in sides.items()}
+            turned = [one.turned for one in mine]
+            over, over_wide = (f"{100 * share(some) - by:+.0f}" if some and by is not None else "–" for some, by in ((did, chance), (turned, wide)))
+            print(f"| {'would act on' if word == 'act' else 'might act on' if word == 'might' else 'would leave alone'} | {side} | {of([ms < NEVER for ms in soon])} | {f'{shown(rank(soon, 50))} · {shown(rank(soon, 90))}' if soon else '–'} | {of(did)} | {over} | {of(turned)} | {over_wide} |")
+    print("\nby chance something of its own begins within 15 s, of 100 seconds with people there: " + " · ".join(f"{side} {chance:.0f}, or its head turns {wide:.0f}" if chance is not None else f"{side} –" for side, (_, chance, wide) in sides.items()))
+    gaps = {side: sum(one.soon is None for one in its) for side, (its, *_) in sides.items()}
     if any(gaps.values()):
         print("not known either way, a gap in the recording: " + " · ".join(f"{side} {n}" for side, n in gaps.items()))
-    act = {side: [one for one in its if one.friend == "act"] for side, (its, _) in sides.items()}
+    act = {side: [one for one in its if one.friend == "act"] for side, (its, *_) in sides.items()}
     out = {}
     print("\n| where a friend would act, by kind | before: known, middle | door: known, middle | |\n|---|---:|---:|---|")
     for kind in sorted({one.kind for its in act.values() for one in its}):
@@ -154,11 +166,13 @@ def test():
     base = 1_800_000_000_000
     lines = [{"event_id": str(n), "decision": "include" if n != 9 else "exclude", "change": change, "friend": friend, "at_ms": str(base + n * 60_000)} for n, (change, friend) in enumerate([("Laughs: at a joke", "act"), ("laughs", "no"), ("a cup", "might")] + [("x", "act")] * 7)]
     proof = [{"event_id": str(n), "coverage": "gap" if n == 2 else "full", "known_ms": "" if n == 1 else str(base + n * 60_000 + 4_000)} for n in range(10)]
-    its = moments(lines, proof, [base + 14_000, base + 60_000 + 15_001])
-    assert len(its) == 9 and its[:3] == [Moment("laughs", "act", 4_000, True), Moment("laughs", "no", NEVER, False), Moment("a cup", "might", None, False)], its
+    its = moments(lines, proof, [base + 14_000, base + 60_000 + 15_001], [base + 60_000 + 2_000])
+    assert len(its) == 9 and its[:3] == [Moment("laughs", "act", 4_000, True, True), Moment("laughs", "no", NEVER, False, True), Moment("a cup", "might", None, False, False)], its
+    told = [(1, "act/request", {"id": "a-1", "from": "attention"}), (2, "act/request", {"id": "e-1", "from": "expression"}), (3, "act/progress", {"id": "e-1", "status": "started"}), (5, "act/progress", {"id": "a-1", "status": "started"}), (9, "act/progress", {"id": "a-1", "status": "done"})]
+    assert turns(told) == [5]
     for wrong in ({**lines[0], "friend": ""}, {**lines[0], "at_ms": "soon"}, {**lines[0], "event_id": "77"}):
         try:
-            moments([wrong], proof, [])
+            moments([wrong], proof, [], [])
         except ValueError:
             continue
         raise AssertionError(wrong)
@@ -168,8 +182,8 @@ def test():
 
     def side(known_ms, did, many=20, kinds=2, missed=0):
         """`many` moments a friend would act on, `missed` of them never known, of ten `did` with something done; as many that they'd leave alone."""
-        some = [Moment(f"kind {n % kinds}", "act", NEVER if n < missed else known_ms + n * 100, n % 10 < did) for n in range(many)]
-        return some + [Moment("a call", "no", 1_000, n % 10 < 3) for n in range(many)], 30.0
+        some = [Moment(f"kind {n % kinds}", "act", NEVER if n < missed else known_ms + n * 100, n % 10 < did, True) for n in range(many)]
+        return some + [Moment("a call", "no", 1_000, n % 10 < 3, True) for n in range(many)], 30.0, 60.0
     same = tell({"before": side(1_000, 6), "door": side(1_000, 6)})
     assert set(same.values()) == {"held"}, same
     late = tell({"before": side(1_000, 6), "door": side(29_000, 6)})
@@ -206,6 +220,7 @@ def main():
     reader.WANTED = TOPICS
     told = sorted((hour_.placed(row) for file in given.bus for row in reader.rows(file) if any(begin <= row[0] < end + WITHIN_MS for *_, begin, end in hours)), key=lambda row: row[0])
     began = [at for at, _, _ in friend_.doings(told)]
+    turned = turns(told)
     sides = {"before": [[], []], "door": [[], []]}
     for name, agreed, evidence, begin, end in hours:
         missing = [topic for topic in ("world/state", "act/request", "thought/step") if not any(topic == row[1] and begin <= row[0] < end for row in told)]
@@ -213,7 +228,7 @@ def main():
             sys.exit(f"NOTHING READ of {', '.join(missing)} for {name}: is the bus of that time among the files?")
         try:
             lists = sheet(agreed, ("event_id", "decision", "change", "friend", "at_ms")), sheet(evidence, ("event_id", "known_ms", "coverage"))
-            its = moments(*lists, began)
+            its = moments(*lists, began, turned)
         except (OSError, ValueError) as why:
             sys.exit(f"NO VERDICT: {why}")
         outside = sum(row["decision"] == "include" and not begin <= int(row["at_ms"]) < end for row in lists[0])
@@ -222,7 +237,8 @@ def main():
         sides[name][0] += its
         sides[name][1] += [at for at, topic, body in told if topic == "world/state" and begin <= at < end and body["place"] in hour_.PEOPLE]
     # One a second, however often it was said.
-    return tell({name: (its, by_chance(began, sorted({at // 1_000 * 1_000 for at in seconds}))) for name, (its, seconds) in sides.items()})
+    each = {name: sorted({at // 1_000 * 1_000 for at in seconds}) for name, (_, seconds) in sides.items()}
+    return tell({name: (its, by_chance(began, each[name]), by_chance(sorted(began + turned), each[name])) for name, (its, _) in sides.items()})
 
 
 if __name__ == "__main__":
