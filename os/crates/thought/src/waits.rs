@@ -81,10 +81,10 @@ impl On {
             Self::Air => vec![known(&world["air"]["feel"]), known(&world["air"]["dust"])],
             Self::Light => vec![
                 world["seen"]["light"]["dark"].clone(),
+                // Under a light of the lamp's own nobody can tell how theirs is, and that theirs is back as it ends is nothing they did.
                 match light["whose"].as_str() {
-                    None => Value::Null,
                     Some("person") => json!([light["on"], light["colour"], light["level"]]),
-                    Some(_) => json!(NOT_THEIRS),
+                    _ => Value::Null,
                 },
             ],
             Self::Music if heard["music_playing_s"].is_u64() => vec![json!(true)],
@@ -95,9 +95,9 @@ impl On {
         }
     }
 
-    /// Whether a part that `was` so and `is` so now has come: only more is more and only later is later, and that the lamp lights itself again is its own doing.
+    /// Whether a part that `was` so and `is` so now has come: only more is more and only later is later.
     fn is_come(self, was: &Value, is: &Value) -> bool {
-        if is.is_null() || is == NOT_THEIRS {
+        if is.is_null() {
             return false;
         }
         match self {
@@ -109,9 +109,6 @@ impl On {
         }
     }
 }
-
-/// The light at the lamp when it isn't one that a person asked for.
-const NOT_THEIRS: &str = "not theirs";
 
 /// The line `waits for:` as it is written.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -623,7 +620,7 @@ mod tests {
         only_the_last_comes("the light", &seen);
         let lit = |whose: &str, n: u32| json!({"self": {"light": {"whose": whose, "level": n}}});
         let theirs = |n: u32| lit("person", n);
-        let seen = [lit("lamp", 3), lit("skill", 5), theirs(5)];
+        let seen = [lit("lamp", 3), lit("skill", 5), theirs(5), theirs(9)];
         only_the_last_comes("the light", &seen);
         let seen = [theirs(5), lit("lamp", 3), theirs(5), theirs(9)];
         only_the_last_comes("the light", &seen);
@@ -642,6 +639,10 @@ mod tests {
         waits.told(&none, Said::default(), &json!({}), None, MIN);
         assert!(waits.come(&air("fresh"), |_| false).is_empty());
         assert_eq!(waits.come(&air("stuffy"), |_| false), [On::Air]);
+        let lit = |whose: &str| json!({"self": {"light": {"whose": whose, "level": 5}}});
+        waits.told(&none, read("the light"), &lit("person"), None, 0);
+        waits.told(&none, Said::default(), &lit("mood"), None, MIN);
+        assert!(waits.come(&lit("person"), |_| false).is_empty());
     }
 
     /// They are back at 17:40, so nobody need look at 17:50 any more: that hour alone is over.
