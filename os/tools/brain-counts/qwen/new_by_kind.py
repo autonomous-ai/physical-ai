@@ -20,7 +20,7 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
 **A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, for *a sound* with each
-time one was heard, however many thoughts had it (Arena, 8202127590), and where a kind lasts, every ten minutes, as a thought is held against no more than that. It belongs to its first thought: where that lies outside what is counted, it isn't counted again."""
+time one was heard, however many thoughts had it (Arena, 8202127590), for *somebody comes or goes* with each who came or left (8209275605; the PM's "one person who comes"), and where a kind lasts, every ten minutes, as a thought is held against no more than that. It belongs to its first thought: where that lies outside what is counted, it isn't counted again."""
 import collections
 import json
 import pathlib
@@ -80,9 +80,10 @@ def kinds(found, named, whoever=COMES):
             kind = "somebody works" if seen else BESIDE[1] if there else "nobody there"
         words, first = sees.bag(sees.field(text, "thought")), False
         if len(words) >= 2:
-            since, last, heard = began.get(kind, (None, None, None))
-            first = last is None or at - last > MINUTE or at - since >= sees.TEN_MIN or kind == "a sound" and heard != sound
-            began[kind] = (at if first else since, at, sound)
+            since, last, before = began.get(kind, (None, None, None))
+            its = {"a sound": sound, "somebody comes or goes": comes}.get(kind)
+            first = last is None or at - last > MINUTE or at - since >= sees.TEN_MIN or before != its
+            began[kind] = (at if first else since, at, its)
         yield at, words, kind, first
 
 
@@ -153,6 +154,9 @@ def test():
     before = (0, "a red cup", {**one, **old})
     sounds = lambda worlds: day([before, *((n * 4 + 4, f"q{chr(97 + n)}q w{chr(97 + n)}w", world) for n, world in enumerate(worlds))])[1][2]["a sound"]  # noqa: E731
     assert [sounds([heard(2)] * 10), sounds([heard(*range(2, n + 3)) for n in range(10)]), sounds([heard(*range(2, 12))] * 10)] == [1, 10, 1]
+    # Ten who come and go 90 s apart are ten, however close each minute lies to the next.
+    comers = [(at, "a grey sky", {**one, "happened": {"entries": [{"n": n, "kind": ("arrived", "left")[n % 2], "at_us": n} for n in range(at // 90 + 1)]}}) for at in range(0, 990, 5)]
+    assert day(comers)[1][2]["somebody comes or goes"] == 10, day(comers)[1][2]
     # An hour alone is six of ten minutes, and whoever is gone for over a minute has begun anew.
     alone = [(n * 20, f"q{n}", empty) for n in range(180)]
     assert day([(at, "a grey sky", world) for at, _, world in alone])[1][2]["nobody there"] == 6
