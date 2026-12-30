@@ -16042,8 +16042,8 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
         ..line("l-2", "a bit louder")
     };
     let (_, said) = hear(&mind, over).await;
-    mind.held.they_said_wait();
     assert_eq!(said.concat().trim(), "Louder now.");
+    mind.held.they_said_wait();
     let (_, came) = hear(&mind, line("l-3", "go on")).await;
     assert_eq!(came.concat().trim(), "Then a ship came.");
 }
@@ -16065,7 +16065,7 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
         ("He has none.", "", ""),
     ] {
         let tom = || Turn::says(&["Tom it is."]);
-        let (mind, _, _, _) = acting(
+        let (mind, talk, _, _) = acting(
             vec![
                 Turn::says(&[story, rest]),
                 Turn::says(&[says]),
@@ -16089,8 +16089,17 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
         if then.is_empty() {
             continue;
         }
+        let before = talk.asked().len();
         let (_, came) = hear(&mind, line("l-3", "call him Tom")).await;
         assert_eq!(came.concat().trim(), then, "{turns_away}");
+        // It comes by itself, so the talk isn't told that its words are gone and to tell it anew: they'd hear it twice.
+        for asked in &talk.asked()[before..] {
+            let told = format!("{asked:?}");
+            assert!(
+                !told.contains("the words that were left are gone"),
+                "{told}"
+            );
+        }
         let asked = &thinks.asked()[2].messages[0]["content"].to_string();
         for part in [
             "tell me a story",
