@@ -2403,7 +2403,7 @@ fn only_a_refusal_lets_its_moment_go() {
     assert!(!refused("status 408"));
     assert!(!refused("status 502"));
     assert!(!refused("transport"));
-    assert!(!refused("no whole answer in time"));
+    assert!(!refused("no word in time"));
     assert!(!refused("status 4"));
 }
 
@@ -14531,6 +14531,29 @@ async fn what_a_thought_that_came_to_nothing_was_shown_is_new_still() {
             asked.iter().map(shown).collect::<Vec<_>>()
         );
     }
+}
+
+/// Whoever writes isn't stuck: the clock holds for the first word alone, and of one that never comes to its end the letters that had come are known.
+#[tokio::test]
+async fn an_answer_that_is_being_written_may_finish() {
+    let within = Duration::from_millis(600);
+    let ended = async |turn: Turn| {
+        let model: std::sync::Arc<dyn Model> = Scripted::new(vec![turn]);
+        let mut call = crate::stream::Call::start(&model, pai_mind::model::Ask::default(), within);
+        let began = Instant::now();
+        loop {
+            if let Some(said) = call.taken() {
+                return (said, call.came().letters);
+            }
+            assert!(began.elapsed() < Duration::from_secs(20));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let slow = Turn::says(&["seeing: ", "a ", "désk", ", ", "a ", "cup"])
+        .every(Duration::from_millis(250));
+    assert_eq!(ended(slow).await, (Ok("seeing: a désk, a cup".into()), 21));
+    let stuck = Turn::says(&["seeing"]).every(Duration::from_secs(9));
+    assert_eq!(ended(stuck).await, (Err("no word in time".into()), 0));
 }
 
 /// Its model is asked once for each thing that is new, and not again while nothing is (the product owner, 30 December, #13196).

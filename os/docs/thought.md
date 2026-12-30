@@ -598,9 +598,9 @@ this is. Of somebody it doesn't know by name nobody can tell, as another number 
 moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
 1 to 3 s, and every step was cut before it ended). Words said to the lamp alone let a step go that has none (`Stream::theirs_first`, above). What comes meanwhile waits for the next step,
 which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
-Only a forget, a person's stop or the camera closing lets a running step go. **A stuck step is let go after 10 s**
-(`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
-starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
+Only a forget, a person's stop or the camera closing lets a running step go. **A stuck step is let go: one that has no
+first word after 10 s** (`STEP_WITHIN`), journaled as failed, and the next one starts. One that writes may finish, however slow the evening: a connection that stands still in the middle is ended by the model's own `NEXT_WITHIN`, and an answer without an end by its length (`RECORD_MOST`, 1,000 tokens; a record has some 500 letters).
+While the ten seconds held for the last word, 39 of 434 thoughts in an hour were let go as they wrote, and with the wait of a failed one behind each the lamp had no thought for a third of that hour (30 December, #13196). The day's record says of each how many letters had come (`letters`); the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
 
 **The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
