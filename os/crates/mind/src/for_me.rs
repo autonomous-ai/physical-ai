@@ -1014,10 +1014,10 @@ pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
-/// Asks whether the words `then` are the rest of `first`, a line that was ended at a pause. Only a yes is one. Shown the two
+/// Asks whether the words `then` are the rest of `first`, a line that was ended at a pause. Only a yes is one, and no answer isn't. Shown the two
 /// alone, 25 of 40 rests were known; with both in one go as well 40 of 40, and none of 80 lines of a neighbour's was taken for one
 /// (29 Dec, #13080).
-pub(crate) async fn goes_on(model: &dyn Model, first: &str, then: &str) -> bool {
+pub(crate) async fn goes_on(model: &dyn Model, first: &str, then: &str) -> Result<bool, NoAnswer> {
     let words = format!(
         "First: {}\nRight behind it: {}\nIn one go: {}",
         quoted(first),
@@ -1025,12 +1025,12 @@ pub(crate) async fn goes_on(model: &dyn Model, first: &str, then: &str) -> bool 
         quoted(&in_one_go(first, then))
     );
     let ask = Ask::line(GOES_ON.trim_end(), &words, Vec::new());
-    yes_or_no(
-        model,
-        ask.of("whether it goes on with the line before", A_WORD),
-    )
-    .await
-    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+    let ask = ask.of("whether it goes on with the line before", A_WORD);
+    match yes_or_no(model, ask).await?.to_lowercase().as_str() {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    }
 }
 
 /// Both without what speech to text puts at a pause: a full stop or a question mark, and a capital behind it.
@@ -1381,11 +1381,14 @@ mod tests {
         }
         let model = crate::model::Scripted::new(vec![
             crate::model::Turn::says(&["Yes."]),
+            crate::model::Turn::says(&["No."]),
             crate::model::Turn::says(&["Perhaps."]),
         ]);
         let (first, then) = ("What was the first film?", "That had sound in it.");
-        assert!(goes_on(&*model, first, then).await);
-        assert!(!goes_on(&*model, first, then).await);
+        assert!(goes_on(&*model, first, then).await.unwrap());
+        assert!(!goes_on(&*model, first, then).await.unwrap());
+        // Another word is no answer, and the journal says so.
+        assert!(goes_on(&*model, first, then).await.is_err());
         assert_eq!(
             model.asked()[0].words,
             "First: \"What was the first film?\"\nRight behind it: \"That had sound in it.\"\nIn one go: \"What was the first film that had sound in it\""

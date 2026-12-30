@@ -206,17 +206,21 @@ impl Mind {
         runtime.spawn(async move {
             let began = std::time::Instant::now();
             let is = crate::for_me::goes_on(&*model, &first.words, &words).await;
+            let gave = match &is {
+                Ok(true) => "yes".to_owned(),
+                Ok(false) => "no".to_owned(),
+                Err(why) => format!("no answer ({})", why.0),
+            };
             eprintln!(
-                "pai-mind: line {newer}: whether it is the rest of {}: {} ({} ms)",
+                "pai-mind: line {newer}: whether it is the rest of {}: {gave} ({} ms)",
                 first.line,
-                if is { "yes" } else { "no" },
                 began.elapsed().as_millis()
             );
             if let Ok(mut rests) = mind.behind.rests.lock()
                 && let Some(rest) =
                     (rests.iter_mut()).rfind(|rest| rest.newer == newer && rest.words == words)
             {
-                rest.is = Some(is);
+                rest.is = Some(is.unwrap_or(false));
             }
         });
     }

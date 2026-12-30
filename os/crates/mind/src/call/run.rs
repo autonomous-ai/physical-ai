@@ -515,7 +515,8 @@ pub struct Asking {
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
     /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]).
     /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
-    /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it.
+    /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it. The talk's
+    /// alone is asked whether a line is the rest of the one before it: there no answer is a no ([`crate::behind`]).
     pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
