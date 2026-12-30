@@ -682,8 +682,8 @@ impl Describer {
                 let what = said.different().filter(|_| beside.is_some());
                 // Where it doesn't say, there may be one.
                 let thing = what.is_some() && said.thing.as_deref() != Some("");
-                let who = what.is_some() && !said.who.is_empty();
-                let new = new(what, thing, who);
+                let passed = what.is_some() && !said.who.is_empty();
+                let new = new(what, thing, passed);
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
                 self.places.push(Place {
                     frame: Frame {
