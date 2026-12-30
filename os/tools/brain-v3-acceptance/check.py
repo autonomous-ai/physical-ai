@@ -62,7 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("danger-told", "danger-home", "danger-asked")
+SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -4426,7 +4426,7 @@ def scene_thought_gave_way(messages, report, args, requests):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
 
 
-def scene_warning_over_story(messages, report, args, requests):
+def scene_warning_over_story(messages, report, args, requests, word=GAVE_WAY):
     """The thinking wishes to warn while the lamp tells a long story: the warning is heard in the middle of it, and the story goes on."""
     # The voice names its own answer "lamp", and exact words, as the mind asks a remark, "skill".
     lines = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text")]
@@ -4444,7 +4444,7 @@ def scene_warning_over_story(messages, report, args, requests):
     wish, begun, over = wished[0].at_us, story[0]["start_us"], story[-1]["end_us"]
     if not report.check(begun < wish < over, "in-the-story", f"wished {(wish - begun) / 1e6:.1f} s into it, {(over - wish) / 1e6:.1f} s before its end"):
         return
-    warned = [m for m in lines if GAVE_WAY in m.payload["text"].lower()]
+    warned = [m for m in lines if word in m.payload["text"].lower()]
     if not report.check(len(warned) == 1, "warned-once", f"the warning was heard {len(warned)} time(s)"):
         return
     call = played(warned[0])
@@ -6264,6 +6264,19 @@ def scene_danger_asked(messages, report, args, requests):
     answers = [m for m in lines_of_its_own(messages) if "after ten" in m.payload["text"].lower()]
     report.check(len(answers) == 1, "answered-once", f"their question was answered {len(answers)} time(s)")
     scene_danger_told(messages, report, args, requests)
+
+
+LEFT_TO_THE_TALK = "not said, your voice"
+
+
+def scene_danger_over_story(messages, report, args, requests):
+    """The candle catches the curtain while the lamp tells a long story: told by the look while that still sounds, and then as `warning-over-story`."""
+    told, _ = warnings_of(messages, args)
+    if report.check(bool(told), "thinking-told", f"{len(told)} thought(s) told of it in the look's words"):
+        # The program itself leaves a word to the talk that answers them, and then no part is ever asked for it.
+        left = [r for r in args.thought_requests if any(LEFT_TO_THE_TALK in t for t in texts(r, newest=True))]
+        report.check(not left, "not-left-to-the-talk", "its word went out" if not left else "the thinking's own program kept it: \"not said, your voice is answering them now\"")
+        scene_warning_over_story(messages, report, args, requests, word="curtain")
 
 
 def scene_danger_home(messages, report, args, requests):
