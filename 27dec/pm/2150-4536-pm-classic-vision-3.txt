@@ -1,0 +1,32 @@
+8106 pictures
+remembered, lined up: 5.2 ms a picture on this Mac
+
+| line set on the other hour | aimed at 100 an hour: found, really an hour, by chance | aimed at 150 an hour: found, really an hour, by chance | aimed at 200 an hour: found, really an hour, by chance |
+|---|---:|---:|---:|
+| remembered views, brightness | 41 · 109 · 22 | 49 · 146 · 27 | 51 · 168 · 31 |
+| frame difference | 33 · 101 · 19 | 45 · 161 · 29 | 51 · 224 · 37 |
+| remembered views, lined up first | 34 · 116 · 22 | 43 · 167 · 30 | 47 · 189 · 34 |
+| MOG2 | 34 · 100 · 20 | 40 · 164 · 30 | 42 · 173 · 31 |
+| remembered views, lined up, stays for 2 pictures | 28 · 105 · 20 | 39 · 146 · 26 | 40 · 161 · 28 |
+| LSBP (local patterns) | 36 · 96 · 19 | 35 · 97 · 19 | 35 · 97 · 19 |
+| remembered views, a picture model (whole picture) | 34 · 99 · 20 | 36 · 122 · 23 | 36 · 128 · 25 |
+| SSIM, against 5 s before | 32 · 97 · 19 | 30 · 138 · 25 | 37 · 134 · 25 |
+| KNN | 30 · 111 · 21 | 34 · 135 · 25 | 34 · 135 · 25 |
+| a picture model, against 3 s before | 37 · 98 · 19 | 25 · 124 · 23 | 30 · 158 · 29 |
+| lined up, then difference | 29 · 100 · 21 | 24 · 137 · 26 | 38 · 166 · 30 |
+| lined up, then difference, stays for 2 | 28 · 121 · 23 | 24 · 132 · 24 | 32 · 145 · 27 |
+| ViBe | 24 · 98 · 20 | 28 · 104 · 21 | 28 · 104 · 21 |
+| GSOC | 22 · 98 · 20 | 28 · 111 · 22 | 28 · 111 · 22 |
+| CNT | 28 · 99 · 20 | 25 · 103 · 21 | 25 · 103 · 20 |
+
+| together | found · an hour · by chance |
+|---|---:|
+| lined up + remembered, 100 each | 46 · 139 · 26 |
+| lined up + remembered, 150 each | 54 · 233 · 38 |
+| lined up + remembered lined up, 100 each | 46 · 156 · 29 |
+| lined up + remembered lined up, 150 each | 53 · 242 · 39 |
+| place by place, lower line | 47 · 110 · 21 |
+| lined up 150 + place by place | 58 · 213 · 35 |
+| lined up 100 + place by place, higher line | 46 · 137 · 26 |
+| lined up + remembered 150 + place by place | 64 · 254 · 40 |
+of 75

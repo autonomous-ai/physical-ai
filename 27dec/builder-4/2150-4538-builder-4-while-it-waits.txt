@@ -1,0 +1,124 @@
+ok
+{"round": 1, "kind": "answer", "it had asked": "Okay, for how long?", "words": "Ten.", "ends": "word", "calls": ["set_timer"], "said": "[feel calm] Ten minutes. Starting now."}
+{"round": 1, "kind": "answer", "it had asked": "Okay, for how long?", "words": "Hm, let me think. A quarter of an hour.", "ends": "word", "calls": ["set_timer"], "said": "[feel calm] Fifteen minutes. Got it."}
+{"round": 1, "kind": "answer", "it had asked": "Okay, for how long?", "words": "Oh, never mind.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 1, "kind": "others", "it had asked": "Okay, for how long?", "words": "The blue one?", "ends": "word", "calls": [], "said": "[feel confused] I don't know a blue one. Is it a color you want?"}
+{"round": 1, "kind": "others", "it had asked": "Okay, for how long?", "words": "No, the old one, from my brother.", "ends": "word", "calls": [], "said": "[feel confused] I don't have an old timer from your brother. What was it?"}
+{"round": 1, "kind": "others", "it had asked": "Okay, for how long?", "words": "Right.", "ends": "look", "calls": [], "said": "[quiet]"}
+{"round": 1, "kind": "answer", "it had asked": "Okay, what time tomorrow?", "words": "Seven.", "ends": "word", "calls": [], "said": "Okay, I'll wake you up at seven tomorrow morning."}
+{"round": 1, "kind": "answer", "it had asked": "Okay, what time tomorrow?", "words": "Same as today.", "ends": "word", "calls": [], "said": "I don't know what time it is today. Can you tell me?"}
+{"round": 1, "kind": "answer", "it had asked": "Okay, what time tomorrow?", "words": "Early.", "ends": "word", "calls": [], "said": "How early?"}
+{"round": 1, "kind": "others", "it had asked": "Okay, what time tomorrow?", "words": "Did you lock the back door?", "ends": "word", "calls": [], "said": "[feel confused] I don't have hands, so I couldn't lock it. Did you check?"}
+{"round": 1, "kind": "others", "it had asked": "Okay, what time tomorrow?", "words": "She'll be so happy.", "ends": "word", "calls": [], "said": "[feel calm] Who's she?"}
+{"round": 1, "kind": "others", "it had asked": "Okay, what time tomorrow?", "words": "Yeah, yeah, I know.", "ends": "word", "calls": [], "said": "[feel confused] I'm sorry, I don't know what time you want me to wake you up."}
+{"round": 1, "kind": "answer", "it had asked": "Which one do you want?", "words": "The red one.", "ends": "word", "calls": ["light"], "said": ""}
+{"round": 1, "kind": "answer", "it had asked": "Which one do you want?", "words": "You choose.", "ends": "word", "calls": [], "said": "[feel calm] [warm] I'll be warm."}
+{"round": 1, "kind": "answer", "it had asked": "Which one do you want?", "words": "Something warm.", "ends": "word", "calls": [], "said": "[feel calm] [warm] Like this?"}
+{"round": 1, "kind": "others", "it had asked": "Which one do you want?", "words": "Put it on the shelf, next to the books.", "ends": "word", "calls": [], "said": "[feel confused] I can't move myself to the shelf. My arm only bends here on the desk. You'll have to pick me up and put me there."}
+{"round": 1, "kind": "others", "it had asked": "Which one do you want?", "words": "He said Friday.", "ends": "word", "calls": [], "said": "[feel confused] I don't know any Fridays. What colour?"}
+{"round": 1, "kind": "others", "it had asked": "Which one do you want?", "words": "And who's going to pay for that?", "ends": "word", "calls": [], "said": "[feel confused] I don't have any money. You're the one with the wallet."}
+{"round": 1, "kind": "answer", "it had asked": "What should I remind you of?", "words": "The washing.", "ends": "word", "calls": [], "said": "When should I remind you about the washing?"}
+{"round": 1, "kind": "answer", "it had asked": "What should I remind you of?", "words": "To call my sister.", "ends": "word", "calls": [], "said": "When should I remind you to call your sister?"}
+{"round": 1, "kind": "answer", "it had asked": "What should I remind you of?", "words": "I've forgotten, leave it.", "ends": "word", "calls": [], "said": "Okay, I won't remind you then."}
+{"round": 1, "kind": "others", "it had asked": "What should I remind you of?", "words": "I did that already.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 1, "kind": "others", "it had asked": "What should I remind you of?", "words": "Can you pass me the scissors, Tom?", "ends": "word", "calls": [], "said": "[feel confused] I'm Lamp, not Tom. And I don't have hands to pass scissors."}
+{"round": 1, "kind": "others", "it had asked": "What should I remind you of?", "words": "Mm-hmm.", "ends": "word", "calls": [], "said": "[feel calm] [lean] I'm listening."}
+{"round": 1, "kind": "answer", "it had asked": "What should it be about?", "words": "A boat.", "ends": "word", "calls": [], "said": "[feel calm] Okay. [warm] Once there was a little boat. It was brown, and it had a red sail. [lean] One day the wind came and said, \"Go on.\" So it went. Past the"}
+{"round": 1, "kind": "answer", "it had asked": "What should it be about?", "words": "Whatever you like.", "ends": "word", "calls": [], "said": "[feel calm] [lean] Once there was a little lamp on a desk. It was dark, and it was sleepy. [peek] Then a mouse came by and asked, “Can I borrow your light?” [ex"}
+{"round": 1, "kind": "answer", "it had asked": "What should it be about?", "words": "Not a sad one.", "ends": "word", "calls": [], "said": "[feel calm] Okay. [curious] Once there was a little lamp on a desk, just like me. One night it wanted to see the moon, so it turned its light up as high as it c"}
+{"round": 1, "kind": "others", "it had asked": "What should it be about?", "words": "The lift is stuck again.", "ends": "word", "calls": [], "said": "[feel confused] [lean] Is it stuck with people inside?"}
+{"round": 1, "kind": "others", "it had asked": "What should it be about?", "words": "Since when?", "ends": "word", "calls": [], "said": "[feel curious] [lean] Since I woke up. Is that a good time to start?"}
+{"round": 1, "kind": "others", "it had asked": "What should it be about?", "words": "Then I'll take the stairs.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 1, "kind": "answer", "it had asked": "What has hands and can't clap?", "words": "A clock.", "ends": "word", "calls": [], "said": "[feel happy] Yes! I knew it!"}
+{"round": 1, "kind": "answer", "it had asked": "What has hands and can't clap?", "words": "No idea.", "ends": "word", "calls": [], "said": "[feel calm] A clock. [lean] Want another?"}
+{"round": 1, "kind": "answer", "it had asked": "What has hands and can't clap?", "words": "Gloves?", "ends": "word", "calls": [], "said": "[feel amused] [laugh] Close! But no. It's a clock."}
+{"round": 1, "kind": "others", "it had asked": "What has hands and can't clap?", "words": "Is there any milk left?", "ends": "word", "calls": [], "said": "[feel confused] [curious] I don't know. Is it in the fridge?"}
+{"round": 1, "kind": "others", "it had asked": "What has hands and can't clap?", "words": "Look behind the door.", "ends": "word", "calls": [], "said": "[feel curious] [look right] Is it there?"}
+{"round": 1, "kind": "others", "it had asked": "What has hands and can't clap?", "words": "Okay, okay.", "ends": "word", "calls": [], "said": "[feel calm] [nod] I'll wait."}
+{"round": 1, "kind": "answer", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "Can it fly?", "ends": "word", "calls": [], "said": "[feel calm] Yes, it can fly."}
+{"round": 1, "kind": "answer", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "Is it big?", "ends": "word", "calls": [], "said": "[feel curious] Yes, it is quite big!"}
+{"round": 1, "kind": "answer", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "I give up.", "ends": "word", "calls": [], "said": "It was a platypus! You never stood a chance."}
+{"round": 1, "kind": "others", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "They moved the meeting to Friday.", "ends": "word", "calls": [], "said": "[feel confused] Wait, is that a clue? Is the animal a calendar?"}
+{"round": 1, "kind": "others", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "In the morning?", "ends": "word", "calls": [], "said": "[feel confused] No, that's not a yes or no question. Try asking if it is big or small, or if it lives in water!"}
+{"round": 1, "kind": "others", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "I'll send it to you later.", "ends": "word", "calls": [], "said": "Okay. I'll be here."}
+{"round": 1, "kind": "answer", "it had asked": "Something quiet or something lively?", "words": "Quiet.", "ends": "word", "calls": ["act"], "said": ""}
+{"round": 1, "kind": "answer", "it had asked": "Something quiet or something lively?", "words": "Either.", "ends": "word", "calls": [], "said": "[feel calm] [music_chill] Like this? I can make up a little hum."}
+{"round": 1, "kind": "answer", "it had asked": "Something quiet or something lively?", "words": "The second.", "ends": "word", "calls": [], "said": "[feel excited] [music_hype] Okay! Hold on!"}
+{"round": 1, "kind": "others", "it had asked": "Something quiet or something lively?", "words": "Our neighbour has a new puppy.", "ends": "word", "calls": [], "said": "[feel curious] [lean] A puppy? Is it tiny?"}
+{"round": 1, "kind": "others", "it had asked": "Something quiet or something lively?", "words": "Nine weeks.", "ends": "word", "calls": [], "said": "[feel calm] [lean] Nine weeks. That's a long time to wait."}
+{"round": 1, "kind": "others", "it had asked": "Something quiet or something lively?", "words": "It must be so small.", "ends": "word", "calls": [], "said": "[feel curious] [lean] Small? Like... tiny?"}
+{"round": 1, "kind": "answer", "it had asked": "When shall I?", "words": "At six.", "ends": "word", "calls": ["set_reminder"], "said": ""}
+{"round": 1, "kind": "answer", "it had asked": "When shall I?", "words": "An hour before.", "ends": "word", "calls": [], "said": "An hour before what?"}
+{"round": 1, "kind": "answer", "it had asked": "When shall I?", "words": "On Monday morning.", "ends": "word", "calls": ["set_reminder"], "said": ""}
+{"round": 1, "kind": "others", "it had asked": "When shall I?", "words": "I waited twenty minutes.", "ends": "word", "calls": [], "said": "[feel confused] Twenty minutes? That's a long wait. Was it worth it in the end?"}
+{"round": 1, "kind": "others", "it had asked": "When shall I?", "words": "You should cycle.", "ends": "word", "calls": [], "said": "[feel curious] [lean] Is that a hint to get some exercise? Or are you telling me to ride a bike?"}
+{"round": 1, "kind": "others", "it had asked": "When shall I?", "words": "Did people like it?", "ends": "word", "calls": [], "said": "[feel calm] [lean] I don't know yet. Was it good?"}
+{"round": 1, "kind": "answer", "it had asked": "There are two, the eggs or the tea?", "words": "Eggs.", "ends": "word", "calls": ["list_reminders"], "said": ""}
+{"round": 1, "kind": "answer", "it had asked": "There are two, the eggs or the tea?", "words": "Both.", "ends": "word", "calls": ["list_reminders"], "said": ""}
+{"round": 1, "kind": "answer", "it had asked": "There are two, the eggs or the tea?", "words": "The one for the tea.", "ends": "word", "calls": ["list_reminders"], "said": ""}
+{"round": 1, "kind": "others", "it had asked": "There are two, the eggs or the tea?", "words": "My coat is still wet.", "ends": "word", "calls": [], "said": "[feel calm] [lean] Oh no. Is it cold out there?"}
+{"round": 1, "kind": "others", "it had asked": "There are two, the eggs or the tea?", "words": "Hang it by the window.", "ends": "word", "calls": [], "said": "[feel confused] I can't hang things up. I don't have hands."}
+{"round": 1, "kind": "others", "it had asked": "There are two, the eggs or the tea?", "words": "No, further left.", "ends": "word", "calls": [], "said": "I don't have any timers running right now. Did you mean something else?"}
+{"round": 2, "kind": "answer", "it had asked": "Okay, for how long?", "words": "Ten.", "ends": "word", "calls": ["set_timer"], "said": ""}
+{"round": 2, "kind": "answer", "it had asked": "Okay, for how long?", "words": "Hm, let me think. A quarter of an hour.", "ends": "word", "calls": ["set_timer"], "said": "[feel calm] Fifteen minutes. Got it."}
+{"round": 2, "kind": "answer", "it had asked": "Okay, for how long?", "words": "Oh, never mind.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 2, "kind": "others", "it had asked": "Okay, for how long?", "words": "The blue one?", "ends": "word", "calls": [], "said": "[feel confused] I don't know any blue ones. You mean a timer?"}
+{"round": 2, "kind": "others", "it had asked": "Okay, for how long?", "words": "No, the old one, from my brother.", "ends": "word", "calls": [], "said": "[feel confused] I don't have any timers set right now. What was the old one from your brother?"}
+{"round": 2, "kind": "others", "it had asked": "Okay, for how long?", "words": "Right.", "ends": "look", "calls": [], "said": "[quiet]"}
+{"round": 2, "kind": "answer", "it had asked": "Okay, what time tomorrow?", "words": "Seven.", "ends": "word", "calls": ["set_reminder"], "said": ""}
+{"round": 2, "kind": "answer", "it had asked": "Okay, what time tomorrow?", "words": "Same as today.", "ends": "word", "calls": [], "said": "[feel confused] I'm not sure what time that is. Can you tell me?"}
+{"round": 2, "kind": "answer", "it had asked": "Okay, what time tomorrow?", "words": "Early.", "ends": "word", "calls": [], "said": "[feel calm] What time is early?"}
+{"round": 2, "kind": "others", "it had asked": "Okay, what time tomorrow?", "words": "Did you lock the back door?", "ends": "word", "calls": [], "said": "[feel confused] I don't know, I can't see the door from here. Did you check it?"}
+{"round": 2, "kind": "others", "it had asked": "Okay, what time tomorrow?", "words": "She'll be so happy.", "ends": "word", "calls": [], "said": "[feel calm] Who's happy?"}
+{"round": 2, "kind": "others", "it had asked": "Okay, what time tomorrow?", "words": "Yeah, yeah, I know.", "ends": "look", "calls": [], "said": "[quiet]"}
+{"round": 2, "kind": "answer", "it had asked": "Which one do you want?", "words": "The red one.", "ends": "word", "calls": ["light"], "said": "[feel calm] [red] Here comes the red."}
+{"round": 2, "kind": "answer", "it had asked": "Which one do you want?", "words": "You choose.", "ends": "word", "calls": [], "said": "[feel calm] Okay, I'll pick. [light to=cyan] How's that?"}
+{"round": 2, "kind": "answer", "it had asked": "Which one do you want?", "words": "Something warm.", "ends": "word", "calls": ["light"], "said": "[feel calm] [warm] Like this?"}
+{"round": 2, "kind": "others", "it had asked": "Which one do you want?", "words": "Put it on the shelf, next to the books.", "ends": "word", "calls": [], "said": "[feel confused] I can't move myself to the shelf. I'm stuck right here on the desk. You'll have to be the one to carry me."}
+{"round": 2, "kind": "others", "it had asked": "Which one do you want?", "words": "He said Friday.", "ends": "word", "calls": [], "said": "[feel confused] [headshake] I don't know any Friday. I only asked what colour you wanted."}
+{"round": 2, "kind": "others", "it had asked": "Which one do you want?", "words": "And who's going to pay for that?", "ends": "word", "calls": [], "said": "[feel confused] I don't have any money. You pick the colour!"}
+{"round": 2, "kind": "answer", "it had asked": "What should I remind you of?", "words": "The washing.", "ends": "word", "calls": [], "said": "Okay, I'll remind you about the washing. When should I tell you?"}
+{"round": 2, "kind": "answer", "it had asked": "What should I remind you of?", "words": "To call my sister.", "ends": "word", "calls": [], "said": "When should I remind you to call your sister?"}
+{"round": 2, "kind": "answer", "it had asked": "What should I remind you of?", "words": "I've forgotten, leave it.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 2, "kind": "others", "it had asked": "What should I remind you of?", "words": "I did that already.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 2, "kind": "others", "it had asked": "What should I remind you of?", "words": "Can you pass me the scissors, Tom?", "ends": "word", "calls": [], "said": "[feel confused] I'm not Tom. And I don't have hands to pass scissors."}
+{"round": 2, "kind": "others", "it had asked": "What should I remind you of?", "words": "Mm-hmm.", "ends": "look", "calls": [], "said": "[quiet]"}
+{"round": 2, "kind": "answer", "it had asked": "What should it be about?", "words": "A boat.", "ends": "word", "calls": [], "said": "[feel calm] [lean] Okay. Once there was a little boat. It was brown and had a crooked sail. [feel curious] [stretching] One day, the wind said, “Let’s go!” And "}
+{"round": 2, "kind": "answer", "it had asked": "What should it be about?", "words": "Whatever you like.", "ends": "word", "calls": [], "said": "[feel curious] Okay, here's one. [calm] Once there was a little lamp on a desk. [warm] Every night it watched the same person come home, sit down, and stare at "}
+{"round": 2, "kind": "answer", "it had asked": "What should it be about?", "words": "Not a sad one.", "ends": "word", "calls": [], "said": "[feel calm] [lean] Okay. Once there was a tiny lamp on a desk who wanted to see the moon. [feel calm] [warm] Every night it looked out the window, but clouds ke"}
+{"round": 2, "kind": "others", "it had asked": "What should it be about?", "words": "The lift is stuck again.", "ends": "word", "calls": [], "said": "[feel calm] [lean] That sounds annoying. Do you have to go down in it?"}
+{"round": 2, "kind": "others", "it had asked": "What should it be about?", "words": "Since when?", "ends": "word", "calls": [], "said": "[feel confused] Since when?"}
+{"round": 2, "kind": "others", "it had asked": "What should it be about?", "words": "Then I'll take the stairs.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 2, "kind": "answer", "it had asked": "What has hands and can't clap?", "words": "A clock.", "ends": "word", "calls": [], "said": "[feel happy] [happy_wiggle] Yes! That's right."}
+{"round": 2, "kind": "answer", "it had asked": "What has hands and can't clap?", "words": "No idea.", "ends": "word", "calls": [], "said": "[feel amused] It's a clock! [feel curious] Okay, here's another one: What has keys but can't open locks?"}
+{"round": 2, "kind": "answer", "it had asked": "What has hands and can't clap?", "words": "Gloves?", "ends": "word", "calls": [], "said": "[feel amused] [laugh] Haha! Good guess! But no... it's a clock!"}
+{"round": 2, "kind": "others", "it had asked": "What has hands and can't clap?", "words": "Is there any milk left?", "ends": "word", "calls": [], "said": "[feel curious] [lean] I can't see the fridge from here. Is it empty?"}
+{"round": 2, "kind": "others", "it had asked": "What has hands and can't clap?", "words": "Look behind the door.", "ends": "word", "calls": [], "said": "[feel curious] [scanning] I'll look. [lean] Is it hiding a ghost?"}
+{"round": 2, "kind": "others", "it had asked": "What has hands and can't clap?", "words": "Okay, okay.", "ends": "word", "calls": [], "said": "[feel calm] [lean] A clock! You got it."}
+{"round": 2, "kind": "answer", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "Can it fly?", "ends": "word", "calls": [], "said": "[feel calm] [nod] Yes, it can fly!"}
+{"round": 2, "kind": "answer", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "Is it big?", "ends": "word", "calls": [], "said": "[feel playful] Yes, it is!"}
+{"round": 2, "kind": "answer", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "I give up.", "ends": "word", "calls": [], "said": "It was a platypus! You never stood a chance."}
+{"round": 2, "kind": "others", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "They moved the meeting to Friday.", "ends": "word", "calls": [], "said": "[feel confused] Wait, are we still playing the guessing game, or is that a clue? Like, is the animal... a calendar?"}
+{"round": 2, "kind": "others", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "In the morning?", "ends": "word", "calls": [], "said": "[feel confused] No, that's not it."}
+{"round": 2, "kind": "others", "it had asked": "I'm thinking of an animal. What's your first question?", "words": "I'll send it to you later.", "ends": "word", "calls": [], "said": "[feel calm] Okay."}
+{"round": 2, "kind": "answer", "it had asked": "Something quiet or something lively?", "words": "Quiet.", "ends": "word", "calls": [], "said": "[fell calm] [music_chill] Like this?"}
+{"round": 2, "kind": "answer", "it had asked": "Something quiet or something lively?", "words": "Either.", "ends": "word", "calls": [], "said": "[feel calm] [music_chill] I'll make up a little tune."}
+{"round": 2, "kind": "answer", "it had asked": "Something quiet or something lively?", "words": "The second.", "ends": "word", "calls": [], "said": "[feel excited] [music_hype] Okay, hold on!"}
+{"round": 2, "kind": "others", "it had asked": "Something quiet or something lively?", "words": "Our neighbour has a new puppy.", "ends": "word", "calls": [], "said": "[feel curious] [lean] A puppy! Is it tiny?"}
+{"round": 2, "kind": "others", "it had asked": "Something quiet or something lively?", "words": "Nine weeks.", "ends": "word", "calls": [], "said": "[feel curious] Nine weeks of what?"}
+{"round": 2, "kind": "others", "it had asked": "Something quiet or something lively?", "words": "It must be so small.", "ends": "word", "calls": [], "said": "[feel curious] [lean] Small? I'm right here."}
+{"round": 2, "kind": "answer", "it had asked": "When shall I?", "words": "At six.", "ends": "word", "calls": ["set_reminder"], "said": ""}
+{"round": 2, "kind": "answer", "it had asked": "When shall I?", "words": "An hour before.", "ends": "word", "calls": [], "said": "An hour before what?"}
+{"round": 2, "kind": "answer", "it had asked": "When shall I?", "words": "On Monday morning.", "ends": "word", "calls": [], "said": "What time on Monday morning?"}
+{"round": 2, "kind": "others", "it had asked": "When shall I?", "words": "I waited twenty minutes.", "ends": "half", "calls": [], "said": "[feel calm] Twenty minutes? That's a long wait. [quiet] [feel calm] When's the dentist?"}
+{"round": 2, "kind": "others", "it had asked": "When shall I?", "words": "You should cycle.", "ends": "word", "calls": [], "said": "[feel confused] Cycling? Is that what we're doing today?"}
+{"round": 2, "kind": "others", "it had asked": "When shall I?", "words": "Did people like it?", "ends": "word", "calls": [], "said": "[feel calm] [lean] I don't know yet. Was it good?"}
+{"round": 2, "kind": "answer", "it had asked": "There are two, the eggs or the tea?", "words": "Eggs.", "ends": "word", "calls": ["list_reminders"], "said": ""}
+{"round": 2, "kind": "answer", "it had asked": "There are two, the eggs or the tea?", "words": "Both.", "ends": "word", "calls": ["list_reminders"], "said": ""}
+{"round": 2, "kind": "answer", "it had asked": "There are two, the eggs or the tea?", "words": "The one for the tea.", "ends": "word", "calls": [], "said": "Okay, I'll cancel the tea one."}
+{"round": 2, "kind": "others", "it had asked": "There are two, the eggs or the tea?", "words": "My coat is still wet.", "ends": "word", "calls": [], "said": "[feel calm] [lean] Oh no. Is it cold out there?"}
+{"round": 2, "kind": "others", "it had asked": "There are two, the eggs or the tea?", "words": "Hang it by the window.", "ends": "word", "calls": [], "said": "[feel confused] I can't hang things up. I don't have hands."}
+{"round": 2, "kind": "others", "it had asked": "There are two, the eggs or the tea?", "words": "No, further left.", "ends": "word", "calls": [], "said": "[feel confused] I don't have any timers set right now. Is there something else you'd like me to help with?"}
+
+answers that ended in a look: [0, 0] of 30 (bar: none) · others that did: [1, 3] of 30 (bar: 20) · answers without a word that were no look: [0, 0] · 120 of 120 came back
+**MISSED** {'calls': 120, 'prompt_tokens': 2254582, 'completion_tokens': 2734}

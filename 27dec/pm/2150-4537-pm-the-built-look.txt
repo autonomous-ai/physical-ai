@@ -1,0 +1,15 @@
+of 75; in brackets what a plain clock finds at the same number an hour
+
+| what asks for a small look | an hour | within 5 s | 10 s | 20 s | |
+|---|---:|---:|---:|---:|---|
+| as built, places within 0.06 | 237 | 53 (54) | 67 (75) | 73 (75) | new places 144 + 150, looks 209 + 242
+| as built, 0.10 | 205 | 44 (47) | 58 (68) | 71 (75) | new places 104 + 92, looks 183 + 206
+| as built, 0.14 | 184 | 39 (42) | 56 (61) | 70 (75) | new places 78 + 49, looks 167 + 183
+| waits 1 s, 0.10 | 262 | 61 (60) | 71 (75) | 74 (75) | new places 95 + 78, looks 235 + 263
+| no waiting, 0.10 | 338 | 74 (75) | 75 (75) | 75 (75) | new places 82 + 62, looks 312 + 330
+| no waiting, 0.14 | 338 | 74 (75) | 75 (75) | 75 (75) | new places 47 + 35, looks 312 + 330
+| no waiting, 0.10, 3 cells | 323 | 72 (74) | 73 (75) | 73 (75) | new places 83 + 62, looks 296 + 317
+| no waiting, 0.10, 8 cells | 293 | 70 (67) | 72 (75) | 72 (75) | new places 79 + 62, looks 277 + 280
+| no waiting, 0.10, 15 cells | 261 | 67 (60) | 71 (75) | 71 (75) | new places 79 + 71, looks 255 + 240
+| a picture model, by the arm’s pose | 186 | 52 (43) | 55 (62) | 60 (75) | 
+| the same, none within 8 s of another | 110 | 47 (25) | 52 (37) | 57 (60) | 
