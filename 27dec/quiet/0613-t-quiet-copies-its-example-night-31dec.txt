@@ -1,0 +1,6 @@
+7f0690ecea, copies_its_example.py --record, 31 Dec 01:15 to 05:00
+
+| a thought that begins with | thoughts | wiggles | wiggles and lifts its light, as in the example | of a photo, and none was told |
+|---|---:|---:|---:|---:|
+| a find of a look | 153 | 0 | 0 | 0 |
+| anything else | 112 | 2 | 2 | 0 |
