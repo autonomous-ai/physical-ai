@@ -74,13 +74,13 @@ def judged(case, tokens, timing, fades, ear=None):
 
 
 def report(reads, heard, played):
-    """`played`: the ids of the stories that were said to the lamp. Whatever wasn't is no case."""
+    """`played`: by `one_voice.begun`. Whatever isn't in it is no case."""
     results, soon = [], []
     for case in cases("stories"):
         if case["id"] not in played:
             continue
         tokens, timing, fades = reads.get(case["id"]) or (None, None, None)
-        verdict, why = judged(case, tokens, timing, fades, heard.get(case["id"]))
+        verdict, why = judged(case, tokens, timing, fades, heard.get(case["id"])) if played[case["id"]] else ("no", "it began, and wasn't said to its end")
         results.append(verdict)
         if timing:
             soon.append(timing["first_ms"])
@@ -105,7 +105,7 @@ def stories(args, listen=lamp_pair.audio.R.listen):
     for one, _, pcm, timing in lamp_pair.clips(rows, args.bus):
         text = listen(pcm, "en", args.cli, args.model)
         reads[one] = lamp_pair.words(text or ""), timing, fades_db(pcm)
-    return report(reads, one_voice.marks(args.heard, ("said", "wrong")), {row["id"] for row in rows})
+    return report(reads, one_voice.marks(args.heard, ("said", "wrong")), one_voice.begun(rows))
 
 
 def ear(folder, ask=input, player=one_voice.play):

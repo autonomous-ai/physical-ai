@@ -22,7 +22,7 @@ def report(change=None, heard=None, played=None):
     reads = {case["id"]: (lamp_pair.words(case["text"]), TIMES, 0.0) for case in PLAN}
     reads.update(change or {})
     with redirect_stdout(io.StringIO()) as out:
-        long_voice.report(reads, heard or {}, {case["id"] for case in PLAN} if played is None else played)
+        long_voice.report(reads, heard or {}, {case["id"]: True for case in PLAN} if played is None else played)
     return next(line for line in out.getvalue().splitlines() if line.startswith("a long story"))
 
 
@@ -44,7 +44,7 @@ class LongVoice(unittest.TestCase):
         judged = lambda tokens, timing=TIMES, fades=0.0, ear=None: long_voice.judged(one, tokens, timing, fades, ear)[0]
         self.assertEqual(report(), "a long story: 10 of 10, no 0, open 0: HELD")
         # Nine that were played are too few, though all of them are right; and an ear's no stands, whatever the reader had.
-        self.assertEqual(report(played={case["id"] for case in PLAN[:9]}), "a long story: 9 of 9, no 0, open 0: too few")
+        self.assertEqual(report(played={case["id"]: True for case in PLAN[:9]}), "a long story: 9 of 9, no 0, open 0: too few")
         self.assertEqual(judged(words(one), ear="wrong"), "no")
         # A word here and there is the reader's; three gone in a row aren't, nor one in twenty.
         self.assertEqual(judged(words(one, wrong=(5, 50, 100))), "yes")

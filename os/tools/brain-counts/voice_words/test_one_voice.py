@@ -22,7 +22,7 @@ def reads(change=None):
 def report(change=None, heard=None, asks=None, played=None):
     asks = {case["id"]: "yes" for case in PLAN if case["kind"] == "question"} if asks is None else asks
     with redirect_stdout(io.StringIO()) as out:
-        one_voice.report(reads(change), heard or {}, asks, {case["id"] for case in PLAN} if played is None else played)
+        one_voice.report(reads(change), heard or {}, asks, {case["id"]: True for case in PLAN} if played is None else played)
     return out.getvalue().splitlines()[len(PLAN) if played is None else len(played):]
 
 
@@ -46,7 +46,16 @@ class OneVoice(unittest.TestCase):
         self.assertEqual(report()[0], "a plain line: 10 of 10, no 0, open 0: HELD")
         self.assertIn("the middle 420 ms, the last 420, of 20", report()[2])
         # Nine that were played are too few, though all of them are right (Rebrand).
-        self.assertEqual(report(played=set(plain[:9]))[0], "a plain line: 9 of 9, no 0, open 0: too few")
+        self.assertEqual(report(played=dict.fromkeys(plain[:9], True))[0], "a plain line: 9 of 9, no 0, open 0: too few")
+        # A tenth that was asked for and never begun changes nothing (Rebrand). One that began and wasn't said to its end is a no.
+        row = lambda one, line="spoken", acts=("began",): {"id": one, "line": line, "events": {"act/progress": list(acts)}}
+        for line in ("muted", "refused", "dropped", None):
+            with redirect_stdout(io.StringIO()) as out:
+                lines = one_voice.begun([*map(row, plain[:9]), row(plain[9], line, ())])
+            self.assertIn(f"never begun, so no case: {plain[9]} {line}", out.getvalue())
+            self.assertEqual(report(played=lines)[0], "a plain line: 9 of 9, no 0, open 0: too few")
+        lines = one_voice.begun([*map(row, plain[:8]), row(plain[8], "dropped"), row(plain[9], "dropped")])
+        self.assertEqual(report(played=lines)[0], "a plain line: 8 of 10, no 2, open 0: MISSED")
         # An ear's no stands, also where the reader had each word.
         self.assertEqual(report(heard={plain[0]: "wrong"})[0], "a plain line: 9 of 10, no 1, open 0: HELD")
         # A word read otherwise is for an ear, and open until then.

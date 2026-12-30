@@ -64,15 +64,23 @@ def said(kind, results):
     return f"{kind}: {count['yes']} of {len(results)}, no {count['no']}, open {count['?']}: {verdict}"
 
 
+def begun(rows):
+    """Of each line whose sound began, whether the lamp says it spoke it whole. One that never began, muted or refused, is no case, and is named."""
+    never = [row for row in rows if row.get("line") != "spoken" and not row["events"]["act/progress"]]
+    if never:
+        print("asked for and never begun, so no case:", ", ".join(f"{row['id']} {row.get('line')}" for row in never))
+    return {row["id"]: row.get("line") == "spoken" for row in rows if row not in never}
+
+
 def report(reads, heard, asks, played):
-    """`played`: the ids of the lines that were said to the lamp. Whatever wasn't is no case, and nobody can judge it."""
+    """`played`: by `begun`. Whatever isn't in it is no case, and nobody can judge it."""
     out = {kind: [] for kind in KINDS}
     soon = []
     for case in cases("kinds"):
         if case["id"] not in played:
             continue
         read = reads.get(case["id"])
-        verdict, why = judged(case, read, heard, asks)
+        verdict, why = judged(case, read, heard, asks) if played[case["id"]] else ("no", "it began, and wasn't said to its end")
         out[case["kind"]].append(verdict)
         if read:
             soon.append(read[1]["first_ms"])
@@ -91,7 +99,7 @@ def played(run):
     rows = list(lamp_pair.audio.R.lines(run / "plays.jsonl"))
     if len({row["id"] for row in rows}) != len(rows):
         raise SystemExit("A line was played twice.")
-    print("build", meta["build"], "lamp", meta["lamp"], "played", len(rows))
+    print("build", meta["build"], "lamp", meta["lamp"], "asked for", len(rows))
     return rows
 
 
@@ -115,7 +123,7 @@ def cut(run, bus, folder, ids=()):
 
 def read(args):
     rows = played(args.run)
-    report(lamp_pair.read(rows, args.bus, args.cli, args.model), marks(args.heard, ("said", "wrong")), marks(args.asks, ("yes", "no")), {row["id"] for row in rows})
+    report(lamp_pair.read(rows, args.bus, args.cli, args.model), marks(args.heard, ("said", "wrong")), marks(args.asks, ("yes", "no")), begun(rows))
 
 
 def play(path):
