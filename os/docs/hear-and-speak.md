@@ -135,17 +135,17 @@ owed and with the answer itself, and has no memory of its own: a newer line said
 behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
 that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
-**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time. A piece ends with its sentence. Only the
-first may end sooner, behind its fourth word, so that it is heard while the rest is written. The words behind it are held until
-their sentence ends, or until their writer says that they are whole for now (`whole_so_far`, [0.554](contract/0.554.md)): it stops to look
-something up, and "Let me check the weather" is said to its end meanwhile. Until 30 December "weather" waited for the find: 19 of 21
-silences in the middle of a sentence, in 460 answers of one night on a real lamp (#13196).
+**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time, and ends with its sentence, the first
+too (#13228). Until 30 December the first ended behind its fourth word, to be heard sooner, and what came late behind it broke the
+sentence. What isn't a whole sentence yet is held until it ends, or until its writer says that the words are whole for now
+(`whole_so_far`, [0.554](contract/0.554.md)): it stops to look something up, and "Let me check the weather" is said to its end meanwhile.
+Until 30 December "weather" waited for the find: 19 of 21 silences in the middle of a sentence, in 460 answers of one night on a real
+lamp (#13196).
 
 **A voice that breaks off within a sentence** ends the answer as failed. What had come of that sentence is still said, and what they
 heard of it is told (`heard`, `voice/line`), so `pai-mind` says that the rest is lost, and not that it has no answer. A sentence that
 broke off before its turn isn't said at all.
-
-**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). If the talk's writer is gone, its end
+**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). The first words after a timer's or reminder's ring are such a later sentence too, so they may follow the ring after a breath. If the talk's writer is gone, its end
 is told as failed.
 
 **The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and
