@@ -47,7 +47,10 @@ def sources(paths):
                     raise ValueError("expected 0 <= from_s < to_s")
                 if not 10 <= round(stop - start, 9) <= 60:
                     raise ValueError("choose a clip of 10 to 60 seconds")
-                if row.get("second") and row["second"] == row["by"]:
+                second = row.get("second")
+                if second is not None and not isinstance(second, str):
+                    raise ValueError("expected a reviewer name for second")
+                if second and second.strip().casefold() == row["by"].strip().casefold():
                     raise ValueError("two readings need two people")
                 if name in films:
                     raise ValueError(f"repeated film name {name}")
@@ -127,6 +130,14 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     quiet = moments = review = invalid = 0
+    # The scorer takes the whole directory. Never let an unlisted sheet into that set.
+    for folder in (args.sheets, args.second):
+        if folder is None:
+            continue
+        for path in sorted(folder.glob("*.csv")):
+            if path.stem not in films:
+                print(f"{path}: no matching source", file=sys.stderr)
+                invalid += 1
     for name, row in films.items():
         length = round(row["to_s"] - row["from_s"], 9)
         try:
@@ -134,6 +145,10 @@ def main(argv=None):
                 verify(args.media, row)
             first = read_sheet(args.sheets, name, length)
             if args.second:
+                if not (row.get("second") or "").strip():
+                    raise ValueError("a comparison needs the second reviewer's name")
+                if (args.sheets / (name + ".csv")).samefile(args.second / (name + ".csv")):
+                    raise ValueError("the two readings are the same file")
                 other = read_sheet(args.second, name, length)
                 issues = list(compare(first, other, length))
                 if issues:

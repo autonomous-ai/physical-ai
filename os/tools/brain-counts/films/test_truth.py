@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,7 +19,7 @@ class TruthTests(unittest.TestCase):
         self.source = self.root / "source.jsonl"
         self.row = dict(film="counter", url="https://example.org/demo.mp4",
                         sha256=hashlib.sha256(b"test").hexdigest(), license="CC0",
-                        from_s=150, to_s=165, by="one")
+                        from_s=150, to_s=165, by="one", second="two")
         self.write(self.row)
         self.a, self.b = self.root / "first", self.root / "second"
         for folder in (self.a, self.b):
@@ -79,10 +80,40 @@ class TruthTests(unittest.TestCase):
         f.write_bytes(b"other")
         self.assertIn("source bytes differ", self.run_check("--media", str(self.root))[1])
 
+    def test_same_sheet_is_not_a_second_reading(self):
+        self.assertIn("same file", self.run_check("--second", str(self.a))[1])
+        other = self.b / "counter.csv"
+        other.unlink()
+        other.symlink_to(self.a / "counter.csv")
+        self.assertIn("same file", self.run_check()[1])
+        other.unlink()
+        os.link(self.a / "counter.csv", other)
+        self.assertIn("same file", self.run_check()[1])
+
+    def test_extra_sheet_in_either_folder(self):
+        for folder in (self.a, self.b):
+            extra = folder / "unknown.csv"
+            extra.write_text("from,until,kind,words,act,what\n")
+            code, text = self.run_check()
+            self.assertEqual(code, 1)
+            self.assertIn("no matching source", text)
+            extra.unlink()
+
+    def test_comparison_requires_the_second_name(self):
+        row = self.row.copy()
+        del row["second"]
+        self.write(row)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(truth.main([str(self.source), "--sheets", str(self.a)]), 0)
+        self.assertIn("second reviewer", self.run_check()[1])
+        for value in ("", "  ", None):
+            self.write(dict(row, second=value))
+            self.assertIn("second reviewer", self.run_check()[1])
+
     def test_wrong_source(self):
         for change in (dict(sha256="x"), dict(film="../a"), dict(license=""),
                        dict(from_s=160), dict(to_s=211), dict(url="file:///a"),
-                       dict(second="one"), dict(to_s=float("inf"))):
+                       dict(second="one"), dict(second=" One "), dict(by=" "), dict(second=1), dict(to_s=float("inf"))):
             self.write(dict(self.row, **change))
             with self.subTest(change=change), self.assertRaises(ValueError):
                 truth.sources([self.source])

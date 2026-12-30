@@ -39,4 +39,4 @@ python3 -I truth.py sources.jsonl --sheets sheets --second independent --media /
 python3 -I told_by_a_film.py --check sheets
 ```
 
-With `--media`, name each local source `NAME.ext`. Additional source lists may follow the first. Supply only the clips both viewers have covered for the comparison. The checker pairs the nearest moment of the same kind once and flags disjoint word choices. Read the two descriptions side by side as well, especially if the same thing happens twice. A disagreement asks for a joint viewing. It is not a model failure.
+With `--media`, name each local source `NAME.ext`. Additional source lists may follow the first. Include every CSV in the source list. For a comparison, use two separate files per cut and give distinct builder names in `by` and `second`. A single reading needs only `by`. Identical independent notes are fine, including two header-only sheets. The checker pairs the nearest moment of the same kind once and flags disjoint word choices. Read the two descriptions side by side as well, especially if the same thing happens twice. A disagreement asks for a joint viewing. It is not a model failure.
