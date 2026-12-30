@@ -31,6 +31,8 @@ import surely_wrong
 import three_models as day_of
 
 SOFT_DB, ENOUGH = 12, 20
+# As in `right_face.py`, which has beside it what each would cost whoever did speak; the first is `speaker.rs` as it is.
+STRICTER = [(fit, seconds) for fit in (lost_where.SAID_IT, -0.25, 0.0, 0.5) for seconds in (1, 2, 3)]
 LOUD, SECONDS, FIT = ("under 12 dB", "12 dB and more", "not known"), ("1", "2", "3 and more", "none in the record"), ("-0.75 to 0", "over 0", "under -0.75", "not known")
 
 
@@ -66,6 +68,9 @@ def read(rows, seen, wrong):
         seconds, fit = told_by(day, line, how[0][1]) if line and how and how[0][0] == "face" else (0, None)
         found["seconds", SECONDS[min(seconds, 3) - 1] if seconds else SECONDS[3], True] += 1
         found["fit", FIT[3] if fit is None else FIT[2] if fit < lost_where.SAID_IT else FIT[fit > 0], True] += 1
+        found["with a read", "", True] += fit is not None
+        for bar, least in STRICTER:
+            found["left", (bar, least), True] += fit is not None and fit >= bar and seconds >= least
     return found
 
 
@@ -83,6 +88,13 @@ def show(found):
         print(f"| {'seconds of lips' if table == 'seconds' else 'how well they fit'} | surely wrong | of |\n|---|---:|---:|\n" + "\n".join(f"| {row} | {found[table, row, True]} | {found[table, row, True] + found[table, row, False]} |" for row in rows))
         words.append("too few wrong ones" if all_ < ENOUGH else yes if 2 * found[table, bad, True] >= all_ else no)
         print(f"\n{n}. {words[-1]}\n")
+    # What a stricter bar would leave of them. No bar of the count's own: `right_face.py` says over two people what each costs.
+    lines = sum(every for _, every in of.values())
+    print(f"| fits from | and over | still wrong, of {lines} lines |\n|---:|---:|---:|")
+    for bar, least in STRICTER:
+        left = found["left", (bar, least), True]
+        print(f"| {bar} | {least} s | {left}, {100 * left / max(1, lines):.0f} of 100 |")
+    print(f"\nof {all_} wrong ones {found['with a read', '', True]} have a read in the record; the others can't be reckoned and aren't in it")
     return words
 
 
@@ -100,7 +112,8 @@ def test():
         said[name] = ("face", "face 1") if face else (None, None)
     rows.append((zero + 90_000, day_of.WORLD, {"people": [{"track": "t1", "face": {"n": 1, "ids": ["f1"]}}], "said": said}))
     found = read(sorted(rows, key=lambda row: row[0]), [one[0] for one in plan], {one[0] for one in plan if one[2]})
-    assert {key: n for key, n in found.items() if n} == {("loud", LOUD[0], True): 2, ("loud", LOUD[0], False): 1, ("loud", LOUD[1], True): 1, ("loud", LOUD[1], False): 1, ("loud", LOUD[2], True): 1, ("seconds", "1", True): 1, ("seconds", "2", True): 1,
+    assert [found["left", how, True] for how in ((lost_where.SAID_IT, 1), (lost_where.SAID_IT, 2), (lost_where.SAID_IT, 3), (0.0, 1), (0.0, 2), (0.5, 3))] == [3, 2, 1, 1, 1, 0] and found["with a read", "", True] == 3
+    assert {key: n for key, n in found.items() if n and key[0] not in ("left", "with a read")} == {("loud", LOUD[0], True): 2, ("loud", LOUD[0], False): 1, ("loud", LOUD[1], True): 1, ("loud", LOUD[1], False): 1, ("loud", LOUD[2], True): 1, ("seconds", "1", True): 1, ("seconds", "2", True): 1,
                                                          ("seconds", "3 and more", True): 1, ("seconds", SECONDS[3], True): 1, ("fit", FIT[0], True): 2, ("fit", FIT[1], True): 1, ("fit", FIT[3], True): 1,
                                                          ("seconds", "1", False): 2, ("fit", FIT[2], False): 2}, found
     assert show(found) == ["too few on one side", "too few wrong ones", "too few wrong ones"]
