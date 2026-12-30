@@ -68,6 +68,7 @@ MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
+NEED_AS_IT_RINGS = os.path.join(SCENE_FILES, "need-as-it-rings.model.json")
 ASKED_AT_A_PAUSE = os.path.join(SCENE_FILES, "asked-at-a-pause.model.json")
 YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
 DUE_NO_MODEL = os.path.join(SCENE_FILES, "due-no-model.model.json")
@@ -240,6 +241,8 @@ SCENES = {
                            run=(*LOOP, "--lamp-speaks", "--mind-script", REMINDER_ASKED)),
     "asked-at-a-pause": dict(file="asked-at-a-pause.scene", at="10:00", speed=1,
                              run=(*LOOP, "--lamp-speaks", "--mind-script", ASKED_AT_A_PAUSE)),
+    "need-as-it-rings": dict(file="need-as-it-rings.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
     "light-at-its-lowest": dict(file="light-at-its-lowest.scene", at="10:00", speed=1,
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST,
                                      "--asked-script", os.path.join(SCENE_FILES, "light-at-its-lowest.asked.json"))),
