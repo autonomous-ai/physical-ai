@@ -204,7 +204,8 @@ a second question.
 - **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by
   `signals.desk.posture.region` in `world/state`,
   which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about. Stuffy air's
-  two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place.
+  two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place. A kind offered so is
+  told so in the skill question, as a met number is: `Now: air.feel says stuffy (met).` (`fits::seen_now`).
 - **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on. One
   that somebody made themselves under that name stays too, with its own switch, and the kind leaves the moment to it.
 - **A kind that comes with an update** to a skill that was off, and wasn't on the lamp before, begins off. So does what a core skill does
