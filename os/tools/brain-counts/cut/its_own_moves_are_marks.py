@@ -13,6 +13,8 @@ Lines: the 40 and the ten of the first round, and 30 new ones, 20 and 10, which 
 Bars, set before any call, each for `mark` and for `both`:
 - `silent`: without a word at most 1 of 80 · `marks`: by a function at most 3 of the 60 (the two prints without the mend: 4 and 0 of 40), and at most 1 of the 20 new
 - `moves`: of the 45 tired, sad and glad, a move or a light in 41 · `asked`: of the 20 that ask for a move, 18 done
+    its_own_moves_are_marks.py again      `build` and `mark` once more over the 45 alone, no word changed: 90 calls (the PM on #13270, 8226438942)
+Print 4550: `mark` held all but `moves`, 39 of 45; `build` had 42. The bar is the sum of both rounds, 82 of 90, set before the second. No third.
 `build` under 6 of 60 by a function: the fault isn't here, no verdict. Fewer than 74 of 80 (55 of 60) answered: no verdict. Both hold: `mark`, the smaller one.
 On our Qwen, so a sign and no score. Every line is invented."""
 import collections
@@ -52,6 +54,17 @@ def ways(first):
     return {"build": build, "mark": mark, "both": both}
 
 
+FIRST = {"build": 42, "mark": 39}
+
+
+def again(count):
+    out = ["| | answered now | a move or a light, now | before | together, of 90 | by its function, now |", "|---|---:|---:|---:|---:|---:|"]
+    out += [f"| {way} | {count[way]['answered']} | {count[way]['moves']} | {FIRST[way]} | {FIRST[way] + count[way]['moves']} | {count[way]['called']} |" for way in FIRST]
+    if count["mark"]["answered"] < 45:
+        return out + ["no verdict, not all 45 answered"]
+    return out + [f"{'HELD' if FIRST['mark'] + count['mark']['moves'] >= 82 else 'MISSED'}: `mark`, bar 82 of 90"]
+
+
 def lines():
     old = [(kind, words, False) for kind, some in S.LINES.items() for words in some] + [("asked", words, False) for words in W.ASKED]
     return old + [(kind, words, True) for kind, some in NEW.items() for words in some] + [("asked", words, True) for words in NEW_ASKED]
@@ -82,6 +95,8 @@ def test(first):
     said = {name: next(tool["function"] for tool in ask["tools"] if tool["function"]["name"] == "act") for name, ask in way.items()}
     assert [said[name]["description"] for name in way] == [TODAY["act"], MARK, MARK] and [said[name]["parameters"]["properties"]["say"]["description"] for name in way] == [W.SAY["description"]] * 2 + [SAY]
     assert way["build"]["messages"] == way["both"]["messages"] and "say" not in json.dumps(next(tool for tool in first["tools"] if tool["function"]["name"] == "act"))
+    once_more = lambda moves, answered=45: again({"build": collections.Counter(answered=45, moves=42), "mark": collections.Counter(answered=answered, moves=moves)})[-1]
+    assert once_more(43).startswith("HELD") and once_more(42).startswith("MISSED") and once_more(44, 44).startswith("no verdict")
     good = dict(answered=80, silent=1, called=3, new=1, moves=41, asked=18)
     ends = lambda build=12, **mark: verdict({"build": collections.Counter(answered=60, called=build), "mark": collections.Counter({**good, **mark}), "both": collections.Counter(good)})[-1]
     assert ends() == "take `mark`" and ends(called=4) == ends(new=2) == ends(silent=2) == ends(moves=40) == ends(asked=17) == "take `both`" and ends(build=5).startswith("no verdict") and ends(answered=73).startswith("no verdict")
@@ -92,7 +107,11 @@ def main():
     test(first)
     way_of, acts = ways(first), S.acts_of(first)
     todo = [(way, *one) for one in lines() for way in way_of if way != "build" or one[0] != "asked"]
-    if sys.argv[1:] == ["dry"]:
+    second = sys.argv[1:2] == ["again"]
+    if second:
+        todo = [one for one in todo if one[0] in FIRST and one[1] in ("tired", "sad", "glad")]
+        assert len(todo) == 90
+    if sys.argv[-1] == "dry":
         return print(len(todo), "calls;", MARK, "|", SAY)
     lane, count = T.every.Lane(), collections.defaultdict(collections.Counter)
     for way, kind, words, new in todo:
@@ -109,7 +128,7 @@ def main():
         some["moves"] += moved and kind in ("tired", "sad", "glad")
         some["asked"] += moved and not about
         print(json.dumps({"way": way, "kind": kind, "new": new, "words": words, "says": said[:240], "text": (talk[0] or "")[:240], "calls": talk[1]}, ensure_ascii=False), flush=True)
-    print("\n" + "\n".join(verdict(count)), dict(lane.used))
+    print("\n" + "\n".join((again if second else verdict)(count)), dict(lane.used))
 
 
 if __name__ == "__main__":
