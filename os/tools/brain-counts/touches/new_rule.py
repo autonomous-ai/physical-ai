@@ -1,6 +1,6 @@
 """The arm says a hand pushes it (`body/hand`). Would `pai-body` still say so by the rule of #13202 (`hand_on`, `judge_hand`)?
 
-    python3 -B -I new_rule.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]]
+    python3 -B -I new_rule.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]] [--trace]
     python3 -B -I new_rule.py --test
 
 FILE as for `nobody.py`, with `body/hand`, `body/joint_states`, `controls/touch_state`. No model is asked, nothing is started or written, no word is in it.
@@ -10,6 +10,10 @@ still. Replayed over each joint that can say "hand" (pitch, roll, base), from th
 - **by the rule:** whether it says "hand" of any of the three in the 0.6 s up to the push. Behind it nothing can be said: today's build has let the joint go by then.
 - **a hand on the pads** within 3 s of it: somebody was there, so the arm may well be right.
 - **the hardest** a joint worked in that time: a load over its own bound (the pitch's is 0.24) stays a hand by another rule, which isn't replayed.
+
+`--trace`: for each push without a hand on the pads that is still one by the rule, that joint in the 1.2 s before it, in counts from where it stood at the
+first: `ms before: goal, position, load`, with `*` where the rule says "hand"; and how far the other two went in that time. So one sees whether it was turned
+back while its goal turned, carried by another joint's move, or really pushed.
 
 **What it can't see:** the record has 12 positions a second, the program 50. A short push back between two of them is missed, so "no" is a little too often said.
 
@@ -22,7 +26,7 @@ import nobody  # noqa: E402
 
 JOINTS = "body/joint_states"
 nobody.WANTED += (JOINTS,)
-SAY, COUNTS, SLACK, BEFORE_S, PADS_S, BOUND, ENOUGH = ("head_pitch", "head_roll", "base_yaw"), 4096 / 360, 6, 0.6, 3.0, {"head_pitch": 0.24}, 10
+SAY, COUNTS, SLACK, BEFORE_S, PADS_S, BOUND, ENOUGH, TRACE_S = ("head_pitch", "head_roll", "base_yaw"), 4096 / 360, 6, 0.6, 3.0, {"head_pitch": 0.24}, 10, 1.2
 sign = lambda n: (n > 0) - (n < 0)  # noqa: E731
 
 
@@ -47,8 +51,8 @@ def read(rows):
                     continue
                 goal, is_ = (round(math.degrees(body[key][n]) * COUNTS) for key in ("commanded", "position"))
                 hand, ways[name] = judge(ways.get(name, (goal, is_)), goal, is_)
-                said.append((at, name, hand, abs(body["effort"][n]) if body.get("effort") else 0.0))
-            while said and at - said[0][0] > BEFORE_S + 0.5:
+                said.append((at, name, hand, abs(body["effort"][n]) if body.get("effort") else 0.0, goal, is_))
+            while said and at - said[0][0] > TRACE_S:
                 said.popleft()
         elif topic == nobody.STATE:
             if any(source.get("source") == "head" and (source.get("contact_id") or source.get("active")) for source in body.get("sources") or []):
@@ -56,9 +60,9 @@ def read(rows):
         elif topic == nobody.HAND:
             if body["pushed"] and not pushed:
                 near = [one for one in said if at - one[0] <= BEFORE_S]
-                hard = max(((load, name) for _, name, _, load in near), default=(0.0, "?"))
-                pushes.append({"at": at, "by": sorted({name for _, name, hand, _ in near if hand}), "hard": hard, "s": None,
-                               "over": any(load > BOUND.get(name, 9) for _, name, _, load in near)})
+                hard = max(((load, name) for _, name, _, load, *_ in near), default=(0.0, "?"))
+                pushes.append({"at": at, "by": sorted({name for _, name, hand, *_ in near if hand}), "hard": hard, "s": None, "rows": list(said),
+                               "over": any(load > BOUND.get(name, 9) for _, name, _, load, *_ in near)})
             elif not body["pushed"] and pushed and pushes:
                 pushes[-1]["s"] = at - pushes[-1]["at"]
             pushed = body["pushed"]
@@ -84,6 +88,23 @@ def show(pushes, seen):
     return out
 
 
+def trace(pushes):
+    for push in pushes:
+        if push["pads"] or not push["by"]:
+            continue
+        print(f"\n{nobody.clock(push['at'])}")
+        for name in SAY:
+            rows = [row for row in push["rows"] if row[1] == name]
+            if not rows:
+                continue
+            zero = rows[0][5]
+            if name in push["by"]:
+                print(f"  {name}: " + "  ".join(f"{1000 * (push['at'] - at):.0f}: {goal - zero:+d}, {is_ - zero:+d}, {load:.2f}{'*' if hand else ''}" for at, _, hand, load, goal, is_ in rows))
+            else:
+                went = [row[5] - zero for row in rows]
+                print(f"  {name}: went {min(went):+d} to {max(went):+d}, asked {rows[0][4] - zero:+d} to {rows[-1][4] - zero:+d}")
+
+
 def test():
     rad = lambda counts: math.radians(counts / COUNTS)  # noqa: E731
     def run(steps, pads=False):  # (goal, position) twelve times a second, and then the push.
@@ -100,6 +121,7 @@ def test():
         assert [bool(push["by"]) for push in pushes] == [hand], (steps, pushes)
         assert not pushes[0]["pads"] and round(pushes[0]["s"]) == 2
     assert run(taken, True)[0][0]["pads"]
+    trace(run(back)[0])
     many = [dict(run(steps)[0][0], pads=pads) for steps, pads in ((lags, False), (taken, True)) for _ in range(12)]
     assert show(many, collections.Counter()) == [True, True] and show(many[:3], collections.Counter()) == [None, None]
     print("ok")
@@ -111,7 +133,11 @@ if __name__ == "__main__":
     args.add_argument("--from", dest="first")
     args.add_argument("--to", dest="last")
     args.add_argument("--test", action="store_true")
+    args.add_argument("--trace", action="store_true")
     said = args.parse_args()
     if said.test:
         sys.exit(test())
-    show(*read(nobody.rows(said.files, said.first, said.last)))
+    found = read(nobody.rows(said.files, said.first, said.last))
+    show(*found)
+    if said.trace:
+        trace(found[0])
