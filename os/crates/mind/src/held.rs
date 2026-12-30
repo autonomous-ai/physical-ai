@@ -574,6 +574,8 @@ pub(crate) struct Why {
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
+    /// The lines it only looked up at ([`crate::ONLY_LOOK`]), each with when it was said.
+    looked_up: Mutex<VecDeque<(String, u64)>>,
     /// The talks and the decisions on them that are a skill's line.
     skills: Mutex<VecDeque<ASkills>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
@@ -873,6 +875,23 @@ impl Held {
         }
     }
 
+    /// To `line`, said at `said_us`, it only looked up, and said nothing.
+    pub(crate) fn only_looked_up(&self, line: &str, said_us: u64) {
+        if let Ok(mut looked_up) = self.looked_up.lock() {
+            looked_up.push_back((line.to_owned(), said_us));
+            while looked_up.len() > crate::LINES_KEPT {
+                looked_up.pop_front();
+            }
+        }
+    }
+
+    /// Whether it only looked up at the lines `of`.
+    pub(crate) fn looked_up_at(&self, of: &[String]) -> bool {
+        self.looked_up
+            .lock()
+            .is_ok_and(|looked_up| looked_up.iter().any(|(line, _)| of.contains(line)))
+    }
+
     /// The talk `id` is what `skill` has the lamp say, picked because of `why`.
     pub(crate) fn is_a_skills(&self, id: &str, skill: &str, why: Option<Why>, now_us: u64) {
         self.keep_a_skills(ASkills {
@@ -1111,6 +1130,9 @@ impl Held {
         }
         if let Ok(mut pictured) = self.pictured.lock() {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);
+        }
+        if let Ok(mut looked_up) = self.looked_up.lock() {
+            looked_up.retain(|(_, said_us)| *said_us > forgot_us);
         }
         if let Ok(mut skills) = self.skills.lock() {
             skills.retain(|one| one.at_us > forgot_us);

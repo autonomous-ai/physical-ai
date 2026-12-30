@@ -25420,6 +25420,46 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     }
 }
 
+/// A line that asks nothing of it may be answered with a look. That is its answer: no step of the thinking speaks for it, and what
+/// the lamp had asked before it still stands for the next line. A typed line, and a call without words, are told nothing of this.
+#[tokio::test]
+async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
+    let model = Scripted::new(vec![
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["Green it is."]),
+    ]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let (heard, out) = hear(&mind, line("l-1", "yeah")).await;
+    assert!(!heard.said && heard.acts.is_empty(), "{out:?}");
+    assert_eq!(heard.quiet.as_deref(), Some(quiet::MODEL_EMPTY));
+    assert!(mind.has_begun("l-1"), "it has its answer");
+    let looks_back = model.asked().len() - 1;
+    assert_eq!(looks_back, 0, "nothing is looked back at behind a look");
+    hear(&mind, line("l-2", "Green tea.")).await;
+    let asked = model.asked();
+    assert!(asked[0].system.contains(ONLY_LOOK));
+    let next = &asked[1];
+    let told = "\"yeah\" (you only looked up)";
+    assert!(next.system.contains(told), "{}", next.system);
+    let own = |one: &Value| one["role"] == "assistant" && one["content"] == "What kind?";
+    assert!(next.messages.iter().any(own), "{:?}", next.messages);
+
+    for other in [
+        Line {
+            why: Some(pai_msgs::CalledWhy::Typed),
+            ..line("l-3", "ok")
+        },
+        line("l-3", ""),
+        note("l-3", "Say: the wash is done."),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Hm?"])]);
+        let words = other.words.clone();
+        hear(&bare(&model, &stage), other).await;
+        assert!(!model.asked()[0].system.contains(ONLY_LOOK), "{words:?}");
+    }
+}
+
 /// A mind over `model` with nothing around it but `stage`.
 fn bare(model: &Arc<Scripted>, stage: &Arc<Stage>) -> Arc<Mind> {
     Mind::new(

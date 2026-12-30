@@ -369,6 +369,12 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`).
+8. It may answer a line with a look and no word. With each line a person says aloud it is told so
+   (`ONLY_LOOK` in `lib.rs`), and writes `[quiet]` where the line asks it nothing and tells it nothing,
+   or was for somebody else after all. That is its answer: `quiet` is `model_empty`, no step of the
+   thinking speaks for it, and the next line is told `(you only looked up)` behind it, while what the
+   lamp had asked before still stands. It isn't told so with a typed line, a call without words, words
+   in need, or while a question of its own, the rest of an answer or an earlier line still waits.
 
 ## Moments
 
