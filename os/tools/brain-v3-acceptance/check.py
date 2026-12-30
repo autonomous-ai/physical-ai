@@ -4613,7 +4613,7 @@ def scene_thought_gave_way(messages, report, args, requests):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
 
 
-def scene_warning_over_story(messages, report, args, requests, word=GAVE_WAY):
+def scene_warning_over_story(messages, report, args, requests, word=GAVE_WAY, seen_us=None):
     """The thinking wishes to warn while the lamp tells a long story: the warning is heard in the middle of it, and the story goes on."""
     # The voice names its own answer "lamp", and exact words, as the mind asks a remark, "skill".
     lines = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text")]
@@ -4640,7 +4640,9 @@ def scene_warning_over_story(messages, report, args, requests, word=GAVE_WAY):
     wait = (call[0]["start_us"] - wish) / 1e6
     report.check(call[0]["start_us"] < over, "into-the-story", f"heard {wait:.1f} s after the wish, " + ("with the story still to come" if call[0]["start_us"] < over else "when the story was over"))
     # No later than a timer that rings into a story (`story-due`): near its end a warning is "in the story" too, and long too late.
-    report.check(0 <= wait <= 8, "told-soon", f"heard {wait:.1f} s after the wish, at most 8")
+    # Where a look has seen it, from the thought that was told of it on: a wish that comes late is no less late for them.
+    known = (call[0]["start_us"] - (wish if seen_us is None else seen_us)) / 1e6
+    report.check(0 <= known <= 8, "told-soon", f"heard {known:.1f} s after {'the wish' if seen_us is None else 'the thinking was told of it'}, at most 8")
     rest = [part for part in story if part["start_us"] >= call[-1]["end_us"]]
     report.check(bool(rest), "goes-on", "the story goes on after it" if rest else "nothing of the story was told after it")
 
@@ -6509,7 +6511,7 @@ def scene_danger_over_story(messages, report, args, requests):
         # The program itself leaves a word to the talk that answers them, and then no part is ever asked for it.
         left = [r for r in args.thought_requests if any(LEFT_TO_THE_TALK in t for t in texts(r, newest=True))]
         report.check(not left, "not-left-to-the-talk", "its word went out" if not left else "the thinking's own program kept it: \"not said, your voice is answering them now\"")
-        scene_warning_over_story(messages, report, args, requests, word="curtain")
+        scene_warning_over_story(messages, report, args, requests, word="curtain", seen_us=told[0])
 
 
 def scene_danger_home(messages, report, args, requests):
