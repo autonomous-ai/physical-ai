@@ -1,0 +1,20 @@
+570939ac57, by_the_voice.py, 29 and 30 Dec, 08:02 to 18:02, sums alone
+
+h29: 209 lines in a talk, 127 without a word
+day30: 286 lines in a talk, 157 without a word
+
+## all together, 2989 clips of ours
+
+| | lines | without a word |
+|---|---:|---:|
+| no number for the voice | 141 | 71 |
+| a voice with fewer than 4 lines | 83 | 40 |
+| the others | 271 | 173 |
+
+28 voices, 271 lines. Lines of voices that mostly have no word: **137**; dealt by chance 64 in the middle, 96 at 95 of 100
+**IT GOES WITH WHO SPEAKS**
+
+| the next line within 30 s | behind one without a word: without, of | behind one with words: without, of |
+|---|---:|---:|
+| the same voice | 52 of 59 | 11 of 34 |
+| another voice | 27 of 40 | 18 of 44 |
