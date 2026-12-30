@@ -1,0 +1,23 @@
+f203517aa1, first_sign.py, 29 Dec 08:02 to 18:02, times as numbers
+
+of 7 such lines in the record 7 are on the list
+7 lines for the lamp whose answer began an act
+
+| behind their last sound, s | middle | nine in ten |
+|---|---:|---:|
+| the first sign, whichever | 4.5 | 13.7 |
+| the first word, of 6 | 4.5 | 13.7 |
+| the first act | 6.4 | 14.2 |
+
+the word first in 4 of 6, the act 4 s and more ahead of it in 0; no word at all: 1
+
+**no verdict, fewer than ten:** a first sign within 4 s in 3 of 7, bar nine in ten; the act 4 s ahead in 0, bar none
+  t1  2.2 s word, 6.1 s run   84f66-line-311
+  t2  3.5 s word, 1.6 s run   ee8913-line-12
+  t3  no word, 6.4 s run   ee8913-line-22
+  t4  7.9 s word, 9.7 s run   ee8913-line-23
+  t5  4.5 s word, 8.2 s run   ee8913-line-25
+  t6  13.7 s word, 14.2 s run   e91a1-line-222
+  t7  3.5 s word, 2.4 s run   e91a1-line-294
+
+acts left out, over the whole record: no line it answers 4660; its line has no end 0; its line wasn't for the lamp 0; marked in its words 133; marked, and 1 s and more ahead of the first word 6; never told as begun 0

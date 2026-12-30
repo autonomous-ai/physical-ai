@@ -1,0 +1,32 @@
+f203517aa1, first_sign.py, asks-12 and asks-21
+
+17 lines for the lamp whose answer began an act
+
+| behind their last sound, s | middle | nine in ten |
+|---|---:|---:|
+| the first sign, whichever | 2.0 | 5.8 |
+| the first word, of 17 | 2.4 | 6.2 |
+| the first act | 2.0 | 5.8 |
+
+the word first in 5 of 17, the act 4 s and more ahead of it in 0; no word at all: 0
+
+**MISSED:** a first sign within 4 s in 14 of 17, bar nine in ten; the act 4 s ahead in 0, bar none
+  20:01:45  6.2 s word, 5.8 s run   5c6e2-line-227
+  20:02:07  3.6 s word, 1.8 s move.aim_left   5c6e2-line-228
+  20:02:23  3.2 s word, 4.7 s light.warmer   5c6e2-line-229
+  20:02:59  6.8 s word, 5.3 s move.aim_up   5c6e2-line-231
+  20:04:00  2.4 s word, 2.0 s light.blue   5c6e2-line-235
+  20:04:33  6.2 s word, 5.8 s light.off   5c6e2-line-237
+  20:04:49  2.4 s word, 1.5 s light.on   5c6e2-line-239
+  20:06:19  2.3 s word, 3.7 s light.brighter   5c6e2-line-241
+  20:06:33  2.0 s word, 1.4 s light.dimmer   5c6e2-line-242
+  20:06:47  2.1 s word, 1.4 s move.aim_left   5c6e2-line-243
+  20:08:05  1.8 s word, 2.0 s light.green   5c6e2-line-247
+  20:08:17  1.8 s word, 1.4 s light.red   5c6e2-line-248
+  20:08:28  4.6 s word, 2.0 s act.nod   5c6e2-line-249
+  20:08:54  1.9 s word, 1.4 s light.white   5c6e2-line-254
+  20:09:12  2.2 s word, 2.6 s move.aim_desk   5c6e2-line-255
+  20:09:49  2.2 s word, 3.3 s move.aim_right   5c6e2-line-259
+  20:12:44  3.5 s word, 1.6 s move.aim_user   5c6e2-line-270
+
+acts left out, over the whole record: no line it answers 232; its line has no end 0; its line wasn't for the lamp 0; marked in its words 24; marked, and 1 s and more ahead of the first word 0; never told as begun 0
