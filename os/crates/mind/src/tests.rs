@@ -29570,7 +29570,7 @@ async fn a_look_at_the_first_words_is_no_answer_to_better_ones() {
         let mut line = said_ago("h-1.2-3", "Hey Lamp, yeah what", 1);
         mind.begin(line.clone(), &tokio::runtime::Handle::current());
         asked_times(&model, 1).await;
-        assert!(model.asked()[0].system.contains(crate::ONLY_LOOK));
+        assert!(model.asked()[0].may_only_look);
         line.words = "Hey Lamp, what time is it?".into();
         mind.hear_aloud(line).await.expect("answered");
         let heard: Vec<String> = (stage.said.lock().unwrap().iter())
