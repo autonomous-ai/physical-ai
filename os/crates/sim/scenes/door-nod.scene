@@ -1,0 +1,7 @@
+# The door (#13196, 30 December): "just nod", its voice nods, and the talk is over. The thought behind that talk is told the nod was its voice's, for what they had
+# said, or it nods once more by itself (the PM, print 4512). Scripted, so it shows what the thinking is told; whether our Qwen then leaves it is counted elsewhere.
+# Run it with `pai-sim run DIR --brain --mind-script door-nod.model.json --thought-script door-hour.thought.json`.
+0:05 arrive
+0:08 sit
+0:20 say Hey Lamp, just nod.
+1:10 end
