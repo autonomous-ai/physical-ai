@@ -5291,6 +5291,14 @@ def happened_test():
     for what, given in (("another was forgotten", {"forget": 29.0, "whom": "p-2"}), ("before the forget", {"forget": 31.0, "whom": "p-1"}), ("and nobody was forgotten", {})):
         expect(f"happened: a name gone, {what}, fails", run([came, line, said, nod], [gone, nod], of_one=False, **given), 1, "FAIL happened-numbers")
     expect("happened: with the name forgotten another word changed fails", run([came, line, said, nod], [{**gone, "kind": "near"}, nod], forget=29.0, of_one=False, whom="p-1"), 1, "FAIL happened-numbers")
+    # In a full list the word on whom a line was for gives way, and the line's own entry says it from then on.
+    word = {"called": {"open": False, "why": "not_called"}, "said_to": "others", "to_the_lamp": False}
+    judged = {"n": 14, "kind": "judged", "at_us": 4, "ref": "l1", "judged": word["called"], "said_to": "others", "to_the_lamp": False}
+    says = lambda **other: {**line, "heard": {**line["heard"], "called": word["called"]}, "said_to": "others", "to_the_lamp": False, **other}
+    expect("happened: a line that says itself whom it was for, as that entry gives way, passes", run([line, said, nod, judged], [says(), said, nod]), 0, "PASS happened-numbers")
+    expect("happened: with another word than that entry had fails", run([line, said, nod, judged], [says(said_to="lamp"), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: with other words of its own fails", run([line, said, nod, judged], [says(heard={"words": "I need", "called": word["called"]}), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: with no such entry before it fails", run([line, said, nod], [says(), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 
