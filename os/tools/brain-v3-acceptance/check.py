@@ -2402,7 +2402,7 @@ def head_turn_began(messages, after_us, until_us):
     clock, Peter-actor c7964770415): the first sample by `until_us` whose yaw is
     `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`. The yaw alone: a nod is no turn to someone at
     the side (Bench M2 (b), 24 Dec: 3 of 4 plays passed on one, the base turning only at 1.6 to 1.8 s). None if it didn't."""
-    states = sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us)
+    states = sorted(on(messages, "body/joint_states"), key=lambda m: (m.recv_us, m.n))
     before = [m for m in states if m.recv_us <= after_us]
     if not before:
         return None
@@ -5834,8 +5834,7 @@ def scene_thought_finds_thing(messages, report, args, requests):
 # 8.4 degrees up, of the shoulder or the head's pitch 8.4 down).
 LOOKS_ALONE = {"look left": (0, -1, 100), "look right": (0, 1, 100), "look up": (1, -1, 60), "look down": (1, 1, 50)}
 TILTS_DOWN = {"head_pitch": 1, "shoulder": 1, "elbow": -1}
-LOOKS_BACK_US = (1_000_000, 3_000_000)   # judged this long after the look is done
-LOOKS_LEFT_SHARE = 0.5                   # and no more than this share of the look is left
+LOOKS_BACK_US = (1_000_000, 3_000_000)   # the way back is judged this long after the look is done, and is as long as the way there has to be
 
 
 def scene_thought_looks_alone(messages, report, args, requests):
@@ -5872,9 +5871,11 @@ def scene_thought_looks_alone(messages, report, args, requests):
             continue
         rests = after[len(after) // 2]
         out = max((at - from_) * way for at in during for from_ in (before[0], rests))
-        left = (rests - before[0]) * way
+        # From the farthest it went, not against where it stood before: alone, its head doesn't always rest at the same height, 230 counts up before a look and 365 behind it, and
+        # that seemed to be a look that stayed (4 of 17 plays, 31 December).
+        back = (max(at * way for at in during) - rests * way)
         report.check(out >= least, f"{name}-seen", f"the camera went {out:.0f} counts that way, there or back (want {least})")
-        report.check(left <= max(out, 0) * LOOKS_LEFT_SHARE, f"{name}-back", f"{left:.0f} counts of it left 1 to 3 s after")
+        report.check(back >= least, f"{name}-back", f"it came {back:.0f} counts back from its farthest, 1 to 3 s after (want {least})")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= went[-1].at_us]
     report.check(not said, "says-nothing", "nothing said to nobody" if not said else f"it spoke {len(said)} time(s) with nobody there")
 
