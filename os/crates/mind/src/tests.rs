@@ -2323,6 +2323,9 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
     assert!(prompt(&library::todays(), Some(&bare), None, &[]).contains(&bare.to_string()));
 }
 
+/// A said line has memory's number as a kept one has, and both are what a correction may name: a
+/// told line is most often only said (M4, 29-30 Dec: "my sister Ffion works at the bakery" was
+/// never kept, so "actually … the library now" was kept beside it and the told line stayed).
 #[test]
 fn recalled_entries_become_lines_for_the_model() {
     use bus_door::Recalling::ThinkingBack;
@@ -2335,8 +2338,15 @@ fn recalled_entries_become_lines_for_the_model() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ThinkingBack),
         [
-            "earlier, an unidentified speaker said: how do I take my coffee (you answered then: Black.)",
+            "earlier, an unidentified speaker said (number 1): how do I take my coffee (you answered then: Black.)",
             "kept (number 2), from an unidentified speaker: takes coffee black"
+        ]
+    );
+    assert_eq!(
+        bus_door::found(&reply, None, ThinkingBack).kept,
+        [
+            (1, "how do I take my coffee".to_owned()),
+            (2, "takes coffee black".to_owned())
         ]
     );
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None, ThinkingBack).is_empty());
@@ -2353,7 +2363,7 @@ fn a_recalled_exchange_with_one_side_tells_that_side() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ThinkingBack),
         [
-            "earlier, an unidentified speaker said: I have a cat",
+            "earlier, an unidentified speaker said (number 1): I have a cat",
             "earlier, you said: Good morning."
         ]
     );
@@ -2375,14 +2385,14 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     assert_eq!(
         entry(json!("this")),
         [
-            "earlier, the person here now said: I'm Sam (you answered then: Hi.)",
+            "earlier, the person here now said (number 1): I'm Sam (you answered then: Hi.)",
             "kept (number 2), from the person here now: has a cat"
         ]
     );
     assert_eq!(
         entry(json!("other")),
         [
-            "earlier, somebody else said: I'm Sam (you answered then: Hi.)",
+            "earlier, somebody else said (number 1): I'm Sam (you answered then: Hi.)",
             "kept (number 2), from somebody else: has a cat"
         ]
     );
@@ -2396,7 +2406,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     assert_eq!(
         bus_door::recalled_lines(&named, None, ThinkingBack),
         [
-            "earlier, Lynn said: I sing on Tuesdays",
+            "earlier, Lynn said (number 1): I sing on Tuesdays",
             "kept (number 2), from Lynn: has a cat"
         ]
     );
@@ -2414,7 +2424,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
         assert_eq!(
             entry(unknown),
             [
-                "earlier, an unidentified speaker said: I'm Sam (you answered then: Hi.)",
+                "earlier, an unidentified speaker said (number 1): I'm Sam (you answered then: Hi.)",
                 "kept (number 2), from an unidentified speaker: has a cat"
             ]
         );
@@ -2442,8 +2452,8 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
             "on Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
              Wednesday 2 December 2026):\n  - kept (number 2), from an unidentified speaker: sister visits often",
             "on Thursday 17 December 2026 (the day before was Wednesday 16 December 2026; the day after was \
-             Friday 18 December 2026):\n  - 19:32 the person here now said: my sister came over yesterday (you \
-             answered then: Nice.)\n  - 19:33 an unidentified speaker said: good night"
+             Friday 18 December 2026):\n  - 19:32 the person here now said (number 3): my sister came over yesterday (you \
+             answered then: Nice.)\n  - 19:33 an unidentified speaker said (number 5): good night"
         ]
     );
 }
@@ -2572,7 +2582,7 @@ fn what_a_day_has_besides_is_counted_without_what_was_found() {
     };
     for (many, left) in [(json!(7), 6), (json!(1), 0), (Value::Null, 0)] {
         let found = bus_door::found(&reply(many), None, ThinkingBack);
-        assert_eq!((found.not_told, found.kept.len()), (left, 1));
+        assert_eq!((found.not_told, found.kept.len()), (left, 2));
     }
 }
 
@@ -2589,7 +2599,7 @@ fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ForTheLine),
         [
-            "earlier, an unidentified speaker said: can you feel my hand (recall has what you answered)",
+            "earlier, an unidentified speaker said (number 1): can you feel my hand (recall has what you answered)",
             "kept (number 3), from an unidentified speaker: has a cat"
         ]
     );
@@ -2597,14 +2607,14 @@ fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ForAMoment),
         [
-            "earlier, an unidentified speaker said: can you feel my hand",
+            "earlier, an unidentified speaker said (number 1): can you feel my hand",
             "kept (number 3), from an unidentified speaker: has a cat"
         ]
     );
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ThinkingBack),
         [
-            "earlier, an unidentified speaker said: can you feel my hand (you answered then: Yes, on my head.)",
+            "earlier, an unidentified speaker said (number 1): can you feel my hand (you answered then: Yes, on my head.)",
             "earlier, you said: Looking that up.",
             "kept (number 3), from an unidentified speaker: has a cat"
         ]
@@ -2622,13 +2632,13 @@ fn what_was_looked_up_comes_with_the_question() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ForTheLine),
         [format!(
-            "earlier, an unidentified speaker said: is the museum open {found}"
+            "earlier, an unidentified speaker said (number 1): is the museum open {found}"
         )]
     );
     assert_eq!(
         bus_door::recalled_lines(&reply, None, ThinkingBack),
         [format!(
-            "earlier, an unidentified speaker said: is the museum open (you answered then: One moment.) {found}"
+            "earlier, an unidentified speaker said (number 1): is the museum open (you answered then: One moment.) {found}"
         )]
     );
 }
