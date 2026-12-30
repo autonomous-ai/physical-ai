@@ -1021,7 +1021,12 @@ fn a_sentence_broken_by_words_is_begun_once_more() {
     let letters = 42;
     let (cough, _, _) = spoken_over(&[50_000], false);
     assert!(cough == whole, "after a cough nothing is lost or repeated");
-    for (at, begins) in [(10_000, 0), (30_000, 20_000), (50_000, 40_000), (70_000, 60_000)] {
+    for (at, begins) in [
+        (10_000, 0),
+        (30_000, 20_000),
+        (50_000, 40_000),
+        (70_000, 60_000),
+    ] {
         let (heard, lies, characters) = spoken_over(&[at], true);
         let again = heard.len() - whole.len();
         let stopped = begins + again;

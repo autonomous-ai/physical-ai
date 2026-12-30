@@ -164,7 +164,9 @@ pub struct VoiceSaying {
 }
 
 /// Short forms whose dot ends no sentence, as the first voice has them (`hal` realtime_turn.py).
-const SHORT_FORMS: [&str; 12] = ["mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e"];
+const SHORT_FORMS: [&str; 12] = [
+    "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e",
+];
 
 impl VoiceSaying {
     pub const TYPE: &str = "pai_msgs/VoiceSaying";
@@ -193,7 +195,9 @@ impl VoiceSaying {
             return false;
         }
         let token = before.rsplit(char::is_whitespace).next().unwrap_or("");
-        let token = token.trim_start_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        let token = token
+            .trim_start_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase();
         !token.is_empty() && token.chars().count() > 1 && !SHORT_FORMS.contains(&token.as_str())
     }
 
