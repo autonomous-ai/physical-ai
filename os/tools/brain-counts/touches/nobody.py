@@ -131,7 +131,7 @@ class Hours:
 
 
 def seconds(text):
-    parts = [int(x) for x in text.split(":")] + [0]
+    parts = [float(x) for x in text.split(":")] + [0]
     return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
 
