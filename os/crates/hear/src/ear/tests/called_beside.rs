@@ -120,7 +120,7 @@ impl WithRadio {
 
     /// The hearing of the name said at `said_us` is told: `rising` while it is still being said, and again as it is over.
     /// Both ears hear the same sound at the same time, so not before this one has come as far, however fast the room is told.
-    fn name(&mut self, said_us: u64, rising: bool) {
+    pub fn name(&mut self, said_us: u64, rising: bool) {
         let since = Instant::now();
         loop {
             assert!(
