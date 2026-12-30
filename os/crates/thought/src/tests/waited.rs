@@ -1180,10 +1180,18 @@ async fn that_it_is_ready_by_now_begins_one() {
         (50, &starting),
         (60, &ready),
     ] {
-        thought.push(thoughts_in(&mut stream, &model, (from, 5), view, false, quiet()).await);
+        // They mute it, and it thinks of something else meanwhile.
+        let fresh = match from {
+            50 => Fresh {
+                begins: true,
+                ..quiet()
+            },
+            _ => quiet(),
+        };
+        thought.push(thoughts_in(&mut stream, &model, (from, 5), view, false, fresh).await);
     }
-    // The last: a part of it had gone and is back with no thought in between, which is nothing it has to understand.
-    assert_eq!(thought, [1, 0, 1, 0, 0, 0]);
+    // The last: that it hears again has an event of its own, and this is no other news.
+    assert_eq!(thought, [1, 0, 1, 0, 1, 0]);
 }
 
 /// A bang, and it looks over there: as that look has ended it thinks of what it sees. What that one looks at begins no other, nor does a look at a person or a nod.
@@ -1474,4 +1482,79 @@ async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
     assert_eq!(began, 0);
     let began = thoughts_in(&mut stream, &model, (90, 2), &plain(), false, meets(90)).await;
     assert_eq!(began, 1);
+}
+
+/// The thought that was shown a new place comes to nothing, and the head has gone on by the next: that one is told what the look saw there. And the slide shut, a new place waits no longer.
+#[tokio::test]
+async fn a_place_is_seen_once_a_thought_of_it_is_whole() {
+    let first = RECORD.replace("actions:", "waits for: laughter; again in 60\nactions:");
+    let turns = vec![
+        Turn::says(&[&first]),
+        Turn::says(&["what place"]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ];
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    assert_eq!(
+        thoughts_in(
+            &mut stream,
+            &model,
+            (10, 5),
+            &plain(),
+            false,
+            Fresh::default()
+        )
+        .await,
+        1
+    );
+    let mut fresh = Fresh::default();
+    fresh.meets(60_000_000, None);
+    fresh.met(60_000_000, None, "A green lamp.");
+    fresh.frames = vec![a_desk(60_000_000, 0, false)];
+    stream.poll(60_000_000, &plain(), fresh);
+    // It waits a moment for the larger one of its picture.
+    for later in 1..20 {
+        if model.asked().len() < 2 {
+            stream.poll(60_000_000 + later * 100_000, &plain(), Fresh::default());
+        }
+    }
+    assert_eq!(model.asked().len(), 2);
+    let elsewhere = |at_us: u64| Frame {
+        pose: pose(0.8),
+        ..a_desk(at_us, 0, false)
+    };
+    for at_s in 61..80 {
+        let fresh = Fresh {
+            frames: vec![elsewhere(at_s * 1_000_000)],
+            ..Fresh::default()
+        };
+        stream.poll(at_s * 1_000_000, &plain(), fresh);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.asked().len(), 3);
+    let told = model.asked().pop().unwrap().words;
+    assert!(told.contains("and saw: \"A green lamp.\""), "{told}");
+    let mut fresh = Fresh::default();
+    fresh.meets(200_000_000, pose(1.6));
+    let closed = View {
+        closed: true,
+        ..plain()
+    };
+    stream.poll(200_000_000, &closed, fresh);
+    stream.eyes_closed();
+    assert_eq!(
+        thoughts_in(
+            &mut stream,
+            &model,
+            (210, 5),
+            &plain(),
+            false,
+            Fresh::default()
+        )
+        .await,
+        0
+    );
 }
