@@ -2372,6 +2372,7 @@ mod tests {
                         said_to: None,
                         name_confirmed: false,
                         seems_for_it: false,
+                        name_read: false,
                         again: None,
                     };
                     verdict.check().unwrap();

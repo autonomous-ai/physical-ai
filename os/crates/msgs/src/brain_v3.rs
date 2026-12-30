@@ -1928,6 +1928,11 @@ pub struct CallVerdict {
     /// It calls nothing: `called.open` is false, and nobody acts on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seems_for_it: bool,
+    /// Not settled: a sleeping lamp's name has been *read* in this line, written as a call, and more than a stop or a "wait" was said behind it
+    /// (contract 0.562). By the sound alone it is never said. `pai-gate` wakes the lamp by it while they still speak: beside a television the
+    /// line can go on for long after whoever called is done.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_read: bool,
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
     /// `kind` `stop` or `pause` (contract 0.56): the model can hear a stop
     /// before a line has begun. Kept a string, so a reader that keys on it
@@ -2010,6 +2015,12 @@ impl CallVerdict {
                 && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)))
         {
             return invalid("only a settled spoken call can confirm a name".into());
+        }
+        let calls_by_name = self.called.open
+            && self.called.why == Some(CalledWhy::Name)
+            && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
+        if self.name_read && (self.settled || !calls_by_name) {
+            return invalid("a name is read in an open line that it calls by".into());
         }
         if self.said_to.is_some() && self.to_the_lamp() != Some(false) {
             return invalid("said_to belongs to a settled line for someone else".into());

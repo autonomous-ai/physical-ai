@@ -92,6 +92,29 @@ pub fn ends_in_one(text: &str) -> Option<CallKind> {
     }
 }
 
+/// Whether more was said behind the lamp's name than a stop, a pause or the words that go with them: what they ask has begun.
+pub fn asks_behind_its_name(text: &str) -> bool {
+    let words = plain(text);
+    let known = |word: &&String| {
+        [STOPS, PAUSES, WITH_IT]
+            .iter()
+            .any(|list| list.contains(&word.as_str()))
+    };
+    let at = words.iter().position(|word| word == "lamp");
+    let behind = at.map_or(&[][..], |at| &words[at + 1..]);
+    match behind.iter().position(|word| !known(&word)) {
+        // The first half of "hold on" and "hang on" says nothing yet.
+        Some(more) => {
+            behind[more..] != ["hold"]
+                && behind[more..] != ["hang"]
+                && !PAUSE_PAIRS
+                    .iter()
+                    .any(|(one, two)| behind[more..] == [*one, *two])
+        }
+        None => false,
+    }
+}
+
 /// How a line's words open, for its call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opening {

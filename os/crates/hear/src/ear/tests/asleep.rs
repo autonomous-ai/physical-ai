@@ -1,4 +1,5 @@
 //! Something like its name has opened the ears of a sleeping lamp (`like_its_name`, contract 0.543).
+use super::called_beside::{CALLER, RADIO, WithRadio, count};
 use super::*;
 
 impl Room {
@@ -675,4 +676,47 @@ fn awake_a_weak_name_behind_other_words_is_told_as_such() {
         told.iter().all(|(_, named, before)| !named || *before),
         "{told:?}"
     );
+}
+
+/// A television talks before the call, beside it and on behind it. Once the lamp's name was read in the open line the lamp is awake, and
+/// whoever called has finished as beside any radio: their line is over with their words alone, and the television goes on by itself. Without
+/// that word the line stays open for as long as the television talks (up to 17 s on the test lamp, 30 Dec).
+#[test]
+fn who_called_a_sleeping_lamp_beside_a_television_has_finished_though_it_talks_on() {
+    for read in [true, false] {
+        let mut with = WithRadio::new(&format!("name-tv-{read}"));
+        let until_us = with.room.pricks_up(0.95);
+        with.room
+            .slept_through(until_us, &[(Some(RADIO), 1_000), (Some(CALLER), 1_000)])
+            .unwrap();
+        with.speaks(CALLER, 2_000);
+        with.speaks(RADIO, 500);
+        let line = with.turn().line;
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+            "at_us": monotonic_us(), "settled": false, "name_read": read});
+        (with.room.verdicts.publish_json(monotonic_us(), &called)).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        if !read {
+            with.speaks(RADIO, 6_000);
+            let told = with.room.lines.recv(Duration::from_millis(300)).unwrap();
+            assert!(told.is_none_or(|told| {
+                let told: HearingLine = told.parse().unwrap();
+                !told.r#final && !told.since_name
+            }));
+            continue;
+        }
+        // The gate wakes it by the same word.
+        with.room.senses.lock().unwrap().by_its_name = false;
+        with.room.senses(true);
+        let asked = loop {
+            let asked = with.asked();
+            if with.reads(&asked) == Finished::Yes {
+                break asked;
+            }
+        };
+        assert!(count(&asked).contains("call"), "{}", count(&asked));
+        let theirs = with.told(|one| one.r#final && one.line != asked.line);
+        assert!(count(&theirs).starts_with("call "), "{}", count(&theirs));
+        assert!(!count(&theirs).contains("news"), "{}", count(&theirs));
+    }
 }

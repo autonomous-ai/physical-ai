@@ -2471,6 +2471,7 @@ moving too, which makes a sound of its own. "
             said_to: None,
             name_confirmed: false,
             seems_for_it: false,
+            name_read: false,
             again: None,
         };
         let calls = Calls::default();

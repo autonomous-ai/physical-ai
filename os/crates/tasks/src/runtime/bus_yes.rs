@@ -302,6 +302,7 @@ mod late {
             said_to: None,
             name_confirmed: false,
             seems_for_it: false,
+            name_read: false,
             again: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();

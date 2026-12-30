@@ -437,6 +437,10 @@ struct Line {
     unread: bool,
     /// Said while the lamp slept, its ears open by its name (`like_its_name`).
     asleep: bool,
+    /// While it is open, its words so far have the lamp's name as a call, and more behind it than a stop or a "wait"; and whether that was said
+    /// (`call/verdict`'s `name_read`).
+    name_read: bool,
+    name_read_said: bool,
     /// By `hearing/turn` it is over, and nobody said a word in it.
     no_word: bool,
     settled: bool,
@@ -614,6 +618,8 @@ impl Call {
             wordless: false,
             unread: false,
             asleep: false,
+            name_read: false,
+            name_read_said: false,
             no_word: false,
             settled: false,
             waits: false,
@@ -999,6 +1005,7 @@ impl Call {
             if named && reader(heard) == 0 {
                 line.named_first = Some(opening);
             }
+            line.name_read = opening.written && asked::asks_behind_its_name(words);
             line.opens(opening);
         }
     }
@@ -2238,6 +2245,7 @@ impl Call {
             said_to: None,
             name_confirmed: false,
             seems_for_it: false,
+            name_read: false,
             again: None,
         });
     }
@@ -2573,6 +2581,7 @@ impl Call {
                 said_to: None,
                 name_confirmed: false,
                 seems_for_it: false,
+                name_read: false,
                 again: None,
             });
         }
@@ -2586,6 +2595,19 @@ impl Call {
             if named {
                 line.named = true;
                 verdicts.push(verdict_on(line, false, now_us));
+            }
+            // A sleeping lamp wakes by it, and needn't wait until a television in the same line is silent.
+            let calls = |called: Called| called.why == Some(CalledWhy::Name);
+            if line.asleep
+                && line.name_read
+                && !line.name_read_said
+                && !(line.heard || line.settled || line.asked.is_some())
+                && line.called.is_some_and(|(called, _)| calls(called))
+            {
+                line.name_read_said = true;
+                let mut read = verdict_on(line, false, now_us);
+                read.name_read = true;
+                verdicts.push(read);
             }
             // Last, so what it asked is said before it is told for good.
             if line.heard && line.judged && !line.settled {
@@ -2857,6 +2879,7 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
             && !settled
             && !called.open
             && line.asked.is_none(),
+        name_read: false,
         again: None,
     }
 }
