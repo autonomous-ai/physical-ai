@@ -199,6 +199,49 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  door:
+    name: the door's own (${{ matrix.scene }}, ${{ matrix.play }})
+    needs: build
+    if: needs.build.outputs.built == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        scene: [door-phone, door-hand, door-pat, door-anew, door-kept, door-hour, door-cut, door-said, door-still]
+        play: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+      - name: play it
+        env:
+          SCENE: ${{ matrix.scene }}
+        run: |
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.p"
+          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
+          fi
+          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py "$SCENE" --root "$HOME/.p" --no-build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: door-${{ matrix.scene }}-${{ matrix.play }}
+          path: |
+            /home/runner/.p/**/check.log
+            /home/runner/.p/**/sim.log
+            /home/runner/.p/**/rec.jsonl
+            /home/runner/.p/**/brain/*.asked.jsonl
+          include-hidden-files: true
+          retention-days: 3
+
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 7)
     needs: build
