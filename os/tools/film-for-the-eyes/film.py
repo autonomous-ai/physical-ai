@@ -31,7 +31,8 @@ thought of counts as a no. It looks again every ten seconds, and a no then ends 
                                        it stays and says test/film till Ctrl-C or `stop`; as many films as you like
     film.py stop                       the lens again, and the people's places summed again
     systemctl reboot, then
-    film.py home FOLDER                sees that nobody is on the films' folder any more
+    film.py home FOLDER                sees that nobody is on the films' folder any more and that the lens is open; then whoever made the folder removes it:
+                                       between the last film and the restart the lens wrote into it what it saw of the room
     film.py --test
 """
 import argparse
@@ -59,6 +60,8 @@ FILM_IN, MEMORY_IN = UNITS / "pai-eyes.service.d/film.conf", UNITS / "pai-.servi
 KEPT_OFF = [UNITS / f"{name}.service.d/film-off.conf" for name in ("pai-tasks", "pai-services")]
 EYES = "/opt/pai/eyes/current/pai-eyes"
 TOPIC = "test/film"
+
+CAMERA_OPEN = "camera open, "
 
 # Every place under /var/lib that a reset wipes (crates/setup/fixtures/reset-plan-product.json), whole folders: what a person leaves on a lamp. `test` holds the two against each other.
 PLACES = {
@@ -224,8 +227,8 @@ def film_robot(text):
 
 
 def drop_in(folder, eyes=None):
-    """The programs lie in the films' folder: many a lamp lets nothing run out of /run."""
-    binds = [(folder / "rpicam-vid", CHILD), (NOW / "robot.toml", ROBOT)] + ([(folder / "pai-eyes", EYES)] if eyes else [])
+    """All of it lies in the films' folder, on the disk: /run is the lamp's memory, where a film would fill it, and many a lamp lets nothing run out of there."""
+    binds = [(folder / "rpicam-vid", CHILD), (folder / "robot.toml", ROBOT)] + [(folder / one, NOW / one) for one in ("film.mjpeg", "film.json")] + ([(folder / "pai-eyes", EYES)] if eyes else [])
     return "[Service]\n" + "".join(f"BindReadOnlyPaths={ours}:{theirs}\n" for ours, theirs in binds)
 
 
@@ -258,6 +261,11 @@ def outside(found, folder, there, places=PLACES, own=OWN):
     walled = not lies("/", found)[2]
     ours = {place for place in places if (lain := lies(place, found))[0] == device and within(lain[1], home) and lain[1] != home}
     why = [f"{place} isn't the film's" for place in places if place not in ours and there(place) and lies(place, found)[3] not in IN_MEMORY]
+    for where in sorted({one[0] for one in found}):
+        # Something laid inside a place that is the film's.
+        lain = lies(where, found)
+        if any(within(where, place) for place in ours) and lain[3] not in IN_MEMORY and not (lain[0] == device and within(lain[1], home)):
+            why.append(f"{where} isn't the film's")
     # Without a wall, what it may write to isn't told by its mounts, but by whose the folders are: `writable`.
     for where in sorted({one[0] for one in found}) if walled else ():
         _, root, rw, kind = lies(where, found)
@@ -269,17 +277,23 @@ def outside(found, folder, there, places=PLACES, own=OWN):
 
 
 def writable(uid, groups, roots=("/etc", "/home", "/opt", "/root", "/srv", "/usr/local", "/var"), places=PLACES, own=OWN):
-    """Folders a program without a wall of its own (pai-eyes, pai-body) could write to, on neither list."""
+    """Folders, and files in closed ones, that a program without a wall of its own (pai-eyes, pai-body) could write to, on neither list."""
     found = []
+
+    def may(path):
+        told = os.lstat(path)
+        return not stat.S_ISLNK(told.st_mode) and bool(told.st_mode & 0o002 or (told.st_uid == uid and told.st_mode & 0o200) or (told.st_gid in groups and told.st_mode & 0o020))
+
     for root in roots:
-        for folder, inner, _ in os.walk(root):
+        for folder, inner, files in os.walk(root):
             if any(within(folder, place) for place in [*places, *own]):
                 inner.clear()
                 continue
-            told = os.lstat(folder)
-            if told.st_mode & 0o002 or (told.st_uid == uid and told.st_mode & 0o200) or (told.st_gid in groups and told.st_mode & 0o020):
+            if may(folder):
                 found.append(folder)
                 inner.clear()
+                continue
+            found += [path for path in (os.path.join(folder, name) for name in files) if may(path)]
     return found
 
 
@@ -297,8 +311,14 @@ def parts(proc=pathlib.Path("/proc")):
             uid = int(re.search(r"(?m)^Uid:\s+\d+\s+(\d+)", status)[1])
             groups = {int(group) for group in re.search(r"(?m)^Groups:(.*)$", status)[1].split()} | {int(re.search(r"(?m)^Gid:\s+\d+\s+(\d+)", status)[1])}
             found.append((unit[1] if unit else os.readlink(one / "exe"), mounts((one / "mountinfo").read_text()), uid, groups))
-        except (FileNotFoundError, ProcessLookupError):
-            continue
+        except OSError:
+            # On its way out it can't be read, and does nothing any more. One that lives and can't be read is no "nothing found".
+            try:
+                if re.search(r"(?m)^State:\s+[ZX]", (one / "status").read_text()):
+                    continue
+            except OSError:
+                continue
+            raise
     return found
 
 
@@ -371,6 +391,14 @@ def hinders(folder, there=CHILD, robot=ROBOT, words=WORDS, drop=FILM_IN):
     return why + new_ear() + going_out() + not_in(folder) + people_changed(folder)
 
 
+def tell(*words):
+    """A line for whoever sits there. With the line to them cut, all else goes on."""
+    try:
+        print(*words, flush=True)
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+
+
 def run(*command):
     subprocess.run(command, check=True)
 
@@ -378,6 +406,8 @@ def run(*command):
 def root():
     if os.geteuid() != 0:
         raise SystemExit("as root, please")
+    # The eyes aren't root and have to read what is laid for them.
+    os.umask(0o022)
 
 
 def memory_in(folder, places):
@@ -385,14 +415,14 @@ def memory_in(folder, places):
 
 
 def own_binds(told):
-    """{unit: what it lays over itself, but the people's places}, of the units that lay one of those (pai-light): theirs would win over ours."""
+    """{unit: [what it lays over itself, but the people's places]}, of the units that lay one of those (pai-light): theirs would win over ours. An empty line takes both kinds away."""
     found = {}
     for block in told.strip().split("\n\n"):
         lines = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
-        binds = lines.get("BindPaths", "").split()
-        kept = [one for one in binds if not any(within(one.split(":")[1] if ":" in one else one.lstrip("-"), place) for place in PLACES)]
+        binds = [(kind, one) for kind in ("BindPaths", "BindReadOnlyPaths") for one in lines.get(kind, "").split()]
+        kept = [(kind, one) for kind, one in binds if not any(within(one.split(":")[1] if ":" in one else one.lstrip("-"), place) for place in PLACES)]
         if kept != binds:
-            found[lines["Id"]] = kept
+            found[lines["Id"]] = [f"{kind}={one}" for kind, one in kept]
     return found
 
 
@@ -413,13 +443,28 @@ def memory(folder):
         raise SystemExit("not laid: it can't lie in one of the lamp's own places")
     if why := new_ear():
         raise SystemExit("not laid: " + "; ".join(why))
-    run("systemctl", "stop", "pai.target", *(f"{name}.service" for name in ("pai-tasks", "pai-services")))
-    left = [name for name, *_ in parts() if name.startswith("pai-")]
-    if left:
-        run("systemctl", "stop", *sorted(set(left)))
-    if left := sorted({name for name, *_ in parts()}):
+    try:
+        still()
+        lay(folder)
+    except BaseException:
+        for one in (MEMORY_IN, *KEPT_OFF, *UNITS.glob("pai-*.service.d/film-memory-own.conf")):
+            one.unlink(missing_ok=True)
+        run("systemctl", "daemon-reload")
         run("systemctl", "start", "pai.target")
-        raise SystemExit("not laid, the lamp goes on as it was: still running " + ", ".join(left))
+        tell("not laid: the lamp goes on, on its own memory." + (f" {folder} is half a folder: take another name next time" if folder.exists() else ""))
+        raise
+
+
+def still():
+    """Every program of the lamp at rest, so that none holds a place open while it is laid over."""
+    run("systemctl", "stop", "pai.target", *(f"{name}.service" for name in ("pai-tasks", "pai-services")))
+    if left := sorted({name for name, *_ in parts() if name.startswith("pai-")}):
+        run("systemctl", "stop", *left)
+    if left := sorted({name for name, *_ in parts()}):
+        raise SystemExit("still running: " + ", ".join(left))
+
+
+def lay(folder):
     folder.mkdir(mode=0o755)
     laid = [place for place in PLACES if os.path.isdir(place)]
     for place in laid:
@@ -436,17 +481,17 @@ def memory(folder):
             run("rm", "-r", "--one-file-system", str(one))
     MEMORY_IN.parent.mkdir(parents=True, exist_ok=True)
     MEMORY_IN.write_text(memory_in(folder, laid))
-    units = subprocess.run("systemctl show -p Id,BindPaths $(systemctl list-unit-files --no-legend 'pai-*.service' | awk '{print $1}' | grep -v @)", shell=True, check=True, capture_output=True, text=True).stdout
+    units = subprocess.run("systemctl show -p Id,BindPaths,BindReadOnlyPaths $(systemctl list-unit-files --no-legend 'pai-*.service' | awk '{print $1}' | grep -v @)", shell=True, check=True, capture_output=True, text=True).stdout
     for unit, kept in own_binds(units).items():
         (UNITS / f"{unit}.d").mkdir(exist_ok=True)
-        (UNITS / f"{unit}.d/film-memory-own.conf").write_text("[Service]\nBindPaths=\n" + "".join(f"BindPaths={one}\n" for one in kept) + memory_in(folder, laid))
+        (UNITS / f"{unit}.d/film-memory-own.conf").write_text("[Service]\nBindPaths=\nBindReadOnlyPaths=\n" + "".join(f"{one}\n" for one in kept) + memory_in(folder, laid))
     for one in KEPT_OFF:
         one.parent.mkdir(parents=True, exist_ok=True)
         one.write_text("[Unit]\nConditionPathExists=/run/no-film-is-here\n")
     run("systemctl", "daemon-reload")
     run("systemd-tmpfiles", "--create", "--prefix=/run")
     run("systemctl", "start", "pai.target")
-    print(f"{len(laid)} places are the films' now. A restart of the lamp takes them away again.", flush=True)
+    tell(f"{len(laid)} places are the films' now. A restart of the lamp takes them away again.")
 
 
 def went_out(now=NOW):
@@ -465,12 +510,20 @@ def start(folder, film, in_s, eyes, bus):
     if hashlib.sha256(film.read_bytes()).hexdigest() != about["sha256"]:
         raise SystemExit("not begun: the film isn't the one its .json is of")
     NOW.mkdir(mode=0o755)
-    # Told to end from outside, it goes the same way back.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    # Told to end from outside, or with the line to the lamp cut, it goes the same way back, and once.
+    def ended(*_):
+        for one in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT, signal.SIGINT):
+            signal.signal(one, signal.SIG_IGN)
+        sys.exit(0)
+
+    for one in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT, signal.SIGINT):
+        signal.signal(one, ended)
     try:
-        for ours, its in ((film, NOW / "film.mjpeg"), (beside(film), NOW / "film.json"), (pathlib.Path(__file__).resolve(), folder / "rpicam-vid")) + (((pathlib.Path(eyes), folder / "pai-eyes"),) if eyes else ()):
-            run("install", "-m", "0755" if its.parent == folder else "0644", str(ours), str(its))
-        (NOW / "robot.toml").write_text(film_robot(ROBOT.read_text()))
+        for ours, its in ((film, "film.mjpeg"), (beside(film), "film.json"), (pathlib.Path(__file__).resolve(), "rpicam-vid")) + (((pathlib.Path(eyes), "pai-eyes"),) if eyes else ()):
+            run("install", "-m", "0755", str(ours), str(folder / its))
+        (folder / "robot.toml").write_text(film_robot(ROBOT.read_text()))
+        for one in ("film.mjpeg", "film.json"):
+            (NOW / one).touch()
         (NOW / "went").touch()
         (NOW / "went").chmod(0o666)
         start_us = bus_us() + in_s * 1_000_000
@@ -481,44 +534,64 @@ def start(folder, film, in_s, eyes, bus):
         run("systemctl", "restart", "pai-eyes.service")
         # The lamp's own log keeps what the parts count. Whoever reads a day out of it has to know which minutes were a film.
         run("logger", "-t", "pai-film", f"a film begins, {film.stem} {about['sha256']}")
-        print(f"it begins in {(start_us - bus_us()) / 1_000_000:.1f} s, at {start_us} us of the bus", flush=True)
+        tell(f"it begins in {(start_us - bus_us()) / 1_000_000:.1f} s, at {start_us} us of the bus")
         looked = 0
         while True:
             told = json.dumps(said(film, about, start_us, bus_us(), went_out()))
             subprocess.run([bus, "pub", TOPIC, "latest", told], check=False, stdout=subprocess.DEVNULL)
             looked += 1
             if looked % 10 == 0 and (why := not_in(folder, whole=False) + going_out()):
-                print("the film ends here:\n  " + "\n  ".join(why), flush=True)
+                tell("the film ends here:\n  " + "\n  ".join(why))
                 break
             time.sleep(1)
-    except KeyboardInterrupt:
-        pass
     finally:
-        back()
-    if why:
-        sys.exit(1)
+        if not back() or why:
+            sys.exit(1)
+
+
+def lens():
+    """Has the lamp's own camera opened? By the line in the log of the eyes that run now: a start that comes back fine says nothing of the second behind it."""
+    for _ in range(60):
+        run_id = subprocess.run(["systemctl", "show", "-p", "InvocationID", "--value", "pai-eyes.service"], check=False, capture_output=True, text=True).stdout.strip()
+        told = subprocess.run(["journalctl", "-o", "cat", "--no-pager", f"_SYSTEMD_INVOCATION_ID={run_id}"], check=False, capture_output=True, text=True).stdout if run_id else ""
+        if CAMERA_OPEN in told:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+NO_LENS = "the lens HASN'T been seen to open in 30 s: with the lamp's sight shut that is right, else look at pai-eyes"
 
 
 def back():
-    """The lens again. What isn't there any more is no hindrance."""
+    """The lens again. What isn't there any more is no hindrance. True if it was seen to open."""
     try:
         folder = pathlib.Path(json.loads((NOW / "now.json").read_text())["folder"])
     except (OSError, ValueError, KeyError):
         folder = None
     FILM_IN.unlink(missing_ok=True)
-    run("systemctl", "daemon-reload")
-    run("systemctl", "restart", "pai-eyes.service")
-    # What systemd made to have something to lay ours over. Never a program of somebody's.
-    if CHILD.exists() and CHILD.stat().st_size == 0:
-        CHILD.unlink()
-    for one in ("film.mjpeg", "film.json", "robot.toml", "went", "now.json"):
+    try:
+        run("systemctl", "daemon-reload")
+        run("systemctl", "restart", "pai-eyes.service")
+    except subprocess.CalledProcessError:
+        tell("THE FILM IS STILL IN, systemd has said why. Mend that and `stop` again, or restart the lamp: that takes it out by itself")
+        return False
+    for one in ("film.mjpeg", "film.json", "went", "now.json"):
         (NOW / one).unlink(missing_ok=True)
     if NOW.exists():
         NOW.rmdir()
-    run("logger", "-t", "pai-film", "the film is out")
-    print("the lens is back. The lamp is still on the films' folder, till it is restarted.", flush=True)
+    # What systemd made to have something to lay ours over. Never a program of somebody's.
+    if CHILD.exists() and CHILD.stat().st_size == 0:
+        CHILD.unlink()
     if folder:
-        print("the people's own places: " + ("; ".join(people_changed(folder)) or "the same to the byte"), flush=True)
+        for one in ("film.mjpeg", "film.json", "rpicam-vid", "pai-eyes", "robot.toml"):
+            (folder / one).unlink(missing_ok=True)
+    run("logger", "-t", "pai-film", "the film is out")
+    seen = lens()
+    tell(("the lens is open again" if seen else NO_LENS) + ". The lamp is still on the films' folder, and what the lens sees now goes there: restart it.")
+    if folder:
+        tell("the people's own places: " + ("; ".join(people_changed(folder)) or "the same to the byte"))
+    return seen
 
 
 def stop():
@@ -529,11 +602,14 @@ def stop():
         ours = False
     if ours:
         os.kill(pid, signal.SIGTERM)
-        for _ in range(600):
+        for _ in range(900):
             if not pathlib.Path(f"/proc/{pid}").exists():
-                return
+                break
             time.sleep(0.1)
-    back()
+        if not NOW.exists():
+            return tell("the film is out; its own window says whether the lens is open")
+    if not back():
+        sys.exit(1)
 
 
 def look():
@@ -552,6 +628,8 @@ def not_home(folder):
     running = parts()
     if not any(name == "pai-eyes.service" for name, *_ in running):
         why.append("pai-eyes doesn't run")
+    if not lens():
+        why.append(NO_LENS)
     for name, found, _, _ in running:
         why += [f"{name}: {place} is still the films'" for place in PLACES if (lain := lies(place, found))[0] == home[0] and within(lain[1], home[1])]
     return why
@@ -591,14 +669,18 @@ def test_mounts():
     # Hidden from it is as good. Another evening's folder isn't.
     assert why(walled + film + "32 21 0:9 /x /p/seen ro - tmpfs t rw\n") == []
     assert why(walled + film.replace("/films/a/seen", "/films/ab/seen")) == ["/p/seen isn't the film's"]
+    # Laid inside a place of the film's, it is looked at for itself.
+    assert why(walled + film + "33 30 8:2 /old /p/eyes/sub rw - ext4 /dev/a rw\n") == ["/p/eyes/sub isn't the film's"]
+    assert why(lamp + film + "33 30 8:2 /old /p/eyes/sub ro - ext4 /dev/a rw\n") == ["/p/eyes/sub isn't the film's"]
+    assert why(walled + film + "33 30 8:2 /films/a/sub /p/eyes/sub rw - ext4 /dev/a rw\n34 30 0:9 / /p/eyes/t rw - tmpfs t rw\n") == []
     # On neither list, it is a no; the lamp's own and what may not be written are none.
     assert why(walled + film + "33 21 8:2 /p/new /p/new rw - ext4 /dev/a rw\n") == ["it may write to /p/new, and nobody has that on a list"]
     assert why(walled + film + "33 21 8:2 /p/body /p/body rw - ext4 /dev/a rw\n34 21 8:2 /p/new /p/new ro - ext4 /dev/a rw\n") == []
     assert mounts("30 21 8:2 / /a\\040b rw - ext4 /dev/a ro")[0] == ("/a b", "8:2", "/", False, "ext4")
     # No wall: its mounts say nothing of what it may write to, and all else as before.
     assert why(lamp + film + "33 21 8:2 /p/new /p/new rw - ext4 /dev/a rw\n") == []
-    told = "Id=a.service\nBindPaths=\n\nId=pai-light.service\nBindPaths=/run/b:/run/b:rbind /var/lib/pai/light:/var/lib/pai/light:rbind -/run/w:/run/w:rbind\n\nId=c.service\nBindPaths=/run/b:/run/b:rbind\n"
-    assert own_binds(told) == {"pai-light.service": ["/run/b:/run/b:rbind", "-/run/w:/run/w:rbind"]}
+    told = "Id=a.service\nBindPaths=\n\nId=pai-light.service\nBindPaths=/run/b:/run/b:rbind /var/lib/pai/light:/var/lib/pai/light:rbind -/run/w:/run/w:rbind\nBindReadOnlyPaths=-/etc/localtime:/etc/localtime:rbind\n\nId=c.service\nBindPaths=/run/b:/run/b:rbind\n"
+    assert own_binds(told) == {"pai-light.service": ["BindPaths=/run/b:/run/b:rbind", "BindPaths=-/run/w:/run/w:rbind", "BindReadOnlyPaths=-/etc/localtime:/etc/localtime:rbind"]}
     with tempfile.TemporaryDirectory() as folder:
         for name, mode in (("ours", 0o755), ("theirs", 0o555), ("all", 0o777), ("listed", 0o777)):
             pathlib.Path(folder, name).mkdir()
@@ -639,7 +721,7 @@ def test():
     assert film_robot(robot) == 'id = "lamp"\n\n[eyes]\ndriver = "rpicam"\nother = 1\n\n[body]\ndevice = "/dev/x"\nusb = "stays"\n'
     assert film_robot('[eyes]\nusb = "a"') == '[eyes]\ndriver = "rpicam"\n'
     here = pathlib.Path("/f")
-    assert EYES not in drop_in(here) and drop_in(here, "/x").count("BindReadOnlyPaths=") == 3
+    assert EYES not in drop_in(here) and drop_in(here, "/x").count("BindReadOnlyPaths=/f/") == 5
     test_lists()
     test_mounts()
     with tempfile.TemporaryDirectory() as folder:
@@ -706,7 +788,7 @@ def main():
         if given.does == "stop":
             return stop()
         why = look() if given.does == "look" else not_home(pathlib.Path(given.folder).absolute())
-        print("\n".join(why) or ("nothing hinders a film here" if given.does == "look" else "the lamp is on its own memory again"))
+        print("\n".join(why) or ("nothing hinders a film here" if given.does == "look" else f"the lamp is on its own memory again, and its lens is open. {given.folder} holds what was seen of the films, and of the room between the last of them and the restart: whoever made it removes it now"))
         sys.exit(1 if why else 0)
 
 
