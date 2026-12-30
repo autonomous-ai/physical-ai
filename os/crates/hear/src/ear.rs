@@ -14,7 +14,7 @@ use crate::{
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
-    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
+    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Sounding, Step, Turn},
     whole::{OfTwo, Whole},
     word::OverVoice,
 };
@@ -228,6 +228,8 @@ struct Ear {
     known_since: Vec<VoiceOf>,
     /// The pause that was told last, of which line and since when.
     told_pause: Option<(String, u64)>,
+    /// A pause told without how it sounded, and when: the journal says how much later that came, or that it never did.
+    unsounded: Option<(u64, u64)>,
     /// The voice that a short word was guessed to be of, after its pause had been told without: whom the line is for is being judged by
     /// then. It goes with what comes after the line, and never changes who spoke in the middle of that.
     guessed: Option<VoiceOf>,
@@ -346,6 +348,22 @@ impl Ear {
         self.another = false;
     }
 
+    /// Times alone, never a word: for a count of how long after its words a pause's sound is judged.
+    fn says_how_late(&mut self) {
+        let Some((until_us, told_us)) = self.unsounded else {
+            return;
+        };
+        match self.turn.sounding(until_us) {
+            Sounding::Due => return,
+            Sounding::Ready => {
+                let ms = monotonic_us().saturating_sub(told_us) / 1_000;
+                log(&format!("how it sounded: ready {ms} ms behind the words"));
+            }
+            Sounding::Never(why) => log(&format!("how it sounded: never ({why})")),
+        }
+        self.unsounded = None;
+    }
+
     fn say_turn(&mut self, turn: &HearingTurn) {
         self.turn_said = Instant::now();
         if let Err(error) = self.turns.publish_json(monotonic_us(), turn) {
@@ -373,6 +391,16 @@ impl Ear {
             log(&format!("{}: {error}", self.topics.line));
         }
         if let Some(until_us) = line.until_us {
+            let without = !line.since_name
+                && line
+                    .sound
+                    .as_ref()
+                    .is_some_and(|sound| sound.finished.is_none());
+            let told = (self.told_pause.as_ref())
+                .is_some_and(|(of, at)| *of == line.line && *at == until_us);
+            if without && !told {
+                self.unsounded = Some((until_us, monotonic_us()));
+            }
             self.told_pause = Some((line.line, until_us));
         } else if line.r#final
             && let Some(known) = self.guessed.take_if(|known| known.of == line.line)
@@ -564,6 +592,7 @@ impl Ear {
             self.turn.lamp_sounded(at_us, self.lamp_us);
         }
         let step = self.turn.hear(at_us, block, own);
+        self.says_how_late();
         let read = self.is_read(at_us, block);
         if self.woke.hears(at_us, &step, self.name_woke_it()) {
             return;
@@ -1485,6 +1514,7 @@ pub fn serve(
         asked_samples: 0,
         known_since: Vec::new(),
         told_pause: None,
+        unsounded: None,
         guessed: None,
         said_by: VecDeque::new(),
         more_said: VecDeque::new(),
