@@ -114,7 +114,7 @@ def ask(words):
     row = next(line.split() for line in (LAMP / "models").read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
     base, key = os.environ.get("URL", row[2]), os.environ["KEY"]
     body = {"model": os.environ.get("MODEL", row[1]), "stream": False, "reasoning_effort": "none", "temperature": 0.3, "max_tokens": 400, "messages": [{"role": "user", "content": words}]}
-    request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(), {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
+    request = urllib.request.Request(base.rstrip("/").removesuffix("/chat/completions") + "/chat/completions", json.dumps(body).encode(), {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     for last in (False, True):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
