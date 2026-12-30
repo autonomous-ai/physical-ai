@@ -1,0 +1,21 @@
+
+t1230p-loud12-many: 5 calls held and never asked about in time
+| call | why | the name | its line was open before the call, s | first asked, s after the last word |
+|---|---|---:|---:|---:|
+| y-01 | none of these | 0.97 | -3.7 | never |
+| y-02 | too weak | 0.86 | 28.5 | never |
+| y-03 | none of these | 0.92 | 66.1 | never |
+| y-04 | too weak | 0.66 | 99.9 | never |
+| y-06 | asked later | 0.85 | -1.7 | 99.3 |
+
+t1230s-among-30: 5 calls held and never asked about in time
+| call | why | the name | its line was open before the call, s | first asked, s after the last word |
+|---|---|---:|---:|---:|
+| g-01 | asked later | 0.94 | -1.9 | 6.1 |
+| g-05 | too weak | 0.90 | 1.6 | never |
+| g-06 | too weak | 0.85 | 8.6 | never |
+| g-18 | too weak | 0.88 | -1.6 | never |
+| g-22 | none of these | 0.99 | -0.8 | never |
+
+asked later 2, too weak 5, a call before it 0, none of these 3 of 10
+WORTH A PIECE, if it costs little: too weak
