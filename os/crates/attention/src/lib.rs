@@ -952,7 +952,13 @@ impl Attention {
     /// hours of an office (28 Dec).
     fn reason(&self, track: &str, seen: &Seen, now_us: u64) -> Option<Why> {
         let why = self.any_reason(track, seen, now_us)?;
-        let with_it = why == Why::Called || seen.facing || self.came;
+        // Turned to the lamp: roughly its way says somebody's sentence or moving mouth is for it,
+        // and only the lamp itself makes a look alone, or a new face, a reason here.
+        let turned = match why {
+            Why::Heard | Why::Speaking => seen.facing,
+            _ => seen.looks_at_it,
+        };
+        let with_it = why == Why::Called || turned || self.came;
         (with_it || !self.among_themselves()).then_some(why)
     }
 

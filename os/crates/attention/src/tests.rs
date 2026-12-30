@@ -2069,3 +2069,22 @@ fn a_head_only_roughly_its_way_is_no_reason_of_its_own_and_still_says_a_line() {
     attention.line_heard("l1", T0);
     assert_eq!(focus(&mut attention, T0), on("a", Why::Heard));
 }
+
+/// In a busy room a head only roughly the lamp's way doesn't get the lamp's eyes by another
+/// name: not for a look, and not as a new face.
+#[test]
+fn in_a_busy_room_a_head_only_roughly_its_way_is_not_followed() {
+    for (straight, followed) in [(false, false), (true, true)] {
+        let mut attention = Attention::new();
+        attention.here(Some(true));
+        attention.room_busy(true);
+        let one = with(
+            with(face("a", 0.3, 0.3), "facing", json!(true)),
+            "straight",
+            json!(straight),
+        );
+        look(&mut attention, T0, vec![one.clone()]);
+        look(&mut attention, T0 + S, vec![one]);
+        assert_eq!(goes_after(&mut attention, T0 + S), followed, "{straight}");
+    }
+}
