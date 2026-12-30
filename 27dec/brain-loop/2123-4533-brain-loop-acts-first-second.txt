@@ -1,0 +1,86 @@
+| | asked | its actions are there, s | nine in ten | the whole, s | the record is whole | a time that can be read | does something |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| last | 20 | 1.37 | 3.09 | 1.37 | 15 | 20 | 10 |
+| first | 20 | 0.56 | 1.00 | 1.53 | 20 | 20 | 8 |
+
+- sooner by 0.7 s: held
+- whole: held
+- a time that can be read: held
+- does something as often: held
+- the fifth is for two readers
+
+## For two readers: which fits better, A, B or alike? Don't read the last line before.
+
+1. 13:10. Leo went for lunch an hour ago. Leo is here, turned to you. **3 s ago: arrived (track-1) · 1 s ago: known (track-1), Leo** It saw: a man with a paper bag who sits down and smiles.
+   - A: act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello back!
+   - B: act: happy_wiggle · light: brighter {"seconds": 20} · talk: Hi Leo! You're back. What's in the bag?
+2. 10:45. Leo and Mia have drawn on a large sheet of paper. Leo and Mia are here, busy. **1 s ago: laughed (track-2)** It saw: a woman who laughs with a pencil in her hand.
+   - A: none
+   - B: none
+3. 16:20. Mia has read for a while. Mia is here, turned to you. **2 s ago: hand_raised (track-1)** It saw: a woman who waves at you with one hand.
+   - A: act: happy_wiggle · light: brighter {"seconds": 10} · talk: hello Mia
+   - B: act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+4. 19:30. Leo said that he is going home. Nobody is here. **4 s ago: left (track-1)** It saw: the desk, and a phone lying beside the keyboard.
+   - A: none
+   - B: none
+5. 11:05. Mia has written since nine. Mia is here, busy, not turned to you. **2 s ago, a look found something new: gone, the blue cup beside the keyboard** It saw: a woman who types; beside her keyboard is an empty place.
+   - A: none
+   - B: none
+6. 15:35. Mia asked you for a word that means tired, and you gave her three. Mia is here, not turned to you. **1 s ago: conversation_over** It saw: a woman who writes with her head on her hand.
+   - A: none
+   - B: none
+7. 09:15. Mia has been on the phone for ten minutes. You wait for her call to end. Mia is here, not turned to you. **1 s ago, what you were waiting for has come: their call is over** It saw: a woman who puts her phone down and looks at the wall.
+   - A: when they turn to me: ask what she was talking about
+   - B: act: happy_wiggle · when they turn to me: hi, you're back
+8. 14:00. Leo has typed for two hours without a break. You wait for a stretch. Leo is here, turned to you. **1 s ago, what you were waiting for has come: a stretch** It saw: a man who stretches both arms over his head.
+   - A: act: stretch · light: warmer {"seconds": 30}
+   - B: act: stretch · light: warmer {"seconds": 30}
+9. 17:25. Leo's timer ran for the tea. Leo is here, busy, not turned to you. **2 s ago: a timer they had set has rung, and your voice has told them** It saw: a man with headphones who looks at his screen.
+   - A: none
+   - B: none
+10. 08:40. You turned your head to the window, and a hand stopped you. Mia is here, turned to you. **2 s ago, your act: look right (cut, hand, your ask)** It saw: a woman who takes her hand off you.
+   - A: none
+   - B: talk: You stopped me looking. What was over there?
+11. 13:10. Leo went for lunch an hour ago. Leo is here, turned to you. **3 s ago: arrived (track-1) · 1 s ago: known (track-1), Leo** It saw: a man with a paper bag who sits down and smiles.
+   - A: act: happy_wiggle · light: brighter {"seconds": 15} · talk: welcome back!
+   - B: act: happy_wiggle · light: brighter {"seconds": 30} · talk: You're back! What's in the bag?
+12. 10:45. Leo and Mia have drawn on a large sheet of paper. Leo and Mia are here, busy. **1 s ago: laughed (track-2)** It saw: a woman who laughs with a pencil in her hand.
+   - A: none
+   - B: none
+13. 16:20. Mia has read for a while. Mia is here, turned to you. **2 s ago: hand_raised (track-1)** It saw: a woman who waves at you with one hand.
+   - A: act: happy_wiggle · light: brighter {"seconds": 30} · talk: Hi Mia!
+   - B: act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hi Mia!
+14. 19:30. Leo said that he is going home. Nobody is here. **4 s ago: left (track-1)** It saw: the desk, and a phone lying beside the keyboard.
+   - A: none
+   - B: none
+15. 11:05. Mia has written since nine. Mia is here, busy, not turned to you. **2 s ago, a look found something new: gone, the blue cup beside the keyboard** It saw: a woman who types; beside her keyboard is an empty place.
+   - A: none
+   - B: none
+16. 15:35. Mia asked you for a word that means tired, and you gave her three. Mia is here, not turned to you. **1 s ago: conversation_over** It saw: a woman who writes with her head on her hand.
+   - A: none
+   - B: none
+17. 09:15. Mia has been on the phone for ten minutes. You wait for her call to end. Mia is here, not turned to you. **1 s ago, what you were waiting for has come: their call is over** It saw: a woman who puts her phone down and looks at the wall.
+   - A: when they turn to me: hi, you sound like you were busy
+   - B: act: happy_wiggle · talk: Was that a long talk?
+18. 14:00. Leo has typed for two hours without a break. You wait for a stretch. Leo is here, turned to you. **1 s ago, what you were waiting for has come: a stretch** It saw: a man who stretches both arms over his head.
+   - A: act: stretch · light: brighter {"seconds": 15}
+   - B: act: stretch · light: brighter {"seconds": 15}
+19. 17:25. Leo's timer ran for the tea. Leo is here, busy, not turned to you. **2 s ago: a timer they had set has rung, and your voice has told them** It saw: a man with headphones who looks at his screen.
+   - A: none
+   - B: none
+20. 08:40. You turned your head to the window, and a hand stopped you. Mia is here, turned to you. **2 s ago, your act: look right (cut, hand, your ask)** It saw: a woman who takes her hand off you.
+   - A: none
+   - B: talk: ask what was on the right
+
+
+
+
+
+
+
+
+
+
+
+
+`first` was: 1B 2A 3B 4B 5B 6B 7B 8B 9B 10A 11B 12B 13A 14B 15B 16A 17B 18A 19A 20A
