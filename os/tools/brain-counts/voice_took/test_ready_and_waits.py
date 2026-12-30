@@ -182,7 +182,7 @@ class Ready(unittest.TestCase):
         def name(first, score=0.95):
             return first + 0.7, "name/heard", {"hearing": int(first * S), "score": score, "ago_ms": 300}
         kinds = lambda *told: day(10.3, 13.9, [its, *long_ask, *other(13.2), *told])["stood_for"][0]
-        self.assertEqual([(kinds(*told)["asker"], kinds(*told)["why"]) for told in ([name(7.4)], [name(7.8)], [name(8.6)], [name(7.4, 0.85)], [name(12)], [name(5)], [])],
+        self.assertEqual([(kinds(*told)["asker"], kinds(*told)["why"]) for told in ([name(7.4)], [name(7.8)], [name(8.6)], [name(7.4, 0.85)], [name(8.6, 0.85)], [name(5)], [])],
                          [("long, its name first", "not known whom the voice named"), *[(kind, "more than the first 1.8 s in the asker's line") for kind in (R.SAYS_NOTHING[0], R.SAYS_NOTHING[1], *[R.SAYS_NOTHING[2]] * 3)],
                           ("long, no word of any name here", "not known whom the voice named")])
         # From 12.0 s, when it could have been asked about, to 13.2: the voice names another's line or nobody's all the while, or the asker's at some time, or it isn't known.
@@ -191,6 +191,8 @@ class Ready(unittest.TestCase):
         for told, says in (([now(11.9, "l-0"), now(12.5, None)], no), ([now(11, None)], no), ([now(11.9, None), now(13.3, "l-1")], no), ([now(10, "l-0"), now(11.9, "l-1")], yes), ([now(11.9, "l-0"), now(12.5, "l-1")], yes),
                            ([now(9.5, "l-1")], yes), ([], unknown), ([now(8, None)], unknown), ([now(8, "l-0")], unknown), ([now(8, "l-1")], unknown), ([now(9.5, None)], unknown), ([now(12.4, None)], unknown), ([now(13.3, None)], unknown)):
             self.assertEqual(why(13.9, [its, *other(13.2), *told]), [(says, 1800)], told)
+        # A name in the open line comes before all that; one behind its end, or not a sure one, doesn't count.
+        self.assertEqual([kinds(name(7.4), name(*at))["why"] for at in ((11,), (9.9,), (11, 0.85), (13.5,), (9.0,))], [*["its name was heard in that line"] * 2, *["not known whom the voice named"] * 3])
         # Of two lines of theirs it's the one that the voice names (Rebrand, 30 December, 13:30).
         also = [(9.95, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1", "also": ["l-0"]}), turn("l-0", "speaking", 4), turn("l-0", "ended", 5.6), line("l-0", 5.8, 1), name(4.4), name(8.6)]
         self.assertEqual([kinds(*also, *told)["asker"] for told in ([now(11.9, "l-1")], [now(11.9, "l-0")], [])], [R.SAYS_NOTHING[1], "short", "not known which"])
