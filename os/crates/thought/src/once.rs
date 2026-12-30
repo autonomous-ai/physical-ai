@@ -25,6 +25,8 @@ pub struct Once {
     pub what: String,
     /// What has to happen, who asked it and when, and whether it saw them all the time since: all the question is told of it.
     pub waits: String,
+    /// How long ago memory took it on: what came before that, their asking among it, is not what it waits for.
+    pub since_ms: Option<u64>,
 }
 
 /// What of `each` waits for something, as `world` and the wall clock have it now. What is between the lamp and one of
@@ -66,6 +68,7 @@ pub fn waiting<'a>(
                 back: TakeBack::of(one.person.as_deref(), id),
                 what: format!("what {} asked you to do once, and now is when: \"{}\"", one.by, one.text),
                 waits: format!("\"{when}\". Asked by {}{at}{long}.{since}", one.by),
+                since_ms,
             })
         })
         .collect()
@@ -86,6 +89,22 @@ pub fn take_back(services: &Bus, back: &TakeBack) -> Result<(), String> {
     let call = format!("once-done-{}", pai_bus::monotonic_us());
     let reply = client.call(&call, &json!(back), crate::day::WAIT);
     reply.map(drop).map_err(|error| error.to_string())
+}
+
+/// When each of `waits` was taken on, for its place among what has just happened. Their asking stands there as any other
+/// line, and "The next time I talk about Bruno, tell me ..." was taken for the talk about Bruno 2 s later (the test
+/// lamp, 30 Dec).
+pub(crate) fn taken_on(waits: &[Once], now_us: u64) -> Vec<(u64, String)> {
+    let each = waits.iter().enumerate();
+    each.filter_map(|(at, one)| {
+        let at_us = now_us.checked_sub(one.since_ms?.saturating_mul(1_000))?;
+        let n = at + 1;
+        let told = format!(
+            "you were asked to wait for number {n}, so nothing above this line is number {n}"
+        );
+        Some((at_us, told))
+    })
+    .collect()
 }
 
 /// The question of `waits`, with how things are in `moment`.
@@ -196,6 +215,7 @@ mod tests {
             assert!(told[0].what.contains("call the bank"), "{}", told[0].what);
             assert_eq!(told[0].back, TakeBack::of(Some(ANA), 7));
         }
+        assert_eq!(told(bank(), json!([]))[0].since_ms, Some(45 * MINUTE_MS));
         // One of the room's is nobody's to be away.
         let room = One {
             person: None,
