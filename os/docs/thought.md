@@ -501,7 +501,7 @@ reading was had, and is passed over; but where the better words showed that it w
 in the moment and in the time so far.
 
 **Whether one of its skills fits is asked behind a thought** (`Stream::fits`, 30 December, #13196): once a thought has come whole, and only where something it would be told
-has changed since it was asked last. So at most once for each thought; a thought that failed or was let go brings none. Something new while the question is out ends it as before, and it is asked
+has changed since it was asked last. So at most once for each thought; a thought that failed or was let go brings none. A question that failed is asked again after a pause that grows, as a failed thought is (`failed_wait`). Something new while the question is out ends it as before, and it is asked
 anew with that. A skill that got "none" and is due still is asked about behind the next thought. Until then each change asked by itself, 557 to 761 an hour among people, and the same moment asked five
 times named the skill it had picked in 36 of 175 answers.
 

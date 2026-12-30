@@ -2258,6 +2258,8 @@ pub struct Stream {
     fitted: (Asked, u64),
     /// A thought has come whole since then ([`Self::fits`]).
     fit_owed: bool,
+    /// How many of these questions failed one after another, and when the last did.
+    fit_failed: (u32, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment. What is [slight](Self::is_slight) begins none.
     had: (Asked, Vec<String>),
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
@@ -2560,6 +2562,7 @@ impl Stream {
             slight: Vec::new(),
             fitted: (None, 0),
             fit_owed: false,
+            fit_failed: (0, 0),
             had: (None, Vec::new()),
             fits_asked_us: None,
             once_asked_us: None,
@@ -5273,6 +5276,11 @@ impl Stream {
         if view.closed || self.fitting.is_some() || self.skills.0.is_empty() || !self.fit_owed {
             return;
         }
+        // Nobody has answered: that is no "none", and the next thought may be minutes away (Reviewer 5 on #13196, 30 December).
+        let (times, failed_us) = self.fit_failed;
+        if times > 0 && now_us.saturating_sub(failed_us) < failed_wait(times).as_micros() as u64 {
+            return;
+        }
         let moment = self.changed(view, now_us);
         let news = self.each_news(false);
         // An entry that leaves the list, for its room or with the page of the day, is no news.
@@ -5511,6 +5519,13 @@ impl Stream {
                 crate::day_rows::came_back(&about, now_us, took, how, text, why);
             }
             asking.picked = picked;
+            if said.is_ok() {
+                self.fit_failed = (0, 0);
+            } else {
+                self.fit_failed = (self.fit_failed.0.saturating_add(1), now_us);
+                self.fitted.0 = None;
+                self.fit_owed = true;
+            }
             if asking.picked.is_none() {
                 self.fitting = None;
                 return match said {

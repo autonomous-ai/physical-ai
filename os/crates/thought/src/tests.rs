@@ -3646,6 +3646,9 @@ struct Picks {
 }
 
 impl Picks {
+    /// The answer of a question that fails.
+    const FAILS: &'static str = "(fails)";
+
     fn stream(
         answers: &[&'static str],
         skills: &[crate::fits::Skill],
@@ -3685,6 +3688,10 @@ impl Model for Picks {
             };
         let (tx, rx) = tokio::sync::mpsc::channel(4);
         tokio::spawn(async move {
+            if answer == Self::FAILS {
+                let _ = tx.send(Piece::Failed("the server is down".into())).await;
+                return;
+            }
             let _ = tx.send(Piece::Text(answer)).await;
             let _ = tx.send(Piece::Done).await;
         });
@@ -3726,6 +3733,51 @@ async fn picked(
     picked
 }
 
+/// Thinks for as long as it isn't let go on.
+struct Slow(
+    std::sync::Arc<Picks>,
+    std::sync::Arc<tokio::sync::Semaphore>,
+);
+impl Model for Slow {
+    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+        if told.contains("these are your skills") {
+            return self.0.ask(ask);
+        }
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        let (picks, may) = (self.0.clone(), self.1.clone());
+        tokio::spawn(async move {
+            may.acquire().await.unwrap().forget();
+            let mut whole = picks.ask(ask);
+            while let Some(piece) = whole.recv().await {
+                let _ = tx.send(piece).await;
+            }
+        });
+        rx
+    }
+}
+
+impl Slow {
+    /// The stream that thinks so, the one that answers it, and what lets a thought go on.
+    fn stream(
+        answers: &[&'static str],
+    ) -> (
+        std::sync::Arc<Picks>,
+        std::sync::Arc<tokio::sync::Semaphore>,
+        Stream,
+    ) {
+        let (picks, _) = Picks::stream(answers, &[]);
+        let may = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+        let slow = std::sync::Arc::new(Self(picks.clone(), may.clone()));
+        let mut stream = Stream::new(slow, "opening".into());
+        stream.may_pick(
+            &[skill("sip-of-water", "A hint to drink.", &[], false)],
+            None,
+        );
+        (picks, may, stream)
+    }
+}
+
 /// Polls from `now_us` on until the question whether a skill fits is out: it comes behind a thought.
 async fn asks_a_skill(stream: &mut Stream, now_us: u64, view: &View) {
     for _ in 0..400 {
@@ -3742,38 +3794,8 @@ async fn asks_a_skill(stream: &mut Stream, now_us: u64, view: &View) {
 /// change of a day among people it had been 7,575 questions (#13196, 29 and 30 December).
 #[tokio::test]
 async fn whether_a_skill_fits_is_asked_behind_a_thought_alone() {
-    /// Thinks for as long as it isn't let go on.
-    struct Slow(
-        std::sync::Arc<Picks>,
-        std::sync::Arc<tokio::sync::Semaphore>,
-    );
-    impl Model for Slow {
-        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
-            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
-            if told.contains("these are your skills") {
-                return self.0.ask(ask);
-            }
-            let (tx, rx) = tokio::sync::mpsc::channel(4);
-            let (picks, may) = (self.0.clone(), self.1.clone());
-            tokio::spawn(async move {
-                may.acquire().await.unwrap().forget();
-                let mut whole = picks.ask(ask);
-                while let Some(piece) = whole.recv().await {
-                    let _ = tx.send(piece).await;
-                }
-            });
-            rx
-        }
-    }
     const S: u64 = 1_000_000;
-    let (picks, _) = Picks::stream(&[], &[]);
-    let may = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
-    let slow = std::sync::Arc::new(Slow(picks.clone(), may.clone()));
-    let mut stream = Stream::new(slow, "opening".into());
-    stream.may_pick(
-        &[skill("sip-of-water", "A hint to drink.", &[], false)],
-        None,
-    );
+    let (picks, may, mut stream) = Slow::stream(&[]);
     let sits = |minutes: u64| {
         let world = json!({"signals": {"desk": {"state": "at_desk", "since_us": 60 * S,
             "sitting_since_us": 60 * S}}, "here": {"someone": true, "since_us": minutes * 60 * S}});
@@ -3810,6 +3832,28 @@ async fn whether_a_skill_fits_is_asked_behind_a_thought_alone() {
         let _ = picked(&mut stream, (3_600 + n) * S, &sits(n + 1), Fresh::default()).await;
     }
     assert_eq!(picks.asked().len(), 2);
+}
+
+/// A question whether a skill fits that failed got no "none": it is asked again by itself, after a pause that grows, though no other thought comes whole
+/// and nothing changes. Behind a door that lets a thought begin only for something new, a hint waited until then (Reviewer 5 on #13196, 30 December).
+#[tokio::test]
+async fn a_question_that_failed_is_asked_again_without_another_thought() {
+    const S: u64 = 1_000_000;
+    let (picks, may, mut stream) = Slow::stream(&[Picks::FAILS, Picks::FAILS, "sip-of-water: dry"]);
+    may.add_permits(1);
+    let mut asks = Vec::new();
+    let mut began = None;
+    for at_s in 60..100 {
+        let fits = picked(&mut stream, at_s * S, &awake(), Fresh::default()).await;
+        asks.push(picks.asked().len());
+        if !fits.is_empty() {
+            began.get_or_insert(at_s);
+        }
+    }
+    // At 60 s, 5 s later, and 10 s after that.
+    let first = |n: usize| 60 + asks.iter().position(|asked| *asked == n).unwrap();
+    assert_eq!((first(1), first(2), first(3)), (60, 65, 75), "{asks:?}");
+    assert_eq!((asks.last(), began), (Some(&3), Some(75)));
 }
 
 /// Whether a skill fits is asked when what it is told has changed, and never again while it hasn't: no
