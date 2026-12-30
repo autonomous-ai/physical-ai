@@ -1008,11 +1008,6 @@ async fn waits_after(
     }
 }
 
-/// All that `pieces` write, on one line; none of an answer that failed.
-pub(crate) async fn whole_of(pieces: mpsc::Receiver<Piece>) -> Option<String> {
-    written(pieces).await.map(|text| one_line(&text))
-}
-
 fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
