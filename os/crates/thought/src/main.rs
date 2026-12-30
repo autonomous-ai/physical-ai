@@ -533,11 +533,7 @@ fn spoke_first(why: &str) -> bool {
 /// Whether another act took its place, or it lay down to sleep: nothing it has to understand. By the reason its part gives and not by which ask it was (`by_ask`): a light that took
 /// another's place names none, and what a person stopped names their stop.
 fn is_outdone(outcome: &RobotOutcome) -> bool {
-    matches!(outcome.outcome, Went::Cut | Went::Failed)
-        && matches!(
-            outcome.why.as_deref(),
-            Some("replaced" | "instead" | "outranked" | "asleep")
-        )
+    outcome.outcome == Went::Cut && outcome.by_ask.is_some()
 }
 
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
