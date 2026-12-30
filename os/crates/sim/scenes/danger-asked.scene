@@ -1,0 +1,10 @@
+# As `danger-told`, and just as the candle burns under the curtain somebody asks the lamp what time it is. The thought that is told of the danger is told their line as well, and writes "for me" at it. The answer to their
+# question is the voice's; the warning answers nobody, and has to be heard all the same (Reviewer 5 on #13270, 31 December). Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script danger-asked.model.json --thought-script danger-asked.thought.json`.
+0:00 camera open
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:06 sit
+1:14 speak 1:16 Hey Lamp, what time is it?
+1:15 camera thing
+2:00 end
