@@ -96,7 +96,7 @@ def broken(told):
 
 
 def report(all_, found):
-    print(f"answers that began: {all_}; not said to their end: {len({(run, one['answer']) for run, one in found})}, in {len(found)} parts\n")
+    print(f"answers that began: {all_}; not said to their end: {len({one['answer'] for _, one in found})}, in {len(found)} parts\n")
     print("| by whom | broke off | nothing left worth telling | the rest came by itself | came as they asked | never came |\n|---|---:|---:|---:|---:|---:|")
     lost = collections.Counter()
     for by in (STOP, TO_IT, *MEANT_BY_NOBODY):
@@ -106,11 +106,11 @@ def report(all_, found):
         lost[by] = len(here) - none - itself - asked
         print(f"| {by} | {len(here)} | {none} | {itself} | {asked} | {lost[by]} |")
     gone = lambda one: one["rest"] >= WORDS and one["came"] is None
-    meant = len({(run, one["answer"]) for run, one in found if one["by"] in MEANT_BY_NOBODY and gone(one)})
+    meant = len({one["answer"] for _, one in found if one["by"] in MEANT_BY_NOBODY and gone(one)})
     verdict = "too few" if all_ < ENOUGH else "HELD" if meant * ONE_IN <= all_ else "MISSED"
     print(f"\nbroke off with nobody meaning it, and the rest never came: {meant} of {all_}: {verdict}")
     for by in MEANT_BY_NOBODY:
-        answers = len({(run, one["answer"]) for run, one in found if one["by"] == by and gone(one)})
+        answers = len({one["answer"] for _, one in found if one["by"] == by and gone(one)})
         if answers >= 3:
             print(f"  {by}: {answers}, worth a piece")
     for run, one in found:
@@ -128,11 +128,11 @@ def main():
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
     all_, found = 0, []
-    # Each run by itself: two lists may use the same ids.
-    for run in args.runs:
+    # Each run by itself: two lists may use the same ids, and have the same name.
+    for number, run in enumerate(args.runs):
         many, some = broken([row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends])
         all_ += many
-        found += [(os.path.basename(run.rstrip("/"))[:28], one) for one in some]
+        found += [(os.path.basename(run.rstrip("/"))[:28], dict(one, answer=(number, one["answer"]))) for one in some]
     report(all_, found)
 
 

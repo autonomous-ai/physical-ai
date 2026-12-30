@@ -114,6 +114,19 @@ class Rest(unittest.TestCase):
         self.assertIn("by a line for somebody else (user_interrupted); 6 words left: never came", out.getvalue())
         self.assertIn("1 of 1: too few", out.getvalue())
 
+    def test_two_runs_of_one_name(self):
+        """`run-0/bus.jsonl run-1/bus.jsonl` with the same ids are two answers (Customize)."""
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            names = [os.path.join(folder, f"run-{n}", "bus.jsonl") for n in range(2)]
+            for name in names:
+                os.mkdir(os.path.dirname(name))
+                with open(name, "w") as file:
+                    file.writelines(json.dumps(row) + "\n" for row in sorted(self.day().rows, key=lambda row: row["at"]))
+            sys.argv = ["and_the_rest.py", *names]
+            R.main()
+        self.assertIn("not said to their end: 2, in 2 parts", out.getvalue())
+        self.assertIn("never came: 2 of 2", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
