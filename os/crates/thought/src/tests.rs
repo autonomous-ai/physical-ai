@@ -14556,6 +14556,30 @@ async fn an_answer_that_is_being_written_may_finish() {
     assert_eq!(ended(stuck).await, (Err("no word in time".into()), 0));
 }
 
+/// Nor is it one without an end: whoever names no length is given one, as no clock ends it once it writes. One that is named stays.
+#[tokio::test]
+async fn whatever_has_no_clock_has_a_length() {
+    struct Most(Mutex<Vec<Option<u32>>>);
+    impl Model for Most {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            self.0.lock().unwrap().push(ask.most);
+            tokio::sync::mpsc::channel(1).1
+        }
+    }
+    let kept = std::sync::Arc::new(Most(Mutex::default()));
+    let model: std::sync::Arc<dyn Model> = kept.clone();
+    for most in [None, Some(200)] {
+        let ask = pai_mind::model::Ask {
+            most,
+            ..Default::default()
+        };
+        let _call = crate::stream::Call::start(&model, ask, Duration::from_secs(1));
+        let_pass(10).await;
+    }
+    let most = kept.0.lock().unwrap().clone();
+    assert_eq!(most, [Some(crate::stream::WRITES_MOST), Some(200)]);
+}
+
 /// Its own act that ended begins a thought, and the end of one that another part had asked for is told with the next.
 #[tokio::test]
 async fn an_act_of_another_part_begins_no_thought() {

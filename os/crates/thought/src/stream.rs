@@ -50,12 +50,13 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 /// The most one step may take to its first word: past it, the stuck step is let go and the next starts. Whoever writes isn't stuck, and may finish: a
-/// connection that stands still in the middle is ended by the model's own `NEXT_WITHIN`, and an answer without an end by [`RECORD_MOST`]. While it held for the
+/// connection that stands still in the middle is ended by the model's own `NEXT_WITHIN`, and an answer without an end by [`WRITES_MOST`]. While it held for the
 /// last word, 39 of 434 thoughts in an hour were let go as they wrote, and with the wait of a failed one behind each the lamp was without a thought
 /// for a third of it (Reviewer 1 on #13196, 30 December).
 pub const STEP_WITHIN: Duration = Duration::from_secs(10);
-/// The most tokens of a record: it ends an answer that has no end, and nothing else. A whole one has some 500 letters.
-pub const RECORD_MOST: u32 = 1_000;
+/// The most tokens of an answer that has no clock once it is being written ([`Call::start`]): it ends one that has no end, and nothing else. A whole record has some
+/// 500 letters and the longest of a day 1,400 (Reviewer 1); what it sees, a moment kept and the page of the day are a few sentences, where a thing is two numbers.
+pub const WRITES_MOST: u32 = 1_000;
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
 /// The history's size, in characters, past which the older exchanges are summarised.
@@ -1824,8 +1825,9 @@ pub(crate) struct Came {
 }
 
 impl Call {
-    /// `within` is the most its first word may take.
-    pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
+    /// `within` is the most its first word may take. From then on only its length ends one that writes: the ask's own, or [`WRITES_MOST`].
+    pub(crate) fn start(model: &Arc<dyn Model>, mut ask: Ask, within: Duration) -> Self {
+        ask.most.get_or_insert(WRITES_MOST);
         Self::asked(model, ask, Some(within))
     }
 
@@ -5687,7 +5689,6 @@ impl Stream {
             .conversation
             .ask_seeing(&self.history(), &moment, &images);
         ask.what = "a thought";
-        ask.most = Some(RECORD_MOST);
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
             .filter(|frame| seeing && frame.at_us > 0)
