@@ -139,11 +139,15 @@ def time_in(said):
     return None
 
 
+def request_clock(at):
+    return f"It is {(at // 60) % 12 or 12}:{at % 60:02} {part(at)}, Sunday 27 December 2026. Said aloud: {aloud(at)} {part(at)}."
+
+
 def request(first, words, at=600, before=(), last=None, did=None, ends=None, timers=None, way="today"):
     """The kept question with another line, another time and what was said before. `before`: (seconds ago, whose, words), oldest first. `last`: (their words or None, the lamp's, seconds ago)."""
     system, line = dict(first["messages"][0]), S.with_line(first, words)[-1]
     text = S.text_of(system)
-    clock = f"It is {(at // 60) % 12 or 12}:{at % 60:02} {part(at)}, Sunday 27 December 2026. Said aloud: {aloud(at)} {part(at)}."
+    clock = request_clock(at)
     text, found = TIME.subn(clock, text)
     assert found == 1 and text.count(BEGAN) == 1 and text.count(NONE_SET) == 1 and text.count(DEEDS) == 1
     told = "".join(f'- {ago(seconds)}, {whose}: "{said}"\n' for seconds, whose, said in before)
