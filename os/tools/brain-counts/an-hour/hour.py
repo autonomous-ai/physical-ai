@@ -78,13 +78,13 @@ def read(folder, path=HERE / "an-hour.json"):
     begun, rested, over_at = None, None, 0
     for one in rows(folder, "bus.jsonl"):
         topic, at, body = one["t"], one["at"], one.get("b") or {}
-        if topic == "hearing/line" and body.get("start_us"):
+        if topic == "hearing/line" and body.get("start_us") and body.get("line"):
             gap = at - body["start_us"] / 1000
             clock = gap if clock is None else min(clock, gap)
             line = lines.setdefault(body["line"], {"start": body["start_us"] / 1000, "words": False, "ms": None})
             line["words"] |= bool(body.get("words"))
             line["ms"], line["end"] = (body.get("sound") or {}).get("for_ms") or line["ms"], at
-        elif topic == "call/verdict" and body.get("settled"):
+        elif topic == "call/verdict" and body.get("settled") and body.get("line"):  # two of 1,275 name none (core-loop-m2, 30 Dec)
             settled[body["line"]] = bool((body.get("called") or {}).get("open")) or body.get("kind") in ("stop", "pause")
         elif topic == "voice/line" and body.get("own") == "reminder":
             # Told of once it's over, 2 to 4 s behind its first sound and once 31: it began where the voice did, or behind the line said right before it.
@@ -252,6 +252,7 @@ def test():
                     put(at + 150, "hearing/line", {"line": name, "start_us": at * 1000, "final": False})
                     put(at + 2_600, "hearing/line", {"line": name, "start_us": at * 1000, "final": True, "words": words, "sound": {"for_ms": 2_000}})
                 taken = (case["want"] == "taken") != bad
+                put(at + 2_650, "call/verdict", {"settled": True, "called": {"open": True}})
                 put(at + 2_700, "call/verdict", {"line": name, "settled": True, "called": {"open": taken}})
                 at += 2_000
             if taken:
