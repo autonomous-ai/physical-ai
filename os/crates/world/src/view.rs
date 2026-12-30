@@ -485,8 +485,10 @@ impl Grown {
         if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
             // Whose it was, as nobody can ask once they have gone: a number is one person's alone. Never by a guess.
             let theirs = |n: u64| {
-                let sure = (self.tracks.iter()).filter(|kept| kept.n == n && !kept.guessed);
-                sure.max_by_key(|kept| kept.seen)?.person()
+                let last = (self.tracks.iter()).filter(|kept| kept.n == n);
+                last.max_by_key(|kept| kept.seen)
+                    .filter(|kept| !kept.guessed)?
+                    .person()
             };
             let person = (face.and_then(|face| theirs(face.n)))
                 .filter(|id| pai_msgs::known::is_person_id(id))
@@ -1244,10 +1246,15 @@ impl Grown {
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
     fn as_itself(&mut self, face: &str) {
-        // A guess taken back puts nothing right: it had told nothing of who they are.
-        let Some((n, came, as_another)) = (self.kept(face))
-            .map(|kept| (kept.n, kept.came, kept.track != kept.id && !kept.guessed))
-        else {
+        // A guess taken back puts nothing right where they had a number of their own: nothing was told as the other's.
+        let own = |kept: &FaceKept| {
+            let mut others = self.tracks.iter().filter(|other| other.id != kept.id);
+            !others.any(|other| other.n == kept.n)
+        };
+        let Some((n, came, as_another)) = (self.kept(face)).map(|kept| {
+            let told_as_theirs = !kept.guessed || !own(kept);
+            (kept.n, kept.came, kept.track != kept.id && told_as_theirs)
+        }) else {
             return;
         };
         if as_another {

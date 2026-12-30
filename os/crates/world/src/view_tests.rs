@@ -11272,7 +11272,52 @@ fn a_guess_taken_back_is_no_entry_and_what_the_eyes_said_is() {
         let told = put_right(&list);
         told.into_iter().map(|(what, _)| what).collect::<Vec<_>>()
     };
-    assert_eq!(play(json!({"follows": "f1"})), []);
+    // By the time alone they have a number of their own; by the place they had the other's, and it was told of that one.
+    assert_eq!(play(json!({})), []);
+    assert_eq!(play(json!({"follows": "f1"})), [What::NotTheOneBefore]);
     let by_print = play(json!({"again": {"f2": "f1"}}));
     assert_eq!(by_print, [What::NotTheOneBefore]);
+}
+
+/// Somebody sits down where Ana sat and is taken for her by the place alone. They turn away; then Ana is there again beside them.
+#[test]
+fn what_was_told_of_them_while_they_were_taken_for_her_is_not_left_as_hers() {
+    for follows in [true, false] {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        for half in 0..40u64 {
+            let at = T0 + half * 500 * MS;
+            let first = face_json("f1", 0.3, true, None);
+            let mut second = face_json("f2", 0.3, half < 16, None);
+            if follows {
+                second["follows"] = json!("f1");
+            }
+            let look = match half {
+                0..10 => json!({"faces": [first]}),
+                10..12 => json!({"faces": []}),
+                12..24 => json!({"faces": [second]}),
+                _ => json!({"faces": [first, second]}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            if half < 10 || half >= 24 {
+                run.world.known_faces(vec![crate::known::KnownFace {
+                    face: "f1".into(),
+                    person: "p-0123456789abcdef".into(),
+                }]);
+            }
+            run.presence(at, true, 0);
+            run.world.view(at, false);
+        }
+        let list = run.world.happened();
+        let away = |one: &&pai_msgs::Happened| one.kind == WorldEventKind::FacingAway;
+        let away = list.entries.iter().find(away).unwrap();
+        assert_eq!(
+            away.person, None,
+            "follows {follows}: her name on what somebody else did"
+        );
+        let right = list.entries.iter().filter_map(|one| one.rights);
+        let right: Vec<_> = right.map(|rights| (rights.n, rights.what)).collect();
+        let theirs = (away.n, pai_msgs::PutRightWhat::NotTheOneBefore);
+        assert_eq!(right, Vec::from_iter(follows.then_some(theirs)));
+    }
 }
