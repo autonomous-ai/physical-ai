@@ -192,22 +192,16 @@ impl World {
             let turned = self.grown.here_before(id, was);
             let face = look.faces.faces.iter().find(|face| face.id == *id);
             let near = face.is_some_and(|face| face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL);
-            told.push((id.clone(), was.clone(), lost, turned, near));
+            let then = self.grown.visit_of(id);
+            told.push((id.clone(), was.clone(), lost, then, turned, near));
         }
         for face in &look.faces.faces {
             let others = look.unlike.get(&face.id).map_or(&[][..], Vec::as_slice);
             self.grown.somebody_else(&face.id, others);
         }
-        for (id, was, lost, turned, near) in told {
-            why::told(
-                &id,
-                &was,
-                lost,
-                self.grown.visit_of(&id),
-                turned,
-                near,
-                at_us,
-            );
+        for (id, was, lost, then, turned, near) in told {
+            let now = self.grown.visit_of(&id);
+            why::told((&id, &was), (lost, then, now), turned, near, at_us);
         }
         self.signals.faces(look, at_us);
     }

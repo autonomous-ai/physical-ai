@@ -13,12 +13,11 @@ struct Told {
 
 static TOLD: Mutex<Option<Told>> = Mutex::new(None);
 
-/// `id` was `was` before, whose visit was `lost`; after the look it is told under `now`. The first time only: the eyes say it again in each look.
+/// `id` was `was` before, whose visit was `lost`; right after that word it was told under `then`, and after the look, with each `unlike` in it, under `now`. The
+/// first time only: the eyes say it again in each look.
 pub(crate) fn told(
-    id: &str,
-    was: &str,
-    lost: Visit,
-    now: Visit,
+    (id, was): (&str, &str),
+    (lost, then, now): (Visit, Visit, Visit),
     turned: &'static str,
     near: bool,
     at_us: u64,
@@ -38,12 +37,18 @@ pub(crate) fn told(
             .as_ref()
             .map(|(track, since, _)| (track.clone(), *since))
     };
-    let what = match (visit(&lost) == visit(&now), turned) {
-        (true, _) => "one visit",
-        (false, "gone on with" | "told as them already") => {
-            "gone on with, and taken away in the same look by `unlike`"
+    let (lost, then, now) = (visit(&lost), visit(&then), visit(&now));
+    // Only where both are there: two faces that are nobody by the eyes' own bar have no visit, and that's none in common (Learn).
+    let what = match (&lost, &now) {
+        (None, _) => "the old number is not kept",
+        (_, None) => "the new face is nobody by the eyes' own bar",
+        _ if now != then => "taken away in the same look by `unlike`",
+        _ if now == lost => "one visit",
+        // The same person by the world, whose visit had begun anew since that number (Mirror PM, Learn).
+        (Some((a, _)), Some((b, _))) if a == b && turned == "told as them already" => {
+            "told as them, and their visit had begun anew before this look"
         }
-        (false, turned) => turned,
+        _ => turned,
     };
     *all.counts.entry((near, when, what)).or_default() += 1;
 }

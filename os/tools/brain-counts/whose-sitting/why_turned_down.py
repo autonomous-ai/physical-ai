@@ -53,13 +53,25 @@ def test(program):
         ids = ["f11", "f12"] if second < 320 else [] if second < 322 else ["f13", "f14"] if second < 393 else ["f14"]
         look(second, ids)
     look(394, ["f14", "f15"], again={"f15": "f11"})
+    # Learn's two. One comes back after 74 s, so anew, is lost once more and named by the first number: no `unlike` anywhere.
+    for second, ids, eyes in [(s, ["f21"], {}) for s in range(601, 620)] + [(694, ["f22"], {"again": {"f22": "f21"}}), (695, ["f22"], {}), (697, ["f23"], {"again": {"f23": "f21"}})]:
+        look(second, ids, **eyes)
+    # Two that the eyes themselves aren't sure of are nobody, and have no visit in common.
+    tiny = lambda name: {**face(name), "ymax": 0.16, "confidence": 0.65}
+    for second, name, eyes in ((900, "f31", {}), (902, "f32", {"again": {"f32": "f31"}})):
+        rows.append({"at": at + second * 1000, "t": "humans/faces/tracked", "b": {"faces": [tiny(name)], **eyes}})
+        rows.append({"at": at + second * 1000 + 1, "t": "world/state", "b": {"people": [], "quiet_hours": False}})
     with tempfile.TemporaryDirectory() as folder:
         file = pathlib.Path(folder) / "bus.jsonl"
         file.write_text("".join(json.dumps(row) + "\n" for row in rows))
         _, told = count(program, [str(file)], (None, None))
     assert "| near | seen within the minute | one visit | 1 |" in told, told
-    assert "| near | last seen over a minute ago | away for over a minute | 1 |" in told, told
-    assert "| near | last seen over a minute ago | away by its number, there meanwhile under another | 1 |" in told, told
+    assert "| near | last seen over a minute ago | away for over a minute | 2 |" in told, told
+    # Turned down by `pai-world` as it is; one visit with the mend of `stage/one-stay-through-a-number` in it.
+    meanwhile = ("away by its number, there meanwhile under another", "one visit")
+    assert any(f"| near | last seen over a minute ago | {what} | 1 |" in told for what in meanwhile), told
+    assert "their visit had begun anew before this look | 1 |" in told and "`unlike`" not in told, told
+    assert "| far | not kept | the old number is not kept | 1 |" in told and "| far | not kept | one visit" not in told, told
     print("ok")
 
 
