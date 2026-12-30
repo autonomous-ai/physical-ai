@@ -1,0 +1,36 @@
+8106 pictures
+| way | 100 an hour | 150 an hour | 240 an hour | 360 an hour |
+|---|---:|---:|---:|---:|
+| lined up, then difference | 29 | 50 | 36 (170) | 36 (170) |
+| remembered views, brightness | 36 | 48 | 52 | 52 (214) |
+| frame difference | 34 | 47 | 57 | 57 (246) |
+| MOG2 | 34 | 44 | 38 (187) | 38 (187) |
+| remembered views, a picture model (whole picture) | 28 | 43 | 43 (149) | 43 (149) |
+| picture model, place by place | 47 of 75 at 110 an hour | by chance 22 | | |
+| lined up 150 + remembered brightness 150 | 58 of 75 at 189 an hour | by chance 33 | | |
+| lined up 100 + remembered brightness 100 | 41 of 75 at 131 an hour | by chance 25 | | |
+| lined up 150 + picture model | 61 of 75 at 188 an hour | by chance 33 | | |
+| lined up 100 + picture model, higher line | 46 of 75 at 137 an hour | by chance 26 | | |
+| all three | 62 of 75 at 214 an hour | by chance 36 | | |
+| *by chance* | 19 | 27 | 40 | 50 |
+
+| what happened | of these | lined up, 150 | lined up + remembered, 189 | picture model, 186 | lined up + picture model, 188 |
+|---|---:|---:|---:|---:|---:|
+| a thing is there, gone or changed | 21 | 17 | 18 | 16 | 18 |
+| else seen | 14 | 8 | 10 | 7 | 10 |
+| somebody comes, joins, comes back | 13 | 6 | 9 | 9 | 9 |
+| looks or smiles at the lamp | 11 | 8 | 8 | 7 | 9 |
+| looks tired, unwell, happy | 6 | 5 | 6 | 5 | 6 |
+| somebody leaves | 5 | 1 | 2 | 5 | 4 |
+| a call or a talk begins or ends | 4 | 4 | 4 | 3 | 4 |
+| laughs | 1 | 1 | 1 | 0 | 1 |
+missed by all of them: 13 of 75
+
+| noon, half an hour, nothing set by it | found | alarms an hour | by chance |
+|---|---:|---:|---:|
+| lined up | 3 of 17 | 41 | 2 |
+| remembered brightness | 3 of 17 | 41 | 2 |
+| both | 3 of 17 | 45 | 2 |
+| picture model | 1 of 17 | 87 | 4 |
+| lined up + picture model | 3 of 17 | 52 | 2 |
+lined up, one picture: 0.26 ms on this Mac

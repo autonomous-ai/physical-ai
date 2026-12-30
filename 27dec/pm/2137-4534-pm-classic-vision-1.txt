@@ -1,0 +1,20 @@
+8106 pictures
+
+| way | 40 alarms an hour | 80 alarms an hour | 150 alarms an hour |
+|---|---:|---:|---:|
+| remembered views, brightness | 17 of 75 | 32 of 75 | 48 of 75 |
+| MOG2 | 16 of 75 | 30 of 75 | 44 of 75 |
+| lined up, then difference | 13 of 75 | 25 of 75 | 50 of 75 |
+| LSBP (local patterns) | 14 of 75 | 32 of 75 | 34 of 75 (96) |
+| frame difference | 7 of 75 | 24 of 75 | 47 of 75 |
+| KNN | 13 of 75 | 31 of 75 | 34 of 75 |
+| remembered views, a picture model (whole picture) | 9 of 75 | 25 of 75 | 43 of 75 |
+| a picture model, against 3 s before | 12 of 75 | 33 of 75 | 22 of 75 |
+| ViBe | 13 of 75 | 23 of 75 | 27 of 75 (105) |
+| CNT | 11 of 75 | 25 of 75 | 25 of 75 (107) |
+| SSIM, against 5 s before | 8 of 75 | 21 of 75 | 31 of 75 |
+| GSOC | 15 of 75 | 11 of 75 | 28 of 75 (118) |
+| *by chance* | 9 of 75 | 17 of 75 | 27 of 75 |
+| the lamp’s picture model, place by place, remembered views (152 to 201 looks an hour) | 52 of 75 at 186 an hour | by chance 33 | |
+| the same, a higher line | 45 of 75 at 149 an hour | by chance 27 | |
+| the same, a lower line | 56 of 75 at 241 an hour | by chance 38 | |
