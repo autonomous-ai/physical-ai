@@ -125,7 +125,7 @@ def test():
     import json
     base = 1_798_000_200_000 // 3_600_000 * 3_600_000
 
-    def play(name, every, tokens=lambda n: "12000", ended=lambda n: "whole", also=()):
+    def play(name, every, tokens=lambda n: "12000", ended=lambda n: "whole", also=(), looks=False):
         """An hour with a thought each `every` s; `also`: (question, its sizes, what it says of its tokens, how often)."""
         folder = pathlib.Path(top) / name
         folder.mkdir()
@@ -139,6 +139,9 @@ def test():
                 rows.append({"by": "stream", "what": "answered", "id": f"s{s}", "at_ms": at + 3_000, "facts": {"round": 1, "ended": how}})
             if how == "whole":
                 say(at + 3_000, STEP, "told 40000 bytes, functions 0, lines 9000", usage(tokens(n)))
+            if looks:
+                rows.append({"by": "stream", "what": "asked", "id": f"s{s}-look", "at_ms": at + 500, "facts": {"round": 1, "cause": "look", "model": "qwen", "pictures_kb": 1}})
+                rows.append({"by": "stream", "what": "answered", "id": f"s{s}-look", "at_ms": at + 900, "facts": {"round": 1, "ended": "whole"}})
             for what, sizes, told, each in also:
                 if n % each == 0:
                     say(at + 1_000, what, sizes, usage(told))
@@ -150,6 +153,9 @@ def test():
         # One question tells no tokens, and by its bytes it can't matter.
         old, new = play("a", 10), play("b", 60, also=[("the day so far", small, None, 60)])
         assert (round(old["thoughts"]), round(new["thoughts"]), new["tokens"], new["most"]) == (360, 60, 720_000, 721_000) and tell([old], [new]) == held, new
+        # The door writes its looks into the record too: the same hour, whole, and each look once.
+        both = [play(name, 60, also=[("what it sees", small, 500, 1)], looks=looks) for name, looks in (("g", False), ("h", True))]
+        assert not both[1]["wrong"] and [both[1][key] for key in ("asks", "tokens", "thoughts")] == [both[0][key] for key in ("asks", "tokens", "thoughts")] == [120, 750_000, 60], both
         # dev.sh's first: a start every 40 s, every third interrupted. All 90 were asked; 60 came whole, and that's shown.
         cut = play("c", 40, ended=lambda n: "interrupted" if n % 3 == 2 else "whole")
         assert (round(cut["thoughts"]), cut["ends"]) == (90, {"whole": 60, "cut": 30}) and cut["answered"][STEP] == 60 and verdict(pooled([cut]))["thoughts"] is False, cut

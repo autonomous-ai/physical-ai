@@ -31,6 +31,9 @@ QUESTIONS = {"clock": STEP, "change": STEP, "skills": "whether a skill fits",
              "once": "whether what they wait for is so"}
 
 
+LOOK = "look"
+
+
 @dataclass
 class Sample:
     start: int
@@ -163,6 +166,10 @@ def read_record(folder, start_ms, end_ms):
             size = None
         model = facts.get("model")
         cause = facts.get("cause")
+        if cause == LOOK:
+            # The door's build writes each look down as well (30 Dec). The journal has them on every build, by "what it sees": counted there, or one build would have them twice and the other not.
+            result.audit["looks, by the journal"] += 1
+            continue
         if not isinstance(cause, str) or cause not in QUESTIONS:
             cause = "other cause"
         service = ("unknown model" if not isinstance(model, str) or not model.strip() else

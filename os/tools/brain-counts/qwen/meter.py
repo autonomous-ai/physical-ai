@@ -173,7 +173,7 @@ def side(sha, since, until, record, names, other=None):
     begun = picture_meter.read_record(record, since, until)
     asks, given_up, wrong = journal(names, since, until)
     if not begun.usable():
-        wrong.append("the record: " + (", ".join(f"{name} {n}" for name, n in begun.audit.items() if name not in ("duplicates", "other rounds")) or "it doesn't reach over the window"))
+        wrong.append("the record: " + (", ".join(f"{name} {n}" for name, n in begun.audit.items() if name not in ("duplicates", "other rounds", "looks, by the journal")) or "it doesn't reach over the window"))
     if not asks:
         wrong.append("the journals have not one ask")
     exact = any(one[3] is not None for one in asks) or any(one[1] is not None for one in given_up)
