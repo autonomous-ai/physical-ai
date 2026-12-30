@@ -32670,16 +32670,17 @@ fn a_stop_that_stays_is_tried_every_five_minutes_in_the_end() {
     }
 }
 
-/// A hand holds the head on its way up, gently, and lets go (Light's bench on #13202): it is back where a head nobody held would be, after
-/// no longer than it had been held, or a few seconds. With a stop kept for five minutes at once it hung there for as long.
+/// A hand holds the head on its way up and lets go (Light's bench on #13202): it is back where a head nobody held would be, after no longer than it had
+/// been held, or a few seconds. With a stop kept for five minutes at once it hung there for as long; behind a firm hand, over its load bound, still on
+/// 30 December (the laptop team's bench: 298 s after three).
 #[test]
 fn a_head_held_and_let_go_comes_back_soon() {
     let ms = Duration::from_millis;
-    let ran = |until: Option<u64>| {
+    let ran = |until: Option<u64>, presses: f32| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(45));
         lamp.servos[PITCH].load = 130;
         lamp.costs = Some((PITCH, 130.0, 0.29));
-        lamp.against = until.map(|until| (ms(300), ms(until), 30.0, 0.0));
+        lamp.against = until.map(|until| (ms(300), ms(until), presses, 0.0));
         let limits = Limits {
             wake: true,
             speed: 100.0,
@@ -32695,19 +32696,24 @@ fn a_head_held_and_let_go_comes_back_soon() {
             rest_then_listen(&time),
             |g| seen.push((clock_of(g), g.positions[0])),
         );
-        assert_eq!(report.stop, Stop::Cancelled, "{until:?}: {report:?}");
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "{until:?} {presses}: {report:?}"
+        );
         seen
     };
-    let free = ran(None);
-    for held in [1_500, 4_000, 7_000, 9_000, 12_000, 16_000] {
-        let seen = ran(Some(held));
+    let free = ran(None, 0.0);
+    let held = [1_500, 4_000, 7_000, 9_000, 12_000, 16_000];
+    for (held, presses) in (held.into_iter()).flat_map(|held| [(held, 30.0), (held, 200.0)]) {
+        let seen = ran(Some(held), presses);
         let back = (seen.iter().zip(&free))
             .find(|(it, free)| it.0 >= ms(held) && it.1.abs_diff(free.1) <= HAND_MOVED)
-            .unwrap_or_else(|| panic!("held for {held} ms, it hangs"));
+            .unwrap_or_else(|| panic!("held for {held} ms with {presses}, it hangs"));
         let after = back.0.0 - ms(held);
         assert!(
             after <= ms(held.max(6_000)),
-            "held for {held} ms, back after {after:?}"
+            "held for {held} ms with {presses}, back after {after:?}"
         );
     }
 }
@@ -35038,5 +35044,41 @@ fn a_joint_a_hand_has_turned_back_and_let_go_is_in_no_hand_for_long() {
                 assert!(by > -30.0 || told > 0, "{case}: it was one");
             }
         }
+    }
+}
+
+/// A hand blocks the roll like a wall, over its load bound, and goes (the laptop team's bench, 30 December: the roll hung there for five minutes behind
+/// three seconds of it): it goes on soon, as behind a gentle one.
+#[test]
+fn a_joint_blocked_firmly_and_let_go_goes_on_soon() {
+    let ms = Duration::from_millis;
+    for held in [3_000u64, 6_000, 10_000, 30_000] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(120));
+        lamp.costs = Some((ROLL, 0.0, 0.0));
+        let from = lamp.servos[ROLL].position;
+        let gone = ms(400 + held);
+        lamp.floor = Some((ROLL, from - 20.0, 300));
+        lamp.floor_until = Some(gone);
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let home = (from - 80.0) as u16;
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0], home, HOME[2]]),
+            rest_then_listen(&time),
+            |g| seen.push((clock_of(g), g.positions[1], g.eased[1])),
+        );
+        let case = format!("held for {held} ms");
+        assert_eq!(report.stop, Stop::Cancelled, "{case}: {report:?}");
+        let on = (seen.iter()).find(|step| step.0 > gone && step.1 + 30 < from as u16);
+        let after = on.unwrap_or_else(|| panic!("{case}: it hangs")).0 - gone;
+        assert!(after <= ms(held.max(8_000)), "{case}: on after {after:?}");
     }
 }

@@ -614,7 +614,7 @@ Khi một khớp đầu hoặc đế dừng trước đích của chính nó hai
 phút tại cùng một chỗ, thân đèn ghi nhớ điểm dừng đó. Đích của khớp ở lại
 phía bên này cho đến khi khớp được thấy đã vượt qua, cánh tay di chuyển,
 hoặc hết thời gian ghi nhớ: dài bằng thời gian nó đã đứng ở đó, tối đa năm
-phút (nếu có tay hoặc tải vượt ngưỡng thì năm phút ngay từ đầu; #11876). Điểm dừng đó có thể không có thật: ngày
+phút (nếu nó đã bị tay xoay thì năm phút ngay từ đầu; #11876). Điểm dừng đó có thể không có thật: ngày
 23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
 `perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
 

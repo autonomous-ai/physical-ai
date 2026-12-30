@@ -4741,7 +4741,7 @@ it as often as they like.
 minute at the same place keeps that stop** (`ReachStop`): its goal stays on
 this side of it until the joint is seen past it, the arm moves or its time is
 over: as long again as it has stood there by then, five minutes at the most
-(with a hand or a load over its bound in it, five minutes at once). So a pose out of its reach is not pushed at every two seconds
+(where a hand had moved it, five minutes at once). So a pose out of its reach is not pushed at every two seconds
 through an answer (#11876). It may be no stop at all. On 23 Dec the test
 lamp's head kept one at 1,736 for five minutes, and ten `perk_up`s in a row
 went 0 of their 90 counts, though the same head reached 1,694 that evening.

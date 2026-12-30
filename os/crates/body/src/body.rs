@@ -14587,9 +14587,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         first_short[index] = report.steps;
                     }
                     if short && again {
-                        // Alone, it can't know a shelf from a hand that has gone since: kept as long again as it has
-                        // stood there, then tried.
-                        let keeps = if alone {
+                        // Moved by no hand it can't know a shelf from one that only blocked it and has gone since, however
+                        // hard it pushed there: kept as long again as it has stood there, then tried.
+                        let keeps = if unmoved {
                             REACH_STOP_STEPS.min(report.steps - first_short[index])
                         } else {
                             REACH_STOP_STEPS
