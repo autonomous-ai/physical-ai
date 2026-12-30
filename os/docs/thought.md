@@ -855,6 +855,9 @@ the day.
   Once the hand is gone the picture is another one, so it's asked again, 10 s later at the soonest.
   **A thing found beside a picture in which something moved is asked of once more,** beside the last one written down in which nothing did (`Describer::once_more`): the cup that
   was there all along is no news then, and one put down behind the hand is new beside both. Only a clear no takes it back, and only a new thing: what is gone, moved or changed is told in any case, with what is different beside the still one, and that one is let go then. Where nobody is, it goes too. With no such picture yet it is told as before. While nothing differs nothing is sent, and the day is told
+  **What no sense bears out begins no thought** (31 December: in an empty office at night 7 of 16 looks found something, "moved, the grey mouse", "came, somebody"). Has nobody been here since the
+  older picture was taken, by the world's `here`, then nothing has moved; and "came" or "left" counts only where the eyes see more, fewer or another by name since. Such a find is told with the next
+  thought, with "you may be wrong" (`New::borne_out`). *What it loses:* somebody whom neither the eyes nor the ears had noticed, and what they changed, waits for the next thought.
   every 10 s that the place still shows the same, as when the model says so. An answer that can't be used is none, a place it has no picture of is asked of as before,
   and so is each picture that can't be read. What the model once overlooked it isn't asked about again until something else changes there.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
