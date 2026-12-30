@@ -1934,7 +1934,7 @@ mod tests {
         let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "sit-back"}]}"#;
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
-        assert_eq!(said, ["sit-back", "none", "not yet", "a step"]);
+        assert_eq!(said, ["sit-back", "none", "not yet", "them: no", "a step"]);
     }
 
     /// A new question of the mind's quotes what was said, so it eats the turns of scenes it has nothing to do with, and
