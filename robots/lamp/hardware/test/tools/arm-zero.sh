@@ -15,6 +15,11 @@
 # lamp's factory record, and written back when a new one does not read right. The numbers in lamp.env (--folded-arm, --stand) and the
 # servos' limits are never touched.
 #
+# For a program, such as lampOS when the owner taps Start in the app: arm-zero.sh [calibrate] --json, as root. It asks nothing, as the
+# app has already asked. Every step is one JSON object a line on the standard output, by the names in
+# procedures/arm-calibration-in-the-app.md; the last one is up, nothing_to_do or refused. `finish` and `cancel` are read from the
+# standard input, a line each. When that is closed it goes on: nobody has said that the arm lies folded.
+#
 # Exit: 0 set, and the body started; 10 everything already read right; anything else: not set, or set but the arm did not start.
 # For tools/arm-zero-test.py: LAMP_ROOT is a folder standing for /, ARM_ZERO_PORT the servo port, ARM_ZERO_TTY the keyboard.
 
@@ -83,51 +88,62 @@ PY
 export ARM_VOICE
 lamp_says() { ARM_X=${LAMP_ROOT:-} python3 -c 'import os, sys; exec(os.environ["ARM_VOICE"]); v = Voice(os.environ["ARM_X"], True); v.say(*sys.argv[1:]); v.finish()' "$@" < /dev/null 2>/dev/null; }
 
+# Why it changes nothing: for a person, or for a program (--json). LOOSE: the arm stays loose, and the lamp's body off.
+no() { if [ -n "$JSON" ]; then printf '{"event": "refused", "why": "%s", "loose": %s}\n' "$1" "$LOOSE"; else echo "$1 Nothing was changed."; fi; }
+stopped() { if [ -n "$JSON" ]; then no "cancelled."; else echo; echo "Stopped. You can run it again at any time."; fi; exit 130; }
+
 leave_it() {
   if [ -n "$WAY" ] && [ -z "$LAID" ]; then
-    echo; echo "The arm stays loose and the lamp does not move it. Lay it all the way down, then run this again."
-    echo "Or shut the lamp down from the app, unplug it and plug it in again. Then it is as it was before."
+    [ -n "$JSON" ] || { echo; echo "The arm stays loose and the lamp does not move it. Lay it all the way down, then run this again."
+    echo "Or shut the lamp down from the app, unplug it and plug it in again. Then it is as it was before."; }
   else systemctl reset-failed "$BODY" 2>/dev/null; systemctl start --no-block "$BODY"; fi
 }
 
 # All in one function, called on the last line: a download that breaks off runs nothing.
 main() {
   local X PORT TTY ENVF f u n said code since state
-  WAY=${1:-}; case $WAY in ""|calibrate) ;; *) echo "Only 'calibrate' can follow. Nothing was changed."; return 2 ;; esac
+  WAY=""; JSON=""; LOOSE=false
+  for f in "$@"; do case $f in quick) ;; calibrate) WAY=calibrate ;; --json) JSON=yes ;; *) no "Only 'calibrate' can follow."; return 2 ;; esac; done
   X=${LAMP_ROOT:-}; PORT=${ARM_ZERO_PORT:-/dev/ttyACM0}; TTY=${ARM_ZERO_TTY:-/dev/tty}
-  [ -n "$X" ] || [ "$(id -u)" = 0 ] || { echo "Please paste the whole line, with sudo in it."; return 2; }
+  [ -n "$X" ] || [ "$(id -u)" = 0 ] || { [ -n "$JSON" ] && no "It has to run as root." || echo "Please paste the whole line, with sudo in it."; return 2; }
   if [ -f "$X/etc/pai/body/lamp.env" ]; then BODY=pai-body; ENVF=$X/etc/pai/body/lamp.env
   else BODY=lamp-body; ENVF=$X/etc/lampOS/body/lamp.env; fi
-  [ -f "$ENVF" ] && [ -c "$PORT" ] || { echo "This is not a lamp, or its servos are not connected. Nothing was changed."; return 2; }
+  [ -f "$ENVF" ] && [ -c "$PORT" ] || { no "This is not a lamp, or its servos are not connected."; return 2; }
   for f in journal self migration-active; do
-    [ ! -e "$X/var/lib/lampos-update/$f.json" ] || { echo "The lamp is updating itself. Please try again in 15 minutes. Nothing was changed."; return 2; }
+    [ ! -e "$X/var/lib/lampos-update/$f.json" ] || { no "The lamp is updating itself. Please try again in 15 minutes."; return 2; }
   done
   for u in lamp-update-apply lamp-product-migration factory-run servo-bench servo-bench-loop wire-test; do
-    case $(systemctl is-active "$u.service" 2>/dev/null) in active|activating) echo "The lamp is busy ($u). Please try again in 15 minutes. Nothing was changed."; return 2 ;; esac
+    case $(systemctl is-active "$u.service" 2>/dev/null) in active|activating) no "The lamp is busy ($u). Please try again in 15 minutes."; return 2 ;; esac
   done
 
-  echo
-  [ -z "$WAY" ] || echo "Calibrating: you will move every joint of the arm by hand, as in the video. It takes about 3 minutes."
-  echo "The arm must lie folded all the way down, with nothing in its way."
-  { : < "$TTY"; } 2>/dev/null || { echo "Please log in to the lamp first and paste the line there. Nothing was changed."; return 2; }
-  printf 'Is it folded, and are your hands off the lamp? Type yes and press Enter: '
-  read -r said < "$TTY"; echo
-  case $said in y|Y|yes|Yes|YES) ;; *) echo "Nothing was changed. Run it again once the arm is folded."; return 2 ;; esac
+  if [ -n "$JSON" ]; then exec 3<&0; else          # what the program says, as the standard input is taken below
+    echo
+    [ -z "$WAY" ] || echo "Calibrating: you will move every joint of the arm by hand, as in the video. It takes about 3 minutes."
+    echo "The arm must lie folded all the way down, with nothing in its way."
+    { : < "$TTY"; } 2>/dev/null || { echo "Please log in to the lamp first and paste the line there. Nothing was changed."; return 2; }
+    printf 'Is it folded, and are your hands off the lamp? Type yes and press Enter: '
+    read -r said < "$TTY"; echo
+    case $said in y|Y|yes|Yes|YES) ;; *) echo "Nothing was changed. Run it again once the arm is folded."; return 2 ;; esac
+  fi
+
+  # One at a time. A second one would end by starting the body, while the first has the loose arm in somebody's hands.
+  mkdir -p "$X/run"; exec 9> "$X/run/arm-zero.lock"
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null || { no "A calibration is already under way."; return 2; }
 
   # From here on a lost connection or Ctrl-C must not leave the lamp half way: the body is started again whatever happens. But when
   # the owner has the loose arm in their hands, only once it lies folded with the hands off (LAID): with a wrong zero, an arm held
-  # upright reads as folded, and the body would swing it from there. BODY, WAY and LAID are not local, as this runs once main has
-  # returned.
-  trap '' HUP PIPE; trap 'echo; echo "Stopped. You can run it again at any time."; exit 130' INT TERM
-  LAID=""; trap leave_it EXIT
+  # upright reads as folded, and the body would swing it from there. BODY, WAY, JSON, LOOSE and LAID are not local, as this runs once
+  # main has returned.
+  trap '' HUP PIPE; trap stopped INT TERM
+  LAID=""; [ -z "$WAY" ] || LOOSE=true; trap leave_it EXIT
   systemctl stop "$BODY"
-  n=0; while fuser "$PORT" >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || { echo "The lamp's arm program did not stop. Nothing was changed."; return 2; }; sleep .25; done
+  n=0; while fuser "$PORT" >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || { no "The lamp's arm program did not stop."; return 2; }; sleep .25; done
 
-  ARM_X=$X ARM_PORT=$PORT ARM_ENV=$ENVF ARM_WAY=$WAY ARM_TTY=$TTY python3 - <<'PY'
+  ARM_X=$X ARM_PORT=$PORT ARM_ENV=$ENVF ARM_WAY=$WAY ARM_TTY=$TTY ARM_JSON=$JSON python3 - <<'PY'
 import json, os, re, select, signal, subprocess, sys, termios, time
 
 exec(os.environ["ARM_VOICE"])
-X, PORT, ENVF, WAY, TTY = (os.environ["ARM_" + k] for k in ("X", "PORT", "ENV", "WAY", "TTY"))
+X, PORT, ENVF, WAY, TTY, JSON = (os.environ["ARM_" + k] for k in ("X", "PORT", "ENV", "WAY", "TTY", "JSON"))
 NAME = {1: "base", 2: "shoulder", 3: "elbow", 4: "wrist", 5: "head"}
 QUARTER, WITHIN = 1024, 57       # a quarter turn, and how far from one a joint may be: 57 counts are 5 degrees
 FOLDED = 80                      # so near its folded number a joint is folded, as the body program itself takes it (FOUND_SLACK)
@@ -138,13 +154,34 @@ END = {1: 120, 4: 300, 5: 100}
 STRAIGHT = 250                   # the base and the wrist this near straight ahead: the body program starts from there
 seen = {}
 voice = Voice(X, bool(WAY))
+HANDS_OFF = "Then take your hands off, and %s." % ("tap Done in the app" if JSON else "press Enter")
+LOOK = "Please look at the %s." % ("app" if JSON else "screen")
+heard, program = b"", 3          # what the program has said (--json), and where
 
 
-def say(text):
+def say(sentence, event=None, **more):
+    """One line for a person. For a program (--json) the step it stands for, as a JSON object; nothing when it has no name there."""
+    line = sentence if not JSON else json.dumps({"event": event, **more}) if event else None
     try:
-        print(text, flush=True)
-    except OSError:
-        pass                     # the connection is gone: go on
+        if line is not None:
+            print(line, flush=True)
+    except OSError:              # the connection is gone: go on, and end as if it were there
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+
+
+def order():
+    """What the program has said since the last time: "cancel", "finish" or nothing. That it has gone is neither."""
+    global heard, program
+    while program is not None and select.select([program], [], [], 0)[0]:
+        try:
+            new = os.read(program, 1024)
+        except OSError:
+            new = b""
+        heard += new
+        if not new:
+            program = None
+    lines = heard.split(b"\n"); heard = lines.pop(); lines = [w.strip() for w in lines]
+    return "cancel" if b"cancel" in lines else "finish" if b"finish" in lines else None
 
 
 def support(extra=""):
@@ -161,11 +198,21 @@ def support(extra=""):
         starts = sum(1 for m in first if m and m.group(0) >= since)
     except Exception:
         pass
-    say("\nFor support: " + ", ".join(["build %s" % build, "%s starts in 48 hours" % starts] + ["%s %s" % (NAME[i], v) for i, v in sorted(seen.items())]) + extra)
+    line = "For support: " + ", ".join(["build %s" % build, "%s starts in 48 hours" % starts] + ["%s %s" % (NAME[i], v) for i, v in sorted(seen.items())]) + extra
+    say("\n" + line, "numbers", text=line)
+
+
+def end(text, event, extra="", **more):
+    """The last line and the numbers. A person reads the numbers last, a program stops at the event that ends it."""
+    if JSON:
+        support(extra)
+    say(text, event, **more)
+    if not JSON:
+        support(extra)
 
 
 def leave(why):
-    say("Nothing was changed: " + why); voice.say("Nothing was changed.", "Please look at the screen."); support(); voice.finish(); sys.exit(2)
+    voice.say("Nothing was changed.", LOOK); end("Nothing was changed: " + why, "refused", why=why, loose=bool(WAY)); voice.finish(); sys.exit(2)
 
 
 def names(joints):
@@ -280,10 +327,10 @@ def by_hand():
     wide = {i: hi - lo for i, (lo, hi) in ends.items()}
     full = {1: max(wide[1], 2400) - 25, 2: 2190, 3: 2600, 4: wide[4] - 40, 5: max(wide[5], 1630) - 25}
     least = {1: wide[1] - 60, 2: 1750, 3: 1100, 4: min(wide[4] - 330, 2250), 5: wide[5] - 90}
-    keys = os.open(TTY, os.O_RDONLY | os.O_NONBLOCK)
+    keys = None if JSON else os.open(TTY, os.O_RDONLY | os.O_NONBLOCK)
     way = {i: 0 for i in NAME}; lo = dict(way); hi = dict(way); last = dict(now); at = {i: time.time() for i in NAME}; todo = [1, 2, 3, 4, 5]
     gone = {i: (0, 0) for i in NAME}                                                    # how far each joint has gone from end to end, and since when no further
-    say("The arm is loose now. Hold the head with one hand all the time, so that it doesn't fall.")
+    say("The arm is loose now. Hold the head with one hand all the time, so that it doesn't fall.", "loose")
     say("Move every joint slowly to both ends, as in the video, until it says done. Don't use force.")
     voice.say("My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends, until I say that it is done.")
     until = time.time() + float(os.environ.get("ARM_ZERO_MOVE_S") or 900); told = time.time(); short = 0; every = 25; mark = dict(way)
@@ -307,6 +354,12 @@ def by_hand():
                 gone[i] = (hi[i] - lo[i], t)
 
     def entered():
+        """Whether the owner says that the arm lies folded: Enter, or the program's `finish`."""
+        if JSON:
+            word = order()
+            if word == "cancel":
+                leave("cancelled.")
+            return word == "finish"
         return bool(select.select([keys], [], [], 0)[0]) and b"\n" in os.read(keys, 1024)
 
     while True:
@@ -315,28 +368,28 @@ def by_hand():
         if done:
             todo = [i for i in todo if i not in done]; told = time.time()
             for i in done:
-                say("  %s: done" % NAME[i])
+                say("  %s: done" % NAME[i], "done", joint=NAME[i], left=[NAME[j] for j in todo])
             if todo:
                 voice.say(*["%s done." % NAME[i].capitalize() for i in done] + ["Still to move: %s." % names(todo)])
             else:
-                say("Every joint is done. Turn the base and the head straight, lay the arm all the way down and take your hands off.\nThen press Enter.")
-                voice.say("Every joint is done.", "Turn my base and my head straight, and lay my arm all the way down.", "Then take your hands off, and press Enter.")
+                say("Every joint is done. Turn the base and the head straight, lay the arm all the way down and take your hands off.\nThen press Enter.", "all_done")
+                voice.say("Every joint is done.", "Turn my base and my head straight, and lay my arm all the way down.", HANDS_OFF)
         if time.time() > until:
             leave("the time is up.")
         if any(abs(way[i] - mark[i]) > 60 for i in NAME):
             mark = dict(way); every = 25                       # somebody is at it; to an empty room it repeats itself ever more seldom
         if todo and time.time() - told > every:
-            told = time.time(); every = min(2 * every, 200); say("  still to move, to both ends: " + ", ".join(NAME[i] for i in todo)); voice.say("Still to move: %s." % names(todo))
+            told = time.time(); every = min(2 * every, 200); say("  still to move, to both ends: " + ", ".join(NAME[i] for i in todo), "waiting", left=[NAME[i] for i in todo]); voice.say("Still to move: %s." % names(todo))
         if not entered():
             continue
         if todo:
-            say("  not yet. Still to move, to both ends: " + ", ".join(NAME[i] for i in todo)); voice.say("Not yet.", "Still to move: %s." % names(todo)); continue
+            say("  not yet. Still to move, to both ends: " + ", ".join(NAME[i] for i in todo), "again", why="not_done", left=[NAME[i] for i in todo]); voice.say("Not yet.", "Still to move: %s." % names(todo)); continue
         t = time.time() + 1.5
         while time.time() < t: follow()
         rest = dict(way); t = time.time() + 2
         while time.time() < t: follow()
         if any(abs(way[i] - rest[i]) > 6 for i in NAME):
-            say("Something still moves. Take your hands off the lamp and press Enter again."); voice.say("Something still moves.", "Then take your hands off, and press Enter."); continue
+            say("Something still moves. Take your hands off the lamp and press Enter again.", "again", why="moving"); voice.say("Something still moves.", HANDS_OFF); continue
         seen.update({i: "%d%s (zero %d)" % (last[i], " for %d" % {**FOLD, 5: REST}[i] if i in (2, 3, 5) else "", zero[i]) for i in NAME})
         if any(lo[i] < -120 for i in FOLD):
             leave("the arm did not lie all the way down at the start. Lay it down and run it again.")
@@ -345,8 +398,8 @@ def by_hand():
             short += 1
             if short == 3:
                 leave("the %s does not come back to its number: %d at the start, %d now." % (NAME[bad[0]], now[bad[0]], last[bad[0]]))
-            say("The arm does not lie as it did at the start. Lay it all the way down, take your hands off and press Enter again.")
-            voice.say("My arm does not lie as it did at the start.", "Turn my base and my head straight, and lay my arm all the way down.", "Then take your hands off, and press Enter."); continue
+            say("The arm does not lie as it did at the start. Lay it all the way down, take your hands off and press Enter again.", "again", why="not_folded")
+            voice.say("My arm does not lie as it did at the start.", "Turn my base and my head straight, and lay my arm all the way down.", HANDS_OFF); continue
         off = {i: apart(last[i], FOLD[i]) for i in FOLD}; off = {i: v for i, v in off.items() if abs(v) > FOLDED}
         for i, (a, b) in ends.items():
             low, high = apart(now[i] + lo[i], a), apart(now[i] + hi[i], b); gap = apart(high, low)
@@ -358,14 +411,16 @@ def by_hand():
                 off[i] = apart(low + gap // 2, 0)
         side = [NAME[i] for i in HOME if abs(apart(last[i] - off.get(i, 0), HOME[i])) > STRAIGHT]
         if side:
-            say("The %s is turned to the side. Turn it straight, take your hands off and press Enter again." % " and the ".join(side))
-            voice.say("Turn my base and my head straight, and lay my arm all the way down.", "Then take your hands off, and press Enter."); continue
+            say("The %s is turned to the side. Turn it straight, take your hands off and press Enter again." % " and the ".join(side), "again", why="not_straight", joint=side)
+            voice.say("Turn my base and my head straight, and lay my arm all the way down.", HANDS_OFF); continue
         now.update(last); return off
 
 
 off = by_hand() if WAY else folded_once()
 if not off:
-    say("%s already read right, so there was nothing to change." % ("All five joints" if WAY else "Both arm joints")); support(); voice.say("Every joint reads right already.", "Nothing was changed."); voice.finish(); sys.exit(10)
+    end("%s already read right, so there was nothing to change." % ("All five joints" if WAY else "Both arm joints"), "nothing_to_do"); voice.say("Every joint reads right already.", "Nothing was changed."); voice.finish(); sys.exit(10)
+if JSON and order() == "cancel":
+    leave("cancelled.")
 new = {}
 for i, v in sorted(off.items()):
     z = apart(zero[i] + v, 0); new[i] = 1 if z == 0 else -2047 if z == -2048 else z     # 0 is what a new servo has; -2048 does not fit the register
@@ -380,22 +435,25 @@ if any(at[i][0] != new[i] or abs(apart(at[i][1], now[i] - off[i])) > 8 for i in 
     back = {i: set_zero(i, zero[i])[0] for i in new}
     with open(keep + "/arm-zero.log", "a") as f:
         f.write("  not taken: %s; put back to %s\n" % (at, back))
-    say("%s did not take its new number, and has %s again." % ("The servo" if len(new) == 1 else "A servo", "its old one" if all(back[i] == zero[i] for i in new) else "neither the new nor the old one"))
-    support(", tried %s, got %s" % (new, at)); sys.exit(3)
+    why = "%s did not take its new number, and has %s again." % ("The servo" if len(new) == 1 else "A servo", "its old one" if all(back[i] == zero[i] for i in new) else "neither the new nor the old one")
+    end(why, "refused", ", tried %s, got %s" % (new, at), why=why, loose=bool(WAY)); sys.exit(3)
 with open(keep + "/arm-zero.log", "a") as f:
     f.write("  written: %s\n" % ", ".join("%s reads %d" % (NAME[i], at[i][1]) for i in new))
 if os.path.exists(keep + "/factory.env"):
     with open(keep + "/factory.env", "a") as f:
         f.write('SERVO_ZERO_SET="%s (arm-zero.sh%s)"\n' % (note, " calibrate" if WAY else ""))
 for i in new:
-    say("The %s read %d. It reads %d again, as it left the factory." % (NAME[i], now[i], at[i][1]))
+    say("The %s read %d. It reads %d again, as it left the factory." % (NAME[i], now[i], at[i][1]), "set", joint=NAME[i], was=now[i], now=at[i][1])
 support("".join(", %s set to %d" % (NAME[i], new[i]) for i in new)); voice.say("My arm reads right again.", "Keep your hands away, I start it now."); voice.finish()
 PY
-  code=$?; case $code in 0|10) LAID=yes ;; esac       # both have just seen it folded and still
-  case $code in 0) ;; 10|130) return $code ;; *) echo "Please send us a photo of this text."; return $code ;; esac
+  code=$?; case $code in 0|10) LAID=yes; LOOSE=false ;; esac       # both have just seen it folded and still
+  if [ -n "$JSON" ]; then case $code in 0|2|3|10) ;; 130) no "cancelled." ;; *) no "The calibration ended by itself ($code)." ;; esac       # those have said why
+  else case $code in 0|10|130) ;; *) echo "Please send us a photo of this text." ;; esac; fi
+  [ $code = 0 ] || return $code
 
-  echo
-  echo "Now the lamp starts its arm. This takes up to 2 minutes. Please keep your hands away."
+  if [ -n "$JSON" ]; then echo '{"event": "starting"}'; else
+    echo; echo "Now the lamp starts its arm. This takes up to 2 minutes. Please keep your hands away."
+  fi
   trap - EXIT; since=$(date '+%F %T'); systemctl reset-failed "$BODY" 2>/dev/null; systemctl start --no-block "$BODY"
   n=0; state=starting
   while [ $n -lt "${ARM_ZERO_WAIT:-150}" ]; do
@@ -405,7 +463,11 @@ PY
     case $(systemctl is-active "$BODY") in active) [ $state = up ] && [ $((n - f)) -ge 8 ] && break; [ $state = up ] || { state=up; f=$n; } ;; failed) state=failed; break ;; *) state=starting ;; esac
   done
   if [ $state = up ]; then
-    echo; echo "DONE. The lamp can move its arm again. Please send us a photo of this text."; [ -z "$WAY" ] || lamp_says "Done." "I can move my arm again."; return 0
+    if [ -n "$JSON" ]; then echo '{"event": "up"}'; else echo; echo "DONE. The lamp can move its arm again. Please send us a photo of this text."; fi
+    [ -z "$WAY" ] || lamp_says "Done." "I can move my arm again."; return 0
+  fi
+  if [ -n "$JSON" ]; then
+    no "The number is set, but the arm did not start ($state)."; [ -z "$WAY" ] || lamp_says "My arm did not start." "Please look at the app."; return 4
   fi
   echo; echo "The number is set, but the arm did not start ($state). Please send us a photo of this text."
   journalctl -u "$BODY" --since "$since" --no-pager -o cat 2>/dev/null | grep -v '^{' | tail -3 | cut -c1-200

@@ -5,7 +5,8 @@ under Maintenance has to do, for a lamp whose arm program will not start.
 
 Everything here already works from a terminal. `tools/arm-zero.sh` is the
 reference: it does both ways below on a real lamp, and it prints and says every
-text. `tools/arm-zero-test.py` runs it against five simulated servos and a
+text. A program runs it with `--json` ("Run it from lampOS", below).
+`tools/arm-zero-test.py` runs it against five simulated servos and a
 simulated hand on a Mac or a Linux computer, so nobody needs a lamp to try it
 (`-v` prints what the user sees). The hardware team has the six moves as
 animations, and a real video of them.
@@ -54,23 +55,69 @@ pass without a "done". The app shows the same, but the user can't hold the phone
 
 ## What the lamp tells the app
 
-The names are only a proposal, in the manner of `wifi.set`: the app starts it
-with a `request_id`, and each line comes back with it.
+One line for each step, in the manner of `wifi.set`: the app starts it with a
+`request_id`, and each line comes back with it. These are the lines that
+`arm-zero.sh --json` prints, one JSON object each, without the `request_id`.
 
-| Event | Fields | Text in the script |
+| `event` | Fields | For a person it says |
 |---|---|---|
 | `loose` | | "The arm is loose now. …" |
 | `done` | `joint`, `left` | "base: done" |
 | `waiting` | `left` | "still to move, to both ends: …" |
 | `all_done` | | "Every joint is done. …" |
-| `again` | `why`: `not_done`, `moving`, `not_folded`, `not_straight`; `joint` | the user corrects it and finishes again |
+| `again` | `why`: `not_done` (with `left`), `moving`, `not_folded`, `not_straight` (with `joint`, a list) | the owner corrects it and finishes again |
 | `set` | `joint`, `was`, `now` | "The shoulder read 1057. It reads 2067 again, …" |
-| `nothing_to_do` | | "All five joints already read right, …" |
-| `starting`, `up` | | "Now the lamp starts its arm.", "DONE." |
-| `refused` | `why` | "Nothing was changed: …" |
-| `numbers` | reading, folded number and zero of every joint, build, starts in 48 hours | "For support: …", always, also after a refusal |
+| `numbers` | `text`: "For support: …" | the same line. Once: after `set`, else just before the last line. Not when it is refused before it has read the arm |
+| `starting` | | "Now the lamp starts its arm." |
+| `nothing_to_do` | | the last line: "All five joints already read right, …" |
+| `up` | | the last line: "DONE." |
+| `refused` | `why`, `loose` | the last line: "Nothing was changed: …" |
 
-From the app to the lamp: `start` (which way), `finish`, `cancel`.
+`joint` and `left` name the joints `base`, `shoulder`, `elbow`, `wrist`, `head`.
+
+`refused` with `loose: true` means that the arm stays loose and `pai-body` off
+("What must never happen", below). After a `set`, `why` says what was changed:
+"The number is set, but the arm did not start (failed)."
+
+## Run it from lampOS
+
+```
+bash arm-zero.sh --json              the quick repair
+bash arm-zero.sh calibrate --json    the calibration by hand
+```
+
+- **As root, from a file.** It needs `bash`, `python3`, `systemctl` and `fuser`.
+- **It asks nothing.** The owner's tap on Start is the "yes, it lies folded, and my
+  hands are off".
+- **Its standard output is the lines above.** Hand each on with the `request_id`:
+  `success` for `up` and `nothing_to_do`, `failure` for `refused`, `starting` for
+  all others. Anything else goes to the standard error.
+- **Its standard input takes `finish` and `cancel`,** a line each.
+- **It has to outlive the app and `pai-cloud`.** When its input or output is closed
+  it goes on. That is no cancel: the arm may be in somebody's hands. So start it as
+  a unit of its own, not as a child of the program that talks to the app.
+- **One at a time.** A second one answers `refused`, "A calibration is already under
+  way.", and touches nothing.
+- **It speaks by itself** through the say service, and says "tap Done in the app"
+  where the terminal says "press Enter".
+- **It ends** within 15 minutes of `loose`, and 2.5 minutes for the arm's start.
+  Exit code 0: set, and the arm runs. 10: nothing to do. Anything else: refused.
+
+A calibration by hand, as a program reads it:
+
+```
+{"event": "loose"}
+{"event": "done", "joint": "elbow", "left": ["base", "shoulder", "wrist", "head"]}
+{"event": "done", "joint": "shoulder", "left": ["base", "wrist", "head"]}
+{"event": "done", "joint": "base", "left": ["wrist", "head"]}
+{"event": "done", "joint": "wrist", "left": ["head"]}
+{"event": "done", "joint": "head", "left": []}
+{"event": "all_done"}
+{"event": "set", "joint": "shoulder", "was": 1057, "now": 2067}
+{"event": "numbers", "text": "For support: build 28786, 1 starts in 48 hours, base 2025 (zero -661), shoulder 1057 for 2067 (zero -1740), …"}
+{"event": "starting"}
+{"event": "up"}
+```
 
 ## What the lamp does
 
@@ -136,4 +183,4 @@ sentences came from recordings there. Through lampOS's own voice, one sentence h
 been tried as the script sends it (the say service, `/run/lampos-say/say.sock`, build
 21233): taken, and spoken in the lamp's voice. A customer has done the quick repair on
 their own lamp, on build 28786. The rule that a joint is done only at the end of its
-way has run on simulated servos only.
+way has run on simulated servos only, and so has `--json`.

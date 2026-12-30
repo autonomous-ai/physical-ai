@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Host test for arm-zero.sh: the whole script against five stand-in servos on a pseudo terminal, with stand-ins for systemctl, journalctl, fuser
 # and sleep. No lamp, no servo. An owner runs it alone, so what matters most is what it must NOT do: write to a servo when the arm lies otherwise
-# than it asks for, touch any other servo, or leave the lamp's body program stopped. For calibrating, a stand-in hand moves the joints.
+# than it asks for, touch any other servo, or leave the lamp's body program stopped. For calibrating, a stand-in hand moves the joints. The cases
+# "for a program" run it with --json, as lampOS does for the app: they read its lines and write finish and cancel.
 #
 #   python3 arm-zero-test.py
 import concurrent.futures, hashlib, json, os, pty, random, select, signal, socket, subprocess, sys, tempfile, threading, time, tty
@@ -23,7 +24,7 @@ class Bus(threading.Thread):
         super().__init__(daemon=True); self.limits = limits
         self.zero = dict(zero or ZERO); self.raw = {i: (reads[i] + self.zero[i]) % 4096 for i in reads}; self.fault = fault
         self.torque = {i: 1 for i in reads}; self.lock = {i: 1 for i in reads}; self.writes = []; self.rnd = random.Random(7); self.t0 = time.time()
-        self.angle = {i: 0 for i in reads}; self.asked = threading.Event(); self.slip = 0
+        self.angle = {i: 0 for i in reads}; self.asked = threading.Event(); self.gone = threading.Event(); self.slip = 0
         self.master, slave = pty.openpty(); tty.setraw(slave); self.port = os.ttyname(slave); self.slave = slave; self.on = True
 
     def value(self, i, a):
@@ -117,8 +118,10 @@ def mouth(path, how, heard):
     threading.Thread(target=serve, daemon=True).start(); return door
 
 
-def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0, hand=None, seconds="60", say="", records=(), limits=LIMITS):
-    """One run of the script. What it said, its exit code, the bus after it, and what it asked of systemctl."""
+def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0, hand=None, seconds="60", say="", records=(), limits=LIMITS, app=False, term=0, hangup=0):
+    """One run of the script. What it said, its exit code, the bus after it, and what it asked of systemctl. app: it is run for a program (--json),
+    and `enter` writes finish, or the word it is given; term: SIGTERM to all of it after so many seconds; hangup: the program is gone after so many,
+    or once it has said finish."""
     bus = Bus({**READS, **reads}, zero, fault, limits); bus.start(); when = {}
     with tempfile.TemporaryDirectory() as d:
         etc = d + ("/etc/pai/body" if names == "pai" else "/etc/lampOS/body"); os.makedirs(etc); os.makedirs(d + "/var/lib/lampos-update"); os.makedirs(d + "/var/lib/lamp-test"); os.makedirs(d + "/bin")
@@ -133,9 +136,9 @@ def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai",
                     while os.read(km, 256): pass
                 except OSError: pass
             threading.Thread(target=echo, daemon=True).start()
-            def enter():
-                try: os.write(km, b"\n")
-                except OSError: pass      # the script has ended already
+            def enter(word="finish"):
+                try: os.write(r.stdin.fileno(), (word + "\n").encode()) if app else os.write(km, b"\n")
+                except (OSError, ValueError): pass      # the script has ended already
             threading.Thread(target=hand, args=(bus, enter), daemon=True).start()
         elif answer is not None: open(keyboard, "w").write(answer + "\n")
         stub = {"systemctl": f'echo "$@" >> {d}/calls\n[ "$1" = is-active ] || exit 0\ncase $2 in *-body) echo {body} ;; *) echo inactive; exit 3 ;; esac',
@@ -148,13 +151,21 @@ def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai",
         os.makedirs(d + "/var/lib/lamp-test/prompts")
         for t in records: open(d + "/var/lib/lamp-test/prompts/say-%s.wav" % hashlib.sha1(t.encode()).hexdigest()[:12], "w").write(t)
         open(d + "/bin/aplay", "w").write(f'#!/bin/bash\nshift 3; for f; do cat "$f"; echo; done >> {d}/played\n'); os.chmod(d + "/bin/aplay", 0o755)
-        r = subprocess.Popen(["bash"] + (["-s", "calibrate"] if hand else []), stdin=open(HERE + "/arm-zero.sh"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, start_new_session=True,
+        bus.env = {"PATH": d + "/bin:" + os.environ["PATH"], "LAMP_ROOT": d, "ARM_ZERO_PORT": bus.port, "ARM_ZERO_TTY": d + "/none" if app else keyboard, "ARM_ZERO_WAIT": "30", "ARM_ZERO_MOVE_S": seconds}; bus.calls = d + "/calls"
+        how = ["bash", HERE + "/arm-zero.sh"] + (["calibrate"] if hand else ["quick"] if app == "quick" else []) + ["--json"] if app else ["bash"] + (["-s", "calibrate"] if hand else [])
+        r = subprocess.Popen(how, stdin=subprocess.PIPE if app else open(HERE + "/arm-zero.sh"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, start_new_session=True,
                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),      # a test started in the background ignores Ctrl-C
-                             env={"PATH": d + "/bin:" + os.environ["PATH"], "LAMP_ROOT": d, "ARM_ZERO_PORT": bus.port, "ARM_ZERO_TTY": keyboard, "ARM_ZERO_WAIT": "30", "ARM_ZERO_MOVE_S": seconds})
+                             env=bus.env)
         if interrupt:
             time.sleep(interrupt); os.killpg(r.pid, signal.SIGINT)      # Ctrl-C goes to all of it
+        if term:
+            def terminate():
+                if r.poll() is None: os.killpg(r.pid, signal.SIGTERM)
+            threading.Timer(term, terminate).start()
         stuck = threading.Timer(120, r.kill); stuck.start(); out = ""
-        for line in r.stdout:                                              # and where the hand had each joint when it was said
+        if hangup:                                                         # both its ends closed: nobody reads it, and nobody says anything more
+            bus.gone.wait(60) if hangup == "finish" else time.sleep(hangup); out = os.read(r.stdout.fileno(), 65536).decode(); r.stdin.close(); r.stdout.close()
+        for line in () if hangup else r.stdout:                            # and where the hand had each joint when it was said
             out += line; when[line.strip()] = dict(bus.angle)
         r.wait(); stuck.cancel()
         if door: door.close()
@@ -162,6 +173,7 @@ def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai",
         calls = open(d + "/calls").read() if os.path.exists(d + "/calls") else ""
         record = open(d + "/var/lib/lamp-test/factory.env").read(); log = d + "/var/lib/lamp-test/arm-zero.log"; log = open(log).read() if os.path.exists(log) else ""
     bus.on = False; bus.join(); os.close(bus.master); os.close(bus.slave)
+    if app: bus.said = [json.loads(line) for line in out.splitlines()]     # every line of it, or this fails
     return dict(when=when, heard=heard, played=played, out=out, code=r.returncode, bus=bus, calls=calls, record=record, log=log, eeprom=[w for w in bus.writes if w[1] in (31, 55)])
 
 
@@ -171,6 +183,14 @@ def loose(r):
 
 
 bad = []
+
+
+def second(bus, enter):
+    """While the arm is loose in somebody's hands, a second phone starts the quick repair: it must not start the lamp's body under those hands."""
+    if not bus.asked.wait(60): return
+    time.sleep(1); move(bus, 3, 700)
+    r = subprocess.run(["bash", HERE + "/arm-zero.sh", "--json"], env=bus.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    bus.second = (r.returncode, r.stdout, open(bus.calls).read()); move(bus, 3, 0); video(bus, enter)
 
 
 def check(name, ok, r):
@@ -236,6 +256,23 @@ CASES = {
     "by hand: a wrist that the factory turned further": dict(reads={2: 1057}, limits={**LIMITS, 4: (380, 3727)}, hand=video),
     "by hand: Ctrl-C": dict(reads={2: 1057}, interrupt=9, hand=video),
     "by hand: a hand still on it": dict(reads={2: 1057}, seconds="22", hand=lambda b, e: (video(b, e), [move(b, 2, k % 2 * 40, 60) for k in range(40)])),
+    "for a program: the quick repair": dict(reads={2: 1057}, app=True),
+    "for a program: quick, by its name": dict(reads={2: 1057}, app="quick"),
+    "for a program: quick, already right": dict(app=True),
+    "for a program: quick, the arm not down": dict(reads={2: 1057 + 114}, app=True),
+    "for a program: an update under way": dict(reads={2: 1057}, app=True, files=["/var/lib/lampos-update/journal.json"]),
+    "for a program: the servo keeps its old number": dict(reads={2: 1057}, fault="keeps", app=True),
+    "for a program: the body fails": dict(reads={2: 1057}, body="failed", journal="pai-body failed: no answer", app=True),
+    "for a program: by hand": dict(reads={2: 1057, 3: 2049, 5: 2007}, hand=video, app=True, say="speaks"),
+    "for a program: by hand, nothing off": dict(hand=video, app=True),
+    "for a program: finish too early": dict(reads={2: 1057}, app=True, hand=lambda b, e: (video(b, e, joints=(3, 2)), time.sleep(1), video(b, e, joints=(1, 4, 5)))),
+    "for a program: not folded, then to the side, then right": dict(reads={2: 1057}, app=True, hand=lambda b, e: (video(b, e, end={2: 400}), time.sleep(5), move(b, 2, 0), move(b, 1, 700), e(), time.sleep(5), move(b, 1, 0), e())),
+    "for a program: cancel": dict(reads={2: 1057}, app=True, hand=lambda b, e: (b.asked.wait(60), time.sleep(1), move(b, 3, 800), e("cancel"))),
+    "for a program: cancel while it looks": dict(reads={2: 1057}, app=True, hand=lambda b, e: (video(b, e), time.sleep(1), e("cancel"))),
+    "for a program: SIGTERM": dict(reads={2: 1057}, app=True, term=9, hand=video),
+    "for a program: it is gone": dict(reads={2: 1057}, app=True, hangup=6, seconds="12", hand=lambda b, e: video(b, lambda: 0)),
+    "for a program: it is gone after finish": dict(reads={2: 1057}, app=True, hangup="finish", hand=lambda b, e: (video(b, e), time.sleep(.5), b.gone.set())),
+    "for a program: a second one": dict(reads={2: 1057}, app=True, hand=second),
     "the body still waits": dict(reads={2: 1057}, journal="pai-body: found shoulder 2067 elbow 2047 head pitch 2004: x: it holds its arm and waits for a hand to bring it back"),
     "the body fails": dict(reads={2: 1057}, body="failed", journal="pai-body failed: no answer"),
 }
@@ -288,11 +325,38 @@ r = R["by hand: base 40 short, and resting there"]; check("by hand: a hand that 
 r = R["by hand: the factory stopped short of the head's end"]; check("by hand: a head that goes further than the factory took it is no fault", quarter(r) and {w[0] for w in r["eeprom"]} == {2}, r)
 r = R["by hand: a wrist that the factory turned further"]; check("by hand: a wrist that the factory turned further is no fault", quarter(r) and {w[0] for w in r["eeprom"]} == {2}, r)
 r = R["by hand: Ctrl-C"]; check("by hand, Ctrl-C with the arm in the hands: nothing written, and the arm stays loose", loose(r) and r["code"] == 130 and r["out"].count("Stopped. You can run it again") == 1, r)
+# --- run by a program, as lampOS does it for the app (--json)
+events = lambda r: [e["event"] for e in r["bus"].said]; last = lambda r: r["bus"].said[-1]
+put_right = lambda r: r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and r["bus"].value(2, 56) == 2067 and {w[0] for w in r["eeprom"]} == {2} and last(r) == {"event": "up"}
+held = lambda r: r["eeprom"] == [] and r["bus"].zero == ZERO and "stop pai-body" in r["calls"] and "start --no-block" not in r["calls"] and "SERVO_ZERO_SET" not in r["record"] and not any(r["bus"].torque.values())
+again = lambda r: r["eeprom"] == [] and r["bus"].zero == ZERO and "start --no-block pai-body" in r["calls"]
+SET = {"event": "set", "joint": "shoulder", "was": 1057, "now": 2067}
+for k in ("the quick repair", "quick, by its name"):
+    r = R["for a program: " + k]; check(f"for a program, {k}: nothing asked, a line for each step", put_right(r) and events(r) == ["set", "numbers", "starting", "up"] and r["bus"].said[0] == SET and r["bus"].said[1]["text"].startswith("For support: build 28786, 1 starts in 48 hours, base "), r)
+r = R["for a program: quick, already right"]; check("for a program: nothing to do is the last line, and the body runs again", r["code"] == 10 and events(r) == ["numbers", "nothing_to_do"] and again(r), r)
+r = R["for a program: quick, the arm not down"]; check("for a program: a refusal says why, and that the arm is not loose", r["code"] == 2 and events(r) == ["numbers", "refused"] and "does not read as one that lies folded" in last(r)["why"] and last(r)["loose"] is False and again(r), r)
+r = R["for a program: an update under way"]; check("for a program: an update under way, and no servo is touched", r["code"] == 2 and r["bus"].said == [{"event": "refused", "why": "The lamp is updating itself. Please try again in 15 minutes.", "loose": False}] and r["bus"].writes == [] and "stop pai-body" not in r["calls"], r)
+r = R["for a program: the servo keeps its old number"]; check("for a program: a number that isn't taken", r["code"] == 3 and events(r) == ["numbers", "refused"] and last(r)["why"] == "The servo did not take its new number, and has its old one again." and last(r)["loose"] is False and "start --no-block pai-body" in r["calls"], r)
+r = R["for a program: the body fails"]; check("for a program: set, but the arm did not start", r["code"] == 4 and events(r) == ["set", "numbers", "starting", "refused"] and last(r) == {"event": "refused", "why": "The number is set, but the arm did not start (failed).", "loose": False}, r)
+r = R["for a program: by hand"]; dones = [e for e in r["bus"].said if e["event"] == "done"]; words = " ".join(h["text"] for h in r["heard"])
+check("for a program: by hand, from loose to up", put_right(r) and events(r)[0] == "loose" and [e for e in events(r) if e != "waiting"][1:] == ["done"] * 5 + ["all_done", "set", "numbers", "starting", "up"], r)
+check("for a program: each joint once, with what is left", sorted(e["joint"] for e in dones) == sorted(NAMES.values()) and all(e["joint"] not in e["left"] for e in dones) and dones[-1]["left"] == [] and [len(e["left"]) for e in dones] == sorted((len(e["left"]) for e in dones), reverse=True), r)
+check("for a program: the lamp speaks of Done in the app, not of Enter or the screen", "Then take your hands off, and tap Done in the app." in words and "Enter" not in words and "screen" not in words, {**r, "out": words})
+r = R["for a program: by hand, nothing off"]; check("for a program: by hand, nothing off", r["code"] == 10 and events(r)[-3:] == ["all_done", "numbers", "nothing_to_do"] and again(r), r)
+r = R["for a program: finish too early"]; check("for a program: finish too early names what is left, and it goes on", put_right(r) and {"event": "again", "why": "not_done", "left": ["base", "wrist", "head"]} in r["bus"].said, r)
+r = R["for a program: not folded, then to the side, then right"]; w = [{k: v for k, v in e.items() if k != "event"} for e in r["bus"].said if e["event"] == "again"]
+check("for a program: not folded and not straight are said, and it goes on", put_right(r) and w == [{"why": "not_folded"}, {"why": "not_straight", "joint": ["base"]}], r)
+for k, code in (("cancel", 2), ("cancel while it looks", 2), ("SIGTERM", 130)):
+    r = R["for a program: " + k]; check(f"for a program, {k}: nothing written, the arm stays loose and the body off", held(r) and r["code"] == code and last(r) == {"event": "refused", "why": "cancelled.", "loose": True}, r)
+r = R["for a program: it is gone"]; check("for a program: it is gone with the arm in the hands: no finish, no cancel, and the body stays off when the time is up", held(r) and r["code"] == 2, r)
+r = R["for a program: it is gone after finish"]; check("for a program: it is gone after finish: the number is set and the body runs again", r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and "start --no-block pai-body" in r["calls"], r)
+r = R["for a program: a second one"]; two = getattr(r["bus"], "second", (None, "{}", "start"))
+check("for a program: a second one is refused, and does not start the body under the hands of the first", two[0] == 2 and json.loads(two[1]) == {"event": "refused", "why": "A calibration is already under way.", "loose": False} and "start" not in two[2] and put_right(r), {**r, "out": r["out"] + repr(two)})
 r = R["the body still waits"]; check("the body still waits for a hand: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (waits)" in r["out"], r)
 r = R["the body fails"]; check("the body fails: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (failed)" in r["out"], r)
 cut = open(HERE + "/arm-zero.sh").read(); cut = cut[:cut.rindex('main "$@"')]
 c = subprocess.run(["bash"], input=cut, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
 check("a download cut before its last line runs nothing", c.stdout == "", dict(out=c.stdout, code=c.returncode, bus=Bus(READS), eeprom=[], calls=""))
 if "-v" in sys.argv:
-    print("\n--- what the owner sees ---\n" + R["shoulder a quarter turn off"]["out"]); print("--- calibrating by hand ---\n" + R["by hand: shoulder a quarter turn off"]["out"])
+    print("\n--- a program reads ---\n" + R["for a program: by hand"]["out"]); print("\n--- what the owner sees ---\n" + R["shoulder a quarter turn off"]["out"]); print("--- calibrating by hand ---\n" + R["by hand: shoulder a quarter turn off"]["out"])
 print(f"\n{'all passed' if not bad else str(len(bad)) + ' FAILED: ' + '; '.join(bad)}"); sys.exit(bool(bad))
