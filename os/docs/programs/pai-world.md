@@ -114,11 +114,7 @@ No fixed bus service or action provided.
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/full_log.rs`, `os/crates/world/tests/program.rs`
 - From `os/` run `cargo test --locked -p pai-world --lib`.
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
 - **Scenes that check a topic it writes:** `act-dance-wait`, `door-phone`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `once-back`, `once-music`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`
-=======
-- **Scenes that check a topic it writes:** `act-dance-wait`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`, `two-both-lost`, `two-first-goes`, `two-one-goes`, `two-second-calls`, `two-talk-one-calls`
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
 
 <!-- /facts -->
 
