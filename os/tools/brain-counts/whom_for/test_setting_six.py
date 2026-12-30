@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from setting_six import CASES, day_files, report
+from setting_six import CASES, LOOK_BACK, day_files, report
 
 
 def setup():
@@ -82,6 +82,46 @@ class SettingSix(unittest.TestCase):
         self.check_report("unresolved voice alignment")
         self.bus.pop(0)
         self.check_report("expected exactly the six typed lines")
+
+    def test_look_back_keeps_call_but_not_its_text(self):
+        self.day[1]["words"]["text"] = "[nod] Private words. Here."
+        call = self.day[1]["words"]["calls"].pop()
+        facts = self.day[0]["facts"]
+        for row in self.day[3:5]:
+            row["facts"]["round"] = 3
+        self.day[4]["words"]["text"] = ""
+        def entry(what, **words):
+            return dict(by="mind", what=what, facts=dict(facts, round=2), words=words)
+        self.day.extend([entry("asked", messages=[dict(role="user", content=LOOK_BACK[0])]),
+                         entry("answered", text="Private model output", calls=[call]),
+                         entry("ended", sent="Private words. Here.")])
+        out = self.check_report("R2 look back, unspoken words=3")
+        self.assertIn("R2 called pace", out)
+        self.assertIn("R3 received pace", out)
+        self.assertIn("R1 voice words 1-3", out)
+        self.assertNotIn("unresolved voice alignment", out)
+        self.day[-3]["words"]["messages"][0]["content"] += " changed"
+        out = self.check_report("unresolved voice alignment")
+        self.assertIn("R3 received pace", out)
+        self.assertNotIn("R1 voice words 1-3", out)
+
+    def test_endings_never_guess(self):
+        row = dict(by="mind", what="ended", facts=self.day[0]["facts"], words=dict(sent="Different"))
+        self.day.append(row)
+        self.check_report("sent differs or ambiguous")
+        row["words"]["sent"] = "Private words. Here."
+        self.check_report("sent matches voice")
+        self.day.append(row)
+        self.check_report("sent differs or ambiguous")
+        row["withheld"] = True
+        self.check_report("unresolved ending or withheld")
+
+    def test_look_back_requires_the_internal_prompt(self):
+        self.day[0]["words"]["messages"] = [dict(role="user", content=LOOK_BACK[0])]
+        self.day[3]["words"]["messages"].append(dict(role="assistant", content=LOOK_BACK[1]))
+        self.assertNotIn("unspoken words", self.check_report("R1 voice words 1-2"))
+        self.day[3]["words"]["messages"][-1]["role"] = "user"
+        self.check_report("R2 look back, unspoken words=1")
 
     def test_gzip_and_private_output(self):
         with tempfile.TemporaryDirectory() as folder:

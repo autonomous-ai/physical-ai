@@ -69,6 +69,26 @@ def measurement(data, kind):
     return " ".join([kind, state, f"effect={effect}", value(field("was"))+"->"+value(field("now")), *flags])
 
 
+# 8aaa132eab, mind/src/undone.rs::shown. These two complete internal prompts
+# identify calls-only rounds. Never infer one from the model's reply or user speech.
+_LOOK = (
+    " what was set before still runs, and what they asked of you before still stands."
+    " What they want done, or no longer want, and what you have just said you do, you do now, by its "
+    "function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it. If "
+    "there is nothing to do, answer: nothing."
+)
+LOOK_BACK = (
+    "What you have done with this so far: nothing. Your words have set, changed and ended nothing:" + _LOOK,
+    "What you have done with this so far is what you called above: it is done as its answer says, and "
+    "called again it would be done twice. Nothing else is done. Beyond it your words have set, changed and ended nothing:" + _LOOK,
+)
+
+
+def calls_only(n, messages):
+    return (n > 1 and bool(messages) and messages[-1].get("role") == "user"
+            and messages[-1].get("content") in LOOK_BACK)
+
+
 def trace(events, voices, local):
     if len(voices) != 1 or any(hidden(b) or b.get("cut") for b in voices):
         yield "unresolved voice"
@@ -77,9 +97,15 @@ def trace(events, voices, local):
     if not tokens(voice):
         yield "unresolved empty voice"
         return
-    asked, answered = {}, {}
+    asked, answered, sent = {}, {}, []
     for row in events:
         facts, words = row.get("facts") or row, row.get("words") or row
+        if row["what"] == "ended":
+            if hidden(row) or hidden(facts) or not isinstance(words, dict) or hidden(words):
+                yield "unresolved ending or withheld"
+                return
+            sent.append(tokens(words.get("sent")))
+            continue
         n = facts.get("round")
         target = asked if row["what"] == "asked" else answered
         if (not isinstance(n, int) or n in target or hidden(row) or hidden(facts)
@@ -95,12 +121,14 @@ def trace(events, voices, local):
         return
 
     spoken, report, calls = [], [], {}
+    spans = set()
     called = False
     for n in sorted(asked):
         # Only an actual tool input linked to this line's preceding call proves receipt.
         # A result row alone can precede the words without ever reaching the writer.
         tools = defaultdict(list)
-        for m in asked[n].get("messages", []):
+        messages = asked[n].get("messages", [])
+        for m in messages:
             if m.get("role") == "tool" and m.get("tool_call_id"):
                 tools[m["tool_call_id"]].append(obj(m.get("content")))
         for key, kind in calls.items():
@@ -112,9 +140,14 @@ def trace(events, voices, local):
         answer = answered[n]
         text = re.sub(r"\[[^\]]*\]", " ", answer.get("text") or "")
         start = len(spoken)+1
-        spoken.extend(tokens(text))
-        if len(spoken) >= start:
-            report.append(f"R{n} voice words {start}-{len(spoken)}")
+        if calls_only(n, messages):
+            # left_undone passes calls through, but consumes all Piece::Text itself.
+            report.append(f"R{n} look back, unspoken words={len(tokens(text))}")
+        else:
+            spoken.extend(tokens(text))
+            if len(spoken) >= start:
+                spans.add(len(report))
+                report.append(f"R{n} voice words {start}-{len(spoken)}")
         calls = {}
         ids = set()
         for call in answer.get("calls") or []:
@@ -127,13 +160,18 @@ def trace(events, voices, local):
                 called = True
                 calls[key] = kind
                 report.append(f"R{n} called {kind}")
-    if spoken != tokens(voice):
-        yield "unresolved voice alignment"
-        return
     if calls:
         report.append("no subsequent writer round")
     elif not called:
         report.append("no setting call")
+    actual = tokens(voice)
+    if sent:
+        report.append("sent matches voice" if sent == [actual] else "sent differs or ambiguous")
+    if spoken != actual or (sent and sent != [actual]):
+        yield f"unresolved voice alignment: projected={len(spoken)} voice={len(actual)} endings={len(sent)}"
+        # A tool receipt is still a fact. It doesn't locate the spoken claim.
+        yield from (line for i, line in enumerate(report) if i not in spans)
+        return
     yield from report
     if local:
         yield "voice "+json.dumps(voice)
@@ -205,13 +243,14 @@ def report(bus, day, local=False):
     events = defaultdict(list)
     line_rows = 0
     for r in day:
-        if r.get("by") in ("mind", "talker") and r.get("what") in ("asked", "answered"):
+        if r.get("by") in ("mind", "talker") and r.get("what") in ("asked", "answered", "ended"):
             f = r.get("facts") or r
             if f.get("cause") == "line":
-                line_rows += 1
+                line_rows += int(r["what"] != "ended")
                 if f.get("cause_id") in typed:
                     events[f["cause_id"]].append(r)
-    yield f"day line round records={line_rows} linked typed lines={len(events)}"
+    matched = sum(any(e["what"] != "ended" for e in group) for group in events.values())
+    yield f"day line round records={line_rows} linked typed lines={matched}"
     for key, case in zip(typed, CASES):
         yield case["id"]+" "+case["kind"]
         yield "  "+companions(key, decisions[key], typed, heard, withheld)
