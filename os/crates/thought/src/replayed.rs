@@ -414,7 +414,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     Some(event) if event.kind != WorldEventKind::Outcome => {
                         arrived |=
                             matches!(event.kind, WorldEventKind::Arrived | WorldEventKind::Known);
-                        if pai_thought::weigh::always(event.kind) {
+                        if pai_thought::weigh::always(event.kind)
+                            || event.kind == WorldEventKind::ConversationOver
+                        {
                             kinds.push(named(&event.kind));
                         }
                         happened(&event, false, &mut fresh);
