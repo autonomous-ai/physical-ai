@@ -104,6 +104,8 @@ pub enum Turned {
     AsTheyBegan,
     /// They faced it before that too.
     Already,
+    /// They didn't look at it: by their eyes where those were read, else by their head ([`pai_msgs::Face::turned_to_lamp`]).
+    /// Whoever faces it and reads their screen is here too, so it isn't told as turned away.
     Away,
 }
 
@@ -644,7 +646,7 @@ fn told_with(heard: &Heard, voices: &mut Voices) -> String {
         None => "",
         Some(Turned::AsTheyBegan) => "The one who spoke turned to you as they began.\n",
         Some(Turned::Already) => "The one who spoke was facing you before they spoke too.\n",
-        Some(Turned::Away) => "The one who spoke is turned away from you.\n",
+        Some(Turned::Away) => "The one who spoke wasn't looking at you.\n",
     });
     text.push_str("Said before, oldest first:\n");
     let mut before: Vec<&Before> = heard.before.iter().collect();
@@ -2071,7 +2073,7 @@ mod tests {
                 }
                 let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
                 assert_eq!(heard.turned, turned, "gone: {gone}");
-                assert!(!told(&heard).contains("turned away"));
+                assert!(!told(&heard).contains("looking at you"));
             }
         }
         // They look at it as the line ends, too short for a turn of its own: that is no word of how they stood before.

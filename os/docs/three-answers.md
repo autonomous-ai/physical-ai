@@ -50,7 +50,7 @@ It goes from the sense's message to the text that the decision reads, not to a f
 
 | | yes | no | couldn't tell | corrected |
 |---|---|---|---|---|
-| turned | "was facing you" | "is turned away from you" | no word about it | from couldn't tell to away: the new one, once |
+| turned | "was facing you" | "wasn't looking at you" | no word about it | from couldn't tell to away: the new one, once |
 | who said it (on the line; the judge's words wait for the count) | `face` | `nobody_in_view`, and who it wasn't | absent | the lips read after the line's end: the new one |
 | drinking | "You last saw them drink 5 min ago" | "You have not seen them drink …, in which your eyes were on them for 25 min in all" | "… for 1 min in all" | – |
 
