@@ -219,13 +219,12 @@ if __name__ == "__main__":
         credited = {}
         tell(*count(kinds(found, named, credited=credited), out))
         since = sees.clock("--from", "2026-01-01 00:00")
-        show = lambda at: f"{sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE):%d., %H:%M:%S}"  # noqa: E731
         inside = lambda at: at >= since and not any(a <= at < b for a, b in out)  # noqa: E731
         came = who_came(found, named, pages(sys.argv[1]))
-        print("\nEach who came or left, whether a face was in view within a minute of it (of the last sign of them, for who left), and the first thought of its occasion; none where a talk or a sound went before:\n\n| when | | a face | its occasion began |\n|---|---|---|---|")
-        for at, kind, face in came:
-            if inside(at):
-                print(f"| {show(at)} | {kind} | {'yes' if face else 'no'} | {show(credited[at]) if at in credited else '-'} |")
+        print("\nEach who came or left, whether a face was in view within a minute of it (of the last sign of them, for who left), and the first thought of its occasion; none where a talk or a sound went before:\n\n| | | a face | its occasion began, seconds after |\n|---|---|---|---|")
+        # By number and not by the clock: the prints are public.
+        for n, (at, kind, face) in enumerate((one for one in came if inside(one[0])), 1):
+            print(f"| {n} | {kind} | {'yes' if face else 'no'} | {f'{(credited[at] - at) / 1_000:.0f}' if at in credited else '-'} |")
         seen = {at for at, _, face in came if face}
         its = [at for at, first in credited.items() if inside(first)]
         print(f"\n**{sum(at in seen for at in its)} of the {len(its)} occasions with a face in view.** One without is a case only if somebody in the room says so.")
