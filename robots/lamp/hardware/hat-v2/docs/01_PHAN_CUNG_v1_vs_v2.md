@@ -83,5 +83,6 @@ Sau khi sửa mới được dùng lại ENA_PWR làm output (service giữ `gpi
 
 ### 3.6 Khác
 
-- Net TOUCH2 (PD4) và encoder (PD6/PD7/PL13) không dùng nữa. Có thể bỏ ở PCB sau, hoặc để làm chân dự phòng.
+- Encoder (PD6/PD7/PL13) không dùng nữa. Có thể bỏ ở PCB sau, hoặc để làm chân dự phòng.
+- Net TOUCH2 (PD4) cũng không dùng, nhưng IC touch ở đầu đèn vẫn kéo nó xuống LOW theo xung ngắn: cấm lái, và nên bỏ ở PCB sau.
 - Touch ở đầu đèn **active‑LOW**. Kiểm tra TTP223 cấp **3.3V**: nếu cấp 5V thì mức logic sẽ làm hỏng GPIO của OPi.

@@ -44,7 +44,7 @@ fn state_served(root: &Path, folder: &Path) -> PathBuf {
         pai_skills::kept::SKILLS_STATE,
         pai_skills::kept::SKILLS_STATE_TYPE,
     );
-    pai_skills::kept::serve(state, root.to_path_buf()).unwrap();
+    pai_skills::kept::serve(state, root.to_path_buf(), root.join("skills")).unwrap();
     let catalog = bound(
         pai_skills::catalog::SKILLS_CATALOG,
         pai_skills::catalog::SKILLS_CATALOG_TYPE,
@@ -188,6 +188,12 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let root = PathBuf::from(format!("/tmp/lcsc-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join(pai_skills::OFF_FILE),
+        "desk-tutor\nstretch-break\n",
+    )
+    .unwrap();
     let mut real = real(Some(skills::Places {
         // pai-skills answering `skills/state`, so `off` is a bool, and
         // `skills/catalog`, so the skills are listed (#10709).
@@ -223,6 +229,10 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     assert!(rows.iter().any(|row| row["off"] == false), "{reply}");
     for row in rows {
         let mut agreed: Vec<&str> = SKILL.iter().map(|(field, _)| *field).collect();
+        if let Some(section) = row.get("section") {
+            agreed.push("section");
+            assert!(section["group"].is_string() && section["order"].is_u64());
+        }
         agreed.sort();
         let mut got = fields_of(row);
         got.sort();
@@ -265,8 +275,21 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
         })),
         "{tutor}"
     );
-    // Core rows first, then the installed ones.
-    let groups: Vec<&str> = rows
+    // One section can contain both removable and built-in skills.
+    let ordered = rows.partition_point(|row| row.get("section").is_some());
+    assert_eq!(ordered, 21);
+    for (i, row) in rows[..ordered].iter().enumerate() {
+        assert_eq!(row["section"]["order"], i + 1);
+    }
+    assert_eq!(rows[0]["name"], "calendar");
+    assert_eq!(tutor["section"]["group"], "Help at your desk");
+    assert_eq!(tutor["off"], true);
+    assert_eq!(
+        fs::read_to_string(root.join(pai_skills::OFF_FILE)).unwrap(),
+        "desk-tutor\nstretch-break\n"
+    );
+    // Legacy cards still come in origin order after the ordered cards.
+    let groups: Vec<&str> = rows[ordered..]
         .iter()
         .map(|row| row["group"].as_str().unwrap())
         .collect();

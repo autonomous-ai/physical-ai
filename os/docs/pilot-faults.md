@@ -1,5 +1,7 @@
 # Supervised-pilot fault qualification
 
+> **Version note.** Reproduce these `pai-voice` checks only on the revision they describe. See [current virtual lamp checks](brain-v3-try.md).
+
 Agent 2, branch `lamp-a2-pilot-faults`, base `lamp-v2-chat` `e63f3152`. Main
 owns scheduling, integration and release. Canonical `e9bdcea28` adds only the
 reviewed Gemini Stop fence to this base; as Main agreed, the matrix stays on

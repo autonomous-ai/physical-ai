@@ -1538,6 +1538,16 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             );
         } else if let (Some(tried), Some(telling)) = (tried, migration_telling.as_mut()) {
             tell_migration(&config.on(&config.records), telling, tried, said);
+        } else if let Some(telling) = migration_telling.as_mut()
+            && lease.is_some()
+            && config.self_switch
+            && matches!(outcome, round::Outcome::Refused(_))
+            && !guard::pending(&config)
+        {
+            // The guard this process took for a job that has since ended
+            // keeps it from trying until it restarts: said, so a round that
+            // would have tried does not go untold. Nothing else changes.
+            telling.guard_held();
         }
         eprintln!("lamp-update: {outcome}");
         // A namespace restart midway through the job must observe the
@@ -2674,16 +2684,33 @@ mod migration_detail_tests {
     }
 
     /// Any other deferral is about the build the feed offers, and says a
-    /// fixed name, `other` for a reason with none, never the reason's text.
+    /// fixed name, `other` for a reason with none, never the reason's text;
+    /// and the line of lamp-update's source that wrote it, when one did.
     #[test]
     fn a_deferred_migration_says_only_fixed_names() {
-        for (why, detail) in [
-            ("21233 did not finish healthy", "stepup_failed"),
+        // `crates/update/src/<file>:<line>` of the line holding `needle`.
+        let line_of = |file: &str, needle: &str| {
+            let source =
+                std::fs::read_to_string(format!("{}/src/{file}", env!("CARGO_MANIFEST_DIR")))
+                    .unwrap();
+            let line = source
+                .lines()
+                .position(|line| line.contains(needle))
+                .unwrap();
+            format!(";at=crates/update/src/{file}:{}", line + 1)
+        };
+        for (why, detail, at) in [
+            (
+                "21233 did not finish healthy",
+                "stepup_failed",
+                line_of("legacy_21233.rs", "\"21233 did not finish healthy\""),
+            ),
             (
                 "HAT v2 reset kit present; rename held for its handoff",
                 "hatv2_hold",
+                line_of("migration/job.rs", "const HATV2_HELD"),
             ),
-            ("/var/lib/x did something new", "other"),
+            ("/var/lib/x did something new", "other", String::new()),
         ] {
             let status = deferred(why, false);
             let text = serde_json::to_string(&status).unwrap();
@@ -2698,7 +2725,7 @@ mod migration_detail_tests {
             assert_eq!(
                 last.reason.unwrap(),
                 format!(
-                    "switching;detail={detail};updater={}/{}",
+                    "switching;detail={detail}{at};updater={}/{}",
                     updater.level,
                     updater.sha12.unwrap()
                 )

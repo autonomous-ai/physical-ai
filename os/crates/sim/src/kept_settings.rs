@@ -38,6 +38,8 @@ struct Kept {
     reports: bool,
     /// None where they can't be kept.
     speech: Option<Speech>,
+    /// Its quiet night, none before anybody set one. Kept and answered here; the programs that go by it read the lamp's file.
+    night: Option<Option<pai_local_time::QuietWindow>>,
 }
 
 impl Kept {
@@ -46,6 +48,7 @@ impl Kept {
         by_voice: false,
         reports: true,
         speech: None,
+        night: None,
     };
 
     /// With the language and the voice kept too, or not.
@@ -66,6 +69,16 @@ impl Kept {
             .ok()
             .filter(|ask| ask.check().is_ok())
             .ok_or("bad_request")?;
+        if ask.name == pai_msgs::QUIET_AT_NIGHT {
+            let night = pai_local_time::QuietWindow::parse(&ask.value).map_err(|_| "not_kept")?;
+            let was = self.night.replace(night);
+            return Ok(json!(VoiceSetReply {
+                changed: was != Some(night),
+                was: was.map(|was| was.map_or_else(|| "off".to_owned(), |night| night.setting())),
+                value: ask.value,
+                note: None,
+            }));
+        }
         let (was, note) = if ask.name == pai_msgs::WATCHING_DESK {
             let on = ask.value == "on";
             let was = std::mem::replace(&mut self.watching, on);
@@ -247,6 +260,22 @@ mod tests {
             assert_eq!(kept.set(&value).unwrap()["changed"], true);
             assert_eq!(kept.set(&value).unwrap()["changed"], false);
             assert_eq!(kept.speech, Some(Speech { speed, ..first }));
+        }
+    }
+
+    #[test]
+    fn a_quiet_night_is_kept_and_so_is_none() {
+        let mut kept = Kept::FIRST;
+        for (value, was, changed) in [
+            ("23:00-08:00", None, true),
+            ("23:00-08:00", Some("23:00-08:00"), false),
+            ("off", Some("23:00-08:00"), true),
+        ] {
+            let told = kept.set(&ask(pai_msgs::QUIET_AT_NIGHT, value)).unwrap();
+            assert_eq!(
+                (told["was"].as_str(), told["changed"].as_bool()),
+                (was, Some(changed))
+            );
         }
     }
 

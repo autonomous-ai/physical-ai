@@ -3,6 +3,8 @@
 use pai_bus::{Bus, Notice, Publisher};
 use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
 use pai_name::{
+    asleep::Asleep,
+    beside, engine,
     follows::{Follows, Source},
     hear::Hearer,
     own,
@@ -16,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--bus-root ABSOLUTE_DIR]\n       pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
+const USAGE: &str = "usage: pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--bus-root ABSOLUTE_DIR] [--pair ABSOLUTE_DIR --pair-runtime ABSOLUTE_FILE [--pair-threads 1|2]]\n       pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
@@ -28,6 +30,10 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
                 much later than the one before, so a name between two steps of 80 ms is
                 scored where it lies (#694); the models' work grows as many times (80)
   --bus-root    the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
+  --pair        a directory holding the pair's files: it hears beside the three models, and only
+                the journal tells what it heard
+  --pair-runtime  ONNX Runtime's library, which runs the pair
+  --pair-threads  1 or 2 for its larger model (2)
 
 It listens to MICROPHONE/audio and publishes each hearing on name/heard: from its first
 sign, again each time it is surer, and once more when it is over. How it is goes on diagnostics.
@@ -63,6 +69,9 @@ struct Arguments {
     /// `--step-ms`: the grids a step's score is the highest of (`hear::Grids`).
     step_ms: usize,
     bus: Option<PathBuf>,
+    /// The pair beside, silent: its files' folder and ONNX Runtime's library.
+    /// And the threads its larger model reckons on.
+    pair: Option<(PathBuf, PathBuf, usize)>,
 }
 
 fn absolute(option: &str, value: &str) -> Result<PathBuf, String> {
@@ -76,6 +85,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
     let (mut models, mut microphone, mut least, mut bus) = (None, None, None, None);
     let mut name_model = None;
     let mut step_ms = None;
+    let (mut pair, mut pair_runtime, mut pair_threads) = (None, None, None);
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
             return Ok(None);
@@ -87,6 +97,9 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
             "--models" => models.replace(absolute(&option, &value)?).is_some(),
             "--name-model" => name_model.replace(absolute(&option, &value)?).is_some(),
             "--bus-root" => bus.replace(absolute(&option, &value)?).is_some(),
+            "--pair" => pair.replace(absolute(&option, &value)?).is_some(),
+            "--pair-threads" => pair_threads.replace(threads_of(&value)?).is_some(),
+            "--pair-runtime" => pair_runtime.replace(absolute(&option, &value)?).is_some(),
             "--microphone" => {
                 if !Audio::TOPICS
                     .iter()
@@ -112,7 +125,15 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         }
     }
     let step_ms = step_ms.unwrap_or(80);
+    let pair = match (pair, pair_runtime) {
+        (Some(models), Some(runtime)) => {
+            Some((models, runtime, pair_threads.unwrap_or(engine::THREADS)))
+        }
+        (None, None) => None,
+        _ => return Err("--pair and --pair-runtime go together".into()),
+    };
     Ok(Some(Arguments {
+        pair,
         name_model,
         models: models.ok_or("--models is required")?,
         microphone: microphone.unwrap_or_else(|| "mic2".to_owned()),
@@ -120,6 +141,14 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         step_ms,
         bus,
     }))
+}
+
+/// `--pair-threads`: one, or one for each of the name's two cores.
+fn threads_of(value: &str) -> Result<usize, String> {
+    let threads = value.parse().ok();
+    threads
+        .filter(|threads| [1, 2].contains(threads))
+        .ok_or_else(|| "--pair-threads is 1 or 2".into())
 }
 
 /// `--step-ms`'s step: one of `hear::STEPS_MS`.
@@ -215,15 +244,21 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let topic = format!("{}/audio", arguments.microphone);
     let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
+    // A lamp put to sleep hears its name: the same microphone, said for this program alone. At most one of the two
+    // comes at a time, so it waits on the one that came last.
+    let mut asleep = bus.subscribe_typed(Audio::SLEEP_TOPIC, NAME, Audio::TYPE)?;
+    let mut sleeps = false;
+    let mut slept = Asleep::new(&bus, NAME, log)?;
     let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
     let mut health: Publisher =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
     log(&format!(
-        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} quiet_below=off step_ms={} embedding={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
+        "started models={} loaded_ms={} listening_to={topic} asleep={} least={} quiet_below=off step_ms={} embedding={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
         arguments.models.display(),
         loaded.as_millis(),
+        Audio::SLEEP_TOPIC,
         arguments.least,
         arguments.step_ms,
         // Shared: the second model's layers once a frame for all the grids
@@ -234,6 +269,19 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         },
         bus.root().display(),
     ));
+    // The pair beside: it is given what this hears, and never waited for.
+    let pair = arguments.pair.clone().map(|(models, runtime, threads)| {
+        let bus = bus.root().to_owned();
+        beside::start(
+            beside::Options {
+                models,
+                runtime,
+                bus,
+                threads,
+            },
+            log,
+        )
+    });
     let mut telling = Telling::new(arguments.least);
     // Whatever the switches are: a missed call shows how near it came.
     let mut under_bars = UnderBars::new(arguments.least);
@@ -257,7 +305,21 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         pai_bus::monotonic_us().saturating_sub(ago_us)
     };
     loop {
-        let message = sound.recv(Duration::from_millis(100))?;
+        let wait = Duration::from_millis(100);
+        let (last, other) = match sleeps {
+            false => (&mut sound, &mut asleep),
+            true => (&mut asleep, &mut sound),
+        };
+        let message = match other.recv(Duration::ZERO)? {
+            Some(message) => {
+                sleeps = !sleeps;
+                if !sleeps {
+                    slept.opens();
+                }
+                Some(message)
+            }
+            None => last.recv(wait)?,
+        };
         let now = Instant::now();
         voice.read();
         // Behind, it hears sound that waited in its queue. What it hears is
@@ -267,6 +329,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             counted.behind = counted.behind.max(behind);
         }
         let made = now.checked_sub(behind).unwrap_or(now);
+        if let (Some(pair), Some(message)) = (&pair, &message) {
+            let _ = pair.try_send(message.into());
+        }
         for notice in sound.notices() {
             match notice {
                 Notice::SourceGone => {
@@ -308,6 +373,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     );
                     let lost = follows == Follows::Lost;
                     if follows != Follows::On {
+                        slept.forget();
                         counted.lost += u64::from(lost);
                         hearer.forget();
                         telling.cut(made, &mut news);
@@ -321,6 +387,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
                     loudness.add(&block);
+                    // Awake the ear hears it all for itself.
+                    if sleeps {
+                        slept.hears(&block, message.header.at_us);
+                    }
                     let began = Instant::now();
                     match hearer.hear(&block) {
                         Ok(quiet::Heard { scores }) => {
@@ -370,6 +440,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             let own = its_own(&name);
             if !own {
                 let _ = heard.publish_json(at_us(now), &name);
+                if sleeps {
+                    slept.heard(&name, at_us(now));
+                }
             }
             if name.rising {
                 continue;
@@ -693,6 +766,30 @@ fn main() -> ExitCode {
             }
         };
     }
+    // Started by itself, for the pair (`beside.rs`).
+    if let [command, models, runtime, bus, threads] = given.as_slice()
+        && command == "beside"
+        && let Ok(threads) = threads.parse()
+    {
+        let (models, runtime, bus) = (models.into(), runtime.into(), bus.into());
+        return match beside::run(
+            &beside::Options {
+                models,
+                runtime,
+                bus,
+                threads,
+            },
+            log,
+        ) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err((why, again)) => {
+                log(&format!(
+                    "the pair can't listen, the ear hears alone: {why}"
+                ));
+                ExitCode::from(if again { 1 } else { beside::REFUSED })
+            }
+        };
+    }
     let arguments = match parse(given.into_iter()) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {
@@ -756,6 +853,12 @@ mod tests {
         let check = check_options(&args).unwrap();
         assert_eq!(live.name_model, Some(PathBuf::from("/other/robot.onnx")));
         assert_eq!(check.name_model, live.name_model);
+        assert_eq!(live.pair, None);
+        assert!(of("--models /m --pair /p").is_err());
+        let with = of("--models /m --pair /p --pair-runtime /r.so")
+            .unwrap()
+            .unwrap();
+        assert_eq!(with.pair, Some(("/p".into(), "/r.so".into(), 2)));
         assert_eq!(check.files, &["a.wav"]);
         for bad in [
             "--name-model",
@@ -865,6 +968,7 @@ mod tests {
         assert_eq!(
             of("--models /opt/pai/name/models").unwrap().unwrap(),
             Arguments {
+                pair: None,
                 name_model: None,
                 models: "/opt/pai/name/models".into(),
                 microphone: "mic2".into(),
@@ -878,6 +982,7 @@ mod tests {
                 .unwrap()
                 .unwrap(),
             Arguments {
+                pair: None,
                 name_model: None,
                 models: "/m".into(),
                 microphone: "mic1".into(),

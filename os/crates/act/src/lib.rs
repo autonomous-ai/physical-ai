@@ -99,11 +99,9 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
 /// Who says `voice/phrase` (each marked phrase as it begins to sound, and each speech as it ends) and `voice/line`:
-/// `pai-speak`, and `pai-voice` until it goes, which alone says `voice/now`. Only one of them runs.
-pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] = &[
-    pai_bus::Writer::new("pai-voice.service", "root"),
-    pai_bus::Writer::new("pai-speak.service", "pai"),
-];
+/// `pai-speak`.
+pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-speak.service", "pai")];
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {
@@ -432,6 +430,8 @@ pub struct Act {
     other_plays: bool,
     /// `body/now`, when last read: the ask whose move plays.
     plays_at: Option<(u64, Option<String>)>,
+    /// When the body first said of the ask it plays now that it does, by the body's own stamp.
+    plays_since: Option<(String, u64)>,
     /// The last person's stop read: each is acted on once. None until the
     /// first is read.
     stopped: Option<String>,
@@ -615,6 +615,7 @@ impl Act {
             reflex_at: None,
             other_plays: false,
             plays_at: None,
+            plays_since: None,
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
@@ -1764,6 +1765,9 @@ impl Act {
             in_need: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
                 .and(self.world_seen.as_ref())
                 .is_none_or(|world| world["signals"]["in_need_us"].is_u64()),
+            quiet_night: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
+                .and(self.world_seen.as_ref())
+                .is_some_and(|world| world["quiet_hours"] == true),
             nobody: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
                 .and(self.world_seen.as_ref())
                 .is_some_and(fold::nobody),
@@ -1817,6 +1821,12 @@ impl Act {
                     if let Some(ask) = &plays.ask {
                         self.turns.began(ask, now_us);
                     }
+                    let since = self.plays_since.take();
+                    self.plays_since = (plays.ask.clone()).map(|ask| {
+                        since
+                            .filter(|(before, _)| *before == ask)
+                            .unwrap_or((ask, message.header.at_us.min(now_us)))
+                    });
                     self.plays_at = Some((now_us, plays.ask));
                 }
                 Err(error) => (self.note)(format!("body/now not read: {error}")),
@@ -2261,6 +2271,7 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
         forgot_us: None,
         drawn: None,
         piece: Some(pai_msgs::TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: id.clone(),
             n: 1,
@@ -5443,6 +5454,10 @@ mod tests {
             assert_eq!(act.gate(10 + STALE_US).in_need, in_need);
             assert!(act.gate(11 + STALE_US).in_need, "the world is late");
         }
+        for quiet in [true, false] {
+            act.world_seen = Some(json!({"quiet_hours": quiet}));
+            assert_eq!(act.gate(10).quiet_night, quiet);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -6273,6 +6288,7 @@ mod tests {
             cause: None,
             what: None,
             since_us: 1,
+            beat: None,
         };
         assert!(heard.recv(Duration::ZERO).unwrap().is_some(), "the voice's");
         for (id, why) in [

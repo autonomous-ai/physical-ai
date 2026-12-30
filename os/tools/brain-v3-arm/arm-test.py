@@ -598,6 +598,7 @@ class OnTheLamp(unittest.TestCase):
         result = self.run_script("back", take=("pai-body",), home=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("activating", result.stderr)
+        self.assertEqual(result.stderr.count("The arm is still starting, stay clear."), 1)
         self.assertIn("Keep clear", result.stderr)
         self.assertTrue(os.path.isfile(self.at("mark/found")))
         self.assertFalse(os.path.islink(self.at("run/pai-body.service")))
@@ -1008,6 +1009,10 @@ class OnTheLamp(unittest.TestCase):
         self.assertIn("pai-thought: no step in the journal yet\n", self.good("check").stdout)
         self.journal("pai-thought: its model can't be reached: HTTP 503")
         self.assertIn("B is not fully on: the stream can't reach its model\n", self.run_script("check").stderr)
+        # After a power cut it is up before the network, and its first answered step takes that back.
+        self.journal("pai-thought: its model can't be reached: no answer in time", "pai-thought: its model answers by now")
+        self.assertIn("pai-thought: its model answers by now\n", self.good("check").stdout)
+        self.journal("pai-thought: its model can't be reached: HTTP 503")
         self.systemctl("stop", "pai-thought")
         self.assertIn("B is not fully on: pai-thought is not running; its last word: "
                       "pai-thought: its model can't be reached: HTTP 503\n", self.run_script("check").stderr)
@@ -1019,6 +1024,8 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(checked.returncode, 1)
         self.assertIn("pai-mind: its model can't be reached: HTTP 503\n", checked.stdout)
         self.assertIn("B is not fully on: the mind can't reach its model\n", checked.stderr)
+        self.journal("pai-mind: its model can't be reached: no connection", "pai-mind: its model answers by now")
+        self.assertIn("pai-mind: its model answers by now\n", self.good("check").stdout)
 
     def test_a_mind_whose_start_left_the_journal_is_read_by_its_newest_answer(self):
         """A lamp's journal keeps under an hour: on a mind up longer, its start's word on the

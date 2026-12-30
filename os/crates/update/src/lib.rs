@@ -67,6 +67,7 @@ pub mod round;
 pub mod sdk_tree;
 mod sdk_unit;
 mod setup_lifecycle;
+mod site;
 pub mod status;
 pub mod switches;
 pub mod tap_install;

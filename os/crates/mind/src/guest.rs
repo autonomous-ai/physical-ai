@@ -7,7 +7,7 @@
 use crate::for_me::{To, first_word_of, quoted};
 use crate::model::{A_WORD, Ask, Piece};
 use crate::moment::quiet;
-use crate::{Mind, ago, clock, lately};
+use crate::{Mind, ago, clock};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
 use serde_json::Value;
@@ -24,6 +24,8 @@ const CANT_WAIT: &str = include_str!("guest-wait.md");
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
 /// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
 const IN_DANGER: &str = include_str!("need-danger.md");
+/// What the two of [`Mind::is_danger`] are called.
+pub(crate) const A_DANGER: &str = "whether it is a danger";
 const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
 
 /// Whom a line was said to, as the question is told it. None of what no person said.
@@ -63,10 +65,16 @@ impl Talk {
 pub(crate) struct Guest {
     /// Why they are left unsaid.
     pub(crate) quiet: Option<&'static str>,
-    /// They can't wait, by the model's clear word: a warning, and no remark.
+    /// They can't wait, by the model's clear word.
     pub(crate) cant_wait: bool,
-    /// What the question about the wish heard, if the draft can still change its answer.
-    recheck: Option<String>,
+    /// They can wait, by its clear word. Without one nobody knows, and a warning stays one.
+    can_wait: bool,
+    /// Nobody talks to anybody else, so it was never asked whether they can wait.
+    nobody_talks: bool,
+    /// What others said, as the questions were told it.
+    said: String,
+    /// Asked of the wish alone: the finished words can still change the answer.
+    of_wish: bool,
 }
 
 /// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
@@ -86,24 +94,27 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         let said_to = entry.r#ref.as_deref().and_then(&to);
         // A "stop" or a "wait" is said to it too, though it opens no talk.
         let to_it = matches!(said_to, Some(To::Lamp | To::Stop | To::Wait));
-        if entry.at_us <= forgot_us
-            || to_it
-            || lately::said_to_it(entry, heard, &list) == Some(true)
-        {
+        if entry.at_us <= forgot_us || to_it || list.to_the_lamp(entry) == Some(true) {
             break;
         }
         let words = heard.words.as_deref().filter(|_| !heard.care);
         let whom = whom(said_to);
         // Until the judge has spoken, nobody says it wasn't to the lamp. It has once the model took it for somebody else's,
         // though it is seen first whether they answer it.
-        let judged = said_to.is_some_and(To::for_others)
-            || lately::said_to_it(entry, heard, &list).is_some();
+        let judged = said_to.is_some_and(To::for_others) || list.to_the_lamp(entry).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
             lines.push((entry.at_us, whom, words.to_owned()));
         }
     }
     lines.reverse();
     (!lines.is_empty()).then_some(Talk(lines))
+}
+
+/// Whether both are so. The first that isn't ends it: a warning with its yes doesn't wait for another answer (Rooms 16 on
+/// #13038, 28 Dec).
+async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>) -> bool {
+    let so = |it: bool| it.then_some(()).ok_or(());
+    tokio::try_join!(async { so(one.await) }, async { so(other.await) }).is_ok()
 }
 
 impl Mind {
@@ -185,14 +196,17 @@ impl Mind {
         checking: Option<Checking>,
     ) -> Guest {
         let Some(world) = self.world().await else {
-            let quiet = checking.map(|_| quiet::MODEL);
+            let quiet = checking.map(|_| quiet::NO_VERDICT);
             return Guest {
                 quiet,
                 ..Guest::default()
             };
         };
         let Some(talk) = self.their_talk(&world) else {
-            return Guest::default();
+            return Guest {
+                nobody_talks: true,
+                ..Guest::default()
+            };
         };
         let began = Instant::now();
         let told = talk.question(clock::now_us());
@@ -213,10 +227,10 @@ impl Mind {
         let why = match (goes_on.as_deref(), cant_wait.as_deref()) {
             (Some("no"), _) | (_, Some("yes")) => None,
             (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
-            _ => Some(quiet::MODEL),
+            _ => Some(quiet::NO_VERDICT),
         };
-        let recheck =
-            (asked_of_wish && why.is_some() && cant_wait.as_deref() == Some("no")).then_some(told);
+        let can_wait = cant_wait.as_deref() == Some("no");
+        let said = told;
         let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
             "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
@@ -224,7 +238,7 @@ impl Mind {
             told(&cant_wait),
             if why.is_none() {
                 "allowed"
-            } else if recheck.is_some() {
+            } else if asked_of_wish && can_wait {
                 "held for the draft"
             } else {
                 "left unsaid"
@@ -234,24 +248,27 @@ impl Mind {
         Guest {
             quiet: why,
             cant_wait: cant_wait.as_deref() == Some("yes"),
-            recheck,
+            can_wait,
+            said,
+            of_wish: asked_of_wish,
+            ..Guest::default()
         }
     }
 
     /// Only a remark held for their conversation can gain anything here.
     /// The draft may name a danger that the wish left out.
     pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
-        if let Some(said) = guest.recheck.take()
-            && Instant::now() < until
-        {
-            let answer = Self::guest_word(self.urgency(&said, words), until).await;
+        if std::mem::take(&mut guest.of_wish) && guest.can_wait && Instant::now() < until {
+            let answer = Self::guest_word(self.urgency(&guest.said, words), until).await;
             match answer.as_deref() {
                 Some("yes") => {
-                    guest.cant_wait = true;
+                    (guest.cant_wait, guest.can_wait) = (true, false);
                     guest.quiet = None;
                 }
                 Some("no") => {}
-                _ => guest.quiet = Some(quiet::MODEL),
+                // It could only have found a reason to speak at once. What was known before stands: told as nobody's verdict, a remark
+                // that waits for the end of their talk was lost, 7 of 12 on 29 December (#13122).
+                _ => guest.can_wait = false,
             }
             eprintln!(
                 "pai-mind: the finished words can't wait: {}",
@@ -259,6 +276,76 @@ impl Mind {
             );
         }
         guest
+    }
+
+    /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if it
+    /// can wait, as the `wish` has it and the finished `words` where they are others, and the words tell of no danger by
+    /// themselves either. Then it is a remark like any other. That other question is asked of what people said too, and
+    /// somebody's sore back made a warning of "Who is that?": six of fifteen remarks went into the middle of a talk (28 Dec, the
+    /// first day among people). Whether it can wait is asked of it too, and a danger that somebody had just named could, 3 times
+    /// of 20: with the words alone beside it, none of 60 remarks was a warning, and 19 of those 20 were (28 Dec, #13038).
+    /// Where nobody else talks none of that was asked, and "Are you okay?" went out as a warning that stops for nobody, over the
+    /// answer to it: there the finished `words` are asked about by themselves, after what was said `lately` (Reviewer 1 on #13080,
+    /// 29 Dec). Without an answer by `until` it is a warning.
+    pub(crate) async fn talks_over(
+        &self,
+        guest: impl Future<Output = Guest>,
+        wish: Option<&str>,
+        lately: &str,
+        words: &str,
+        until: Instant,
+    ) -> bool {
+        let can_wait = async {
+            let guest = guest.await;
+            if guest.nobody_talks {
+                return !self.is_danger(lately, words, until).await;
+            }
+            if !guest.can_wait {
+                return false;
+            }
+            let draft = async {
+                match wish == Some(words) {
+                    true => true,
+                    false => self.check_draft(guest, words, until).await.can_wait,
+                }
+            };
+            let means = format!("The lamp means to say: {}", quoted(words));
+            let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until);
+            both(draft, async { danger.await.as_deref() == Some("no") }).await
+        };
+        !tokio::time::timeout_at(until.into(), can_wait)
+            .await
+            .unwrap_or(false)
+    }
+
+    /// Somebody may be hurt, as another question has it, by what was `said` and what the lamp wishes to say. Whether that is such
+    /// a danger that it is said once more to whoever left it open: it can't wait, or the `wish` tells of one by itself. "Is everything
+    /// all right?" is none. That question alone called 5 of 40 small worries one; with these beside it 2 were, and 19 of 20 dangers
+    /// (28 Dec, #13038). Without an answer by `until` it is a danger.
+    pub(crate) async fn is_danger(&self, said: &str, wish: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(wish));
+        let wait = format!("Said:\n{said}\n{means}");
+        let danger = !both(
+            self.is_no_danger(CANT_WAIT, wait, until),
+            self.is_no_danger(IN_DANGER, means, until),
+        )
+        .await;
+        eprintln!("pai-mind: somebody may be hurt, and it is a danger: {danger}");
+        danger
+    }
+
+    async fn is_no_danger(&self, question: &str, asked: String, until: Instant) -> bool {
+        let ask = Ask::line(question.trim_end(), &asked, Vec::new()).of(A_DANGER, A_WORD);
+        let word = Self::guest_word(self.model.ask(ask), until).await;
+        word.as_deref() == Some("no")
+    }
+
+    /// The other way round: they can't wait. Over what others say goes only what may hurt somebody as well, by the finished
+    /// `words`: "The light over there flickers." couldn't wait either. Each of the two alone called one remark in sixty a
+    /// warning, both together none of 240 (Builder 4's count, 28 Dec). Without an answer by `until` it is a warning.
+    pub(crate) async fn may_hurt(&self, guest: &Guest, words: &str, until: Instant) -> bool {
+        let hurt = self.may_be_hurt(&guest.said, words, until).await;
+        !matches!(hurt, Ok(Some(word)) if word == "no")
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
@@ -275,6 +362,22 @@ impl Mind {
             if fits { "a danger's: said" } else { "kept" }
         );
         fits
+    }
+
+    /// Whether the lamp's own `words` may warn of a danger: in the quiet night its owner set it says nothing else by itself. No
+    /// answer is no "no": it is asked once more, and with none again they are said. One remark too many at night costs less than
+    /// a fire nobody is told of (the laptop team, 28 Dec).
+    pub(crate) async fn may_be_a_warning(&self, words: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(words));
+        let halfway = Instant::now() + until.saturating_duration_since(Instant::now()) / 2;
+        for until in [halfway, until] {
+            let ask = self.guest_ask(IN_DANGER, means.clone());
+            if let Some(danger) = Self::guest_word(ask, until).await {
+                return danger == "yes";
+            }
+        }
+        eprintln!("pai-mind: nobody can tell whether its words warn of a danger: they are said");
+        true
     }
 
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {
@@ -318,8 +421,12 @@ mod tests {
         if let Some(open) = open {
             heard["called"] = json!({"open": open});
         }
-        json!({"kind": "heard", "at_us": at_s * S, "since_us": at_s * S, "n": at_s, "ref": line,
-            "heard": heard})
+        let mut entry = json!({"kind": "heard", "at_us": at_s * S, "since_us": at_s * S, "n": at_s, "ref": line,
+            "heard": heard});
+        if let Some(open) = open {
+            entry["to_the_lamp"] = json!(open);
+        }
+        entry
     }
 
     fn of(entries: Vec<Value>, forgot_s: u64) -> Option<String> {
@@ -369,6 +476,10 @@ mod tests {
         // "Stop" was to the lamp: what was said before it is no talk it comes into.
         let mut stopped = talk();
         stopped.push(heard(99, "l-6", "Stop.", Some(false)));
+        stopped.last_mut().unwrap()["to_the_lamp"] = json!(true);
+        assert_eq!(of(stopped.clone(), 0), None);
+        // Nor when the mind has forgotten whom it was said to: the world keeps it.
+        stopped.last_mut().unwrap()["ref"] = json!("l-7");
         assert_eq!(of(stopped, 0), None);
     }
 }

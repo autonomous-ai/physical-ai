@@ -196,29 +196,21 @@ expression_back() {
   EXPRESSION_STOPPED=0
   "$SYSTEMCTL" start pai-expression || fail "could not start pai-expression again"
 }
-# pai-voice reads the privacy switch from pai-controls, and pai-ears may
-# listen only on the voice's lease (privacy-switch.md): with Controls stopped
-# under a listening voice, the conversation ends on an unreadable switch and
-# keeps the restart guard's mute (controls.md), so the voice, and the ears
-# with it, stay closed and the ring stops saying what it shows, even after a
-# restart (#2818 on lamp-52e6: ears/level and light/state as old as the touch
-# step's stop, and record.json.restart-guard left). So those of the two that
-# run are stopped before Controls is, a stop that releases the guard and
-# keeps a person's own mute, and started again once Controls is back, after
-# the step, however it or the script ends; the self-test still needs a fresh
-# read of each, so a dead microphone or ring still fails.
+# pai-gate owns the slide. Stop the running microphone readers and
+# the gate before stopping Controls. Restore just those that were active,
+# even after a failed step. Leave a person's own mute in place.
 LISTENERS='' LISTENERS_READ=0
 listeners_down() {
   [[ $LISTENERS_READ == 1 ]] && return 0
   LISTENERS_READ=1
   local unit
-  for unit in pai-voice pai-ears; do
+  for unit in pai-gate pai-sound pai-hear pai-ears; do
     [[ $("$SYSTEMCTL" is-active "$unit" 2>/dev/null) == active ]] && LISTENERS+=" $unit"
   done
   [[ -n $LISTENERS ]] || return 0
   # shellcheck disable=SC2086 # the unit names, one word each
   "$SYSTEMCTL" stop $LISTENERS || { fail "could not stop$LISTENERS before pai-controls"; return 1; }
-  say "stopped$LISTENERS while pai-controls is stopped, so the voice ends cleanly, not on a lost privacy switch"
+  say "stopped$LISTENERS while pai-controls is stopped, so listening ends cleanly, not on a lost privacy switch"
 }
 listeners_back() {
   LISTENERS_READ=0
@@ -574,7 +566,7 @@ stand_for_head() {
 }
 
 # The self-test reads each part from its running owner (selftest.md): the
-# microphones and the ring from pai-voice, the room's from pai-ears, the
+# microphones from pai-sound and the ring from pai-light, the room's from pai-ears, the
 # camera from pai-eyes, the pads from pai-controls, the servos from
 # pai-body, the air from pai-air. On a product lamp every one of them waits
 # for setup's marker, so on a lamp not set up the body never starts (lamp-52e6

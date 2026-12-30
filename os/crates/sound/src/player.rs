@@ -23,6 +23,10 @@ struct Ask {
     /// In order, with the place of each block's first sample.
     blocks: VecDeque<(u64, Vec<i16>)>,
     in_hand: usize,
+    /// What was told last of its sound.
+    last: Option<SpeakerPlayed>,
+    /// A block of it came again that has been played: whoever says it again doesn't know that it was heard.
+    asked_again: bool,
 }
 
 /// What a block for the card is made of, in order.
@@ -83,10 +87,6 @@ pub struct Player {
     /// Given to the card and not yet heard.
     given: VecDeque<Part>,
     heard: Option<Stretch>,
-    /// What was told last of an ask's sound.
-    last: Option<SpeakerPlayed>,
-    /// A block came again that has been played: whoever says it again doesn't know that it was heard.
-    asked_again: bool,
     /// Samples lost on the way, or not taken.
     pub lost: u64,
 }
@@ -147,6 +147,8 @@ impl Player {
                         gap: false,
                         blocks: VecDeque::new(),
                         in_hand: 0,
+                        last: None,
+                        asked_again: false,
                     },
                 );
                 at
@@ -159,8 +161,7 @@ impl Player {
             ask.total = Some(play.from + samples.len() as u64);
         }
         if !samples.is_empty() && play.from + samples.len() as u64 <= ask.next {
-            let last = self.last.as_ref().and_then(|last| last.of.as_deref());
-            self.asked_again |= last == Some(&*ask.of);
+            ask.asked_again = true;
             return;
         }
         if ask.in_hand + samples.len() > MOST_IN_HAND {
@@ -293,8 +294,8 @@ impl Player {
         }
     }
 
-    /// The card still has `queued` samples to play: what has sounded since the last look, told in order. With nothing
-    /// new, the last of it once more for whoever said a block again: what was told of it was lost on the way.
+    /// The card still has `queued` samples to play: what has sounded since the last look, told in order. Of an
+    /// ask with nothing new its last once more, for whoever said a block again: what was told of it was lost on the way.
     pub fn sounded(&mut self, queued: usize, now_us: u64) -> Vec<SpeakerPlayed> {
         let frames = |part: &Part| match part {
             Part::Silence(frames) => *frames,
@@ -303,6 +304,7 @@ impl Player {
         };
         let mut ahead: usize = self.given.iter().map(frames).sum();
         let mut told = Vec::new();
+        let mut again = Vec::new();
         while let Some(part) = self.given.front() {
             ahead -= frames(part);
             if ahead < queued && frames(part) > 0 {
@@ -345,14 +347,21 @@ impl Player {
         {
             last.coming = self.coming(of, last.to);
         }
-        let again = std::mem::take(&mut self.asked_again) && told.is_empty();
-        if let Some(last) = told.iter().rfind(|told| told.to > told.from) {
-            self.last = Some(SpeakerPlayed {
-                coming: Vec::new(),
-                ..last.clone()
-            });
+        for ask in &mut self.asks {
+            let its = told
+                .iter()
+                .rfind(|told| told.to > told.from && told.of.as_deref() == Some(&*ask.of));
+            let asked_again = std::mem::take(&mut ask.asked_again);
+            if let Some(last) = its {
+                ask.last = Some(SpeakerPlayed {
+                    coming: Vec::new(),
+                    ..last.clone()
+                });
+            } else if asked_again {
+                again.extend(ask.last.clone());
+            }
         }
-        told.extend(self.last.clone().filter(|_| again));
+        told.extend(again);
         told
     }
 

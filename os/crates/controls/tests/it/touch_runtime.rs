@@ -15,8 +15,8 @@ use pai_controls::{
     touch_runtime::{DRAIN_LIMIT, Service},
 };
 use pai_msgs::{
-    ClockStamp, ControlFault, ControlGesture, ControlsState, Diagnostic, Gesture, Level,
-    TouchGesture, TouchIntent, TouchSource, TouchSourceState, TouchState,
+    ActRequest, ClockStamp, ControlFault, ControlGesture, ControlsState, Diagnostic, GateStop,
+    Gesture, Level, StopBy, TouchGesture, TouchIntent, TouchSource, TouchSourceState, TouchState,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -1292,6 +1292,51 @@ fn still(counts: (usize, usize)) {
 /// button has a rig of its own: its events and the head's together make a
 /// state longer than a Mac's 2 KB datagram, which the bus refuses there and
 /// Linux takes.)
+/// The gate takes the hand for a stop, as it does while the lamp speaks: kept, that hand asks no sleep. With no stop, or one
+/// that was said aloud meanwhile, it does.
+#[test]
+fn a_hand_the_gate_took_for_a_stop_puts_nothing_to_sleep() {
+    for (by, sleeps) in [
+        (Some(StopBy::Touch), false),
+        (Some(StopBy::Said), true),
+        (None, true),
+    ] {
+        let mut rig = Rig::new(true);
+        // As the program reads them, but from whoever writes: no test is `pai-gate.service`.
+        let stops = (rig.bus)
+            .subscribe_typed(ActRequest::TOPIC, "controls", ActRequest::TYPE)
+            .unwrap();
+        rig.service.hear_stops(stops);
+        let mut gate = (rig.bus)
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+            .unwrap();
+        let (mut kept, mut began) = (Vec::new(), None);
+        for at in (0..4_500_000).step_by(20_000) {
+            rig.gpio(at, false, false, at >= 1_000_000);
+            for event in rig.step(at).events {
+                kept.push(event.gesture);
+                let said_us = *began.get_or_insert(event.began_us);
+                if let (Some(by), TouchGesture::Touch) = (by, event.gesture) {
+                    let stop = GateStop {
+                        id: format!("touch-{at}"),
+                        by,
+                        at_us: at,
+                        said_us: Some(said_us),
+                    };
+                    stop.check().unwrap();
+                    gate.publish_json(at, &stop.asks()).unwrap();
+                }
+            }
+        }
+        assert_eq!(began, Some(1_000_000));
+        assert_eq!(
+            kept.contains(&TouchGesture::Hold),
+            sleeps,
+            "{by:?} {kept:?}"
+        );
+    }
+}
+
 #[test]
 fn a_still_pad_is_said_ten_times_a_second_and_a_hand_in_the_step_that_read_it() {
     let mut rig = Rig::new(true);
@@ -1614,7 +1659,7 @@ fn a_slow_step_is_counted_and_the_loop_rests_at_least_its_work() {
 /// its loop, which reads the privacy switch, never waits behind the voice's
 /// real-time work.
 #[test]
-fn controls_runs_at_real_time_priority_above_the_voice() {
+fn controls_runs_at_real_time_priority_above_the_sound() {
     fn setting<'a>(unit: &'a str, key: &str) -> Option<&'a str> {
         unit.lines().find_map(|line| line.strip_prefix(key))
     }
@@ -1625,12 +1670,12 @@ fn controls_runs_at_real_time_priority_above_the_voice() {
             .unwrap()
     }
     let controls = include_str!("../../../../deploy/product/pai-controls.service");
-    let voice = include_str!("../../../../crates/voice/pai-voice.service");
+    let sound = include_str!("../../../../deploy/product/pai-sound.service");
     assert_eq!(setting(controls, "CPUSchedulingPolicy="), Some("rr"));
     assert_eq!(priority(controls), 30);
-    // The hand's strip worker must not fall below the voice's priority.
+    // The hand's strip worker must not fall below the sound's priority.
     assert_eq!(setting(controls, "CPUSchedulingResetOnFork="), None);
-    assert!(priority(controls) > priority(voice));
+    assert!(priority(controls) > priority(sound));
     // Niceness means nothing at real-time priority.
     assert_eq!(setting(controls, "Nice="), None);
 }

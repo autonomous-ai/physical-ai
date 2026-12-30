@@ -42,8 +42,6 @@ pub const WORK_NOT_COMPARED: &str = "Nothing was started: you couldn't tell just
 /// again with `beside`: its first call began nothing, and where the second never came, "already under way" read like a
 /// yes (the test lamp, 27 Dec: a table told twice as being made, that nobody had begun).
 pub(crate) const SAME_JOB: &str = include_str!("same_job.md");
-/// An argument that says nothing any more, there until the function's own text goes without it.
-pub const BESIDE: &str = "beside";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
 /// The lamp's own mail skill (Builder 2b, contract 0.328): in a care turn the one way left for a
@@ -143,6 +141,70 @@ pub struct AskedWhich {
     pub said: bool,
 }
 
+/// What the talk is told beside the answer to a stop ([`STOP_TASK`]): what its code means, where it is read. Whatever isn't
+/// known to have stopped is told as that, a code nobody has given a sentence yet too.
+fn what_a_stop_means(code: &str) -> &'static str {
+    match code {
+        "stopped" => "Tell them that it has stopped.",
+        "not_started" => "Tell them that it hadn't begun, and won't now.",
+        "stop_requested" | "unconfirmed" | "no_answer" => {
+            "Tell them that you asked it to stop, and don't know yet whether it has."
+        }
+        "unresolved" => {
+            "Tell them that you couldn't stop it, and don't know whether it still runs."
+        }
+        "remote" => {
+            "Tell them that it runs where you can't stop it, on their computer or in the cloud, and goes on."
+        }
+        "cannot_stop" => "Tell them that you can't stop it, and that it goes on.",
+        "not_running" | "ended" => "Tell them that it was over already.",
+        "nothing_running" => "Tell them that no work is going.",
+        "which" => {
+            "Ask which of these they mean, and call this again with its number or queued ID."
+        }
+        "no_such_work" | "not_found" => {
+            "There is no such work: nothing has stopped. Ask which they mean."
+        }
+        _ => "Tell them that you couldn't ask it to stop, and that it may still be going.",
+    }
+}
+
+/// How a stop ended, for the journal: its code and the work it named, wherever it was answered. A job still being
+/// prepared is withdrawn here, with no number, so neither `pai-act` nor `pai-tasks` ever hears of it: on Nova (29 Dec
+/// 22:08:54, #13103) a look back's stop left no line anywhere. `queued` is taken from the call only once the stop went
+/// through, when it can only be an ID of ours: any other is the model's own writing, and could be any words. `task` is
+/// the number the call named.
+pub(super) fn stop_journal(call: &crate::model::Call, told: &Value) -> String {
+    let code = (told["stop"].as_str()).or(told["why"].as_str());
+    let mut line = format!("a stop of work: {}", code.unwrap_or("no code"));
+    if let Some(task) = call.args["task"].as_u64() {
+        line.push_str(&format!(", task {task}"));
+    }
+    let taken = told["ok"] == true;
+    let queued = (told["queued"].as_str()).or(call.args["queued"].as_str().filter(|_| taken));
+    if let Some(queued) = queued {
+        line.push_str(&format!(", queued {queued}"));
+    }
+    if let Some(going) = told["going"].as_array() {
+        line.push_str(&format!(", {} going", going.len()));
+    }
+    line
+}
+
+/// What stands beside a stop's answer `told`: what it means, and that work nobody can place is not told as theirs.
+pub(super) fn after_stop(told: &Value) -> String {
+    let code = (told["stop"].as_str()).or(told["why"].as_str());
+    let mut next = what_a_stop_means(code.unwrap_or_default()).to_owned();
+    let of_somebody = |work: &Value| work["asked_by"] == "somebody";
+    let going = told["going"].as_array();
+    if of_somebody(told) || going.is_some_and(|going| going.iter().any(of_somebody)) {
+        next.push_str(
+            " You can't tell that work asked_by somebody is theirs: it is something for somebody.",
+        );
+    }
+    next
+}
+
 pub(super) fn hide_work(work: &mut Value) {
     if let Some(work) = work.as_object_mut() {
         work.remove("work");
@@ -191,11 +253,6 @@ pub fn changes_skill(name: &str) -> bool {
     matches!(name, MAKE_SKILL | REMOVE_SKILL)
 }
 
-fn beside() -> Value {
-    json!({"type": "boolean", "description": "Only after you were told that work is going already, \
-        and they want this as well. Leave it out otherwise."})
-}
-
 /// A computer they named that is none of the places: nothing is sent.
 pub(crate) const ANOTHER: &str = "another";
 /// One of several computers of theirs, and nobody can tell which: nothing is sent.
@@ -240,8 +297,7 @@ pub(crate) fn computers(places: &[String]) -> Vec<&String> {
 /// (Bench M2 (b)'s count, 27 Dec: 12 of 23 lines right with the list alone, 20 with these).
 fn on(places: &[String]) -> Value {
     if places.is_empty() {
-        return json!({"type": "string", "description": "Only when they said where this work is to be \
-            done: \"robot\" for yourself, or a computer as your status names it. Leave it out otherwise."});
+        return json!({"type": "string", "description": "\"robot\" if you are to do it, or a computer as in status"});
     }
     let computers: Vec<String> = (computers(places).iter())
         .map(|place| format!("\"{place}\""))
@@ -252,8 +308,7 @@ fn on(places: &[String]) -> Value {
     };
     // One computer can offer several agents. Only the computers have separate screens.
     let choice = if computers.len() > 1 {
-        " Each computer has its own files and screen. List order tells you nothing about which one \
-         they mean. Ask which one if unclear. They hear only your reply, so name the computer you use."
+        " each has its own files and screen: ask which one if unclear, and name the one you use;"
     } else {
         ""
     };
@@ -262,22 +317,22 @@ fn on(places: &[String]) -> Value {
         true => told,
         false => "",
     };
+    // Said aloud, a computer is called by what sets it apart ("MK1 MacBook Pro" for
+    // "2Apple-MK1-A3s-MacBook-Pro.local"). Told the whole names alone, the talk asked which it was, though one was
+    // listed, and nothing began (Nova, 29 Dec, E27's SMOKE, 4 of 4). Only what sets it apart counts: with one listed,
+    // "MacBook" or "Pro" is a part no other has too, and an unpaired "Mira's MacBook Air" would have been it.
+    let called = " a whole name is that one; one called by what only it has (its owner, or a model or number in its name) is that one;";
     let another = given(
         ANOTHER,
-        " \"another\" when they name a computer that is none of these.",
+        " another: one they name with a part no name here has (another owner or model);",
     );
     let unsure = given(
         ONE_OF_THEM,
-        " \"one of them\" when it is on a computer of theirs and they didn't say which.",
+        " one of them: theirs, and they didn't say which;",
     );
-    let unsaid = given(
-        NOT_SAID,
-        ", and \"not said\" when they said nothing of where",
-    );
+    let unsaid = given(NOT_SAID, "; not said: nothing of where");
     let description = format!(
-        "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
-         their files, windows or programs.{choice}{another}{unsure} \"robot\" when they want it done by \
-         yourself{unsaid}.",
+        "{}, {whose}, for what is on {there} or has to show on {there};{called}{choice}{another}{unsure} robot: by yourself{unsaid}",
         computers.join(", ")
     );
     let mut all = vec![pai_msgs::ROBOT];
@@ -310,7 +365,7 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
     for (places, begins) in [
         (
             &["office"][..],
-            "\"office\", their computer, for whatever is on it or",
+            "\"office\", their computer, for what is on it or",
         ),
         (
             &[
@@ -319,7 +374,7 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
                 "claude on office",
                 "codex on office",
             ][..],
-            "\"office\", \"computer 2\", their computers, for whatever is on one of them or",
+            "\"office\", \"computer 2\", their computers, for what is on one of them or",
         ),
     ] {
         let start = start(places);
@@ -335,7 +390,7 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
         assert!(
             beside
                 .iter()
-                .all(|word| told.contains(&format!("\"{word}\"")))
+                .all(|word| told.contains(&format!("{word}: ")))
         );
         assert_eq!(told.contains(ONE_OF_THEM), several);
         assert!(
@@ -398,14 +453,57 @@ fn a_choice_of_agents_is_not_a_choice_of_computers() {
         one,
         description(&["Studio", "claude on Studio", "codex on Studio"])
     );
-    assert!(!one.contains("List order"));
+    assert!(!one.contains("its own files"));
+    // A whole name, or what only it has, is that computer; a part no name has (an unpaired "Mira's MacBook Air"
+    // beside the one MK1) is another. Leo's two MacBook Pros, and "Studio" beside "Studio 2", as computers.rs names them.
+    for names in [
+        &["2Apple-MK1-A3s-MacBook-Pro.local"][..],
+        &[
+            "2apple-mvv-k2-maxs-macbook-pro-l",
+            "2Apple-MK1-A3s-MacBook-Pro.local",
+        ],
+        &["Studio", "Studio 2"],
+        &["Studio", "Mira's MacBook Air"],
+    ] {
+        let told = description(names);
+        assert!(names.iter().all(|name| told.contains(name)), "{told}");
+        assert!(
+            told.contains("a whole name is that one; one called by what only it has (its owner, or a model or number in its name) is that one;"),
+            "{told}"
+        );
+        assert!(
+            told.contains(
+                "another: one they name with a part no name here has (another owner or model);"
+            ),
+            "{told}"
+        );
+        assert_eq!(told.contains("ask which one if unclear"), names.len() > 1);
+    }
     for names in [
         ["Studio", "Mira's MacBook Air"],
         ["Mira's MacBook Air", "Studio"],
     ] {
         let told = description(&names);
-        assert!(told.contains("List order") && told.contains("name the computer you use"));
+        assert!(told.contains("its own files") && told.contains("name the one you use"));
         assert!(names.iter().all(|name| told.contains(name)));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn work_given_to_do_is_the_agents_not_a_look_up() {
+    // The test lamp's row of 29 Dec (#13102): all three jobs it was given went to web_search, none to the
+    // agent, as nothing said where a look-up ends and work begins. The agent's function says it now.
+    for places in [&[][..], &["Studio".to_owned()][..]] {
+        let tools = tools(places);
+        let start = tools
+            .iter()
+            .find(|tool| tool["function"]["name"] == START_TASK);
+        let told = start.unwrap()["function"]["description"].as_str().unwrap();
+        assert!(
+            told.contains("A subject they want researched or looked into for them, or something found out and written up, is work for this and not for web_search, even when the web or you could answer part of it now; web_search is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays web_search however it is asked."),
+            "{told}"
+        );
     }
 }
 
@@ -416,33 +514,28 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         [] => "",
         _ => "finding a file or opening a page on their computer, ",
     };
+    // Only here, where the agent can take the work: web_search is offered without it too (begun.rs).
+    let search = crate::search::NAME;
     vec![
         function(
             MAKE_SKILL,
-            "When they request a reusable skill or agree to your offer to make one, give your agent the full wish in their words, including what to do and when. For one-off work, timers and reminders use their own tools. When making, tell them the agent is writing it. The result comes separately.",
-            json!({"type":"object","properties":{"wish":{"type":"string","description":"The whole request including the original words before any confirmation."}},"required":["wish"],"additionalProperties":false}),
+            "Have your agent write a new skill, when they ask for one or accept your offer.",
+            json!({"type":"object","properties":{"wish":{"type":"string","description": "all they asked"}},"required":["wish"],"additionalProperties":false}),
         ),
         function(
             REMOVE_SKILL,
-            "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead. Nothing is removed when you call it: you are told what to ask them. Once they say yes to that, it is done for you.",
-            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"}},"required":["skill"],"additionalProperties":false}),
+            "Delete a skill made for them, only when asked to; off is turn_skills.",
+            json!({"type":"object","properties":{"skill":{"type":"string","description": "its exact ID"}},"required":["skill"],"additionalProperties":false}),
         ),
         function(
             START_TASK,
             &format!(
-                "Start long work the person asks for ({there}writing or changing code, research, making a \
-         file or an app): the lamp's agent does it, and they are told when it is done. Call it \
-         when they ask for such work, or say yes to it, with the work in their words, whole. Its \
-         answer says whether the work began: tell them from that, in a few words, and say nothing of \
-         it before. If you aren't sure what they want, ask first. Never do the work yourself."
+                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. A subject they want researched or looked into for them, or something found out and written up, is work for this and not for {search}, even when the web or you could answer part of it now; {search} is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays {search} however it is asked. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says. Asked to look into standing desks and write up which one suits them, you call this with all they asked, and once it has begun: \"Okay, my agent's on it. I'll tell you when it's done.\""
             ),
             json!({"type": "object", "properties": {
-            "task": {"type": "string", "description": "The work, as the person asked for it."},
+            "task": {"type": "string", "description": "the work, whole, in their words"},
             "on": on(places),
-            "tell": {"type": "boolean", "description": "They hear of the result either \
-                way. True when they said they want to (\"let me know when it's done\"). Leave \
-                it out otherwise."},
-            BESIDE: beside()},
+            "tell": {"type": "boolean", "description": "true when they said they want to hear of the result; they do either way"}},
             // It is left out only where nothing else says that nothing was said of it.
             "required": match choice_of(NOT_SAID, places).filter(|_| !places.is_empty()) {
                 Some(_) => &["task", "on"][..],
@@ -451,21 +544,10 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         ),
         function(
             STOP_TASK,
-            "Stop work an agent is doing, when the person asks you to stop or cancel it: \
-             \"stop that task\", \"cancel the poem one\". It also finds out what is going, so call \
-             it even when you aren't sure anything is. It answers what became of it: \
-             `stopped`, or `not_started` when it hadn't begun, with the work it was. \
-             `stop_requested` means the stop is pending. The worker has not confirmed it. \
-             Work `asked_by` `somebody` has no words here, as you can't tell that it is theirs: \
-             it is something for somebody. \
-             `unconfirmed` or `unresolved` is asked to stop and not known to have stopped. \
-             `remote` runs on their computer, where you can't stop it. `which` means several are \
-             going: ask which one, and call this again with its number or queued ID. Tell them \
-             what it answered, no more.",
+            "Stop an agent's work, when asked, also when unsure any is going. Tell them what it answers, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
-                "description": "The work's number, once you know which they mean, from what you are \
-                                told of the work or from this. Leave it out otherwise."},
-                "queued":{"type":"string","description":"For work still queued here, its queued ID instead of a task number."}}}),
+                "description": "its number, once you know which"},
+                "queued":{"type":"string","description": "the ID of work that waits"}}}),
         ),
     ]
 }
@@ -517,7 +599,7 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
                 Some("set_reminder" | "repeat_reminder")
             ) && let Some(Value::String(description)) = function.get_mut("description")
             {
-                description.push_str(" What one of your skills does is no reminder: that is start_skill with its when.");
+                description.push_str(" What a skill does is start_skill.");
             }
         }
     }
@@ -527,6 +609,26 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
 /// Of a skill nobody has said yes to the camera for, as the model is told it.
 pub(crate) const CAMERA_WAITS: &str = "it can't start yet: it looks with your camera, and your owner hasn't said yes to \
      that for this skill. They can in your app, under Skills.";
+
+/// What is told besides of a move that `pai-act` doesn't know, when its name is a function's or a skill's in `tools`:
+/// after `act("act-it-out")` and a bare "unknown_act" it started 1 time of 15, told this 15 of 15 (our Qwen, 28 Dec).
+pub(crate) fn is_no_move(name: &str, tools: &[Value]) -> Option<String> {
+    let same = |known: &str| known.replace('_', "-") == name.trim().replace('_', "-");
+    tools.iter().find_map(|tool| {
+        let function = &tool["function"];
+        let own = function["name"].as_str()?;
+        if same(own) {
+            return Some(format!("That is no move but the function {own}."));
+        }
+        let skills = function["parameters"]["properties"]["skill"]["enum"]
+            .as_array()
+            .filter(|_| own == START_SKILL)?;
+        let skill = (skills.iter().filter_map(Value::as_str)).find(|skill| same(skill))?;
+        Some(format!(
+            "That is no move but the skill {skill}: {START_SKILL} starts it."
+        ))
+    })
+}
 
 /// [`START_SKILL`], over the skills there are; none with none.
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
@@ -545,26 +647,21 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
         function(
             START_SKILL,
             &format!(
-                "Start a skill that takes you a while, when the person asks for what it does. It \
-                 starts now, unless they asked you to do it later or again and again: then say when. \
-                 For a reminder to do something themselves use a reminder instead. Its answer says \
-                 whether it began: tell them from that, in a few words, and say nothing of it before. \
-                 The skills:\n{}",
+                "Start a skill, when they ask for what it does. Say what its answer says.\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {
                 "skill": {"type": "string", "enum": names},
-                "when": {"type":"object", "description":"When you are to begin, in their local time, only if they asked you to begin later. A time that is part of what they want found or read (a train at nine, tomorrow's calendar) isn't it: that stays in the task, and you begin now.",
+                "when": {"type":"object", "description": "only to begin later. A time within what they want found (a train at nine) belongs to task",
                     "properties":{
                         "kind":{"type":"string","enum":["after","at","daily","weekdays","weekly"]},
-                        "seconds":{"type":"integer","description":"Delay for after."},
-                        "time":{"type":"string","description":"HH:MM in 24-hour time."},
-                        "day":{"type":"string","description":"For at only, today, tomorrow or YYYY-MM-DD."},
-                        "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
+                        "seconds":{"type":"integer","description":"for after"},
+                        "time":{"type":"string","description":"HH:MM"},
+                        "day":{"type":"string","description":"for at: as in set_reminder"},
+                        "weekday":{"type":"string","description":"for weekly: monday"}
                     }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words. For a scheduled start, the task must fit in 300 UTF-8 bytes and contain no control characters."},
-                BESIDE: beside()},
+                    "description": "what they asked, whole, in their words"}},
                 "required": ["skill", "task"]}),
         )
     })
@@ -605,7 +702,7 @@ fn scheduled_skill_explains_start_time_only_when_there_is_work_to_offer() {
             if tool != old {
                 let desc = tool["function"]["description"].as_str().unwrap();
                 assert!(desc.starts_with(old["function"]["description"].as_str().unwrap()));
-                assert!(desc.ends_with("start_skill with its when."));
+                assert!(desc.ends_with("What a skill does is start_skill."));
                 changed.push(tool["function"]["name"].as_str().unwrap());
             }
         }
@@ -801,6 +898,7 @@ fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
         back: TakeBack::of(None, id),
         text: text.into(),
         secret: false,
+        no_start: false,
         once: false,
         until_unix_ms: None,
     };
@@ -1702,6 +1800,8 @@ impl Tasks for ActTasks {
     ) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
         let mut request = ask.request(skill, task);
+        // Whether one send of it was taken: then it may have begun, whoever is there for a later one.
+        let mut was_sent = false;
         loop {
             request.at_us = crate::clock::now_us().max(1);
             // Register before sending, without blocking a stop that needs
@@ -1722,6 +1822,7 @@ impl Tasks for ActTasks {
                 if let Some(one) = pending.iter_mut().find(|one| one.request.id == ask.id) {
                     if matches!(delivery, Ok(true)) {
                         one.sent = true;
+                        was_sent = true;
                     } else {
                         pending.retain(|one| one.request.id != ask.id);
                         return Err(match delivery {
@@ -1729,6 +1830,7 @@ impl Tasks for ActTasks {
                                 eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
                                 "bad_request".into()
                             }
+                            _ if was_sent => crate::outcomes::NO_ANSWER.into(),
                             _ => "not_there".into(),
                         });
                     }

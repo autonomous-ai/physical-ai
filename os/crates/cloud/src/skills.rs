@@ -463,6 +463,8 @@ pub struct Listed {
     /// `SKILL.md`'s description; empty when it has none.
     pub description: String,
     pub group: Group,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section: Option<pai_msgs::SkillSection>,
     /// Its `skill.toml`'s version, if it says one.
     pub version: Option<String>,
     /// The SHA-256 of the package it was put on from, as the Store's
@@ -532,7 +534,7 @@ pub struct Listed {
 pub const UNREAD: &str = "the lamp's skills can't be read now";
 
 /// `skills.list`'s reply: `{"version", "skills", "left_out"}`, the skills
-/// by group (core, installed, made here) and by name in each.
+/// in page order, then by origin and name for skills without a section.
 pub fn list(places: &Places) -> Result<Value, String> {
     let entries = catalog(places.state.as_deref()).ok_or(UNREAD)?;
     let pai_skills::kept::Read {
@@ -560,7 +562,12 @@ pub fn list(places: &Places) -> Result<Value, String> {
                 .then(|| yes.as_ref().is_some_and(|yes| yes.contains(&listed.name)));
         }
     }
-    rows.sort_by(|a, b| (a.group, &a.name).cmp(&(b.group, &b.name)));
+    rows.sort_by_key(|row| {
+        (
+            pai_msgs::SkillSection::position(row.section.as_ref()),
+            row.group,
+        )
+    });
     let left_out = rows.len().saturating_sub(MOST_SKILLS);
     rows.truncate(MOST_SKILLS);
     // What is linked, asked once a list and only when a row names a
@@ -941,6 +948,7 @@ fn row(
         title,
         description,
         group,
+        section,
         addon,
         version,
         sha256,
@@ -981,6 +989,7 @@ fn row(
         title,
         description,
         group,
+        section,
         version,
         sha256,
         // A computer's push is removed from that computer; one the
@@ -1127,7 +1136,7 @@ pub mod tests {
             pai_skills::kept::SKILLS_STATE,
             pai_skills::kept::SKILLS_STATE_TYPE,
         );
-        pai_skills::kept::serve(server, state.to_path_buf()).unwrap();
+        pai_skills::kept::serve(server, state.to_path_buf(), state.join("skills")).unwrap();
     }
 
     /// pai-skills' `skills/catalog` on `bus` alone, answered from `root`'s
@@ -2088,12 +2097,13 @@ pub mod tests {
     #[test]
     fn a_skill_is_turned_off_and_on_and_one_of_the_lamp_itself_is_refused() {
         let places = three("turn");
-        // lampOS's own startle, granted the core `startle`.
-        let startle = places.folder.join("startle");
-        fs::create_dir_all(&startle).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/startle");
+        // One of the lamp itself, by its core grant.
+        let own = places.folder.join("of-itself");
+        fs::create_dir_all(&own).unwrap();
+        let repo =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills/tests/skills/of-itself");
         for file in ["skill.toml", "SKILL.md"] {
-            fs::copy(repo.join(file), startle.join(file)).unwrap();
+            fs::copy(repo.join(file), own.join(file)).unwrap();
         }
         let row = |reply: &Value, name: &str| {
             let row = reply["skills"]
@@ -2112,11 +2122,11 @@ pub mod tests {
         assert_eq!(fs::read_to_string(off_file(&places)).unwrap(), "tutor\n");
         let reply = turn(&places, &json!({"name": "tutor"}), false).unwrap();
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(false)));
-        assert_eq!(row(&reply, "startle"), (json!(false), Value::Null));
+        assert_eq!(row(&reply, "of-itself"), (json!(false), Value::Null));
         assert_eq!(
-            turn(&places, &json!({"name": "startle"}), true),
+            turn(&places, &json!({"name": "of-itself"}), true),
             Err(
-                "startle is part of how the lamp itself works, so it can't be turned off"
+                "of-itself is part of how the lamp itself works, so it can't be turned off"
                     .to_owned()
             )
         );

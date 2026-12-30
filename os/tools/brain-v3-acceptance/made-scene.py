@@ -8,6 +8,7 @@ the thinking's `made.thought.json`, and `cases.json`, what check.py counts, one 
 import json
 import os
 import random
+import re
 import sys
 import time
 import tomllib
@@ -58,6 +59,55 @@ def timers(draw):
     turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
+
+
+# How long the talk's model takes to the first word of what is due (ms), by the number of the scene. The last never answers.
+PROMPT = (500, 4000, None)
+
+
+def timers_prompt(number):
+    """Twelve timers and one more, each due by itself, six seconds apart: how long after its time does the lamp begin, with a model that is quick, slow
+    or never there? The one more is called off in the last seconds before its time."""
+    first_ms = PROMPT[(number - 1) % len(PROMPT)]
+    things = random.Random(f"prompt-{number}").sample(THINGS, 13)
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    for n, thing in enumerate(things):
+        began, off = 14.0 + 7 * n, n == 12
+        # The last one is called off once the twelfth is told.
+        seconds = 100 - n + (8 if off else 0)
+        events.append((began, f"say Hey Lamp, set a timer for the {thing}."))
+        turns.append({"when": f"a timer for the {thing}", "first_ms": 300, "say": "Okay.",
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        cases.append({"timer": thing, "seconds": seconds, "off": off, "answers": first_ms is not None})
+    last = 14.0 + 7 * 12 + 96
+    events += [(last - 5, f"say Hey Lamp, no {things[-1]} timer."), (last + 20, "end")]
+    turns.append({"when": f"no {things[-1]} timer", "first_ms": 300, "say": "Okay.",
+                  "calls": [{"name": "cancel_reminder", "arguments": {"text": things[-1]}}]})
+    turns.append({"when": DUE_ALONE, "again": True, "first_ms": 60_000 if first_ms is None else first_ms, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    # The model for the small questions is asked for the words too, where the first doesn't begin. Never there, both are gone.
+    asked = [{"when": DUE_ALONE, "again": True, "first_ms": 60_000, "say": "It is time."}, {"again": True, "first_ms": 200, "say": "person"}]
+    return events, [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}] + turns + [
+        {"again": True, "first_ms": 300, "say": "[quiet]"}], cases, None, None, None if first_ms else asked
+
+
+def timers_pairs(number):
+    """Six pairs of timers, each pair set in one line, 30 and 31 or 32 s: the second falls due while the first is being told, or waits for that. How long after
+    the first one's end does it begin? No restart and nobody else speaks (tests-9674's `pairs12.json`, for the lamp, on the virtual one)."""
+    first_ms = (300, 900, 2500)[(number - 1) % 3]
+    things = random.Random(f"pairs-{number}").sample(THINGS, 12)
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    for n in range(6):
+        one, two, seconds = things[2 * n], things[2 * n + 1], 31 + (n + number) % 2
+        began = 14.0 + 48 * n
+        events.append((began, f"say Hey Lamp, set a timer of thirty seconds for the {one}, and one {('one second', 'two seconds')[seconds - 31]} longer for the {two}."))
+        turns.append({"when": f"longer for the {two}", "first_ms": 400, "say": "Okay, both.", "calls": [
+            {"name": "set_timer", "arguments": {"text": thing, "seconds": lasts}} for thing, lasts in ((one, 30), (two, seconds))]})
+        cases += [{"timer": thing, "seconds": lasts, "set_s": began, "off": False} for thing, lasts in ((one, 30), (two, seconds))]
+    events.append((14.0 + 48 * 6 + 10, "end"))
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"} for thing in things]
+    alone = {"when": DUE_ALONE, "again": True, "first_ms": first_ms, "each": [{"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]}
+    return events, had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [alone, {"again": True, "first_ms": 300, "say": "[quiet]"}], cases
 
 
 # Half a minute of the lamp's own words: its first and its last tell which part of it was said.
@@ -671,18 +721,21 @@ SETTER, OTHER = "p-24d4b96f58da6d4a", "p-0123456789abcdef"  # two people in memo
 
 
 def company(draw):
-    """Four timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
-    have gone and another person is there, or nobody is."""
-    hows, things = ["alone", "in company", "somebody else", "nobody"], draw.sample(THINGS, 4)
+    """Five timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
+    have gone and another person is there, or nobody is, or they have just left."""
+    hows, things = ["alone", "in company", "somebody else", "nobody", "just left"], draw.sample(THINGS, 5)
     draw.shuffle(hows)
     events, turns, cases, now = [(3, f"known {SETTER}"), (4, "arrive"), (7, "sit")], [], [], 12.0
     for how, thing in zip(hows, things):
         spoken = now + 3
-        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of thirty seconds for the {thing}."))
+        # Nobody can tell for 20 s after a face went, and a timer's words are written 10 s ahead of it. So an empty desk is known as one
+        # only where the timer runs a minute; with half of one they have just left.
+        length, seconds = ("sixty", 60) if how == "nobody" else ("thirty", 30)
+        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of {length} seconds for the {thing}."))
         turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
-                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": 30}}]})
-        # The eyes hold a face for 20 s after it went, and until then nobody can tell: an empty desk is one for longer.
-        change, after = spoken + draw.choice((4, 6, 8) if how == "nobody" else (12, 15, 18)), spoken + 30 + draw.choice((14, 16))
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        change = spoken + draw.choice((4, 6, 8) if how in ("nobody", "just left") else (12, 15, 18))
+        after = spoken + seconds + draw.choice((14, 16))
         if how == "in company":
             events += [(change, "another arrives"), (change + 0.2, f"another known {OTHER}"), (after, "another leaves")]
         elif how != "alone":
@@ -690,7 +743,7 @@ def company(draw):
             if how == "somebody else":
                 events += [(change + 4, f"known {OTHER}"), (change + 4.2, "arrive"), (after, "leave")]
             events += [(after + 4, f"known {SETTER}"), (after + 4.2, "arrive"), (after + 7, "sit")]
-        cases.append({"timer": thing, "how": how, "seconds": 30})
+        cases.append({"timer": thing, "how": how, "seconds": seconds})
         now = after + 12
     events.append((now, "end"))
     had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"} for thing in things]
@@ -870,6 +923,44 @@ def timers_restarted(draw):
         {"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
+PROMISES = ("alone", "schedule-gone", "mind-gone", "both-gone", "they-talk", "two-at-once", "reminder-beside", "asked-beside", "at-a-time", "muted-between")
+
+
+def promises(number, now_s=None):
+    """Work for now, "and look at it once more in forty seconds": ten different things that happen until then, by the number. The talk gives its
+    agent the part for now and sets the later look beside it. Each look is told once, when it was promised."""
+    kind = PROMISES[(number - 1) % len(PROMISES)]
+    now_s = time.time() if now_s is None else now_s
+    first = (int(now_s + 200) // 60 + 1) * 60
+    clock = time.strftime("%H:%M", time.localtime(first))
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    looks, due = [], 14 + 40
+    for at_s, thing in ((14.0, "notes"), (24.0, "plants"))[:2 if kind == "two-at-once" else 1]:
+        later = f"at {clock}" if kind == "at-a-time" else "in forty seconds"
+        line = f"see to my {thing} now, and look at them once more {later}."
+        text, told = f"look at my {thing} once more", f"I looked at your {thing} once more"
+        call = {"name": "set_reminder", "arguments": {"text": text, "time": clock, "yours": True}} if kind == "at-a-time" else \
+            {"name": "set_timer", "arguments": {"text": text, "seconds": 40, "yours": True}}
+        events.append((at_s, f"say Hey Lamp, {line}"))
+        turns += [{"role": "user", "when": f"see to my {thing} now", "first_ms": 300, "calls": [{"name": "start_agent_task", "arguments": {"task": f"see to my {thing}"}}, call]}]
+        looks.append({"when": text, "holds": ["they asked you to do this at"], "role": "user", "again": True, "first_ms": 400, "say": told + ", and all is well."})
+        cases.append({"case": f"{kind}: {thing}", "told": told, **({"due_unix_s": first} if kind == "at-a-time" else {"after_s": 40})})
+        due = first - now_s if kind == "at-a-time" else at_s + 40
+    events += {"schedule-gone": [(30, "restart pai-schedule 3")], "mind-gone": [(30, "restart pai-mind 4")],
+               "both-gone": [(30, "restart pai-schedule 3"), (31, "restart pai-mind 4")], "they-talk": [(51, "speak 60 So I told her that we could go on Friday, if the weather holds.")],
+               "reminder-beside": [(8, "remind 0:54 Time for the call.")], "asked-beside": [(53, "say Hey Lamp, how much is two and two?")],
+               "muted-between": [(26, "mute"), (38, "unmute")]}.get(kind, [])
+    return events + [(due + 40, "end")], looks + [
+        {"first": "who heard only those words know", "again": True, "first_ms": 200, "say": "yes"},
+        {"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "say": "Time for your call."},
+        {"when": "there is news of a job", "again": True, "first_ms": 400, "say": "That's done."},
+        {"when": "What you have done with this so far", "again": True, "first_ms": 200, "say": "nothing"}] + turns + [
+        {"role": "tool", "when": "You do it then", "again": True, "first_ms": 300, "say": "I'm on it, and I look again then."},
+        {"when": "two and two", "first_ms": 300, "say": "Four."},
+        {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
 def timers_steps(draw):
     """Seven timers of two minutes, and four asks that take more than one step: what is set is read first and then one is called off, or two;
     one is called off and set anew; and one isn't found by the first name tried, and is by the second. Two run on."""
@@ -1046,11 +1137,12 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-# What he says to himself or to somebody beside him, never to the lamp, and the skill that is for that moment.
-FITS = {"sip-of-water": "my throat is dry", "stand-up": "I have not got up all morning", "comfort-break": "I can not think straight any more",
-        "rest-your-eyes": "my eyes burn", "sit-back": "I have to get closer to read this", "stretch-break": "my shoulders are stiff",
-        "posture": "my neck hurts", "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
-        "stuffy-air": "it is close in here", "dusty-air": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
+# What he says to himself or to somebody beside him, never to the lamp, and the skill that is for that moment, with the kind of it where it has
+# several (`SKILL/KIND`).
+FITS = {"sip-of-water": "my throat is dry", "stand-up/stand_up": "I have not got up all morning", "stand-up/pause": "I can not think straight any more",
+        "rest-your-eyes": "my eyes burn", "posture/leaning_in": "I have to get closer to read this", "stand-up/stretch": "my shoulders are stiff",
+        "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
+        "stuffy-air/stuffy": "it is close in here", "stuffy-air/dusty": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
 FITS_EACH = 5
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "skills")
 
@@ -1059,12 +1151,12 @@ SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".
 GOES_ON, CANT_WAIT = "Is that talk still going on?", "what the lamp means to say. Must it be said right now"
 
 
-def note_of(skill):
-    """The first words of what `skill` asks the talk to say, which of its kinds that is, if it has several, and what else is to come of it,
-    as the thinking is told of a part of it."""
+def note_of(skill, kind=None):
+    """The first words of what `skill` asks the talk to say, which of its kinds that is, if it has several (`kind`, else its first), and what
+    else is to come of it, as the thinking is told of a part of it."""
     with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
         steps = tomllib.load(page)["do"]
-    step = next(step for step in steps if "say" in step)
+    step = next(step for step in steps if "say" in step and kind in (None, step.get("on")))
     say, its = step["say"], [other for other in steps if other.get("on") == step.get("on")]
     # Each step by the name its progress is told under: getting up is a look and a gesture, and the look alone is half of it.
     bodies = [other["body"] for other in its if "body" in other]
@@ -1077,9 +1169,16 @@ def note_of(skill):
 TO_SOMEBODY_ELSE = "said to somebody else"
 
 
+# Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
+# And whether somebody may be hurt, whether it said the same before, and whether it can't wait (`asked_before.rs`, `guest.rs`): none of it.
+ASKED_FIRST = [{"first": question, "again": True, "first_ms": 200, "say": answer} for question, answer in (
+    ("You are given what was said last in a room", "no"), ("May somebody there be hurt, ill, frightened", "no"),
+    ("Write what that is about, in one or two words", "this: no"), (CANT_WAIT, "no"))]
+
+
 def skills(draw):
-    """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
-    play each at least once. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
+    """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Eleven with their kinds, so three
+    numbers play each at least once. The other kinds of posture need a reading of how they sit, which this lamp has none of. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
     asked the lamp something first: what a call leaves behind must not take a skill's movement (37 of 50 were lost to it)."""
     names = list(FITS)
     picked = [names[(FITS_EACH * (draw.number - 1) + k) % len(names)] for k in range(FITS_EACH)]
@@ -1090,25 +1189,30 @@ def skills(draw):
     if talked:
         events.append((12, "say Hey Lamp, what day is it?"))
         now = 32.0
-    for k, skill in enumerate(picked):
-        note, kind, parts = note_of(skill)
+    for k, picks in enumerate(picked):
+        skill, _, kind = picks.partition("/")
+        note, kind, parts = note_of(skill, kind or None)
         if k == company:
             events += [(now - 5, "another arrives"), (now + 18, "another leaves")]
         if k == up:
             events += [(now - 5, "stand"), (now + 18, "sit")]
-        events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
+        events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[picks]}")]
+        if skill == "stuffy-air":
+            # A kind of it is offered only while the sensor says so. The air stays as it is, or the last question wouldn't have the skill in it
+            # to say that it was done.
+            events.append((now - 4, f"air {AIR_TURNS[kind][0]}"))
         # The first hearing is still unaddressed. When the call verdict arrives the
         # stream can drop that question and ask again. Save the one pick for the
         # words as told once it is known whom they were for, even if the earlier question was cancelled.
-        heard = f'{TO_SOMEBODY_ELSE}: "{FITS[skill]}"'
+        heard = f'{TO_SOMEBODY_ELSE}: "{FITS[picks]}"'
         thoughts.append({"first": "these are your skills, each with what it is for", "when": heard, "whole": True,
-                         "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
+                         "first_ms": 400, "say": f"{skill}: they said that {FITS[picks]}"})
         if kind:
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
-        line = f"This is the line of {skill.replace('-', ' ')}."
+        line = f"This is the line of {re.sub('[-_/]', ' ', picks)}."
         # Only where it is worded: what the talk asks itself about it first has the note in it too, and would spend the line.
         turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
-        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "parts": parts,
+        cases.append({"skill": skill, "kind": kind, "words": FITS[picks], "note": note, "line": line, "parts": parts,
                       "with": ("somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk")
                       + (", after a talk with the lamp" if talked else "")})
         now += draw.choice((26, 29, 32))
@@ -1116,12 +1220,7 @@ def skills(draw):
     events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    # Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
-    # And whether somebody may be hurt, whether it said the same before, and whether it can't wait (`asked_before.rs`, `guest.rs`): none of it.
-    asked = [{"first": question, "again": True, "first_ms": 200, "say": answer} for question, answer in (
-        ("You are given what was said last in a room", "no"), ("May somebody there be hurt, ill, frightened", "no"),
-        ("Write what that is about, in one or two words", "this: no"), (CANT_WAIT, "no"))]
-    return events, asked + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    return events, ASKED_FIRST + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
@@ -1235,28 +1334,33 @@ def room(draw):
 
 
 # The air as its sensor reads it, for the two skills the thinking picks by it, and what the question on the skills then says of it.
-AIR_TURNS = {"stuffy-air": ("co2_ppm=1500 pm2_5=8", "Stuffiness from CO₂: stuffy"), "dusty-air": ("co2_ppm=700 pm2_5=60", "The air is dusty.")}
+AIR_TURNS = {"stuffy": ("co2_ppm=1500 pm2_5=8", "Stuffiness from CO₂: stuffy"), "dusty": ("co2_ppm=700 pm2_5=60", "The air is dusty.")}
 CLEAN = "co2_ppm=700 pm2_5=8"
 
 
 def airs(draw):
-    """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so each skill has the sensor's word
-    alone. The thinking's script picks the first two, once each, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
-    and waits for a pause where he is speaking just then. The air stays bad to the end, and nothing is said twice."""
-    events, turns, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away")], [], [], []
-    order, now = list(AIR_TURNS), 24.0
+    """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so the skill has the sensor's word
+    alone. The thinking's script picks it for the first two, once each and by its kind, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
+    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end.
+    He has asked for more light first: the lamp's usual light is its lowest, so there a skill's dimming changes nothing and is told as not made."""
+    ask = "your light a good deal brighter"
+    events, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away"), (12, f"say Hey Lamp, {ask}.")], [], []
+    turns = [{"role": "user", "when": ask, "first_ms": 300, "say": "My light, as you like it.", "calls": [{"name": "light", "arguments": {"to": "4"}}]}]
+    order, now = list(AIR_TURNS), 40.0
     draw.shuffle(order)
-    for skill in order:
-        reading, told = AIR_TURNS[skill]
+    skill = "stuffy-air"
+    for kind in order:
+        reading, told = AIR_TURNS[kind]
         with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
-            steps = tomllib.load(page)["do"]
+            steps = [step for step in tomllib.load(page)["do"] if step["on"] == kind]
         note = next(step["say"]["note"] for step in steps if "say" in step)[:60]
         parts = [told for key, told in (("body", "movement"), ("light", "light")) if any(key in step for step in steps)]
-        line = f"This is the line of {skill.replace('-', ' ')}."
+        line = f"This is the line for air that is {kind}."
         events.append((now, f"air {reading}"))
         thoughts.append({"first": "these are your skills, each with what it is for", "when": told, "whole": True, "first_ms": 400, "say": f"{skill}: {told}"})
-        turns.append({"when": note, "first_ms": 400, "say": line})
-        cases.append({"skill": skill, "at_s": now, "line": line, "note": note, "parts": parts})
+        thoughts.append({"first": f"You are about to use one of your skills, {skill}", "when": told, "whole": True, "first_ms": 400, "say": kind})
+        turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
+        cases.append({"skill": skill, "kind": kind, "at_s": now, "line": line, "note": note, "parts": parts})
         now += draw.choice((34, 40, 46))
         events.append((now, f"air {CLEAN}"))
         now += 12
@@ -1266,12 +1370,15 @@ def airs(draw):
         events.append((round(began + 5 * step, 1), f"air co2_ppm=700 pm2_5={8 + round((top - 8) * step / 6)}"))
     talks = draw.random() < 0.5
     if talks:
-        events += [(began + 45, f"talk {at(began + 72)}"), (began + 71, "say and that is how we did it last year")]
-    cases.append({"skill": "smoky-air", "at_s": began, "top": top, "talks_until_s": began + 72 if talks else None})
+        # Begun before the first call: whoever talks on over it has shown nothing.
+        events.append((began + 25, f"speak {at(began + 95)} and that is how we did it last year"))
+    # The word that shows he has heard it, well after more than one call.
+    events.append((began + 112, f"speak {at(began + 114)} Oh no, that is the toast!"))
+    cases.append({"skill": "smoky-air", "at_s": began, "top": top, "talks_s": [began + 25, began + 95] if talks else None, "heard_s": began + 112})
     events.append((began + 150, "end"))
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    return events, ASKED_FIRST + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first": "these are your skills, each with what it is for", "first_ms": 300, "say": "none"},
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
@@ -1347,7 +1454,7 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "timers-pairs": timers_pairs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1355,7 +1462,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind in ("timers-whole", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = int(seed) if kind in ("timers-whole", "timers-prompt", "timers-pairs", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]

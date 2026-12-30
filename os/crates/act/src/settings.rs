@@ -124,13 +124,17 @@ pub(crate) fn set(
     }
 }
 
-/// The skills a person meant, turned as they want them, and how each stands then: as `pai-skills` says it.
+/// The skills a person meant, turned as they want them, and how each stands then: as `pai-skills` says it. A mere look at
+/// how they stand did nothing, so it has no end, as a read of the timers has none: it stood among what the lamp had done,
+/// "turn_skills, did" (Builder 4 on #13006, 27 Dec).
 pub(crate) fn turn_skills(
     bus: &Bus,
     skills: &mut Option<Client>,
     id: &str,
     args: &Value,
 ) -> Replied {
+    let only_looks = args["to"].is_null();
+    let ends = |went: Went| (!only_looks).then_some(went);
     match turned(bus, skills, id, args) {
         Ok(reply) => {
             let mut result = json!(reply);
@@ -145,14 +149,14 @@ pub(crate) fn turn_skills(
             // it holds, recorded in until_restart and each switch's kept.
             Replied {
                 result: Some(result),
-                ends: Some(Went::Did),
+                ends: ends(Went::Did),
                 ..Replied::taken()
             }
         }
         Err(error) => {
             *skills = None;
             Replied {
-                ends: Some(Went::Failed),
+                ends: ends(Went::Failed),
                 ..Replied::failed(&error)
             }
         }
@@ -329,7 +333,7 @@ mod tests {
         let asks = [
             json!({"skills": ["sip-of-water"], "to": "off"}),
             json!({"skills": ["sip-of-water"]}),
-            json!({"skills": ["startle"], "to": "off"}),
+            json!({"skills": ["prepare-unplug"], "to": "off"}),
         ];
         let same = json!({"thing":"sip-of-water skill", "was":"off", "now":"off", "kept":true});
         let lost = json!({"thing":"sip-of-water skill", "was":"on", "now":"off", "kept":false});
@@ -364,12 +368,11 @@ mod tests {
         });
         let mut kept = None;
         let mut turn = |id: &str, args: &Value| turn_skills(&bus, &mut kept, id, args);
-        for (id, args) in [("s-1", &asks[0]), ("s-2", &asks[1])] {
+        // The second one only looks: it is answered the same, and nothing was done.
+        for (id, args, ends) in [("s-1", &asks[0], Some(Went::Did)), ("s-2", &asks[1], None)] {
             let went = turn(id, args);
-            assert_eq!(
-                (went.result, went.ends),
-                (Some(off.clone()), Some(Went::Did))
-            );
+            assert!(went.accepted);
+            assert_eq!((went.result, went.ends), (Some(off.clone()), ends));
         }
         let not = turn("s-3", &asks[2]);
         assert_eq!(

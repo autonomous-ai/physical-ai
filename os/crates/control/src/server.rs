@@ -801,6 +801,7 @@ impl Shared {
                 let _ = outbox.send(Outgoing {
                     value: reply,
                     receipt,
+                    given: None,
                 });
             }
         });
@@ -868,6 +869,7 @@ impl Shared {
             let _ = outbox.send(Outgoing {
                 value: reply,
                 receipt,
+                given: None,
             });
         }
     }
@@ -884,7 +886,7 @@ impl Shared {
     ) {
         let shared = self.clone();
         tokio::task::spawn_blocking(move || {
-            let (client, op) = (later.client.clone(), later.op);
+            let (client, op, given) = (later.client.clone(), later.op, later.given.clone());
             let reply = later.reply();
             let now = shared.now_us();
             shared
@@ -896,6 +898,7 @@ impl Shared {
                 let _ = outbox.send(Outgoing {
                     value: reply,
                     receipt,
+                    given: Some(given),
                 });
             }
         });
@@ -1470,7 +1473,8 @@ impl Shared {
     /// A finished turn's record (`voice/turn_record`, #8726) is told, as
     /// `turns.finished`, to every running app whose manifest holds `turns`,
     /// and to no other. How many were told.
-    pub fn offer_turn(&self, record: &pai_msgs::doctor::TurnRecord) -> usize {
+    #[cfg(test)]
+    fn offer_turn(&self, record: &pai_msgs::doctor::TurnRecord) -> usize {
         let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
         let running = self.apps.lock().expect("apps").1.running();
         let event = crate::app_turns::turn_event(record);
@@ -2338,7 +2342,7 @@ async fn connection<S>(
                                     FRAME_TOO_BIG,
                                 ),
                             );
-                            let _ = Outgoing { value: refused, receipt }.send(&mut socket).await;
+                            let _ = Outgoing { value: refused, receipt, given: None }.send(&mut socket).await;
                             break;
                         }
                         // Older clients may still ask. No fact is ever forwarded.
@@ -2544,7 +2548,7 @@ async fn connection<S>(
                         let terminal = outcome.send.iter().rposition(|reply| reply.get("ok").is_some());
                         for (index, reply) in outcome.send.into_iter().enumerate() {
                             let receipt = if Some(index) == terminal { receipt.take() } else { None };
-                            gone |= Outgoing { value: reply, receipt }.send(&mut socket).await.is_err();
+                            gone |= Outgoing { value: reply, receipt, given: None }.send(&mut socket).await.is_err();
                         }
                         // After the reply has gone, never before it.
                         if cue {
@@ -2580,7 +2584,7 @@ async fn connection<S>(
                         }
                     }
                     event = inbox.recv() => {
-                        let Some(Outgoing { value: event, receipt }) = event else { break };
+                        let Some(Outgoing { value: event, receipt, given }) = event else { break };
                         // A picture or a sound started from the lamp's own
                         // network never goes to the same computer's connection
                         // from beyond it.
@@ -2651,7 +2655,7 @@ async fn connection<S>(
                         if !shared.task_news_may_go(id, &event) {
                             continue;
                         }
-                        if (Outgoing { value: event, receipt }).send(&mut socket).await.is_err() {
+                        if (Outgoing { value: event, receipt, given }).send(&mut socket).await.is_err() {
                             break;
                         }
                     }
@@ -2799,10 +2803,7 @@ pub async fn admin(listener: UnixListener, shared: Arc<Shared>) {
             continue;
         };
         let shared = shared.clone();
-        // Whether the peer is the voice, by its pid's cgroup: the one part
-        // that may record the person's yes to a skill's task.
-        let from_the_voice =
-            crate::task_yes::peer_is_voice(stream.peer_cred().ok().and_then(|peer| peer.pid()));
+        // No service succeeds the retired voice as a writer of spoken grants.
         let cred = stream.peer_cred().ok();
         let peer = crate::app_yes::peer_of(
             cred.as_ref().and_then(|cred| cred.pid()),
@@ -2819,7 +2820,7 @@ pub async fn admin(listener: UnixListener, shared: Arc<Shared>) {
                             Err(why) => json!({"error": why}),
                         }
                     }
-                    _ => admin_answer(&shared, &line, from_the_voice, peer),
+                    _ => admin_answer(&shared, &line, false, peer),
                 };
                 if write
                     .write_all(format!("{answer}\n").as_bytes())

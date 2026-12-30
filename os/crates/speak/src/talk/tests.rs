@@ -3,6 +3,7 @@ use crate::stand_in::Sound;
 
 fn piece(n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: "t-1".to_owned(),
         n,
@@ -161,7 +162,48 @@ fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
     assert_eq!(scene.heard(), [1, 2, 3, 4]);
 }
 
+/// Words with no sentence's end are held for more, until the writer says they are whole for now: then they are asked at
+/// once, and the talk stays open for more.
+#[test]
+fn words_whole_for_now_are_said_before_the_talk_ends() {
+    let mut scene = Scene::new();
+    scene.talk.take(piece(1, "Done", None)).unwrap();
+    scene.talk.take(piece(2, " ", None)).unwrap();
+    scene.ask();
+    assert!(scene.all.is_empty(), "held for more: {:?}", scene.all);
+    let whole = TalkPiece {
+        whole_so_far: true,
+        ..piece(3, "", None)
+    };
+    whole.check().unwrap();
+    scene.talk.take(whole).unwrap();
+    scene.ask();
+    assert_eq!(scene.all, ["Done "]);
+    scene.talk.take(piece(4, "It's on.", WHOLE)).unwrap();
+    scene.ask();
+    assert_eq!(scene.all, ["Done ", "It's on."]);
+}
+
 /// Words come as they are written: it is quiet between them, and it isn't over.
+/// A blank line stands before the look back, and what comes after it has a mark: its place is counted over all that was written.
+#[test]
+fn a_mark_behind_a_blank_line_keeps_its_place() {
+    let mut scene = Scene::new();
+    scene.talk.take(piece(1, "Done.\n\n", None)).unwrap();
+    let whole = TalkPiece {
+        whole_so_far: true,
+        ..piece(2, "", None)
+    };
+    scene.talk.take(whole).unwrap();
+    let marked = TalkPiece {
+        marks: vec![mark("m-1", 7, Some("happy"))],
+        ..piece(3, "It is on.", WHOLE)
+    };
+    scene.talk.take(marked).unwrap();
+    scene.ask();
+    assert_eq!(scene.all.concat(), "Done.\n\n[happy] It is on.");
+}
+
 #[test]
 fn a_talk_still_being_written_is_not_over() {
     let mut scene = Scene::new();
@@ -414,4 +456,37 @@ fn a_ring_is_not_said_once_more() {
     plays(&mut talk, u64::MAX);
     let count = |of: i16| heard.iter().filter(|v| **v == of).count();
     assert_eq!((count(1), count(2), count(3)), (4_800, 7_200, 4_800));
+}
+
+/// The first four words go at once. The fifth is held for a sentence's end, until its writer says that these are whole: it is asked
+/// for then, and heard behind the four with nothing between them, while the writer looks something up.
+#[test]
+fn the_fifth_word_is_said_while_its_writer_looks() {
+    let mut scene = Scene::new();
+    scene
+        .talk
+        .take(piece(1, "Let me check the weather", None))
+        .unwrap();
+    scene.talk.take(piece(2, " ", None)).unwrap();
+    scene.sound();
+    (0..400).for_each(|_| scene.step());
+    assert_eq!(
+        (scene.heard(), scene.all.clone()),
+        (vec![1], vec!["Let me check the ".to_owned()]),
+        "held"
+    );
+    let whole = TalkPiece {
+        whole_so_far: true,
+        ..piece(3, "", None)
+    };
+    scene.talk.take(whole).unwrap();
+    scene.sound();
+    (0..400).for_each(|_| scene.step());
+    assert_eq!(
+        (scene.heard(), scene.all.clone()),
+        (
+            vec![1, 2],
+            vec!["Let me check the ".to_owned(), "weather ".to_owned()]
+        )
+    );
 }

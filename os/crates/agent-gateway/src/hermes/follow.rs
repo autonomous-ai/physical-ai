@@ -9,6 +9,10 @@
 //! not answering (refused), or no longer knowing the run (404, a restart),
 //! ends it at once with [`crate::DROPPED`]: the person is told to try
 //! again, and nothing is run again.
+//!
+//! A session its turn still holds after the settle (`409
+//! session_active_turn`) is asked for again at each later look; when a drop
+//! ended its run here, the run is asked to stop, once ([`stop_dropped`]).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -136,15 +140,17 @@ impl Ctx {
 pub(crate) fn follow(ctx: Ctx, id: RunId) {
     to_its_end(&ctx, &id);
     if !ctx.open(&id) {
-        delete_session(&ctx);
+        delete_session(&ctx, &id);
     }
 }
 
 /// Hermes says the run's end a moment before its turn lets go of the
 /// session, and refuses the delete until then: asked again every `poll`,
 /// within `settle`. Still there after that (or the gateway gone), it stays
-/// in the file for [`super::Session::ready`]'s next look.
-fn delete_session(ctx: &Ctx) {
+/// in the file for [`super::Session::ready`]'s next looks. A run a drop
+/// ended here may still go on in Hermes: asked to stop, once
+/// ([`stop_dropped`]).
+fn delete_session(ctx: &Ctx, id: &RunId) {
     let until = Instant::now() + ctx.settle;
     loop {
         match sessions::delete(
@@ -157,13 +163,61 @@ fn delete_session(ctx: &Ctx) {
             Ok(()) => return ctx.sessions.gone(&ctx.session),
             Err(Kept::Busy(_)) if !ctx.stopped() && Instant::now() < until => ctx.pause(ctx.poll),
             Err(Kept::Busy(why)) => {
-                return (ctx.log)(&format!("session {} not deleted yet: {why}", ctx.session));
+                let first = ctx.sessions.refused(&ctx.session);
+                let stop = if ctx.stopped() {
+                    String::new()
+                } else {
+                    stop_dropped(
+                        &ctx.base,
+                        &ctx.key,
+                        &ctx.shared,
+                        &ctx.sessions,
+                        &ctx.session,
+                        id,
+                        ctx.call_timeout,
+                    )
+                };
+                if first || !stop.is_empty() {
+                    (ctx.log)(&format!(
+                        "session {} not deleted yet: {why}{stop}",
+                        ctx.session
+                    ));
+                }
+                return;
             }
             Err(Kept::Failed(e)) => {
                 return (ctx.log)(&format!("session {} not deleted yet: {e}", ctx.session));
             }
         }
     }
+}
+
+/// Session `session`'s delete was refused, its turn still holding it: when
+/// its run `id` was ended here by a drop (a 30 s status outage, say), not by
+/// its own end, that turn may still go on in Hermes, so it is asked to stop
+/// (`POST /v1/runs/{id}/stop`, Hermes' one cancel, `api_server_runs.py`
+/// `_handle_stop_run`), once: nothing is run twice. What came of it, for the
+/// log; empty when not asked.
+pub(crate) fn stop_dropped(
+    base: &str,
+    key: &str,
+    shared: &Shared,
+    sessions: &Sessions,
+    session: &str,
+    id: &RunId,
+    within: Duration,
+) -> String {
+    if !shared.lock().runs.dropped(id) || !sessions.stop_once(session) {
+        return String::new();
+    }
+    let path = format!("/v1/runs/{}/stop", id.0);
+    let req = Req::new("POST", &path).header("Authorization", format!("Bearer {key}"));
+    let came = match http::call(base, &req, Instant::now() + within) {
+        Ok(r) if r.status == 200 => "asked to stop".to_owned(),
+        Ok(r) => r.error_words(),
+        Err(e) => e.to_string(),
+    };
+    format!("; its run {}, ended here by a drop: {came}", id.0)
 }
 
 fn to_its_end(ctx: &Ctx, id: &RunId) {

@@ -24,6 +24,18 @@ pub enum Read {
     More(TalkPiece),
 }
 
+impl Read {
+    /// Its times, which its asker gave on the host's clock at `hosts_us`, on the bus's, which says `now_us`: the same on a
+    /// lamp, and a scene's on the virtual one.
+    pub fn on_the_bus(mut self, hosts_us: u64, now_us: u64) -> Self {
+        if let Self::First(ask, _) | Self::Play(ask, _) | Self::Own(ask, _) = &mut self {
+            let there = |at: u64| (now_us + at).saturating_sub(hosts_us);
+            (ask.asked_us, ask.by_us) = (there(ask.asked_us), there(ask.by_us));
+        }
+        self
+    }
+}
+
 const ACT: &str = "pai-act.service";
 const MIND: &str = "pai-mind.service";
 /// The `skill` of a paired computer's line, whose name is in `by`.
@@ -104,6 +116,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
             .filter(|words| exact && !words.trim().is_empty())
             .ok_or("not_a_line")?;
         Some(TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: call.to_owned(),
             n: 1,
@@ -267,6 +280,19 @@ mod tests {
     }
 
     const S: u64 = 1_000_000;
+
+    /// In a scene the two clocks are far apart: it still waits as long as its asker said.
+    #[test]
+    fn an_ask_waits_as_long_on_the_buss_clock() {
+        let body = json!({"skill": "wind-down", "text": "Good night.", "exact": true,
+            "start_before_us": 9 * S});
+        let on = |now_us| match of(&body, ACT, "c-1", S).unwrap().on_the_bus(S, now_us) {
+            Read::First(ask, _) => (ask.asked_us, ask.by_us),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(on(S), (S, 9 * S), "one clock, as on a lamp");
+        assert_eq!(on(700 * S), (700 * S, 708 * S));
+    }
 
     fn first(body: &Value, unit: &str) -> Result<Ask, &'static str> {
         match of(body, unit, "c-1", S)? {

@@ -11,7 +11,7 @@ nhau, bản tiếng Anh đúng.
 ## Kiểm tra kỹ năng trước khi cập nhật
 
 `pai-skills list --refusals` xuất JSON theo tên thư mục. Ví dụ,
-`{"room-humidity":{"missing_part":"air"}}` cho biết kỹ năng hợp lệ nhưng
+`{"smoky-air":{"missing_part":"air"}}` cho biết kỹ năng hợp lệ nhưng
 đèn thiếu cảm biến. Lỗi khi nạp có dạng `{"dance":{"other":"lý do"}}`.
 Bản cập nhật sản phẩm yêu cầu trình cập nhật cấp 16. Đèn cài trình cập nhật
 trước nếu cần. Khi chỉ thiếu bộ phận đã biết, đèn ghi tên kỹ năng và bộ phận
@@ -19,6 +19,17 @@ rồi tiếp tục cập nhật. Nếu có lỗi khác khiến kỹ năng đang 
 được, đèn từ chối và chỉ nêu các lỗi đó. Thông báo dạng văn bản của phiên
 bản cũ không được miễn kiểm tra. Tên bộ phận không xác định mà đèn không
 đáp ứng vẫn chặn cập nhật dù đứng sau tên cảm biến bị thiếu.
+
+## Nhật ký khi nạp
+
+Mỗi thư mục kỹ năng hoặc được nạp, hoặc bị từ chối kèm lý do, hoặc được ghi
+một lần mỗi lần chạy: `pai-skills: not loaded: <thư mục>: <lý do>`
+(`load_all_told`). Ba trường hợp hợp lệ nhưng không chạy: `enabled = false`
+trong `skill.toml`; thư mục kỹ năng lõi cũ mà bản cài trước để lại
+(`kind = "core"`, không còn chạy; cài từ Store với `kind = "installable"` thì
+chạy); thư mục mà `was` của kỹ năng khác gọi tên. Trước đây ba trường hợp này
+không có dòng nào (lamp-52e6, 30/12: 12 trên 45 thư mục). Kiểm thử
+`every_folder_not_loaded_says_why` (`crates/skills/tests/every_folder_said.rs`).
 
 ## Tạo bằng giọng nói (#1685, `PAI_MAKE_SKILL=on`, bật trong sản phẩm)
 
@@ -7125,8 +7136,7 @@ là thời hạn duy nhất được tính, dù bị giữ hay không, và quá 
 hỏi tính theo thời hạn của chính mình sẽ hỏi lại sau đó, nên mỗi lần hỏi đều
 được giữ suốt cuộc trò chuyện và tất cả được nói sau nó: một câu nói tám lần
 trong mười phút, trên một chiếc đèn. Vì vậy kỹ năng nào có câu còn giá trị lâu
-hơn mặc định 30 s thì tự nói ra: Stuffy air, Dusty air, Room humidity và Room temperature đặt `expires = "10m"`,
-đúng mười phút `wait` của chính chúng.
+hơn mặc định 30 s thì tự nói ra: Stuffy air đặt `expires = "10m"`.
 pai-skills chờ câu trả lời của chính giọng nói lâu bằng thời gian giọng nói
 có thể giữ một câu chờ (`SAY_BEGUN_WITHIN`, `expires` dài nhất, một giờ, cộng
 thêm 180 s), và khi câu đã được bắt đầu thì 180 s mỗi dòng, như trước
@@ -7584,7 +7594,10 @@ khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong m
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 Mục `skills` của tệp cho biết, theo từng công cụ, tên kỹ năng mà nó chạy (khi có):
-`pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
+`looks` của tệp nêu các hàm mà kỹ năng của chúng có bước nhìn (hợp đồng 0.499): `pai-mind` trả lời lượt gọi như vậy bằng một
+bức ảnh, chụp khi đầu đã yên ở nơi kỹ năng đặt nó, và nếu không có ảnh thì cho mô hình biết là không thấy gì, thay cho lời
+dặn của kỹ năng. Kỹ năng có tệp `look.md` (`{asked}` trong đó là lời họ đã nói, còn `again` trong câu trả lời thì chạy kỹ năng thêm một lần, như khi point light xoay sang bên) thì bức ảnh được hỏi câu hỏi trong đó trước, không ai nghe thấy, và phần nói chỉ
+được cho biết một câu kết quả; Desk tutor kiểm tra trang giấy như vậy, từng dòng một, trước khi nói lời nào về nó. `pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
 `skills/run` ([mind_vi.md](mind_vi.md)).
 
 ### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
@@ -8332,8 +8345,7 @@ is for a skill in no [budget] group") hoặc cạnh `[stop] apart` ("[apart] or
 per_day` (ở trên). Bốn phản ứng seen-* ghi `group = "wellbeing"`, `for =
 "60m"`, `per_day = 6`; `[stop]` riêng của chúng giữ nguyên. Stuffy air không
 ở trong khoảng wellbeing (chủ sở hữu, 30/11: nó ở ngoài); từ #9608 nó ở
-trong khoảng riêng của không khí: Stuffy air, Dusty air, Room temperature và
-Room humidity ghi `group = "air"`, `for = "30m"` và không có `per_day`, một
+trong khoảng riêng của không khí: Stuffy air ghi `group = "air"`, `for = "30m"` và không có `per_day`, một
 `cooldown` 30 phút của V1 dùng chung cho mọi câu không khí của nó
 (`environment_settings.go`, `cooldown_s` 1800), nên chúng cũng chờ một phút
 sau khi nói chuyện và được cho qua khi nắp riêng tư đóng (kiểm thử
@@ -8368,8 +8380,8 @@ không, và `voice/state` kế tiếp của giọng nói mở lại nó.
 **Cho qua khi nắp riêng tư đóng** (#9053, người của chúng tôi, 30/11: "if
 it pass because of privacy slide or anything, let it pass"; "we dont need to
 ask user to stand up, after the privacy slide"): một kỹ năng có `apart` (14
-câu wellbeing, và từ #9608 các câu không khí của `group = "air"`: Stuffy air,
-Dusty air, Room temperature và Room humidity; Smoky air, không ở nhóm nào,
+câu wellbeing, và từ #9608 câu không khí của `group = "air"`: Stuffy air;
+Smoky air, không ở nhóm nào,
 không phải một trong số đó) mà câu của nó không ai nghe khi nắp riêng tư đóng hoặc đèn bị
 tắt tiếng thì cho lần đó qua (`Engine::let_pass`): cơ hội đã dùng, `cooldown`
 tính từ lần thử đó, không trả lại gì và không thử lại sau 30 s, nên nó đến
@@ -8557,6 +8569,19 @@ kind = "posture"`, với `[stop] group = "wellbeing"`, nên nó dùng chung
 `posture_reads_the_posture_alone_and_names_a_region_never_a_condition`, và
 ca `a-bad-posture-alone-is-let-be` của Ngồi thẳng lại.
 
+**Một kỹ năng trở thành một loại của kỹ năng khác (hợp đồng 0.520).** Hai kỹ năng cho cùng một lúc giành nhau, và lời từ chối cái này thì
+một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một loại của cái kia: một bước có tên (`on`), được chọn bằng câu hỏi thứ hai.
+- **Mỗi loại có một công tắc riêng** (`[was]` trong `skill.toml`), theo tên cũ khi nó còn là kỹ năng riêng, kể cả loại đầu tiên: `stand_up =
+  "stand-up"`, `stretch = "stretch-break"`. Vì vậy `DIR/off` vẫn nói đúng như trước khi gộp, không phải chuyển gì.
+- **Tên của kỹ năng là tất cả các loại,** bằng giọng nói (`skills/turn`) và trong ứng dụng; nó tắt khi mọi loại đều tắt. Riêng phần nó từng
+  là, không kèm các loại khác, là `stand-up-alone`.
+- **Một loại chỉ được đưa ra khi có dữ kiện của nó** (`[seen]`): cổ, lưng, vai và cẳng tay của Posture theo `signals.desk.posture.region` trong `world/state`. Không có
+  số đo đó thì chỉ còn việc chồm tới gần, và nếu việc ấy cũng tắt thì không hỏi tới Posture.
+- **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có. Kỹ năng do chính người dùng tạo mà trùng tên đó thì vẫn ở lại,
+  với công tắc của riêng nó, và loại kia nhường lượt cho nó.
+- **Một loại đến cùng bản cập nhật** của một kỹ năng đang tắt, mà trước đó chưa có trên đèn, thì bắt đầu ở trạng thái tắt. Phần riêng của một
+  kỹ năng lõi cũng vậy, khi nó đến cùng bản cập nhật bên cạnh kỹ năng mà nó đã gộp vào và đang tắt (`DIR/carried`, `NAME-kinds`, chỉ xem một lần).
+
 Một lệnh dừng nói ra trước khi Tư thế thành kỹ năng riêng được chuyển sang nó
 một lần (P2 của Reviewer-lead trên #8377): trước đó "posture" và "slouch" là
 từ dừng của Ngồi thẳng lại, nên ai đã nói "stop the posture nudges" thì
@@ -8584,6 +8609,8 @@ người đó quay lại sau `room/stood_up`, và thấy vươn vai không còn 
 Vì vậy Đứng dậy và Vươn vai giữ lời nhắc sau một lần thật sự đứng dậy, kể cả
 khi quay lại trong khoảng trống 2 phút của trigger, và không còn giữ sau một
 lần vươn vai tại bàn. Ca: `quiet-after-a-stand-up` của Vươn vai.
+
+**Từ 28/12 Uống ngụm nước không còn `[stop.done]`:** lời "tôi vừa uống nước" được kể cho dòng suy nghĩ như mọi điều đã nói trong ngày, không còn lúc nghỉ 30 phút. Phần dưới tả cơ chế, mà kỹ năng của riêng ai đó vẫn dùng được.
 
 **"Tôi vừa uống nước"** (c6972988862 của người xây dựng đầu tiên: "'I just
 had water' snoozes the water nudge for 30 minutes through

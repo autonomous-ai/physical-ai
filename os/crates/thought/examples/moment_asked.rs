@@ -59,7 +59,9 @@ async fn main() {
         let clock = moment["clock"].as_u64().unwrap();
         let people = moment["people"].as_u64().unwrap();
         // A look every four minutes, one before anything was said and one as it was, and the moment itself.
-        let mut looks = vec![12, 8, 4, 1, 0];
+        // What it sees now it has seen for so long.
+        let so = moment["so"].as_u64().unwrap_or(1);
+        let mut looks = vec![so, 12, 8, 4, 1, 0];
         for told in ["heard", "own"] {
             let ago = moment[told]["ago"].as_u64();
             looks.extend(ago.into_iter().flat_map(|ago| [ago + 1, ago]));
@@ -102,10 +104,10 @@ async fn main() {
                     format!("In view (scene{n}): somebody; who it is isn't known just now, for {for_min} min.")
                 })
                 .collect();
-            // What they do now was so for the last minute; before that they were at their desk.
-            model.sees.lock().unwrap().clone_from(&match ago {
-                0 | 1 => moment["sees"].as_str().unwrap().to_owned(),
-                _ => "somebody at the desk".to_owned(),
+            // Before that they were at their desk.
+            model.sees.lock().unwrap().clone_from(&match ago <= so {
+                true => moment["sees"].as_str().unwrap().to_owned(),
+                false => "somebody at the desk".to_owned(),
             });
             let mut fresh = Fresh {
                 frames: vec![Frame {
@@ -113,6 +115,7 @@ async fn main() {
                     jpeg: vec![1],
                     changed_pct: Some(0),
                     large: None,
+                    pose: None,
                 }],
                 ..Fresh::default()
             };

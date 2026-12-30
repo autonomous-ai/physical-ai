@@ -27,7 +27,12 @@ fn word(seq: u64, at_us: u64, open: bool) -> Message {
             expires_ms: Some(FRESH_US / 1_000),
             clock: Some(CLOCK.into()),
         },
-        payload: serde_json::to_vec(&GateSenses { open, why }).unwrap(),
+        payload: serde_json::to_vec(&GateSenses {
+            open,
+            why,
+            name: false,
+        })
+        .unwrap(),
         gap: 0,
         publisher_restarted: false,
         expired: false,
@@ -397,6 +402,49 @@ fn listener_history_and_queued_metadata_do_not_cross_a_mute() {
     assert!(!publications.allows(next, generation, next.until_us));
 }
 
+/// The owner says the same permission again on every tick, and whoever looks meanwhile never finds it gone.
+#[test]
+fn a_permission_said_again_is_there_all_the_while() {
+    use std::sync::atomic::AtomicBool;
+    let publication = PublicationGate::default();
+    let permit = |more: u64| Permit {
+        epoch: 1,
+        until_us: START + 1 + more,
+    };
+    publication.update(Some(permit(0)), 0);
+    let over = AtomicBool::new(false);
+    let (looks, gone) = std::thread::scope(|threads| {
+        let looking = threads.spawn(|| {
+            let (mut looks, mut gone) = (0u64, 0u64);
+            while !over.load(Ordering::Acquire) || looks == 0 {
+                looks += 1;
+                gone += u64::from(!publication.allows(permit(0), 0, START));
+            }
+            (looks, gone)
+        });
+        for more in 0..2_000_000 {
+            publication.update(Some(permit(more)), 0);
+        }
+        over.store(true, Ordering::Release);
+        looking.join().unwrap()
+    });
+    assert_eq!(gone, 0, "of {looks} looks");
+    // It is gone at once when it is said to be, when another era begins, and once it was fenced.
+    publication.update(None, 0);
+    assert!(!publication.allows(permit(0), 0, START));
+    publication.update(Some(permit(0)), 0);
+    let next = Permit {
+        epoch: 2,
+        ..permit(0)
+    };
+    publication.update(Some(next), 0);
+    assert!(!publication.allows(permit(0), 0, START));
+    assert!(publication.allows(next, 0, START));
+    let generation = publication.fence();
+    publication.update(Some(next), 0);
+    assert!(!publication.allows(next, 0, START) && !publication.allows(next, generation, START));
+}
+
 /// A gate that is stopped says shut and never comes back with the same number: each new one opens again,
 /// however often that happens.
 #[test]
@@ -675,5 +723,45 @@ fn read_failure_reserves_a_gap_and_sequence_exhaustion_still_drops_the_handle() 
                 false
             )
             .is_err()
+    );
+}
+
+/// Hearing's play (8142211080): the gate says open, and an opening lets the permission run out. That is
+/// nobody's word. Touch's play (8142172793): no gate at all, or a slide nobody reads, is no wish either.
+#[test]
+fn not_permitted_takes_somebodys_word() {
+    let said = |open, why: &str| {
+        let mut gate = SensesGate::new(CLOCK.into());
+        let mut message = word(1, START, open);
+        if !open {
+            message.payload =
+                serde_json::to_vec(&serde_json::json!({"open": false, "why": why})).unwrap();
+        }
+        gate.observe(&message, START).unwrap();
+        gate.word()
+    };
+    let words = |word, at| health_words(false, false, word, at);
+    let later = START + 200_000;
+    assert_eq!(words(said(true, ""), later), "microphone observed closed");
+    for why in ["slide", "muted", "put_to_sleep"] {
+        assert_eq!(
+            words(said(false, why), later),
+            RoomSound::SHUT_ON_PURPOSE,
+            "{why}"
+        );
+    }
+    for why in ["unknown", "slide_fault", "controls_gone"] {
+        assert_eq!(
+            words(said(false, why), later),
+            RoomSound::SHUT_BY_GATE,
+            "{why}"
+        );
+    }
+    assert_eq!(words(None, START), RoomSound::SHUT_BY_GATE);
+    let slide = said(false, "slide");
+    assert_eq!(words(slide, START + FRESH_US), RoomSound::SHUT_BY_GATE);
+    assert_eq!(
+        health_words(false, true, slide, later),
+        "microphone observed closed"
     );
 }

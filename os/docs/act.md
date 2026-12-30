@@ -365,14 +365,14 @@ before that.
     `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
-- **A move or a light marked in the lamp's words waits for its phrase** (the
+- **A move, a light or a feeling marked in the lamp's words waits for its phrase** (the
   PM's 22:46 on #12464, point 2). The talker asks it with `when: {of, mark}`,
   and it goes as the voice begins that phrase (`voice/phrase`, from
   `pai-voice.service` as root alone; `phrases.rs`):
   - a move goes 200 ms before its phrase sounds, or at once if that is told
     later: the head and the base take about that long to start (the test lamp,
     23 Dec; the shoulder about 360 ms, so it still starts a little after). A
-    light goes as the phrase sounds;
+    light goes as the phrase sounds, and so does a feeling ([0.517](contract/0.517.md));
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, until
@@ -486,7 +486,7 @@ before that.
   for no turn and no verdict, and no stop or hold keeps it off its page. One
   memory doesn't keep (`full`, `none`, `failed`) is in the journal by its code.
 - **What the lamp feels goes to `pai-expression` at once** (kind `feel`, `expression/feel`, contract 0.175;
-  [mood.md](mood.md)), once by its id. It moves nothing itself, so like a note it takes no turn, and no stop
+  [mood.md](mood.md)), once by its id, and what it says its words with as they begin. It moves nothing itself, so like a note it takes no turn, and no stop
   or hold keeps it back. What shows of it, a light or a move, Expression asks for by itself, and goes by them.
   One it doesn't take, or not yet (`too_soon`), is in the journal by its code.
 - **An intention:** an `intention` stays in the stream (`not_ours`).
@@ -596,7 +596,7 @@ never one for a heard line.
 
 `{id, cause, asked_by, of, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
-`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
+`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `quiet_night`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
 `too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`, `unknown_act`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,

@@ -26,6 +26,7 @@ my-skill/
   sounds/NAME.wav   # short sounds, 3 s at most (optional)
   lights/NAME.toml  # named lights (optional)
   shows/NAME.toml   # a light show of 2 to 30 frames (optional)
+  look.md           # with look = true: what its picture is asked first, unheard; JSON with a last `tell`; `{asked}` in it is what they said, `again` in the answer runs the function once more with that (optional)
 ```
 
 A packaged skill adds `lamp-skill.json`, with `format: 1`, the skill's
@@ -47,11 +48,18 @@ unasked, #10046; written by a voice make for a watch on the lamp's clock, its dr
 task whose words are empty, longer than 120 characters or not plain (#7874).
 
 **`SKILL.md`** starts with front matter between two `---` lines. Two keys
-are read and both are required:
+are required:
 - `name`: the folder's own name, 1 to 64 characters of `a-z`, `0-9` and `-`;
 - `description`: one line, what the skill does.
 
-One more is read when there: `when`, one line of at most 200 bytes saying
+The [skill list](../../skills/GROUPS.md) uses two optional fields together.
+`group` is the heading (one line, up to 80 bytes). `position` gives the place
+in the whole list, starting at 1. For example, Mail has `group: Your day`
+and `position: 2`. Keep each heading together and give each page its own
+position. A missing or invalid pair leaves the skill in its usual list.
+These fields have no effect on `[stop].group`, permissions or scheduling.
+
+The optional `when` takes one line of at most 200 bytes saying
 only when the model calls the skill's tool and when not, and any rule on
 what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
@@ -166,6 +174,9 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `still` | 1 to 256 bytes | with `tool`: what the model is told while a run that holds no pose is under way |
 | `brief` | one line of 1 to 300 bytes | Brain v3 (contract 0.7): how the mind words this skill's impulses; `pai-skills` gives it to `pai-mind` alone on the private `skills/brief` (the four seen reactions have one) |
 | `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`pai_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `PAI_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); pai-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`pai_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `PAI_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
+| `[was]` | a step's name (`on`) = a skill's name | a switch for each of the steps: what it was called as a skill of its own, one of them the skill's own name. Whoever turned one off keeps it off. The skill's name turns all of them |
+| `[seen]` | a step's name (`on`) = a path in `world/state` | the fact that tells the step is so: it says the step's name then, alone or behind a word that makes it stronger (`very_stuffy`). Without it the step isn't offered |
+| `[does]` | a step's name (`on`) = one line of 1 to 300 bytes | what the step does for somebody, in a person's words: the talk is told it beside the step's switch |
 | `most_a_day` | 1 to 24 | the most runs it starts itself in a local day |
 | `[permissions]` | table | what it may read and do: see "Permissions" |
 | `[trigger]`, `[[trigger]]` | table, or a list of them | when it starts itself |
@@ -181,7 +192,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[apart]` | `{ group, for, per_day? }` | in a skill with no `[budget]` and no `[stop] apart` (#9053): joins the `[stop] apart` of `group` from outside its `[stop] group`, `for` 1 s to 1 h: held by and holding its members as one of them, a minute after a talk too; `per_day`, 1 to 48, as `[stop] per_day` (the four seen reactions: `wellbeing`, `60m`, `6`) |
 | `[search]` | `{ looks 1–8, give_up, found, note, walk, looked }` | a search a person asked for, its looks and what the model is told past the last |
 | `[history]` | `{ topic = "room/presence", within, words }` | the room's presence over the last hours, for the model (who-was-here) |
-| `[watch]` | `{ every, asked_within, if_heard, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
+| `[watch]` | `{ every, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
 | `[[do]]` | list | the steps |
 
 **A skill that is a page** (`page = true`, contract 0.200). The lamp's agent does it: it is given
@@ -236,9 +247,8 @@ or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in
 turn are a light show (`show`), or a `task` step's code.
 
-**The lamp's own tables.** `[unplug]` and `[startle]`
-need a core grant (`prepare_unplug`, `startle`), so only a
-`kind = "core"` skill may have them. `[limits]` (needs `output_limits`),
+**The lamp's own tables.** `[unplug]` needs a core grant
+(`prepare_unplug`), so only a `kind = "core"` skill may have it. `[limits]` (needs `output_limits`),
 `[news]` (with its `say = { from = "tasks" }`) are used
 only by the lamp's own skills today. Each is checked by the part that reads
 it, and the schema doesn't look inside them. They aren't part of the public
@@ -498,7 +508,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above); for a skill the agent does by its `page`, the accounts its work reads in, or with `"write"` changes too, each change once the person said yes to it (contracts [0.311](contract/0.311.md) and [0.328](contract/0.328.md));
-- `core`: `own_move`, `prepare_unplug` and `startle`, for core skills only.
+- `core`: `own_move` and `prepare_unplug`, for core skills only.
 
 ### The gaps
 

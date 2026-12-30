@@ -16,7 +16,7 @@ use std::{
 };
 
 /// Why an ask ended whose part went without a word of it.
-pub const NOT_KNOWN: &str = "not_known";
+pub const NOT_KNOWN: &str = RobotOutcome::NOT_KNOWN;
 
 /// The list a part keeps of the asks it has.
 #[derive(Clone)]
@@ -78,9 +78,14 @@ impl Holds {
             unwritten: true,
             again: false,
         };
-        // From here on whoever asks knows that this part keeps one.
-        kept.write()?;
+        // From here on whoever asks knows that this part keeps one. Where it can't be written now, it is as soon as it
+        // can: a part that couldn't begin for that would do nothing at all.
+        let done = kept.write();
         let kept = Arc::new(Mutex::new(kept));
+        let _ = Self(kept.clone()).see_to_it(
+            &mut kept.lock().unwrap_or_else(PoisonError::into_inner),
+            done,
+        );
         here.push(Here {
             root: bus.root().to_owned(),
             part: part.to_owned(),
@@ -99,6 +104,20 @@ impl Holds {
     /// asker may have looked before it stood here), or it couldn't be written down.
     pub fn takes(&self, ask: ActHeldAsk, deadline: Instant) -> bool {
         self.keeps(ask) && Instant::now() < deadline
+    }
+
+    /// [`Self::takes`], for a part that does it also where it can't be written down: with no room left in the
+    /// bus's folder the lamp still answers. The list in memory has it, and it is written as soon as it can be. What
+    /// is lost until then: a part that ends in the middle leaves nobody word of it.
+    pub fn takes_also_unwritten(&self, ask: ActHeldAsk, deadline: Instant) -> bool {
+        if ask.check().is_err() {
+            return self.takes(ask, deadline);
+        }
+        let id = ask.id.clone();
+        if let Err(error) = self.add(ask) {
+            eprintln!("act/holds: {id} is taken, though it can't be written down: {error}");
+        }
+        Instant::now() < deadline
     }
 
     /// The same, for an ask nobody waits for a yes to.

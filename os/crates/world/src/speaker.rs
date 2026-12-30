@@ -97,9 +97,9 @@ pub struct Mouths {
     faced: FacedLooks,
     /// The newest lines, by their id.
     lines: VecDeque<(String, SaidBy)>,
-    /// Those of them that are over and nobody is named for, each from when to when it was said: its last
+    /// Those of them that are over and of which more may be read yet, each from when to when it was said: its last
     /// second is read after its end.
-    unnamed: VecDeque<(String, u64, u64)>,
+    unread: VecDeque<(String, u64, u64)>,
     /// When the camera last shut or the eyes began again: nothing seen before counts any more.
     blind_us: u64,
 }
@@ -133,7 +133,7 @@ impl Mouths {
         self.looks.clear();
         self.reads.clear();
         self.lines.clear();
-        self.unnamed.clear();
+        self.unread.clear();
         self.faced = FacedLooks::default();
         self.blind_us = at_us;
     }
@@ -160,33 +160,40 @@ impl Mouths {
         whose: impl Fn(&str, u64) -> String,
     ) {
         self.saying(line, start_us, end_us, whose);
-        self.unnamed.retain(|(id, ..)| id != line);
-        if !matches!(self.said_by(line), Some(SaidBy::Face { .. })) {
-            if self.unnamed.len() == LINES_KEPT {
-                self.unnamed.pop_front();
-            }
-            self.unnamed.push_back((line.to_owned(), start_us, end_us));
+        self.unread.retain(|(id, ..)| id != line);
+        if self.unread.len() == LINES_KEPT {
+            self.unread.pop_front();
         }
+        self.unread.push_back((line.to_owned(), start_us, end_us));
     }
 
-    /// The lines that were over with nobody named, and of which what was read since tells something else: who
-    /// said it, or that nobody in view did, or that this isn't known after all. A name stays.
+    /// The lines that were over, and of which what was read since tells something else: who said it, or that nobody in
+    /// view did, or that this isn't known after all. That goes for a name too, until the line is read to its end: a
+    /// listener led after four seconds of somebody out of view, and no more after the fifth (Rooms 16, 29 Dec, #13080).
     pub fn told_late(&mut self, whose: impl Fn(&str, u64) -> String) -> Vec<String> {
         let mut told = Vec::new();
-        for (line, start_us, end_us) in std::mem::take(&mut self.unnamed) {
+        for (line, start_us, end_us) in std::mem::take(&mut self.unread) {
+            // What was seen of it goes from here on: what was told of it stays, or nobody in view becomes nobody looked.
+            let from_us = start_us.saturating_sub(pai_msgs::FACED_BEFORE_US);
+            if (self.looks.back()).is_some_and(|look| look.at_us.saturating_sub(from_us) > KEPT_US)
+            {
+                continue;
+            }
             let by = self.by(start_us, end_us, &whose);
-            let is_named = matches!(by, SaidBy::Face { .. });
             // Nothing said after it has been read yet: more of its own may come, for as long as what was seen
             // of it is kept.
-            let more = !(self.reads.iter()).any(|read| read.lips.end_us > end_us + SECOND_US)
-                && (self.looks.back())
-                    .is_some_and(|look| look.at_us.saturating_sub(start_us) <= KEPT_US);
-            if self.said_by(&line) != Some(&by) {
+            let more = !(self.reads.iter()).any(|read| read.lips.end_us > end_us + SECOND_US);
+            // The same face stays as it was told: where they sit by now is no news of who said it.
+            let same = match (self.said_by(&line), &by) {
+                (Some(SaidBy::Face { face: was, .. }), SaidBy::Face { face, .. }) => was == face,
+                (was, by) => was == Some(by),
+            };
+            if !same {
                 self.said(&line, by);
                 told.push(line.clone());
             }
-            if more && !is_named {
-                self.unnamed.push_back((line, start_us, end_us));
+            if more {
+                self.unread.push_back((line, start_us, end_us));
             }
         }
         told
@@ -425,6 +432,79 @@ mod tests {
             SaidBy::Unseen(Vec::new())
         );
         assert_eq!(Mouths::default().told(10 * S, 12 * S), SaidBy::NotLooked);
+    }
+
+    /// Two words with nobody in view, and one look in them: what is told of them stays when that look is let go.
+    #[test]
+    fn what_was_seen_of_a_line_is_judged_only_while_it_is_kept() {
+        let (start_us, end_us) = (114 * S / 10, 116 * S / 10);
+        let mut mouths = seen([&[]; 5]);
+        mouths.over("l1", start_us, end_us, whose);
+        let nobody = SaidBy::Unseen(Vec::new());
+        assert_eq!(mouths.said_by("l1"), Some(&nobody));
+        let none = Faces { faces: Vec::new() };
+        for after_us in (1..40 * S).step_by(S as usize / 5) {
+            mouths.look(&none, Vec::new(), end_us + 3 * S + after_us);
+            assert!(mouths.told_late(whose).is_empty(), "{after_us}");
+        }
+        assert_eq!(mouths.said_by("l1"), Some(&nobody));
+        assert!(mouths.unread.is_empty());
+    }
+
+    /// Two listen to somebody out of view, and one of them leads until the last second is read (Rooms 16's stretch, 29 Dec,
+    /// #13080): named meanwhile, and then no more. Whose lips fit it to its end stays named, and is told once.
+    #[test]
+    fn a_name_stands_until_a_line_is_read_to_its_end() {
+        let listen = [
+            [-1.164, -0.956],
+            [-0.820, -0.508],
+            [-0.864, 0.628],
+            [-0.234, 0.907],
+            [-0.249, -1.671],
+        ];
+        let (yes, no) = (1.0, -3.0);
+        for (fits, last) in [
+            (listen, SaidBy::NotKnown),
+            ([[no, yes]; 5], face("f2", 1)),
+            (
+                [[no, yes], [no, yes], [no, yes], [no, yes], [no, no]],
+                face("f2", 1),
+            ),
+        ] {
+            let mut mouths = Mouths::default();
+            // Said from 10 to 15 s. Each second is read one second after it ended.
+            let look = |mouths: &mut Mouths, at_s: u64| {
+                let read = |n: usize| {
+                    let lips = (at_s.checked_sub(12)).and_then(|second| {
+                        let fit = fits.get(second as usize)?[n];
+                        let end_us = (at_s - 1) * S;
+                        Some(LipsRead { fit, end_us })
+                    });
+                    let id = ["f1", "f2"][n].to_owned();
+                    Mouth { id, lips }
+                };
+                let none = Faces { faces: Vec::new() };
+                mouths.look(&none, vec![read(0), read(1)], at_s * S);
+            };
+            (10..=15).for_each(|at_s| look(&mut mouths, at_s));
+            mouths.over("l1", 10 * S, 15 * S, whose);
+            let named = |mouths: &Mouths| match mouths.said_by("l1") {
+                Some(SaidBy::Face { face, who, .. }) => SaidBy::Face {
+                    face: face.clone(),
+                    who: *who,
+                    at_us: 0,
+                },
+                by => by.cloned().unwrap_or_default(),
+            };
+            assert_eq!(named(&mouths), face("f2", 1), "before the last second");
+            let mut told = 0;
+            for at_s in 16..=20 {
+                look(&mut mouths, at_s);
+                told += mouths.told_late(whose).len();
+            }
+            assert_eq!(named(&mouths), last);
+            assert_eq!(told, usize::from(last == SaidBy::NotKnown));
+        }
     }
 
     /// Two take turns with no pause between their lines: each is told by its own seconds, though the

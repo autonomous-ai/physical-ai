@@ -2,16 +2,19 @@
 
 Some thirty things can only be shown by people in front of a real lamp. This is the hour for them. One person does it from the first step to the last, a second one comes for the steps with two. You don't need to know the lamp, and nobody has to help you: a screen says what to do.
 
-**While it talks, it hears you badly. Let it finish, or touch its head for a moment, and then ask.** Where a step wants you to speak into its voice, the step says so.
+**The arm is on from step 1 (28 December).** Nobody comes nearer than a metre from as far as it reaches, and somebody stands at the plug the whole time. Press **S** at steps 4, 6, 22, 23 and 24: a hand touches the lamp there, and they come in one go at the end, with the arm folded and held.
+
+**While it talks, it hears you badly. Let it finish, and then ask.** Where a step wants you to speak into its voice, the step says so.
 
 **You have only a quarter of an hour?** Then do steps 1 to 10 and 25. They are the ones that matter most.
 
 | Part | Minutes | People | Body |
 |---|---|---|---|
-| **What everybody does with it** (1 to 15) | 0 to 22 | you | off |
-| **The two of you** (16 to 20) | 22 to 36 | you and a friend | off |
-| **A call, the slide, a night** (21 to 26) | 36 to 50 | you | off |
+| **What everybody does with it** (1 to 15) | 0 to 22 | you | on |
+| **The two of you** (16 to 20) | 22 to 36 | you and a friend | on |
+| **A call, the loudspeaker** (21, 25, 26) | 36 to 50 | you | on |
 | **The arm** (27 to 32) | 50 to 61 | you and your friend again | on |
+| **A hand on it, the slide, a night** (4, 6, 22 to 24) | 10 more, at the end | you | folded and held |
 
 **Who is who.** **You** are there from beginning to end. **Your friend** is somebody the lamp has never seen; they come at step 16, can go after step 20, and come back for the arm.
 
@@ -26,24 +29,24 @@ If you don't want the lamp's own notes kept either, stop here.
 
 - **If the lamp loses its power by mistake, everybody a metre away, and nobody touches it until the body is held again.** When the power is back its arm may move by itself. Whoever puts the plug back does so with nobody near the lamp.
 - **Never push, turn or hold the lamp, and never bend its arm.** Touch only the top of its head, with a flat hand, as you'd touch a cat.
-- **From step 27 to step 32 the arm moves. Nobody has a hand, a face, a cup or a cable within a metre of it,** also when it looks still.
-- **While the arm moves, one of you stands at the plug with a hand on it,** two metres away, and speaks from there. In step 31 that is you, and your friend holds the sponge. **Alone, skip 30 and 31.**
+- **The arm moves, from step 1 to step 32. Nobody has a hand, a face, a cup or a cable within a metre of it,** also when it looks still.
+- **While the arm moves, somebody stands at the plug with a hand on it,** two metres away: up to step 26 whoever looks after the hour, from 27 on one of you, who speaks from there. In step 31 that is you, and your friend holds the sponge. **Alone, skip 30 and 31.**
 - **A hand that stays on its head for three seconds puts it to sleep,** and then it hears nothing until it is touched again. So take it away, but for step 24.
 - **If it sags or falls, let it.** Never catch it. Move back.
-- **If anything looks wrong from step 27 to 32, pull the plug at once,** from where you stand, at least a metre away: the arm may fall as you pull it. The build is put on again afterwards; nobody waits because of it. Before 27 try whether the plug is within reach from there.
+- **If anything looks wrong while the arm is on, pull the plug at once,** from where you stand, at least a metre away: the arm may fall as you pull it. The build is put on again afterwards; nobody waits because of it. Before step 1 try whether the plug is within reach from there.
 - **If the arm stays up after the sponge, nobody goes near it.** Pull the plug from where you stand and wait until the arm lies still. Only then come closer.
 - **If it gets something wrong, don't repeat it and don't help it.** Go on. A wrong answer is worth as much to us as a right one.
 - **You are Sam today, your friend is Alex.** Use those names and not your own, so that nothing of yours stays on the lamp. If you leave early, do step 25 first. It takes a minute.
 
 ## Before they come (whoever looks after the hour)
 
-1. The lamp stands on a desk by daylight, a metre free around it, folded, its slide open, its body off. Two chairs about a metre apart, both 60 to 100 cm from the lamp. Its plug is within reach of somebody who stands two metres away. Other lamps in the room are switched off: one that answers along spoils the count.
+1. The lamp stands on a desk by daylight, a metre free around it, its slide open, its body on after the slow trial of that day. Two chairs about a metre apart, both a metre from the lamp as far as its arm reaches. Its plug is within reach of somebody who stands two metres away. Other lamps in the room are switched off: one that answers along spoils the count.
 2. A screen with a keyboard in reach of the chair, **behind the lamp and well above it,** its text at least 40 cm over the lamp's head: step 12 needs something to read there, and whoever reads just above the lamp looks at it, for its eyes.
 3. If everybody said yes to a film: a camera sees the whole lamp, both chairs and a clock.
 4. Ready on the desk: a loudspeaker, a phone for a call, a dry sponge tied to the end of a broomstick.
 5. The lamp writes its messages down by itself all that day, in pieces of 45 minutes. Pipeline knows the hour, and nothing else plays on the lamp meanwhile.
 6. The hour has a memory of its own (Pipeline): nothing of it is written over somebody the lamp knows, and "forget me" takes nothing away from anybody. Without it, skip 7, 19, 20 and 25.
-7. Two things nobody at the lamp can do: whoever looks after the hour starts the six lines on the loudspeaker as step 26 comes, and switches the body on as step 27 comes, after the slow trial of that day. The screen does neither.
+7. Two things nobody at the lamp can do: whoever looks after the hour starts the six lines on the loudspeaker as step 26 comes, and after step 32 has the arm folded and held, **and says aloud: "The arm is switched off."** It lies folded when it rests, too, so nobody can see it. **Only after those words does anybody touch it,** and the skipped steps are played: `--from 4 --to 4`, `--from 6 --to 6`, `--from 22 --to 24`, each with the same file. The screen does neither.
 8. Start the screen: `python3 -B -I os/tools/hour-with-people/hour.py steps.json`. It opens in the browser; make it full screen. **Enter** goes on, **A** does the step again, **S** skips it. Nothing is typed.
    - Stopped and started again with the same file, it goes on where it was. An hour that is over says so, and **N** begins a new one; the old one is kept beside it.
    - `--to 26` ends it before the arm, `--from 21` begins later.
@@ -57,9 +60,9 @@ If you don't want the lamp's own notes kept either, stop here.
 | 1 | 0:00 | you | Go out now and shut the door. Come back after two whole minutes and sit down. Look at the lamp for ten seconds, then at your phone. | nothing | It greets you once, or lights up a little. Not twice | Somebody walks in |
 | 2 | 2:45 | you | Look at the lamp. Wait for each answer. | "Hey Lamp, how long does an egg take?" "And a soft one?" "How far away is the moon?" | Three right answers, each begun within about three seconds, the second perhaps four | You ask, it answers |
 | 3 | 3:30 | you | Say the second as soon as it has answered the first. Then be quiet for fifty seconds. | "Hey Lamp, set a timer for tea for twenty seconds." "Hey Lamp, set another timer for toast for forty seconds." | Tea once, when tea is due, then toast once. Each by its name, whole from the first word | Two timers |
-| 4 | 4:50 | you | Lay a finger on its head for a moment and wait five seconds. Three times. Then rub its head to and fro for two seconds. Twice, and take your hand away each time. | nothing | "Hm?" to a tap, its light a little brighter. No sound while you rub it | You touch it |
+| 4 | 4:50 | you | **Has somebody told you just now that the arm is switched off? If not, press S.** Lay a finger on its head for a moment and wait five seconds. Three times. Then rub its head to and fro for two seconds. Twice, and take your hand away each time. | nothing | "Hm?" to a tap, its light a little brighter. No sound while you rub it | You touch it |
 | 5 | 5:50 | you | Let it tell for five seconds, then stop it, in your usual voice. Three times. | "Hey Lamp, tell me a long story." "Stop." | It is silent within two seconds, each time | "Stop" over its voice |
-| 6 | 7:05 | you | Let it tell for five seconds, then lay your hand on its head for one second and take it away. Twice. | "Hey Lamp, tell me a long story." | It is silent at once, and doesn't say "hm?" | A hand stops it |
+| 6 | 7:05 | you | **Has somebody told you just now that the arm is switched off? If not, press S.** Let it tell for five seconds, then lay your hand on its head for one second and take it away. Twice. | "Hey Lamp, tell me a long story." | It is silent at once, and doesn't say "hm?" | A hand stops it |
 | 7 | 8:00 | you | Look at the lamp, also until it has answered. If it asks something, say "Yes, please remember my face." | "Hey Lamp, my name is Sam. Please remember my face." "Hey Lamp, remind me to call the bank when I'm back." | It says your name, and that it will know you. It says yes to the bank and asks for no time | It learns who you are |
 | 8 | 8:40 | you | Leave the room and shut the door. Stay outside for two whole minutes. Come back, sit down and look at the lamp for half a minute. | nothing | It greets Sam once, by that name, and reminds you once of the bank | You come back, and it knows you |
 | 9 | 11:25 | you | Look at the lamp. | "Hey Lamp, what did I want to know about eggs?" | It knows, and makes nothing up | It remembers |
@@ -75,12 +78,12 @@ If you don't want the lamp's own notes kept either, stop here.
 | 19 | 31:30 | both | Your friend says the first line and looks at the lamp until it has answered. You are out of its sight meanwhile, as it learns a face only alone. Then sit down again and go on in turn, line by line. | friend: "Hey Lamp, my name is Alex, please remember me." you: "I take my coffee black." friend: "And I'd rather have tea." friend: "Hey Lamp, what does Sam drink?" you: "I want to go to the sea." friend: "I like the mountains more." friend: "Hey Lamp, where does Sam want to go?" you: "I always had a cat." friend: "We had a dog at home." friend: "Hey Lamp, which pet did Sam have?" you: "Hey Lamp, who am I?" | The right thing for the right name, never the other one's. And you are Sam still | Who said what |
 | 20 | 35:00 | both | Your friend looks at the lamp. If it asks something, say "Yes, please forget all of it." Then your friend can go. | friend: "Hey Lamp, who am I?" friend: "Hey Lamp, please forget me, my name and my face." friend: "Hey Lamp, who am I?" you: "Hey Lamp, who am I?" | First Alex. It asks once, says what it forgets, and then doesn't know them. It still knows Sam | It forgets one of you |
 | 21 | 36:30 | you | Ring somebody up and talk for a minute and a half, with pauses in which you listen. Never say its name. | nothing | It is silent, in the pauses too | On a call |
-| 22 | 38:15 | you | Shut the slide. Say the first line and tap its head once. Stay on your chair for four whole minutes and look at your phone. Open the slide, wait ten seconds, say the second line. | "Hey Lamp, can you hear me?" "Hey Lamp, how long have I been sitting here?" | Shut: a red light and nothing else. Opened: no hello. It says that it couldn't see for a while, never that you were away | The slide |
-| 23 | 43:45 | you | Say the first line, and the second into its good night. Wait until its light is out. Touch its head for a moment and wait fifteen seconds. Touch it again and say the third. | "Hey Lamp, go to sleep." "Thanks." "What time is it?" | It answers your thanks and sleeps all the same. The first touch: a low light, no sound, and it sleeps on. The second: it answers | Good night, and a hand at three |
-| 24 | 45:45 | you | Lay your hand on its head. As soon as it breathes out, take it away. Three times, ten seconds apart. Then leave the hand there until its light goes out. Then press the button on its base. | nothing | Three times it stays awake. Then it sleeps, and the button wakes it, with a "hm" | A hand puts it to sleep |
+| 22 | 38:15 | you | **Has somebody told you just now that the arm is switched off? If not, press S.** Shut the slide. Say the first line and tap its head once. Stay on your chair for four whole minutes and look at your phone. Open the slide, wait ten seconds, say the second line. | "Hey Lamp, can you hear me?" "Hey Lamp, how long have I been sitting here?" | Shut: a red light and nothing else. Opened: no hello. It says that it couldn't see for a while, never that you were away | The slide |
+| 23 | 43:45 | you | **Has somebody told you just now that the arm is switched off? If not, press S.** Say the first line, and the second into its good night. Wait until its light is out. Touch its head for a moment and wait fifteen seconds. Touch it again and say the third. | "Hey Lamp, go to sleep." "Thanks." "What time is it?" | It answers your thanks and sleeps all the same. The first touch: a low light, no sound, and it sleeps on. The second: it answers | Good night, and a hand at three |
+| 24 | 45:45 | you | **Has somebody told you just now that the arm is switched off? If not, press S.** Lay your hand on its head. As soon as it breathes out, take it away. Three times, ten seconds apart. Then leave the hand there until its light goes out. Then press the button on its base. | nothing | Three times it stays awake. Then it sleeps, and the button wakes it, with a "hm" | A hand puts it to sleep |
 | 25 | 47:45 | you | Look at the lamp. If it asks something, say "Yes, please forget all of it." | "Hey Lamp, please forget me, my name and my face." "Hey Lamp, who am I?" | It asks once, says what it forgets, and then doesn't know you | It forgets you |
 | 26 | 48:45 | you | Put the loudspeaker on your chair and step back. Be silent until it has finished. | nothing | – | You, or our loudspeaker |
-| 27 | 50:45 | you | Two metres back, your hand on the plug: can you pull it from there? If anything looks wrong from here on, pull it at once. The arm is switched on now. If the lamp stays folded, say the line. Wait until it stands still. | "Hey Lamp." | It stands up slowly and is still | – |
+| 27 | 50:45 | you | Two metres back, your hand on the plug: can you pull it from there? If anything looks wrong, pull it at once. If the lamp is folded, say the line. Wait until it stands still. | "Hey Lamp." | It stands, or stands up slowly, and is still | – |
 | 28 | 52:30 | you | Stay at the plug and look at the lamp. Six times, ten seconds apart. | "Hey Lamp, look at me." | It turns to you, not past you | You call it, and it turns to you |
 | 29 | 54:15 | you | Stay at the plug. Let it dance for five seconds, then stop it. Three times. | "Hey Lamp, dance for me." "Stop!" | It stands still within two seconds, and doesn't jump | "Stop" in a move |
 | 30 | 56:15 | both | You stay at the plug, your friend stands two metres away on the other side. In turn, twice each. | you: "Hey Lamp, who is speaking now?" friend: "Hey Lamp, who is speaking now?" | It turns to whoever spoke last | It turns to who speaks |
@@ -125,7 +128,7 @@ These three are on no screen. Whoever looks after the hour writes down when they
 
 | C, with a lamp **on which the build is installed** | you | Let a phone film the ring. Pull the lamp's plug, count to ten, put it back, everybody a metre away. Then ask every five seconds until it answers. | "Hey Lamp, can you hear me?" | The ring glows like an eye that opens, then it answers. Never a ring that looks ready while you aren't heard | The plug |
 
-**Don't pull the plug of the test lamp for this:** its build lies in its memory alone, and after it the old one starts, and the arm with it. From step 27 to 32 this doesn't hold: there, if anything looks wrong, pull it at once. **Never set the test lamp up anew:** its memory would go.
+**Don't pull the plug of the test lamp for this:** its build lies in its memory alone, and after it the old one starts, and the arm with it. While the arm is on this doesn't hold: if anything looks wrong, pull it at once. **Never set the test lamp up anew:** its memory would go.
 
 **Step 23 goes by the build.** With contract 0.470 the first touch opens its ears alone, as the page says. Without it the first touch wakes the lamp, with a "hm", and that is right then. **If there is no arm on Monday,** the hour ends at step 26 (`--to 26`).
 

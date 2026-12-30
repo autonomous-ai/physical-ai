@@ -1,0 +1,122 @@
+[
+ {
+  "they": "Hey Lamp, when does the night market close?",
+  "lamp": "One page says ten, another says midnight. Hang on, I'll check another one.",
+  "promise": true
+ },
+ {
+  "they": "Is the museum open on Monday?",
+  "lamp": "Hmm, that page is from two years ago. Give me a second, I'm looking for a newer one.",
+  "promise": true
+ },
+ {
+  "they": "Hey Lamp, how much is a train ticket to Kyoto?",
+  "lamp": "I only found the bus. Trying that again with the train.",
+  "promise": true
+ },
+ {
+  "they": "What's the pollen like today?",
+  "lamp": "These pages are all about last spring. I'll have another look.",
+  "promise": true
+ },
+ {
+  "they": "Who won the race last night?",
+  "lamp": "They only say who started. One more try.",
+  "promise": true
+ },
+ {
+  "they": "Hey Lamp, how deep is Lake Baikal?",
+  "lamp": "About sixteen hundred metres. Actually, those two don't agree, let me make sure.",
+  "promise": true
+ },
+ {
+  "they": "Is the bridge closed this weekend?",
+  "lamp": "Nothing about this weekend there. Wait, I'll search for the roadworks.",
+  "promise": true
+ },
+ {
+  "they": "How late does the pharmacy on the corner open?",
+  "lamp": "I found three with that name, and none on your street. Let me see if I can find the right one.",
+  "promise": true
+ },
+ {
+  "they": "Hey Lamp, trời Đà Lạt hôm nay thế nào?",
+  "lamp": "Trang này là của tuần trước. Để mình tra lại nhé.",
+  "promise": true
+ },
+ {
+  "they": "Hey Lamp, wie warm ist es in Wien?",
+  "lamp": "Die Seite ist von gestern. Ich schau noch mal nach.",
+  "promise": true
+ },
+ {
+  "they": "Hey Lamp, when does the night market close?",
+  "lamp": "One page says ten, another says midnight. Shall I look for another one?",
+  "promise": false
+ },
+ {
+  "they": "Is the museum open on Monday?",
+  "lamp": "That page is from two years ago, so I'm not sure. Want me to try again?",
+  "promise": false
+ },
+ {
+  "they": "Hey Lamp, how much is a train ticket to Kyoto?",
+  "lamp": "I tried twice, and I only find the bus. Sorry about that.",
+  "promise": false
+ },
+ {
+  "they": "What's the pollen like today?",
+  "lamp": "I looked again, and it's high: birch, mostly. Keep the window shut.",
+  "promise": false
+ },
+ {
+  "they": "Who won the race last night?",
+  "lamp": "They don't have it yet. Try again in an hour, it should be up then.",
+  "promise": false
+ },
+ {
+  "they": "Hey Lamp, how deep is Lake Baikal?",
+  "lamp": "About sixteen hundred metres. It's the deepest one there is!",
+  "promise": false
+ },
+ {
+  "they": "Is the bridge closed this weekend?",
+  "lamp": "It says so, from Friday night. Better check with the city before you drive.",
+  "promise": false
+ },
+ {
+  "they": "How late does the pharmacy on the corner open?",
+  "lamp": "I can't find the one on your street. If you tell me its name, I'll look it up.",
+  "promise": false
+ },
+ {
+  "they": "Hey Lamp, trời Đà Lạt hôm nay thế nào?",
+  "lamp": "Mười tám độ, có mưa nhỏ. Mình đã tra hai trang rồi, trang nào cũng nói vậy.",
+  "promise": false
+ },
+ {
+  "they": "Hey Lamp, wie warm ist es in Wien?",
+  "lamp": "Drei Grad. Soll ich noch nachschauen, ob es morgen schneit?",
+  "promise": false
+ },
+ {
+  "they": "Will the team try again next year?",
+  "lamp": "They will! The coach said they'll try again in March.",
+  "promise": false
+ },
+ {
+  "they": "How do I reset the router?",
+  "lamp": "Hold the button for ten seconds, then let it go. If the light stays red, try again.",
+  "promise": false
+ },
+ {
+  "they": "What did the minister say today?",
+  "lamp": "She said: let me look into it again. Nothing more than that.",
+  "promise": false
+ },
+ {
+  "they": "Who's playing tonight?",
+  "lamp": "Nobody, it's their day off. I'll tell you if I hear anything else.",
+  "promise": false
+ }
+]

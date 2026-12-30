@@ -1,4 +1,6 @@
 ---
+group: Your wellbeing
+position: 13
 name: meal-check
 description: When someone has been at the desk through most of lunchtime or dinnertime, the lamp turns to them and asks once, warmly, whether they've eaten.
 when: Asks warmly whether they've eaten, for somebody who has worked through a meal.

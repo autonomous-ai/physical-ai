@@ -15,6 +15,8 @@ serde_json.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]
+# The kinds are played through the world that tells of them (`tests/kinds.rs`).
+pai-world = { path = "../world" }
 # A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"

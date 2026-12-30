@@ -410,6 +410,33 @@ fn how_loud_the_next_moments_are_is_told_before_they_sound() {
     );
 }
 
+/// A call sounds in the middle of an answer. What was told of the answer before that is lost, and its block comes again: it is told
+/// where *it* stands, though the call was heard since.
+#[test]
+fn an_ask_that_another_broke_into_keeps_its_own_last_word() {
+    let mut card = Card::default();
+    let one = STRETCH as u64;
+    card.player.take(say("a", 0), sound(0, STRETCH));
+    card.play(4);
+    let its_last = card.told.last().unwrap().clone();
+    let call = SpeakerPlay {
+        before: Some("a".into()),
+        ..say("b", 0)
+    };
+    card.player.take(call, sound(0, STRETCH));
+    card.play(4);
+    assert_eq!(card.told.last().unwrap().of.as_deref(), Some("b"));
+    let told = card.told.len();
+    card.player.take(say("a", 0), sound(0, STRETCH));
+    card.play(3);
+    assert_eq!(card.told[told..], [its_last]);
+    // Neither is told of the other's.
+    card.player.take(say("b", 0), sound(0, STRETCH));
+    card.play(3);
+    assert_eq!(card.told.last().unwrap().of.as_deref(), Some("b"));
+    assert_eq!(card.heard("a"), [(0, one), (0, one)]);
+}
+
 /// A block said again that has been played: whoever says it lost what was told of it. The last that was heard is told
 /// once more as it was, and only when nothing newer is.
 #[test]

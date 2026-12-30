@@ -21,6 +21,8 @@ pub struct Signals {
     held_at: u64,
     /// When a hand last let go of its head.
     head_left_us: Option<u64>,
+    /// Whether the gate has the microphones open, a sleeping lamp's too while it is touched.
+    ears: bool,
     camera_at: u64,
     hold_at: u64,
     open_at: u64,
@@ -36,6 +38,9 @@ pub struct Signals {
     forgot_us: u64,
     mute_at: u64,
     body_at: u64,
+    /// Whether a move of its own plays, and until when the last one did.
+    moves: bool,
+    moved_at: u64,
     desk_at: u64,
     /// The sitting's last count, in seconds.
     sat_s: u32,
@@ -173,6 +178,11 @@ impl Signals {
         self.now.verdict = Some(verdict.clone());
     }
 
+    /// Whether nothing else was judged since `line`.
+    pub fn judged_last(&self, line: &str) -> bool {
+        (self.now.verdict.as_ref()).is_some_and(|verdict| verdict.line == line)
+    }
+
     /// The gate's stop, however a person asked it: by a word, the button, or a hand on the head while
     /// the lamp speaks. The gate alone knows which of these is one.
     pub fn stopped(&mut self, stop: &GateStop) {
@@ -301,7 +311,8 @@ impl Signals {
         let valid = senses.check().is_ok();
         let fresh = at_us.saturating_sub(self.camera_at) <= us(GateSenses::LASTS);
         let was_open = fresh && self.now.camera;
-        self.now.camera = valid && senses.open;
+        self.now.camera = valid && senses.may_see();
+        self.ears = valid && senses.open;
         let why = match (valid && !senses.open, senses.why.as_deref()) {
             (true, Some("slide")) => Some(EyesShutBy::Slide),
             (true, Some("muted")) => Some(EyesShutBy::Mute),
@@ -321,6 +332,7 @@ impl Signals {
 
     pub fn camera_gone(&mut self) {
         self.now.camera = false;
+        self.ears = false;
         self.now.eyes_shut = None;
     }
 
@@ -332,6 +344,19 @@ impl Signals {
         self.now.sits_since_us = now.sits_since_us;
         self.now.arm_seat = now.arm_seat;
         self.body_at = at_us;
+        self.moves = now.ask.is_some() || now.reflex.is_some() || now.other;
+        // At rest since then: also where the move itself was never told here.
+        self.moved_at = if self.moves {
+            at_us
+        } else {
+            now.since_us.min(at_us)
+        };
+    }
+
+    /// When the lamp's own head moved last, as far as the body has told: now, while it moves.
+    pub fn moved_us(&self, now_us: u64) -> u64 {
+        let moves = self.moves && now_us.saturating_sub(self.body_at) <= us(BodyNow::LASTS);
+        if moves { now_us } else { self.moved_at }
     }
 
     pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {
@@ -587,7 +612,10 @@ impl Signals {
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
         let open = holds(self.open_at, us(CallOpen::LASTS));
-        now.open = now.open.filter(|ear| open && now_us < ear.until_us);
+        // The mind's word is that a line begun now is for the lamp. If the gate has its microphone shut, nobody hears that line,
+        // and no light may say so: asleep and muted by a computer, or with the slide closed.
+        let ears = self.ears && holds(self.camera_at, us(GateSenses::LASTS));
+        now.open = now.open.filter(|ear| open && ears && now_us < ear.until_us);
         now.told_to_wait
             .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         if !holds(self.camera_at, us(GateSenses::LASTS)) {

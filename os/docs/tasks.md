@@ -19,6 +19,23 @@ If it asks which folder to use, tell the lamp. Your answer goes back to the same
 agent once. You can also stop the job. A prompt that needs a click or a key on
 the computer still waits there. See [the handover](contract/0.485.md).
 
+## The agent knows which computer it is on (#13129)
+
+An agent the lamp starts on your computer is told one sentence in its brief:
+`You are running on the computer "<name>", the one this job is for.` The name
+is the one you know it by: the name the lamp says for it, from
+`targets.names.json`, else `office` for that alias or `computer N`, with ` 2`
+added when two would be the same (`Name 2`). Nothing more is said about which
+machines or tools to use. Your words stay the
+job's goal, unchanged. The line goes only in a job with a brief (a spoken
+`tasks/request` Start); the socket's prepare and confirm add none, and neither
+does an answer typed to the same agent. An agent in the cloud, the lamp's own
+agent, and a job whose target alias was pointed at another machine while it
+waited are not told this. Before, an agent asked to "find Zorbat in Kitsu on the MK1 MacBook
+Pro" looked for that MacBook through Harness while running on it, and said it
+was out of reach. The words are in `handover::on_computer`, put in the brief (`Occasion::prompt`) by
+`Engine::begin_launch`, which every hand-over to a computer goes through.
+
 ## Instructions for an installed robot (#10751)
 
 Hermes and OpenClaw read the installed `/etc/pai/ROBOT.md` text in the
@@ -3042,6 +3059,27 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     ("Vienna.") twice. Tests:
     `engine::tests::a_task_whose_run_stays_gone_is_ended_failed_once_across_a_restart`,
     `a_settled_and_told_task_whose_run_is_gone_is_never_ended_again`.
+  - **A lamp job cut by a reboot** (board E26, Alex task 372: a Hermes job
+    under way at a power cut sat 5 min after the boot, then ended with no
+    reason): a task on the lamp's own agent (direct path), not settled and
+    handed over in an earlier boot, whose first read in this boot finds its
+    run gone (`observe_failed`) is ended `failed` on that read, with no
+    `GONE_READS` / `GONE_AFTER_MS` wait (`engine::cut_by_boot`, one journal
+    line): the old boot took its gateway and process, any engine. Its last
+    words are `direct::RESTARTED` ("This task ended because the lamp
+    restarted while it was under way. Please ask again."), so whoever asked
+    is told once, with why. Not resumed: no lamp engine keeps a run whose
+    process died, and a job re-sent unasked could run twice. A computer's
+    job outlives the lamp's boot and keeps the bound. Once told it stays on
+    `tasks/progress` (`failed`, that note, no `untold`) for the rest of this
+    boot, so the lamp still knows what it was doing when asked how it goes
+    (Alex task 375, 30 Dec: told, then gone, "known n"): work handed over
+    before this start stays there while it is under way, while its end is
+    owed, and, once told, while that end came in this boot (read now, or its
+    hand-over ended by this start); an end told from before this start is
+    not shown again (`Engine::work`, `ended_now`). Tests:
+    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+    `what_came_of_work_is_owed_over_a_restart`.
   - **The voice** (`agent_tasks`, `task_news`): reads the lamp's target's
     engine from `{"op":"targets"}` and names it, so a hand-over naming no
     machine is said as "OpenClaw on the lamp" and the tool descriptions
@@ -7146,8 +7184,18 @@ same as OpenClaw's skills. What is Hermes's own:
   the session, so it is asked again, and the answer never waits for it. The
   ids are in `/var/lib/pai-tasks/hermes-direct.json` (0600,
   `direct::KEPT_FILE`) from before the hand-over until the delete: a session
-  left behind by a drop or a restart is deleted at a later look, at most 30 s
-  apart while idle, and so is the one conversation an earlier version kept.
+  left behind by a drop, a restart or a turn still holding it is asked for
+  again at each later look (`direct::IDLE_READY_EVERY`, 30 s, while idle),
+  and so is the one conversation an earlier version kept. A turn's refusal
+  (`409 session_active_turn`, its lease on the session) is logged once per
+  session, not at every look (#13125: lamp-74ff logged the same 409 every
+  30 s for 20+ min). A run this side ended by a drop (the gateway gone, or
+  its status unanswered for 30 s) may still go on in Hermes: once its delete
+  is refused, it is asked to stop (`POST /v1/runs/{id}/stop`, the only
+  cancel Hermes's API has), once, so nothing runs twice. A run that ended by
+  itself is never asked to stop. No clock of pai-tasks' own ends a turn: a
+  quiet one is the stuck check's (above), and Hermes's own lease lets go of a
+  session no turn renews.
 - **The robot's own tools.** Hermes's settings name a server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, from the SDK lamp-update puts in
   `/usr/local/lib/pai/sdk-python`), started once for all its work. It has one
@@ -7238,7 +7286,12 @@ Tests: `direct::tests` runs each scenario above once per engine against a fake
 session (`<scenario>::openclaw`, `<scenario>::hermes`): hand-over, progress,
 queue, stuck, drop, skill run, make; and adds Hermes's own:
 its tasks side by side, one task's turns in order, its launcher words, its wait for its own
-session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
+session's readiness. `pai_agent_gateway::hermes::tests` covers a session a
+turn still holds:
+`a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_after_its_end`,
+`a_session_held_past_a_runs_own_end_goes_at_a_later_look`,
+`a_held_session_is_asked_for_at_each_look_and_its_refusal_logged_once`.
+Not yet on a lamp: the whole path (no Hermes lamp row).
 
 #### Codex and Claude Code run directly
 
@@ -8279,7 +8332,10 @@ used only to say it.
   `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On
   `tasks/progress` the work then waits for the person, with the question as its
   `note` and its number in `asks`, so it is told as above. The question waits
-  until the person answers or the work ends, stops or is forgotten.
+  until the person answers or the work ends, stops or is forgotten. Its answer
+  is kept for it until `pai-control` says that the agent has it (`finish` on
+  `tasks/asked`): the same question asked again before that gets the answer, and
+  the person isn't asked twice.
   When that question holds up a later job at the same agent,
   the waiting job carries `waits_for: turn` and `blocked_by` on
   `tasks/progress`. The latter is the number of the job with the open
@@ -9261,6 +9317,14 @@ asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then
   refusal's code (`nothing_running`, `which`, `remote`, `cannot_stop`,
   `not_running`). A stop the engine hasn't confirmed within `TASK_LIMIT` (3.5 s)
   is `unconfirmed`, never told as stopped; the tasks part goes on with it.
+- **The journal says how every stop ended,** wherever it was answered:
+  `pai-mind: line <line>: a stop of work: <code>[, task N][, queued <id>][, K going]`
+  (`tasks::stop_journal`, written where every stop that reaches the work
+  ends, `Mind::act`). A job still being prepared is withdrawn inside
+  `pai-mind` with no number, so `pai-act` and `pai-tasks` never hear of it;
+  before this line such a stop left no trace (Nova, 29 Dec 22:08:54, #13103).
+  No words: `queued` is taken from the call only once the stop went through;
+  `task` is the number the call named.
 - **The end is no news.** Work that ends `stopped_by_person` is not told again by
   the task news (`task_asked::says_stopped_by_person`), also when its stop was
   first told as unconfirmed, but for work on a computer: closed there after the

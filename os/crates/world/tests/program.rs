@@ -346,7 +346,7 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     );
 }
 
-/// Brain v3: `hearing/turn` is the voice's (`pai-voice`'s `hearing.rs`), and
+/// Brain v3: `hearing/turn` is from `pai-hear`, and
 /// pai-world only reads it. A turn said under the voice's name that pauses
 /// shows in the world view as it is, wakes a reader of `world/events` with
 /// the view already saying so, and pai-world says no turn or line of
@@ -407,6 +407,7 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
                 since_us: since,
                 request: Some(4),
                 words: None,
+                began_after: false,
             };
             voice.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
             while let Some(message) = news.recv(Duration::from_millis(60)).unwrap() {

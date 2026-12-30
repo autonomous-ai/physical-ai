@@ -148,7 +148,7 @@ fn door_and_voice(
         bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap(),
     ));
-    let state = super::super::standing(&bus, false, None).unwrap();
+    let state = super::super::standing(&bus, false, None, false).unwrap();
     {
         let (bus, state) = (bus.clone(), Arc::clone(&state));
         thread::spawn(move || {
@@ -375,6 +375,7 @@ fn a_skills_line_waits_for_whoever_says_one() {
             since_us: now,
             request: None,
             words,
+            began_after: false,
         };
         turns.publish_json(now, &turn).unwrap();
     };
@@ -513,7 +514,7 @@ fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes(
             .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap(),
     ));
-    let state = super::super::standing(&scene, false, None).unwrap();
+    let state = super::super::standing(&scene, false, None, false).unwrap();
     {
         let (asks, scene) = (Bus::new(dir.join("b")).unwrap(), scene.clone());
         thread::spawn(move || serve(&asks, &scene, lines, state, None));
@@ -594,7 +595,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
     let publisher = bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice");
     let voices = Voices {
         lines: Arc::new(Mutex::new(publisher.unwrap())),
-        state: super::super::standing(&bus, false, None).unwrap(),
+        state: super::super::standing(&bus, false, None, false).unwrap(),
         bus: bus.clone(),
         phonon: None,
         talks: Arc::new(talk_topics(&bus).unwrap()),
@@ -612,6 +613,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
             since_us,
             request: None,
             words: None,
+            began_after: false,
         };
         turns.publish_json(bus.now().monotonic_us, &turn).unwrap();
     };
@@ -881,6 +883,16 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
     mind.goal("say-4", &rings, wait).unwrap().unwrap();
     let rang = end();
     assert_eq!((rang.0.as_str(), rang.1), ("say-4", Went::Did));
+
+    // On the phone it rings and says nothing, and its end says that no word was heard.
+    let alone = json!({"rings": true, "ring": "timer", "answers": false, "cause": "d-5",
+        "claim": minds_claim("skill", 20_000_000)});
+    mind.goal("say-7", &alone, wait).unwrap().unwrap();
+    let rang: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!(
+        (rang.ask.as_str(), rang.outcome, rang.heard),
+        ("say-7", Went::Did, Some(0))
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 

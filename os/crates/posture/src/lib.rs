@@ -79,8 +79,6 @@ pub const HEARTBEAT_US: u64 = 1_000_000;
 /// A change is said at most this often, but for a change of stand, which is
 /// said at once.
 pub const LEAST_GAP_US: u64 = 100_000;
-/// The aim moving this far, in radians (about 3 degrees), is a change.
-pub const AIM_STEP: f64 = 0.05;
 /// A joint whose folded and stand poses are closer than this many counts
 /// has no way to measure a share along.
 const LEAST_WAY: f64 = 20.0;
@@ -548,7 +546,7 @@ impl Posture {
     }
 }
 
-/// Anything but the time changed, the aim by more than [`AIM_STEP`].
+/// Anything but the time changed, the aim by more than [`BodyPosture::AIM_STEP`].
 fn changed(last: &BodyPosture, now: &BodyPosture) -> bool {
     last.stand != now.stand
         || last.share != now.share
@@ -556,8 +554,7 @@ fn changed(last: &BodyPosture, now: &BodyPosture) -> bool {
         || last.asked != now.asked
         || last.by_hand != now.by_hand
         || last.waits_for_hand != now.waits_for_hand
-        || (last.aim.yaw_rad - now.aim.yaw_rad).abs() > AIM_STEP
-        || (last.aim.pitch_rad - now.aim.pitch_rad).abs() > AIM_STEP
+        || !BodyPosture::same_aim(last.aim, now.aim)
 }
 
 #[cfg(test)]

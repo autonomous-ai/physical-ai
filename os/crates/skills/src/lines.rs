@@ -1,6 +1,9 @@
 //! Ready-made lines and substitution for skills. A made folder can never
 //! claim the device's exception for an exact line.
 use pai_services::task_no_yes::WITHIN_MS;
+
+pub const UNPLUG_FOLDING: &str = "Please leave me plugged in while I fold my arm.";
+
 pub const UNPLUG_READY: &str = "My arm is folded. You can unplug me now.";
 
 pub const UNPLUG_FAILED: &str =

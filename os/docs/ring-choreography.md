@@ -309,7 +309,12 @@ feeling's shape (`Shape`, from its dials). Away, the breath draws in to the foot
 as one. One that comes `around` has a wide bright side going round once a breath. A feeling livelier than at rest beats
 in place of its breath: wholly from an energy of 0.8 on, about once a second, and quicker from 0.9 on, up to twice,
 so always under three flashes a second. One that comes `in_bursts` has its beats in half a breath, beginning with them, and
-rests for the other half: a laugh. A light that moves has its shape from its first moment, and fades in over the ring as
+rests for the other half: a laugh. While the head makes an act that goes there and back and brings no light, the light has
+the act's beat in place of its own (`beat_ms` of the pattern, from the move's own frames), is brightest while the head is high (`high_us`) and doesn't rest: people see one
+thing move. So it is under the act's words too, from the end of the feeling's opening gesture on. As the act begins and ends, the light goes over
+from the one time to the other at the pace a feeling comes in, never in a jump. Another light, as for somebody who
+calls or asks for blue, comes at once. An act too slow to beat with leaves the feeling its own,
+and a feeling that only breathes keeps its breath with any act. A light that moves has its shape from its first moment, and fades in over the ring as
 it was; the fade doesn't slow its own motion. Later changes ease in over about a second. A colour somebody chose stays,
 and nobody else's light is changed.
 

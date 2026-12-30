@@ -53,6 +53,39 @@ fn only_short_public_fields_are_returned() {
     assert!(results(&Value::Null).is_none());
 }
 
+/// Each page keeps the engine's own score, and none is left out for it, however low: a page of few links may have the right answer.
+/// One without a score (DuckDuckGo's) is as it came.
+#[test]
+fn every_page_stays_with_its_score() {
+    let page =
+        |score: Value| json!({"title":"t","url":"https://example.org","content":"c","score":score});
+    let told =
+        results(&json!({"results": [page(json!(0.4)), page(json!(1.49)), page(Value::Null)]}))
+            .unwrap();
+    let scores: Vec<&Value> = (told["results"].as_array().unwrap().iter())
+        .map(|page| &page["score"])
+        .collect();
+    assert_eq!(scores, [&json!(0.4), &json!(1.49), &Value::Null]);
+}
+
+/// The scores' line has only numbers: pages, scored, the best and how many reached the bar.
+#[test]
+fn the_scores_line_has_numbers_only() {
+    let body = json!({"query": "private words", "results": [
+        {"title": "private", "url": "https://example.org", "score": 0.4},
+        {"title": "t", "url": "https://example.org", "score": 1.73},
+        {"title": "t", "url": "https://example.org"},
+    ]});
+    assert_eq!(
+        scored(&body),
+        "pai-search: scores: 3 pages, 2 scored, best 1.73, 1 at or over 1.5"
+    );
+    assert_eq!(
+        scored(&json!({"results": []})),
+        "pai-search: scores: 0 pages, 0 scored, best none, 0 at or over 1.5"
+    );
+}
+
 #[tokio::test]
 async fn blank_or_expired_questions_never_reach_cloud() {
     let (proxy, listener) = fake();
@@ -106,8 +139,8 @@ async fn private_mind_call_uses_cloud_bearer_and_searxng_shape() {
 }
 
 #[tokio::test]
-async fn private_voice_call_uses_the_same_proxy() {
-    private_lookup("pai-voice.service", "voice").await;
+async fn the_retired_voice_cannot_trigger_a_lookup_even_as_root() {
+    denied_lookup("pai-voice.service", 0).await;
 }
 
 #[tokio::test]

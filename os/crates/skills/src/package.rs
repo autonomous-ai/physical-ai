@@ -2878,6 +2878,33 @@ fn put_in(
     }
 }
 
+/// A kind that comes with an update to a skill somebody had turned off, and wasn't on the lamp before, begins as that skill
+/// stands: off. In the list of what is off alone "off, and the stretch kept" and "off, and there was no stretch" look the same; which it
+/// was shows now, by whether the old skill's folder is there. One that was there keeps its own switch.
+fn new_kinds_stay_off(
+    skills: &Path,
+    target: &Path,
+    state: Option<&Path>,
+    skill: &Skill,
+) -> Result<(), String> {
+    let had = load(target).map(|old| old.was).unwrap_or_default();
+    let new: Vec<&String> = (skill.was.values())
+        .filter(|old| **old != skill.name && !had.values().any(|had| had == *old))
+        .filter(|old| !super::task::lamp_has_skill_named(skills, old.as_str()))
+        .collect();
+    let Some(state) = state.filter(|_| !new.is_empty()) else {
+        return Ok(());
+    };
+    let file = state.join(super::OFF_FILE);
+    let failed = |error: io::Error| format!("not installed: {}: {error}", file.display());
+    let mut off = super::read_names(&file).map_err(failed)?;
+    if off.contains(&skill.name) {
+        off.extend(new.into_iter().cloned());
+        super::keep_names(&file, &off).map_err(failed)?;
+    }
+    Ok(())
+}
+
 /// The skill put together in `folder` loaded, checked against what it
 /// replaces, and moved into `skills`.
 fn moved_in(
@@ -2988,6 +3015,9 @@ fn moved_in(
         if !from_store {
             forget_seen_more(state, name).map_err(|why| format!("not installed: {why}"))?;
         }
+    }
+    if replaced.is_some() {
+        new_kinds_stay_off(skills, &target, state, &skill)?;
     }
     let failed = |error: io::Error| format!("not installed: {}: {error}", target.display());
     match &replaced {
@@ -3166,7 +3196,7 @@ fn forget_seen_more(state: &Path, name: &str) -> Result<(), String> {
 
 /// Why the skill `name`, granted `permissions`, can't be turned off, or
 /// nothing: one granted a core operation ([`super::CORE_GRANTS`]:
-/// prepare-to-unplug, the startle) is part of the lamp itself. The one rule, for the app's page and for [`turn`].
+/// prepare-to-unplug) is part of the lamp itself. The one rule, for the app's page and for [`turn`].
 pub fn cannot_turn_off(name: &str, permissions: &super::Permissions) -> Option<String> {
     (!permissions.core.is_empty())
         .then(|| format!("{name} is part of how the lamp itself works, so it can't be turned off"))
@@ -3201,6 +3231,9 @@ pub fn turn(
         .ok_or_else(|| format!("no skill {name} on this lamp"))?
         .1
         .map_err(|why| format!("{name} does not load, so it can't be turned off or on: {why}"))?;
+    // In the app a skill is one switch: each of its kinds goes with it.
+    let mut switches: BTreeSet<String> = skill.was.values().cloned().collect();
+    switches.insert(name.to_owned());
     let failed = |path: &Path, error: io::Error| format!("{}: {error}", path.display());
     if !off
         && skills
@@ -3231,12 +3264,16 @@ pub fn turn(
             }
             super::keep_names(&on_file, &ons).map_err(|error| failed(&on_file, error))?;
         }
-        if offs.insert(name.to_owned()) {
+        let before = offs.len();
+        offs.extend(switches);
+        if offs.len() != before {
             super::keep_names(&off_file, &offs).map_err(|error| failed(&off_file, error))?;
         }
         return Ok(format!("turned {name} off"));
     }
-    if offs.remove(name) {
+    let before = offs.len();
+    offs.retain(|off| !switches.contains(off));
+    if offs.len() != before {
         super::keep_names(&off_file, &offs).map_err(|error| failed(&off_file, error))?;
     }
     // Every turn-on of a core skill is the person's, kept in `on` even when
@@ -3688,10 +3725,6 @@ pub const MANAGE_SOCKET: &str = "/run/pai-skills-manage/manage.sock";
 /// The app link and control may ask the manage helper. The kit and
 /// tasks have separate, narrower entry points.
 pub const ASKERS: [&str; 2] = [APP_LINK, CONTROL];
-/// `pai-voice`, where the system's manager puts it: also the only peer
-/// whose requested-audio contexts and private audio ops pai-skills' call
-/// socket takes (#6128, `watch::from_the_voice`).
-pub const VOICE_LINK: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 /// `pai-cloud`, the owner's app's link, where the system's manager puts
 /// it: also the only peer whose `guard.on` and `guard.off` pai-skills'
 /// call socket takes (#2562, `watch::from_the_app`).
@@ -4197,7 +4230,11 @@ pub(super) fn list_with_parts(skills: &Path, parts: &super::Parts) -> Result<Str
         "VERSION".to_owned(),
         "MAY USE".to_owned(),
     ]];
-    for (folder, skill) in load_each(skills) {
+    let mut pages = load_each(skills);
+    pages.sort_by_key(|(_, skill)| {
+        pai_msgs::SkillSection::position(skill.as_ref().ok().and_then(|s| s.section.as_ref()))
+    });
+    for (folder, skill) in pages {
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())

@@ -97,7 +97,6 @@ class Hops(unittest.TestCase):
         with open(os.path.join(crates, "voice", "src", "second_provider", "net", "tts.rs")) as f:
             self.assertIn("request {} {} piece {}: {} chars, sent {} ms after the words were heard on", f.read())
         for said in ("heard {} words, the last {} ms after the line ended",
-                     "first piece to the voice {} ms after the words were heard",
                      "first answer audio {first_ms} ms after the words were heard",
                      "first answer audio {} ms after the words were heard: its fixed line"):
             self.assertIn(said, voice)

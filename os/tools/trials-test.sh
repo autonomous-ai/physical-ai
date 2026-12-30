@@ -344,8 +344,8 @@ for row in $ROWS; do
   has "$row: put back after a refused switch" "$T/out" "put back: drop-ins removed"
 done
 
-# smoky and dusty pause pai-air, whose own readings would cross the
-# trial's, and start it again at the end; a pai-air that wasn't running is
+# smoky pauses pai-air, whose own readings would cross the
+# trial's, and starts it again at the end; a pai-air that wasn't running is
 # left stopped. The trial waits, then says one ordinary reading before the
 # smoke, so the rise has a reading to rise from.
 reset
@@ -359,10 +359,10 @@ has "smoky: said started again" "$T/out" "put back: pai-air.service started agai
   bad "smoky: the ordinary reading doesn't come before the smoke"
 reset
 echo inactive >"$T/state/pai-air.service"
-TRIALS_WAIT=1 "$SCRIPT" dusty >"$T/out" 2>&1; check "dusty with pai-air not running fails without its proof" 1 $?
-has "dusty: pai-air left as it is" "$T/out" "pause: pai-air.service (not running: left as it is)"
-hasnt "dusty: pai-air not stopped" "$T/calls" "systemctl stop pai-air.service"
-hasnt "dusty: pai-air not started" "$T/calls" "systemctl start pai-air.service"
+TRIALS_WAIT=1 "$SCRIPT" smoky >"$T/out" 2>&1; check "smoky with pai-air not running fails without its proof" 1 $?
+has "smoky: pai-air left as it is" "$T/out" "pause: pai-air.service (not running: left as it is)"
+hasnt "smoky: pai-air not stopped" "$T/calls" "systemctl stop pai-air.service"
+hasnt "smoky: pai-air not started" "$T/calls" "systemctl start pai-air.service"
 
 # settings installs root's helper's two units for the trial (the socket's
 # group root), saves the old name and zone, sends the two changes, then sends

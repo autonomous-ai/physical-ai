@@ -2,12 +2,15 @@
 use crate::{
     card::{self, Card},
     log,
-    microphone::{self, Block, Gate},
+    microphone::{self, Block, Gate, Hears},
+    pair::Pairs,
     speaker_check::Check,
 };
 use pai_audio::{BLOCK_MS, CAPTURE_RATE, device::CaptureDevice};
-use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
-use pai_msgs::{Audio, Diagnostic, GateSenses, Level, MicrophoneSound, SpeakerPlay, SpeakerPlayed};
+use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us, service::Server};
+use pai_msgs::{
+    Audio, Diagnostic, GateSenses, Level, MicrophoneSound, SpeakerPlay, SpeakerPlayed, sound_pair,
+};
 use std::{
     io,
     sync::{
@@ -37,15 +40,56 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
     }
 }
 
+/// Hands `pai-stop` the last seconds of the microphone and of the speaker, for each ask, until `over`. It never ends the
+/// program: without it a stop word is heard as ever, and only not looked at again.
+fn gives_pairs(mut asks: Server, pairs: &Pairs, over: &AtomicBool) {
+    while !over.load(Ordering::Relaxed) {
+        let ask = match asks.recv(LOOK) {
+            Ok(Some(ask)) => ask,
+            Ok(None) => continue,
+            // Of one caller: the next look takes the next.
+            Err(error) => {
+                log(&format!("{}: {error}", sound_pair::SERVICE));
+                thread::sleep(LOOK);
+                continue;
+            }
+        };
+        let asked = serde_json::from_value::<sound_pair::SoundPair>(ask.body.clone());
+        let both = asked.map_err(|error| error.to_string()).and_then(|asked| {
+            let both = pairs.until(asked.until_us);
+            both.map(|both| (asked, both))
+                .ok_or(sound_pair::NONE.into())
+        });
+        let done = match both {
+            Ok((asked, (heard, played))) => {
+                let attached = sound_pair::attached(&heard, &played);
+                asks.reply_attached(ask, Ok(serde_json::json!(asked)), Some(&attached))
+            }
+            Err(why) => asks.reply(ask, Err(why)),
+        };
+        if let Err(error) = done {
+            log(&format!("{}: not answered: {error}", sound_pair::SERVICE));
+        }
+    }
+}
+
 enum Told {
     Heard(Box<Block>),
     Played(SpeakerPlayed),
 }
 
-/// The microphone's two topics, 20 ms to a message.
+/// `pai-name`'s name on the bus: a subscriber's socket begins with it.
+const NAME_LISTENER: &str = "name";
+
+/// The microphone's topics, 20 ms to a message.
 struct Microphone {
+    bus: Bus,
     sound: Publisher,
     over_voice: Publisher,
+    /// A sleeping lamp's, for `pai-name` alone.
+    asleep: Publisher,
+    /// Somebody else listens there, as said in the journal last.
+    another: Option<String>,
     first: Option<Box<Block>>,
     sequence: u64,
     said_us: Option<u64>,
@@ -60,7 +104,9 @@ impl Microphone {
                 self.sequence += (block.at_us.saturating_sub(said) / MESSAGE_US).max(1);
             }
         }
-        let Some(first) = self.first.take() else {
+        // Two halves make a message only if both are for the same one.
+        let first = (self.first.take()).filter(|first| first.hears == block.hears);
+        let Some(first) = first else {
             self.first = Some(block);
             return Ok(());
         };
@@ -82,6 +128,12 @@ impl Microphone {
                 .flat_map(|sample| sample.to_le_bytes())
                 .collect()
         };
+        if block.hears == Hears::ItsName {
+            return self.for_its_name(
+                block.at_us,
+                &header.block(&bytes(&first.sound, &block.sound))?,
+            );
+        }
         // The same moment of the room, so it is the same one's. It goes first: whoever goes by the other finds it there.
         let kept = header.block(&bytes(&first.over_voice, &block.over_voice))?;
         self.over_voice
@@ -89,6 +141,27 @@ impl Microphone {
         let sound = header.block(&bytes(&first.sound, &block.sound))?;
         self.sound
             .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
+        Ok(())
+    }
+
+    /// To `pai-name`, and to nobody if anybody else listens: looked at before each message, as one may come at any time.
+    fn for_its_name(&mut self, at_us: u64, sound: &[u8]) -> io::Result<()> {
+        let listeners = self.bus.subscribers(Audio::SLEEP_TOPIC)?;
+        let another = (listeners.iter().filter(|one| one.listening))
+            .find(|one| one.socket.split('.').next() != Some(NAME_LISTENER))
+            .map(|one| one.socket.clone());
+        if another.is_some() {
+            if self.another != another {
+                log(&format!(
+                    "{}: {another:?} listens too: nothing is said there",
+                    Audio::SLEEP_TOPIC
+                ));
+                self.another = another;
+            }
+            return Ok(());
+        }
+        self.another = None;
+        self.asleep.publish_bytes(at_us, Audio::ENCODING, sound)?;
         Ok(())
     }
 }
@@ -102,6 +175,9 @@ pub fn serve<D: CaptureDevice>(
 ) -> io::Result<()> {
     let sound = Audio::declaration();
     let mut ears = Microphone {
+        bus: bus.clone(),
+        asleep: bus.publisher_declared(Audio::SLEEP_TOPIC, &sound, NAME)?,
+        another: None,
         sound: bus.publisher_declared(MICROPHONE, &sound, NAME)?,
         over_voice: bus.publisher_declared(Audio::OVER_VOICE_TOPIC, &sound, NAME)?,
         first: None,
@@ -117,6 +193,14 @@ pub fn serve<D: CaptureDevice>(
     let mut asks = from(bus, SpeakerPlay::TOPIC, SpeakerPlay::TYPE, writers)?;
 
     let mut check = Check::on(bus)?;
+    let pair_asks = Server::bind_private(
+        bus,
+        sound_pair::SERVICE,
+        sound_pair::TYPE,
+        NAME,
+        sound_pair::CALLERS,
+    );
+    let pairs = Pairs::default();
 
     let gate = Gate::default();
     let refused = AtomicU64::new(0);
@@ -129,7 +213,7 @@ pub fn serve<D: CaptureDevice>(
     log(&format!("started, listening to {microphone}"));
 
     thread::scope(|scope| {
-        let (over, gate, refused) = (&over, &gate, &refused);
+        let (over, gate, refused, pairs) = (&over, &gate, &refused, &pairs);
         let (speaker_counts, microphone_counts) = (&speaker_counts, &microphone_counts);
         let named = |name: &str| thread::Builder::new().name(name.into());
         let reader = move || -> io::Result<()> {
@@ -170,13 +254,24 @@ pub fn serve<D: CaptureDevice>(
             let heard = |block| {
                 let _ = tells.send(Told::Heard(Box::new(block)));
             };
-            microphone::run::<D>(microphone, gate, &reference, heard, microphone_counts, over)
+            let counts = microphone_counts;
+            microphone::run::<D>(microphone, gate, &reference, pairs, heard, counts, over)
                 .map_err(|error| io::Error::other(error.to_string()))
         };
         let result = (|| {
             let reader = named("speaker-play").spawn_scoped(scope, reader)?;
             let speaker = named("speaker").spawn_scoped(scope, speaker)?;
             let hears = named("microphone").spawn_scoped(scope, hears)?;
+            // Without it no stop word is looked at again; the lamp still speaks and hears.
+            let answers = pair_asks.and_then(|asks| {
+                named("sound-pair").spawn_scoped(scope, move || gives_pairs(asks, pairs, over))
+            });
+            if let Err(error) = answers {
+                log(&format!(
+                    "{}: nobody is answered: {error}",
+                    sound_pair::SERVICE
+                ));
+            }
             let mut reported: Option<Instant> = None;
             while !stop.load(Ordering::Relaxed) {
                 // A thread that ended says why below.
@@ -188,13 +283,19 @@ pub fn serve<D: CaptureDevice>(
                         Ok(says) if says.open && !message.expired => {
                             gate.open_until(monotonic_us() + GateSenses::LASTS.as_micros() as u64);
                         }
+                        Ok(says) if says.name && says.check().is_ok() && !message.expired => {
+                            let lasts = GateSenses::LASTS.as_micros() as u64;
+                            gate.for_its_name_until(monotonic_us() + lasts);
+                        }
                         _ => gate.shut(),
                     }
                 }
                 check.answers();
                 match told.recv_timeout(LOOK) {
-                    Ok(Told::Heard(block)) if gate.is_open() => {
-                        check.hears(&block);
+                    Ok(Told::Heard(block)) if gate.hears() == Some(block.hears) => {
+                        if block.hears == Hears::All {
+                            check.hears(&block);
+                        }
                         if let Err(error) = ears.hears(block) {
                             log(&format!("{MICROPHONE}: {error}"));
                         }
@@ -220,6 +321,9 @@ pub fn serve<D: CaptureDevice>(
                         let _ = ears.sound.alive();
                         let _ = ears.over_voice.alive();
                     }
+                    if gate.hears() != Some(Hears::ItsName) {
+                        let _ = ears.asleep.alive();
+                    }
                 }
             }
             over.store(true, Ordering::Relaxed);
@@ -242,14 +346,21 @@ fn report(
     let count = |of: &AtomicU64| of.load(Ordering::Relaxed);
     let speaks = speaker.open.load(Ordering::Relaxed);
     let hears = microphone.open.load(Ordering::Relaxed);
-    let (level, message) = match (speaks, hears || !gate.is_open()) {
+    let (level, message) = match (speaks, hears || gate.hears().is_none()) {
         (true, true) => (Level::Ok, ""),
         (false, true) => (Level::Error, "the speaker doesn't open"),
         (true, false) => (Level::Error, "the microphone doesn't open"),
         (false, false) => (Level::Error, "neither the speaker nor the microphone opens"),
     };
     Diagnostic::new(level, NAME, message)
-        .with("microphone", if hears { "open" } else { "closed" })
+        .with(
+            "microphone",
+            match gate.hears() {
+                _ if !hears => "closed",
+                Some(Hears::ItsName) => "open for its name",
+                _ => "open",
+            },
+        )
         .with("speaker_ran_dry", count(&speaker.dry))
         .with("speaker_lost_samples", count(&speaker.lost))
         .with("speaker_refused", count(refused))

@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +36,14 @@ class Home(unittest.TestCase):
             self.addCleanup(change.stop)
         lamp.CONTROL.parent.mkdir()
         change = patch.object(lamp, "PARTS", self.parts)
+        change.start()
+        self.addCleanup(change.stop)
+        change = patch.object(host, "CACHE", self.root / "cache")
+        change.start()
+        self.addCleanup(change.stop)
+        # Only the tests of the backup itself copy anything.
+        self.backup = lamp.backup
+        change = patch.object(lamp, "backup")
         change.start()
         self.addCleanup(change.stop)
 
@@ -105,7 +115,7 @@ class Home(unittest.TestCase):
     def test_trial_requests_the_motor_and_refuses_a_build_without_it(self):
         def command(argv, **kwargs):
             if argv[0] == "gh":
-                (self.root / "build" / "TREE").write_text("tree")
+                (argv[-1] / "TREE").write_text("tree")
 
         with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
                 patch.object(host.arm, "plan", return_value=("script", ["pai-act"], [])) as plan, \
@@ -115,12 +125,117 @@ class Home(unittest.TestCase):
         remote.assert_not_called()
 
     def test_bad_source_tree_never_connects(self):
-        def download(*args, **kwargs):
-            (self.root / "build" / "TREE").write_text("other tree")
+        def download(argv, **kwargs):
+            if argv[0] == "gh":
+                (argv[-1] / "TREE").write_text("other tree")
         with patch.object(subprocess, "run", side_effect=download), patch.object(host, "git", return_value="tree"), \
                 patch.object(host, "remote") as remote, self.assertRaises(host.arm.Refused):
             host.prepare(self.root, host.TESTED, "tip", 1, "lamp-7071")
         remote.assert_not_called()
+
+    def test_second_arm_of_a_build_downloads_nothing_and_a_corrupt_cache_is_fetched_again(self):
+        binary = b"body"
+        model_bytes = b"weights"
+        spec = dict(url="https://example.invalid/m.bin", bytes=len(model_bytes),
+                    sha256=hashlib.sha256(model_bytes).hexdigest(), path="/opt/pai/models/m.bin")
+        calls = []
+
+        def command(argv, **kwargs):
+            calls.append(argv[0] if argv[0] != "git" else argv[3])
+            if argv[0] == "gh":
+                (argv[-1] / "TREE").write_text("tree")
+                (argv[-1] / "pai-body").write_bytes(binary)
+                (argv[-1] / "pai-act").write_bytes(b"act")
+                (argv[-1] / "SHA256SUMS").write_text(hashlib.sha256(binary).hexdigest() + "  pai-body\n")
+            elif argv[0] == "git":
+                kwargs["stdout"].write(b"source")
+            elif argv[0] == "tar":
+                (argv[-1] / host.arm.PRODUCT).mkdir(parents=True)
+                (argv[-1] / host.arm.PRODUCT / "models.json").write_text(json.dumps({"models": [spec]}))
+
+        def fetched(*args, **kwargs):
+            calls.append("urlopen")
+            return io.BytesIO(model_bytes)
+
+        tip, later = "a" * 40, "b" * 40
+
+        def arm_once(n, sha=tip):
+            tmp = self.root / f"run{n}"
+            tmp.mkdir()
+            with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
+                    patch.object(host.arm, "plan", return_value=("script", ["pai-act", "pai-body"],
+                                                                 [spec["sha256"] + " models/m.bin"])), \
+                    patch.object(host.urllib.request, "urlopen", side_effect=fetched), \
+                    patch.object(host, "remote", return_value=b"[]"), contextlib.redirect_stdout(io.StringIO()):
+                return host.prepare(tmp, host.TESTED, sha, 1, "lamp-7071")
+
+        arm_once(1)
+        self.assertEqual(calls, ["gh", "archive", "tar", "urlopen"])
+        calls.clear()
+        bundle = arm_once(2)
+        self.assertEqual(calls, ["tar"])
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        # A cached file that fails its check is fetched again, never sent.
+        root = self.root / "cache"
+        cache, models = root / tip, root / "models"
+        (cache / "build" / "pai-body").write_bytes(b"bad!")
+        (models / spec["sha256"]).write_bytes(b"bad!bad")
+        calls.clear()
+        bundle = arm_once(3)
+        self.assertEqual(calls, ["gh", "tar", "urlopen"])
+        self.assertEqual((cache / "build" / "pai-body").read_bytes(), binary)
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("pai-body").read(), binary)
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        self.assertEqual(sorted(p.name for p in cache.iterdir()), ["build", "source.tar"])
+        # A second build reuses the one model copy; the older build and unlisted models go,
+        # and nothing the tool did not make is touched.
+        (models / ("0" * 64)).write_bytes(b"old")
+        (models / ("0" * 64 + ".77.part")).write_bytes(b"ol")
+        (models / "notes.txt").write_text("mine")
+        (root / "photos").mkdir()
+        (root / "photos" / "a.jpg").write_bytes(b"jpg")
+        (root / "list.txt").write_text("mine")
+        calls.clear()
+        bundle = arm_once(4, sha=later)
+        self.assertEqual(calls, ["gh", "archive", "tar"])
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        self.assertEqual(sorted(p.name for p in root.iterdir()),
+                         [host.MARKER, ".lock", later, "list.txt", "models", "photos"])
+        self.assertEqual((root / "photos" / "a.jpg").read_bytes(), b"jpg")
+        self.assertEqual(sorted(p.name for p in models.iterdir()), sorted([spec["sha256"], "notes.txt"]))
+
+    def test_a_folder_the_tool_did_not_make_is_refused_and_left_untouched(self):
+        root = self.root / "cache"
+        (root / ("c" * 40)).mkdir(parents=True)
+        (root / "file").write_text("mine")
+        with patch.object(host, "gather") as gather, self.assertRaisesRegex(host.arm.Refused, host.MARKER):
+            host.prepare(self.root, host.TESTED, "a" * 40, 1, "lamp-7071")
+        gather.assert_not_called()
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ["c" * 40, "file"])
+
+    def test_a_second_arm_at_once_waits_for_the_first_and_names_it(self):
+        waits = []
+
+        def flock(fd, op):
+            waits.append(op)
+            if op & host.fcntl.LOCK_NB:
+                raise BlockingIOError
+
+        root = self.root / "cache"
+        root.mkdir()
+        (root / host.MARKER).touch()
+        (root / ".lock").write_text("4242")
+        out = io.StringIO()
+        with patch.object(host.fcntl, "flock", side_effect=flock), \
+                patch.object(host, "gather", return_value="bundle") as gather, contextlib.redirect_stdout(out):
+            self.assertEqual(host.prepare(self.root, host.TESTED, "a" * 40, 1, "lamp-7071"), "bundle")
+        self.assertEqual(waits, [host.fcntl.LOCK_EX | host.fcntl.LOCK_NB, host.fcntl.LOCK_EX])
+        self.assertIn("Another arm (pid 4242) is fetching this build. Waiting for it to finish.", out.getvalue())
+        self.assertEqual((root / ".lock").read_text(), str(host.os.getpid()))
+        gather.assert_called_once()
 
     def test_archive_and_its_member_are_both_verified(self):
         buf = io.BytesIO()
@@ -141,12 +256,105 @@ class Home(unittest.TestCase):
                 host.model(spec, self.root / "bad-archive")
 
     def test_failed_backup_prevents_switch(self):
-        with patch.object(lamp, "archive_size", return_value=0), patch.object(lamp, "capacity"), \
-                patch.object(lamp, "receive"), patch.object(lamp, "backup", side_effect=OSError), \
-                patch.object(lamp, "body_on"), patch.object(lamp, "supervised") as switch:
-            with self.assertRaises(OSError):
-                lamp.run("on", "digest", "4")
+        """And the agent works again, and so does the updater."""
+        self.lamp_with_data()
+        order = []
+        def command(argv, **kwargs):
+            order.append(argv[:2])
+            return subprocess.CompletedProcess(argv, 2 if argv[0] == "tar" else 0, stderr="tar: no space\n")
+        with patch.object(lamp, "backup", self.backup), patch.object(lamp, "body_on"), \
+                patch.object(lamp, "pause_updates", side_effect=lambda _: lamp.STATE.touch()), \
+                patch.object(lamp, "resume_updates") as resumed, patch.object(lamp, "switch") as switch, \
+                patch.object(lamp, "prop", return_value="active"), patch.object(subprocess, "run", side_effect=command), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(subprocess.CalledProcessError):
+                lamp.apply("on")
             switch.assert_not_called()
+            resumed.assert_called_once()
+        self.assertEqual(order, [["systemctl", "stop"], ["tar", "-cf"], ["systemctl", "start"]])
+        self.assertIn("no space", err.getvalue())
+        self.assertFalse(lamp.BACKUP.exists())
+
+    def test_the_backup_belongs_to_the_switch_and_not_to_the_connection(self):
+        with patch.object(lamp, "archive_size", return_value=0), patch.object(lamp, "capacity"), \
+                patch.object(lamp, "receive"), patch.object(lamp, "body_on"), patch.object(lamp, "supervised") as switch:
+            lamp.run("on", "digest", "4")
+            lamp.backup.assert_not_called()
+            switch.assert_called_once_with("on")
+
+    def test_a_later_trial_leaves_the_agent_alone(self):
+        lamp.BACKUP.parent.mkdir()
+        lamp.BACKUP.write_bytes(b"first backup")
+        with patch.object(lamp, "prop") as asked, patch.object(subprocess, "run") as command, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.backup()
+            asked.assert_not_called()
+            command.assert_not_called()
+
+    def lamp_with_data(self):
+        for name in ("pai", "pai-hermes", "pai-memory"):
+            (self.root / "var/lib" / name).mkdir(parents=True)
+            (self.root / "var/lib" / name / "kept").write_text(name)
+        (self.root / "var/lib/pai-hermes/state.db").write_bytes(b"0" * (32 << 20))
+        (lamp.TRIAL / "home").mkdir(parents=True)
+        (lamp.TRIAL / "home/build.json").write_text("{}")
+        lamp.STATE.parent.mkdir(exist_ok=True)
+        change = patch.object(lamp, "packing", return_value=["-C", str(self.root), "var/lib/pai", "var/lib/pai-hermes",
+                                                             "var/lib/pai-memory"])
+        change.start()
+        self.addCleanup(change.stop)
+
+    @unittest.skipUnless("GNU tar" in subprocess.run(["tar", "--version"], stdout=subprocess.PIPE, text=True).stdout,
+                         "the lamp's tar is GNU's")
+    def test_a_copy_while_somebody_writes(self):
+        """Fifth, 28 Dec: three times `on` ended at its backup, as the agent wrote. It rests now, and whoever else writes ends nothing."""
+        self.lamp_with_data()
+        run = subprocess.run
+        for writer, running in (("pai-hermes", True), ("pai-memory", True), ("pai-hermes", False)):
+            with self.subTest(writer=writer, agent_runs=running):
+                lamp.BACKUP.unlink(missing_ok=True)
+                rests, over = threading.Event(), threading.Event()
+                folder = self.root / "var/lib" / writer
+                def writes():
+                    n = 0
+                    while not over.is_set():
+                        if writer == "pai-hermes" and rests.is_set():
+                            over.wait(0.001)
+                            continue
+                        with (folder / "state.db").open("ab") as out:
+                            out.write(b"1" * 4096)
+                        (folder / f"new-{n}").touch()
+                        (folder / f"new-{n - 1}").unlink(missing_ok=True)
+                        n += 1
+                (folder / "state.db").write_bytes(b"0" * (32 << 20))
+                def command(argv, **kwargs):
+                    if argv[0] != "systemctl":
+                        return run(argv, **kwargs)
+                    self.assertEqual(argv[2:], ["pai-hermes-gateway.service"])
+                    if argv[1] == "stop":
+                        rests.set()
+                        time.sleep(0.1)  # its last write
+                    else:
+                        rests.clear()
+                    return subprocess.CompletedProcess(argv, 0)
+                state = lambda unit, _: "active" if running and "hermes" in unit else "inactive"
+                thread = threading.Thread(target=writes)
+                thread.start()
+                try:
+                    with patch.object(lamp, "prop", side_effect=state), patch.object(subprocess, "run", side_effect=command), \
+                            contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertGreater(lamp.archive_size(), 32 << 20)
+                        self.backup()
+                    self.assertFalse(rests.is_set(), "the agent works again")
+                finally:
+                    over.set()
+                    thread.join()
+                with tarfile.open(lamp.BACKUP) as saved:
+                    self.assertEqual(saved.extractfile("var/lib/pai/kept").read(), b"pai")
+                    self.assertGreaterEqual(saved.getmember(f"var/lib/{writer}/state.db").size, 32 << 20)
+                rested = writer == "pai-hermes" and running
+                self.assertEqual("Still written to during the copy: var/lib/" + writer in out.getvalue(), not rested, out.getvalue())
+                self.assertNotIn("state.db", out.getvalue())
 
     def test_mute_conflict_in_either_direction_stops_before_switching(self):
         for path in (lamp.VOICE, lamp.GATE, lamp.OLD):
@@ -353,15 +561,35 @@ class Home(unittest.TestCase):
         found = lamp.MARK / "found"
         found.touch()
         with patch.object(lamp, "switch", side_effect=lambda action: found.unlink()), \
-                patch.object(lamp, "installed"), patch("time.sleep") as wait, \
+                patch.object(lamp, "installed"), patch("time.sleep") as wait, contextlib.redirect_stderr(io.StringIO()) as err, \
                 patch.object(lamp, "prop", side_effect=["activating", "active"]), \
                 patch.object(subprocess, "run") as run:
             lamp.apply("back")
             self.assertFalse((lamp.CONTROL / lamp.BODY).is_symlink())
             wait.assert_called_once_with(1)
+            self.assertEqual(err.getvalue().strip(), "The arm is still starting, stay clear.")
             self.assertEqual([c.args[0] for c in run.call_args_list],
                              [["systemctl", "daemon-reload"], ["systemctl", "start", "lamp-update.service"]])
             self.assertFalse(lamp.STATE.exists())
+
+    def test_warning_is_visible_while_the_supervised_switch_is_still_running(self):
+        log = self.root / "result"
+        log.write_text("old message")
+        out = io.StringIO()
+        def wait(timeout):
+            if not log.read_text():
+                log.write_text("The arm is still starting, stay clear.\n")
+                raise subprocess.TimeoutExpired("systemd-run", timeout)
+            self.assertEqual(out.getvalue(), "The arm is still starting, stay clear.\n")
+            with log.open("a") as f:
+                f.write("Returned.\n")
+        with patch.object(lamp, "LOGS", self.root), patch.object(subprocess, "Popen") as popen, \
+                contextlib.redirect_stdout(out):
+            worker = popen.return_value.__enter__.return_value
+            worker.wait.side_effect = wait
+            worker.returncode = 0
+            lamp.supervised("back")
+        self.assertEqual(out.getvalue(), "The arm is still starting, stay clear.\nReturned.\n")
 
     def test_unsettled_arm_never_reported_as_stopped(self):
         with patch.object(lamp, "prop", side_effect=["loaded", "activating"]), \

@@ -130,10 +130,50 @@ pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) 
         if told.last().is_some_and(|last| last.at as usize == at) {
             told.pop();
         }
-        let first = told.is_empty();
+        // A calm that ends what the words before were said with is heard, though this ask has told nothing yet.
+        let first = told.is_empty() && goes_on.and_then(Marked::felt).is_none();
         told.extend(mark.heard(told.len() + 1, u32::try_from(at).unwrap_or(u32::MAX), first));
     }
     told
+}
+
+/// What `pai-act` is asked of the feelings in `marks`, in words the voice says as `of`: each with the phrase it begins
+/// in, by its mark in `told`. One that goes on from `goes_on` or from the one before is no new feeling. No request with it:
+/// it has no phrase and is asked at once, a calm before any other, or one after the last word where the line had none.
+pub fn feelings(
+    (of, cause): (&str, &str),
+    words: &str,
+    marks: &[(Marked, usize)],
+    told: &[WordMark],
+    goes_on: Option<&Marked>,
+) -> Vec<(Marked, Option<ActRequest>)> {
+    let end = words.trim_end().chars().count();
+    let mut made: Vec<(Marked, Option<ActRequest>)> = Vec::new();
+    let feels = marks
+        .iter()
+        .filter(|(mark, _)| matches!(mark, Marked::Feel(_)));
+    let mut feels = feels.peekable();
+    while let Some((mark, at)) = feels.next() {
+        // Of two before the same word the last counts, as for the voice.
+        if feels.peek().is_some_and(|(_, next)| next == at) {
+            continue;
+        }
+        let before = made.last().map(|(mark, _)| mark).or(goes_on);
+        let late = *at >= end && before.is_some();
+        if late || before == Some(mark) {
+            continue;
+        }
+        let heard = told.iter().find(|heard| heard.at as usize == *at);
+        let request = heard.filter(|_| *at < end).and_then(|heard| {
+            let when = ActPhrase {
+                of: of.to_owned(),
+                mark: heard.id.clone(),
+            };
+            mark.request(heard.id.clone(), cause, Some(when))
+        });
+        made.push((mark.clone(), request));
+    }
+    made
 }
 
 impl Marked {
@@ -183,7 +223,8 @@ impl Marked {
         nearest.first().map(|name| Self::Act((*name).to_owned()))
     }
 
-    /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
+    /// Acts and lights go with a voice cue of their own. A feeling goes with the one that tells the voice how to say its
+    /// words ([`Self::heard`]).
     pub fn timed(&self) -> bool {
         matches!(self, Self::Act(_) | Self::Light(_))
     }
@@ -228,7 +269,7 @@ impl Marked {
                 answers: None,
                 args: Default::default(),
             },
-            when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
+            when: when.map(ActWhen::Phrase),
             withheld: None,
             forgot_us: None,
             drawn: None,
@@ -254,22 +295,26 @@ pub enum Bit {
 /// A model also writes what it does as a script would, "*tilts head*" or "[light warms]", and the
 /// lamp read them out (the PM's 00:20 on #12464, 24 Dec). They are told by how they
 /// are written, never by their words:
-/// - `<…>` and `[…]` are, wherever they stand, and `<think>…</think>` with all inside it.
+/// - `<…>` and `[…]` are, wherever they stand, but for a `[…]` inside a sentence that is no mark: a blank to fill in, whose words
+///   are said ("I noticed it on [day]"). And `<think>…</think>` with all inside it.
 /// - `*…*` is one where a sentence begins ("*tilts head* Hi!"). Inside a sentence its words are
 ///   stressed, or a title, and stay: "Please do *not touch* that". So do they where one begins and
 ///   goes on from them ("*What* is that?"), or when they are a title ("*Pride and
 ///   Prejudice* is long"). The stars always go.
 ///
-/// `(…)` stays: people speak in asides.
+/// `(…)` stays: people speak in asides, "(see you later)" too, though `see` is a function. A call it is only by how it is
+/// written, `set_timer(…)` or `(set_timer seconds=…)`.
 #[derive(Debug, Default)]
 pub struct Marks {
     /// The acts a mark may name.
     acts: Arc<ActLibrary>,
     /// The functions it was offered, by name.
     functions: Vec<String>,
+    /// What each of them can be given, by the function's name and the field's.
+    given: Vec<(String, String)>,
     /// In a care turn a mark names only a feeling or a light, never an act by name.
     care: bool,
-    /// A `<`, `*` or `[` and what came after it, not yet closed.
+    /// A `<`, `*`, `[` or `(` and what came after it, not yet closed; or a word that may yet be a function's name.
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
     thinking: bool,
@@ -303,6 +348,10 @@ impl Marks {
                 continue;
             }
             self.functions.push(name.to_owned());
+            let fields = function["parameters"]["properties"].as_object();
+            for field in fields.into_iter().flatten().map(|(field, _)| field) {
+                self.given.push((name.to_owned(), field.clone()));
+            }
             // A setting is sometimes written by its own name, e.g. "[volume louder]".
             // Take those names from the same offer the model saw.
             if name == pai_msgs::SET_SETTING
@@ -353,7 +402,9 @@ impl Marks {
                 self.span(&mut out, c);
                 continue;
             }
-            if matches!(c, '<' | '*' | '[') {
+            let begins = |name: &String| name.starts_with(c);
+            let word = !self.last.is_some_and(in_a_name) && self.functions.iter().any(begins);
+            if matches!(c, '<' | '*' | '[') || word || c == '(' && !self.functions.is_empty() {
                 self.open.push(c);
             } else {
                 self.text(&mut out, c);
@@ -390,14 +441,43 @@ impl Marks {
         out
     }
 
-    /// Whether what is open is a call written as words: a `[` or `<`, and the name of a function.
+    /// Whether what is open is a call written as words: a `[` or `<`, and the name of a function; or as [`Self::in_round`].
     fn calls(&self) -> bool {
+        if self.in_round() == Some(true) {
+            return true;
+        }
         let Some(inside) = self.open.strip_prefix(['[', '<']) else {
             return false;
         };
+        // "[ set_timer(…) ]" is one too (Rebrand, 28 Dec, #13038).
+        let inside = inside.trim_start();
         let name = inside.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-')));
         let name = name.into_iter().next().unwrap_or_default();
         self.functions.iter().any(|known| known == name)
+    }
+
+    /// Whether what is open is a call written with round brackets: `name(…`, or `(name` and something that function can be
+    /// given, `seconds=…` or `seconds: …`. "(see also: the red one)" is an aside. None while it may still become one.
+    fn in_round(&self) -> Option<bool> {
+        let aside = self.open.strip_prefix('(');
+        let text = aside.unwrap_or(&self.open);
+        let (name, rest) = text.split_at(text.find(|c| !in_a_name(c)).unwrap_or(text.len()));
+        if rest.is_empty() {
+            let may = self.functions.iter().any(|known| known.starts_with(name));
+            return (!may).then_some(false);
+        }
+        if !self.functions.iter().any(|known| known == name) {
+            return Some(false);
+        }
+        if aside.is_none() || rest.starts_with('(') {
+            return Some(rest.starts_with('('));
+        }
+        let given = rest.trim_start();
+        let after = given.trim_start_matches(in_a_name);
+        let word = &given[..given.len() - after.len()];
+        let takes = |(function, field): &(String, String)| function == name && field == word;
+        let next = after.chars().next();
+        next.map(|c| matches!(c, '=' | ':') && self.given.iter().any(takes))
     }
 
     /// Whether a sentence begins here.
@@ -409,6 +489,10 @@ impl Marks {
     /// One more character of an open `<…>`, `*…*` or `[…]`.
     fn span(&mut self, out: &mut Vec<Bit>, c: char) {
         let opener = self.open.chars().next().unwrap_or_default();
+        if !matches!(opener, '<' | '*' | '[') {
+            self.round(out, c);
+            return;
+        }
         let first = self.open.len() == 1;
         if first && c == '*' && opener == '*' {
             // Bold: its words stay.
@@ -481,10 +565,41 @@ impl Marks {
             }
             self.maybe = capital(&inside).then_some(inside);
         } else {
-            // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
-            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
+            // `[nod]`, as the talker is taught to write them; any other is a direction where a sentence begins or is over, and
+            // dropped. Inside one it is a blank, and dropped it left a hole: "I noticed it on . Could you" (the PM, 28 Dec,
+            // #13038). Of 3,357 answers three had one there, and none a direction.
+            let inside = inside.trim();
+            if !self.begins() && Marked::named(inside, &self.acts, false).is_none() {
+                inside.chars().for_each(|c| self.text(out, c));
+                return;
+            }
+            out.extend(Marked::named(inside, &self.acts, self.care).map(Bit::Mark));
         }
         self.marked = true;
+    }
+
+    /// One more character of a call with round brackets, or of what only began like one: that is text, and read again.
+    fn round(&mut self, out: &mut Vec<Bit>, c: char) {
+        let known = self.in_round() == Some(true);
+        self.open.push(c);
+        if !known && self.in_round() == Some(false) {
+            let mut rest = std::mem::take(&mut self.open);
+            let after = rest.split_off(rest.chars().next().map_or(0, char::len_utf8));
+            rest.chars().for_each(|c| self.text(out, c));
+            // One text with what stands before it, as if it had never been held.
+            for bit in self.push(&after) {
+                match (out.last_mut(), bit) {
+                    (Some(Bit::Text(text)), Bit::Text(more)) => text.push_str(&more),
+                    (_, bit) => out.push(bit),
+                }
+            }
+            return;
+        }
+        let count = |of: char| self.open.chars().filter(|c| *c == of).count();
+        if c == ')' && self.in_round() == Some(true) && count('(') == count(')') {
+            self.marked = true;
+            out.push(Bit::Call(std::mem::take(&mut self.open)));
+        }
     }
 
     /// An open `*` or `[` that never closed was no direction: it goes, and what came after it is
@@ -521,6 +636,11 @@ impl Marks {
             _ => out.push(Bit::Text(c.to_string())),
         }
     }
+}
+
+/// Whether `c` may stand in a function's name.
+fn in_a_name(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-')
 }
 
 fn written(bits: Vec<Bit>) -> String {
@@ -838,6 +958,9 @@ mod tests {
                 "Hm.",
             ),
             ("Okay. [recall".into(), "Okay. "),
+            ("Okay [ recall(words=Mira) ] now.".into(), "Okay now."),
+            ("Okay [ recall words: Mira ] now.".into(), "Okay now."),
+            ("Okay [ recall".into(), "Okay "),
         ] {
             assert_eq!(read(&text), said, "{text}");
         }
@@ -846,6 +969,123 @@ mod tests {
         assert!(read(lone).contains("which are many more than a mark ever has."));
         assert!(read("[recalling that day, she smiled and went on with her long story of the sea and the boats]")
             .contains("long story"));
+    }
+
+    /// With round brackets too: our model wrote "set_timer(seconds=3600, text=\"timer\")" and "(set_timer seconds=3600 …) An
+    /// hour." twice in 81 answers, and the lamp would have read it out and set nothing (counted, 28 Dec, #13038). An aside
+    /// is said, also one that begins with a word that is a function's name.
+    #[test]
+    fn a_call_in_round_brackets_is_never_said_and_an_aside_is() {
+        let read = |text: &str, step: usize| {
+            let mut marks = Marks::of(todays(), false);
+            let tools = [
+                ("set_timer", "seconds"),
+                ("see", "what"),
+                ("remember", "text"),
+                ("stop", "what"),
+                ("light", "to"),
+            ];
+            marks.offered(
+                &tools.map(|(name, field)| json!({"type": "function", "function": {"name": name, "parameters": {"properties": {field: {}}}}})),
+            );
+            let letters: Vec<char> = text.chars().collect();
+            let mut bits: Vec<Bit> = Vec::new();
+            for piece in letters.chunks(step) {
+                bits.extend(marks.push(&piece.iter().collect::<String>()));
+            }
+            bits.extend(marks.finish());
+            let called = bits
+                .iter()
+                .filter(|bit| matches!(bit, Bit::Call(_)))
+                .count();
+            (written(bits), called)
+        };
+        for (text, said, called) in [
+            ("set_timer(seconds=3600, text=\"timer\")", "", 1),
+            (
+                "(set_timer seconds=3600 text=\"timer\") An hour.",
+                "An hour.",
+                1,
+            ),
+            ("(set_timer seconds: 3600) An hour.", "An hour.", 1),
+            (
+                "Okay. set_timer({\"seconds\": 60, \"text\": \"tea (green)\"}) One minute.",
+                "Okay. One minute.",
+                1,
+            ),
+            ("Okay. light(to=\"off\"", "Okay. ", 1),
+            ("Bye! (See you later.)", "Bye! (See you later.)", 0),
+            ("Bye (see you later)!", "Bye (see you later)!", 0),
+            (
+                "I see. I remember (stop me if not) the light (a red one).",
+                "I see. I remember (stop me if not) the light (a red one).",
+                0,
+            ),
+            ("You see (or don't).", "You see (or don't).", 0),
+            ("The seesaw (stop) lights", "The seesaw (stop) lights", 0),
+            ("(see [nod] here) (s", "(see <nod> here) (s", 0),
+            ("I'll stop", "I'll stop", 0),
+            // Two words and a colon are an aside too (Builder 4, 8152750570), and what comes after it is said.
+            (
+                "Both. (see also: the red one) It's late.",
+                "Both. (see also: the red one) It's late.",
+                0,
+            ),
+            (
+                "(remember this: it's Tuesday) Hi.",
+                "(remember this: it's Tuesday) Hi.",
+                0,
+            ),
+            (
+                "(stop me: I talk too much) So.",
+                "(stop me: I talk too much) So.",
+                0,
+            ),
+            ("(remember text: \"tea\") Okay.", "Okay.", 1),
+        ] {
+            for step in [1, 3, 100] {
+                assert_eq!(
+                    read(text, step),
+                    (said.to_owned(), called),
+                    "{step}: {text}"
+                );
+            }
+        }
+    }
+
+    /// A letter it reads to them has a day nobody told it. Said as it stands there, as a person reads a form aloud. A mark of its
+    /// own never is, nor in a care turn, where an act's is dropped.
+    #[test]
+    fn a_blank_inside_a_sentence_is_said() {
+        for (text, said) in [
+            (
+                "It drips. I noticed it on [day]. Could you send someone?",
+                "It drips. I noticed it on day. Could you send someone?",
+            ),
+            (
+                "Dear [your neighbour's name], thank you.",
+                "Dear your neighbour's name, thank you.",
+            ),
+            ("[waves] Hi! [smiles] Come in. [bows]", "Hi! Come in."),
+            (
+                "I saw [nod] that, and [dance_529] this.",
+                "I saw that, and this.",
+            ),
+            ("I saw [ nod ] that on [ day ].", "I saw that on day."),
+        ] {
+            for care in [false, true] {
+                assert_eq!(super::split_as(text, &todays(), care).0, said, "{care}");
+            }
+            let letters: Vec<String> = text.chars().map(String::from).collect();
+            let letters: Vec<&str> = letters.iter().map(String::as_str).collect();
+            let text = written(
+                all(&letters)
+                    .into_iter()
+                    .filter(|bit| matches!(bit, Bit::Text(_)))
+                    .collect(),
+            );
+            assert_eq!(text.trim(), said);
+        }
     }
 
     /// What the lamp read out on 24 Dec (the PM's 00:20 on #12464): a script's directions.

@@ -1,7 +1,7 @@
-//! `voice/mute` as released programs read it, told by the bridge while the
-//! gate keeps the mute and the old voice still runs beside it.
+//! `voice/mute` as released programs read it, told by the bridge out of the
+//! gate's word. An old voice still on the bus is heard too.
 //!
-//! Muted when the gate says so, when the old voice says so (it shuts its own
+//! Muted when the gate says so, when an old voice says so (it shuts its own
 //! microphones and camera by a hand the gate may have missed), or when the
 //! gate says nothing. Otherwise open.
 

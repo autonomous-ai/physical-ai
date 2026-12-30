@@ -43,7 +43,7 @@ No fixed bus service or action provided.
 
 - Start in [`os/crates/learn/src/main.rs`](../../../os/crates/learn/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-learn.service`
-- **Tests:** beside the code and in `os/crates/learn/tests/by_person.rs`, `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`, `os/crates/learn/tests/restart.rs`
+- **Tests:** beside the code and in `os/crates/learn/tests`
 - From `os/` run `cargo test --locked -p pai-learn`.
 - **Scenes that check a topic it writes:** none
 
@@ -66,7 +66,7 @@ The virtual lamp runs it with `--learn FILE`, and `os/tools/night-pages/night_pa
 pai-learn list --second-config FILE < new.json
 ```
 
-`FILE` is the voice's model settings, with their key. What goes in and comes out is in [learn.md](../learn.md), "The list".
+`FILE` is the voice's model settings, which name the file with their key. What goes in and comes out is in [learn.md](../learn.md), "The list".
 
 ## Start reading here
 

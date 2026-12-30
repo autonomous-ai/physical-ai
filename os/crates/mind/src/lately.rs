@@ -7,7 +7,8 @@ use crate::held::Deed;
 use crate::now::for_how_long;
 use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{
-    Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
+    Change, Effect, Happened, HappenedAct, HappenedLine, RobotOutcome, Went, WorldEventKind,
+    WorldHappened,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -37,7 +38,9 @@ keep the talk going by asking.";
 const ELSE: &str = " To anything else you say what you think of it";
 /// And before that, of a question that a skill had it ask. It will ask again, and a no to it is more than words: with
 /// [`ASKED`] alone "Okay, I won't ask again" turned nothing off.
-const A_SKILL_ASKED: &str = " That question came from a skill. With turn_skills, off_until_tomorrow pauses it for today. \
+/// That it asks again was told nowhere near: "will you ask me that again?" got "I can't do it on my own".
+const A_SKILL_ASKED: &str = " That question came from a skill, which asks it again by itself when its moment comes, on \
+another day too. With turn_skills, off_until_tomorrow pauses it for today. \
 With off it stays off until somebody turns it on again.";
 
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
@@ -420,7 +423,7 @@ impl Mind {
             });
             last["tool_calls"] = calls.collect();
             talk.extend(did.iter().enumerate().map(|(at, (_, result))| {
-                json!({"role": "tool", "tool_call_id": id(at), "content": result.to_string()})
+                json!({"role": "tool", "tool_call_id": id(at), "content": crate::outcomes::nobody_in_words(result).to_string()})
             }));
         }
         // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder
@@ -516,7 +519,7 @@ pub(crate) fn has_theirs(own: &[Own], now: &Sayer, world: Option<&Value>, forgot
             entries
                 .filter_map(|one| Some((one, one.heard.as_ref()?)))
                 .filter(|(_, line)| line.words.is_some() && !line.care)
-                .filter(|(one, line)| called_by(one, line, &list).is_some_and(|call| call.open))
+                .filter(|(one, _)| list.to_the_lamp(one) == Some(true))
                 .any(|(_, line)| {
                     // Older than the mind's own lines, so by name: the eyes begin their ids anew.
                     let by = Sayer {
@@ -627,7 +630,12 @@ fn just_said<'a>(
 
 /// Whether `line` is the lamp's, heard to its end, and ends by asking something.
 fn is_question(line: &Own) -> bool {
-    line.lamps() && !line.cut && line.text.trim_end().ends_with('?')
+    line.lamps() && !line.cut && asks(&line.text)
+}
+
+/// Whether what the lamp said ends by asking them something.
+pub(crate) fn asks(said: &str) -> bool {
+    said.trim_end().ends_with('?')
 }
 
 fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
@@ -650,7 +658,13 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
         };
         // Told apart from its own words: "stop that" is said of what a skill does, and by its name it is turned off.
         return match mind.and_then(|mind| mind.held.skill_of(&line.of)) {
-            Some(skill) => format!("{said} (one of your skills: {skill})"),
+            Some(skill) => {
+                let why = mind.and_then(|mind| mind.held.why_it_did(&line.of));
+                let why = why.map_or(String::new(), |why| {
+                    format!(". Why you did it then: {}", in_a_row(&why))
+                });
+                format!("{said} (one of your skills: {skill}){why}")
+            }
             None => said,
         };
     }
@@ -747,7 +761,7 @@ fn in_words(
         if id.is_some_and(|id| told.answering.contains(&id)) || own.iter().any(has) {
             return None;
         }
-        let to_it = called.map(|call| call.open);
+        let to_it = list.to_the_lamp(entry);
         let mut by = of_entry(entry, line.face.as_deref(), told.world);
         if since >= OWN_KEEPS {
             // The eyes begin their ids anew when they start again, so who said it then goes by name.
@@ -820,8 +834,7 @@ fn in_words(
     })
 }
 
-/// Whether `line` was said to the lamp, by the mind's last word on it, which may have come later as an
-/// entry of its own; none while nobody has said.
+/// The mind's last word on `line`, which may have come later as an entry of its own; none while nobody has said.
 fn called_by(
     entry: &Happened,
     line: &HappenedLine,
@@ -831,15 +844,6 @@ fn called_by(
         .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
         .find_map(|one| one.judged);
     later.or(line.called)
-}
-
-/// Whether `line` was said to the lamp ([`called_by`]); none while nobody has said.
-pub(crate) fn said_to_it(
-    entry: &Happened,
-    line: &HappenedLine,
-    list: &WorldHappened,
-) -> Option<bool> {
-    called_by(entry, line, list).map(|called| called.open)
 }
 
 /// What the mute or the shut slide that ended with `entry` had been, and for how long when the list still has its
@@ -888,6 +892,9 @@ fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
     let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
     let went = match act.outcome {
+        _ if RobotOutcome::is_not_known(act.outcome, act.why.as_deref()) => {
+            format!("nobody can tell whether your {name} was done")
+        }
         Went::Did => match act.effect.and_then(pai_msgs::Effect::in_words) {
             Some(effect) => format!("you did {name}, {effect}"),
             None => format!("you did {name}"),
@@ -918,6 +925,9 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
         ActRequest::TOUCHED => "your ring got brighter, as somebody touched you",
         ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
         ActRequest::STARTLED => "your ring flinched, as you started at a sudden sound",
+        ActRequest::WAITS => {
+            "a light went round your ring once, as you needed somebody's answer before you could go on with their work"
+        }
         ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
         _ => return None,
     };
@@ -928,6 +938,9 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
         false => sign.to_owned(),
     };
     Some(match act.outcome {
+        _ if RobotOutcome::is_not_known(act.outcome, act.why.as_deref()) => {
+            format!("{sign}, but nobody can tell whether it showed")
+        }
         Went::Did | Went::Cut => sign,
         Went::Failed | Went::Dropped => format!("{sign}, but it didn't show"),
     })
@@ -958,10 +971,13 @@ fn deed_in_words(
         true => format!("as they asked (\"{}\")", quoted(&deed.words)),
         false => "as somebody asked".to_owned(),
     };
-    // With its end told, nobody has to guess any more ([`crate::outcomes::not_known`]).
+    // With its end told, or as work that the list has, nobody has to guess any more ([`crate::outcomes::not_known`]).
     let mut result = deed.result.clone();
-    if result["ok"] == "maybe" && end.is_some() {
-        result["ok"] = true.into();
+    let lost = end.is_some_and(|end| RobotOutcome::is_not_known(end.outcome, end.why.as_deref()));
+    if lost {
+        result["ok"] = "maybe".into();
+    } else if (end.is_some() || stands.is_some()) && crate::outcomes::is_open(&result) {
+        crate::outcomes::settles(&mut result);
     }
     let result = &result;
     let field = |name: &str| {
@@ -1049,6 +1065,7 @@ fn deed_in_words(
         }
     };
     let ended = match result["ok"] == "maybe" {
+        true if lost => "and nobody can tell whether it was done",
         true => "and nobody can tell yet whether it was done",
         false => &ended,
     };
@@ -1079,6 +1096,12 @@ mod tests {
             let mut entry = entry.clone();
             entry["n"] = json!(n + 1);
             entry["since_us"] = entry["at_us"].clone();
+            // As `pai-world` tells every judgment but a stop's, which a test gives itself.
+            let called = [&entry["judged"], &entry["heard"]["called"]];
+            let open = called.iter().find_map(|called| called["open"].as_bool());
+            if let (Some(open), None) = (open, entry.get("to_the_lamp")) {
+                entry["to_the_lamp"] = json!(open);
+            }
             entry
         };
         let entries: Vec<Value> = entries.iter().enumerate().map(entry).collect();
@@ -1118,6 +1141,24 @@ mod tests {
             names: None,
         };
         note(own, &told)
+    }
+
+    /// It couldn't make out sounds, it could, and nobody says: only the first is told, as only that is known for certain
+    /// (contract 0.497).
+    #[test]
+    fn that_it_couldnt_make_out_sounds_is_told_and_nothing_is_made_of_silence() {
+        let words = |listening: Value| {
+            let mut world = world(&[]);
+            world["signals"]["listening"] = listening;
+            crate::now::Now::of(&world).words(1_000 * S)
+        };
+        let couldnt = "You haven't been able to tell the sounds in the room for 3 min, as you have too much else to do. \
+                       Whether there were any since, you don't know.";
+        let told = words(json!({"since_us": 820 * S, "cannot": "busy"}));
+        assert!(told.contains(couldnt), "{told}");
+        for silent in [json!({"since_us": 400 * S}), Value::Null] {
+            assert_eq!(words(silent), words(Value::Null));
+        }
     }
 
     /// "What was that red light?", minutes later: how the ring looked, for how long and why, by the program that drew it.
@@ -1171,6 +1212,10 @@ mod tests {
                 "your ring flinched, as you started at a sudden sound",
             ),
             (
+                ActRequest::WAITS,
+                "a light went round your ring once, as you needed somebody's answer before you could go on with their work",
+            ),
+            (
                 ActRequest::THINKS,
                 "a point of light went round your ring, as you were thinking",
             ),
@@ -1179,6 +1224,15 @@ mod tests {
             assert_eq!(light(cause, "did"), told);
         }
         assert!(light(ActRequest::NOTICED, "dropped").ends_with(", but it didn't show"));
+        let lost = |why: &str| {
+            words(
+                json!({"who": "light", "what": "light.warm", "outcome": "failed", "why": why,
+                "cause": ActRequest::NOTICED}),
+                0,
+            )
+        };
+        assert!(lost("uncertain").ends_with(", but nobody can tell whether it showed"));
+        assert!(lost("servo").ends_with(", but it didn't show"));
         // At its brightest the ring can only go down for a call, and the program that drew it says so.
         let darker = json!({"who": "light", "what": "light.warm", "outcome": "did", "cause": ActRequest::CALLED,
             "looks": {"moves": "darker"}});
@@ -1273,6 +1327,33 @@ mod tests {
                 format!("as somebody asked: light {{\"to\":\"red\"}}, {told}")
             );
         }
+        // Nobody answered: its end settles it, and where the end can't tell either it stays open.
+        let ended = |outcome: &str, why: Option<&str>| -> HappenedAct {
+            serde_json::from_value(
+                json!({"who": "light", "what": "light.red", "outcome": outcome, "why": why}),
+            )
+            .unwrap()
+        };
+        let open = crate::acts::not_taken("no_answer");
+        for (end, told) in [
+            (None, "not done (no_answer)"),
+            (Some(ended("did", None)), "done"),
+            (
+                Some(ended("failed", Some("not_known"))),
+                "and nobody can tell whether it was done",
+            ),
+            (
+                Some(ended("failed", Some("servo"))),
+                "it didn't work (servo)",
+            ),
+            (
+                Some(ended("dropped", Some("no_answer"))),
+                "it didn't start (no_answer)",
+            ),
+        ] {
+            let words = deed_in_words(&red(open.clone()), false, end.as_ref(), None);
+            assert!(words.ends_with(&format!(", {told}")), "{words}");
+        }
         let begun = json!({"ok": true, "state": "started"});
         let work = deed_in_words(&red(begun), false, None, Some("failed"));
         assert!(work.ends_with(", failed"), "{work}");
@@ -1303,6 +1384,17 @@ mod tests {
                 json!({"ok": false, "state": "failed", "why": "away"}),
                 None,
                 "not done (away)",
+            ),
+            // Nobody answered for it, and the list of work has it by now: how it stands there is so.
+            (
+                json!({"ok": false, "state": "failed", "why": "no_answer"}),
+                Some("under way"),
+                "under way",
+            ),
+            (
+                json!({"ok": false, "state": "failed", "why": "no_answer"}),
+                None,
+                "not done (no_answer)",
             ),
             (json!({}), None, "not done"),
         ] {
@@ -1716,6 +1808,31 @@ mod tests {
                 "- 1 min ago, they said: \"What about you?\"",
             ]
         );
+    }
+
+    /// A stop opens nothing, and it was for the lamp all the same: it isn't told as one for somebody else, wherever its
+    /// verdict stands. Of a line that opened nothing and says no more nobody claims either.
+    #[test]
+    fn a_stop_was_for_the_lamp_though_it_opened_nothing() {
+        let closed = json!({"called": {"open": false}});
+        let mut within = heard(900, "l-1", "Stop.", closed.clone());
+        within["to_the_lamp"] = json!(true);
+        let mut later =
+            json!({"kind": "judged", "at_us": 911 * S, "ref": "l-2", "judged": {"open": false}});
+        later["to_the_lamp"] = json!(true);
+        let mut unsaid = heard(920, "l-3", "Wait.", closed.clone());
+        unsaid["to_the_lamp"] = Value::Null;
+        let world = world(&[
+            within,
+            heard(910, "l-2", "Hold on.", json!({})),
+            later,
+            unsaid,
+            heard(930, "l-4", "Pass the salt.", closed),
+        ]);
+        let told = told(&[], &world, &[], 0);
+        let theirs = told.matches("not to you").count();
+        assert_eq!(theirs, 1, "{told}");
+        assert!(told.contains("not to you: \"Pass the salt.\""), "{told}");
     }
 
     #[test]

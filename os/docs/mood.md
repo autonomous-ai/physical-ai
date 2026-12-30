@@ -37,13 +37,17 @@ head, the ring and the arm breathe as one with nothing said for each breath.
   10 s for sad and shy. Words that begin within that breath take it on.
 - **One that the thinking names with no words around it** is one breath too, and 5 s at the least (`FELT_STAYS_US`), the
   time of its move. Before those 5 s neither another nor `calm` takes its place.
-- **Somebody who begins to speak to the lamp ends it.** The lamp listens. One the world tells
+- **While the head makes an act that goes there and back** (`act/now`'s `beat`), it stays to the end of that act, and its
+  light beats with it ([ring-choreography.md](ring-choreography.md)). It goes as the head comes to rest, and
+  no breath follows. After an act that was over before the last word, one does.
+- **Somebody who begins to speak to the lamp ends it.** The lamp listens. Over the lamp's own words
+  it does so once they are over, and they aren't while its voice stands still for that line (`voice/state`, `holds`): they keep the feeling they are said with ([0.517](contract/0.517.md)). One the world tells
   late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.
 - **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
   after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.
 
 **Words said calmly are calm in the ring too:** a line's `calm` ends whatever the lamp felt, and until its last word the
-thinking's own waits. The thinking's `calm` ends what the thinking felt, and nothing a line is said with (`held_by_other`). A step with nothing new to
+thinking's own waits. A remark's calm is named before its first word, and holds for a breath until that comes. The thinking's `calm` ends what the thinking felt, and nothing a line is said with (`held_by_other`). A step with nothing new to
 feel says `still`, which asks for nothing. Each code goes to `pai-act`'s journal.
 
 The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it

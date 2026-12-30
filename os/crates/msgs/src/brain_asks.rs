@@ -145,6 +145,11 @@ pub enum AnswerEnd {
 /// `act/progress` is the talk's one, and to cancel it stops the talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TalkPiece {
+    /// The words written up to here are whole for now: what the voice holds of them, waiting for a sentence's
+    /// end or more words, it says at once. More may still follow, and the talk is still open. Sent as the model's
+    /// words stop before a call or a look back, so a short reply isn't held until those are over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole_so_far: bool,
     /// Keep this answer together, even when another line is ready between sentences.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unbroken: bool,
@@ -215,7 +220,11 @@ impl TalkPiece {
         if self.ended != Some(AnswerEnd::Failed) && (self.why.is_some() || self.back_at.is_some()) {
             return invalid("only a talk that failed says why".into());
         }
-        if self.text.is_empty() && self.marks.is_empty() && self.ended.is_none() {
+        if self.text.is_empty()
+            && self.marks.is_empty()
+            && self.ended.is_none()
+            && !self.whole_so_far
+        {
             return invalid("a piece with nothing in it".into());
         }
         if let Some(why) = &self.why {
@@ -597,6 +606,90 @@ pub struct DrawnMove {
     pub as_it_is: bool,
 }
 
+impl DrawnMove {
+    /// How far a joint has to come back, as a share of its whole way, to have turned.
+    const TURNS_BACK: f32 = 0.25;
+
+    /// How long one there-and-back of the move is, by the joint that goes the furthest in all. None for a move that doesn't go
+    /// there and back at least twice: a sinking or a bow has no beat.
+    pub fn beat_ms(&self) -> Option<u32> {
+        let steps = u32::try_from(self.beat_steps()?.0).ok()?;
+        Some(steps * u32::from(self.step_ms))
+    }
+
+    /// Its beat ([`Self::beat_ms`]), how long after it begins the head is first high in it, and how long it goes on: to half a
+    /// beat after its last turn, though the move may take longer to come to rest. All in ms. The elbow lifts the
+    /// head and a nod its face: between them they say when it is high, on the 3D lamp to a twentieth of a beat for every
+    /// recording in which that can be seen.
+    pub fn beat(&self) -> Option<(u32, u32, u32)> {
+        let (steps, last) = self.beat_steps()?;
+        let high = |frame: &[i16; 5]| f32::from(frame[4]) - f32::from(frame[0]);
+        // How it goes by itself, a slow rise or sinking of the whole left out.
+        let mean =
+            |frames: &[[i16; 5]]| frames.iter().map(high).sum::<f32>() / frames.len().max(1) as f32;
+        let (mut along, mut across) = (0.0, 0.0);
+        for (n, frame) in self.frames.iter().enumerate() {
+            let from = n.saturating_sub(steps / 2);
+            let to = (n + steps / 2 + 1).min(self.frames.len());
+            let at = high(frame) - mean(&self.frames[from..to]);
+            let (sin, cos) = (std::f32::consts::TAU * n as f32 / steps as f32).sin_cos();
+            along += at * cos;
+            across += at * sin;
+        }
+        let part = (across.atan2(along) / std::f32::consts::TAU).rem_euclid(1.0);
+        let every_ms = self.beat_ms()?;
+        let over = (last + steps / 2).min(self.frames.len());
+        let over_ms = u32::try_from(over).ok()? * u32::from(self.step_ms);
+        Some((every_ms, (part * every_ms as f32) as u32, over_ms))
+    }
+
+    /// One there-and-back in steps ([`Self::beat_ms`]), and the step in which it turns for the last time.
+    fn beat_steps(&self) -> Option<(usize, usize)> {
+        let way = |joint: usize| -> u32 {
+            let steps = self.frames.windows(2);
+            steps
+                .map(|two| u32::from(two[1][joint].abs_diff(two[0][joint])))
+                .sum()
+        };
+        let joint = (0..5).max_by_key(|joint| way(*joint))?;
+        let goes = || {
+            let at = self.frames.iter().map(|frame| f32::from(frame[joint]));
+            at.enumerate()
+        };
+        let (_, first) = goes().next()?;
+        let whole = goes().fold((first, first), |(low, high), (_, at)| {
+            (low.min(at), high.max(at))
+        });
+        let back = (whole.1 - whole.0) * Self::TURNS_BACK;
+        // Where it turned: the furthest it had been, once it has come back from there.
+        let (mut high, mut low, mut turns) = ((0, first), (0, first), Vec::new());
+        let mut rises = None;
+        for (n, at) in goes() {
+            if at > high.1 {
+                high = (n, at);
+            }
+            if at < low.1 {
+                low = (n, at);
+            }
+            if rises != Some(false) && high.1 - at > back {
+                turns.push(high.0);
+                (rises, low) = (Some(false), (n, at));
+            } else if rises != Some(true) && at - low.1 > back {
+                turns.push(low.0);
+                (rises, high) = (Some(true), (n, at));
+            }
+        }
+        let mut spans: Vec<usize> = turns.windows(3).map(|three| three[2] - three[0]).collect();
+        // Twice there and back has four turns at the least.
+        if spans.len() < 2 {
+            return None;
+        }
+        spans.sort_unstable();
+        let steps = spans[spans.len() / 2];
+        Some((steps, *turns.last()?)).filter(|_| steps > 0)
+    }
+}
+
 /// How a [`DrawnMove`] goes from one frame to the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -833,12 +926,33 @@ pub enum SkillRestReason {
     Unnoticed,
 }
 
+/// Presentation only. The position is across the whole list, even if only
+/// some skills are installed. A section never grants access or changes a switch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillSection {
+    pub group: String,
+    pub order: std::num::NonZeroU16,
+}
+
+impl SkillSection {
+    pub fn valid(&self) -> bool {
+        one_line(&self.group, 80)
+    }
+
+    /// Ordered pages first. A stable sort keeps the previous order for other pages.
+    pub fn position(section: Option<&Self>) -> u32 {
+        section.map_or(u32::MAX, |s| u32::from(s.order.get()))
+    }
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillListed {
     pub skill: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<SkillSection>,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
     /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
@@ -885,12 +999,45 @@ pub struct SkillListed {
     /// Current pause, more precise than the switch alone. No pause on older lists is reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<SkillRest>,
+    /// Its kinds by name, for `skills/run` `args.on`: those that aren't off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
+    /// Its kinds with a switch of their own (contract 0.520), also those that are off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<SkillKindListed>,
     /// What `skills/run` takes in `args` for it, checked there as listed
     /// here; none for a skill that takes nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<SkillTakes>,
+}
+
+/// One kind of a skill that can be off by itself (contract 0.520).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillKindListed {
+    /// Its name among the skill's steps.
+    pub kind: String,
+    /// The name `skills/turn` takes for it alone: what it was called as a skill of its own, or the skill's own name with
+    /// [`Self::ALONE`]. Several kinds may be turned by one.
+    pub skill: String,
+    pub turned: crate::SkillTurn,
+    /// The fact that tells it is so: a path in `world/state` that says this kind's name then. Whoever picks a kind
+    /// leaves it out without that. Absent for one that no such fact tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
+    /// What it does for somebody, in the words a person would use for it. One line of at most
+    /// [`SkillsBriefReply::BRIEF_MOST`] bytes. Absent where its author says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub does: Option<String>,
+}
+
+impl SkillKindListed {
+    /// Whether `does` is a line of [`Self::does`].
+    pub fn fits(does: &str) -> bool {
+        one_line(does, SkillsBriefReply::BRIEF_MOST)
+    }
+
+    /// Behind a skill's own name, what it was before it had kinds, without the others: its name by itself is all of it.
+    pub const ALONE: &str = "-alone";
 }
 
 /// One way a skill starts, as far as its file says it in numbers (contract 0.489).
@@ -963,6 +1110,13 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if self
+            .section
+            .as_ref()
+            .is_some_and(|section| !section.valid())
+        {
+            return invalid("a skill group is one line of up to 80 bytes".into());
+        }
         if let Some(rest) = &self.rest {
             if rest.until_us == 0 || self.turned == Some(crate::SkillTurn::Off) {
                 return invalid("a resting skill needs a deadline and cannot be off".into());
@@ -1005,7 +1159,15 @@ impl SkillListed {
                 Self::WHEN_MOST
             ));
         }
-        if self.on.iter().any(|on| !one_line(on, 64)) {
+        for kind in &self.kinds {
+            check_skill(&kind.skill)?;
+            if !kind.does.as_deref().is_none_or(SkillKindListed::fits) {
+                return invalid(format!("{}: what a kind does is one line", kind.skill));
+            }
+        }
+        if (self.kinds.iter()).any(|kind| !one_line(&kind.kind, 64))
+            || self.on.iter().any(|on| !one_line(on, 64))
+        {
             return invalid(format!(
                 "{}: a step's name is 1 to 64 bytes, one line",
                 self.skill

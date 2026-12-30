@@ -858,6 +858,48 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A write of what was made findable can fail: the disk is full, or somebody else reads the database.
+    /// Nothing of it is lost, no line is embedded again, and the database isn't left in the middle of a write.
+    #[test]
+    fn what_could_not_be_written_is_written_later() {
+        let (mut store, dir) = open("write-fails");
+        let asked = Arc::new(Mutex::new(0));
+        let counted = Arc::clone(&asked);
+        let embed: Embed = Box::new(move |text: &str| {
+            *counted.lock().unwrap() += 1;
+            fake(text)
+        });
+        let mut local = Local::new("fake", embed).with_exchanges(true);
+        local.open(&store.db).unwrap();
+        for n in 0..3 {
+            let text = format!("kept thing {n}");
+            let id = store.remember(&olivia(), NOW + n, &text).unwrap();
+            local.index(&store.db, &olivia(), id, &text).unwrap();
+        }
+        let before = vectors(&store);
+        let reader = Connection::open(dir.join(crate::days::DATABASE)).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let _: u64 = reader
+            .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+            .unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while local.settle(&store.db).is_ok() {
+            assert!(std::time::Instant::now() < until, "nothing to write");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(store.db.is_autocommit(), "no write is left begun");
+        assert_eq!(vectors(&store), before);
+        reader.execute_batch("COMMIT").unwrap();
+        while vectors(&store) < 3 {
+            assert!(std::time::Instant::now() < until, "{}", vectors(&store));
+            local.idle(&store.db, &[olivia()]).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(*asked.lock().unwrap(), 3, "each line once");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A backlog is never embedded by a find (#9388): with BACKLOG kept
     /// before the switch was on, every find embeds its question alone on
     /// the caller's thread and answers from the vectors there are; the
@@ -2127,6 +2169,8 @@ mod tests {
 
     /// Contract 0.239: a correction names a line by its number in the whole store, as each person's
     /// ids are counted from 1 by themselves. What it doesn't fit is refused and nothing is written.
+    /// A line that was only said is replaced as a kept thing is: in Brain v3 most of what is told is
+    /// only said, and the told line stayed current beside its correction (M4, 29-30 Dec).
     #[test]
     fn a_correction_reaches_the_line_it_names_in_whosever_scope() {
         let (mut store, dir) = open("correct");
@@ -2155,21 +2199,94 @@ mod tests {
             let refused = op(&mut store, correct(&entry["id"], &[]));
             assert_eq!(refused["reason"], "not_shown", "{refused}");
             let done = op(&mut store, correct(&entry["id"], &shown));
-            if entry["kind"] == "kept" {
-                assert_eq!(
-                    (&done["ok"], &done["replaced"]),
-                    (&json!(true), &entry["id"])
-                );
-                let again = op(&mut store, correct(&entry["id"], &shown));
-                assert_eq!(again["error"], "changed_since", "{again}");
-            } else {
-                assert_eq!(done["reason"], "not_kept", "{done}");
-            }
+            assert_eq!(
+                (&done["ok"], &done["replaced"]),
+                (&json!(true), &entry["id"]),
+                "{done}"
+            );
+            let again = op(&mut store, correct(&entry["id"], &shown));
+            assert_eq!(again["error"], "changed_since", "{again}");
         }
         let after = op(&mut store, ask);
-        let texts = after["entries"].as_array().unwrap().iter();
-        let texts: Vec<_> = texts.filter_map(|entry| entry["text"].as_str()).collect();
-        assert_eq!(texts, ["her name is Hannah", "her name is Hannah"]);
+        let entries = after["entries"].as_array().unwrap();
+        assert!(!after.to_string().contains("Anna"), "{after}");
+        let texts: Vec<_> = entries.iter().map(|entry| &entry["text"]).collect();
+        assert_eq!(texts, [&json!("her name is Hannah"); 3], "{after}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// M4 on Jade (kit-nova-1229, 30 Dec: said.jsonl:17 told, :45 corrected, :72 the corrected
+    /// fact gone after "forget the kitchen"): a fact told only by saying it, corrected, then the old
+    /// word forgotten. The told line is the room's exchange, never kept;
+    /// the correction names it by the number a recall gave and takes its place, so recall finds
+    /// the new fact alone, and "forget the bakery" takes the old line and leaves the new fact.
+    #[test]
+    fn a_correction_takes_the_place_of_a_told_line_and_outlives_a_forget_of_the_old_word() {
+        let (mut store, dir) = open("correct-told");
+        let said = |heard: &str, said: &str, at: u64| json!({"op": "append", "at_unix_ms": at, "heard": heard, "said": said});
+        let told = op(
+            &mut store,
+            said(
+                "Hey Lamp, my sister Ffion works at the bakery.",
+                "Oh! A bakery. Does she bring home the bread?",
+                NOW,
+            ),
+        );
+        assert_eq!(told["ok"], true, "{told}");
+        let ask = json!({"op": "recall", "query": "Ffion", "with_room": true});
+        let found = op(&mut store, ask.clone());
+        let [line] = found["entries"].as_array().unwrap().as_slice() else {
+            panic!("{found}");
+        };
+        assert_eq!(line["kind"], "exchange", "{found}");
+        let number = line["id"].clone();
+        let right = "Ffion works at the library now";
+        let done = op(
+            &mut store,
+            json!({"op": "correct", "at_unix_ms": NOW + 1, "text": right,
+                   "replaces": number, "shown": [number]}),
+        );
+        assert_eq!(
+            (&done["ok"], &done["replaced"]),
+            (&json!(true), &number),
+            "{done}"
+        );
+        op(
+            &mut store,
+            said(
+                "Hey Lamp, actually Ffion works at the library now.",
+                "Oh! Ffion's at the library now, not the bakery.",
+                NOW + 2,
+            ),
+        );
+        let texts = |found: &serde_json::Value| -> Vec<String> {
+            let entries = found["entries"].as_array().unwrap().iter();
+            entries
+                .map(|entry| format!("{} {}", entry["heard"], entry["text"]))
+                .collect()
+        };
+        let after = op(&mut store, ask.clone());
+        assert!(
+            texts(&after)
+                .iter()
+                .all(|text| !text.contains("at the bakery")),
+            "{after}"
+        );
+        assert!(
+            texts(&after).iter().any(|text| text.contains(right)),
+            "{after}"
+        );
+        let forgot = op(
+            &mut store,
+            json!({"op": "forget_about", "about": [["bakery"]]}),
+        );
+        assert_ne!(forgot["removed"], 0, "{forgot}");
+        let after = op(&mut store, ask);
+        assert!(
+            texts(&after).iter().any(|text| text.contains(right)),
+            "{after}"
+        );
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

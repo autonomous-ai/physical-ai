@@ -4,7 +4,7 @@
 
 It captures microphone 2 while `gate/senses` permits it. The speaker signal is the reference for echo cancellation. `mic2/audio` carries the cleaned sound and `mic2/over_voice` keeps evidence of a person talking over the lamp.
 
-It takes `speaker/play` samples from [speech](pai-speak.md) and reports how far the device actually played on `speaker/played`. It also owns the volume service and the speaker test. The product starts the volume service when configured. The virtual lamp uses `mic1/audio` and `speaker1/play` in place of the devices.
+It takes `speaker/play` samples from [speech](pai-speak.md) and reports how far the device actually played on `speaker/played`. It also owns the volume service and the speaker test. While the senses are open it keeps the last four and a half seconds of the microphone, before anything is taken out, and of what was played beside it, in memory alone. It gives them to `pai-stop` and nobody else (`sound/pair`), and wipes them when the senses shut. The product starts the volume service when configured. The virtual lamp uses `mic1/audio` and `speaker1/play` in place of the devices.
 
 ## What it never does
 
@@ -31,7 +31,8 @@ Word recognition belongs to [hearing](pai-hear.md). Permission to capture comes 
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest` |
-| `mic2/over_voice` | – | `pai-hear`, `pai-stop` |
+| `mic2/over_voice` | – | `pai-hear`, `pai-name`, `pai-stop` |
+| `mic2/sleep_audio` | – | `pai-name` |
 | `output/caps` | – | `pai-light`, `pai-sound` |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-world` |
@@ -53,7 +54,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-sound.service`
 - **Tests:** beside the code and in `os/crates/sound/tests/as_it_was.rs`
 - From `os/` run `cargo test --locked -p pai-sound`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `story-due`, `task-long-talk`, `thought-gave-way`, `thought-pale`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `skill-light-out`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`
 
 <!-- /facts -->
 

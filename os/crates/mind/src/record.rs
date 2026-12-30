@@ -3,7 +3,7 @@
 //! `pai-memory` ([`pai_ipc::day_record`]). It is written as it goes, and it decides nothing.
 use crate::model::{Ask, By, Call, Model, Piece};
 use crate::{Decision, OWN_KEEPS, Own, PERSONA, clock};
-use pai_ipc::day_record::{About, DayRecord, part};
+use pai_ipc::day_record::{self, About, DayRecord, part};
 use pai_msgs::memory_record::{Part, Withheld};
 use serde_json::{Map, Value, json};
 use std::time::{Duration, Instant};
@@ -110,12 +110,9 @@ impl Telling {
                 .zip(crate::READS)
                 .filter_map(|(none, name)| none.then_some(name))
                 .collect();
-            self.row(
-                "facts",
-                json!({"missing": missing}),
-                json!({"world": world}),
-                Vec::new(),
-            );
+            let (world, parts) = day_record::world(world.unwrap_or_default());
+            let words = json!({"world": world});
+            self.row("facts", json!({"missing": missing}), words, parts);
         }
     }
 

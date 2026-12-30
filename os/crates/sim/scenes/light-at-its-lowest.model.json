@@ -1,6 +1,7 @@
 {
   "model": "lamp-mind",
   "turns": [
+    {"role": "user", "when": "What you have done with this so far is what you called above", "again": true, "say": "nothing"},
     {"role": "tool", "when": "as dim as I go", "again": true, "say": "Ah, that's as dim as I go."},
     {"role": "tool", "again": true, "say": "As low as it goes."},
     {"role": "user", "when": "as low as you can", "calls": [{"name": "light", "arguments": {"to": "1"}}]},

@@ -72,7 +72,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 25] = [
+    pub const WHYS: [&str; 26] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -90,6 +90,7 @@ impl ActTurn {
         "held",
         "shut",
         "world_holds",
+        "quiet_night",
         "unknown_move",
         "empty",
         "seen",
@@ -193,6 +194,22 @@ pub struct ActHeld {
     pub what: Option<String>,
     /// Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked.
     pub since_us: u64,
+    /// How long one there-and-back is of the move that the body plays for it now, and since when. None for a move that goes
+    /// only once, before the body has begun it, and for an act with a light of its own (contract 0.501).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beat: Option<ActBeat>,
+}
+
+/// The beat of a move ([`crate::DrawnMove::beat`]), so that what goes with it can go in time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActBeat {
+    pub every_ms: u32,
+    /// Since when the body plays the move, on the lamp's one clock.
+    pub since_us: u64,
+    /// The first moment after that when the head is high in the beat. Every beat after it is one too. None from an older
+    /// `pai-act`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_us: Option<u64>,
 }
 
 impl ActNow {
@@ -391,12 +408,11 @@ impl ActAskReply {
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
     /// Its askers, as the kernel names them: the talker; a skill's run, whose step may be part of
     /// what a person asked for and has to know how it went; the door of computers and of agents;
-    /// `pai-tasks`, for an agent's work; and for what a person asks another way the voice's own
-    /// tools, the app's and the developer's bridge. Each for itself alone ([`Self::may_ask`]).
+    /// `pai-tasks`, for an agent's work; and for what a person asks another way the app
+    /// and the developer's bridge. Each for itself alone ([`Self::may_ask`]).
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new(Self::TALKER, "pai"),
         pai_bus::Writer::new(Self::SKILLS, "pai"),
-        pai_bus::Writer::new(Self::VOICE, "root"),
         pai_bus::Writer::new(Self::DOOR, "pai"),
         pai_bus::Writer::new("pai-tasks.service", "pai"),
         pai_bus::Writer::new(Self::APP, "pai"),
@@ -422,7 +438,6 @@ impl ActAskReply {
     pub const UPDATER: &str = "lamp-update.service";
     const TALKER: &str = "pai-mind.service";
     const SKILLS: &str = "pai-skills.service";
-    const VOICE: &str = "pai-voice.service";
     const DOOR: &str = "pai-control.service";
     const APP: &str = "pai-cloud.service";
     const BRIDGE: &str = "pai-bridge.service";
@@ -437,7 +452,6 @@ impl ActAskReply {
             None => true,
             Some(Self::TALKER) => from == ActFrom::Talk,
             Some(Self::SKILLS) => from == ActFrom::Skill,
-            Some(Self::VOICE) => from == ActFrom::Talk,
             Some(Self::DOOR) => {
                 matches!(from, ActFrom::App | ActFrom::Agent | ActFrom::Computer)
             }

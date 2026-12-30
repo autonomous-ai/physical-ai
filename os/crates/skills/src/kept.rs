@@ -40,12 +40,12 @@ pub fn callers() -> Vec<Writer> {
     crate::with_own_user(vec![Writer::new("pai-cloud.service", "pai")])
 }
 
-/// The answer to one ask, from `state` (`--state-dir`).
-pub fn answer(state: &Path, body: &Value) -> Result<Value, String> {
+/// The answer to one ask, from `state` (`--state-dir`), for the skills in `skills`.
+pub fn answer(state: &Path, skills: &Path, body: &Value) -> Result<Value, String> {
     let names = |file: &str| crate::read_names(&state.join(file)).ok();
     match body.get("op").and_then(Value::as_str) {
         Some("read") => Ok(json!({
-            "off": names(crate::OFF_FILE),
+            "off": names(crate::OFF_FILE).map(|off| whole(off, skills)),
             "camera": names(crate::CAMERA_FILE),
             "seen_more": names(crate::SEEN_MORE_FILE),
         })),
@@ -56,16 +56,26 @@ pub fn answer(state: &Path, body: &Value) -> Result<Value, String> {
     }
 }
 
+/// `off` as the skills page knows skills: one with kinds is off when each of them is.
+fn whole(mut off: BTreeSet<String>, skills: &Path) -> BTreeSet<String> {
+    for skill in (crate::load_each(skills).into_iter()).filter_map(|(_, skill)| skill.ok()) {
+        if !skill.was.is_empty() && !skill.was.values().all(|switch| off.contains(switch)) {
+            off.remove(&skill.name);
+        }
+    }
+    off
+}
+
 /// `server`'s asks answered from `state` on a thread of its own, for as long
 /// as the program runs.
-pub fn serve(mut server: Server, state: PathBuf) -> io::Result<()> {
+pub fn serve(mut server: Server, state: PathBuf, skills: PathBuf) -> io::Result<()> {
     std::thread::Builder::new()
         .name("skills-state".into())
         .spawn(move || {
             loop {
                 match server.recv(Duration::from_millis(500)) {
                     Ok(Some(request)) => {
-                        let answer = answer(&state, &request.body);
+                        let answer = answer(&state, &skills, &request.body);
                         if let Err(error) = server.reply(request, answer) {
                             eprintln!("pai-skills: {SKILLS_STATE} not answered: {error}");
                         }
@@ -148,7 +158,8 @@ mod tests {
         std::fs::write(state.join(crate::OFF_FILE), "sip\nnot a name\n").unwrap();
         std::fs::create_dir(state.join(crate::SEEN_MORE_FILE)).unwrap();
         let read: Read =
-            serde_json::from_value(answer(&state, &json!({"op": "read"})).unwrap()).unwrap();
+            serde_json::from_value(answer(&state, &state, &json!({"op": "read"})).unwrap())
+                .unwrap();
         assert_eq!(read.off, Some(BTreeSet::from(["sip".to_owned()])));
         assert_eq!(read.camera, Some(BTreeSet::new()));
         assert_eq!(read.seen_more, None);
@@ -160,9 +171,10 @@ mod tests {
         )
         .unwrap();
         let runs: Totals =
-            serde_json::from_value(answer(&state, &json!({"op": "runs"})).unwrap()).unwrap();
+            serde_json::from_value(answer(&state, &state, &json!({"op": "runs"})).unwrap())
+                .unwrap();
         assert_eq!(runs.core, 3);
-        assert!(answer(&state, &json!({"op": "write"})).is_err());
+        assert!(answer(&state, &state, &json!({"op": "write"})).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -188,7 +200,7 @@ mod tests {
             cloud,
         )
         .unwrap();
-        serve(server, dir.join("state")).unwrap();
+        serve(server, dir.join("state"), dir.join("skills")).unwrap();
         let mut client =
             Client::new_private(&bus, SKILLS_STATE, SKILLS_STATE_TYPE, "cloud").unwrap();
         let asked = std::time::Instant::now();
@@ -240,7 +252,7 @@ mod tests {
                 named(asker),
             )
             .unwrap();
-            serve(bound, dir.join("state")).unwrap();
+            serve(bound, dir.join("state"), dir.join("skills")).unwrap();
             let server: &'static str = server;
             let mut client = Client::new_private_from_naming(
                 &bus,

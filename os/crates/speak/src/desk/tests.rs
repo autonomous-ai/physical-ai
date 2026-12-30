@@ -42,6 +42,7 @@ fn turn(state: TurnState, since_us: u64) -> HearingTurn {
         since_us,
         request: None,
         words: None,
+        began_after: false,
     }
 }
 
@@ -51,6 +52,7 @@ fn line(talk: &str) -> TalkPiece {
 
 fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: talk.to_owned(),
         n,
@@ -87,9 +89,19 @@ fn what_was_set_breaks_into_news_and_ends_a_remark() {
     }
 }
 
+/// "Let me look. One second.": what was found comes at the break, and the mind takes the bridge back. The find is said whole,
+/// and nothing comes behind it.
+#[test]
+fn a_bridge_taken_back_in_its_break_says_nothing_behind_what_came() {
+    for due in [8, 55, 94] {
+        play(due, false, false, Says::Bridge);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Says {
     Answer,
+    Bridge,
     News,
     Remark,
     Warning,
@@ -106,8 +118,9 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
     let mut player = Player::default();
     let text = "Once upon a winter morning the owl woke. It snowed. Then it rained. Then came spring. The end.";
     let mut story = answer("story");
-    story.line.as_mut().unwrap().answers = (says == Says::Answer).then(|| "l-1".into());
-    story.answers_nobody = says != Says::Answer;
+    story.line.as_mut().unwrap().answers =
+        matches!(says, Says::Answer | Says::Bridge).then(|| "l-1".into());
+    story.answers_nobody = !matches!(says, Says::Answer | Says::Bridge);
     story.own = matches!(says, Says::Remark | Says::Warning);
     story.warns = says == Says::Warning;
     story.between = says == Says::News;
@@ -146,6 +159,9 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
             call.sound(n, &[99; 2401]);
             call.sounded(n);
         }
+        if says == Says::Bridge && first.is_some_and(|started| tick == started + 2) {
+            assert!(desk.cancel("story"));
+        }
         if stop && first.is_some_and(|started| tick == started + 2) {
             desk.stop(&GateStop {
                 id: "stop".into(),
@@ -180,7 +196,8 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
             match event {
                 Tell::Begun { ask, .. } => order.push(ask.id),
                 Tell::Over(end) => {
-                    let cut = stop || says == Says::Remark && end.ask.id == "story";
+                    let there = matches!(says, Says::Remark | Says::Bridge);
+                    let cut = stop || there && end.ask.id == "story";
                     assert_eq!(
                         end.outcome,
                         if cut { Went::Cut } else { Went::Did },
@@ -205,11 +222,18 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         );
         return;
     }
-    if says == Says::Remark {
-        assert_eq!(ends, ["story", "timer"]);
+    if matches!(says, Says::Remark | Says::Bridge) {
+        // The end of one taken back is told once what sounds in its break is over.
+        let taken_back = says == Says::Bridge;
+        let in_order = if taken_back {
+            ["timer", "story"]
+        } else {
+            ["story", "timer"]
+        };
+        assert_eq!(ends, in_order);
         let at = heard.iter().position(|v| *v == 99).unwrap();
         assert!(breaks.contains(&at) && heard[..at] == expected[..at]);
-        assert!(heard[at..].iter().all(|sample| *sample == 99));
+        assert!(heard[at..] == [99; 2401]);
         return;
     }
     assert_eq!(ends, ["timer", "story"]);
@@ -602,7 +626,9 @@ fn verdict(line: &str, open: bool) -> CallVerdict {
         said_to: None,
         name_confirmed: false,
         seems_for_it: false,
+        name_read: false,
         again: None,
+        care: false,
     }
 }
 
@@ -1082,6 +1108,52 @@ fn an_answer_does_not_wait_for_a_voice_that_was_there_already() {
     room.desk.talks(of_line("l-2", TurnState::Ended, None));
     assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
     assert_eq!(room.heard(), 9 * 1_600);
+}
+
+/// Somebody begins right behind the call, and may be the caller who goes on: the answer waits. Once the ears know that it is
+/// another's voice (`goes_on`, also in the middle of a line), it waits no longer, for that line and for the ones that voice says
+/// next, read and judged or not. Said to the lamp, such a line ends the answer as any does, and called by name in it, the lamp
+/// stands still until that is settled.
+#[test]
+fn an_answer_waits_no_longer_once_the_voice_behind_the_call_is_anothers() {
+    for (for_it, by_name) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut room = Room::new();
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-1", true));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert!(room.steps(10).is_empty(), "it may be the caller");
+        room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Ended, None));
+        room.desk.talks(of_line("l-3", TurnState::GoesOn, None));
+        let heard = room.heard();
+        room.steps(4);
+        assert!(room.heard() > heard, "the first of its lines isn't judged");
+        if by_name {
+            room.desk.judged(&CallVerdict {
+                settled: false,
+                ..verdict("l-3", true)
+            });
+            room.steps(10);
+            let heard = room.heard();
+            room.steps(10);
+            assert_eq!(room.heard(), heard, "it was called");
+        }
+        room.desk
+            .talks(of_line("l-3", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-3", for_it));
+        let told = room.steps(80);
+        if for_it {
+            assert!(
+                told[1].starts_with("a: Cut user_interrupted person "),
+                "{told:?}"
+            );
+        } else {
+            assert_eq!(told, ["a: begun", "a: Did - - 8"]);
+        }
+    }
 }
 
 /// Somebody calls it by name in the middle of a talk of others, over its words. Their line is parted in one instant: what came
@@ -1574,6 +1646,142 @@ fn an_older_line_settled_later_takes_no_newer_ones_place() {
     assert_eq!(room.desk.answers(), Some(("l-3", true)));
 }
 
+/// One sentence cut in two after the name (29 Dec, 18:20): the second half is settled first. Then the first one is called
+/// after all, and the first verdict that says so tells no end, as it isn't settled. It took the newer one's place, whose
+/// answer waited for one to the older that never came, and the lamp said nothing for three minutes.
+#[test]
+fn an_older_line_called_late_takes_no_settled_ones_place() {
+    let over = |line: &str, since_us: u64| {
+        Some(HearingTurn {
+            since_us,
+            ..of_line(line, TurnState::Ended, Some(true)).unwrap()
+        })
+    };
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    for noise in [false, true] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.talks(over("l-1", 2 * S));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.talks(over("l-2", 3 * S));
+        room.desk.judged(&settled("l-2", 3 * S));
+        if noise {
+            room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+        }
+        room.desk.judged(&early("l-1"));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)), "{noise}");
+        room.desk.judged(&settled("l-1", 2 * S));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)), "{noise}");
+        // Who calls it in a new line is the one it answers next.
+        room.desk.talks(of_line("l-4", TurnState::Speaking, None));
+        room.desk.judged(&early("l-4"));
+        room.desk.talks(over("l-4", 5 * S));
+        room.desk.judged(&settled("l-4", 5 * S));
+        assert_eq!(room.desk.answers(), Some(("l-4", true)), "{noise}");
+    }
+}
+
+/// Two lines to the lamp close together, and the mind answers the older one first (30 Dec, 10:43). The voice named the newer
+/// one as owed, `pai-act` kept the turn for it, and the answer that was ready ran out of its time unsaid after 9.6 s.
+#[test]
+fn of_two_owed_lines_it_names_the_one_the_mind_answers_first() {
+    let decision = |line: &str, said: bool| -> MindDecision {
+        serde_json::from_value(json!({"id": line, "cause": "line", "cause_id": line, "said": said}))
+            .unwrap()
+    };
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    let two = || {
+        let mut room = Room::new();
+        room.desk.judged(&settled("l-1", S));
+        room.desk.judged(&settled("l-2", 2 * S));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)));
+        room.desk.decided(&decision("l-1", true));
+        assert_eq!(room.desk.answers(), Some(("l-1", true)));
+        room
+    };
+    // Said to its end, and the other one is owed still.
+    let mut room = two();
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(3), ["a: begun"]);
+    assert_eq!(room.desk.answers(), Some(("l-1", false)));
+    room.steps(100);
+    // More of it may come: a story is said in parts, and the mind says when it is over.
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    let mut over = decision("l-1", true);
+    over.over = Some(pai_msgs::AnswerOver::Whole);
+    room.desk.decided(&over);
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    // The mind takes it back, for a newer line or a stop.
+    let mut room = two();
+    room.desk.decided(&decision("l-1", false));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    // Somebody asks a third thing, and the mind turns to that one.
+    let mut room = two();
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    room.desk.decided(&decision("l-3", true));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+    // Another voice asks while the first answer is between two of its parts: "One moment", a search, then what was found. The mind
+    // stays with that one and says so no second time, so it is named still.
+    let mut room = two();
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    room.steps(100);
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    room.desk.decided(&over);
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+    // The mind is gone, and both answers with it.
+    let mut room = two();
+    room.desk.mind_gone();
+    assert_eq!(room.desk.answers(), None);
+    // An answer it begins while no line is owed one names none.
+    let mut room = Room::new();
+    room.desk.decided(&decision("l-1", true));
+    assert_eq!(room.desk.answers(), None);
+}
+
+/// Words of need are answered before their verdict is there. Somebody else asks something behind them: that answer goes first all the same.
+#[test]
+fn an_answer_begun_before_its_verdict_stays_named_beside_a_newer_line() {
+    let mut room = Room::new();
+    let begun = |line: &str| -> MindDecision {
+        serde_json::from_value(json!({"id": line, "cause": "line", "cause_id": line, "said": true}))
+            .unwrap()
+    };
+    room.desk.decided(&begun("l-1"));
+    for (line, ended_us) in [("l-1", S), ("l-2", 2 * S)] {
+        room.desk.judged(&CallVerdict {
+            ended_us: Some(ended_us),
+            ..verdict(line, true)
+        });
+        assert_eq!(room.desk.answers(), Some(("l-1", true)), "{line}");
+    }
+    room.desk.decided(&begun("l-2"));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+}
+
+/// A call by the name's sound that is taken back while they still speak: from then on the lamp listens to nobody, and what it has to say of its
+/// own waits for that line as for any talk among people.
+#[test]
+fn a_call_taken_back_in_an_open_line_is_listened_to_no_longer() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    room.desk.judged(&CallVerdict {
+        settled: false,
+        ..verdict("l-1", false)
+    });
+    assert_eq!(room.desk.state(), Voice::Resting);
+    assert_eq!(room.desk.answers(), None);
+}
+
 /// What is due or was looked up, asked while somebody speaks, in each order it can come beside their verdict (Arena on
 /// #12992): for nobody, it is said at once; for the lamp, their answer is heard first, and this isn't heard before it.
 #[test]
@@ -1608,6 +1816,331 @@ fn what_is_owed_never_goes_before_an_answer_whichever_comes_first() {
         } else {
             assert_eq!(room.steps(160), ["d: begun", "d: Did - - 8"]);
         }
+    }
+}
+
+/// What a person set to sound at its time waits for whoever speaks, and for no answer that hasn't begun: with somebody talking all the
+/// while it came 21 s late (`board23` on the lamp, 30 December). The answer is said behind it, whole. One that is there already is
+/// broken at its next sentence, as ever.
+#[test]
+fn what_rings_waits_for_no_answer_that_has_not_begun() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        ..answer(id)
+    };
+    // Asked while they still speak, or once it is known that they spoke to the lamp.
+    for first in [true, false] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        if first {
+            room.desk.ask(due("d"), line("t-d")).unwrap();
+            assert!(room.steps(20).is_empty(), "somebody speaks");
+        }
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-1", true));
+        if !first {
+            room.desk.ask(due("d"), line("t-d")).unwrap();
+        }
+        assert_eq!(room.steps(3), ["d: begun"], "{first}");
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert_eq!(
+            room.steps(300),
+            ["d: begun", "d: Did - - 8", "a: begun", "a: Did - - 8"],
+            "{first}"
+        );
+    }
+}
+
+/// The answer was asked first and waits as well, as somebody speaks: it hasn't begun, so what rings goes before it. Two that are
+/// due are said as they came, and the answer isn't lost behind them, however long they take.
+#[test]
+fn what_rings_goes_before_an_answer_that_waits_and_costs_it_nothing() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some(format!("due-{id}")),
+        by_us: 60 * S,
+        ..answer(id)
+    };
+    let long = |talk: &str| {
+        let words = "One two three four five six seven eight nine ten eleven twelve thirteen.";
+        piece(talk, 1, words, Some(AnswerEnd::Whole))
+    };
+    let told = |asks: &[&str]| -> Vec<String> {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-9", TurnState::Speaking, None));
+        for id in asks {
+            let of = if *id == "a" { answer(id) } else { due(id) };
+            room.desk.ask(of, long(&format!("t-{id}"))).unwrap();
+        }
+        assert!(room.steps(20).is_empty(), "somebody speaks");
+        room.desk
+            .talks(of_line("l-9", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-9", false));
+        let told = room.steps(1_500).to_vec();
+        assert!(told.iter().all(|one| !one.contains("expired")), "{told:?}");
+        let begun = |one: &String| one.strip_suffix(": begun").map(str::to_owned);
+        told.iter().filter_map(begun).collect()
+    };
+    assert_eq!(told(&["a", "d"]), ["d", "a"]);
+    assert_eq!(told(&["a", "d", "e"]), ["d", "e", "a"]);
+    assert_eq!(told(&["d", "a", "e"]), ["d", "e", "a"]);
+}
+
+/// Somebody says that they don't want to live any more as their timer falls due. They are answered first, whoever they said it to, whether
+/// the ring waits, sounds already or is asked just behind the verdict, and also where that verdict is lost and only the world tells it.
+/// What ends says of it no more than of any other line of theirs.
+#[test]
+fn whoever_is_in_need_is_answered_before_anything_rings() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer(id)
+    };
+    let pasta = |talk: &str| {
+        let words = "Your pasta is ready now. Turn the stove off.";
+        piece(talk, 1, words, Some(AnswerEnd::Whole))
+    };
+    let care = |open: bool| CallVerdict {
+        care: true,
+        ..verdict("l-1", open)
+    };
+    let over = || of_line("l-1", TurnState::Ended, Some(true));
+    let answered = ["a: begun", "a: Did - - 8"];
+    for to_the_lamp in [true, false] {
+        // It waits, as they speak.
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.ask(due("d"), pasta("t-d")).unwrap();
+        assert!(room.steps(20).is_empty());
+        room.desk.talks(over());
+        room.desk.judged(&care(to_the_lamp));
+        assert_eq!(room.steps(1), ["d: Dropped user_interrupted person 0"]);
+        // Another falls due before the answer is there, and while it is said.
+        let no = Err(VoiceNow::ANSWER_FIRST);
+        assert_eq!(room.desk.ask(due("e"), pasta("t-e")), no);
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.steps(3);
+        assert_eq!(room.desk.ask(due("f"), pasta("t-f")), no);
+        assert_eq!(room.steps(160)[1..], answered, "{to_the_lamp}");
+        // Behind it things ring again.
+        room.desk.ask(due("g"), pasta("t-g")).unwrap();
+        assert_eq!(room.steps(400).last().unwrap(), "g: Did - - 36");
+
+        // Words of harm are answered at once: the answer is there before the verdict, behind the ring that was there first.
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.ask(due("d"), pasta("t-d")).unwrap();
+        room.desk.talks(over());
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert!(room.steps(20).is_empty(), "no ring over a line not judged");
+        room.desk.judged(&care(to_the_lamp));
+        room.steps(3);
+        assert_eq!(room.desk.ask(due("e"), pasta("t-e")), no);
+        assert_eq!(room.steps(160)[1..], answered, "{to_the_lamp}");
+
+        // It sounds already.
+        let mut room = Room::new();
+        room.desk.ask(due("d"), pasta("t-d")).unwrap();
+        room.steps(30);
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.talks(over());
+        room.desk.judged(&care(to_the_lamp));
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        let told = room.steps(160);
+        assert!(told[1].starts_with("d: Cut user_interrupted person"));
+        assert_eq!(told[2..], answered, "{to_the_lamp}");
+
+        // The verdict is lost, and the world knows.
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.ask(due("d"), pasta("t-d")).unwrap();
+        room.desk.talks(over());
+        room.desk.told_by_the_world("l-1", to_the_lamp, true);
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(160)[1..], answered, "{to_the_lamp}");
+    }
+}
+
+/// They say it, and call the lamp behind it, "Lamp?": the newer line is owed in place of the first, and the mind answers both in one. It
+/// is that answer still that nothing rings before, whichever verdict comes first, and it is let go with it.
+#[test]
+fn whoever_is_in_need_and_says_one_line_more_is_answered_before_anything_rings() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer(id)
+    };
+    let need = CallVerdict {
+        care: true,
+        ..verdict("l-1", false)
+    };
+    for need_first in [true, false] {
+        let mut room = Room::new();
+        for (line, ended_us) in [("l-1", S), ("l-2", 2 * S)] {
+            room.desk.talks(of_line(line, TurnState::Speaking, None));
+            room.steps(20);
+            let over = HearingTurn {
+                since_us: ended_us,
+                ..of_line(line, TurnState::Ended, Some(true)).unwrap()
+            };
+            room.desk.talks(Some(over));
+        }
+        let mut both = [need.clone(), verdict("l-2", true)];
+        if !need_first {
+            both.reverse();
+        }
+        for one in &both {
+            room.desk.judged(one);
+        }
+        let no = Err(VoiceNow::ANSWER_FIRST);
+        assert_eq!(
+            room.desk.ask(due("d"), line("t-d")),
+            no,
+            "{need_first}: before it is here"
+        );
+        let last = Ask {
+            cause: Some("l-2".to_owned()),
+            ..answer("a")
+        };
+        room.desk.ask(last, line("t-a")).unwrap();
+        room.steps(3);
+        assert_eq!(
+            room.desk.ask(due("e"), line("t-e")),
+            no,
+            "{need_first}: as it is said"
+        );
+        room.steps(160);
+        room.desk.ask(due("f"), line("t-f")).unwrap();
+        assert_eq!(room.steps(160).last().unwrap(), "f: Did - - 8");
+    }
+}
+
+/// Behind it they call it by its name, "Lamp?". That is known as they say it, and for good only after: what falls due in between is no more
+/// let in than before.
+#[test]
+fn nothing_rings_between_the_early_and_the_last_word_on_the_line_behind_it() {
+    let due = Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer("d")
+    };
+    let mut room = Room::new();
+    let said = |room: &mut Room, line: &str, state, since_us| {
+        let turn = of_line(line, state, Some(true)).unwrap();
+        room.desk.talks(Some(HearingTurn { since_us, ..turn }));
+    };
+    said(&mut room, "l-1", TurnState::Speaking, S / 2);
+    said(&mut room, "l-1", TurnState::Ended, S);
+    room.desk.judged(&CallVerdict {
+        care: true,
+        ..verdict("l-1", false)
+    });
+    said(&mut room, "l-2", TurnState::Speaking, 3 * S / 2);
+    room.desk.judged(&early("l-2"));
+    let taken = room.desk.ask(due, line("t-d"));
+    said(&mut room, "l-2", TurnState::Ended, 2 * S);
+    room.desk.judged(&verdict("l-2", true));
+    let last = Ask {
+        cause: Some("l-2".to_owned()),
+        ..answer("a")
+    };
+    room.desk.ask(last, line("t-a")).unwrap();
+    let heard = room.steps(300).to_vec();
+    assert_eq!(heard, ["a: begun", "a: Did - - 8"], "the ring: {taken:?}");
+}
+
+/// Their answer has just begun as they call "Lamp?" once more, and that ends it. They haven't had it, and the next one answers both: what
+/// falls due in between waits for that.
+#[test]
+fn the_need_goes_along_when_their_next_line_cuts_the_answer() {
+    let due = Ask {
+        answers_nobody: true,
+        rings: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer("d")
+    };
+    let mut room = Room::new();
+    let said = |room: &mut Room, line: &str| {
+        room.desk.talks(of_line(line, TurnState::Speaking, None));
+        room.desk.talks(of_line(line, TurnState::Ended, Some(true)));
+    };
+    said(&mut room, "l-1");
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.desk.judged(&CallVerdict {
+        care: true,
+        ..verdict("l-1", false)
+    });
+    room.steps(3);
+    said(&mut room, "l-2");
+    room.desk.judged(&verdict("l-2", true));
+    let no = Err(VoiceNow::ANSWER_FIRST);
+    assert_eq!(room.desk.ask(due.clone(), line("t-d")), no);
+    assert!(room.steps(1)[1].starts_with("a: Cut user_interrupted person"));
+    assert_eq!(room.desk.ask(due.clone(), line("t-d")), no, "a is gone");
+    let both = Ask {
+        cause: Some("l-2".to_owned()),
+        ..answer("b")
+    };
+    room.desk.ask(both, line("t-b")).unwrap();
+    assert_eq!(room.steps(160)[2..], ["b: begun", "b: Did - - 8"]);
+    assert_eq!(room.desk.ask(due, line("t-d")), Ok(()));
+}
+
+/// What rings waits for that answer and for nothing else: none comes, the mind is gone, or it is a second reading behind the answer.
+#[test]
+fn nothing_that_rings_waits_for_an_answer_that_never_comes() {
+    let due = || Ask {
+        answers_nobody: true,
+        rings: true,
+        cause: Some("due-1".to_owned()),
+        ..answer("d")
+    };
+    let care = |again: Option<pai_msgs::AgainHad>| CallVerdict {
+        care: true,
+        again,
+        ..verdict("l-1", true)
+    };
+    let quiet = |json: serde_json::Value| serde_json::from_value::<MindDecision>(json).unwrap();
+    for how in ["none comes", "gone", "again"] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        match how {
+            "none comes" => {
+                room.desk.judged(&care(None));
+                let said = json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "said": false});
+                room.desk.decided(&quiet(said));
+            }
+            "gone" => {
+                room.desk.judged(&care(None));
+                room.desk.mind_gone();
+            }
+            _ => {
+                room.desk.judged(&verdict("l-1", true));
+                room.desk.ask(answer("a"), line("t-a")).unwrap();
+                room.steps(160);
+                room.desk.judged(&care(Some(pai_msgs::AgainHad::Had)));
+            }
+        }
+        assert_eq!(room.desk.ask(due(), line("t-d")), Ok(()), "{how}");
+        assert_eq!(room.steps(160).last().unwrap(), "d: Did - - 8", "{how}");
     }
 }
 
@@ -1805,12 +2338,89 @@ fn it_goes_on_where_nobody_can_say_what_was_said() {
     let mut room = Room::new();
     room.desk.ask(answer("a"), line("t-a")).unwrap();
     room.steps(4);
-    room.desk.is_judged(false);
+    room.desk.judged_by(Vec::new());
     room.desk.talks(of_line("l-2", TurnState::Speaking, None));
     room.desk
         .talks(of_line("l-2", TurnState::Ended, Some(true)));
     let told = room.steps(3);
     assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
+}
+
+/// The mind begins anew while an answer stands still for a line that is over: the new one never heard it and says nothing of it, and
+/// the answer stood still until somebody spoke again (29 Dec, #13122). Nothing waits for that word any more. A line still being said
+/// the new mind hears to its end, and it is waited for. Said all the same, the word counts.
+#[test]
+fn an_answer_goes_on_where_another_mind_never_heard_the_line_it_stands_still_for() {
+    let minds = |boot: &str| vec![boot.to_owned()];
+    let stands = |called: bool| {
+        let mut room = Room::new();
+        room.desk.judged_by(minds("one"));
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        if called {
+            room.desk.judged(&early("l-2"));
+        }
+        room
+    };
+    let over = || of_line("l-2", TurnState::Ended, Some(true));
+    for called in [false, true] {
+        let mut room = stands(called);
+        room.desk.talks(over());
+        room.desk.judged_by(minds("one"));
+        assert_eq!(room.steps(100), ["a: begun"], "the same mind says it yet");
+        // The one that died is still listed for a while.
+        room.desk.judged_by([minds("one"), minds("two")].concat());
+        room.desk.judged_by(minds("two"));
+        assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"], "{called}");
+
+        let mut room = stands(called);
+        room.desk.judged_by(minds("two"));
+        room.desk.talks(over());
+        assert_eq!(room.steps(100), ["a: begun"], "it heard how it ended");
+        room.desk.judged(&verdict("l-2", false));
+        assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"], "{called}");
+    }
+    // Its words were read only once the new mind was there: it says that they were for the lamp.
+    let mut room = stands(false);
+    room.desk.talks(over());
+    room.desk.judged_by(minds("two"));
+    room.steps(1);
+    room.desk.judged(&verdict("l-2", true));
+    let told = room.steps(3).to_vec();
+    let cut = |told: &String| told.starts_with("a: Cut user_interrupted person");
+    assert!(told.iter().any(cut), "{told:?}");
+}
+
+/// The mind's word on a line is lost on the way, and it says it once: the answer stood still for good (29 Dec, #13122). `pai-world`
+/// heard it too and tells it once a second. Only lines that are over are asked about, and only while something waits.
+#[test]
+fn the_world_tells_the_word_that_was_lost_on_the_way() {
+    for for_it in [false, true] {
+        let mut room = Room::new();
+        assert!(room.desk.waits_for_a_word().is_empty());
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.judged(&early("l-2"));
+        assert!(room.desk.waits_for_a_word().is_empty(), "still being said");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        assert_eq!(room.desk.waits_for_a_word(), ["l-2"]);
+        assert_eq!(room.steps(100), ["a: begun"]);
+        room.desk.told_by_the_world("l-2", for_it, false);
+        assert!(room.desk.waits_for_a_word().is_empty());
+        let told = room.steps(100).to_vec();
+        let cut = told[1].starts_with("a: Cut user_interrupted person");
+        assert_eq!((cut, told.len()), (for_it, 2), "{told:?}");
+        // Whoever isn't answered isn't waited for either: it thinks of nothing.
+        if !for_it {
+            assert_eq!(room.desk.state(), Voice::Resting);
+        }
+        // The mind's own word comes after all: there is nothing left to do.
+        room.desk.judged(&verdict("l-2", false));
+        assert_eq!(room.steps(10), told);
+    }
 }
 
 /// A sound that may be a stop breaks off none of its words, whoever they are for: it goes on until it is known that somebody
@@ -1838,6 +2448,56 @@ fn a_maybe_stop_breaks_off_none_of_its_words() {
                 "{whose:?} {scope} {told:?}"
             );
         }
+    }
+}
+
+/// Offline, a "stop" said over its words is a line that ends with no word read, while the gate holds for the word. What
+/// stood still for that line waits on for the mind's verdict on it: a stop ends it there and then, and it is never heard
+/// again; anything else lets it go on, and so does the gate's hold lifting with no verdict (E25, Kai 29 Dec).
+#[test]
+fn words_that_stand_still_for_a_maybe_stop_wait_for_its_verdict() {
+    let hold = GateHold {
+        scopes: vec!["move".to_owned()],
+        why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: Some(2 * S),
+        told_to_wait: None,
+    };
+    let long = "The first train leaves at seven, and the next one an hour later.";
+    for (kind, verdict_comes, goes_on) in [
+        (Some(CallKind::Stop), true, false),
+        (None, true, true),
+        (Some(CallKind::Stop), false, true),
+    ] {
+        let mut room = Room::new();
+        let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+        room.desk.ask(for_somebody("a"), words).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.hold(Some(hold.clone()));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(false)));
+        let heard = room.heard();
+        room.steps(20);
+        assert_eq!(room.heard(), heard, "{kind:?}: it waits for the verdict");
+        if verdict_comes {
+            room.desk.judged(&CallVerdict {
+                kind,
+                settled: false,
+                ended_us: Some(3 * S),
+                ..verdict("l-2", false)
+            });
+        } else {
+            room.desk.hold(None);
+        }
+        let told = room.steps(400).to_vec();
+        assert_eq!(room.heard() > heard, goes_on, "{kind:?} {verdict_comes}");
+        let end = if goes_on {
+            "a: Did"
+        } else {
+            "a: Cut stopped person"
+        };
+        assert!(told[1].starts_with(end), "{told:?}");
     }
 }
 
@@ -2114,6 +2774,26 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
             room.told.last().unwrap().starts_with("set: Did"),
             "{case:?}"
         );
+    }
+}
+
+/// Whoever sits up without a word is awake: seen to stir since the ring began, its words come once the telling that sounds is over. What was
+/// seen before that tells nothing.
+#[test]
+fn a_wake_up_call_says_its_words_once_somebody_stirs() {
+    for (since_it_began, soon) in [(true, true), (false, false)] {
+        let mut room = Room::new();
+        let before_us = room.now;
+        assert!(!room.desk.rings_on());
+        room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
+        room.steps(300);
+        assert!(room.desk.rings_on());
+        let at_us = if since_it_began { room.now } else { before_us };
+        room.desk.stirred(at_us);
+        assert_eq!(room.desk.rings_on(), !soon);
+        assert_eq!(room.steps(2_500), ["set: begun", "set: Did - - 8"]);
+        let rang_s = rang_for(&room) as f64 / 24_000.0;
+        assert_eq!(rang_s < 14.0, soon, "{rang_s}");
     }
 }
 
@@ -2397,5 +3077,155 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
         let told = room.steps(400).join(", ");
         assert_eq!(told.contains("a: Did"), said, "{stays:?}: {told}");
         assert_eq!(told.contains("user_interrupted"), !said, "{told}");
+    }
+}
+
+/// The lamp is put to sleep in the very moment in which a line begins: the speaker has its first sound, and nobody has told
+/// the desk yet that it is heard. It is said to its end, as one that began a moment before. One that hasn't gone out isn't said.
+#[test]
+fn a_line_whose_first_sound_is_out_is_said_to_its_end() {
+    let sleeps = GateMaySay {
+        may: MaySay::Set,
+        ends_before_us: None,
+    };
+    for (out, told) in [
+        (true, vec!["a: begun", "a: Did - - 8"]),
+        (false, vec!["a: Dropped shut pai-gate 0"]),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(waits("a"), line("t-a")).unwrap();
+        let words = room.desk.sounding().unwrap();
+        while let Some((nth, text)) = words.to_ask() {
+            words.sound(nth, &vec![9; text.len() * 1_600]);
+            words.sounded(nth);
+        }
+        if out {
+            let block = words.way.due().unwrap();
+            room.speaker.comes(&block);
+            words.way.taken(block);
+        }
+        room.desk.may_say(sleeps.clone());
+        assert_eq!(room.steps(300), told);
+    }
+}
+
+/// The caller goes on, and it isn't known yet whom that was for. However many lines another voice says behind it, the answer waits
+/// for the caller's, and for none of theirs.
+#[test]
+fn the_callers_open_line_is_waited_for_behind_anothers_lines() {
+    for others in 0..4 {
+        let mut room = Room::new();
+        for line in ["l-1", "l-2"] {
+            room.desk.talks(of_line(line, TurnState::Speaking, None));
+            room.desk.talks(of_line(line, TurnState::Ended, Some(true)));
+        }
+        room.desk.judged(&verdict("l-1", true));
+        for n in 0..others {
+            let id = format!("o-{n}");
+            room.desk.talks(of_line(&id, TurnState::Speaking, None));
+            room.desk.talks(of_line(&id, TurnState::GoesOn, Some(true)));
+            room.desk.talks(of_line(&id, TurnState::Ended, Some(true)));
+        }
+        let ask = Ask {
+            whose: ActFor::Person,
+            ..answer("a")
+        };
+        room.desk.ask(ask, line("t-a")).unwrap();
+        assert!(room.steps(40).is_empty(), "{others} lines of another");
+        room.desk.judged(&verdict("l-2", false));
+        assert!(!room.steps(40).is_empty(), "{others} lines of another");
+    }
+}
+
+/// Somebody was in need, and that is over in a way that brings no word of that very line behind the verdict: things ring again.
+#[test]
+fn what_rings_is_let_go_however_that_answer_ended() {
+    let due = Ask {
+        answers_nobody: true,
+        rings: true,
+        cause: Some("due-1".to_owned()),
+        ..answer("d")
+    };
+    let care = |line: &str, open: bool| CallVerdict {
+        care: true,
+        ..verdict(line, open)
+    };
+    let over = |line: &str| {
+        let over =
+            json!({"id": "d-1", "cause": "line", "cause_id": line, "said": true, "over": "whole"});
+        serde_json::from_value::<MindDecision>(over).unwrap()
+    };
+    let mut held = Vec::new();
+    for how in ["answered before the verdict", "stopped", "a newer line"] {
+        let mut room = Room::new();
+        let said = |room: &mut Room, line: &str| {
+            room.desk.talks(of_line(line, TurnState::Speaking, None));
+            room.desk.talks(of_line(line, TurnState::Ended, Some(true)));
+        };
+        said(&mut room, "l-1");
+        match how {
+            // Words of harm are answered at once, and the judge of a line said to somebody else may take longer than that answer.
+            "answered before the verdict" => {
+                room.desk.ask(answer("a"), line("t-a")).unwrap();
+                assert_eq!(room.steps(300), ["a: begun", "a: Did - - 8"]);
+                room.desk.decided(&over("l-1"));
+                room.desk.judged(&care("l-1", false));
+            }
+            // Before any of the answer was here.
+            "stopped" => {
+                room.desk.judged(&care("l-1", true));
+                said(&mut room, "l-2");
+                room.desk.judged(&CallVerdict {
+                    kind: Some(CallKind::Stop),
+                    ..verdict("l-2", false)
+                });
+            }
+            // The mind answers the newer one, and doesn't name the older.
+            _ => {
+                room.desk.judged(&care("l-1", true));
+                said(&mut room, "l-2");
+                room.desk.judged(&verdict("l-2", true));
+                let cause = Some("l-2".to_owned());
+                let ask = Ask {
+                    cause,
+                    ..answer("b")
+                };
+                room.desk.ask(ask, line("t-b")).unwrap();
+                room.steps(300);
+                room.desk.decided(&over("l-2"));
+            }
+        }
+        room.steps(3000);
+        if room.desk.ask(due.clone(), line("t-d")).is_err() {
+            held.push(how);
+        }
+    }
+    assert!(held.is_empty(), "it never rings again: {held:?}");
+}
+
+/// The same, and the other line is judged before the one that was answered at once; or that one is somebody else's by its
+/// verdict, as words of need are answered whoever they were said to.
+#[test]
+fn an_answer_begun_before_its_verdict_stays_named_whichever_line_is_judged_first() {
+    let decision = |over: bool| -> MindDecision {
+        let mut told: MindDecision = serde_json::from_value(
+            json!({"id": "l-1", "cause": "line", "cause_id": "l-1", "said": true}),
+        )
+        .unwrap();
+        told.over = over.then_some(pai_msgs::AnswerOver::Whole);
+        told
+    };
+    for to_the_lamp in [true, false] {
+        let mut room = Room::new();
+        room.desk.decided(&decision(false));
+        for (line, ended_us, open) in [("l-2", 2 * S, true), ("l-1", S, to_the_lamp)] {
+            room.desk.judged(&CallVerdict {
+                ended_us: Some(ended_us),
+                ..verdict(line, open)
+            });
+            assert_eq!(room.desk.answers(), Some(("l-1", true)), "{line}");
+        }
+        room.desk.decided(&decision(true));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)));
     }
 }
