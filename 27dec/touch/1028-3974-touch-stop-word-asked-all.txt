@@ -1,0 +1,10 @@
+| what came of it | asked | in the middle | nine in ten | the longest | over 1 s | over 2 s |
+|---|---:|---:|---:|---:|---:|---:|
+| all | 1 | 0.00 s | 0.00 s | 0.0 s | 0 | 0 |
+| none | 1 | 0.00 s | 0.00 s | 0.0 s | 0 | 0 |
+
+| slowest | s | what came of it |
+|---|---:|---|
+| 08:20:21 | 0.0 | none |
+
+1 asked: too few for a verdict

@@ -1,0 +1,9 @@
+it spoke 16 times; lines that began over its voice: 2, a scrap with no word 1, somebody with words 1
+  a scrap: until it was known that it had no word: the middle 814 ms, nine in ten 814, the most 814
+  somebody: until their first word was known: the middle 785 ms, nine in ten 785, the most 785
+  of a scrap's time there was sound for: the middle 70 ms, nine in ten 70; held for over 0.5 s: 1 of 1, over a second: 0
+    the ear, from the end of the sound until it tells the pause: the middle 205 ms, nine in ten 205, the most 205; not told 0
+    the reader, from there until it says that there's no word: the middle 539 ms, nine in ten 539, the most 539; not told 0
+  whose the words were: for somebody else 1
+scraps are 1 of 2, bar a third: held
+the first word within 0.5 s: 0 of 1, too few to say

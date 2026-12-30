@@ -1,0 +1,66 @@
+2222 pages; the clocks laid on each other by 1403 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 08:02 to 09:51: 1477 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **how long ago it last moved** | 437 | 119 | 27.2 | its joints had turned since 119 | 08:16 to 09:51 | 155 |
+| **that it hasn't moved** | 743 | 83 | 11.2 | its joints had turned 83 | 08:13 to 09:49 | 26 |
+| **in the picture: that a talk with it is open** | 93 | 10 | 10.8 | no word to it or of its own for 30 s, no hand 10 | 08:36 to 09:22 | 0 |
+| **that somebody is turned to it or talking with it** | 93 | 10 | 10.8 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 10 | 08:36 to 09:22 | 0 |
+| **that nobody has answered it** | 424 | 22 | 5.2 | somebody had 22 | 09:24 to 09:27 | 0 |
+| that somebody is here | 164 | 1 | 0.6 | no face, no word to it and no hand for over 100 s, nor a body 1 | 09:26 to 09:26 | 0 |
+| how long ago somebody spoke | 1462 | 2 | 0.1 | it was later 2 | 08:02 to 08:02 | 13 |
+| in the picture: how long ago somebody spoke | 1464 | 2 | 0.1 | it was later 2 | 08:02 to 08:02 | 13 |
+| the time | 1477 | 1 | 0.1 | another time 1 | 09:04 to 09:04 | 0 |
+| how its body stands | 1477 | 0 | 0.0 |  |  | 0 |
+| which light it shows | 1457 | 0 | 0.0 |  |  | 20 |
+| how long ago its last thought was | 777 | 0 | 0.0 |  |  | 0 |
+| in the picture: how many are in view | 1476 | 0 | 0.0 |  |  | 1 |
+| in the picture: how many are turned to it | 1474 | 0 | 0.0 |  |  | 1 |
+| in the picture: that nobody is here | 1312 | 0 | 0.0 |  |  | 1 |
+| that it sees no face | 1474 | 0 | 0.0 |  |  | 1 |
+| that somebody is speaking | 210 | 0 | 0.0 |  |  | 0 |
+| in the picture: the carbon dioxide | 1475 | 0 | 0.0 |  |  | 2 |
+| in the picture: the fine dust | 1475 | 0 | 0.0 |  |  | 2 |
+| of a line just heard, whether it was said to the lamp | 770 | 0 | 0.0 |  |  | 12 |
+| for how long somebody has been speaking | 195 | 0 | 0.0 |  |  | 15 |
+| that others have talked to each other | 1016 | 0 | 0.0 |  |  | 6 |
+| for how long its body has stood so | 1342 | 0 | 0.0 |  |  | 135 |
+| that a joint met resistance | 41 | 0 | 0.0 |  |  | 2 |
+| that it is speaking | 12 | 0 | 0.0 |  |  | 0 |
+| how long ago it spoke itself | 424 | 0 | 0.0 |  |  | 0 |
+| that it has the time to itself | 1226 | 0 | 0.0 |  |  | 135 |
+| for how long it has sat the same way | 259 | 0 | 0.0 |  |  | 39 |
+| for how long somebody has been here | 163 | 0 | 0.0 |  |  | 0 |
+| in the picture: how long ago a face was seen | 398 | 0 | 0.0 |  |  | 0 |
+| how long ago the last face was | 396 | 0 | 0.0 |  |  | 0 |
+| how many are in view | 2 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 1477 |
+| whether it is dark before its eyes | 0 | – | – | | | 1477 |
+
+| told of somebody here, and no face, word or hand for over 100 s | pages | lines judged in the 130 s before the first page | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |
+|---|---:|---|---|---|---|---|---|
+| 09:26:23 to 09:26:23 | 1 | for person, 129 s · for not_known, 116 s · for not_known, 113 s · for not_known, 110 s · for not_known, 109 s · for not_known, 104 s · opened, 102 s · for person second reading, 100 s · for not_known, 98 s · for person, 93 s · for person, 91 s · for nobody, 89 s | 289 s → 289 s | 102 s → 102 s | never → never | never → never | 286 s → 286 s |
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 08:36:54 | never told | ended, for 0 s | resting, for 0 s | never | 995 s | none |
+| 09:17:24 | never told | resumed, for -0 s | resting, for 1 s | 1001 s | 992 s | none |
+| 09:19:22 | never told | resumed, for 1 s | listening, for 1 s | 56 s | 50 s | none |
+| 09:20:31 | never told | pausing, for -0 s | resting, for 16 s | 41 s | 35 s | none |
+| 09:21:23 | never told | resumed, for 1 s | resting, for 1 s | 93 s | 88 s | none |
+| 09:21:26 | never told | pausing, for -0 s | resting, for 4 s | 96 s | 91 s | none |
+| 09:21:31 | never told | resumed, for -0 s | resting, for 9 s | 101 s | 95 s | none |
+| 09:21:34 | never told | pausing, for 0 s | resting, for 12 s | 104 s | 99 s | none |
+| 09:21:37 | never told | ended, for 0 s | resting, for 15 s | 107 s | 101 s | none |
+| 09:22:30 | never told | resumed, for 0 s | listening, for 1 s | 160 s | 154 s | none |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 08:11:46 | body | 47 | 14 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 08:12:50 | body | 41 | 8 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 08:54:47 | body | 6 | 2 | head_roll met resistance and stopped pushing, and has not moved since | 2, 3, 5 |
+| 09:43:45 | body | 60 | 19 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+
+**Bars:** wrong more than 5 in 100: how long ago it last moved, that it hasn't moved, in the picture: that a talk with it is open, that somebody is turned to it or talking with it, that nobody has answered it. Pages with at least one wrong line: 229 of 1477 of which something could be checked, met (1 in 5).

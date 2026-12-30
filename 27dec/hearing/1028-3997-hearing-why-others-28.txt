@@ -1,0 +1,48 @@
+| at | whose | way in | talk begun by | faces | nobody seen for | sure of a person | over its voice | its answer | did |
+|---|---|---|---|---:|---:|---:|---|---|---|
+| 23:27:51 | the rest | by name | its name | 0 | 3330 s | 100 |  | said |  |
+| 23:29:36 | the rest | by name | its name | 0 | 3435 s | 100 |  | said | move |
+| 23:31:15 | the rest | by name | its name | 0 | 3535 s | 100 |  | said |  |
+| 23:32:52 | the rest | by name | its name | 0 | 3632 s | 100 |  | said | move |
+| 23:34:51 | the rest | by name | its name | 0 | 3751 s | 100 |  | a question | move |
+| 23:36:29 | the rest | by name | its name | 0 | 3849 s | 100 |  | said |  |
+| 23:36:41 | the rest | open talk | its name | 0 | 3861 s | 100 |  | said | move, move |
+| 23:36:51 | the rest | open talk | its name | 0 | 3870 s | 100 | yes | a question | move |
+| 23:37:09 | the rest | its question | its name | 0 | 3888 s | 100 |  | a question |  |
+| 23:37:45 | the rest | its question | its name | 0 | 3925 s | 100 |  | a question |  |
+| 23:38:05 | the rest | its question | its name | 0 | 3945 s | 100 |  | said | light |
+| 23:39:22 | the rest | by name | its name | 0 | 4022 s | 100 |  | said |  |
+
+12 decisions on what nobody typed, beside 0 typed ones
+
+**all, its own timers too: 12**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| by name | 7 | 1 | 0 | 7 |
+| its question | 3 | 2 | 0 | 3 |
+| open talk | 2 | 1 | 0 | 2 |
+
+the talk had been begun by: its name 12
+right behind words the lamp itself had begun with: 0
+
+in an open talk 5: the lamp's last words had been a question in 3, whoever had begun them
+answered at all 12, with a question 4
+the most: by name, 7 of 12: ONE WAY IN, more than half
+
+**the other lamp's: 0**
+
+**the rest: 12**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| by name | 7 | 1 | 0 | 7 |
+| its question | 3 | 2 | 0 | 3 |
+| open talk | 2 | 1 | 0 | 2 |
+
+the talk had been begun by: its name 12
+right behind words the lamp itself had begun with: 0
+
+in an open talk 5: the lamp's last words had been a question in 3, whoever had begun them
+answered at all 12, with a question 4
+the most: by name, 7 of 12: ONE WAY IN, more than half

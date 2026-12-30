@@ -1,0 +1,85 @@
+| at | whose | way in | talk begun by | faces | nobody seen for | sure of a person | over its voice | its answer | did |
+|---|---|---|---|---:|---:|---:|---|---|---|
+| 06:40:04 | nobody's | its timer | its timer | 0 | 425 s |  |  | a question |  |
+| 06:40:20 | nobody's | its timer | its timer | 0 | 441 s |  |  | a question |  |
+| 06:41:02 | the other lamp's | open talk | typed | 0 | 483 s | 99 |  | a question | move |
+| 06:41:06 | the rest | open talk | typed | 0 | 487 s | 100 | yes | a question |  |
+| 06:41:20 | the other lamp's | its question | typed | 0 | 501 s | 97 |  | a question | move |
+| 06:42:14 | the other lamp's | after a timer | its reminder | 0 | 555 s | 99 |  | a question |  |
+| 06:42:50 | the other lamp's | no talk open | the judge | 0 | 591 s | 100 |  | a question | move |
+| 06:43:29 | the other lamp's | after a timer | its reminder | 0 | 630 s | 100 |  | a question | move |
+| 06:43:48 | the other lamp's | its question | typed | 0 | 649 s | 80 | yes | said |  |
+| 06:44:29 | the rest | no talk open | the judge | 0 | 689 s | 35 |  | said | move |
+| 06:45:28 | the other lamp's | after a timer | its reminder | 0 | 749 s | 97 |  | said | move |
+| 06:46:03 | the other lamp's | after a timer | its reminder | 0 | 784 s | 100 |  | a question | move, move |
+| 06:46:15 | the other lamp's | its question | its reminder | 0 | 796 s | 99 |  | said |  |
+| 06:47:10 | the other lamp's | no talk open | the judge | 0 | 851 s | 100 |  | a question | move |
+| 06:48:11 | the other lamp's | no talk open | the judge | 0 | 912 s | 100 |  | said | set_timer |
+| 06:48:22 | the other lamp's | open talk | the judge | 0 | 922 s | 100 |  | a question | move |
+| 06:48:33 | the other lamp's | its question | the judge | 0 | 933 s | 100 |  | a question |  |
+| 06:48:44 | the other lamp's | its question | the judge | 0 | 945 s | 100 |  | a question | move |
+| 06:49:12 | nobody's | its timer | its timer | 0 | 973 s |  |  | a question | move |
+| 06:52:25 | the other lamp's | open talk | typed | 0 | 1165 s | 96 |  | a question | move |
+| 06:52:48 | the other lamp's | its question | typed | 0 | 1189 s | 94 |  | a question | move |
+| 06:53:54 | the other lamp's | no talk open | the judge | 0 | 1255 s | 100 |  | said | set_timer |
+| 06:54:37 | the other lamp's | open talk | typed | 0 | 1298 s | 97 | yes | a question |  |
+| 06:54:56 | the other lamp's | its question | typed | 0 | 1317 s | 100 |  | said | set_timer |
+| 06:55:02 | nobody's | its timer | its timer | 0 | 1323 s |  |  | a question | move |
+| 06:55:46 | the other lamp's | no talk open | the judge | 0 | 1366 s | 100 |  | a question | move |
+| 06:56:01 | nobody's | its timer | its timer | 0 | 1382 s |  |  | a question | move |
+| 06:56:24 | the other lamp's | after a timer | its timer | 0 | 1404 s | 99 |  | a question |  |
+| 06:59:27 | the rest | open talk | typed | 0 | 1588 s | 99 |  | said | move |
+| 06:59:59 | the rest | no talk open | the judge | 0 | 1620 s | 78 |  | a question | move |
+| 07:00:11 | the other lamp's | its question | the judge | 0 | 1632 s | 99 |  | a question |  |
+| 07:04:10 | the rest | after a timer | its reminder | 0 | 1871 s | 93 | yes | said | move, repeat_reminder |
+| 07:06:03 | the rest | no talk open | the judge | 0 | 1984 s | 70 |  | said | move |
+
+33 decisions on what nobody typed, beside 17 typed ones
+
+**all, its own timers too: 33**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| its timer | 5 | 5 | 0 | 5 |
+| after a timer | 6 | 4 | 1 | 6 |
+| its question | 8 | 5 | 1 | 8 |
+| open talk | 6 | 5 | 0 | 6 |
+| no talk open | 8 | 4 | 2 | 8 |
+
+the talk had been begun by: the judge 12, typed 9, its timer 6, its reminder 6
+right behind words the lamp itself had begun with: 6
+
+in an open talk 20: the lamp's last words had been a question in 9, whoever had begun them
+answered at all 33, with a question 23
+the most: its question, 8 of 33: no one way in
+
+**the other lamp's: 22**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| after a timer | 5 | 4 | 0 | 5 |
+| its question | 8 | 5 | 1 | 8 |
+| open talk | 4 | 4 | 0 | 4 |
+| no talk open | 5 | 3 | 2 | 5 |
+
+the talk had been begun by: the judge 9, typed 7, its reminder 5, its timer 1
+right behind words the lamp itself had begun with: 5
+
+in an open talk 17: the lamp's last words had been a question in 9, whoever had begun them
+answered at all 22, with a question 16
+the most: its question, 8 of 22: no one way in
+
+**the rest: 6**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| after a timer | 1 | 0 | 1 | 1 |
+| open talk | 2 | 1 | 0 | 2 |
+| no talk open | 3 | 1 | 0 | 3 |
+
+the talk had been begun by: the judge 3, typed 2, its reminder 1
+right behind words the lamp itself had begun with: 1
+
+in an open talk 3: the lamp's last words had been a question in 0, whoever had begun them
+answered at all 6, with a question 2
+the most: no talk open, 3 of 6: no one way in

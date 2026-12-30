@@ -1,0 +1,10 @@
+**of 50 lines of the judge's in the journal's files, 38 lie outside the hours asked for (--from, --to) and 0 have a clock that can't be read**
+
+12 times the judge said something of an earlier remark in these files
+
+| when | subject | asked for by | minutes since | the earlier one | shown | since |
+|---|---|---|---:|---|---:|---:|
+
+asked for: 
+no ask on the bus, in no verdict: 
+fewer than ten repeats that were asked for: too few to say, read one by one

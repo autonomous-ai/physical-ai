@@ -1,0 +1,32 @@
+messages: light/show 9162, attention/focus 8203, world/state 7048, speaker/played 3463, call/verdict 2431, thought/step 1742, act/request 1260, act/progress 535, mind/decision 47
+
+## 08:02 to 10:20: 2.3 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 8 | 773 | 88 | 11 |
+| in the room | 11 | 605 | 34 | 6 |
+| words heard, nobody known here | 86 | 756 | 7 | 1 |
+| nobody | 34 | 802 | 16 | 2 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| its answer | 5.7 | 28 | 0.4 | 6.5 |
+| a call | 3.9 | 3 | 0.0 | 0.0 |
+| expression | 0.9 | 2 | 29.1 | 0.0 |
+| thought | 16.1 | 57 | 7.0 | 3.5 |
+| a reflex | 7.8 | 2 | 0.0 | 0.0 |
+| not known | 3.5 | 20 | 0.4 | 0.9 |
+| a call that was none | 2.6 | 2 | 0.0 | 0.0 |
+| attention | 0.9 | 1 | 0.0 | 0.0 |
+
+- **Unasked, an hour:** moves 31.7 (bar 20, missed) · lights 36.5 (bar 12, missed) · lines 4.3 (bar 4, missed)
+- **How it stood:** folded 92 min, 757 thoughts and 5 unasked moves an hour · standing 45 min, 768 thoughts and 78 unasked moves an hour · rising 1 min, 642 thoughts and 449 unasked moves an hour · folding 1 min, 0 thoughts and 0 unasked moves an hour · began while nobody said how: 0
+- **Still minutes:** 68 of 138 (bar 3 of 4, missed), the longest stretch 15 min
+- **Most unasked moves in one minute:** 8 (bar 3, missed), minutes over 3: 6. The worst five: 08:11 8, 08:12 5, 08:55 4, 09:21 4, 10:03 4
+- **Lines whose asker isn't known here:** id …-#-#-#-#, cause …-#-#-#, from nobody: 2
+- **Which moves, unasked:** move, a name not in this repository by a reflex 14 · act.listening by thought 11 · move, a name not in this repository by not known 8 · move, a name not in this repository by thought 8 · move.called by a call that was none 6 · act.scanning by thought 4 · act.confused by thought 4 · move.called by a reflex 4 · act.curious by thought 4 · act.tilt by thought 3 · act.sleepy by thought 2 · move, a name not in this repository by attention 2 · act.confused by expression 1 · act.lean by expression 1
+- **Left out, as the inner half of an act counted already:** move.drawn 30 · light.warm 10
+- **The head turns to somebody:** 2.6 an hour, to and fro 0 of 6 (bar 1 in 10)
+- **Lights shown over the person's own:** expression-called 54 · a skill 20 · light 13 · pai-act 10 · pai-act-said 4 · expression-feeling-83664628860 1
+- **It sounded:** 23 s an hour

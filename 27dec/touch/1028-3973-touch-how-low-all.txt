@@ -1,0 +1,20 @@
+06:05:52 to 10:21:03; rows: body/joint_states 191342, body/posture 44868, body/hand 245402
+
+| the lamp | still, min | behind in the middle, counts | nine in ten | 30 and more | 40 and more | 50 and more, and no hand told |
+|---|---:|---:|---:|---:|---:|---:|
+| standing | 71.9 | 1 | 4 | 0.7 % | 0.0 % | 0.0 % |
+| folded | 60.0 | 1 | 1 | 0.0 % | 0.0 % | 0.0 % |
+| rising | 0.3 | 0 | 3 | 0.0 % | 0.0 % | 0.0 % |
+| folding | 0.1 | 0 | 4 | 0.0 % | 0.0 % | 0.0 % |
+
+| up, the pitch asked to be at | still, min | behind, middle | one in ten under, over | load, middle |
+|---|---:|---:|---|---:|
+| -50 to -40 degrees | 0.3 | +2 | -10, +30 | 72 |
+| -40 to -30 degrees | 19.9 | +1 | +0, +18 | 0 |
+| -30 to -20 degrees | 38.9 | +0 | -4, +3 | 0 |
+| -20 to -10 degrees | 12.6 | +0 | +0, +5 | 0 |
+| -10 to 0 degrees | 0.6 | +30 | +0, +30 | 132 |
+
+load for each count behind, from 15 on: 4.5 in the middle, eight in ten between 4.4 and 4.7
+
+up and still 72.3 min, 40 counts or lower 0.0 of 100 of it: something else holds it at those times

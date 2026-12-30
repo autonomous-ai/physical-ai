@@ -1,0 +1,7 @@
+| its wishes to say something in an open talk | wishes | heard | and somebody said something to it within 20 s |
+|---|---:|---:|---:|
+| no longer asked | 3 | 1 | 0 |
+| asked as before | 8 | 0 | 0 |
+| not known | 0 | 0 | 0 |
+
+fewer than three: this doesn't speak against it

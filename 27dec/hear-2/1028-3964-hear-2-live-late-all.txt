@@ -1,0 +1,16 @@
+10 lines heard live, the middle 0.28 s; 1 over 1.0 s
+
+| why | late | of all heard live |
+|---|---:|---:|
+| begun without it | 0 | 0 |
+| broke off | 0 | 0 |
+| not in time | 0 | 0 |
+| not all of it | 0 | 0 |
+| only at its end | 1 | 1 |
+| late, and told | 0 | - |
+
+in bunches: 0 of 1 late ones lie within a minute of another; by chance 0.0 would
+
+| at | line | words behind the pause, s | why | speech in it, s | over behind the pause, s |
+|---|---|---:|---|---:|---:|
+| 08:54:39 | …-line-516 | 1.60 | only at its end | 1.9 | 1.60 |

@@ -1,0 +1,23 @@
+## 08:02 to 10:20
+
+| asked for | asks | begun: the middle, ms | nine in ten | the longest | over 2 s |
+|---|---:|---:|---:|---:|---:|
+| who a line is for | 1904 | 338 | 600 | 2696 | 2 |
+| whether they have finished | 1073 | 359 | 618 | 2240 | 1 |
+| the talk | 44 | 673 | 1040 | 1156 | 0 |
+| a small one before its own words | 38 | 390 | 656 | 826 | 0 |
+| whether a guest may | 34 | 401 | 582 | 848 | 0 |
+| whether they want not to be heard | 33 | 811 | 1773 | 2318 | 2 |
+| whether it was answered | 16 | 790 | 1821 | 1822 | 0 |
+| a moment's words | 12 | 668 | 864 | 906 | 0 |
+| what it waits for | 11 | 383 | 537 | 577 | 0 |
+| the talk itself | 10 | 931 | 2236 | 2676 | 3 |
+| whether what it waits for is over | 4 | 380 | 391 | 391 | 0 |
+| whether it goes on with the line before | 4 | 1037 | 1130 | 1130 | 0 |
+| whether it did it | 3 | 288 | 415 | 415 | 0 |
+| whose words they are | 3 | 1393 | 1446 | 1446 | 0 |
+| whether words are its own | 1 | 226 | 226 | 226 | 0 |
+
+no answer from the first who was asked: 0 {}; given up by the program over 2 s without a word: 90 of 1143
+
+each answer that stood still for 1.5 s and more before the talk was asked:

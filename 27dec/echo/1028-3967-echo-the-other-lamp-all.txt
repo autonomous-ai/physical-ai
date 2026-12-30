@@ -1,0 +1,10 @@
+| the line was | the other lamp's | has a number | everybody else's | has a number |
+|---|---:|---:|---:|---:|
+| 1 to 1.2 s | 0 | 0 | 22 | 10 |
+| to 2 s | 0 | 0 | 63 | 50 |
+| to 3 s | 0 | 0 | 37 | 35 |
+| to 5 s | 1 | 1 | 25 | 25 |
+| longer | 0 | 0 | 15 | 15 |
+perhaps a scrap of it, in no count: 8
+
+1 numbered lines of the other lamp: TOO FEW

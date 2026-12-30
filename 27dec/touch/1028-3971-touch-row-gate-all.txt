@@ -1,0 +1,9 @@
+06:05:52 to 10:22:44, 257 min; never said in it: controls/touch, gate/mute/done
+by a hand: 0 cases
+by the button: 0 cases
+while it dances, said: another act: 1 of 1, too few; ms 48 in the middle, 48 at most
+    07:39:49 48 ms
+while it dances, wait: another act: 1 of 1, too few; ms 19 in the middle, 19 at most
+    06:46:10 19 ms
+mute on and off: 0 cases
+muted through a restart: 0 cases

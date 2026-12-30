@@ -1,0 +1,18 @@
+| kind | right | of | of 10 | what was wrong |
+|---|---:|---:|---:|---|
+| a short answer | 7 | 12 | 5.8 | late 3, stood still for a sound without a word 2 |
+| a long story | 0 | 0 | – | nothing on this lamp |
+| you talk over it | 0 | 0 | – | nothing on this lamp |
+all: 7 of 12, virtual 0; in it 0 that nobody heard at all, as they failed or found no moment
+no case here: none
+stood back between two sentences for a timer or a reminder of its own, no silence: 0 times in 0 answers
+asked for again, whole, as the voice had found no moment, and heard then: 0
+answers of which one part was heard and another never came, though nobody ended it: 0
+asked for and never heard: none
+
+the wrong ones:
+  08_0210_20_6129eee9.jsonl.gz  08:55:02  a short answer, 7.0 s, first sound 1056 ms: late
+  08_0210_20_6129eee9.jsonl.gz  09:19:54  a short answer, 2.1 s, first sound 3102 ms: late
+  08_0210_20_6129eee9.jsonl.gz  09:22:57  a short answer, 3.8 s, first sound 432 ms: stood still for a sound without a word
+  08_0210_20_6129eee9.jsonl.gz  09:24:14  a short answer, 3.6 s, first sound 1757 ms: late
+  08_0210_20_6129eee9.jsonl.gz  09:28:48  a short answer, 4.3 s, first sound 402 ms: stood still for a sound without a word

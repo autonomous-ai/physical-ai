@@ -1,0 +1,46 @@
+08:02:00 to 10:19:59, 138.0 min, 40 topics
+
+- **missing, though what goes with it is there: none**
+- **missing, and it's said steadily: none**
+- **a hole of over a minute, the topic on both sides of it:** thought/step 106 s up to 09:48:26
+- reaches only to, perhaps not packed yet: ears/classes 10:14:30, mind/state 10:15:21
+- only as something happens, and none so far: call/pause, controls/pet, controls/touch, gate/mute/done, memory/forgot, memory/forgot_one, tasks/progress
+
+| there | a minute |
+|---|---:|
+| act/now | 60.6 |
+| act/progress | 3.9 |
+| act/request | 9.1 |
+| act/turns | 8.2 |
+| air/state | 11.8 |
+| attention/focus | 59.4 |
+| body/gaze_command | 100.5 |
+| body/hand | 749.8 |
+| body/joint_states | 749.8 |
+| body/now | 60.6 |
+| body/posture | 115.0 |
+| call/verdict | 17.6 |
+| controls/touch_state | 594.1 |
+| ears/classes | 115.2 |
+| gate/hold | 59.5 |
+| gate/senses | 119.0 |
+| hearing/line | 32.8 |
+| hearing/turn | 119.7 |
+| hearing/word | 0.0 |
+| humans/faces/tracked | 100.5 |
+| light/show | 66.4 |
+| mind/decision | 0.3 |
+| mind/state | 67.9 |
+| name/heard | 2.8 |
+| schedule/due | 59.8 |
+| speaker/played | 25.1 |
+| stop/heard | 0.0 |
+| stop/settled | 59.7 |
+| talk/state | 61.7 |
+| thought/step | 12.6 |
+| voice/line | 0.1 |
+| voice/saying | 0.6 |
+| voice/state | 59.4 |
+| world/doing | 59.8 |
+| world/events | 24.3 |
+| world/state | 51.1 |

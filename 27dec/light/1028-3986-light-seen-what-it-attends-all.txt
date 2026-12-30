@@ -1,0 +1,41 @@
+| the first thought behind a look at a thing | a new name | the same name, found elsewhere |
+|---|---:|---:|
+| saw it | 3 | 26 |
+| an older picture | 7 | 43 |
+| no picture | 0 | 0 |
+| still on its way after 5 s | 3 | 15 |
+
+- a new name: the first thought saw it in 3 of 10 · bar half: **missed**
+- the way 3.9 s in the middle, nine in ten under 5.0 · until a thought that saw it began 8.8 s
+- thoughts begun after the name was said and before the head was sent: 17, in 9 of 10
+
+- the same name: the first thought saw it in 26 of 69 · bar half: **missed**
+- the way 2.5 s in the middle, nine in ten under 4.7 · until a thought that saw it began 5.3 s
+
+| the first thought of all, by what began it: had seen it | held against | the clock | something that happened | not said |
+|---|---|---:|---:|---:|
+| behind a new name, from the name on | where it first stood | 0 of 9 | 0 of 1 | 0 of 0 |
+| behind a new name, from the name on | where it ends up, as before | 0 of 9 | 0 of 1 | 0 of 0 |
+| the same name, from the sending on | where it first stood | 18 of 44 | 13 of 25 | 0 of 0 |
+| the same name, from the sending on | where it ends up, as before | 16 of 44 | 10 of 25 | 0 of 0 |
+
+- of the clock's, behind a new name, where it first stood · bar 9 of 10: too few to say
+
+| two pictures in a row that stand | looks | left the old place after, the middle | nine in ten under | too early, pictures 0.25 s apart | too early, pictures 0.33 s apart | too early, pictures 0.60 s apart |
+|---|---:|---:|---:|---:|---:|---:|
+| a new name | 10 | 0.43 s | 2.83 s | 97 of 100 | 87 of 100 | 73 of 100 |
+| the same name | 69 | 1.88 s | 4.08 s | 94 of 100 | 91 of 100 | 77 of 100 |
+
+- too early in at most 1 of 10, at every spacing: **missed**
+
+| behind a new name, 10 looks: the wait ends, of 100 | pictures apart | there | the old place | on its way | paused, the same turn | stopped, taken elsewhere | none | bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| two that stand | 0.25 s | 5 | 68 | 16 | 3 | 8 | 0 | **missed** |
+| two that stand | 0.33 s | 15 | 40 | 23 | 8 | 14 | 0 | **missed** |
+| two that stand | 0.60 s | 20 | 31 | 8 | 10 | 24 | 7 | **missed** |
+| left first | 0.25 s | 17 | 10 | 50 | 10 | 13 | 0 | **missed** |
+| left first | 0.33 s | 18 | 10 | 41 | 10 | 21 | 0 | **missed** |
+| left first | 0.60 s | 24 | 15 | 16 | 10 | 25 | 10 | **missed** |
+| left, and not turning | 0.25 s | 20 | 10 | 0 | 10 | 56 | 4 | **missed** |
+| left, and not turning | 0.33 s | 20 | 10 | 0 | 13 | 50 | 7 | **missed** |
+| left, and not turning | 0.60 s | 20 | 8 | 0 | 10 | 32 | 30 | **missed** |

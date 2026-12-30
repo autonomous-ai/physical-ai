@@ -1,0 +1,24 @@
+Numbered lines / most frequent / distinct: 1 1 1
+| Other final line between | Gap | Same | Changed | First seen here | Return |
+|---|---|---:|---:|---:|---:|
+| no | overlap or touching | 0 | 0 | 0 | 0 |
+| no | to 1 s | 0 | 0 | 0 | 0 |
+| no | 1 to 2 s | 0 | 0 | 0 | 0 |
+| no | 2 to 5 s | 0 | 0 | 0 | 0 |
+| no | 5 to 10 s | 0 | 0 | 0 | 0 |
+| no | 10 to 30 s | 0 | 0 | 0 | 0 |
+| no | over 30 s | 0 | 0 | 0 | 0 |
+| yes | overlap or touching | 0 | 0 | 0 | 0 |
+| yes | to 1 s | 0 | 0 | 0 | 0 |
+| yes | 1 to 2 s | 0 | 0 | 0 | 0 |
+| yes | 2 to 5 s | 0 | 0 | 0 | 0 |
+| yes | 5 to 10 s | 0 | 0 | 0 | 0 |
+| yes | 10 to 30 s | 0 | 0 | 0 | 0 |
+| yes | over 30 s | 0 | 0 | 0 | 0 |
+
+| Other final line between | Number | Pairs | Min gap ms | Median ms | Max gap ms |
+|---|---|---:|---:|---:|---:|
+
+Intervening final lines, all speakers. Gate between final reports, recorder clock.
+| Number | Pairs | Max lines | Max at least 1.2 s | Max duration unknown | Old number later on this speaker | Either corrected | Gate shut seen | Gate gap | Open seen | Unknown |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

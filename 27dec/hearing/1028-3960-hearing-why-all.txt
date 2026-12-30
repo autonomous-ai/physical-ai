@@ -1,0 +1,50 @@
+| at | whose | way in | talk begun by | faces | nobody seen for | sure of a person | over its voice | its answer | did |
+|---|---|---|---|---:|---:|---:|---|---|---|
+| 08:54:38 | the rest | by name | its name | 0 | 6043 s | 92 |  | said |  |
+| 08:55:01 | the rest | open talk | its name | 0 | 6065 s | 59 |  | a question | move |
+| 09:00:43 | the rest | no talk open | the judge | 0 | 6407 s | 94 |  | said | move, move |
+| 09:18:19 | the rest | by name | its name | 0 | 7464 s | 97 |  | a question | light |
+| 09:18:26 | the rest | its question | its name | 0 | 7471 s | 99 |  | a question | move, move |
+| 09:19:50 | the rest | no talk open | the judge | 0 | 7555 s | 99 |  | said |  |
+| 09:22:57 | the rest | by name | its name | 0 | 82 s | 97 |  | a question | move |
+| 09:24:12 | the rest | no talk open | the judge | 0 | 157 s | 99 |  | a question | move |
+| 09:28:47 | the rest | by name | its name | 0 | 433 s | 94 |  | a question | move |
+| 09:29:20 | the rest | no talk open | the judge | 0 | 465 s | 89 |  | a question | move |
+| 10:03:06 | the rest | no talk open | the judge | 0 | 8 s | 83 |  | a question | move |
+| 10:18:58 | the rest | no talk open | the judge | 0 | 734 s | 100 |  | a question | move |
+
+12 decisions on what nobody typed, beside 0 typed ones
+
+**all, its own timers too: 12**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| by name | 4 | 3 | 0 | 4 |
+| its question | 1 | 1 | 0 | 1 |
+| open talk | 1 | 1 | 0 | 1 |
+| no talk open | 6 | 4 | 0 | 6 |
+
+the talk had been begun by: its name 6, the judge 6
+right behind words the lamp itself had begun with: 0
+
+in an open talk 2: the lamp's last words had been a question in 1, whoever had begun them
+answered at all 12, with a question 9
+the most: no talk open, 6 of 12: no one way in
+
+**the other lamp's: 0**
+
+**the rest: 12**
+
+| way in | decisions | answered with a question | set a timer or reminder | nobody in view |
+|---|---:|---:|---:|---:|
+| by name | 4 | 3 | 0 | 4 |
+| its question | 1 | 1 | 0 | 1 |
+| open talk | 1 | 1 | 0 | 1 |
+| no talk open | 6 | 4 | 0 | 6 |
+
+the talk had been begun by: its name 6, the judge 6
+right behind words the lamp itself had begun with: 0
+
+in an open talk 2: the lamp's last words had been a question in 1, whoever had begun them
+answered at all 12, with a question 9
+the most: no talk open, 6 of 12: no one way in

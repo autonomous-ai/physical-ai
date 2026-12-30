@@ -1,0 +1,30 @@
+06:05:52 to 10:22:44, 4.3 h; rows: gate/hold 15301, stop/heard 15, stop/settled 15289, hearing/turn 28421
+| it was at | holds | in the middle | nine in ten | the longest | over 2 s | a stop came of it |
+|---|---:|---:|---:|---:|---:|---:|
+| a move, words or not | 7 | 2.00 s | 2.46 s | 2.8 s | 3 | 1 |
+| its words alone | 6 | 1.52 s | 2.57 s | 2.8 s | 2 | 0 |
+
+why the long ones lasted: no line 4, in an open line 1; over a move: no line 2, in an open line 1
+| long hold | lasted | sounds in it | the longest took | quick reading, better reading, from its beginning | why | over a move | a stop |
+|---|---:|---:|---:|---|---|---|---|
+| 06:46:07 | 2.8 s | 1 | 2.8 s | never, 1.7 STOP | no line | yes | no |
+| 06:31:45 | 2.8 s | 1 | 2.8 s | 0.7, 1.5 | no line | no | no |
+| 06:35:21 | 2.6 s | 1 | 2.6 s | 0.6, 1.4 | no line | no | no |
+| 10:20:09 | 2.5 s | 1 | 2.5 s | 0.7, 1.4 | in an open line | yes | no |
+| 06:11:48 | 2.2 s | 1 | 2.2 s | 0.6, 1.6 | no line | yes | no |
+
+the quick reading: told in 11 of 13 holds with one sound; the better one in 12
+no word for stop in it, and none it was: 11; the arm could go on 1.00 s sooner in the middle, 2.2 at most; it would be held 0.59 s in the middle, 0.8 at most
+a stop came of it: 0; the quick reading had no word for it in 0
+the better reading comes 0.74 s behind the quick one in the middle; from it to the end of the hold 0.30 s
+
+the steps, 12 holds of one sound that came to nothing: to the better reading 1.43 s in the middle, 1.7 at most; from there to the word that it was none 0.30 s, 1.3 at most
+over 2 s: 5; the reading took the longer part in 5, what came behind it in 0
+
+| from the better reading to the word that it was none, one sound | holds | in the middle | the longest | over 2 s there alone |
+|---|---:|---:|---:|---:|
+| while it spoke: two questions, both waited for | 11 | 0.02 s | 1.3 s | 0 |
+| in silence, over a move: one question | 1 | 1.03 s | 1.0 s | 0 |
+a stop came of it, and the better reading was there: 0; it had no word for stop either in 0
+
+7 over a move: too few for a verdict

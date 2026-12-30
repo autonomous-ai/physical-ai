@@ -1,0 +1,10 @@
+| the talk was, as it moved | ended so | minutes | its moves | a minute | somebody spoke | the lamp spoke | neither, 10 s or less after their last line | neither, and longer |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| somebody's | 12 | 5.9 | 10 | 1.7 | 1 | 0 | 3 | 6 |
+| nobody's | 10 | 0.4 | 0 | 0.0 | 0 | 0 | 0 | 0 |
+| not settled yet, later somebody's | 0 | 0.1 | 0 | 0.0 | 0 | 0 | 0 | 0 |
+| not settled yet, later nobody's | 0 | 0.4 | 0 | 0.0 | 0 | 0 | 0 | 0 |
+| not settled yet | 0 | 0.0 | 0 | 0.0 | 0 | 0 | 0 | 0 |
+| no call seen | 3 | 1.2 | 0 | 0.0 | 0 | 0 | 0 | 0 |
+in no talk: 25 moves
+fewer than 40 moves in a talk: too few

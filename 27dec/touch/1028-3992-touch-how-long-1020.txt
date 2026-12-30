@@ -1,0 +1,23 @@
+08:02:00 to 10:19:59, 2.3 h; rows: gate/hold 8214, stop/heard 2, stop/settled 8240, hearing/turn 16513
+| it was at | holds | in the middle | nine in ten | the longest | over 2 s | a stop came of it |
+|---|---:|---:|---:|---:|---:|---:|
+| its words alone | 1 | 1.58 s | 1.58 s | 1.6 s | 0 | 0 |
+
+why the long ones lasted: none; over a move: none
+| long hold | lasted | sounds in it | the longest took | quick reading, better reading, from its beginning | why | over a move | a stop |
+|---|---:|---:|---:|---|---|---|---|
+
+the quick reading: told in 1 of 1 holds with one sound; the better one in 1
+no word for stop in it, and none it was: 1; the arm could go on 1.00 s sooner in the middle, 1.0 at most; it would be held 0.58 s in the middle, 0.6 at most
+a stop came of it: 0; the quick reading had no word for it in 0
+the better reading comes 0.98 s behind the quick one in the middle; from it to the end of the hold 0.02 s
+
+the steps, 1 holds of one sound that came to nothing: to the better reading 1.56 s in the middle, 1.6 at most; from there to the word that it was none 0.02 s, 0.0 at most
+over 2 s: 0; the reading took the longer part in 0, what came behind it in 0
+
+| from the better reading to the word that it was none, one sound | holds | in the middle | the longest | over 2 s there alone |
+|---|---:|---:|---:|---:|
+| while it spoke: two questions, both waited for | 1 | 0.02 s | 0.0 s | 0 |
+a stop came of it, and the better reading was there: 0; it had no word for stop either in 0
+
+0 over a move: too few for a verdict

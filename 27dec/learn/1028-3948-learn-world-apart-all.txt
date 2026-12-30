@@ -1,0 +1,9 @@
+Matched final lines / replies by decision / linked to an end / mixed or unresolved ends kept: 6 0 0 0
+| Kind | Second lamp | Cases | Occasions | Within 500 ms | Share |
+|---|---|---:|---:|---:|---:|
+| what was said | with | 1564 | 19 | 1564 | 100.00% |
+| what was said | without | 1552 | 20 | 1552 | 100.00% |
+| what was done | with | 251 | 33 | 251 | 100.00% |
+| what was done | without | 251 | 33 | 251 | 100.00% |
+what was said — held. Removing the second lamp changes occasions by +1.
+what was done — check links before credit. Removing the second lamp changes occasions by +0.

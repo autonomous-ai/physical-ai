@@ -1,0 +1,10 @@
+47 lines in talks that somebody opened
+
+| listening, that began | |
+|---|---:|
+| the first of this line | 3 |
+| once more in the same line | 0 |
+| while nobody speaks | 3 |
+| in no talk that somebody opened | 5 |
+
+fewer than 15: another day

@@ -1,0 +1,25 @@
+2.30 hours; taken for a call by the sound while they spoke 14: stayed one 4, taken back 10, 4.3 an hour
+without the other lamp's own lines: taken back 10, 4.3 an hour
+taken back before the line was over 10; of those a call after all at its end 0 (bar: at most 1 a day)
+each held 3.6 s in the middle, 5.9 s the longest, 33 s in all
+words beyond the first ones came while it stood in 7, 1.6 s after the sound in the middle: asked about then, 12 of the 33 s would be gone, less the asking
+the world had a talk open by 8 of them, 4 s in the middle, 20 s the longest; 2 fell into an open one, or opened none, or there is no world/state
+
+| in the line's words | taken back | the sound at 0.95 or more | stayed a call |
+|---|---:|---:|---:|
+| called in its words | 0 | 0 | 2 |
+| "lamp" in others' sentence | 0 | 0 | 0 |
+| other words | 9 | 7 | 2 |
+| no word, or not read | 1 | 1 | 0 |
+| the other lamp in the room | 0 | 0 | 0 |
+
+08:36:51    3.6 s  1.00  other words
+08:37:01    2.0 s  0.97  other words
+09:16:19    1.1 s  0.93  other words
+09:17:21    2.4 s  0.96  other words
+09:18:39    5.9 s  0.96  no word, or not read
+09:19:22    3.8 s  0.97  other words
+09:20:11    3.7 s  0.96  other words
+09:21:16    5.6 s  0.97  other words
+09:22:29    2.4 s  0.95  other words
+10:12:08    2.3 s  0.96  other words

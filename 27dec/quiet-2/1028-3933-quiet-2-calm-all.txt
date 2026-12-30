@@ -1,0 +1,10 @@
+| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |
+|---|---:|---:|---:|---|---|
+| it lies folded, or gets up | 93 | 9 | 6 | none: it rests | nobody told 6 · thought 3 |
+| nobody talks with it, nobody there | 8 | 2 | 16 | too little | thought 1 · not known 1 |
+| nobody talks with it, people there | 34 | 28 | 49 | MISSED, 12 | thought 15 · not known 6 · nobody told 5 · a reflex 1 · expression 1 |
+| somebody talks with it | 3 | 0 | 0 | none: 0.0 for each of 16 lines |  |
+
+in an open talk, whoever or whatever opened it: 7 of all 39 of these moves, in 7 minutes
+
+lines heard 979, by their words the second lamp's 6, in 0 talks
