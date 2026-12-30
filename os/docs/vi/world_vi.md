@@ -73,6 +73,30 @@ Các trường ở trên chỉ có số đếm và trạng thái. Trong các tr�
 ảnh trong đó. Một bài kiểm tra đưa các từ canary qua mọi đầu vào và xác nhận
 không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 
+## Khuôn mặt là của ai
+
+`people[].face` là chính khuôn mặt của họ, `{n, ids}` (contract 0.270): một số không khuôn mặt nào khác được nhận, và các id tạm nó đã có từ khi mắt bắt đầu chạy. `track` và `ids` chỉ dựa vào thời gian mà chuyển sang người xuất hiện ngay sau khi một người bị mất dấu; trường này thì không bao giờ. Nó đi tiếp theo vị trí, với `follows` của mắt, cho đến khi mắt biết khuôn mặt đó dưới một tên khác: chỉ một dấu khuôn mặt chưa chứng minh được đó là người khác, vì dấu của một khuôn mặt quay đi thường không giống dấu trước đó. Vì vậy những gì được ghi lại về một người đi theo `person`, và chỉ đi theo trường này khi mắt không biết ai.
+
+**Là ai thì theo thân người** (contract [0.541](../contract/0.541.md), `same_body.rs`). Một khuôn mặt thuộc về thân người trong khung hình có đầu chứa nó. Chừng nào thân đó còn được thấy không gián đoạn, một khuôn mặt mới trên đó là người đã ở đó trước, với `track` của họ, từ lúc họ đến: cả khi dấu nhìn từ bên cạnh nói đó là người khác, khi có thêm khuôn mặt mới trong cùng lần nhìn, và sau bất kỳ khoảng nào không thấy khuôn mặt, như khi họ cúi đầu. Khi đó không có `face_gone` nào được báo về họ, và không có lần quay lại nào. Gián đoạn là khi không tìm thấy thân đó trong thời gian một lượt đọc còn hiệu lực (1 s) lúc đầu đèn đứng yên, hoặc tìm thấy nó ở chỗ khác: điểm giữa không còn nằm giữa hai vai của lượt trước. Khi đầu đèn đã di chuyển, thân tìm thấy chỉ là cùng một thân nếu nó ở chỗ cũ, với đầu đèn hướng về chỗ cũ (`body/posture`, được gửi từ lúc đó). Hai người có trong cùng một lần nhìn là hai người, và tên mà mắt biết được đứng trước thân người. Không có `humans/bodies/tracked` thì mọi thứ như trước. *Lời nói* và *tên* của ai vẫn chỉ theo khuôn mặt: với hai điều đó thân người chỉ là phỏng đoán, cũng như vị trí.
+
+`people[].person` là id của bộ nhớ cho một người (contract 0.159), chính là id mà `memory/people/<person>` dùng.
+Một người là ai thì không được gửi trên topic nào, nên `pai-world` hỏi mắt: một lần gọi luôn chờ sẵn ở dịch vụ
+riêng `eyes/known` của mắt, trên một thread riêng, được trả lời ngay khi có thay đổi ([eyes.md](../eyes.md#who-is-known-asked-10152)).
+
+- **Gắn vào một khuôn mặt, không bao giờ đoán.** Câu trả lời nêu khuôn mặt mà mắt đã khớp, và id được gắn cho người có
+  `ids` chứa khuôn mặt đó, dù ai đang gần nhất. Không có khuôn mặt đó trong khung hình, hoặc câu trả lời không nêu khuôn mặt nào, thì không ai có id.
+- **Không biết** là một người không có `person`: một người khách, một khuôn mặt chưa khớp, khi mắt còn nghi ngờ, hoặc khi mắt không
+  trả lời. Người đã biết mà khuất khỏi khung hình một lúc cũng vậy, cho đến khi một dấu khuôn mặt đọc lại được họ: ai ngồi vào chỗ của họ
+  thì có `track` và `ids` của họ, và không bao giờ có `person` của họ (contract [0.374](../contract/0.374.md)). Mắt ngừng trả lời thì từ lúc đó không biết ai.
+- **Không có tên.** Mắt không đưa tên nào cho `pai-world`, và nó không giữ tên nào.
+- **Nó ở lại trên đèn** (`FIELDS_STAY_ON_THE_LAMP`), không skill nào được nhận (`WorldView::for_skills`), và
+  `pai-mind` cùng `pai-thought` không kể nó cho các mô hình của mình.
+- **Ai đã nói một câu** thì `pai-world` tự tìm, vì phần nghe không thể biết khuôn mặt nào (`speaker.rs`, contract 0.324 và [0.354](../contract/0.354.md)): theo mức môi của từng khuôn mặt ở gần khớp với âm thanh (`lips` trên `humans/faces/tracked`), gộp lại qua những giây phần lớn thuộc về câu đó, dù chúng được đọc lúc nào. Khuôn mặt khớp nhất là người nói, khi nó khớp đủ tốt và rõ ràng hơn mọi người khác trong khung hình. Không ai trong khung hình nói câu đó khi không đôi môi nào khớp. Ngoài ra thì không biết: cả khi có người trong khung hình mà môi chưa đọc được, vì có thể chính là họ. Kết quả là `face` và `who` trên mục `heard` của câu đó trong `happened`, và `person` ở đó: người có `face` ấy lúc môi họ được đọc. `who` không có khi họ đã rời đi. Khi giây cuối của câu được đọc sau lúc lời đã được kể, mục đó nhận kết quả lúc ấy, hoặc mất nó: điều tất cả các giây của câu nói lên mới tính, chứ không phải ai dẫn trước khi giây cuối được đọc. Người đến vào chỗ của ai đó, hoặc đúng lúc ai đó rời đi, được coi là người ấy để một cái đầu quay đi không thành tin mới, nhưng không bao giờ vì thế mà nhận lời của họ: chỉ một cái tên hoặc một dấu khuôn mặt mới cho biết đó là họ. Một câu không có khuôn mặt, hoặc
+  có khuôn mặt mà mắt không biết, thì không có `person`: không ai biết được ai đã nói, dù trong khung hình còn có ai.
+- **Mọi người mà mắt biết đều có id,** tối đa bốn khuôn mặt ở gần, khi dấu khuôn mặt của mắt chạy trên NPU. Không có NPU thì chỉ người đã biết ở gần nhất có id. Chỉ người gần nhất được giữ khi nhìn đi chỗ khác; những người còn lại có id khi khuôn mặt của họ còn khớp ([eyes.md](../eyes.md#who-is-there)).
+
+Khi phát lại một bản ghi, trường này không được đem so sánh, vì nó không có trên các topic được ghi.
+
 ## Brain v3: phần thêm (chỉ trên first/brain-v3)
 
 Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các trường sau, sau các trường ở trên. Trường nào chưa biết thì bị bỏ ra, nên chương trình đọc `WorldState` hiện nay vẫn đọc tin như cũ. Các kiểu là của `pai_msgs` (`WorldView`, `crates/msgs/src/brain_world.rs`).
@@ -202,7 +226,7 @@ Mục có `heard.called` hoặc mục `judged` đến sau có thể kèm `said_t
 **Cách đèn nghe trong Software V3.** [`pai-hear`](../programs/pai-hear.md) báo
 trạng thái lượt nói qua `hearing/turn` và gửi câu nghe được qua `hearing/line`.
 Nếu người dùng gõ câu hỏi, `pai-mind` cũng có thể gửi câu đó qua `hearing/line`.
-`pai-world` đọc cả hai chủ đề. Nó tự tìm ra ai đã nói câu đó và họ có quay về phía đèn không, vì phần nghe không nhìn thấy được. Lời nói đi vào `happened`, và khi câu còn đang được nói thì vào `signals`. Xem [cách đèn trả lời và phát âm thanh](../voice-path.md).
+`pai-world` đọc cả hai chủ đề. Nó tự tìm ra ai đã nói câu đó và họ có quay về phía đèn không, vì phần nghe không nhìn thấy được ("Khuôn mặt là của ai", ở trên). Lời nói đi vào `happened`, và khi câu còn đang được nói thì vào `signals`. Xem [cách đèn trả lời và phát âm thanh](../voice-path.md).
 
 ## Chạy
 
