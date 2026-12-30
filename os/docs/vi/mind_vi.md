@@ -227,6 +227,13 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    Với lời nhắc một lần, đặt lời nhắc mới trước khi huỷ lời nhắc cũ. Trong khi
    `forget_everything` chờ xác nhận, chỉ những yêu cầu lưu hoặc xoá phía sau trong cùng
    câu trả lời phải chờ (`forget_pending`). Đèn vẫn có thể tắt ngay. Lệnh dừng vẫn đi trước.
+   Khi một câu trả lời gọi nhiều hàm hơn số được làm (`Calls::MOST`, 8), đèn đọc tất cả và làm tám cái đầu; với mỗi cái
+   còn lại, mô hình được cho biết là chưa làm (`too_many_at_once`) và gọi lại ở lượt kế nếu người ta vẫn muốn. Một lần lưu
+   nằm trong số đó được tính là lưu thất bại, nên yêu cầu xoá phía sau phải chờ. Lệnh dừng thì đứng ở đâu cũng được gửi.
+   Việc không có lượt kế (điều đến giờ, một lần nhìn đã hứa) chỉ làm tám cái đầu và không báo gì về phần còn lại.
+   Nhật ký ghi số lượng (`10 calls in one answer: the first 8 are done, and it is told that the others aren't`). Cho đến
+   30/12/2026, cái thứ chín bị bỏ mà không ai được báo: trong mười lời nhắc cần huỷ còn lại hai, mà đèn nói đã huỷ hết.
+   Khi được gọi lại, dù làm xong hay bị từ chối, các câu sau được cho biết đúng kết quả ấy, không còn nghe là "quá nhiều" nữa.
 6. Nếu đã hành động, mô hình được hỏi tiếp, được cho biết hành động ra sao và vẫn có các hàm: nó nói kết quả, hoặc làm
    bước kế ("hủy hẹn giờ" thì đọc các hẹn giờ, rồi hủy một cái). Lượt không gọi hàm nào là lượt cuối; mô hình gọi mãi thì
    dừng sau 8 lượt (`MOST_ROUNDS`). Khi có điều người ta đã dặn đèn từ đó về sau, một câu hỏi nhỏ đi bên cạnh câu trả lời:
