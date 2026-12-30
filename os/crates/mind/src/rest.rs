@@ -560,9 +560,11 @@ impl Mind {
         });
         // Of one they only spoke over they are asked nothing any more: every answer waited for it, and nobody came back to one.
         let before: Vec<Rest> = (before.into_iter()).filter(|rest| rest.waited).collect();
+        // Told beside them is all it said since that isn't on that list, an answer they only spoke over too: "the end of the gardener" is of
+        // that one, and was taken for the only story the list had (30 Dec).
         let later = (before.last())
             .filter(|_| waiting.is_none())
-            .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
+            .map(|oldest| ask_later(&before, &self.since(oldest, &before, line), &words));
         if just.is_empty() && waiting.is_none() && later.is_none() {
             return None;
         }
