@@ -213,6 +213,20 @@ jobs:
         env:
           REFERENCE_PYTHON: ${{ steps.reference-python.outputs.python-path }}
         run: '"$REFERENCE_PYTHON" -B sdk/reference/gen.py --check'
+      # A new topic or service must stand on the bridge's lists and pai mcp's. ARM64 runs the bridge's test only
+      # when the change reaches the bridge, not for a name said inside one program's crate, and the SDK's tests
+      # don't run on Brain v3 at all.
+      - name: every topic and service is on the bridge's lists and pai mcp's
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/first/brain-v3' || github.base_ref == 'first/brain-v3'
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          REFERENCE_PYTHON: ${{ steps.reference-python.outputs.python-path }}
+        run: |
+          (cd os && cargo test --locked -p lamp-bridge --lib every_topic_of_the_lamps_is_on_a_list)
+          "$REFERENCE_PYTHON" -m pip install --quiet pytest
+          cd sdk/python
+          PYTHONPATH=src:vendor "$REFERENCE_PYTHON" -B -m pytest -q -p no:cacheprovider tests/test_mcp.py -k 'catalog_is'
       # #11774: the virtual lamp names its parts by pai-sim's table, in
       # pai-bus's `sim-paths` builds alone. No lamp build may turn it on; the
       # self-test shows a build that does is caught.
