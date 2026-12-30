@@ -5812,6 +5812,10 @@ impl Stream {
         keep_newest(&mut self.answered, MOST_KEPT);
         // One that was for somebody else is over with that, and one for the lamp is new by its call. A stop or
         // a "wait" opens nothing, and wants nothing done.
+        // Taken for the lamp's until somebody has told, though it begins no thought by itself.
+        if let Some(line) = fresh.faced_lines.last() {
+            self.faced = Some(line.clone());
+        }
         self.faced_lines.append(&mut fresh.faced_lines);
         keep_newest(&mut self.faced_lines, MOST_KEPT);
         let (called, said_to, became) = (&self.called, &self.said_to, &self.answered);

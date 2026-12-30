@@ -510,7 +510,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is new still |
 | `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on without a break, as the silence is the news |
 | `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for (a television that talks on keeps nobody talking); one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
-| `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, and its own work begun (`weigh::begins`) |
+| `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, that a face came, went or turned or a line was said facing the lamp, and its own work begun (`weigh::begins`). Whoever sits down beside somebody who is there already is found by the second look or the picture, or is `known` |
 | `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
 | `own` | an act of its own that ended, words its voice said, an answer it looked up |
 | `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |

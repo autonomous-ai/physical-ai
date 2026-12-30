@@ -61,7 +61,10 @@ pub fn is_new(kind: WorldEventKind) -> bool {
 
 /// Whether an event begins a thought that nothing else has begun (the product owner, 30 December: only when something has changed). Not that
 /// somebody talks or has paused: the line says it, with its words, and in an empty hour the ear told 558 of these. Nor what is said of a
-/// line afterwards, or what the lamp does itself. That somebody comes near or moves back does, once it has held: no fact tells it (Learn). They are all told with the next thought.
+/// line afterwards, or what the lamp does itself. Nor that a face came, went or turned, or that a line was said facing the lamp: at a desk with people
+/// that were 646 an hour, most of them a glance of a second and a head that the lamp's own turn had lost (the PM, 30 December). Who arrives, leaves or
+/// is known is an event of its own, and a line counts by whom it was for. That somebody comes near or moves back does begin one, once it has held:
+/// no fact tells it (Learn). They are all told with the next thought.
 pub fn begins(kind: WorldEventKind) -> bool {
     use WorldEventKind as Kind;
     !matches!(
@@ -74,6 +77,11 @@ pub fn begins(kind: WorldEventKind) -> bool {
             | Kind::Judged
             | Kind::Outcome
             | Kind::TaskBegan
+            | Kind::FaceCame
+            | Kind::FaceGone
+            | Kind::Facing
+            | Kind::FacingAway
+            | Kind::FacedLine
     )
 }
 
