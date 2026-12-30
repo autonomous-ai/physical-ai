@@ -287,6 +287,8 @@ struct Counted {
     looks_alone: Alone,
     /// The thoughts that began by such a look.
     by_a_place: Alone,
+    /// Of those, the ones less than [`BEHIND_MS`] behind another thought: the program begins none where that one was shown the same place, and here none is shown any.
+    place_after_another: u64,
     /// How long a question takes.
     a_question_ms: u64,
     /// Looks at which there was no `world/state` to go by.
@@ -462,6 +464,8 @@ fn print(counted: &Counted) {
             "with_nobody_there": alone.nobody_there, "most_in_one_absence": alone.most_with_nobody});
     }
     sum["lines_not_for_it"] = lines_not_for_it(counted, an_hour);
+    sum["thoughts_by_a_place"]["within_10_s_of_another_thought"] =
+        json!(counted.place_after_another);
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
     }
@@ -843,6 +847,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                 counted.turned_again.push(now_ms);
             }
             if word == "a place" {
+                let last = counted.began.last();
+                counted.place_after_another +=
+                    u64::from(last.is_some_and(|(at, ..)| now_ms.saturating_sub(*at) < BEHIND_MS));
                 counted.by_a_place.saw(now_ms, moved_ms, own_ms, somebody);
             }
             counted
