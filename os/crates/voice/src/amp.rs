@@ -58,13 +58,10 @@ impl Amp {
         waits
     }
 
-    /// Sound the card took. Speech may be silent samples too: a pause between two words, or what an answer ends with.
-    pub(crate) fn sounds(&mut self, samples: &[i16]) {
-        if samples.iter().any(|&sample| sample != 0) {
-            self.quiet = 0;
-        } else {
-            self.silence(samples.len());
-        }
+    /// The card took some of what plays. A silence within it is part of it: switched off there, the amplifier was woken at the
+    /// very next block, over and over, each time 50 ms late (Echo on #13274).
+    pub(crate) fn sounds(&mut self) {
+        self.quiet = 0;
     }
 
     /// Silence the card took.
@@ -185,7 +182,7 @@ mod tests {
     fn block(amp: &mut Amp, sound: bool) -> bool {
         let waits = amp.wakes(sound, BLOCK);
         if sound && !waits {
-            amp.sounds(&[1; BLOCK]);
+            amp.sounds();
         } else {
             amp.silence(BLOCK);
         }

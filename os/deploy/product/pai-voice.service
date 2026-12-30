@@ -49,8 +49,9 @@ WorkingDirectory=/
 UMask=0077
 # The line that mutes the amplifier, on a board that has one: the voice writes the samples, so it takes the line over, and gives it
 # back when it is stopped, so a build that knows nothing of it finds its holder there.
+# Only where it may have the line: a board whose line nobody holds is mute.
 EnvironmentFile=-/run/pai-amp-mute-line
-ExecStartPre=-/bin/sh -c 'test -z "$$PAI_AMP_MUTE_LINE" || systemctl stop lamp-amp-auto.service'
+ExecStartPre=-/bin/sh -c 'test ! -w "$${PAI_AMP_MUTE_LINE%%:*}" || systemctl stop lamp-amp-auto.service'
 # camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes and
 # pai-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.

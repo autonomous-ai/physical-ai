@@ -311,7 +311,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Hardware V2, and give it back when it stops.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "351e1113a392aea2336fc8e74b1942d14fd5f86c5073136cc69ed35ad118017e",
+            "8dadbe1c8f39c80f03362b89db3f7c16d06f483fb743b1dfabaa82a985490523",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

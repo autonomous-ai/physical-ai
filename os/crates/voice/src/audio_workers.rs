@@ -2867,9 +2867,7 @@ fn speaker_passes(
                                     },
                                 )?;
                                 output.times.add_send(send_started.elapsed());
-                                output
-                                    .amp
-                                    .sounds(&partial.chunk.samples[partial.offset..end]);
+                                output.amp.sounds();
                                 partial.offset = end;
                                 if let Some(gap) = speech.speech_accepted(
                                     owner,
