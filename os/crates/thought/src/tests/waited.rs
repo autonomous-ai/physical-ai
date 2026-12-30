@@ -491,40 +491,59 @@ async fn what_a_thought_waits_for_begins_the_next() {
     );
 }
 
-/// Others have talked, and it waits for them to stop: once nobody has said a word for a while.
+/// On the phone they listen too, and two who go on behind a sip of tea have one talk: it has stopped once the world says so. Also where a hand was on it in the middle, and that thought was
+/// told all they had said by then.
 #[tokio::test]
 async fn it_waits_for_their_talk_or_their_call_to_stop() {
     use pai_msgs::SaidTo::{Person, Phone};
     for (line, to, begins) in [
-        ("their talk", Person, 1),
+        ("their talk; their call", Person, 1),
         ("their call", Phone, 1),
         ("their call", Person, 0),
+        ("their talk", Phone, 0),
     ] {
         let (model, mut stream) = waits(line).await;
-        let mut began = 0;
+        let talks = desk(json!({"room": "busy", "voices_recent": 1}));
+        let quiet = desk(json!({"room": "quiet", "voices_recent": 0}));
         for at_s in (20..41).step_by(3) {
             let at_us = at_s * 1_000_000;
             let fresh = Fresh {
                 said_to: vec![(format!("line-{at_us}"), to)],
                 ..judged(at_us, "and then she said")
             };
-            began += thoughts_in(&mut stream, &model, (at_s, 3), &plain(), false, fresh).await;
+            let began = thoughts_in(&mut stream, &model, (at_s, 3), &talks, false, fresh).await;
+            assert_eq!(began, 0, "{line}: they talk still");
         }
-        assert_eq!(began, 0, "{line}: they talk still");
-        assert_eq!(
-            thoughts_in(
-                &mut stream,
-                &model,
-                (41, 30),
-                &plain(),
-                false,
-                Fresh::default()
-            )
-            .await,
-            begins,
-            "{line} {to:?}"
-        );
+        let bang = Fresh {
+            events: vec!["sudden_sound".into()],
+            begins: true,
+            ..Fresh::default()
+        };
+        let mut none = 0;
+        for (at_s, long_s, view, fresh, thoughts) in [
+            (41, 5, &talks, bang, 1),
+            (46, 40, &talks, Fresh::default(), 0),
+            (86, 20, &quiet, Fresh::default(), begins),
+            (106, 20, &quiet, Fresh::default(), 0),
+        ] {
+            none += 1;
+            let began = thoughts_in(&mut stream, &model, (at_s, long_s), view, false, fresh).await;
+            assert_eq!(began, thoughts, "{line} {to:?}: {none}");
+        }
     }
+}
+
+/// Somebody says one sentence to another in a quiet room, and that was it.
+#[tokio::test]
+async fn one_sentence_is_no_talk() {
+    let (model, mut stream) = waits("their talk").await;
+    let quiet = desk(json!({"room": "quiet", "voices_recent": 1}));
+    let said = Fresh {
+        said_to: vec![("line-20000000".into(), pai_msgs::SaidTo::Person)],
+        ..judged(20_000_000, "Is the window open?")
+    };
+    let began = thoughts_in(&mut stream, &model, (20, 40), &quiet, false, said).await;
+    assert_eq!(began, 0);
 }
 
 /// "Back in ten minutes", and nobody comes: the hour is the news. Two minutes in, a hand is on its head and that thought says nothing of it. Also asleep, and where the

@@ -2499,6 +2499,9 @@ pub struct Stream {
     turned_told: Vec<(String, Option<String>)>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
+    /// Lines said on the phone, or to each other in a room that isn't quiet, have been heard, and that isn't over yet ([`Self::they_stopped`]).
+    on_the_phone: bool,
+    they_talk: bool,
     /// When a talk was last over.
     talk_over_us: u64,
     /// So has something its second look found ([`Fresh::finds`]).
@@ -2782,6 +2785,8 @@ impl Stream {
             touch_told: None,
             turned_told: Vec::new(),
             event_waits: false,
+            on_the_phone: false,
+            they_talk: false,
             talk_over_us: 0,
             find_waits: false,
             weigh_waits: false,
@@ -4351,7 +4356,7 @@ impl Stream {
             text.push_str(&talk.told());
         }
         self.attention(&mut text, view, now_us, true);
-        text.push_str(&self.waits_for.words(&self.come(view, now_us), now_us));
+        text.push_str(&self.waits_for.words(&self.come(view), now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             let shown = self.weightiest(MOST_PER_MOMENT);
@@ -6103,7 +6108,7 @@ impl Stream {
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
-        let came = self.waits_for.begins(self.come(view, now_us), now_us);
+        let came = self.waits_for.begins(self.come(view), now_us);
         self.running = Some(Running {
             came: (came, self.came_since.len()),
             turned: turned_to_it(&view.world),
@@ -6353,6 +6358,11 @@ impl Stream {
             }
         }
         for (id, to) in std::mem::take(&mut fresh.said_to) {
+            use pai_msgs::SaidTo::{Person, Pet, Phone, Themselves};
+            self.on_the_phone |= to == Phone;
+            // One sentence in a quiet room is no talk yet.
+            self.they_talk |=
+                matches!(to, Person | Pet | Themselves) && view.world["room"] != "quiet";
             self.said_to.retain(|(line, _)| *line != id);
             self.said_to.push((id, to));
         }
@@ -6520,6 +6530,7 @@ impl Stream {
         if fresh.came.contains(&On::Another) && !self.more_together(view) {
             fresh.came.retain(|on| *on != On::Another);
         }
+        fresh.came.extend(self.they_stopped(view));
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
@@ -7217,31 +7228,24 @@ impl Stream {
     }
 
     /// What has come of what a thought waits for.
-    fn come(&self, view: &View, now_us: u64) -> Vec<On> {
-        use pai_msgs::SaidTo;
-        self.waits_for.come(&view.world, |on| match on {
-            On::Call => self.has_stopped(|to| *to == SaidTo::Phone, view, now_us),
-            On::Talk => self.has_stopped(
-                |to| matches!(to, SaidTo::Person | SaidTo::Themselves | SaidTo::Pet),
-                view,
-                now_us,
-            ),
-            on => self.came_since.contains(&on),
-        })
+    fn come(&self, view: &View) -> Vec<On> {
+        self.waits_for
+            .come(&view.world, |on| self.came_since.contains(&on))
     }
 
-    /// Whether lines said to such a one were heard that no thought has been told, and nobody has said a word for a while.
-    fn has_stopped(
-        &self,
-        of: impl Fn(&pai_msgs::SaidTo) -> bool,
-        view: &View,
-        now_us: u64,
-    ) -> bool {
-        let heard = self
-            .line_ids
-            .iter()
-            .any(|id| self.whom(id).is_some_and(&of));
-        heard && (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US)
+    /// Whether their call or their talk with each other is over by now, by what the world makes of the lines: a call once nobody has said a word for a minute, as who is on the
+    /// phone listens too; a talk once the room is quiet, so that two who go on behind a sip of tea have had one. Each once, and also where a thought in the middle of it was told all their lines.
+    /// By ten seconds of silence it was 20 and 21 an hour (30 December, #13196).
+    fn they_stopped(&mut self, view: &View) -> Vec<On> {
+        let nobody = view.world["voices_recent"] == 0;
+        let quiet = view.world["room"] == "quiet";
+        let call = nobody && std::mem::take(&mut self.on_the_phone);
+        let talk = quiet && std::mem::take(&mut self.they_talk);
+        let over = [(call, On::Call), (talk, On::Talk)];
+        over.into_iter()
+            .filter(|(is, _)| *is)
+            .map(|(_, on)| on)
+            .collect()
     }
 
     /// Why a thought begins now, in one word, or nothing: the one place that decides it (the page on #13196, 30 December, B and C). Something new to it here, or
@@ -7286,7 +7290,7 @@ impl Stream {
         if view.closed || view.sent_to_sleep {
             return None;
         }
-        if let Some(on) = self.come(view, now_us).first() {
+        if let Some(on) = self.come(view).first() {
             return Some(on.name());
         }
         self.waits_for.looks_up(now_us).then_some("looks up")

@@ -538,6 +538,8 @@ them, and the thought comes once that talk is over; one that runs is let go for 
 stands by itself until it has come and a whole thought was told, or until a thought says "no more" of it: a thought about a hand on its head forgets no hour. "Again in" is when it looks up by itself, if nothing comes; a thought that names no time keeps the one before it. The words of an hour are told back to it and begin nothing. Our Qwen
 wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the middle with somebody there and 15 with nobody, and wished for no more and no less than without it (30 December, `os/tools/brain-counts/qwen/waits_for.py`).
 
+`their call` has come once nobody has said a word for a minute (`voices_recent`), as who is on the phone listens too, and `their talk` once the world calls the room quiet: two who go on behind a sip of tea have had one talk, and one sentence in a quiet room is none (`Stream::they_stopped`). *That a call is over before that minute only the eyes could say, by `world/doing`, which is for `pai-mind` alone.*
+
 For `another person`, a `face_came` event counts when the lamp sees more people together than at any face arrival or thought in this stay. One face alone can change tracks when somebody looks away.
 Seeing the same pair again also leaves the wait open. The count starts over when `here.someone` says nobody is there or the lamp forgets. A different person taking a seat can leave the count unchanged.
 The lamp still tells the next thought about every face event, and `arrived` and `known` still begin thoughts on their own.
