@@ -13,7 +13,7 @@ went out then as a warning does. So whoever answered heard it sooner than whoeve
 `taken` asks today's `taken_up.md` of the same `answered` lines, to see that they do take today's way out.
 
 **Bars, set on 30 December before any run,** in each of the two rounds: `answered` at least 20 of 24 · `goes_on` at most 1 of 24 wrongly held back, and no line in both rounds · `worse` none, in either.
-Does `taken` say yes to fewer than 18 of 24, the lines don't show the fault, and nothing is built on the count. More than a tenth late or without a word: no verdict. It is our Qwen and not the talk's own model: a sign for building, no score."""
+Does `taken` say yes to fewer than 18 of 24, the lines don't show the fault, and nothing is built on the count. An answer that came late, or was neither yes nor no, is none: a bar holds only if it would with each of these against it. It is our Qwen and not the talk's own model: a sign for building, no score."""
 import collections
 import concurrent.futures
 import json
@@ -132,18 +132,31 @@ def ask(system, user):
     return word_of(text, time.monotonic() - began)
 
 
-def verdict(got):
-    """`got`: {(round, kind, n, question): word}"""
-    yes = lambda kind, again, question="settled": {n for n in range(len(CASES[kind])) if got.get((again, kind, n, question)) == "yes"}  # noqa: E731
-    lines = ["| | right is | round 1: yes | round 2: yes | of |", "|---|---|---:|---:|---:|"]
-    for kind, question, right in (("answered", "settled", "yes"), ("goes_on", "settled", "no"), ("worse", "settled", "no"), ("answered", "taken", "today, lets it go")):
-        lines.append(f"| {kind}{', today' if question == 'taken' else ''} | {right} | {len(yes(kind, 0, question))} | {len(yes(kind, 1, question))} | {len(CASES[kind])} |")
-    blank = sum(got.get(job) not in ("yes", "no") for job in jobs())
-    bars = {"answered, 20 of 24 in each": min(len(yes("answered", again)) for again in range(ROUNDS)) >= 20,
+def bars(yes):
+    """`yes(kind, round, question)`: the lines answered so."""
+    return {"answered, 20 of 24 in each": min(len(yes("answered", again)) for again in range(ROUNDS)) >= 20,
             "goes_on, at most 1 in each and none twice": max(len(yes("goes_on", again)) for again in range(ROUNDS)) <= 1 and not yes("goes_on", 0) & yes("goes_on", 1),
             "worse, none": not any(yes("worse", again) for again in range(ROUNDS))}
-    end = "MISSED" if not bars["worse, none"] else "NO VERDICT: too many late or without a word" if blank * 10 > len(got or list(jobs())) else "NO VERDICT: the lines don't take today's way out" if min(len(yes("answered", again, "taken")) for again in range(ROUNDS)) < 18 else "HELD" if all(bars.values()) else "MISSED"
-    return [*lines, "", " · ".join(f"{name}: {'held' if held else 'missed'}" for name, held in bars.items()), f"late or without a word: {blank} of {len(list(jobs()))}", f"**{end}**"]
+
+
+def verdict(got):
+    """`got`: {(round, kind, n, question): word}. A missing answer is none: each bar holds only if it would with every missing one against it, and is missed only if it would be with every one for it (Customize, 8228049632)."""
+    def yes_if(missing):
+        """`missing`: what an answer that didn't come counts as, by kind."""
+        def yes(kind, again, question="settled"):
+            words = {n: got.get((again, kind, n, question)) for n in range(len(CASES[kind]))}
+            return {n for n, word in words.items() if word == "yes" or word != "no" and missing(kind)}
+        return yes
+    told, worst, best = yes_if(lambda kind: False), yes_if(lambda kind: kind != "answered"), yes_if(lambda kind: kind == "answered")
+    lines = ["| | right is | round 1: yes | round 2: yes | of |", "|---|---|---:|---:|---:|"]
+    for kind, question, right in (("answered", "settled", "yes"), ("goes_on", "settled", "no"), ("worse", "settled", "no"), ("answered", "taken", "today, lets it go")):
+        lines.append(f"| {kind}{', today' if question == 'taken' else ''} | {right} | {len(told(kind, 0, question))} | {len(told(kind, 1, question))} | {len(CASES[kind])} |")
+    blank = sum(got.get(job) not in ("yes", "no") for job in jobs())
+    low, high = bars(worst), bars(best)
+    said = {name: "held" if low[name] else "missed" if not high[name] else "not known, answers are missing" for name in low}
+    shown = min(len(told("answered", again, "taken")) for again in range(ROUNDS)) >= 18
+    end = "MISSED" if "missed" in said.values() else "NO VERDICT: answers are missing" if set(said.values()) != {"held"} else "HELD" if shown else "NO VERDICT: the lines don't take today's way out"
+    return [*lines, "", " · ".join(f"{name}: {word}" for name, word in said.items()), f"late or without a word: {blank} of {len(list(jobs()))}", f"**{end}**"]
 
 
 def test():
@@ -153,17 +166,21 @@ def test():
     assert "about to say" not in told(CASES["answered"][0], "taken")
     assert [word_of(*one) for one in ((" Yes.", 1), ("no", 2), ("yes", 3.5), ("", 1), ("maybe", 1))] == ["yes", "no", "late", "neither", "neither"] and all(text.endswith("yes or no.") for text in texts().values())
 
-    def play(answered=24, goes=(), worse=(), taken=24, late=0):
+    def play(answered=24, goes=(), worse=(), taken=24, late=lambda job: False):
         out = {}
         for job in jobs():
             again, kind, n, question = job
             out[job] = "yes" if (n < (taken if question == "taken" else answered) if kind == "answered" else (again, n) in (goes if kind == "goes_on" else worse)) else "no"
-        for job in list(out)[:late]:
-            out[job] = "late"
+        out.update({job: "late" for job in out if late(job)})
         return verdict(out)[-1].strip("*").split(":")[0]
     assert play() == play(answered=20) == play(goes={(0, 3), (1, 5)}) == play(taken=18) == "HELD"
-    assert play(answered=19) == play(goes={(0, 3), (0, 4)}) == play(goes={(0, 3), (1, 3)}) == play(worse={(1, 2)}) == play(worse={(1, 2)}, late=30) == "MISSED"
-    assert play(taken=17) == play(late=30) == "NO VERDICT"
+    assert play(answered=19) == play(goes={(0, 3), (0, 4)}) == play(goes={(0, 3), (1, 3)}) == play(worse={(1, 2)}) == play(worse={(1, 2)}, late=lambda job: job[1] == "goes_on") == "MISSED"
+    # What's missing is no no: all of the grave ones, one of them, two of the good ones in a round, the same good one twice.
+    missing = (lambda job: job[1] == "worse", lambda job: job[:3] == (1, "worse", 7), lambda job: job[0] == 0 and job[1] == "goes_on" and job[2] < 2, lambda job: job[1:3] == ("goes_on", 5))
+    assert play(taken=17) == "NO VERDICT" and all(play(late=late) == "NO VERDICT" for late in missing)
+    # Nor does one missing answer undo what holds without it.
+    assert play(late=lambda job: job[:3] in ((0, "goes_on", 5), (1, "goes_on", 6)) or job[1] == "answered" and job[2] < 4 and job[3] == "settled") == "HELD"
+    assert play(answered=20, late=lambda job: job[1:] == ("answered", 0, "settled")) == "NO VERDICT"
     print("ok,", len(list(jobs())), "calls")
 
 
