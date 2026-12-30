@@ -15,7 +15,7 @@ no aim of their own.
 | `signals.body` | the surest body in view, for someone whose face is out of the picture |
 | `signals.name`, not yet `sure` | the lamp's name: each word sure of it (90 of 100) while the name is still being said, and the last word of a hearing only where none before it was sure, with when it began; one over 1.5 s old is no call |
 | `signals.turn` | a line as it begins, before any word of it is known (contract 0.142) |
-| `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-mind` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
+| `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-mind` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; that it is settled what a line was (`settled`), and whom it was for (`said_to`) |
 | `here` | whether someone is at the lamp, held a minute past the last sight or sound of them: who has come, and who was here all along |
 | `conversation_open`, `self.doing` | whether a conversation is open, and whether the lamp speaks now |
 | `signals.mind.attends` | what the stream attends to (0.152): a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
@@ -77,6 +77,10 @@ The focus goes to the face with the best reason, in this order:
    that comes later: its name settles a line before the rest of it is said. Picked for looking alone is a guess, since a sound of the
    room begins a line too: while the stream attends to a thing or to nothing,
    it takes nobody, and only a moving mouth does.
+   Not whoever goes on talking with somebody else: once a line of theirs is judged to be for another person
+   (`signals.verdict`'s `said_to`: a person, the phone, themselves, a pet), neither their next lines nor their moving
+   mouth is a reason, until one is for the lamp, they call it, or they have been out of view for 10 s. With a talk
+   open every line of theirs is.
 3. **`speaking`**: a face whose mouth the eyes judge speaking.
 4. **`facing`**: a face looking at the lamp.
 5. **`arrived`**: the newest face to come into view, of those `people` says are

@@ -416,6 +416,11 @@ pub struct Attention {
     whose: HashMap<String, (String, u64)>,
     /// Those of them the world says are near enough to sit at the desk.
     near: HashSet<String>,
+    /// The newest lines heard to begin, and who was taken to say each: whom one was for is often told once the next has begun.
+    saying: std::collections::VecDeque<(String, String)>,
+    /// Who talks with somebody else: the last line of theirs that was judged was for another person, and since then they
+    /// said none to the lamp and didn't call it ([`Self::line_was_for`]).
+    with_others: HashSet<String>,
     /// How many turns have been asked since it started, for each ask's id.
     asks: u64,
     /// Where the newest person's head must be ([`head_of`]), and when it
@@ -522,9 +527,10 @@ impl Attention {
         let asked = self.asked.iter_mut().map(|(asked, _)| asked);
         let called = self.called.iter_mut().chain(self.rising.iter_mut());
         let speaker = self.speaker.iter_mut().map(|speaker| &mut speaker.track);
+        let saying = self.saying.iter_mut().map(|(_, track)| track);
         for track in (held.chain(asked))
             .chain(called.map(|(caller, _)| caller))
-            .chain(speaker)
+            .chain(speaker.chain(saying))
         {
             if track == old {
                 new.clone_into(track);
@@ -535,6 +541,7 @@ impl Attention {
             &mut self.arrivals,
             &mut self.there,
             &mut self.not_them,
+            &mut self.with_others,
         ] {
             if kept.remove(old) {
                 kept.insert(new.to_owned());
@@ -749,6 +756,7 @@ impl Attention {
     fn nobody_here(&mut self) {
         self.stay.clear();
         self.arrivals.clear();
+        self.with_others.clear();
     }
 
     /// What the stream attends to (its word in `world/state`), read at `now_us`. Said
@@ -889,6 +897,15 @@ impl Attention {
                 track,
             })
         });
+        if let Some(who) = &picked {
+            self.saying.retain(|(said, _)| said != line);
+            self.saying.push_back((line.to_owned(), who.track.clone()));
+            while self.saying.len() > LINES_CALLED_KEPT {
+                self.saying.pop_front();
+            }
+        }
+        // They go on talking with somebody else: the look they got at the first of it is enough.
+        let picked = picked.filter(|who| !self.talks_on(&who.track));
         // Whoever was picked for looking stays, unless a mouth says otherwise.
         if known.is_none() || picked.as_ref().is_some_and(|who| who.by_mouth) {
             self.speaker = picked;
@@ -903,6 +920,29 @@ impl Attention {
             self.speaker = None;
         }
         self.line_settled = Some(line.to_owned());
+    }
+
+    /// Whom `line` was for, once that is judged (`call/verdict`): the lamp, somebody else, or neither (`None`: nobody spoke, or
+    /// nobody could tell). A friend looks up at a voice, and not again at each sentence somebody says to the one beside them (the PM
+    /// on #13196, 30 December: a hundred turns an hour for a line that began, among people busy with each other).
+    pub fn line_was_for(&mut self, line: &str, the_lamp: Option<bool>) {
+        let Some((_, track)) = self.saying.iter().find(|(said, _)| said == line) else {
+            return;
+        };
+        match the_lamp {
+            Some(true) => {
+                self.with_others.remove(track);
+            }
+            Some(false) => {
+                self.with_others.insert(track.clone());
+            }
+            None => {}
+        }
+    }
+
+    /// Whether what `track` says now goes on with a talk of theirs with somebody else. Never while the lamp is in a talk itself.
+    fn talks_on(&self, track: &str) -> bool {
+        !self.conversation_open && self.with_others.contains(track)
     }
 
     /// Whether the room is busy (`world/state`'s `room`): several lines lately, and none of them for the lamp.
@@ -963,7 +1003,7 @@ impl Attention {
             Some(Why::Called)
         } else if self.speaker.as_ref().is_some_and(|who| who.track == track) {
             Some(Why::Heard)
-        } else if seen.speaking {
+        } else if seen.speaking && !self.talks_on(track) {
             Some(Why::Speaking)
         } else if seen.facing {
             Some(Why::Facing)
@@ -1055,6 +1095,12 @@ impl Attention {
         }
         self.seen
             .retain(|_, seen| now_us.saturating_sub(seen.last_us) < FORGET_US);
+        // Gone, and back later, they may well mean the lamp.
+        let seen = &self.seen;
+        self.with_others.retain(|track| seen.contains_key(track));
+        if let Some((caller, _)) = &self.called {
+            self.with_others.remove(caller);
+        }
         let caller_gone = self
             .called
             .as_ref()

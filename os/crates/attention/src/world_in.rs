@@ -12,7 +12,8 @@
 //! would look newer than whoever came after it.
 use crate::Attention;
 use pai_msgs::{
-    Actor, CallKind, MindState, Room, SaidBy, ThoughtAttends, TurnState, WorldSignals, WorldView,
+    Actor, CallKind, MindState, Room, SaidBy, SaidTo, ThoughtAttends, TurnState, WorldSignals,
+    WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when the head turns to its name, once for each hearing. The light
@@ -136,6 +137,15 @@ impl WorldIn {
                     attention.line_called(&verdict.line, now_us);
                 }
             }
+            // Open before it is settled is the lamp's already; for whom else it was is told as it settles.
+            let the_lamp = if verdict.called.open {
+                Some(true)
+            } else {
+                use SaidTo::{Person, Pet, Phone, Themselves};
+                let others = matches!(verdict.said_to, Some(Person | Phone | Themselves | Pet));
+                (verdict.settled && others).then_some(false)
+            };
+            attention.line_was_for(&verdict.line, the_lamp);
             if verdict.settled {
                 // The lamp's name settles a line before the rest of it is said.
                 let goes_on = signals.turn.as_ref().is_some_and(|turn| {
@@ -830,5 +840,47 @@ mod tests {
         assert_eq!(told(true, T0 + S / 2).as_deref(), Some("f1"));
         assert_eq!(told(false, T0 + S).as_deref(), Some("f1"));
         assert_eq!(told(false, T0 + 2 * S), None, "gone");
+    }
+
+    /// Whom a line was for comes from the judge: one said to somebody else, once it is settled, and one for the lamp as soon as
+    /// it is known. Nobody's, or nobody could tell, says nothing of who talks with whom.
+    #[test]
+    fn whom_a_line_was_for_is_taken_from_its_verdict() {
+        let mut face = someone(T0);
+        face["faces"][0]["looking"] = json!(false);
+        face["faces"][0]["speaking"] = json!({ "state": "yes", "score": 0.05 });
+        for (open, said_to, settled, looks) in [
+            (false, Some("person"), true, false),
+            (false, Some("phone"), true, false),
+            (false, Some("person"), false, true),
+            (false, Some("radio"), true, true),
+            (false, Some("not_known"), true, true),
+            (false, None, true, true),
+            (true, None, true, true),
+        ] {
+            let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+            let turn = |line: &str, state: &str, at: u64| json!({ "line": line, "state": state, "since_us": at, "at_us": at, "words": true });
+            let verdict = json!({ "line": "l1", "called": { "open": open }, "waited_ms": 0, "at_us": T0 + S,
+                "settled": settled, "said_to": said_to });
+            let mut at = T0;
+            for signals in [
+                json!({ "faces": face }),
+                json!({ "turn": turn("l1", "speaking", T0) }),
+                json!({ "turn": turn("l1", "ended", T0 + S), "verdict": verdict }),
+                json!({ "turn": turn("l2", "speaking", T0 + 2 * S), "verdict": verdict }),
+            ] {
+                at += 100_000;
+                let mut now = signals;
+                now["faces"] = face.clone();
+                now["faces"]["at_us"] = json!(at);
+                world.feed(&mut attention, &picture(now), at);
+            }
+            let line = attention.focus(at).line;
+            assert_eq!(
+                line.as_deref() == Some("l2"),
+                looks,
+                "{open} {said_to:?} {settled}: {line:?}"
+            );
+        }
     }
 }

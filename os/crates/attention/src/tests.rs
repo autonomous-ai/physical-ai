@@ -2036,3 +2036,96 @@ fn one_look_alone_is_no_turn() {
         "they look up as they call"
     );
 }
+
+/// Somebody at the desk talks with a colleague: the lamp looks up at the first of it and not again at each sentence, until they
+/// say something to it, call it or have been away. Whoever else speaks gets their look.
+#[test]
+fn who_goes_on_talking_with_somebody_else_is_not_looked_at_anew() {
+    let two = |talks: Option<&str>| {
+        ["a", "b"].map(|id| {
+            let one = with(
+                face(id, if id == "a" { 0.3 } else { 0.7 }, 0.2),
+                "facing",
+                json!(false),
+            );
+            if talks == Some(id) {
+                speaking(one)
+            } else {
+                one
+            }
+        })
+    };
+    // Whose sentence each is, whom it was for, whether they are turned to as it begins.
+    let lines = [
+        ("a", Some(false), true),
+        ("a", Some(false), false),
+        ("a", None, false),
+        ("b", Some(false), true),
+        ("b", None, false),
+        // What was for the lamp after all is known only behind it, and the next is looked at from its first sound.
+        ("a", Some(true), false),
+        ("a", Some(false), true),
+        ("a", Some(false), false),
+    ];
+    let mut attention = Attention::new();
+    let mut at = T0;
+    look(&mut attention, at, two(None).to_vec());
+    for (n, (who, the_lamp, turned)) in lines.into_iter().enumerate() {
+        let line = format!("l{n}");
+        for _ in 0..3 {
+            at += 250 * MS;
+            look(&mut attention, at, two(Some(who)).to_vec());
+            attention.line_heard(&line, at);
+        }
+        let (track, why) = focus(&mut attention, at);
+        let looks =
+            track.as_deref() == Some(who) && matches!(why, Some(Why::Heard | Why::Speaking));
+        assert_eq!(looks, turned, "{n}: {track:?} {why:?}");
+        attention.line_was_for(&line, the_lamp);
+        attention.line_settled(&line);
+        for _ in 0..3 {
+            at += 250 * MS;
+            look(&mut attention, at, two(None).to_vec());
+        }
+    }
+    // Called by name it turns to them whatever they talked of, and from then on they are looked at again.
+    let says = |attention: &mut Attention, at: u64, line: &str| {
+        look(attention, at, two(Some("a")).to_vec());
+        attention.line_heard(line, at);
+    };
+    at += S;
+    says(&mut attention, at, "l9");
+    attention.line_called("l9", at);
+    assert_eq!(focus(&mut attention, at), on("a", Why::Called));
+    attention.line_settled("l9");
+    // In a talk with the lamp each sentence gets its look, whomever it is for.
+    for talk in [true, false] {
+        attention.conversation(talk);
+        at += 30 * S;
+        let [first, next] = ["first", "next"].map(|which| format!("{which}, in a talk: {talk}"));
+        says(&mut attention, at, &first);
+        focus(&mut attention, at);
+        attention.line_was_for(&first, Some(false));
+        attention.line_settled(&first);
+        at += 250 * MS;
+        says(&mut attention, at, &next);
+        let turned = attention.line_of("a").as_ref() == Some(&next);
+        assert_eq!(turned, talk, "{next}");
+    }
+    // Whom a line was for is told once the next has begun: it holds for the one after that.
+    attention.line_was_for("next, in a talk: false", Some(true));
+    at += 250 * MS;
+    says(&mut attention, at, "one");
+    at += 250 * MS;
+    says(&mut attention, at, "two");
+    attention.line_was_for("one", Some(false));
+    at += 250 * MS;
+    says(&mut attention, at, "three");
+    assert_eq!(attention.line_of("a"), None);
+    // Away for a while, and back: they are news.
+    at += 30 * S;
+    look(&mut attention, at, vec![]);
+    focus(&mut attention, at);
+    says(&mut attention, at + S, "back");
+    assert_eq!(focus(&mut attention, at + S), on("a", Why::Heard));
+}
