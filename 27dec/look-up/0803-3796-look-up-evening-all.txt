@@ -1,0 +1,23 @@
+21231 messages, 0 not read; the lamp began 0 times anew in them
+
+# why_unread: were the lips read, by how loud
+
+**fell: KeyError: 'line'** at line 180
+
+# face_and_voice: is it the voice's own face
+
+**fell: KeyError: 'line'** at line 180
+
+# who_said_it: what the world makes of it
+
+**fell: KeyError: 'line'** at line 180
+
+# callers: who called it, in the picture or not
+
+**fell: KeyError: 'line'** at line 47
+
+# three_models: lips, gaze and voice against each other
+
+**fell: KeyError: 'line'** at line 180
+
+**fell: why_unread, face_and_voice, who_said_it, callers, three_models**
