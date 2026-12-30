@@ -14,7 +14,9 @@ It prints counts, never a word: on the lamp these are people's own rooms. `--wor
 import argparse, collections, datetime, glob, gzip, json, os, re, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "with-me"))
 import in_fields  # noqa: E402
+import with_me  # noqa: E402
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 NOTHING = ("no", "none", "nothing", "nobody", "not", "n", "na", "same", "")
@@ -25,14 +27,14 @@ PLAIN = {"the", "and", "with", "that", "one", "new", "gone", "moved", "changed",
 def looks(folder, since, until):
     """[(ms, the answer)]"""
     for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*"))):
-        with (gzip.open if path.endswith(".gz") else open)(path, "rt", encoding="utf-8", errors="replace") as lines:
-            for line in lines:
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if row.get("what") == "answered" and str(row.get("id")).endswith("-look") and (row.get("facts") or {}).get("ended") == "whole" and since <= row.get("at_ms", 0) < until:
-                    yield row["at_ms"], (row.get("words") or {}).get("text") or ""
+        # By its first bytes: the lamp packs its day and calls it `.jsonl` all the same.
+        for line in with_me.lines(path):
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if row.get("what") == "answered" and str(row.get("id")).endswith("-look") and (row.get("facts") or {}).get("ended") == "whole" and since <= row.get("at_ms", 0) < until:
+                yield row["at_ms"], (row.get("words") or {}).get("text") or ""
 
 
 def names(text):
@@ -92,6 +94,13 @@ def test():
         with open(os.path.join(folder, "day.1.jsonl"), "w", encoding="utf-8") as file:
             file.write("\n".join(map(json.dumps, rows)))
         found = list(looks(folder, 0, 10**9))
+        # As the lamp has it: packed under the plain name, and the newest without its end, as it's still being written.
+        with open(os.path.join(folder, "day.1.jsonl"), "rb") as file:
+            packed = gzip.compress(file.read())
+        for end in (len(packed), -8):
+            with open(os.path.join(folder, "day.1.jsonl"), "wb") as file:
+                file.write(packed[:end])
+            assert list(looks(folder, 0, 10**9)) == found, "packed under the plain name"
     out, other = count(found)
     wanted = {"looks": 8, "the same": 1, "changed": 7, "found": 5, "no line": 1, "thing gone": 1, "thing new": 2, "who came": 1, "other words": 1, "gone and back": 1, "alone, or not to be read": 1}
     assert {name: n for name, n in out.items() if n} == wanted and other == ["a cup, new"], (out, other)
