@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The talk may answer a line with [quiet]: a look and no word. Whom does it leave without a word who wanted one? (the PM, #13196, 8220432747; row 6)
 
-    what_is_lost.py LIB.RS        `os/crates/mind/src/lib.rs` of the head that is counted: its `ONLY_LOOK` is told where the program tells it, last in the system message but for what was done
-                                  lately. 228 calls of the talk's whole request on our Qwen, one at a time
+    what_is_lost.py LIB.RS        `os/crates/mind/src/lib.rs` of the head that is counted: its `ONLY_LOOK` is told where the program tells it: behind the person's words where it stands in
+                                  brackets (since 925f063a36), else last in the system message but for what was done lately. 228 calls of the talk's whole request, one at a time
+    what_is_lost.py LIB.RS --persona PAIRS.JSON   the persona changed as well, not for `today`: [["these words of it", "these in their place"], ...], each found once
     what_is_lost.py LIB.RS --dry  the first request of each kind, and how many
     what_is_lost.py --test
 
@@ -76,6 +77,16 @@ def only_look(source):
     return re.sub(r"\\\n\s*", "", found.group(1)).replace("\\n", "\n").replace('\\"', '"')
 
 
+def changed(first, pairs):
+    """The kept request with other words in its persona. Words that aren't there, or stand twice, end the count: it would ask what nobody meant."""
+    text = first[0]["content"]
+    for old, new in pairs:
+        if text.count(old) != 1:
+            sys.exit(f"the persona has these words {text.count(old)} times: {old[:80]}")
+        text = text.replace(old, new)
+    return [{**first[0], "content": text}, *first[1:]]
+
+
 def request(first, with_line, kind, n, sentence):
     """The talk's whole request for that line, with what was said last before it."""
     asked, answered, words = KINDS[kind][n]
@@ -86,8 +97,10 @@ def request(first, with_line, kind, n, sentence):
     above, below = system["content"].split(LATELY)
     # The oldest stands first.
     below = below.replace("\n- ", LOOKED + "\n- ", 1) if kind == "after" and sentence else below
-    system["content"] = above + sentence + LATELY + below
-    return [system, *ask[1:-1], *before, ask[-1]]
+    behind = sentence.strip().startswith("(")
+    system["content"] = above + ("" if behind else sentence) + LATELY + below
+    line = {**ask[-1], "content": ask[-1]["content"] + sentence} if behind else ask[-1]
+    return [system, *ask[1:-1], *before, line]
 
 
 def heard(said):
@@ -133,6 +146,15 @@ def test():
     after = request(first, with_line, "after", 0, "\n\nS.")[0]["content"]
     assert after == f"s\n\nS.{LATELY}: x{LOOKED}\n- 6 s ago, y" and only_look('const ONLY_LOOK: &str = "\\n\\nA b, or \\\n  c [quiet].";') == "\n\nA b, or c [quiet]."
     assert [each["role"] for each in one] == ["system", "user", "assistant", "user"] and one[0]["content"] == f"s\n\nS.{LATELY}: x\n- 6 s ago, y" and one[-1]["content"] == "Yeah." and one[2]["content"].endswith("off?")
+    one = request(first, with_line, "answer", 1, "\n\n(S.)")
+    assert one[0]["content"] == first[0]["content"] and one[-1]["content"] == "Yeah.\n\n(S.)" and LOOKED in request(first, with_line, "after", 0, "\n\n(S.)")[0]["content"]
+    assert changed([{"role": "system", "content": "a b"}, 1], [["b", "c"]]) == [{"role": "system", "content": "a c"}, 1]
+    for wrong in ("x", "a"):
+        try:
+            changed([{"role": "system", "content": "a a"}], [[wrong, "c"]])
+        except SystemExit:
+            continue
+        raise AssertionError(wrong)
     assert request(first, with_line, "hello", 0, "")[-1]["content"] == "Morning." and len(request(first, with_line, "hello", 0, "")) == 2
 
     def ends(lost=(), half=0, look=12, back=228):
@@ -158,17 +180,23 @@ def main():
     sentence = only_look(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
     test()
     import os
+    paths = [str(pathlib.Path(one).resolve()) if pathlib.Path(one).exists() else one for one in sys.argv]
+    sys.argv[:] = paths
     os.chdir(HERE.parent / "cut")
     import deed_or_story
     every = deed_or_story.T.every
     first = every.kept()["first"]
+    # `today` keeps today's persona: what is held against each other is the lamp as it is and as it would be.
+    then = first
+    if "--persona" in sys.argv:
+        then = {**first, "messages": changed(first["messages"], json.loads(pathlib.Path(sys.argv[sys.argv.index("--persona") + 1]).read_text(encoding="utf-8")))}
     if "--dry" in sys.argv:
         for kind in KINDS:
-            print(f"{kind}:", json.dumps([{**one, "content": one["content"][-620:]} for one in request(first, every.with_line, kind, 0, sentence)], ensure_ascii=False))
+            print(f"{kind}:", json.dumps([{**one, "content": one["content"][-620:]} for one in request(then, every.with_line, kind, 0, sentence)], ensure_ascii=False))
         return print(len(list(jobs())), "calls")
     lane, count, wanted, asked = every.Lane(), collections.defaultdict(collections.Counter), collections.Counter(), 0
     for kind, n, way, time in jobs():
-        talk = lane.ask(request(first, every.with_line, kind, n, sentence if way == "with" else ""), first["tools"])
+        talk = lane.ask(request(then if way == "with" else first, every.with_line, kind, n, sentence if way == "with" else ""), first["tools"])
         if talk is None:
             continue
         asked += 1
