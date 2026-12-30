@@ -2177,8 +2177,8 @@ NONSTOP_GAP_US = 3_000_000     # nonstop (#12525): the next step starts as the l
 
 
 def scene_thought_busy(messages, report, args, requests):
-    """In a busy office, steps still end and run nonstop (#12525): a line not for the lamp every 2 s neither starts nor
-    cuts a step, each step's answer comes, and the next starts as the last ends."""
+    """In a busy office others talk for 40 s, a line every 2 s and none for the lamp: no line starts a step or cuts one, and what has begun ends. Since 30 December none runs
+    on by itself meanwhile (#13196); until then the next started as the last ended (#12525)."""
     steps_well_made(messages, report)
     heard = on(messages, "hearing/line")
     if not report.check(len(heard) >= 10, "lines-heard", f"`hearing/line` {len(heard)} time(s) (at least 10, so the room is busy)"):
@@ -2188,7 +2188,9 @@ def scene_thought_busy(messages, report, args, requests):
     stepped = [m for m in steps(messages) if m.at_us >= (request_us(sent[0]) if sent else 0)]
     report.check(bool(sent) and len(stepped) >= len(sent) - 1, "steps-end",
                  f"{len(stepped)} step(s) for {len(sent)} ask(s) from the arrival on (each ends, but the last may be under way)")
-    nonstop(report, sorted(m.at_us for m in stepped if start <= m.at_us <= end), start, end, "talk")
+    # From the second line on: the arrival's own may still be under way at the first.
+    asked = between(thoughts_asked(args), heard[1].at_us, end)
+    report.check(not asked, "talk-asks-nobody", f"{len(asked)} thought(s) begun in the {(end - start) / 1e6:.0f} s of their talk, none wanted")
 
 
 def nonstop(report, times, start, end, what):
@@ -5981,9 +5983,9 @@ def said_beside(messages, report, answer, asked):
 
 
 def thinks_on(report, args, began, answer):
-    """The thinking half goes on while the talking half answers. Its requests in that time."""
+    """Something happens while the talking half answers, and the thinking half thinks of it at once: once is enough (#13196). Its requests in that time."""
     during = [r for r in args.thought_requests or [] if began <= request_us(r) <= answer.at_us and not is_summary(r)]
-    report.check(len(during) >= 2, "thinks-on", f"the thinking model was asked {len(during)} time(s) while the answer was spoken")
+    report.check(bool(during), "thinks-on", f"the thinking model was asked {len(during)} time(s) while the answer was spoken")
     return during
 
 

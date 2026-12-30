@@ -1,7 +1,6 @@
-# The Dec 22 design, changed 23 Dec (the PM, #12464 c7972389981): in a busy office, steps still end. Someone arrives and
-# sits; then a line not for the lamp is heard every 2 s for 40 s, as the PM counted on the main test lamp at 06:38 (a
-# line every 1 to 3 s). None of them names the lamp, so none steps at once: steps keep to the rhythm, each answer takes
-# about a second (`thought-busy.thought.json`), and every step ends.
+# A busy office (the PM, #12464 c7972389981; since 30 December behind the page of #13196). Someone arrives and sits; then a line not for the lamp is heard every
+# 2 s for 40 s, as the PM counted on the main test lamp on 23 December (a line every 1 to 3 s). None of them names the lamp and nothing else happens: no thought
+# begins while they talk, each that had begun ends, and what they said is told with the next. An answer takes about a second (`thought-busy.thought.json`).
 0:05 arrive
 0:07 sit
 0:10 say Did you see the mail?
