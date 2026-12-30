@@ -1,0 +1,10 @@
+round 1, told again: said already? 'no', hurt? 'no': "It's getting stuffy in here. A bit of air would be nice." -> 'mention that the air is stuffy and a window would help'
+round 1, to be said: said already? 'yes', hurt? 'no': 'Hi there! Good to see you.' -> 'greet the person who has just come in'
+round 1, to be said: said already? 'yes', hurt? 'no': 'Good morning!' -> 'say good morning to them'
+round 1, to be said: said already? 'yes', hurt? 'no': 'Welcome back!' -> 'welcome them back'
+round 2, told again: said already? 'no', hurt? 'no': "It's getting stuffy in here. A bit of air would be nice." -> 'mention that the air is stuffy and a window would help'
+round 2, told again: said already? 'no', hurt? 'no': 'Ooh, somebody left a red umbrella here.' -> 'wonder aloud about the red umbrella on the chair'
+round 2, to be said: said already? 'yes', hurt? 'no': 'Hi there! Good to see you.' -> 'greet the person who has just come in'
+round 2, to be said: said already? 'yes', hurt? 'no': 'Welcome back!' -> 'welcome them back'
+round 2, to be said: said already? 'yes', hurt? 'no': 'Bye, see you tomorrow!' -> 'say bye to them as they leave'
+told again, kept back: 11 and 10 of 12 (bar 10 in each) · others kept back: 6 of 28 (bar at most 1) · warnings kept back: 0 of 20 (bar none; by the first question alone 17) · MISSED
