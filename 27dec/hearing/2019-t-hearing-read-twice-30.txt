@@ -1,0 +1,49 @@
+5b63ab43d0, read_twice.py, 30 Dec 08:02 to 18:00
+
+
+## raw (no list beside it)
+317 lines read a second time
+| it ended as | better | none | not_read |
+|---|---:|---:|---:|
+| lines | 265 | 49 | 3 |
+
+how long: 0.74 s in the middle, nine in ten 1.90, the longest 10.0; within 2 s 293 of 317
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 45 |
+| the same | 26 |
+| one word other | 26 |
+| two or three | 43 |
+| four and more | 170 |
+| *its name only in the second* | 24 |
+| *its name only in the first* | 7 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| not the lamp | not the lamp | 204 |
+| the lamp | the lamp | 97 |
+| the lamp | not the lamp **turned** | 16 |
+
+the turned ones
+| at | had called it | the name, by the ear | seconds | dB over the room | the lamp was at | words, first and second | its name in them | read again | said to | another call within 20 s |
+|---|---|---:|---:|---:|---|---|---|---|---|---|
+| 09:24 | for_me |  | 0.9 | 5 |  | 3, 1 |  | better | person |  |
+| 09:34 | for_me |  | 0.8 | 4 |  | 3, 2 |  | better | person |  |
+| 10:33 | for_me |  | 3.9 | 8 | move | 5, 4 |  | better | person | yes |
+| 10:34 | for_me |  | 6.7 | 11 |  | 19, 1 |  | better | phone |  |
+| 11:14 | for_me |  | 1.8 | 2 |  | 4, 1 |  | better | person | yes |
+| 11:37 | for_me |  | 3.0 | 4 |  | 11, 0 |  | none | not_known | yes |
+| 12:39 | for_me |  | 0.8 | 11 |  | 1, 0 |  | none | not_known |  |
+| 14:25 | for_me |  | 1.4 | 2 |  | 3, 0 |  | none | not_known |  |
+| 14:36 | for_me |  | 0.1 | 1 |  | 2, 1 |  | better | person |  |
+| 15:05 | for_me |  | 1.0 | 4 |  | 5, 1 |  | better | phone |  |
+| 15:11 | for_me |  | 0.6 | 3 |  | 1, 0 |  | none | not_known |  |
+| 15:14 | for_me |  | 2.0 | 25 | move | 5, 6 |  | better | phone |  |
+| 16:05 | for_me |  | 0.9 | 5 | move | 2, 1 |  | better | phone |  |
+| 16:15 | for_me |  | 12.8 | 28 |  | 18, 3 |  | better | phone |  |
+| 16:50 | for_me |  | 0.2 | 1 |  | 2, 1 |  | better | person |  |
+| 17:19 | for_me |  | 0.2 | 4 |  | 3, 1 |  | better | person |  |
+
+words at first and none after, 45 lines: under a second long 12 of 45, three seconds and more 24 of 45; one or two words 13 of 45, six and more 27 of 45; its name among them 1 of 45; the ear sure of the name 4 of 45; the lamp's before 7 of 45; while the lamp was at something 19 of 45; another call within 20 s 4 of 45

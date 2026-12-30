@@ -1,0 +1,46 @@
+5b63ab43d0, read_twice.py, 29 Dec 08:02 to 18:02
+
+
+## day-1229 (no list beside it)
+353 lines read a second time
+| it ended as | better | none |
+|---|---:|---:|
+| lines | 293 | 60 |
+
+how long: 0.76 s in the middle, nine in ten 1.72, the longest 11.3; within 2 s 333 of 353
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 1 |
+| some at first, and there were none | 53 |
+| the same | 10 |
+| one word other | 10 |
+| two or three | 46 |
+| four and more | 226 |
+| *its name only in the second* | 11 |
+| *its name only in the first* | 8 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| not the lamp | not the lamp | 277 |
+| the lamp | the lamp | 63 |
+| the lamp | not the lamp **turned** | 13 |
+
+the turned ones
+| at | had called it | the name, by the ear | seconds | dB over the room | the lamp was at | words, first and second | its name in them | read again | said to | another call within 20 s |
+|---|---|---:|---:|---:|---|---|---|---|---|---|
+| 09:04 | for_me |  | 2.5 | 25 |  | 4, 1 |  | better | person |  |
+| 09:42 | for_me |  | 0.1 | 5 | move | 1, 1 |  | better | person |  |
+| 10:42 | for_me |  | 1.1 | 4 |  | 4, 1 |  | better | person |  |
+| 10:50 | for_me |  | 10.6 | 24 | move | 28, 18 |  | better | person |  |
+| 11:07 | for_me |  | 8.1 | 16 |  | 23, 3 |  | better | person | yes |
+| 12:55 | for_me |  | 0.1 | 1 |  | 1, 1 |  | better | phone |  |
+| 13:31 | for_me |  | 0.4 | 4 |  | 2, 1 |  | better | nobody |  |
+| 13:57 | for_me |  | 0.4 | 10 | move | 2, 1 |  | better | phone | yes |
+| 13:57 | for_me |  | 0.1 | 2 | move | 2, 1 |  | better | person |  |
+| 14:00 | for_me |  | 2.2 | 10 |  | 4, 1 |  | better | person |  |
+| 16:47 | for_me |  | 0.4 | 3 |  | 2, 1 |  | better | nobody |  |
+| 17:09 | for_me |  | 15.1 | 18 | move | 32, 10 | first | better | phone |  |
+| 17:58 | for_me |  | 3.0 | 20 | move | 10, 8 |  | better | phone |  |
+
+words at first and none after, 53 lines: under a second long 12 of 53, three seconds and more 35 of 53; one or two words 11 of 53, six and more 36 of 53; its name among them 1 of 53; the ear sure of the name 10 of 53; the lamp's before 5 of 53; while the lamp was at something 33 of 53; another call within 20 s 6 of 53
