@@ -239,14 +239,14 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    Một hành động bị từ chối được kể là chưa làm: `state: not_done` cạnh mã `why`
    (hợp đồng 0.226).
 7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
-   được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `usage_limit`, `model_empty`,
+   được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `usage_limit`, `model_empty`, `only_looked`,
    `cut`, `superseded`, `acted`).
 8. Nó có thể đáp lại một câu chỉ bằng một cái nhìn, không lời nào. Với mỗi câu người ta nói thành tiếng, nó được
    cho biết điều đó (`ONLY_LOOK` trong `lib.rs`), và viết `[quiet]` khi câu ấy không hỏi và không kể gì với nó, hoặc
-   rốt cuộc là nói với người khác. Đó là câu trả lời của nó: `quiet` là `model_empty`, không bước suy nghĩ nào nói
+   rốt cuộc là nói với người khác. Đó là câu trả lời của nó: `quiet` là `only_looked`, không bước suy nghĩ nào nói
    thay, và ở câu sau nó được kể `(you only looked up)` cạnh câu ấy, còn điều đèn đã hỏi trước đó vẫn giữ nguyên.
-   Nó không được cho biết điều này với câu gõ, tiếng gọi không có lời, lời của người đang cần giúp, hoặc khi một câu
-   hỏi của nó, phần còn lại của một câu trả lời hay một câu trước đó vẫn đang chờ.
+   Nó không được cho biết điều này với câu gõ, việc nó tự làm khi đến giờ, tiếng gọi không có lời, lời của người đang cần giúp, hoặc khi một điều
+   nó đã hỏi và đang chờ, phần còn lại của một câu trả lời hay một câu trước đó vẫn đang chờ.
 
 ## Khoảnh khắc
 
