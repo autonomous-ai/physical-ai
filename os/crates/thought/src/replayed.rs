@@ -913,9 +913,12 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         "" => "something new here",
         words => words,
     };
+    let them = kind == "them";
     pai_thought::describe::New {
-        what: what.to_owned(),
-        thing: !who,
+        what: if them { String::new() } else { what.to_owned() },
+        them: if them { what.to_owned() } else { String::new() },
+        notices: them,
+        thing: kind == "thing",
         who,
         at_us: now_us,
         within_us: since_us,
