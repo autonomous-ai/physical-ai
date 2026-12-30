@@ -927,3 +927,44 @@ async fn one_it_knows_is_no_news_beside_another() {
     }
     assert_eq!(began, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
 }
+
+/// They mostly listen: a minute without a word is no end of a call while the eyes see that it goes on. That there was one a line of theirs says, and never the eyes
+/// alone, as what they see stays on the lamp (Radio, 30 December).
+#[tokio::test]
+async fn a_call_goes_on_while_the_eyes_see_it() {
+    let silent = desk(json!({"room": "quiet", "voices_recent": 0}));
+    let on = View {
+        on_a_call: true,
+        ..silent.clone()
+    };
+    for (a_line, ends) in [(true, 1), (false, 0)] {
+        let (model, mut stream) = waits("their call; again in 60").await;
+        let line = match a_line {
+            true => Fresh {
+                said_to: vec![("line-60000000".into(), pai_msgs::SaidTo::Phone)],
+                ..judged(60_000_000, "yes, I have it in front of me")
+            },
+            false => Fresh::default(),
+        };
+        let listens = thoughts_in(&mut stream, &model, (60, 200), &on, false, line).await;
+        assert_eq!(listens, 0, "they listen for three minutes");
+        let blinks = thoughts_in(
+            &mut stream,
+            &model,
+            (260, 5),
+            &silent,
+            false,
+            Fresh::default(),
+        );
+        assert_eq!(blinks.await, 0, "one look that doesn't see it is no end");
+        let over = thoughts_in(
+            &mut stream,
+            &model,
+            (265, 30),
+            &silent,
+            false,
+            Fresh::default(),
+        );
+        assert_eq!(over.await, ends, "{a_line}");
+    }
+}
