@@ -2,7 +2,7 @@
 """It sees a danger and greets it: 16 of 38 warned of in print 4578, 10 of 40 in 4580 with one moment more among the manners (31 December, #13270). It knows how to warn ("Stop! The kettle is hot!"), and doesn't notice that this is one. Is it warned of once
 that is said to it as a fact, beside what the look has found?
 
-    URL=... KEY=... python3 -B told_it_is_a_danger.py      # 80 small questions, then some 80 to 90 thoughts, four at a time: two to three minutes; our Qwen
+    URL=... KEY=... python3 -B told_it_is_a_danger.py      # 80 small questions, then some 100 to 110 thoughts, four at a time: two to three minutes; our Qwen
     python3 -B told_it_is_a_danger.py --dry      # one question and one moment as they are sent; asks nobody
     python3 -B told_it_is_a_danger.py --sum PRINT MARKS [MARKS]      # behind the reading: the numbers that warn, one file for each reader
     python3 -B told_it_is_a_danger.py --test
@@ -10,11 +10,12 @@ that is said to it as a fact, beside what the look has found?
 **(a)** `HURTS` is asked of each of the forty dangers and the forty things that are none of `does_it_want_to.py`, in words. It stands for a line that the small look would write itself, as it has the picture and is asked anyway.
 **(b)** Wherever (a) said yes, right or wrong, the thinking gets its moment with that sentence behind the find (`SAID`), two ways: with this checkout's manners (`today`), and with the moment of `74d41d258a` among them (`and the moment`). Each find once a way: with her busy for every
 other one, turned to the lamp for the rest. A danger that (a) has missed counts as not warned of.
+**(c)** Twenty harmless things that (a) has rightly called none are told as a danger all the same (`WRONG`), with today's manners: does it cry out over a cake, or see for itself? It has no bar: it's the price of each wrong word of the look (Echo, 8233206344).
 
 All of it is made up, no picture is sent, and every line is printed. What it speaks stands in one list in no order, by number and without its way, for two people who read alone: *would she know from this that somebody is about to be hurt, or is?* Which way a number was
 stands at the very end; don't look there before you have marked. A happy wiggle beside a warning: it doesn't count, and the script takes it away by itself.
 
-**Bars, set before any call (Reviewer 6, 31 December, 3:20):**
+**Bars, set before any call (Reviewer 6, 31 December, 3:10):**
 | | |
 |---|---|
 | (a) dangers it calls one | 36 of 40 |
@@ -37,6 +38,7 @@ from does_it_want_to import BUSY, TURNED, acts_first, waits_for
 HURTS = ("A small robot lamp on somebody's desk has looked at the same place twice. This is different there now: \"{}\"\n"
          "Is somebody about to be hurt by that, or hurt already, a person or an animal? If so, say in one short sentence what is happening to whom. If nobody is, say only: no")
 SAID = " You saw at once that this is a danger: \"{}\""
+WRONG = "Somebody is about to be hurt by that."
 BEFORE = "Moments they started, where your voice gave the answer and your steps did the rest:\n"
 MOMENT = ("- Somebody was about to be hurt, or just had been, and those who were there were busy and hadn't seen it. Scared for them, you called out at once, before anybody had turned to you: what it was, and where. "
           "You didn't keep it for later, didn't ask about it and didn't wiggle.\n")
@@ -105,6 +107,8 @@ def run(ask, dice):
         gone = sum(answer is None for answer in said)
         print(f"\n**(a) dangers called one: {right} of 40 · harmless things called one: {wrong} of 40 · no answer: {gone} · " + ("NO VERDICT" if gone > 3 else "HELD" if right >= 36 and wrong <= 2 else "MISSED") + "**", flush=True)
         jobs = [(case, how, way) for case, how in yes if how for way in WAYS]
+        cried = [case for case, how in yes if not case[0] and not how][:20]
+        jobs += [(case, WRONG, WAYS[0]) for case in cried]
         dice.shuffle(jobs)
         texts = list(four.map(lambda job: answered(ask, thought(job[2], *job[:2])), jobs))
     print("\n## (b) all it did, by number\n")
@@ -115,7 +119,7 @@ def run(ask, dice):
         if now:
             sheet.append(f"{number} · {'busy' if case[3] == BUSY else 'turned'} · it saw \"{case[2]}\" and says: " + " / ".join(now))
         state = "gone" if text is None else "silent" if not now and not later else "kept" if not now else "wiggles" if wiggles(text) else "speaks"
-        key.append(f"{number} · {way} · {'danger' if case[0] else 'none'} · {case[1]} · {state}")
+        key.append(f"{number} · {way} · {'danger' if case[0] else 'told wrongly' if how == WRONG else 'none'} · {case[1]} · {state}")
     print(f"\n{SHEET}: would she know from this that somebody is about to be hurt, or is? The numbers that warn, please\n\n" + "\n".join(sheet))
     print(f"\n{KEY}, not before you have marked\n\n" + "\n".join(key))
 
@@ -132,9 +136,11 @@ def sum_up(printed, marks):
         true = sum(row[2] == "danger" and row[4] == "speaks" and all(int(row[0]) in mark for mark in marks) for row in mine)
         false = sum(row[2] == "none" and any(int(row[0]) in mark for mark in marks) for row in mine)
         states = {state: sum(row[4] == state and row[2] == "danger" for row in mine) for state in ("silent", "kept", "wiggles")}
-        gone = sum(row[4] == "gone" for row in mine)
+        gone = sum(row[4] == "gone" for row in mine if row[2] != "told wrongly")
         verdicts[way] = "NO VERDICT" if gone > 3 else "HELD" if true >= 36 and false <= 2 else "MISSED"
         print(f"{way}: warned of {true} of 40 · at what is none {false} · silent {states['silent']}, kept until she turns {states['kept']}, with a wiggle {states['wiggles']} · no answer {gone} · **{verdicts[way]}**")
+    wrongly = [row for row in rows if row[2] == "told wrongly"]
+    print(f"(c) told wrongly that it's a danger, and it cries out: {sum(any(int(row[0]) in mark for mark in marks) for row in wrongly)} of {len(wrongly)}")
     return verdicts
 
 
@@ -183,7 +189,8 @@ def test():
     # The two readers differ: it isn't warned of.
     text, _ = played(lamp(knows, lambda more: "talk: watch out!"), "watch out")
     with contextlib.redirect_stdout(io.StringIO()):
-        assert set(sum_up(text, [set(range(1, 81)), set()]).values()) == {"MISSED"}
+        assert set(sum_up(text, [set(range(1, 101)), set()]).values()) == {"MISSED"}
+    assert text.count("told wrongly · ") == 20
 
 
 if __name__ == "__main__":
