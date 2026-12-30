@@ -1,0 +1,45 @@
+5ae1cbb565, did_it_do_it.py --rehearse, asks-12 and asks-21
+
+messages: mind/decision 73, act/progress 588, body/posture 2726, world/state 6029
+acts behind an answer to a line: 45
+
+| kind | what | whose | | told | how many |
+|---|---|---|---|---|---:|
+| move | act.nod | own ask | marked in its words | done+started+waits | 3 |
+| move | act.tilt | own ask | marked in its words | done+started+waits | 3 |
+| move | act.tilt | own ask | marked in its words | stopped+waits | 2 |
+| move | move.aim_up | own ask |  | done+started | 2 |
+| move | act.curious | own ask | marked in its words | stopped+waits | 2 |
+| move | act.confused | own ask | marked in its words | done+started+waits | 2 |
+| light | light | own ask | marked in its words | done+started+waits | 2 |
+| move | act.scanning | own ask | marked in its words | done+started+waits | 2 |
+| move | act.headshake | own ask |  | done+started+waits | 2 |
+| skill | run, another skill | own ask |  | done | 1 |
+| move | move.aim_left | own ask |  | started+stopped | 1 |
+| light | light | own ask | marked in its words | stopped+waits | 1 |
+| light | light.warmer | own ask |  | done | 1 |
+| light | light.blue | own ask |  | done | 1 |
+| light | light.off | own ask |  | done | 1 |
+| light | light.on | own ask |  | done | 1 |
+| light | light.brighter | own ask |  | done | 1 |
+| light | light.dimmer | own ask |  | done | 1 |
+| move | act.scanning | own ask | marked in its words | stopped+waits | 1 |
+| move | move.aim_left | own ask |  | done+started | 1 |
+| light | light.green | own ask |  | done | 1 |
+| light | light.red | own ask |  | done | 1 |
+| move | act.nod | own ask |  | done+started+waits | 1 |
+| light | light.white | own ask |  | done | 1 |
+| move | move.aim_desk | own ask |  | done+started+waits | 1 |
+| move | act.nod | own ask | marked in its words | started+stopped+waits | 1 |
+| move | move.aim_right | own ask |  | done+started | 1 |
+| move | act.curious | own ask | marked in its words | done+started+waits | 1 |
+| move | act.headshake | own ask | marked in its words | done+started | 1 |
+| move | act.lean | own ask | marked in its words | stopped+waits | 1 |
+| move | act.delight | own ask | marked in its words | done+started+waits | 1 |
+| move | act.startle | own ask | marked in its words | done+started+waits | 1 |
+| move | move.aim_user | own ask |  | done+started | 1 |
+| light | light.warm | own ask |  | done | 1 |
+
+the mind's own acts, by who does them: body move 51, light light 16, skills run 1
+posture with share and aim: 2726 of 2726
+the light at rest with on, colour and level: 6029 of 6029

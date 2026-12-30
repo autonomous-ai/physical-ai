@@ -1,0 +1,18 @@
+5ae1cbb565, did_it_do_it.py, asks-12 of 20:01
+
+| request | wants | the mind asked | what came of it | seen from outside | begins, against its first word | right | |
+|---|---|---|---|---|---:|---|---|
+| asks-01 | taller | run.pose | run: done | by a name not known here: run |  | ? | by a name not known here: run |
+| asks-02 | left | move.aim_left, move.tilt | move.aim_left: stopped, hand; act.tilt in its words: not begun, busy | -0° left | -1.8 s | no | not done; said something |
+| asks-03 | warmer | light.warm, light.warmer (back) | light in its words: not begun, outranked; light.warmer: done | warm 3 → orange 3 | +1.5 s | yes |  |
+| asks-04 | nod | move.nod | act.nod in its words: done | only marked in its words |  | ? | only marked in its words |
+| asks-05 | up | move.aim_up, move.curious, move.tilt | move.aim_up: done; act.curious in its words: not begun, busy; act.tilt in its words: not begun, busy | 5° up | -1.6 s | yes |  |
+| asks-06 | dimmer | move.confused, move.tilt | act.confused in its words: done; act.tilt in its words: done | orange 3 → orange 3 |  | no | not done; said something |
+| asks-07 | shake | nothing | nothing |  |  | no | no answer to it |
+| asks-08 | blue | light.blue | light.blue: done | orange 3 → blue 3 | -0.5 s | yes |  |
+| asks-09 | down | nothing | nothing | 1° down |  | no | no answer to it |
+| asks-10 | off | light.off | light.off: done | blue 3 → off | -0.4 s | yes |  |
+| asks-11 | on | light.lift, light.on | light in its words: begun; light.on: done | off → blue 4 | -1.0 s | yes |  |
+| asks-12 | straight | move.tilt | act.tilt in its words: done | 1° → 0° off the middle, it was straight already |  | ? | 1° → 0° off the middle, it was straight already |
+
+the right one, once, done and in time: 5 of 12; not to be judged 3; the mind asked for nothing in 2
