@@ -35844,6 +35844,23 @@ async fn the_front_of_the_talk_is_the_same_whoever_speaks() {
     );
 }
 
+/// The talk's system message is told in the journal by its parts' sizes, which together are all of it, in order.
+#[tokio::test]
+async fn the_talks_parts_are_all_of_what_it_is_told() {
+    let (mind, model, senses, _) = remembering(vec![Turn::says(&["Hi."])], Stage::default());
+    senses.nobodys.store(true, Ordering::SeqCst);
+    hear(&mind, from("8", "Hello there.")).await;
+    let asked = &model.asked()[0];
+    let names: Vec<&str> = asked.parts.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names.first(), Some(&"who it is"), "{names:?}");
+    assert_eq!(asked.parts[0].1, asked.stays);
+    for name in ["remembered", "room", "recall", "aware"] {
+        assert!(names.contains(&name), "{name}: {names:?}");
+    }
+    let all: usize = asked.parts.iter().map(|(_, bytes)| bytes).sum();
+    assert_eq!(all, asked.system.len());
+}
+
 /// Who set the lamp up (contract 0.366): while nobody knows, the talk is told so and may ask whoever it
 /// knows. Their own yes is kept under memory's id of them, and so is their no; a yes nobody asked for,
 /// somebody else's, or one to something else keeps nothing. Once it is known there is nothing to ask.
