@@ -794,10 +794,12 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             let (looked_ms, since_ms) = (tell.looked_ms, tell.since_ms);
             let of_it = |one: &Tell| one.looked_ms == looked_ms && !one.what.starts_with("them");
             let came = |one: &Tell| of_it(one) && !one.twice && says_came(&one.what);
-            if since_ms > 0
-                && tells[told..].iter().any(came)
-                && describer.since(us(looked_ms.saturating_sub(since_ms))) != (true, true)
-            {
+            let older_ms = looked_ms.saturating_sub(since_ms);
+            let sight = sights.iter().find(|(at_ms, _)| *at_ms == older_ms);
+            let sight = sight.and_then(|(_, sight)| sight.as_ref());
+            let borne_out = describer.anybody_since(us(older_ms))
+                && sight.is_none_or(|sight| describer.bears_out_by(sight, "came"));
+            if since_ms > 0 && !borne_out && tells[told..].iter().any(came) {
                 counted.finds_asked_twice += 1;
                 for one in tells[told..].iter_mut().filter(|one| of_it(one)) {
                     one.at_ms = now_ms + one.at_ms.saturating_sub(looked_ms);
