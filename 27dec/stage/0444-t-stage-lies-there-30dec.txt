@@ -1,0 +1,21 @@
+bdbd1f2c33, lies_there.py, 30 Dec, both stretches
+
+30 Dec, 08:02 to 14:29
+| | |
+|---|---:|
+| looks at bodies | 30943 |
+| with one | 25585 (83 of 100) |
+| a shoulder is sure | 24387 (95 of 100) |
+| **a shoulder and a hip, so how they are is known** | **22581 (88 of 100)** |
+| of those upright · aslant · **level** | 22212 · 330 · **39** |
+| **stretches of level, 2 s and more** | **2**, the longest 3 s |
+
+30 Dec, 14:40 to 16:50
+| | |
+|---|---:|
+| looks at bodies | 17807 |
+| with one | 17122 (96 of 100) |
+| a shoulder is sure | 16593 (97 of 100) |
+| **a shoulder and a hip, so how they are is known** | **13277 (78 of 100)** |
+| of those upright · aslant · **level** | 12455 · 803 · **19** |
+| **stretches of level, 2 s and more** | **0**, the longest 0 s |
