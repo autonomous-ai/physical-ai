@@ -1,0 +1,41 @@
+{
+ "tools": [
+  {
+   "name": "sing_along",
+   "description": "Join in with music playing in the room: hum la-la on its own tune in the music's key and beat, and sway. Words only for a public-domain song it has.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string",
+      "maxLength": 16,
+      "description": "the music's key as heard.music says it, such as A minor"
+     },
+     "bpm": {
+      "type": "number",
+      "minimum": 40,
+      "maximum": 240
+     },
+     "song": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "only when they named the song playing"
+     },
+     "phrases": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+     }
+    }
+   }
+  },
+  {
+   "name": "stop_singing_along",
+   "description": "Stop joining in with the music now.",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ ]
+}
