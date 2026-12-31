@@ -3292,10 +3292,15 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
                 voice.at_us = 0;
             }
             // The eyes looked again, and again at nobody: 19 of 100 words in the night of 30 Dec. The first such look comes at once.
-            // Somebody with their back to the lamp has a body and no face, and the head is aimed at them by it at each look.
+            // Somebody with their back to the lamp has a body and no face, and the head is aimed at them by it at each look. So it is at a thing the
+            // thinking attends to: the body lets go of one that no aim came for in 1.5 s.
+            let at_a_thing = (signals.mind.as_ref()).is_some_and(|mind| {
+                (mind.attends.as_ref()).is_some_and(|attends| attends.at.is_some())
+            });
             if let Some(look) = &mut signals.faces
                 && look.it.faces.faces.is_empty()
                 && signals.body.is_none()
+                && !at_a_thing
             {
                 (look.at_us, look.it.age_ms) = (0, None);
             }

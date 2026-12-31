@@ -3570,6 +3570,28 @@ fn a_look_at_nobody_after_another_comes_with_the_next_word() {
         run.feed(Input::Faces, "eyes", at, json!({"faces": []}));
         assert!(cadence.take(run.world.view(at, false), at, false).is_some());
     }
+    // A thing the thinking attends to, by its place: the head stays there by each look's aim. Once it attends to nothing, the next look waits again.
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut told = |at: u64, thing: bool| {
+        let attends = json!({"step": "s-1", "to": "thing", "since_us": T0, "at": {"x": 0.25, "y": 0.5}, "seen_at_us": T0});
+        let attends = if thing { attends } else { Value::Null };
+        let mind = json!({"at_us": at, "thinking": true, "since_us": T0, "attends": attends});
+        run.feed(Input::Mind, "thought", at, mind);
+        run.feed(Input::Faces, "eyes", at, json!({"faces": []}));
+        cadence.take(run.world.view(at, false), at, false).is_some()
+    };
+    let ways = [
+        (0, true),
+        (200, true),
+        (400, true),
+        (600, false),
+        (800, false),
+    ];
+    assert_eq!(
+        ways.map(|(ms, thing)| told(T0 + ms * MS, thing)),
+        [true, true, true, true, false]
+    );
 }
 
 /// How far up it is moves with each gesture, and nobody waits for it: it comes with the next word. That it folds comes at once.
