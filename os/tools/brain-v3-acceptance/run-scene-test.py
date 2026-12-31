@@ -130,7 +130,7 @@ class Table(unittest.TestCase):
                 ("made-timers", "made-stories", "made-arrivals", "made-returns", "made-timers-steps", "made-reminders", "made-mutes",
                  "made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-pairs", "made-timers-restarted", "made-forgets", "made-forgets-more",
                  "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-settings", "made-settings-more", "made-wishes",
-                 "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
+                 "made-new-lamp", "made-world-anew", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
                  "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
             "the update waits for the product owner's word": ("made-updates",),
         }
