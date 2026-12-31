@@ -1961,8 +1961,16 @@ impl World {
         self.grown.work_from = Some(pai_msgs::TasksFrom {
             store_id: said.store_id,
             since_us: said.since_us,
+            boot: None,
         });
         self.grown.work = Some(said.tasks);
+    }
+
+    /// Which run of `pai-tasks` said it.
+    pub(crate) fn work_by(&mut self, boot: &str) {
+        if let Some(from) = &mut self.grown.work_from {
+            from.boot = Some(boot.to_owned());
+        }
     }
 
     /// `pai-tasks` is gone: how its work stands nobody knows until it says so again.

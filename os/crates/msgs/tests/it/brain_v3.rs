@@ -4024,7 +4024,7 @@ fn whether_a_line_fits_is_asked_in_one_form() {
 #[test]
 fn a_line_comes_out_of_the_list_as_it_was_heard() {
     use pai_msgs::{Happened, HappenedLine, WorldEventKind};
-    let whole = json!({"line": "l-1", "final": true, "called": {"open": false}, "who": 1, "face": "face-3",
+    let whole = json!({"line": "l-1", "final": true, "called": {"open": true, "why": "name"}, "who": 1, "face": "face-3",
         "seen_by": "face", "faced": true, "start_us": 5, "words": "mấy giờ rồi", "words_before_name": true,
         "sound": {"for_ms": 900, "voice": 2, "sure": 90}, "voices": [{"of": "l-0", "voice": 2, "sure": 80}],
         "person_sure": 97, "opened": "person", "care": true, "harm": true, "again": "better", "language": "vi",
@@ -4037,7 +4037,15 @@ fn a_line_comes_out_of_the_list_as_it_was_heard() {
         let line: HearingLine = serde_json::from_value(said).unwrap();
         let entry = json!({"n": 1, "kind": WorldEventKind::Heard, "at_us": 9, "since_us": 5, "ref": "l-1",
             "heard": HappenedLine::of(&line)});
-        let entry: Happened = serde_json::from_value(entry).unwrap();
+        let mut entry: Happened = serde_json::from_value(entry).unwrap();
+        assert_eq!(entry.line().unwrap(), line);
+        // What the mind made of it is its own word, and never comes back as the ears'.
+        let settled = if line.called.open {
+            json!({"open": false})
+        } else {
+            json!({"open": true, "why": "for_me"})
+        };
+        entry.heard.as_mut().unwrap().called = serde_json::from_value(settled).unwrap();
         assert_eq!(entry.line().unwrap(), line);
     }
 }

@@ -12113,6 +12113,7 @@ fn the_voice_the_schedule_and_whose_work_it_is_stand_in_the_world() {
     assert_eq!((stands.waiting_for_clock, stands.missed_skill), (2, true));
     let from = view.lamp.unwrap().tasks_from.unwrap();
     assert_eq!((from.store_id, from.since_us), (store, Some(4)));
+    assert_eq!(from.boot.as_deref(), Some("0123456789abcdef"));
 
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
     assert_eq!((later.voice, later.schedule), (None, None));
