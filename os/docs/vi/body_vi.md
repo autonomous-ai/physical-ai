@@ -213,6 +213,10 @@ tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn
 (`ASKED_MOVE_REST`): đèn giữ nguyên chỗ được bảo nhìn, không đảo mắt đi
 ngay như đang tìm kiếm.
 
+**Khớp đã tới nơi thì nghỉ, cả khi đầu đang thở** (`--rest-glance on`): khớp mà Expression không yêu cầu gì, thường là trục nghiêng và đế, vẫn nghỉ tại chỗ sau khi tay đèn
+đứng lên hoặc nằm xuống. Trước 31/12 mỗi bước của hơi thở lại đánh thức nó, nên một trục nghiêng bị kẹt cách đích 17 đơn vị cứ bị đẩy rồi thôi, lặp mãi khi không có ai
+(`a_head_that_breathes_comes_to_rest_again_behind_a_move_of_its_arm`, #13331).
+
 **Đổi cách ngồi khi nghỉ** (`shift`, hợp đồng 0.148, #12872): khi nghỉ, đèn đứng ngồi yên trong một trong bốn dáng. Luồng suy nghĩ của đèn có thể xin `shift` trên `body/move`: đèn rời dáng đang ngồi trong 2 giây, rồi ngồi sang một dáng khác trong khoảng 4 giây và giữ dáng đó. Dáng nào là do Body chọn, không bao giờ là dáng vừa rời. Xin trong lúc trò chuyện thì chờ tới khi đèn nghỉ lại; đèn đang gập thì bỏ qua (`not_standing`), không đứng lên vì việc này. Không có đồng hồ nào tự gọi nó. Khi đèn bị bảo gập xuống trong chốc lát rồi lại đứng lên (chẳng hạn thanh trượt riêng tư chỉ bị gạt nhẹ), nó quay lại đúng dáng đang ngồi theo đúng đường vừa đi, không vươn cao hơn dáng đó. Đèn cũng chỉ vươn vai nhiều bằng mức nó đã ngủ sâu.
 
 **Các động tác tò mò** (hợp đồng 0.64, piece Q, PM lúc 10:10 trên #12464): `peek`, `tilt`, `perk_up` và `bob` cũng là tên theo hợp đồng, ngôn ngữ cơ thể của một đứa trẻ tò mò mà luồng suy nghĩ yêu cầu, mỗi động tác ở `level` nó chọn (`crate::curious`). Không có bộ hẹn giờ nào: chỉ khi được yêu cầu thì động tác mới chạy.
