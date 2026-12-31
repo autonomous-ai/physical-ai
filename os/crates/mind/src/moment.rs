@@ -1782,33 +1782,32 @@ impl Mind {
                         None => that.await,
                     };
                     of_another = hurts.is_some() && tells == Some(false);
-                    if tells != Some(false) {
-                        // The one its eyes saw, or nobody can tell: a warning, whatever else is said here, and asked no further.
-                        danger = true;
-                        None
-                    } else {
-                        let guest = async {
-                            match known {
-                                Some(guest) => guest,
-                                None => guest.await,
-                            }
-                        };
-                        match tokio::time::timeout_at(until.into(), guest).await {
-                            // No danger is a remark like any other, and what is known of others' talk counts for it: "Who is that?" had come in
-                            // by this door three times in an afternoon, at a breath of people who were talking (28 Dec, #13122).
-                            Ok(guest) => {
-                                let quiet = guest.quiet;
-                                let guest = std::future::ready(guest);
-                                danger = self
-                                    .talks_over(guest, wish, &lately, &own_words, until)
-                                    .await;
-                                worry = !danger;
-                                quiet.filter(|_| worry)
-                            }
-                            Err(_) => {
-                                danger = true;
-                                None
-                            }
+                    let guest = async {
+                        match known {
+                            Some(guest) => guest,
+                            None => guest.await,
+                        }
+                    };
+                    match tokio::time::timeout_at(until.into(), guest).await {
+                        // The one its eyes saw, or nobody can tell: a warning, whatever else is said here.
+                        _ if tells != Some(false) => {
+                            danger = true;
+                            None
+                        }
+                        // No danger is a remark like any other, and what is known of others' talk counts for it: "Who is that?" had come in
+                        // by this door three times in an afternoon, at a breath of people who were talking (28 Dec, #13122).
+                        Ok(guest) => {
+                            let quiet = guest.quiet;
+                            let guest = std::future::ready(guest);
+                            danger = self
+                                .talks_over(guest, wish, &lately, &own_words, until)
+                                .await;
+                            worry = !danger;
+                            quiet.filter(|_| worry)
+                        }
+                        Err(_) => {
+                            danger = true;
+                            None
                         }
                     }
                 }
