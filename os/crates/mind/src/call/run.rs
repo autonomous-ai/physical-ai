@@ -5,7 +5,6 @@
 //! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
-use super::beside_others::BesideOthers;
 use super::{Answer, AtAPause, Call, PUBLISHER, Question, SUBSCRIBER, opens_with, saying::Saying};
 use crate::bus_door::as_seen;
 use crate::clock::now_us as clock_now;
@@ -337,7 +336,7 @@ enum Told {
     Theirs {
         line: String,
         until_us: u64,
-        said: Result<for_me::Theirs, NoAnswer>,
+        said: Result<Option<(u16, u16)>, NoAnswer>,
     },
     /// What a stop word was.
     Word {
@@ -772,8 +771,8 @@ impl Asking {
                 "pai-call: line {line}, {} words in the line beside others: {} (asked, {} ms)",
                 words.len(),
                 match &said {
-                    Ok(for_me::Theirs::Whole(from, to)) => format!("{} are theirs", to - from),
-                    Ok(_) => "they may go on".to_owned(),
+                    Ok(Some((from, to))) => format!("{} are theirs", to - from),
+                    Ok(None) => "they may go on".to_owned(),
                     Err(why) => format!("no answer ({})", why.0),
                 },
                 began.elapsed().as_millis()
@@ -1061,7 +1060,6 @@ pub fn serve(
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::new();
-    let mut beside_others = BesideOthers::default();
     // When the newest question of a pause that is answered was asked, and whether the model answered it.
     let mut reach = (0, true);
     let mut counts = Counts::default();
@@ -1506,8 +1504,7 @@ pub fn serve(
                 } => {
                     // It says nothing of the next pause, somebody else's perhaps.
                     let now_us = clock_now();
-                    beside_others.answered(&line, until_us, said.as_ref().ok());
-                    let said = whose(line, until_us, said.map(for_me::Theirs::whole), now_us);
+                    let said = whose(line, until_us, said, now_us);
                     let _ = pauses.publish_json(now_us, &said);
                 }
                 Told::Word {
@@ -1648,11 +1645,6 @@ pub fn serve(
         });
         questions.close(&mut call, reach.1, now_us);
         for line in call.whose_words_to_ask() {
-            if beside_others.nobody_called(&line) {
-                let until_us = line.until_us.unwrap_or(now_us);
-                let _ = pauses.publish_json(now_us, &whose(line.line, until_us, Ok(None), now_us));
-                continue;
-            }
             if !asking.is_some_and(|asking| asking.ask_whose_words(&line, &questions)) {
                 let nobody = Err(NoAnswer("nobody to ask".into()));
                 let until_us = line.until_us.unwrap_or(now_us);
