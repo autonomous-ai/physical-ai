@@ -5,6 +5,7 @@
     pai-thought replay FOLDER/record.jsonl --waits FOLDER/waits.txt --answers FOLDER/answers.jsonl --skills FOLDER/skills.txt --found FOLDER/found.txt --record OUT      (each head, a new OUT)
     python3 -B -I ../qwen/same_facts.py OUT_BEFORE OUT_AFTER
     python3 -B -I each_fact_once.py --told OUT     how each turned fact showed: in how many of the facts' turns the questions read otherwise than just before
+    python3 -B -I each_fact_once.py --without "Your eyes:" OUT COPY        the record without the lines that begin so: the count of the two heads must see it, or its 0 says nothing
     python3 -B -I each_fact_once.py --test
 
 A recorded hour has what happened in that hour. What it never had, a note somebody asked for, eyes that go from one thing to another, a hand in need, stands in no question of it, and "0 missing" says nothing of these. Here a full world is
@@ -69,7 +70,7 @@ WANTED = ["Somebody was about to", "Notes you asked to", "You keep this until", 
 OTHER = {"stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
          "person": "lamp", "to": "away", "facing": "called", "ok": "warn:body", "asking": "code", "timer": "alarm", "stroke": "hold", "body": "voice", "actions": "body", "cut": "did", "outcome": "outcome", "left": "right", "warn": "error"}
 EVENTS = ["touch", "laughed", "sudden_sound", "hand_raised", "facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone", "left", "arrived", "room_busy", "room_quiet", "air", "called", "task_began", "task_ended", "muted", "unmuted", "health"]
-ACTS = ["note: the made-up mug belongs to the made-up guest", "note: keep: the first made-up laugh", "move: nod", "light: blue", "talk: some made-up words", "when they turn to me: made-up words for later", "look: left", "web search: a made-up question", "mood: {\"energy\": 0.7, \"warmth\": 0.8}"]
+ACTS = ["note: the made-up mug belongs to the made-up guest", "note: keep: the first made-up laugh", "move: nod", "light: blue", "talk: some made-up words", "when they turn to me: made-up words for later", "look: left", "web search: a made-up question"]
 SEES = ["person, the one at the desk", "thing, the made-up mug", "still", "nothing", "thing, the made-up window"]
 WAITS = ["8 s", "somebody speaks, or 10 s", "a thing that moves: the made-up mug, or 15 s"]
 
@@ -141,26 +142,40 @@ def turns():
 
 def record():
     """The record's lines, and `[(at ms, what turned)]`."""
-    lines, plan, ms, n = [], [], 0, 0
+    lines, plan, ms, n, came = [], [], 0, 0, []
+
+    def comes(entry):
+        """The same into the world's own list, which some heads take it from."""
+        came.append({"n": 21 + (came[-1]["n"] - 20 if came else 0), **entry})
+        del came[:-40]
     for what, world in turns():
         plan.append((WALL + ms, what))
         for second in range(HELD_S if what != "nothing" else HELD_S // 2):
             wall, now_us = WALL + ms, (HOST + ms) * 1000
             body = real(world, now_us)
             body["at_ms"], body["seq"] = HOST + ms, ms // 1000 + 1
+            if came and "entries" in (body.get("happened") or {}):
+                body["happened"].update(n=came[-1]["n"], entries=body["happened"]["entries"] + copy.deepcopy(came))
             lines.append({"t": "world/state", "at": wall, "b": body})
             if second == 2:
                 kind = EVENTS[n % len(EVENTS)]
-                lines.append({"t": "world/events", "at": wall + 10, "b": {"kind": kind, "at_us": now_us, **({"ref": "face-1"} if kind in ("facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone") else {"ref": "stuffy"} if kind == "air" else {"ref": "warn:body"} if kind == "health" else {})}})
+                event = {"kind": kind, "at_us": now_us, **({"ref": "face-1"} if kind in ("facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone") else {"ref": "stuffy"} if kind == "air" else {"ref": "warn:body"} if kind == "health" else {})}
+                lines.append({"t": "world/events", "at": wall + 10, "b": event})
+                comes({**event, "since_us": now_us, **({"face": {"n": 7}} if event.get("ref") == "face-1" else {})})
                 if n % 3 == 0:
                     line = f"{RUN}-line-{100 + n}"
-                    lines.append({"t": "hearing/line", "at": wall + 20, "b": {"line": line, "words": f"made-up words number {n}", "final": True, "called": {"open": False}, "start_us": now_us - 1_500_000, "until_us": now_us, "opened": "person"}})
-                    lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": {"open": n % 2 == 0, **({"why": "name"} if n % 2 == 0 else {})}, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True, **({} if n % 2 == 0 else {"said_to": WHOM[n // 6 % len(WHOM)]})}})
+                    said = {"words": f"made-up words number {n}", "called": {"open": False}, "opened": "person"}
+                    lines.append({"t": "hearing/line", "at": wall + 20, "b": {"line": line, "final": True, "start_us": now_us - 1_500_000, **said}})
+                    called, whom = ({"open": True, "why": "name"}, None) if n % 2 == 0 else ({"open": False}, WHOM[n // 6 % len(WHOM)])
+                    lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": called, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True, **({"said_to": whom} if whom else {})}})
+                    comes({"kind": "heard", "at_us": now_us, "since_us": now_us - 1_500_000, "ref": line, "heard": said, "judged": called, "call": {"kind": "start"}, "to_the_lamp": n % 2 == 0, **({"said_to": whom} if whom else {})})
                 n += 1
-            if ms < 90_000 and ms % 5000 == 0:
-                # Its own first acts find no room, as others talk: what it wanted to say, or a skill, waits for it.
-                for step in range(ms // 3000 + 2):
-                    lines.append({"t": "act/progress", "at": wall + 60, "b": {"id": f"{OWN}-{step}-0", "status": "stopped", "kind": "speech", "what": "talk", "cause": f"{OWN}-{step}", "why": "others_talk", "began": False, "at_us": now_us + 60_000, "took_ms": 10}})
+            if ms < 300_000 and ms % 5000 == 0:
+                # How its own first acts ended. Every other one found no room, as others talk: what it wanted to say, or a skill, waits for it.
+                for step in range(ms // 4000 + 3):
+                    for ask, sort, what in ((f"{OWN}-{step}-0", "speech", "talk"), (f"{OWN}-{step}-fits-0", "skill", "made-up-skill")):
+                        ended = {"status": "stopped", "why": "others_are_talking", "began": False} if step % 2 else {"status": "done"}
+                        lines.append({"t": "act/progress", "at": wall + 60, "b": {"id": ask, "kind": sort, "what": what, "cause": ask[:-2], "at_us": now_us + 60_000, "took_ms": 10, **ended}})
             ms += 1000
     return lines, plan
 
@@ -226,6 +241,24 @@ def told(folder):
         print("  ", line[:180])
 
 
+def without(begins, folder, copied):
+    """The record in `copied`, without the lines that begin with `begins`."""
+    copied = pathlib.Path(copied)
+    copied.mkdir(parents=True)
+    gone = 0
+
+    def cut(value):
+        nonlocal gone
+        if isinstance(value, str) and begins in value:
+            kept = [line for line in value.split("\n") if not line.strip().startswith(begins)]
+            gone += value.count("\n") + 1 - len(kept)
+            return "\n".join(kept)
+        return {k: cut(one) for k, one in value.items()} if isinstance(value, dict) else [cut(one) for one in value] if isinstance(value, list) else value
+    for path in sorted(pathlib.Path(folder).glob("day.*.jsonl")):
+        (copied / path.name).write_text("".join(json.dumps(cut(json.loads(line))) + "\n" for line in path.read_text().splitlines()))
+    print(f"{gone} lines taken out that begin with {begins!r}")
+
+
 def write(folder):
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -235,7 +268,7 @@ def write(folder):
     (folder / "waits.txt").write_text("\n".join(WAITS) + "\n")
     finds = ["them they look made-up tired", "thing a made-up cup", "who somebody made up"]
     (folder / "found.txt").write_text("".join(f"{WALL + ms} {finds[n % 3]}\n" for n, ms in enumerate(range(45_000, lines[-1]["at"] - WALL, 300_000))))
-    (folder / "skills.txt").write_text("made-up-skill\nanother-skill\n")
+    (folder / "skills.txt").write_text("made-up-skill: slow quick\nanother-skill\n")
     print(f"{len(plan)} turns, {len(lines)} lines, {(lines[-1]['at'] - lines[0]['at']) / 60_000:.0f} min")
 
 
@@ -251,12 +284,21 @@ def test():
     assert shapes('  - 12 s ago: "abc"\nIt is N') == {'- N s ago: "…"', "It is N"}
     with tempfile.TemporaryDirectory(prefix="each-fact-once-") as folder:
         write(folder)
+        row = {"what": "part", "is": "p", "text": "one\nYour eyes: on it\ntwo"}
+        (pathlib.Path(folder) / "day.1.jsonl").write_text(json.dumps(row) + "\n")
+        without("Your eyes:", folder, folder + "/copy")
+        assert json.loads((pathlib.Path(folder) / "copy/day.1.jsonl").read_text())["text"] == "one\ntwo"
+    heard = [one["b"] for one in lines if one["t"] == "hearing/line"]
+    last = [one["b"] for one in lines if one["t"] == "world/state"][-1]["happened"]["entries"]
+    assert not any("until_us" in one for one in heard) and [one["n"] for one in last] == sorted({one["n"] for one in last}) and last[-1]["n"] > 800
     print("ok", len(plan), "turns")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", nargs="?")
+    parser.add_argument("copied", nargs="?")
+    parser.add_argument("--without")
     parser.add_argument("--told", action="store_true")
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
@@ -264,6 +306,8 @@ def main():
         return test()
     if not args.folder:
         parser.error("FOLDER, please")
+    if args.without:
+        return without(args.without, args.folder, args.copied)
     return told(args.folder) if args.told else write(args.folder)
 
 

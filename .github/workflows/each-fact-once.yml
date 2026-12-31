@@ -8,8 +8,8 @@ permissions:
   contents: read
 env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
-  TODAY: 7ff3e74e14830e5e4f4683667c0dc25ef0d415cb
-  TRAIN: f98a54a73dd7bcd011ba6c1cbf5a050db40e50ab
+  TODAY: 1f13cbfccb5b4d23aca794707b3c3cb115a14ade
+  TRAIN: 10702a1780141ee3a131940484126e8d19dcb3fe
 jobs:
   replay:
     runs-on: ubuntu-24.04
@@ -53,7 +53,7 @@ jobs:
             target/debug/pai-thought replay made/record.jsonl --waits made/waits.txt --answers made/answers.jsonl --skills made/skills.txt --found made/found.txt --record "out/$n" > "said-$n.txt" 2>&1 &
           done
           wait
-          tail -c 5000 said-1.txt
+          tail -n 1 said-1.txt | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(k, len(v) if k == "failed" else json.dumps(v)[:400], set(v) if k == "failed" else "") for k, v in d.items()]'
           ls -l out/1 out/2
       - uses: actions/upload-artifact@v4
         with:
@@ -88,6 +88,12 @@ jobs:
           echo "::group::the lines themselves (all made up)"
           head -c 60000 "$RUNNER_TEMP/each.txt"
           echo "::endgroup::"
+          for begins in "Your eyes:" "You keep this until" "Your light"; do
+            echo "::group::the train without the lines that begin with '$begins': it has to be seen"
+            python3 -B -I "$tool" --without "$begins" record-TRAIN/1 "$RUNNER_TEMP/less-$(echo "$begins" | tr -dc a-zA-Z)"
+            python3 -B -I "$same" record-TODAY/1 "$RUNNER_TEMP/less-$(echo "$begins" | tr -dc a-zA-Z)"; echo "exit $?"
+            echo "::endgroup::"
+          done
           for which in TODAY TRAIN; do
             echo "::group::every kind of line, $which"
             python3 -B -I "$tool" --told "record-$which/1"
