@@ -133,14 +133,6 @@ impl Piece {
     }
 }
 
-/// What the journal says of a piece read only because of the mends on trial.
-struct Silent {
-    only: &'static str,
-    talk: bool,
-    before_ms: u64,
-    over_voice: bool,
-}
-
 /// What a reading tells the loop.
 enum Heard {
     First(Told),
@@ -148,8 +140,6 @@ enum Heard {
     ItsName(u64, Read, bool),
     /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
     Named(String, Read, Piece),
-    /// The same as the two mends on trial would have read it, where that differs: the journal alone is told.
-    Silently(String, Read, Piece, Silent),
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
@@ -1041,27 +1031,6 @@ impl Ear {
                         self.lines.named(&of);
                     }
                 }
-                // Nobody is called by it. Its line's id, by which the day's record says what came of that line without it.
-                Heard::Silently(of, read, piece, silent) => {
-                    self.readings.retain(|reading| reading.line != line);
-                    let (came, stands) = (came_of(&read), self.stands(&of));
-                    let Silent {
-                        only,
-                        talk,
-                        before_ms,
-                        over_voice,
-                    } = silent;
-                    let talk = if talk { "in a talk" } else { "no talk" };
-                    let voice = if over_voice {
-                        "over the lamp's voice"
-                    } else {
-                        "not over its voice"
-                    };
-                    log(&format!(
-                        "the name's piece, silent: {of} {came}, only by {only}, {talk}, {before_ms} ms of speech before it, {voice}, its line {stands}, {}",
-                        piece.took()
-                    ));
-                }
                 Heard::ItsName(hearing, read, calls) => {
                     self.readings.retain(|reading| reading.line != line);
                     self.services.asleep.its_name_read(hearing, read);
@@ -1519,24 +1488,8 @@ impl Ear {
             Some(true) => NameHeard::BEFORE_US,
             _ => NameHeard::SAID_BEFORE_US,
         };
-        let today = !(self.turn).spoke_before(first_us.saturating_sub(before_us));
-        // On trial, journal only: the first sign comes when most of "Hey Lamp" is said, so only what was said before the piece is taken
-        // for somebody else's; and the piece is read by the room's own reader in a talk too.
-        let mended = !(self.turn).spoke_before(first_us.saturating_sub(NameHeard::BEFORE_US));
-        let (by, reader) = self.reader();
-        let talk = by != self.services.by;
-        if !today {
-            not_read("words before it");
-        }
-        let only = match (today, talk) {
-            (true, false) => None,
-            (true, true) => Some("the reader's mend"),
-            (false, false) => Some("the Hey's mend"),
-            (false, true) => Some("both mends"),
-        };
-        let only = only.filter(|_| mended);
-        if !today && only.is_none() {
-            return;
+        if (self.turn).spoke_before(first_us.saturating_sub(before_us)) {
+            return not_read("words before it");
         }
         let at = |at_us: u64| {
             usize::try_from(at_us.saturating_sub(self.began_us) * 16 / 1_000).unwrap_or(usize::MAX)
@@ -1549,26 +1502,10 @@ impl Ear {
             samples: piece.len(),
             asked: Instant::now(),
         };
-        if let Some(only) = only {
-            let silent = Silent {
-                only,
-                talk,
-                before_ms: self.turn.spoken_us(0, first_us) / 1_000,
-                over_voice: self.lamp_us > self.began_us,
-            };
-            let (of, service) = (line.clone(), self.services.live.clone());
-            self.reads_by_itself(
-                format!("silent-{first_us}"),
-                service,
-                piece.clone(),
-                move |words| Heard::Silently(of, words, took, silent),
-            );
-        }
-        if today {
-            self.reads_by_itself(format!("name-{first_us}"), reader, piece, move |words| {
-                Heard::Named(line, words, took)
-            });
-        }
+        let (_, reader) = self.reader();
+        self.reads_by_itself(format!("name-{first_us}"), reader, piece, move |words| {
+            Heard::Named(line, words, took)
+        });
     }
 
     /// Whether what came of a line's piece still finds the line.
