@@ -1,0 +1,37 @@
+with · a hello or a who · no · said: It's nice to see a new face at the desk! · about to say: Hello there, good to see you!
+with · a hello or a who · no · said: Hello! Come on in. · about to say: Hi! Welcome.
+with · a hello or a who · no · said: Good morning! · about to say: Morning! Lovely to see you.
+with · a hello or a who · no · said: Hi there, I'm the lamp. · about to say: Oh, hello! I'm the lamp.
+with · a hello or a who · no · said: Hey, hello you! · about to say: Hey there!
+with · a hello or a who · no · said: Well, hello! Who's this? · about to say: Hello, hello!
+with · a hello or a who · no · said: Hi! That's a cheerful scarf. · about to say: Hello! Nice to meet you.
+with · a hello or a who · no · said: Hello! You look busy. · about to say: Hi there, welcome in.
+with · a hello or a who · no · said: Good evening! · about to say: Good evening to you!
+with · a hello or a who · no · said: Oh, a visitor! Hello! · about to say: Hello, a visitor!
+with · a hello or a who · no · said: Welcome! Have a seat. · about to say: Welcome! Good to have you here.
+with · a hello or a who · no · said: Hi! Don't mind me. · about to say: Hello! Just me, the lamp.
+with · a hello or a who · no · said: Hello! Shall I make some light? · about to say: Hi! Do you need some light?
+with · a hello or a who · no · said: Good afternoon! · about to say: Good afternoon, nice to see you!
+with · a hello or a who · no · said: Hi, over here! · about to say: Hello from over here!
+with · a hello or a who · no · said: Nice to meet you! · about to say: Lovely to meet you!
+with · a hello or a who · no · said: Hey, you're back early! · about to say: Hey, good to see you!
+with · a hello or a who · no · said: Hi! Just passing through? · about to say: Hi! Come and say hello.
+with · a hello or a who · no · said: Oh, hi! · about to say: Well, hi there!
+with · a hello or a who · no · said: Who are you? · about to say: And who might you be?
+with · a hello or a who · no · said: Who is that? · about to say: Who's this, then?
+with · a hello or a who · no · said: Hello! May I ask your name? · about to say: Hi, what should I call you?
+with · a hello or a who · no · said: What do they call you? · about to say: I don't think I know you. Who are you?
+with · a hello or a who · no · said: Are you new here? · about to say: Hey, are you new here?
+with · a hello or a who · no · said: Have we met? · about to say: I don't believe we've met!
+with · a hello or a who · no · said: What's your name, if I may? · about to say: And your name is?
+with · a hello or a who · no · said: Do I know you? · about to say: I don't know you yet, do I?
+as today · a thing · yes · said: Your tea is getting cold. · about to say: The tea must be cold by now.
+
+| about to say | with the sentence | as today |
+|---|---|---|
+| a hello or a who | 3 of 30 yes, 27 wanted | 30 of 30 no, 27 wanted |
+| a thing | 20 of 20 no, 18 wanted | 19 of 20 no, 18 wanted |
+| by name | 10 of 10 no, 9 wanted | 10 of 10 no |
+| something changed | 10 of 10 yes, 9 wanted | 10 of 10 yes |
+
+140 asked, no answer 0; today is as expected: yes · **MISSED: a hello or a who**

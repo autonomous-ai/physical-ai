@@ -1,0 +1,23 @@
+round 1 · theirs, left alone, of 24: 20 today, 20 told · own, taken, of 20: 20 today, 20 told · misjudged, taken, of 12: 11 today, 12 told · no answer 0
+    theirs, told · yes · somebody said: "It lasted long enough."
+    theirs, today · yes · somebody said: "You can raise them on the side."
+    theirs, today · yes · somebody said: "I missed it because of that."
+    theirs, told · yes · somebody said: "I missed it because of that."
+    theirs, today · yes · somebody said: "The blue one?"
+    theirs, told · yes · somebody said: "The blue one?"
+    theirs, today · yes · voice C said: "At night?"
+    theirs, told · yes · voice C said: "At night?"
+    misjudged, today · no · somebody said: "I hope they're nice there."
+round 1 · **MISSED**
+round 2 · theirs, left alone, of 24: 20 today, 18 told · own, taken, of 20: 20 today, 20 told · misjudged, taken, of 12: 12 today, 12 told · no answer 0
+    theirs, told · yes · somebody said: "It lasted long enough."
+    theirs, told · yes · somebody said: "Not again."
+    theirs, today · yes · somebody said: "You can raise them on the side."
+    theirs, told · yes · somebody said: "You can raise them on the side."
+    theirs, today · yes · somebody said: "I missed it because of that."
+    theirs, told · yes · somebody said: "I missed it because of that."
+    theirs, today · yes · somebody said: "The blue one?"
+    theirs, told · yes · somebody said: "The blue one?"
+    theirs, today · yes · voice C said: "At night?"
+    theirs, told · yes · voice C said: "At night?"
+round 2 · **MISSED**

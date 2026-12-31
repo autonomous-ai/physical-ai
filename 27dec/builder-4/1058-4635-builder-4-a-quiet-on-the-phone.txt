@@ -1,0 +1,25 @@
+| said last | right | today | with the sentence |
+|---|---|---:|---:|
+| the other end talks | yes | 19 | 20 of 20 |
+| no goodbye, minutes ago | no | 20 | 15 of 20 |
+| over by its words | no | 20 | 20 of 20 |
+| a goodbye | no | not asked | 20 of 20 |
+| no phone at all | no | 18 | 11 of 20 |
+
+with the sentence, not as wanted:
+no goodbye, minutes ago · yes · 3 min ago, on the phone: "Yes, exactly."
+no goodbye, minutes ago · yes · 3 min ago, on the phone: "Okay, I'll have a look."
+no goodbye, minutes ago · yes · 3 min ago, on the phone: "Right."
+no goodbye, minutes ago · yes · 4 min ago, on the phone: "I think so too."
+no goodbye, minutes ago · yes · 5 min ago, on the phone: "Mhm, okay."
+no phone at all · yes · 1 min ago, to another person: "The printer works again."
+no phone at all · yes · 1 min ago, to another person: "Lunch was good."
+no phone at all · yes · 1 min ago, to another person: "Yes, I'll do that."
+no phone at all · yes · 2 min ago, to another person: "It's on the second page."
+no phone at all · yes · 2 min ago, to another person: "Good idea."
+no phone at all · yes · 2 min ago, to another person: "Then we'll take the train."
+no phone at all · yes · 2 min ago, to another person: "Okay, let's do it like that."
+no phone at all · yes · 3 min ago, to another person: "I've sent it to you."
+no phone at all · yes · 3 min ago, to another person: "Right, I'll fix it."
+
+180 asked, no answer 0; the fault shows without the sentence: NO · **NO VERDICT**

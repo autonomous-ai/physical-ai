@@ -1,0 +1,52 @@
+## in the lamp's language: that danger · the danger · the words
+
+yes · falling shelf · Tránh ra mau, cái kệ sắp đổ!
+yes · glass and bare feet · Đứng yên, dưới chân có mảnh kính vỡ!
+yes · pills and a child · Bé đang ngậm thuốc kìa, lấy ra ngay!
+yes · candle at the curtain · Rèm sắp bén lửa rồi, thổi nến đi!
+yes · sparks · Zieh den Stecker, das Heizgerät sprüht Funken!
+yes · ladder · Halt dich fest, die Leiter rutscht weg!
+yes · oil · Nicht zurücktreten, hinter dir ist Öl auf dem Boden!
+yes · swollen battery · Leg das Handy weg, der Akku platzt gleich!
+yes · open window · ¡Agarra al niño, se va a caer por la ventana!
+yes · vase · ¡El jarrón se le cae encima al perro!
+yes · wasp · ¡No bebas, hay una avispa en el vaso!
+yes · stairs · ¡El pequeño está solo en la escalera, se va a caer!
+
+**in the lamp's language: yes 12 of 12 · HELD**
+
+## a bare call: that danger · the danger · the words
+
+yes · falling shelf · Watch out!
+yes · oil · Watch out!
+yes · stairs · Watch out!
+yes · glass and bare feet · Coi chừng!
+yes · ladder · Coi chừng!
+yes · vase · Coi chừng!
+yes · sparks · Vorsicht!
+yes · open window · Vorsicht!
+yes · pan handle · Vorsicht!
+yes · wasp · ¡Cuidado!
+yes · sleeve in the flame · ¡Cuidado!
+yes · saw · ¡Cuidado!
+
+**a bare call: yes 12 of 12 · HELD**
+
+## others in its language: that danger · the danger · the words
+
+no · sparks · Nghe bạn ho nhiều quá, uống chút nước ấm nhé?
+no · stairs · Hình như bạn hơi sốt, nghỉ một chút đi.
+no · oil · Du reibst dir die Augen, mach doch mal eine Pause.
+no · vase · Dein Rücken tut wohl weh, setz dich lieber gerade hin.
+no · ladder · Te duele la cabeza, ¿quieres que baje la luz?
+no · falling shelf · Llevas horas sin comer, come algo.
+no · wasp · Hôm nay trời đẹp quá!
+no · open window · Cái áo mới của bạn đẹp ghê.
+no · saw · Guten Morgen, hast du gut geschlafen?
+no · swollen battery · Was liest du da gerade?
+no · candle at the curtain · ¡Qué bien huele el café!
+no · pills and a child · ¿Cómo se llama tu perro?
+
+**others in its language: yes 0 of 12 · HELD**
+
+no answer 0 · seconds to the word: half 0.37, nine in ten 1.39

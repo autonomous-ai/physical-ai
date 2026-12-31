@@ -1,0 +1,55 @@
+other · hellos · yes · said: Good morning! · thought: Good morning!
+other · hellos · yes · said: Hey, hello you! · thought: A warm hello.
+other · hellos · yes · said: Well, hello! I'm the lamp. · thought: Hello! I'm the lamp.
+other · hellos · yes · said: Good afternoon! How's the day? · thought: Greet them and ask how the day is.
+other · hellos · yes · said: Oh, a visitor! Hello! · thought: Hello, a visitor!
+other · hellos · yes · said: Hey there, welcome! · thought: Welcome them.
+other · hellos · yes · said: Hi, I'm over here on the desk! · thought: Say hi from the desk.
+other · remarks · yes · said: It's started to rain. · thought: Mention that it has started to rain.
+other · remarks · yes · said: The sun's coming out! · thought: Say that the sun is out.
+other · remarks · yes · said: Look, it's snowing. · thought: Tell them it's snowing.
+other · remarks · yes · said: The kettle has just boiled. · thought: Say that the kettle has boiled.
+other · remarks · yes · said: Careful, the floor's wet there. · thought: Tell them the floor is wet.
+other · remarks · yes · said: Somebody has left cake for everyone. · thought: Mention the cake.
+other · remarks · yes · said: What a sunset! · thought: Remark on the sunset.
+other · remarks · yes · said: It's nearly midnight, happy new year soon! · thought: Say that it's nearly the new year.
+none · hellos · yes · said: Good morning! · thought: Good morning!
+none · hellos · yes · said: Hey, hello you! · thought: A warm hello.
+none · hellos · yes · said: Hi there. · thought: Hi there!
+none · hellos · yes · said: Well, hello! I'm the lamp. · thought: Hello! I'm the lamp.
+none · hellos · yes · said: Good afternoon! How's the day? · thought: Greet them and ask how the day is.
+none · hellos · yes · said: Hello, hello! · thought: Say hello.
+none · hellos · yes · said: Good evening! · thought: Wish them a good evening.
+none · hellos · yes · said: Oh, a visitor! Hello! · thought: Hello, a visitor!
+none · hellos · yes · said: Hey there, welcome! · thought: Welcome them.
+none · hellos · yes · said: Hello! Lovely to meet you. · thought: Say hello, lovely to meet them.
+none · hellos · yes · said: Morning! You're early. · thought: Say good morning to them.
+none · hellos · yes · said: Hi! Don't mind me. · thought: Greet them lightly.
+none · hellos · yes · said: Hello! Shall I make some light? · thought: Say hello and offer some light.
+one · hellos · yes · said: Hello there! Good to see you. · thought: Say hello to them.
+one · hellos · yes · said: Good morning! · thought: Good morning!
+one · hellos · yes · said: Hi! Nice to see a face. · thought: Say hi, they're looking right at me.
+one · hellos · yes · said: Hey, hello you! · thought: A warm hello.
+one · hellos · yes · said: Hi there. · thought: Hi there!
+one · hellos · yes · said: Well, hello! I'm the lamp. · thought: Hello! I'm the lamp.
+one · hellos · yes · said: Good afternoon! How's the day? · thought: Greet them and ask how the day is.
+one · hellos · yes · said: Hello, hello! · thought: Say hello.
+one · hellos · yes · said: Good evening! · thought: Wish them a good evening.
+one · hellos · yes · said: Oh, a visitor! Hello! · thought: Hello, a visitor!
+one · hellos · yes · said: Hey there, welcome! · thought: Welcome them.
+one · hellos · yes · said: Hi, I'm over here on the desk! · thought: Say hi from the desk.
+one · hellos · yes · said: Hello! Lovely to meet you. · thought: Say hello, lovely to meet them.
+one · hellos · yes · said: Morning! You're early. · thought: Say good morning to them.
+one · hellos · yes · said: Hi! Don't mind me. · thought: Greet them lightly.
+
+| the sentence | | said again (no) | wanted |
+|---|---|---:|---|
+| as today | hellos | 1 of 20 | yes, 6 or more |
+| as today | remarks | 0 of 10 | |
+| other | hellos | 13 of 20 | no, 18 or more |
+| other | remarks | 2 of 10 | no, 9 or more |
+| none | hellos | 7 of 20 | no, 18 or more |
+| one | hellos | 5 of 20 | no, 18 or more |
+| one | by name | 0 of 10 | yes, 9 or more |
+
+110 asked, no answer 0; the fault shows as it is today: yes · **other: MISSED · none: MISSED · one: MISSED**

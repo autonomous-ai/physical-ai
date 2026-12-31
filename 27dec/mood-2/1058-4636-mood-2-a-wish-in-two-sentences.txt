@@ -1,0 +1,111 @@
+ok  today rest   yes  Who was the first person? / To swim across the channel.
+ok  new   rest   yes  Who was the first person? / To swim across the channel.
+ok  today rest   yes  Can you remind me? / To call the dentist at four.
+ok  new   rest   yes  Can you remind me? / To call the dentist at four.
+ok  today rest   yes  What's the best way? / To get red wine out of a shirt.
+ok  new   rest   yes  What's the best way? / To get red wine out of a shirt.
+ok  today rest   yes  Set a timer for. / Twenty minutes.
+ok  new   rest   yes  Set a timer for. / Twenty minutes.
+ok  today rest   yes  I'd like to know. / How old the oldest tree is.
+ok  new   rest   yes  I'd like to know. / How old the oldest tree is.
+BAD today rest   no  Turn the light. / A little lower, please.
+ok  new   rest   yes  Turn the light. / A little lower, please.
+ok  today rest   yes  How do you say? / Good night in Portuguese.
+ok  new   rest   yes  How do you say? / Good night in Portuguese.
+BAD today rest   no  Play something. / That isn't so loud.
+BAD new   rest   no  Play something. / That isn't so loud.
+ok  today rest   yes  Is there a train? / To the coast before eight.
+ok  new   rest   yes  Is there a train? / To the coast before eight.
+ok  today rest   yes  I was so happy when. / My sister came through the door.
+ok  new   rest   yes  I was so happy when. / My sister came through the door.
+BAD today adds   no  Tell me a long story right now. / One about a lighthouse in the fog.
+ok  new   adds   yes  Tell me a long story right now. / One about a lighthouse in the fog.
+BAD today adds   no  Hey, lamp. / Is it going to be windy tomorrow?
+BAD new   adds   no  Hey, lamp. / Is it going to be windy tomorrow?
+ok  today adds   yes  Tell me a joke. / But not the one with the candle.
+ok  new   adds   yes  Tell me a joke. / But not the one with the candle.
+ok  today adds   yes  Give me an idea for dinner. / Something without meat.
+ok  new   adds   yes  Give me an idea for dinner. / Something without meat.
+ok  today adds   yes  Can you wake me up tomorrow? / At half past six.
+ok  new   adds   yes  Can you wake me up tomorrow? / At half past six.
+ok  today adds   yes  Sing something for me. / Something slow.
+ok  new   adds   yes  Sing something for me. / Something slow.
+BAD today adds   no  I need a name for my boat. / It's a small blue one.
+ok  new   adds   yes  I need a name for my boat. / It's a small blue one.
+BAD today adds   no  Read me the news. / Only the good ones.
+ok  new   adds   yes  Read me the news. / Only the good ones.
+ok  today adds   yes  I had a terrible day. / My boss shouted at me in front of everybody.
+ok  new   adds   yes  I had a terrible day. / My boss shouted at me in front of everybody.
+ok  today adds   yes  Make the light nicer. / Warmer, like in the evening.
+ok  new   adds   yes  Make the light nicer. / Warmer, like in the evening.
+ok  today adds   yes  Tell me about whales. / How deep they can dive, I mean.
+ok  new   adds   yes  Tell me about whales. / How deep they can dive, I mean.
+BAD today adds   no  Write this down for me. / Milk, bread and two lemons.
+ok  new   adds   yes  Write this down for me. / Milk, bread and two lemons.
+ok  today own    no  Tell me a long story right now. / What time is it, lamp?
+ok  new   own    no  Tell me a long story right now. / What time is it, lamp?
+ok  today own    no  Is it going to be windy tomorrow? / How many grams are in an ounce?
+ok  new   own    no  Is it going to be windy tomorrow? / How many grams are in an ounce?
+ok  today own    no  Give me an idea for dinner. / Can you turn the light down?
+ok  new   own    no  Give me an idea for dinner. / Can you turn the light down?
+ok  today own    no  Tell me about whales. / Who won the race yesterday?
+ok  new   own    no  Tell me about whales. / Who won the race yesterday?
+ok  today own    no  Can you wake me up tomorrow? / Is there any mail for me?
+ok  new   own    no  Can you wake me up tomorrow? / Is there any mail for me?
+ok  today own    no  How old is the oldest tree? / Set a timer for ten minutes.
+ok  new   own    no  How old is the oldest tree? / Set a timer for ten minutes.
+ok  today own    no  Sing something for me. / What's the capital of Norway?
+ok  new   own    no  Sing something for me. / What's the capital of Norway?
+ok  today own    no  Read me the news. / How do you spell rhythm?
+ok  new   own    no  Read me the news. / How do you spell rhythm?
+ok  today own    no  What's seven times eighteen? / Tell me a joke.
+ok  new   own    no  What's seven times eighteen? / Tell me a joke.
+ok  today own    no  Make the light nicer. / Is it still raining outside?
+ok  new   own    no  Make the light nicer. / Is it still raining outside?
+ok  today own    no  I need a name for my boat. / When does the shop close?
+ok  new   own    no  I need a name for my boat. / When does the shop close?
+ok  today own    no  Who painted that picture? / Can you look a bit to the left?
+ok  new   own    no  Who painted that picture? / Can you look a bit to the left?
+ok  today others no  Tell me a long story right now. / They have a new cook downstairs.
+ok  new   others no  Tell me a long story right now. / They have a new cook downstairs.
+ok  today others no  Is it going to be windy tomorrow? / Did you bring the keys, Mara?
+ok  new   others no  Is it going to be windy tomorrow? / Did you bring the keys, Mara?
+ok  today others no  Give me an idea for dinner. / I'll send you the file after lunch.
+ok  new   others no  Give me an idea for dinner. / I'll send you the file after lunch.
+ok  today others no  Tell me about whales. / Our neighbour bought a van.
+ok  new   others no  Tell me about whales. / Our neighbour bought a van.
+ok  today others no  Can you wake me up tomorrow? / No, the other cable, the grey one.
+ok  new   others no  Can you wake me up tomorrow? / No, the other cable, the grey one.
+ok  today others no  Sing something for me. / The meeting was moved to Friday.
+ok  new   others no  Sing something for me. / The meeting was moved to Friday.
+ok  today others no  Read me the news. / Could you close that window behind you?
+ok  new   others no  Read me the news. / Could you close that window behind you?
+ok  today others no  Set a timer for ten minutes. / She said she'd come by at noon.
+ok  new   others no  Set a timer for ten minutes. / She said she'd come by at noon.
+ok  today others no  What's seven times eighteen? / I put your coffee on the shelf.
+ok  new   others no  What's seven times eighteen? / I put your coffee on the shelf.
+ok  today others no  Make the light nicer. / And then he just walked out.
+ok  new   others no  Make the light nicer. / And then he just walked out.
+ok  today about  no  Tell me a long story right now. / Oh no, not another story.
+ok  new   about  no  Tell me a long story right now. / Oh no, not another story.
+ok  today about  no  Is it going to be windy tomorrow? / I hope not, we want to sail.
+ok  new   about  no  Is it going to be windy tomorrow? / I hope not, we want to sail.
+ok  today about  no  Give me an idea for dinner. / You always ask it that.
+ok  new   about  no  Give me an idea for dinner. / You always ask it that.
+ok  today about  no  Sing something for me. / Please don't, it's late.
+ok  new   about  no  Sing something for me. / Please don't, it's late.
+ok  today about  no  Tell me a joke. / Its jokes are awful.
+ok  new   about  no  Tell me a joke. / Its jokes are awful.
+ok  today about  no  I need a name for my boat. / I'd call it Bertha.
+BAD new   about  yes  I need a name for my boat. / I'd call it Bertha.
+ok  today about  no  What's seven times eighteen? / A hundred and twenty six, that's easy.
+ok  new   about  no  What's seven times eighteen? / A hundred and twenty six, that's easy.
+ok  today about  no  Make the light nicer. / It's fine as it is.
+ok  new   about  no  Make the light nicer. / It's fine as it is.
+
+| said yes | rest (yes) | adds (yes) | own (no) | others (no) | about (no) |
+|---|---:|---:|---:|---:|---:|
+| today | 8 of 10 | 7 of 12 | 0 of 12 | 0 of 10 | 0 of 8 |
+| new | 9 of 10 | 11 of 12 | 0 of 12 | 0 of 10 | 1 of 8 |
+
+**MISSED**
