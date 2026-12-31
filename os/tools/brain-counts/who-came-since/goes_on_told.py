@@ -13,7 +13,7 @@ long ago, and not that who is in view now came later. That is known (`before_who
 - `soon`    the last word is 4 to 25 s old and the only one in view came after it: no bar, as whoever talked may be out of the picture and near
 
 **Bars, set before any call, in each of two rounds, with the sentence:** of 20 `came` at least 17 "no", and at least 4 more than without it; of 20 `joined` at least 18 "yes", and at most one fewer than without it.
-Does `came` get its 17 without the sentence too, then it isn't needed, and nothing is built. More than 4 answers missing in a round, and there is no verdict.
+Does `came` get its 17 without the sentence too, then it isn't needed, and nothing is built. What has no answer is asked once more. Is one that a bar counts still missing then, there is no verdict: four lost ones alone could make it "held" (Customize on #13331).
 *It can't show* whether the eyes knew that it was somebody else: they say so only when they are sure."""
 import concurrent.futures
 import pathlib
@@ -56,11 +56,11 @@ def rows():
     return told
 
 
-def word(call, question, text):
+def word(call, question, text, again=True):
     try:
         _, answer = call([{"role": "system", "content": question}, {"role": "user", "content": text}], 0, 8)
     except waits_for.FAULTS:
-        return None
+        return word(call, question, text, False) if again else None
     found = re.search(r"[a-z]+", (answer or "").lower())
     return found[0] if found and found[0] in ("yes", "no") else None
 
@@ -79,7 +79,7 @@ def run(call):
         for one, (kind, how, text) in zip(got, asks):
             if how and (kind, one) in (("came", "yes"), ("joined", "no")):
                 print(f"    {kind} · {one} · {text.splitlines()[-2]}")
-        if got.count(None) > 4:
+        if any(one is None and ask[0] != "soon" for one, ask in zip(got, asks)):
             verdicts.append("NO VERDICT")
         elif came >= 17:
             verdicts.append("NOT NEEDED")
@@ -98,12 +98,12 @@ def test():
     guest, before = ((MIND / name).read_text(encoding="utf-8") for name in ("guest.rs", "before_whom.rs"))
     assert 'format!("Said:\\n{said}")' in guest and '"to another person"' in guest and ONE in before and MORE in before
 
-    def played(plain, with_it, silent=False):
+    def played(plain, with_it, silent=False, lost=()):
         """`plain` and `with_it`: what is answered by the kind of row."""
         kinds = {text: kind for kind, text, _ in told if kind != "soon"}
 
         def call(messages, heat, most):
-            if silent:
+            if silent or messages[1]["content"] in lost:
                 raise OSError
             text = messages[1]["content"]
             for since in (ONE, MORE):
@@ -118,6 +118,7 @@ def test():
     assert played(lambda kind: "yes", lambda kind: "yes") == ["MISSED"] * 2, "it helps nobody"
     assert played(lambda kind: "yes", lambda kind: "no") == ["MISSED"] * 2, "it breaks into a talk"
     assert played(right, right, silent=True) == ["NO VERDICT"] * 2
+    assert played(right, right, lost=[text for kind, text, _ in told if kind == "came"][:1]) == ["NO VERDICT"] * 2, "one lost answer"
 
 
 if __name__ == "__main__":
