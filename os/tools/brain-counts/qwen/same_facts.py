@@ -391,6 +391,8 @@ def main():
     told = [questions(folder) for folder in given.records]
     firsts = [min((at for its in one.values() for at, _ in its), default=0) for one in told]
     zeros = firsts[:1] * 2
+    if not given.since and abs(firsts[1] - firsts[0]) > NEAR_S * 1000:
+        sys.exit("the two records begin at different times: say when the same hour or film began in each, --from HH:MM:SS.S HH:MM:SS.S")
     if given.since:
         zeros = []
         for first, clock in zip(firsts, given.since):
