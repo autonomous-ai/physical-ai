@@ -1,0 +1,18 @@
+b33b992302, after_cut.py, played lists of 28 to 31 Dec
+
+150 scripted plays of 28 to 31 December; 138 read, 12 without the topics it needs (7 have no whole bus, 5 a bus without a voice line)
+cut 228 | more than 25 characters heard 146 | other person 7 | other reason 5 | unknown 2
+25 or fewer heard, by somebody speaking, a next reply heard within 20 s: 60 | next within 20 s, not known to be heard: 1 | next later than 20 s or none: 7 | list ended within 20 s: 1
+
+The nine, read by hand on this Mac. "heard" in characters, times in s from the cut.
+| list | case | asked for | heard | what of it got across | sounded later | lost |
+|---|---|---|---:|---|---|---|
+| t1230d-loud12-many | 02 | a sum | 25 | the question said back, not the number | no | YES |
+| t1230s-among-30 | 10 | a sum | 1 | nothing | no | YES |
+| t1228-timers | talking-02 | a timer of 25 s | 5 | nothing | the ring itself, 23 s later | no |
+| t1230p-loud12-many | 11 | something about an animal | 7 | nothing | told whole, by 38.5 s | no |
+| t1230e-among-30 | 21 | a name | 23 | the name | - | no |
+| t1231m-among-30 | 13 | a number | 17 | the number | - | no |
+| t1229f-far | 20 | a story, then "stop" | 11 | a beginning | no; they had said stop | no |
+| t1231d-yes-and-behind | behind-02 | a light, one step more | 22 | the words, not that a step was made | the same words, 66 s later | unknown |
+| t1230s-soft15q-b | 12 | not asked by the script | 15 | a beginning | the list ends 1 s later | unknown |
