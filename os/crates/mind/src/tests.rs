@@ -27847,8 +27847,8 @@ async fn a_danger_goes_on_behind_a_forget_and_the_forgotten_line_does_not() {
         let asked = asks
             .iter()
             .position(|ask| ask.1.contains("Is there somebody here it is for?"));
-        // Beside a danger three more go out in the same breath.
-        let behind = &asks[asked.unwrap() + 4..];
+        // Beside a danger two more go out in the same breath.
+        let behind = &asks[asked.unwrap() + 3..];
         assert!(behind.iter().any(|ask| ask.1.contains("What to say: ")));
         let told = behind
             .iter()
