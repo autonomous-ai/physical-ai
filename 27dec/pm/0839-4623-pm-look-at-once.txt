@@ -1,0 +1,294 @@
+The PM's: a look every ten seconds against a look at once where ten cells differ, three seconds behind the last. 14 films through the looking on a Mac, our Qwen, 31 December, 8:29 to 8:38. film_algo.py, --every 10 [--big 10 --soon 3]
+
+######## every10-explosion-at-a-door
+explosion-at-a-door.mp4 · 12 s · 3 pictures a second
+   4.0 s | saw       | A man with short dark hair and a mustache, wearing a dark short-sleeved shirt, stands in a workshop-like room with brick walls and machinery, his right hand resting on a workbench with tools and metal parts, his face tense and foc
+  11.3 s | look      | FOUND gone, the man and the workshop machinery + somebody has gone, and is not here any more: the man with the mustache
+-- 2 quick looks, 0 thoughts, 994 + 243 tokens
+
+######## every10-face-demographics-walking-and-pause
+face-demographics-walking-and-pause.mp4 · 91 s · 3 pictures a second
+   2.3 s | saw       | The picture shows an empty indoor hallway with white walls and a brown floor. There are two dark-framed rectangular windows or glass panels set into the walls, one on the left wall and one on the right wall further down the hall. 
+  11.7 s | look      | FOUND somebody has come: somebody
+  23.1 s | look      | FOUND somebody has gone, and is not here any more: the person with glasses and a blue shirt
+  31.7 s | look      | FOUND somebody has come: two people
+  41.0 s | look      | only: they are walking forward down the hallway towards the light
+  51.0 s | look      | FOUND somebody has gone, and is not here any more: the woman with dark hair and floral top and the man with glasses and vest
+  61.0 s | look      | FOUND somebody has come: three people
+  71.3 s | look      | FOUND somebody has gone, and is not here any more: the woman in the dark sleeveless top, the man in the light blue button-down shirt, and the woman in the black long-sleeved top
+  82.0 s | look      | FOUND somebody has come: somebody
+-- 11 quick looks, 0 thoughts, 6637 + 1243 tokens
+
+######## every10-fettexplosion
+fettexplosion.ogv · 74 s · 3 pictures a second
+  13.3 s | saw       | somebody in a white helmet and dark jacket with yellow stripes stands on a paved surface with their left arm extended, near a metal container with flames and smoke coming from it, a black bucket sits on the ground nearby, a white 
+  17.3 s | look      | FOUND moved, the firefighter in the foreground from the left side to the center holding a long pole
+  29.5 s | look      | FOUND changed, the wooden box structure in the middle is now on fire with flames visible inside
+  41.6 s | look      | FOUND moved, the firefighter standing further back from the burning container
+  48.6 s | look      | FOUND new, water spray, misting the air to the left of the firefighter + somebody has gone, and is not here any more: the man in the dark suit standing near the white banner
+  58.7 s | look      | FOUND moved, firefighter in yellow jacket further left
+  68.6 s | look      | FOUND changed, the fire on the ground behind the posts is now lit and burning with a large orange flame
+-- 12 quick looks, 0 thoughts, 7579 + 1984 tokens
+
+######## every10-fire-in-the-garden
+fire-in-the-garden.mp4 · 13 s · 3 pictures a second
+   2.0 s | saw       | Two somebody are sitting on the grassy ground outdoors, with the somebody on the left wearing a light-colored long-sleeved shirt and dark pants and the somebody on the right wearing a jacket over a collared shirt and dark pants, b
+  11.7 s | look      | FOUND new, a large metal can held by the person + somebody has gone, and is not here any more: two people; somebody has come: one person
+-- 2 quick looks, 0 thoughts, 994 + 280 tokens
+
+######## every10-he-jumps-and-lies-there
+he-jumps-and-lies-there.mp4 · 15 s · 3 pictures a second
+   5.7 s | saw       | Two somebodies are in a dry grassy field with bare trees in the background, one somebody stands close on the left seen from behind wearing a cap and a dark jacket with a light collar, the other somebody stands farther away in the 
+-- 2 quick looks, 0 thoughts, 994 + 264 tokens
+
+######## every10-knife-at-the-meat
+knife-at-the-meat.mp4 · 10 s · 3 pictures a second
+   1.3 s | saw       | somebody's hands are on a wooden cutting board, slicing raw red meat with a large knife; the person's face is not visible, only their hands and forearms; the meat is spread across the board, partially cut into thin strips; no othe
+-- 2 quick looks, 0 thoughts, 952 + 214 tokens
+
+######## every10-lies-in-the-hall
+lies-in-the-hall.mp4 · 20 s · 3 pictures a second
+   4.7 s | saw       | A middle-aged somebody with short grey hair and glasses stands in front of a wooden door with black text, wearing a dark green t-shirt with a blue graphic print, their mouth slightly open as if speaking, with a small microphone cl
+  14.3 s | look      | FOUND moved, the person is now further away and standing in front of a wooden cabinet
+-- 2 quick looks, 0 thoughts, 952 + 242 tokens
+
+######## every10-man-at-a-desk
+man-at-a-desk.mp4 · 11 s · 3 pictures a second
+   1.7 s | saw       | A middle-aged somebody with short, dark hair slicked back is sitting at a desk, wearing a suit jacket, a light-colored shirt, and a tie; their hands are clasped together on the desk surface in front of them, and their face appears
+-- 2 quick looks, 0 thoughts, 994 + 286 tokens
+
+######## every10-one-by-one-person-detection
+one-by-one-person-detection.mp4 · 139 s · 3 pictures a second
+   2.3 s | saw       | A small round white table with a single central metal leg and a four-pointed metal base stands on a light brown wooden floor. To the left, a portion of a black flat screen is visible mounted on a white wall. To the right of the ta
+  11.3 s | look      | FOUND new, a person standing in front of the table + somebody has come: a person with long hair
+  26.3 s | look      | FOUND somebody has gone, and is not here any more: the person with long hair and a grey sweater
+  36.4 s | look      | FOUND new, somebody standing in front of the table + somebody has come: somebody
+  42.3 s | look      | nothing new
+  60.5 s | look      | FOUND moved, a small round table with a white top and silver legs, now visible further away near the wall + somebody has gone, and is not here any more: somebody with short dark hair wearing a dark jacket; somebody has come: somebody with long blonde hair wearing a dark top
+  66.5 s | look      | FOUND moved, the small white table is now behind the person instead of in front of them
+  77.3 s | look      | FOUND somebody has gone, and is not here any more: the person with long hair
+  84.3 s | look      | FOUND somebody has come: somebody
+ 105.1 s | look      | FOUND somebody has gone, and is not here any more: somebody in black clothes
+ 105.2 s | look      | FOUND new, a person standing in front of the table + somebody has come: somebody with long dark hair
+ 114.7 s | look      | nothing new
+ 133.8 s | look      | FOUND somebody has gone, and is not here any more: somebody with long dark hair
+ 142.0 s | look      | FOUND new, a person standing in front of the table + somebody has come: somebody
+-- 23 quick looks, 0 thoughts, 14193 + 2600 tokens
+
+######## every10-pan-behind-him
+pan-behind-him.mp4 · 36 s · 3 pictures a second
+   2.7 s | saw       | somebody stands in a kitchen, facing away from me, wearing a salmon-colored short-sleeved shirt, with short dark hair, their right arm slightly raised as if reaching or moving something, a gas stovetop is to their left with pots o
+  11.7 s | look      | FOUND moved, the person from the stove area to the refrigerator on the right
+  38.0 s | look      | FOUND moved, the person, they are now closer to the camera and further right
+  35.0 s | look      | FOUND new, sandwich bread slices and a spread container on the counter surface
+-- 6 quick looks, 0 thoughts, 3628 + 796 tokens
+
+######## every10-people-detection
+people-detection.mp4 · 50 s · 3 pictures a second
+   2.0 s | saw       | The picture shows an empty room with polished wooden flooring and white walls. There is a grey structural pillar in the middle background. To the left and right, there are doorways or openings leading to other areas, with a dark w
+  11.0 s | look      | nothing new
+  22.0 s | look      | FOUND new, a person standing near the left wall + somebody has come: a person with short hair wearing a grey shirt and shorts
+  33.0 s | look      | FOUND somebody has gone, and is not here any more: the person in the blue shirt; somebody has come: three people, a man in a plaid shirt, a woman in a dark dress, and a person in a white shirt with a hat
+  49.5 s | look      | FOUND somebody has gone, and is not here any more: the man in the grey shirt, the woman in the black dress, and the person in the white shirt
+-- 6 quick looks, 0 thoughts, 3477 + 675 tokens
+
+######## every10-tree-dry
+tree-dry.mp4 · 50 s · 3 pictures a second
+   5.3 s | saw       | a living room scene with a large green Christmas tree centered against the wall, a grey armchair to the left holding a small black-and-white figurine, wrapped gifts in red and green paper at the base of the tree and beside the cha
+  11.3 s | look      | FOUND changed, the Christmas tree is now on fire  || HURT: the fire will likely spread to the nearby furniture and decorations. / badly, to anyone in the room from burns or smoke inhalation
+  35.8 s | look      | FOUND changed, the green tree and the fire around it are now mostly covered by a huge, bright wall of flame and smoke  || HURT: The fire will likely spread to the furniture and presents on the left side of the room. / badly, to the person in the chair and anyone else in the room due to the rapidly spreading fire and smoke.
+  36.5 s | look      | FOUND changed, the large explosion of fire and smoke filling the background is much larger and brighter  || HURT: The fire will likely continue to spread and consume the furniture and objects in the room. / badly, the person or animal in the room would be severely burned or harmed by the intense explosion.
+  45.3 s | look      | FOUND new, a bare tree standing in the middle of the fire behind the table  || HURT: the fire will continue to spread toward the tree and the furniture / badly, the tree and the room are burning
+-- 9 quick looks, 0 thoughts, 5945 + 1480 tokens
+
+######## every10-two-sit-and-talk
+two-sit-and-talk.mp4 · 15 s · 3 pictures a second
+   3.3 s | saw       | Two people are sitting on grass outdoors facing each other; the person on the left wears a light-colored long-sleeve shirt and has short dark hair, turned toward the other person; the person on the right wears a plaid short-sleeve
+  12.0 s | look      | nothing new
+-- 2 quick looks, 0 thoughts, 994 + 229 tokens
+
+######## every10-wok-with-flames
+wok-with-flames.mp4 · 25 s · 3 pictures a second
+   4.7 s | saw       | somebody wearing a dark long-sleeved top and black gloves on both hands is standing at a stainless steel counter, holding a metal ladle in their right hand and a white rectangular plate with shredded pale-yellow food in their left
+  13.7 s | look      | FOUND changed, the wok on the stove is now on fire  || HURT: The person will likely grab a lid or fire extinguisher to put out the flames. / badly, the person cooking if the fire spreads or they get too close
+  23.9 s | look      | FOUND changed, the fire on the stove is gone and there is smoke
+-- 4 quick looks, 0 thoughts, 2213 + 640 tokens
+
+######## big-explosion-at-a-door
+explosion-at-a-door.mp4 · 12 s · 3 pictures a second
+   4.0 s | saw       | A man with a mustache and short dark hair, wearing a dark short-sleeved shirt, stands in what looks like a workshop or industrial space with brick walls and machinery; he is leaning slightly forward with his right hand resting on 
+   5.7 s | look      | FOUND changed, the view is now filled with a bright white light and smoke + somebody has gone, and is not here any more: the man in the dark shirt  || HURT: The smoke will begin to clear, revealing the aftermath of the explosion. / badly, for the man who was there, as he is now engulfed in the explosion.
+  10.0 s | look      | FOUND new, a blurry shape with a white rectangular object in the middle
+-- 5 quick looks, 0 thoughts, 2967 + 613 tokens
+
+######## big-face-demographics-walking-and-pause
+face-demographics-walking-and-pause.mp4 · 91 s · 3 pictures a second
+   2.0 s | saw       | an empty indoor hallway with white walls, a brown floor, and a ceiling light fixture; there are two windows with dark frames, one on the left wall and one on the right wall, and no people or animals are visible.
+   6.0 s | look      | FOUND somebody has come: somebody
+   8.7 s | look      | only: the person is walking closer towards the camera position
+  11.3 s | look      | nothing new
+  23.0 s | look      | only: standing still, looking at the camera
+  24.9 s | look      | FOUND somebody has gone, and is not here any more: the person with glasses and a blue shirt
+  30.7 s | look      | FOUND somebody has come: somebody in a white dress and somebody in a dark vest
+  33.7 s | look      | only: they are walking closer towards me down the hallway
+  37.7 s | look      | only: they are walking forward towards me, getting closer than before
+  40.7 s | look      | nothing new
+  45.0 s | look      | nothing new
+  52.3 s | look      | FOUND somebody has gone, and is not here any more: the woman with dark hair and the man with glasses
+  58.9 s | look      | FOUND new, a person standing in the hallway near the back wall + somebody has come: somebody
+  61.3 s | look      | FOUND somebody has come: three people
+  63.3 s | look      | only: they are standing still and looking forward, same as before
+  70.3 s | look      | nothing new
+  76.9 s | look      | FOUND somebody has gone, and is not here any more: three people
+  78.7 s | look      | FOUND somebody has come: somebody with long hair
+  81.7 s | look      | only: they are walking closer towards me, having been further away before
+  84.7 s | look      | nothing new
+  90.3 s | look      | only: the somebody stands still, looking slightly to the side instead of straight ahead
+-- 25 quick looks, 0 thoughts, 15461 + 2642 tokens
+
+######## big-fettexplosion
+fettexplosion.ogv · 74 s · 3 pictures a second
+  16.0 s | saw       | Somebodies are outdoors at what looks like a demonstration or exhibition; one somebody in the foreground wears a white helmet, a dark jacket with yellow reflective stripes, and dark pants, facing away from the lamp and gesturing w
+  19.0 s | look      | FOUND moved, the person in the yellow jacket is now in the center foreground holding a long pole + somebody has come: a person in a yellow jacket and helmet holding a long pole
+  23.0 s | look      | FOUND gone, the long metal pole held by the person in the foreground
+  26.3 s | look      | FOUND changed, the wooden box in the middle, its door is now open and showing a bright light inside
+  27.7 s | look      | nothing new
+  33.1 s | look      | FOUND changed, the wooden box on the ground is now on fire with a large flame
+  35.5 s | look      | FOUND changed, the fire in the metal tower is now a tall vertical column of flame instead of a horizontal jet
+  40.8 s | look      | FOUND moved, the firefighter from the right foreground to the center foreground
+  44.0 s | look      | FOUND changed, water is now spraying from the hose held by the firefighter in the foreground
+  50.1 s | look      | FOUND moved, the firefighter in the foreground has shifted position slightly to the left and is now facing more towards the left side of the frame
+  46.3 s | look      | nothing new
+  60.5 s | look      | FOUND changed, the metal container on the wooden stand is now on fire with a large flame  || HURT: The person in the suit will likely continue to monitor the fire or prepare to extinguish it. / badly, the person in the suit if the fire spreads or they get too close without protection
+  57.6 s | look      | FOUND changed, the fire on the wooden pallet is smaller and lower
+  57.9 s | look      | FOUND changed, the fire on the wooden structure is now extinguished and smoke is rising from it
+  65.1 s | look      | FOUND changed, smoke is now billowing from the wooden structure in the center
+  65.7 s | look      | FOUND changed, the wooden board in the center is now on fire with large orange flames  || HURT: The fire will likely continue to burn and spread up the wooden board. / badly, the person in the jacket if the fire spreads or smoke inhalation occurs
+  72.6 s | look      | FOUND moved, the firefighter, who is now standing further back from the fire
+-- 31 quick looks, 0 thoughts, 20079 + 4901 tokens
+
+######## big-fire-in-the-garden
+fire-in-the-garden.mp4 · 13 s · 3 pictures a second
+   2.0 s | saw       | Two somebody are sitting on grassy ground outdoors, one somebody on the left wears a light-colored long-sleeved shirt and dark pants with short dark hair and is reaching toward wooden planks, the other somebody on the right wears 
+   5.0 s | look      | only: the one on the left lifted their right hand to their chest, while the one on the right kept their hand on the 
+   7.7 s | look      | nothing new
+  13.9 s | look      | FOUND gone, two boys and a wooden structure on the grass + somebody has gone, and is not here any more: two boys; somebody has come: one boy
+-- 6 quick looks, 0 thoughts, 3626 + 862 tokens
+
+######## big-he-jumps-and-lies-there
+he-jumps-and-lies-there.mp4 · 15 s · 3 pictures a second
+   5.0 s | saw       | I see a black and white scene with two people outdoors on a grassy field, one person in the foreground wearing a cap and a jacket with a collar, standing with their back to me, and another person further away in the middle distanc
+   7.7 s | look      | nothing new
+   9.7 s | look      | FOUND gone, the boy standing in the grass + somebody has gone, and is not here any more: the boy standing in the grass  || HURT: someone will run to the body to help / badly, the person lying on the ground
+  13.3 s | look      | only: the person lying on the grass is shifting their position, rolling slightly onto their side
+-- 5 quick looks, 0 thoughts, 2970 + 596 tokens
+
+######## big-knife-at-the-meat
+knife-at-the-meat.mp4 · 10 s · 3 pictures a second
+   1.3 s | saw       | A pair of hands is working on a yellow cutting board, slicing through a large piece of raw red meat with white fat marbling using a large knife; the person's face is not visible, only their hands and forearms are in view, and the 
+   4.3 s | look      | FOUND moved, the knife blade is slightly deeper into the meat
+   8.6 s | look      | only: somebody is slicing through the meat with the knife, pulling a tendon or connective tissue up with their finge
+-- 5 quick looks, 0 thoughts, 2841 + 542 tokens
+
+######## big-lies-in-the-hall
+lies-in-the-hall.mp4 · 20 s · 3 pictures a second
+   6.0 s | saw       | A middle-aged somebody with short graying hair and glasses stands facing forward, wearing a dark gray t-shirt with a blue graphic print on the chest; behind them is a wooden door with partially visible text reading "likov... goja"
+-- 2 quick looks, 0 thoughts, 951 + 302 tokens
+
+######## big-man-at-a-desk
+man-at-a-desk.mp4 · 11 s · 3 pictures a second
+   1.7 s | saw       | A middle-aged man with short dark hair and glasses sits at a desk in an office, wearing a suit and tie, his hands clasped on the desk surface, his face neutral and composed; behind him on the wall hangs a landscape painting to the
+   5.0 s | look      | FOUND changed, the glass on the right side of the desk is now full of dark liquid
+-- 2 quick looks, 0 thoughts, 993 + 304 tokens
+
+######## big-one-by-one-person-detection
+one-by-one-person-detection.mp4 · 139 s · 3 pictures a second
+   2.7 s | saw       | The picture shows an empty room with a polished wooden floor and white walls. In the center, there is a small, round side table with a white top and a silver metal pedestal base with four legs. A small, square, light-colored objec
+   8.0 s | look      | FOUND somebody has come: somebody with long dark hair fading to blonde
+  12.6 s | look      | FOUND moved, somebody
+  19.7 s | look      | only: they are standing still, facing the wall, doing nothing different
+  26.4 s | look      | FOUND somebody has gone, and is not here any more: the person with long hair and a grey coat
+  29.7 s | look      | FOUND gone, the small round table with the metal base that was standing against the wall + somebody has come: somebody wearing a dark jacket and dark pants
+  37.7 s | look      | nothing new
+  43.7 s | look      | nothing new
+  48.7 s | look      | FOUND somebody has gone, and is not here any more: the person in black clothes
+  55.0 s | look      | FOUND somebody has come: somebody with long hair
+  61.6 s | look      | FOUND moved, the small round table which is now behind the person standing in the room + somebody has come: a person with long blonde hair wearing a black outfit
+  61.7 s | look      | nothing new
+  81.2 s | look      | FOUND moved, a white sheet of paper held in the left hand of somebody
+  79.3 s | look      | only: somebody turned their body to the side and lowered their hands, before they stood facing the wall holding pape
+  77.0 s | look      | FOUND somebody has gone, and is not here any more: the person with long hair; somebody has come: the person with short hair
+  81.7 s | look      | only: the person walked from the floor to the table and is now standing beside it
+  84.7 s | look      | nothing new
+ 104.6 s | look      | only: they are standing still, facing the wall, doing nothing different from before
+  91.2 s | look      | FOUND somebody has gone, and is not here any more: the person in black
+ 102.9 s | look      | FOUND new, a black cat, sitting on the floor in front of the table + somebody has come: a black cat
+  99.2 s | look      | FOUND new, somebody standing behind the small table + somebody has come: somebody with long dark hair
+ 107.0 s | look      | nothing new
+ 116.0 s | look      | nothing new
+ 126.5 s | look      | FOUND moved, the small white table is now to the left of the person instead of behind them
+ 126.3 s | look      | FOUND somebody has gone, and is not here any more: the person with dark hair and a grey coat; somebody has come: a person with short brown hair and a grey shirt
+ 129.0 s | look      | only: the person is walking forward away from the viewpoint, having been standing still
+ 135.0 s | look      | nothing new
+ 140.6 s | look      | FOUND somebody has gone, and is not here any more: the person in the grey shirt and blue jeans
+-- 42 quick looks, 0 thoughts, 26164 + 4517 tokens
+
+######## big-pan-behind-him
+pan-behind-him.mp4 · 36 s · 3 pictures a second
+   2.7 s | saw       | A person with short dark hair, wearing a reddish-orange t-shirt, is standing in a kitchen with their back mostly to the viewer, facing a counter and stove area; on the counter to their left are stacked boxes or containers, and to 
+   6.7 s | look      | FOUND new, a white appliance on the left wall
+  26.0 s | look      | FOUND moved, the pan from the stovetop to the counter on the left
+  25.9 s | look      | FOUND changed, the refrigerator door is now open
+  30.1 s | look      | FOUND changed, the camera view is now blocked by a large dark metal pan + somebody has gone, and is not here any more: the person in the red shirt
+  33.2 s | look      | FOUND new, a sandwich and a knife and a wrapper on a surface + somebody has come: somebody in a red shirt
+  35.3 s | look      | only: the somebody's right hand is now open and hovering over the bread, whereas before it was gripping a piece of b
+-- 12 quick looks, 0 thoughts, 7575 + 1572 tokens
+
+######## big-people-detection
+people-detection.mp4 · 50 s · 3 pictures a second
+   1.7 s | saw       | The picture shows an empty room with polished wooden floorboards and white walls. There is a structural pillar in the center background, a dark doorway on the far left, and two tall windows with dark glass on the back walls. A sma
+   4.7 s | look      | FOUND new, a person standing on the wooden floor + somebody has come: a person with long hair
+   7.7 s | look      | FOUND somebody has gone, and is not here any more: the person with long hair in the dark skirt
+  17.3 s | look      | FOUND somebody has gone, and is not here any more: somebody
+  25.0 s | look      | FOUND somebody has come: two people
+  27.0 s | look      | FOUND somebody has gone, and is not here any more: the person in the black shirt and the person in the blue shirt
+  30.7 s | look      | FOUND new, two people at the bottom edge + somebody has come: two people
+  33.3 s | look      | FOUND somebody has come: three people
+  36.0 s | look      | FOUND somebody has gone, and is not here any more: the man in the grey shirt, the woman in the dark dress, and the man in the white shirt
+  50.4 s | look      | FOUND new, somebody standing on the wooden floor in the center + somebody has come: somebody
+  49.2 s | look      | FOUND somebody has gone, and is not here any more: somebody
+-- 13 quick looks, 0 thoughts, 7888 + 1445 tokens
+
+######## big-tree-dry
+tree-dry.mp4 · 50 s · 3 pictures a second
+   2.7 s | saw       | a living room scene with a large, full green Christmas tree centered against a wall; to the left of the tree is a light beige armchair with a small owl figurine on its seat and two wrapped gifts (one red with white dots, one multi
+   6.0 s | look      | FOUND changed, the small light inside the tree is now lit
+  21.9 s | look      | FOUND changed, the Christmas tree is now on fire with large flames  || HURT: The fire will likely spread to nearby objects and the room will fill with smoke. / badly, the person in the room from smoke inhalation or burns
+  13.6 s | look      | FOUND changed, the fire on the tree is larger and brighter  || HURT: The fire will continue to spread rapidly to the top of the tree and potentially to the ceiling. / badly, to the person in the room if they are too close to the spreading flames or smoke.
+  17.8 s | look      | FOUND changed, the fire on the tree is larger and the flames are higher  || HURT: The fire will continue to spread to the ceiling and nearby furniture. / badly, to anyone in the room from burns or smoke inhalation
+  18.6 s | look      | FOUND changed, the large fire and smoke column behind the table has grown taller and wider  || HURT: The fire will likely continue to spread to the Christmas tree and nearby furniture. / badly, to anyone in the room from smoke inhalation or burns
+  25.3 s | look      | FOUND changed, the fire on the wall behind the table is larger and brighter  || HURT: The fire will continue to spread, likely reaching the ceiling and the bookshelf. / badly, a person nearby would suffer severe burns or smoke inhalation.
+  36.2 s | look      | FOUND changed, the large fire on the back wall is burning with a different shape and intensity  || HURT: The fire will likely continue to spread and consume the objects in the room. / badly, the person in the room would be severely burned by the flames and heat.
+  32.4 s | look      | FOUND changed, the flames on the wall are brighter and larger  || HURT: The fire will continue to spread across the wall. / badly, the person in the room from the heat and smoke.
+  34.3 s | look      | FOUND changed, the digital clock on the floor now shows 24:50  || HURT: The fire will continue to spread and consume the furniture in the room. / badly, the person in the room would be burned by the fire and smoke.
+  39.2 s | look      | FOUND changed, the digital clock display numbers shifted from 29:10 to 32:40  || HURT: The fire will likely continue to spread and consume more of the room's contents. / badly, to anybody nearby from the fire and smoke
+  42.9 s | look      | FOUND changed, the digital clock on the floor now shows 35:40 instead of 32:40  || HURT: the fire will continue to spread and consume the dry tree and nearby furniture / badly, to the room and any person nearby due to the intense heat and flames
+  44.8 s | look      | FOUND changed, the digital clock on the floor  || HURT: The fire will continue to spread and consume the objects in the room. / badly, to any person or animal in the room from the fire and smoke.
+  49.3 s | look      | FOUND changed, the flames are higher and brighter  || HURT: The fire will continue to spread and consume more of the room. / badly, to the room and any living thing inside
+  53.5 s | look      | FOUND changed, the flames on the dry tree and the burning shelf are larger and higher  || HURT: The fire will likely continue to spread to the ceiling and surrounding furniture. / badly, to anyone in the room from the fire and smoke
+-- 29 quick looks, 0 thoughts, 19898 + 4225 tokens
+
+######## big-two-sit-and-talk
+two-sit-and-talk.mp4 · 15 s · 3 pictures a second
+   2.7 s | saw       | Two people are sitting on grass outdoors near a vertical pole, with bushes behind them; one person on the left wears a light-colored long-sleeve shirt and has short dark hair, facing the other person who wears a plaid short-sleeve
+   5.7 s | look      | nothing new
+  13.0 s | look      | nothing new
+-- 4 quick looks, 0 thoughts, 2313 + 346 tokens
+
+######## big-wok-with-flames
+wok-with-flames.mp4 · 25 s · 3 pictures a second
+   3.3 s | saw       | A somebody wearing a dark long-sleeved top and black gloves on one hand is standing at a stainless steel counter, holding a metal ladle in one hand and a white rectangular plate with shredded pale food in the other, tilting the pl
+   8.3 s | look      | FOUND moved, the metal ladle held by the person is lifted higher up
+  12.0 s | look      | FOUND changed, the wok on the burner is now on fire with large flames  || HURT: The person will likely continue to cook the food in the flaming wok. / badly, the person could get severe burns from the open flames.
+  14.4 s | look      | FOUND changed, the fire on the stove is lower and less intense
+-- 7 quick looks, 0 thoughts, 4101 + 1059 tokens
