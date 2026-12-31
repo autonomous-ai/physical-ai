@@ -670,6 +670,55 @@ def ask_of_skills(at_s, text):
     return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "system", "content": opening}, {"role": "user", "content": text}]}}
 
 
+def come_and_go_test():
+    def run(told=1, entries=1, view=1, comings=4):
+        r, news = Recording(), []
+        for n in range(comings):
+            for k, kind in enumerate(("face_came", "face_gone")):
+                at = 10 + n * 200 + k * 100
+                news.append({"n": 2 * n + k, "kind": kind, "ref": "a", "at_us": int(at * S)})
+                r.add(at, "world/events", {"kind": kind, "ref": "a", "at_us": int(at * S)}, source="world")
+                r.add(at, "world/state", {"people_in_view": 1 - k, "happened": {"entries": news + [dict(news[-1], n=90)] * (entries - 1)}}, source="world")
+                r.add(at + 1, "thought/step", {"id": f"t-{at}", "cause": "change", "actions": []}, source="thought")
+                r.add(at + 4, "thought/step", {"id": f"t-{at}-b", "cause": "clock", "actions": []}, source="thought")
+        say = lambda at, kind, ago, here: ask(at, f'A new moment (change).\nThe picture: {{"people_in_view":{here}}}\nEvents since the last moment:\n  - {ago} s ago: {kind} (a)\n')
+        rows = [say(e["at_us"] / S + 3 * again, e["kind"], 3 * again, view if e["kind"] == "face_came" else 0) for e in news for again in range(told)]
+        r.files = {"thought.jsonl": stream_asked(rows)}
+        return r.run("come-and-go", "--thought-asked", "{dir}/thought.jsonl")
+    expect("come-and-go: each once, and as many there in both passes", run(), 0, "PASS told-as-new-once")
+    expect("come-and-go: never told fails", run(told=0), 1, "FAIL told-as-new-once")
+    expect("come-and-go: told twice fails", run(told=2), 1, "FAIL told-as-new-once")
+    expect("come-and-go: twice in the world fails", run(entries=2), 1, "FAIL in-the-world-once")
+    expect("come-and-go: another number there fails", run(view=2), 1, "FAIL as-many-there")
+    expect("come-and-go: nearly nobody came fails", run(comings=1), 1, "FAIL came-and-went")
+
+
+def mind_anew_test():
+    def run(offers=1, runs=(45,), lit=(75,), blue=1, lives=4):
+        rows = [(24 + n, "voice/line", {"text": "Shall I look up small sofas for you?", "by": "lamp"}) for n in range(offers)]
+        rows += [(44, "voice/heard", {"text": "Hey Lamp, yes please.", "finished": True}), (74, "voice/heard", {"text": "Hey Lamp, make your light blue.", "finished": True})]
+        for at in runs:
+            rows += [(at + late, "mind/decision", {"id": f"d-{at}", "cause": "line", "said": True, "acts": [{"actor": "tasks", "verb": "run", "setting": "accepted"}]}) for late in (0, 2)]
+        rows += [(at, "mind/decision", {"id": f"d-{at}", "cause": "line", "said": True, "acts": [{"actor": "light", "verb": "light", "setting": "blue"}]}) for at in lit]
+        rows += [(47, "voice/line", {"text": "Okay, I'm on it.", "by": "lamp"})] + [(77 + n, "voice/line", {"text": "Blue it is.", "by": "lamp"}) for n in range(blue)]
+        r = Recording().world(4.0)
+        for at, topic, payload in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload)
+        for n in range(lives):
+            r.add(100 + n, "talk/state", {"open": False}, source="mind")
+            r.rows[-1]["header"]["boot"] = f"life-{n}"
+        return r.run("seam-mind-anew")
+    expect("seam-mind-anew: each once passes", run(), 0, "PASS run-on-the-yes")
+    expect("seam-mind-anew: never gone shows nothing and fails", run(lives=1), 1, "FAIL gone-three-times")
+    expect("seam-mind-anew: gone twice alone fails", run(lives=3), 1, "FAIL gone-three-times")
+    expect("seam-mind-anew: offered again fails", run(offers=2), 1, "FAIL offered-once")
+    expect("seam-mind-anew: begun without their yes fails", run(runs=(35,)), 1, "FAIL run-on-the-yes")
+    expect("seam-mind-anew: begun a second time fails", run(runs=(45, 66)), 1, "FAIL run-on-the-yes")
+    expect("seam-mind-anew: their yes lost fails", run(runs=()), 1, "FAIL run-on-the-yes")
+    expect("seam-mind-anew: lit a second time fails", run(lit=(75, 92)), 1, "FAIL blue-once")
+    expect("seam-mind-anew: answered a second time fails", run(blue=2), 1, "FAIL blue-answered-once")
+
+
 def note_scene(what=check.DAY_NOTE, about=None):
     """The day note is the only action left after the retired personal note is refused."""
     r = Recording().world(4.0)
@@ -5350,6 +5399,16 @@ def happened_test():
     expect("happened: what became of a line, told and then another, fails",
            run([became(became=answered), said, nod], [became(became={"answered": False}), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: what became of a line, told and gone again, fails", run([became(became=answered), said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
+    early, coming, failed = by(early="start"), by(again="coming"), by(again="not_read")
+    expect("happened: taken for a call before that was settled, said after it was told, passes", run([line, said, nod], [early, said, nod]), 0, "PASS happened-numbers")
+    expect("happened: that taken back fails", run([early, said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: or made another fails", run([early, said, nod], [by(early="stop"), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: with it another word changed fails", run([line, said, nod], [by(early="start", words="I need"), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: a second reading coming and then failed passes", run([line, said, nod], [coming, said, nod], [failed, said, nod]), 0, "PASS happened-numbers")
+    expect("happened: coming again once it failed fails", run([failed, said, nod], [coming, said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: a better reading that nobody read fails", run([line, said, nod], [by(again="better"), said, nod]), 1, "FAIL happened-numbers")
+    better = by(again="better", first_words="I need a focus")
+    expect("happened: a better reading, with the first words beside it, passes", run([dict(first, heard={**first["heard"], "again": "coming"}), said, nod], [better, said, nod], again="better"), 0, "PASS happened-numbers")
     expect("happened: who said a line, known after it was told, passes", run([line, said, nod], [ada, said, nod]), 0, "PASS happened-numbers")
     expect("happened: that nobody in view did, taken back and then a name, passes", run([by(unseen=True), said, nod], [line, said, nod], [ada, said, nod]), 0,
            "PASS happened-numbers")
@@ -6043,6 +6102,8 @@ def thought_laugh_test():
 
 
 def main():
+    come_and_go_test()
+    mind_anew_test()
     by_time_test()
 
     def unplug(repeat, warning="I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."):
@@ -6223,6 +6284,10 @@ def main():
     r = line_scene()
     r.add(1.1, "world/state", {"signals": {"turn": {"line": "Hey Lamp, what time is it?"}}})
     expect("line: words elsewhere in its signals fail", r.run("line"), 1, "FAIL no-words")
+    for part, passes in (("lines", True), ("turns", False), ("voice", False)):
+        r = line_scene()
+        r.add(1.1, "world/state", {"signals": {"steps": {part: [{"n": 1, "at_us": int(1.1 * S), "words": "Hey Lamp, what time is it?"}]}}})
+        expect(f"line: words in its steps' {part} (0.604)", r.run("line"), 0 if passes else 1, "PASS no-words" if passes else "FAIL no-words")
     r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")
