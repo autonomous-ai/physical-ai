@@ -16,7 +16,9 @@ StartLimitIntervalSec=0
 Type=simple
 User=pai
 Group=pai
-Slice=pai-parts.slice
+# The voice's slice: the name is hearing, and on a busy board the parts' slice gets a small share
+# of the two fast cores (keeper.md, "Slices and priorities").
+Slice=pai-voice.slice
 CPUAffinity=6 7
 Nice=5
 # camera/image's folder: only the units that read the camera see it (#10152).

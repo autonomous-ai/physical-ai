@@ -273,6 +273,12 @@ const CHANGED: &[(&str, &str, &str)] = &[
         " --least 0.9 --step-ms 10 --near 0.5 ",
         " --least 0.5 --step-ms 10 ",
     ),
+    // The name is hearing: it runs in the voice's slice (keeper.md, "Slices and priorities").
+    (
+        "product/pai-name.service",
+        "Slice=pai-parts.slice\n",
+        "# The voice's slice: the name is hearing, and on a busy board the parts' slice gets a small share\n# of the two fast cores (keeper.md, \"Slices and priorities\").\nSlice=pai-voice.slice\n",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater

@@ -576,6 +576,7 @@ fn the_voice_and_its_slices_keep_its_memory_from_reclaim() {
         "pai-hear.service",
         "pai-speak.service",
         "pai-stop.service",
+        "pai-name.service",
     ] {
         let unit = install::PRODUCT.iter().find(|(unit, _)| *unit == name);
         assert!(section(unit.unwrap().1, "Service").contains(&"Slice=pai-voice.slice"));
