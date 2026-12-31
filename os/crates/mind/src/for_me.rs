@@ -1239,14 +1239,34 @@ pub async fn finished_by_now(
     }
 }
 
-/// The caller's words in the exact reading hearing kept to cut. None while
-/// the caller may still be speaking. With no other words behind them they are theirs up to the last: hearing knows whether
-/// somebody goes on whom it can't make out.
+/// What the model makes of a line that others speak on in, once somebody may have called the lamp there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theirs {
+    /// Whoever called has finished, and these words are theirs: from the first up to, not with, the second.
+    Whole(u16, u16),
+    /// They called, and may still be speaking.
+    MayGoOn,
+    /// Nobody there called the lamp.
+    Nobodys,
+}
+
+impl Theirs {
+    /// The words to cut, once whoever called has finished. The hearing waits in the two other cases alike.
+    pub fn whole(self) -> Option<(u16, u16)> {
+        match self {
+            Self::Whole(from, to) => Some((from, to)),
+            Self::MayGoOn | Self::Nobodys => None,
+        }
+    }
+}
+
+/// The caller's words in the exact reading hearing kept to cut. With no other words behind them they are theirs up to the last: hearing
+/// knows whether somebody goes on whom it can't make out.
 pub async fn caller_words(
     model: &dyn Model,
     words: &[&str],
     position: pai_msgs::NameInLine,
-) -> Result<Option<(u16, u16)>, NoAnswer> {
+) -> Result<Theirs, NoAnswer> {
     #[derive(Deserialize)]
     struct Answer {
         theirs: String,
@@ -1298,13 +1318,15 @@ pub async fn caller_words(
     let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
         .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
     if !answer.finished && answer.theirs.trim().is_empty() {
-        return Ok(None);
+        eprintln!("pai-call: whose words they are: nobody's who called, by the model");
+        return Ok(Theirs::Nobodys);
     }
     let (from, to) = where_they_stand(&answer.theirs, words, at)?;
-    if !answer.finished {
-        return Ok(None);
-    }
-    Ok(u16::try_from(from).ok().zip(u16::try_from(to).ok()))
+    let whole = u16::try_from(from).ok().zip(u16::try_from(to).ok());
+    Ok(match whole.filter(|_| answer.finished) {
+        Some((from, to)) => Theirs::Whole(from, to),
+        None => Theirs::MayGoOn,
+    })
 }
 
 /// Where the `copied` words stand in `words`, by their letters and figures alone.
@@ -1531,7 +1553,7 @@ mod tests {
             ("", Err("other words")),
         ] {
             let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
-            let answer = caller_words(&*model, &words, name).await;
+            let answer = caller_words(&*model, &words, name).await.map(Theirs::whole);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(answer, theirs, "{copied}");
         }
@@ -1549,7 +1571,8 @@ mod tests {
         ] {
             let model = Scripted::new(vec![Turn::says(&[text])]);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-            assert_eq!(caller_words(&*model, &words, name).await, theirs, "{text}");
+            let answer = caller_words(&*model, &words, name).await;
+            assert_eq!(answer.map(Theirs::whole), theirs, "{text}");
         }
         let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
         assert!(caller_words(&*cut, &words, name).await.is_err());
@@ -1576,7 +1599,7 @@ mod tests {
                 let answer =
                     serde_json::json!({"theirs":"What's the weather, hey Lamp?", "finished":true});
                 let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-                let found = caller_words(&*model, &words, name).await;
+                let found = caller_words(&*model, &words, name).await.map(Theirs::whole);
                 assert_eq!(found, Ok(Some((1, 6))));
                 let asked = model.asked();
                 assert_eq!(asked.len(), 1);
@@ -1610,7 +1633,8 @@ mod tests {
                 after_words: of,
             };
             let model = Scripted::new(vec![Turn::says(&[r#"{"theirs":"","finished":false}"#])]);
-            assert_eq!(caller_words(&*model, &words, name).await, Ok(None));
+            let answer = caller_words(&*model, &words, name).await;
+            assert_eq!(answer, Ok(Theirs::Nobodys));
             assert!(
                 model.asked()[0].words.contains(told),
                 "{}",
@@ -1652,7 +1676,8 @@ mod tests {
             let words: Vec<_> = text.split_whitespace().collect();
             let answer = serde_json::json!({"theirs":copy, "finished":finished});
             let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-            assert_eq!(caller_words(&*model, &words, name).await, result);
+            let answer = caller_words(&*model, &words, name).await;
+            assert_eq!(answer.map(Theirs::whole), result);
         }
     }
 

@@ -525,6 +525,8 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        // As a bare code it read as a voice that had failed, and was said again. Why it was held stays with who held it.
+        quiet::HELD => Some("not said: it had to wait just now"),
         quiet::NOBODY => Some("not said: nobody is here it is for"),
         "their_turn" => {
             Some("not said: you had asked them something, and it was still theirs to answer")
@@ -904,6 +906,15 @@ fn on_a_call(bus: &Bus) -> bool {
     })
 }
 
+/// The act that has the head by the lamp's own idea, and since when. Not one that turns it to somebody, whoever's idea that was, nor what a person asked for: what it sees by those is news.
+fn own_head(act: &pai_msgs::ActNow) -> Option<(String, u64)> {
+    use pai_msgs::ActFrom::{Skill, Thought};
+    let held = act.head.now.as_ref()?;
+    let at_somebody = held.what.as_deref().is_some_and(stream::is_at_somebody);
+    let own = matches!(held.from, Thought | Skill) && held.asked_by.is_none() && !at_somebody;
+    own.then(|| (held.id.clone(), held.since_us))
+}
+
 /// The view from the newest world state and the online word.
 fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
@@ -923,6 +934,7 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
         let head = act.head.now.iter().chain(&act.head.waiting);
         view.head = Some((at_us, head.map(|held| held.id.clone()).collect()));
+        view.own_head = own_head(&act);
         // Its own are told by their words (`Stream::not_said_yet`).
         let own = pai_msgs::ActFrom::Thought;
         act.voice.waiting.retain(|held| held.from != own);
@@ -1267,6 +1279,9 @@ fn run(args: Args) -> Result<(), String> {
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
+        }
+        if args.seen_dir.is_some() {
+            stream = stream.told_by_looks_what_moved();
         }
         if let Some(picks) = &picks {
             stream = stream.picking_with(Arc::clone(picks));
@@ -1793,7 +1808,8 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         if let Some((ask, pictures, turned)) = describer.newly_asked() {
                             looks += 1;
-                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
+                            let differed = describer.differed();
+                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &differed, &view, now));
                         }
                     }
                     // Its answer is kept nowhere but in the day's record, so it needs no day of its own.
@@ -1818,9 +1834,7 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(new) = faces.taken() {
                 fresh.noticed(&new);
             }
-            if let Some(lies) = describer.lies() {
-                eprintln!("pai-thought: {lies}");
-            }
+            fresh.look_answered |= faces.model_answered();
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
@@ -1840,9 +1854,15 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                // Also of a place that shows the same.
+                fresh.looked_over.extend(describer.looked_over());
+                if let Some(at_us) = describer.sits_down() {
+                    fresh.sits_down(at_us);
+                }
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
+                fresh.look_answered |= describer.model_answered();
             }
             while let Ok((id, came)) = came.try_recv() {
                 let id: String = id;
@@ -1935,8 +1955,12 @@ fn run(args: Args) -> Result<(), String> {
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
+                    let noticed = pai_thought::back::Noticed {
+                        near: describer.near(),
+                        ..stream.noticed()
+                    };
                     if let Some(state) =
-                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        told_back.say(thinking.why(known), stream.attends(), noticed, now)
                         && let Err(error) = back.publish_json(now, &state)
                     {
                         eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
@@ -2173,6 +2197,44 @@ mod tests {
         ));
         assert!(!ready_for_jobs && asking.is_none());
         assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    /// Its head goes by its own idea, a thought's or a skill's; or for somebody, whom it turns to, also by its own wish, or who asked for it.
+    #[test]
+    fn whose_act_has_the_head() {
+        use pai_msgs::ActFrom::{App, Attention, Skill, Talk, Thought};
+        let plays = |from, asked_by: Option<&str>, what: &str| {
+            let held = pai_msgs::ActHeld {
+                id: "act-1".into(),
+                from,
+                kind: None,
+                asked_by: asked_by.map(str::to_owned),
+                cause: None,
+                what: Some(what.into()),
+                since_us: 7,
+                beat: None,
+            };
+            let mut act = pai_msgs::ActNow::default();
+            act.head.now = Some(held);
+            own_head(&act).is_some()
+        };
+        let has = |from, asked_by| plays(from, asked_by, "nod");
+        assert!(has(Thought, None) && has(Skill, None));
+        assert!(!has(Thought, Some("l-1")) && !has(Skill, Some("l-1")));
+        assert!(![Attention, Talk, App].iter().any(|from| has(*from, None)));
+        for what in ["aim_user", "look_at_face", "look"] {
+            assert!(
+                !plays(Thought, None, what) && !plays(Skill, None, what),
+                "{what}"
+            );
+        }
+        for what in ["aim_desk", "look_left", "fold", "drawn"] {
+            assert!(
+                plays(Thought, None, what) && plays(Skill, None, what),
+                "{what}"
+            );
+        }
+        assert_eq!(own_head(&pai_msgs::ActNow::default()), None);
     }
 
     /// Whoever decides what to do at a bang is told there that they don't want it to start, whoever of them it was.
@@ -2902,6 +2964,12 @@ mod tests {
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
+        // Held back while somebody is in need: told in words, and not why.
+        let mut held = Fresh::default();
+        let talk = ended("run-5-7", "voice", "talk", "dropped", Some("held"));
+        outcome_told(&talk, "run", 9, &mut held);
+        let told = held.did.pop().unwrap().went;
+        assert_eq!(told, "not said: it had to wait just now");
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
         for (ask, how, why, told) in [
             (
