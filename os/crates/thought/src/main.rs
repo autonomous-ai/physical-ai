@@ -267,7 +267,7 @@ struct Listed {
 impl Listed {
     /// Use the same pages for what the step sees and what it may start.
     /// A page does not need a "when" to be started by name, but one that reaches the owner's account
-    /// (`account`, contract 0.578) is the talk's, started with the person's line (record.md): started
+    /// (`account`, contract 0.578, [`pai_thought::fits::available`]) is the talk's, started with the person's line (record.md): started
     /// by the thinking it has no line, so `pai-control` refuses its read and its agent says it couldn't
     /// tell who asked (calendar and mail on the lamp, 31 Dec).
     fn from_reply(reply: &Value) -> Self {
@@ -283,7 +283,6 @@ impl Listed {
             .filter(|row| row["page"] == true)
             .filter_map(|row| serde_json::from_value(row.clone()).ok())
             .filter(pai_thought::fits::available)
-            .filter(|row: &pai_msgs::SkillListed| !row.account)
             .map(|row| {
                 let line = format!("- {}: {}", row.skill, row.does);
                 (row.skill, line)
