@@ -7457,6 +7457,8 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         work_privacy: Default::default(),
         wish_changes: Default::default(),
         wishes: Vec::new(),
+        waits_told: Vec::new(),
+        tells: Vec::new(),
         let_off: None,
         rest: None,
         work_read: None,
