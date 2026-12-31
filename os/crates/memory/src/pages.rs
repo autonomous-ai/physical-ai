@@ -25,7 +25,6 @@
 //! [`DIR`] is named so that no store ever takes it for a person: a person's
 //! directory is lowercase ([`crate::Person::new`]), and a forget of a person
 //! or of everyone walks only those.
-use pai_bus::Bus;
 use pai_local_time::{LocalTime, civil};
 use pai_msgs::memory_moment::{self, Moment};
 pub use pai_msgs::memory_note::one_line;
