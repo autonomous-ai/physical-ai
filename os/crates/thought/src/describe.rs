@@ -579,6 +579,8 @@ impl Senses {
 /// Describes the newest picture, one at a time.
 pub struct Describer {
     model: Arc<dyn Model>,
+    /// Whether the model has answered since [`Self::model_answered`] was last asked.
+    model_answered: bool,
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
@@ -621,6 +623,7 @@ impl Describer {
     pub fn new(model: Arc<dyn Model>) -> Self {
         Self {
             model,
+            model_answered: false,
             running: None,
             cost: Cost::default(),
             began_us: None,
@@ -983,12 +986,19 @@ impl Describer {
         None
     }
 
+    /// Whether the model has answered a look since this was last asked: not where a place showed nothing else and none was asked. It is the one the thoughts
+    /// ask, so the way to it is open ([`crate::stream::Fresh::look_answered`]).
+    pub fn model_answered(&mut self) -> bool {
+        std::mem::take(&mut self.model_answered)
+    }
+
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
         if let Some(unasked) = self.unasked.take() {
             return Some(unasked);
         }
         let answer = self.running.as_mut()?.call.taken()?;
+        self.model_answered |= answer.is_ok();
         if let Some(about) = self.running.as_ref()?.about.as_ref() {
             let running = self.running.as_ref()?;
             let took = (
@@ -1459,6 +1469,11 @@ mod tests {
         assert_eq!(gone, (vec![100], vec![110, 120]), "it overlooks that");
         let cost = describer.take_cost();
         assert_eq!((cost.asked, cost.same, cost.unasked), (5, 3, 8));
+        // That the model is there is told once behind its answers, and not of a place that was the same without asking it.
+        assert!(describer.model_answered() && !describer.model_answered());
+        let unasked = looks(&mut describer, 125..145, false, false).await;
+        assert_eq!(unasked, (vec![], vec![130, 140]));
+        assert!(!describer.model_answered());
         // Beside the picture it wrote down, as before.
         let asked = model.asked.lock().unwrap();
         assert!(asked[3].contains(&desk(80 * S, 2, true, None).data_url()));

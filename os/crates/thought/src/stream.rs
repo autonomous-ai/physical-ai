@@ -123,8 +123,8 @@ pub fn cause_name(cause: Cause) -> &'static str {
 }
 
 /// A failed step's wait before the next, doubling while failures run, so a relay that refuses
-/// or is down isn't asked once a second. It ends as the talk's model answers
-/// ([`Fresh::model_answered`]).
+/// or is down isn't asked once a second. It ends as the talk's model answers, or a look is
+/// ([`Fresh::model_answered`], [`Fresh::look_answered`]).
 pub const FAILED_WAIT: Duration = Duration::from_secs(5);
 /// The longest wait after failures in a row.
 pub const FAILED_WAIT_MOST: Duration = Duration::from_secs(60);
@@ -841,6 +841,9 @@ pub struct Fresh {
     /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
     /// a model is open again.
     pub model_answered: bool,
+    /// The model that the steps ask answered a look, or what somebody's face shows. A look that had just seen a fire waited up to a minute for the thought (Radio on #13270, 31 December). It
+    /// ends the wait of a step that failed before it. One that came while the step was under way ends none: looks go on beside each step, and a slow model would be asked without a pause.
+    pub look_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
     /// Where the head was sent since, each time it was said and when (`body/gaze_command`, contract 0.558): the look at a thing
@@ -6931,6 +6934,8 @@ impl Stream {
         self.keep_to_room();
         if fresh.model_answered {
             self.model_answered_us = Some(now_us);
+        }
+        if fresh.model_answered || fresh.look_answered {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
