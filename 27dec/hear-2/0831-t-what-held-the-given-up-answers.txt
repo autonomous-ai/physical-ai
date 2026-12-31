@@ -1,0 +1,41 @@
+11f98436d0, what_held_it.py, fifteen lists (answers numbered here instead of their ids)
+
+t1228-tv60c: NOT COUNTED, not in it: call/pause, hearing/turn
+14 lists, 340 answers to a line; given up before a word at the first try: 24
+
+| what held it | seconds in all | of 100 | the longest single piece | in how many a second and more at a stretch | that line was somebody else's in the end, seconds |
+|---|---:|---:|---:|---:|---:|
+| a call | 61.0 | 34 | 8.0 | 8 | 16.0 |
+| they speak | 78.7 | 43 | 5.1 | 11 | 33.3 |
+| a pause | 38.7 | 21 | 5.9 | 6 | 5.1 |
+| no word yet | 1.7 | 1 | 1.5 | 1 | 1.5 |
+| nothing | 1.4 | 1 | 0.4 | 0 |  |
+
+A pause or no word yet, a second and more at a stretch, of a line that was somebody else's: **1 of 24**
+
+| list | answer | a call | they speak | a pause | no word yet | nothing |
+|---|---|---:|---:|---:|---:|---:|
+| t1229f-loud12-tv | 1 | 0.0 | 6.9 | 1.1 | 0.0 | 0.0 |
+| t1229f-loud12-tv | 2 | 0.0 | 5.9 | 1.7 | 0.0 | 0.4 |
+| t1229f-loud12-tv | 3 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1229g-loud12-many | 4 | 0.0 | 7.6 | 0.4 | 0.0 | 0.0 |
+| t1229g-loud12-tv | 5 | 0.0 | 6.8 | 1.2 | 0.0 | 0.0 |
+| t1229g-pairs12 | 6 | 0.0 | 1.6 | 6.3 | 0.1 | 0.0 |
+| t1230d-among-30 | 7 | 0.0 | 7.1 | 0.8 | 0.0 | 0.1 |
+| t1230d-loud12-many | 8 | 8.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1230d-loud12-many | 9 | 8.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1230d-loud12-many | 10 | 0.0 | 7.4 | 0.6 | 0.0 | 0.0 |
+| t1230e-hour-again | 11 | 8.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1230e-time-again | 12 | 7.5 | 0.3 | 0.0 | 0.0 | 0.2 |
+| t1230e-time-again | 13 | 5.6 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1230e-time-again | 14 | 0.0 | 6.9 | 1.0 | 0.1 | 0.0 |
+| t1230m-b23-clock-typed | 15 | 0.0 | 2.6 | 5.4 | 0.0 | 0.0 |
+| t1230m-b23-clock-typed | 16 | 0.0 | 3.0 | 4.8 | 0.0 | 0.3 |
+| t1230m-b23-clock-typed | 17 | 0.0 | 1.8 | 5.8 | 0.0 | 0.4 |
+| t1230p-loud12-many | 18 | 0.0 | 7.5 | 0.4 | 0.0 | 0.0 |
+| t1230p-loud12-many | 19 | 0.0 | 6.7 | 1.3 | 0.0 | 0.0 |
+| t1230p-loud12-many | 20 | 8.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1230p-loud5-at70 | 21 | 8.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1230s-among-30 | 22 | 8.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| t1230u-loud12-many | 23 | 0.0 | 4.6 | 2.0 | 1.5 | 0.0 |
+| t1231d-how-many-typed | 24 | 0.0 | 2.1 | 5.9 | 0.0 | 0.0 |
