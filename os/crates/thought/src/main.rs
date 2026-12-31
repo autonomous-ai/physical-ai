@@ -1686,10 +1686,9 @@ fn run(args: Args) -> Result<(), String> {
             // A `pai-world` that has begun anew is told what it can't have heard of its looks' finds (contract 0.606).
             if let Some((boot, made_us)) = made.as_ref().filter(|_| made != was_made) {
                 let forgot_us = || view.world["happened"]["forgot_us"].as_u64();
-                for find in untaken.world(boot, *made_us, forgot_us) {
-                    if let Err(error) = once_more.publish_json(bus.now().monotonic_us, &find) {
-                        eprintln!("pai-thought: {} not said: {error}", Missed::TOPIC);
-                    }
+                let finds = untaken.world(boot, *made_us, forgot_us);
+                if let Err(error) = untaken.say(&mut once_more, bus.now().monotonic_us, finds) {
+                    eprintln!("pai-thought: {} not said: {error}", Missed::TOPIC);
                 }
             }
             for (at_us, told) in from_world.takes(&view.world, now, memory_forgot_us) {
@@ -1878,9 +1877,8 @@ fn run(args: Args) -> Result<(), String> {
                                 }
                                 // By its picture's time, by which the world has it. It is held until the world has read it, and that is counted from now.
                                 let find = serde_json::to_value(&found).unwrap_or_default();
-                                if let Some(find) = untaken.said(LookFound::TOPIC, now, find)
-                                    && let Err(error) = once_more.publish_json(now, &find)
-                                {
+                                let find = untaken.said(LookFound::TOPIC, now, find);
+                                if let Err(error) = untaken.say(&mut once_more, now, find) {
                                     eprintln!("pai-thought: {} not said: {error}", Missed::TOPIC);
                                 }
                             }

@@ -143,6 +143,36 @@ impl Other { fn x(self) { self.said() } }
 '''
         self.assertEqual(inputs.by_own_functions([code], of), {"a/voice", "a/room"})
 
+    def test_a_reader_behind_another_one_and_one_in_a_closure(self):
+        code = """
+impl Bus {
+    fn kept<T>(&self, topic: &str) -> Option<T> {
+        self.bus.latest(topic).ok()
+    }
+    fn fact<T>(&self, name: &str, topic: &str) -> Option<T> {
+        self.world(name).or_else(|| self.kept(topic))
+    }
+    fn set<T>(&self, of: fn(Me) -> Option<T>, topic: &str) -> Option<T> {
+        self.me().and_then(of).or_else(|| self.kept(topic))
+    }
+    fn says(&self, name: &str, topic: &str) {
+        self.bus.publisher(topic, name)
+    }
+    fn all(&self) {
+        self.fact::<Loud>("volume", Loud::TOPIC);
+        self.says("volume", Said::TOPIC);
+        self.set(|me| me.voice, Voice::TOPIC);
+        let of = |topic, kind: &str| bus.subscribe_typed(topic, "a", kind);
+        of(Net::TOPIC, Net::TYPE);
+    }
+}
+"""
+        of = {"Loud": "a/loud", "Said": "a/said", "Net": "a/net", "Voice": "a/voice", "Body": "a/body"}
+        self.assertEqual(inputs.readers_of(code), {"kept", "fact", "set", "of"})
+        self.assertEqual(inputs.by_own_functions([code], of), {"a/loud", "a/net", "a/voice"})
+        there = "pub(super) fn of_the_body(bus: &Bus, topic: &str) -> Subscriber {\n    bus.subscribe(topic)\n}\n"
+        self.assertEqual(inputs.by_own_functions([there, "fn on() {\n    of_the_body(bus, Body::TOPIC);\n}\n"], of), {"a/body"})
+
     def test_a_helper_is_found_in_a_list_of_names_too(self):
         helpers = {("name", "own", "Voice"): {"a/line"}, ("name", "own", "Other"): {"a/other"}, ("name", "hear", "listen"): {"a/ear"}}
         for code in ("use pai_name::{\n    hear::listen,\n    own::{self, Voice},\n};\n", "use pai_name::own::{self, Voice};\nuse pai_name::hear::listen;\n"):

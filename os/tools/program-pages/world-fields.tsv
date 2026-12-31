@@ -169,3 +169,18 @@ signals.now.agents	now	tasks/status	.	How the lamp's agents were last found: wha
 signals.now.volume	now	speaker/volume	.	How loud it is set
 signals.now.light_drawn	now	light/drawn	.	What the ring itself shows, also under a computer's light or a sign
 happened.forgot_mark	happened	memory/pages	.	Memory's own mark of the newest forget, by which a new start knows that it may go on
+unknown	now	-every source above	.	The names of the fields here whose 0, false or absence only stands in
+known/name	known	memory/people/<person>	.	What a person is called
+known/owner	known	memory/people/<person>	.	Whether the lamp is theirs
+known/may_have_set_up	known	memory/people/<person>	.	Whether they may be the one who set it up
+known/about	known	memory/people/<person>	.	What it knows of them
+known/week	known	memory/people/<person>	.	Their last week with it, in short
+known/last	known	memory/people/<person>	.	What was last said with them
+known/asked	known	memory/people/<person>	.	What they asked of it for later on
+today/day	today	memory/today	.	Which day it is, by the lamp's own clock
+today/text	today	memory/today	.	What it wrote down of the day
+today/asked	today	memory/today	.	What the room asked of it for later on
+today/days	today	memory/week	.	The days before, each with its date
+can/skills	can	-`skills/brief`, asked whenever `skills/changed` says so	.	Each skill by its author's words: what it does, when, whether by itself, and what it takes
+signals.now.skills	now	-`skills/brief`, asked whenever `skills/changed` says so	.	Which skills are off, rest, wait for the camera or have run, by name
+today/earlier	today	memory/week	.	With none of the days before: the newest day it wrote down before them, however long ago

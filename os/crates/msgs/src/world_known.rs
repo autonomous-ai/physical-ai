@@ -6,7 +6,7 @@ use crate::{SkillListed, SkillRest, SkillStart, SkillTakes, SkillTurn};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// `known/<id>`: one person, as [`MemoryOfPerson`] has them. There is none of somebody of whom nothing is known.
+/// `known/<id>`: one person, as [`MemoryOfPerson`] has them. None means that the world can't say, and memory is asked.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldKnown {
     #[serde(default, skip_serializing_if = "Option::is_none")]

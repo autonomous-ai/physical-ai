@@ -114,19 +114,38 @@ def by_helpers(code, helpers):
                          if (crate, module, name) in used or name[0].isupper() and (crate, name) in short))
 
 
+def readers_of(code):
+    """The functions and closures of a file that listen to the topic they are given, by themselves or by handing it to another of them."""
+    word = r"\b(\w+): &(?:'static )?str\b"
+    made = [(name, re.findall(word, args), body) for name, args, body in re.findall(
+        r"\bfn (\w+)(?:<[^>]*>)?\(((?:[^()]|\([^()]*\))*)\)[^{;]*\{(.*?)\n {0,4}\}", code, re.S)]
+    made += [(name, re.findall(r"(\w+)\s*(?::[^,]*)?(?:,|$)", args), body) for name, args, body in re.findall(r"\blet (\w+) = \|([^|]*)\| (.*?);\n", code, re.S)]
+    found, before = set(), None
+    while found != before:
+        before = set(found)
+        by = "|".join(sorted(found)) or "(?!)"
+        for name, words, body in made:
+            for one in words:
+                if re.search(rf"\.(?:latest|subscribe\w*)\(\s*&?{one}\b|\b(?:{by})(?:::<.*?>)?\((?:[^;{{]*?,)?\s*{one}\b", body):
+                    found.add(name)
+    return found
+
+
 def by_own_functions(files, topic_of):
     """The topics a program names to a function of its own that reads the one it is given."""
-    found = set()
+    found, every = set(), {}
+    for code in files:
+        every[code] = readers_of(code)
+    shared = {name for code, names in every.items() for name in names if re.search(rf"\bpub(?:\([^)]*\))? fn {name}\b", code)}
     for code in files:
         # A topic may have been given a name first, with others: `let (pages, changed) = (A::TOPIC, B::TOPIC);`.
         called = {}
         for names, those in re.findall(r"\blet \(([\w, ]+)\) = \(([\w:, ]+)\);", code):
             called.update(zip(names.split(", "), those.split(", ")))
-        for name, arg, body in re.findall(r"\bfn (\w+)(?:<[^>]*>)?\([^)]*?\b(\w+): &(?:'static )?str[^)]*\)[^{;]*\{(.*?)\n {0,4}\}", code, re.S):
-            if re.search(r"\.(?:latest|subscribe\w*)\(\s*&?%s\b" % arg, body):
-                for call in re.findall(r"\b%s(?:::<.*?>)?\(([^;{]*?)\)" % name, code):
-                    call = re.sub(r"(?<![\w:.])\w+\b(?!::)", lambda one: called.get(one[0], one[0]), call)
-                    found |= {topic_of[one] for one in re.findall(r"\b(\w+)::TOPIC\b", call) if one in topic_of}
+        for name in every[code] | {name for name in shared if not re.search(rf"\bfn {name}\b", code)}:
+            for call in re.findall(r"\b%s(?:::<.*?>)?\(([^;{]*?)\)" % name, code):
+                call = re.sub(r"(?<![\w:.])\w+\b(?!::)", lambda one: called.get(one[0], one[0]), call)
+                found |= {topic_of[one] for one in re.findall(r"\b(\w+)::TOPIC\b", call) if one in topic_of}
         # And those it puts into the list it makes at run time of what it listens to.
         for more in re.findall(r"\btopics\.(?:push|extend)\((.*?)\);", code, re.S):
             found |= {topic_of[one] for one in re.findall(r"\b(\w+)::TOPIC\.to_owned\(\)", more) if one in topic_of}

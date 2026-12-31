@@ -72,7 +72,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `voice/care` | – | – |
-| `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
 | `voice/saying` | event | `pai-speak` |
 | `voice/state` | – | `pai-speak` |

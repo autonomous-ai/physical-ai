@@ -2476,3 +2476,57 @@ fn a_mute_behind_sleep_lets_go_of_them_too() {
         came.map(|m| m.parse::<Missed>().unwrap())
     );
 }
+
+/// Others tell a new world so much at once that its queue is full: the line that found no room there comes with its next word.
+#[test]
+fn a_line_that_found_no_room_in_the_new_worlds_queue_is_told_again() {
+    let mut room = Room::new("no-room");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+    let begins = || {
+        let of = WorldState::declaration();
+        bus.publisher_declared(WorldState::TOPIC, &of, "world")
+            .unwrap()
+    };
+    let says = |world: &mut Publisher| {
+        let state = serde_json::json!({});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    says(&mut begins());
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let line = room.over();
+    // Till a sender that has sent nothing yet finds no room. On Linux what one sender has under way is bounded for that sender
+    // too, so one alone does not fill the queue for the others.
+    let of = Missed::declaration();
+    let filler = serde_json::json!({ "filler": "" });
+    let mut others = Vec::new();
+    loop {
+        let mut one = bus.publisher_declared(Missed::TOPIC, &of, "act").unwrap();
+        if one.publish_json(monotonic_us(), &filler).unwrap().dropped > 0 {
+            break;
+        }
+        while one.publish_json(monotonic_us(), &filler).unwrap().dropped == 0 {}
+        others.push(one);
+        assert!(others.len() < 512, "the queue never filled");
+    }
+    let mut two = begins();
+    says(&mut two);
+    let mut lines = || {
+        let mut told = Vec::new();
+        while let Some(message) = missed.recv(Duration::ZERO).unwrap() {
+            told.extend(
+                message
+                    .parse::<Missed>()
+                    .ok()
+                    .map(|one| one.body["line"].clone()),
+            );
+        }
+        told
+    };
+    assert_eq!(lines(), Vec::<serde_json::Value>::new(), "no room for it");
+    says(&mut two);
+    assert_eq!(lines(), [line.line]);
+}
