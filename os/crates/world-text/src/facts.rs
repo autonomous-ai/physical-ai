@@ -592,6 +592,7 @@ pub fn picture(world: &Value) -> String {
     if let Some(Value::Object(air)) = picture.get_mut("air") {
         air.remove("since_us");
         air.remove("stuffy_since_us");
+        air.remove("dusty_since_us");
     }
     if let Some(Value::Object(here)) = picture.get_mut("here") {
         here.retain(|field, _| field == "someone");
