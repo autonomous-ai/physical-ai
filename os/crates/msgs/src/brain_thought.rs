@@ -570,6 +570,29 @@ pub struct MindState {
     /// What it would like to tell them and found no room for yet (contract 0.612), the longest waiting first. It goes by itself once it is said or is no longer so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits: Vec<MindWish>,
+    /// What it has told them of that is so still (contract 0.612): said once, it is said until it clears. It goes as the world no longer says so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub said: Vec<MindSaid>,
+}
+
+/// A kind of a skill, as a fact of the world tells of it, that the lamp has told them of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindSaid {
+    pub skill: String,
+    pub kind: String,
+    /// When it was said, on the thinking's clock.
+    pub at_us: u64,
+}
+
+impl MindSaid {
+    pub fn check(&self, now_us: u64) -> Result<(), Invalid> {
+        crate::check_skill(&self.skill)?;
+        check_id("said.kind", &self.kind)?;
+        if self.at_us == 0 || self.at_us > now_us {
+            return invalid("something was said at 0 or after at_us".into());
+        }
+        Ok(())
+    }
 }
 
 /// A skill that the thinking picked by itself and whose words found no room, as others were talking. Its words are made when it's said, by what is so then: there are
@@ -657,6 +680,7 @@ impl MindState {
             told: None,
             near: None,
             waits: Vec::new(),
+            said: Vec::new(),
         }
     }
 
@@ -674,6 +698,7 @@ impl MindState {
         for reason in &self.chose {
             check_id("chose.step", &reason.step)?;
         }
+        (self.said.iter()).try_for_each(|said| said.check(self.at_us))?;
         for (at, wish) in self.waits.iter().enumerate() {
             wish.check(self.at_us)?;
             if self.waits[..at].iter().any(|one| one.skill == wish.skill) {
