@@ -234,7 +234,12 @@ impl Said {
         };
         if self.names_new() {
             if !told || thing.is_empty() {
-                self.thing = Some(thing);
+                // Of all it named, what isn't new stays beside what the still picture says.
+                let first = self.thing.unwrap_or_default();
+                let kept = each_of(&first).filter(|part| !is_new(part));
+                let kept = kept.filter(|part| each_of(&thing).all(|other| other != *part));
+                let both: Vec<_> = kept.chain(each_of(&thing)).collect();
+                self.thing = Some(both.join("; "));
             }
         } else if !thing.is_empty() && self.thing.as_deref() != Some(&thing) {
             let first = self.thing.unwrap_or_default();
@@ -243,8 +248,11 @@ impl Said {
         self
     }
 
+    /// Whether any of the things it names is new.
     fn names_new(&self) -> bool {
-        self.thing.as_deref().is_some_and(is_new)
+        self.thing
+            .as_deref()
+            .is_some_and(|thing| each_of(thing).any(is_new))
     }
 
     /// What is different: the thing in its own words, who came or went in ours, and what they do now.
@@ -304,6 +312,11 @@ fn came(who: &str) -> bool {
     let mut each = who.split(';').map(str::trim).enumerate();
     let label = |one: &str| first_word(one).is_some_and(|word| word.eq_ignore_ascii_case("came"));
     each.any(|(n, one)| (n == 0 || is_label(one)) && label(one))
+}
+
+/// Each thing that a `thing` line names (`describe-again.md`): "gone, a box; new, a cup" are two.
+fn each_of(thing: &str) -> impl Iterator<Item = &str> {
+    (thing.split(';').map(str::trim)).filter(|part| !part.is_empty())
 }
 
 fn is_new(thing: &str) -> bool {
@@ -1824,6 +1837,33 @@ mod tests {
             "gone, a cup"
         );
         assert_eq!(thing("gone, a cup", Some(said("no"))), "gone, a cup");
+        // Two things in one answer: what the still picture says of the new one touches nothing of the other.
+        let two = "gone, a box; new, a hand";
+        assert_eq!(thing(two, no()), "gone, a box");
+        assert_eq!(thing(two, Some(said("no"))), "gone, a box");
+        assert_eq!(
+            thing(two, Some(said("new, a cup"))),
+            "gone, a box; new, a cup"
+        );
+        assert_eq!(
+            thing(two, Some(said("gone, a box; new, a cup"))),
+            "gone, a box; new, a cup"
+        );
+        assert_eq!(after(two, Some(said("new, a cup")), true), two);
+    }
+
+    /// The page asks for every thing that is different on one line, and a new one is found behind one that is gone.
+    #[test]
+    fn a_look_names_each_thing() {
+        assert!(AGAIN.contains("thing: each thing that is different"));
+        let said = |thing: &str| read(&format!("changed: yes\nthing: {thing}\nseen: A desk."));
+        let two = said("gone, a box; new, a cup, at the left");
+        assert!(two.names_new());
+        assert_eq!(
+            two.different().as_deref(),
+            Some("gone, a box; new, a cup, at the left")
+        );
+        assert!(!said("gone, a box; moved, a cup").names_new());
     }
 
     /// Ana sits in the still picture. She is made out in none of those taken as she goes, the head turns away and the room is empty. Hers doesn't go out beside a guest's.
