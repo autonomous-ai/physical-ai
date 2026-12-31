@@ -3408,9 +3408,9 @@ fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
     let world = message.parse::<pai_msgs::WorldView>().ok()?;
     let here = world.here?;
     let gone_us = (here.last_sign_us).or((!here.someone).then_some(here.since_us));
-    // With somebody else in view, that one is seen. A hand on it is neither a face nor a voice: whoever
-    // it was, they were at the lamp, and not only heard near it.
-    let by = match (here.felt_us, here.heard_us) {
+    // With somebody else in view, that one is seen. A hand on it is neither a face nor a voice, nor is an arm
+    // that its own look saw: whoever it was, they were at the lamp, and not only heard near it.
+    let by = match (here.felt_us.or(here.looked_us), here.heard_us) {
         _ if world.state.people_in_view > 0 => Some(SeenBy::Face),
         (Some(_), _) => None,
         (None, Some(_)) => Some(SeenBy::Voice),

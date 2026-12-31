@@ -570,12 +570,15 @@ impl Senses {
             .collect();
         names.sort_by_key(Value::to_string);
         let in_view = view.people.max(u8::from(view.sees_somebody()));
+        // Who is here by its own look alone (contract 0.580) is borne out by no sense: a look would prove itself, and whoever it dreamt of in an
+        // empty office would be there (core-loop-m2 on #13331, 31 December).
+        let sensed = !view.nobody_here && view.world["here"]["looked_us"].is_null();
         let seen = Seen {
             view: in_view,
-            here: in_view.max(u8::from(!view.nobody_here)),
+            here: in_view.max(u8::from(sensed)),
             names,
         };
-        let anybody_us = (!view.nobody_here).then_some(now_us);
+        let anybody_us = (sensed || view.people > 0).then_some(now_us);
         Self {
             from_us: was.as_ref().map_or(now_us, |was| was.from_us),
             anybody_us: anybody_us.or(was.and_then(|was| was.anybody_us)),
@@ -882,6 +885,8 @@ impl Describer {
                 self.near = Some(pai_msgs::NearBy {
                     at_us: frame.at_us,
                     somebody: true,
+                    // Nobody was asked of this one: the model's word is as old as that place's own picture.
+                    asked_us: Some(place.frame.at_us.min(frame.at_us)),
                 });
             }
             self.unasked = Some(Ended::Same {
@@ -1055,6 +1060,7 @@ impl Describer {
                     self.near = Some(pai_msgs::NearBy {
                         at_us,
                         somebody: true,
+                        asked_us: None,
                     });
                 }
                 // Not of a wall it has turned to meanwhile: whoever sits at the desk is there still.
@@ -1062,6 +1068,7 @@ impl Describer {
                     self.near = Some(pai_msgs::NearBy {
                         at_us,
                         somebody: false,
+                        asked_us: None,
                     });
                 }
                 _ => {}
@@ -2146,6 +2153,39 @@ mod tests {
             told.extend(describer.near().map(|near| (near.at_us / S, near.somebody)));
         }
         assert_eq!(told, [(0, true), (0, true), (40, false)]);
+    }
+
+    /// Whom its own look alone has here proves no later look right: a dream in an empty office would be somebody by being dreamt once. A voice or a face does.
+    #[tokio::test]
+    async fn whom_a_look_alone_has_here_is_no_proof_of_the_next() {
+        let desk = "seen: A desk.\nnear: no\nnext: nothing\nhurt: not at all";
+        let came = "changed: yes\nthing: no\nwho: came, somebody\nseen: An arm.\nnear: yes\nnext: they type\nhurt: not at all";
+        let nobody = "changed: no\nnear: no\nnext: nothing\nhurt: not at all";
+        for (here, proved) in [
+            (json!({"someone": true, "looked_us": 5}), false),
+            (json!({"someone": true}), true),
+        ] {
+            let (_model, mut describer) = describer(&[desk, came, nobody]);
+            let view = View {
+                world: json!({"people": [], "here": here}),
+                ..View::default()
+            };
+            describer.in_view(&view);
+            for at_s in 0..=21 {
+                describer.turns(&view, at_s * S);
+                if [0, 20].contains(&at_s) {
+                    assert!(describer.show(&frame(at_s * S, 1 + at_s as u8), at_s * S, 1 + at_s));
+                    if at_s == 0 {
+                        ended(&mut describer).await;
+                    }
+                }
+            }
+            describer.show(&frame(21 * S, 22), 21 * S, 22);
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            assert_eq!(new.unwrap().anybody, proved);
+        }
     }
 
     /// Nothing moves any more: who sits there still does, as of each picture that shows the same, and once a look has shown them a second time nobody has to bear it out.
