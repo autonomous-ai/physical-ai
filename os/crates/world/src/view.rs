@@ -577,7 +577,7 @@ impl Grown {
             self.calls.pop_front();
         }
         self.calls.push_back((line.to_owned(), at_us));
-        self.called_at = Some(at_us);
+        self.called_at = self.called_at.max(Some(at_us));
         self.looked_elsewhere_us = 0;
         self.event(WorldEventKind::Called, at_us, None);
     }
