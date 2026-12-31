@@ -1,0 +1,41 @@
+1512 questions, 0 not built as we know
+
+| told in "Now:" | questions, of 100 |
+|---|---:|
+| a part has failed | 100 |
+| a part works badly | 18 |
+| somebody is here | 79 |
+| no face in view | 53 |
+| its light is told | 100 |
+| its light is off | 1 |
+| no account | 0 |
+| leaned in or sits badly | 1 |
+
+| way, lamp | questions with something on offer today | left | of 100 | picks | their facts weren't so |
+|---|---:|---:|---:|---:|---|
+| `least`, all | 1512 | 1512 | 100 | 233 | none |
+| `wider`, all | 1512 | 1512 | 100 | 233 | posture 1 |
+| `least`, core | 1512 | 1512 | 100 | 231 | none |
+| `wider`, core | 1512 | 1512 | 100 | 231 | posture 1 |
+
+| still on offer at so many questions | `least`, all | `wider`, all | `least`, core | `wider`, core |
+|---|---:|---:|---:|---:|
+| blue-pebble | 13 | 13 | 0 | 0 |
+| light-out | 291 | 291 | 291 | 291 |
+| meal-check | 1193 | 1193 | 0 | 0 |
+| morning-agenda | 1193 | 1193 | 0 | 0 |
+| morning-mail | 1193 | 1193 | 0 | 0 |
+| not-feeling-well | 1511 | 1511 | 1511 | 1511 |
+| posture | 1194 | 20 | 1194 | 20 |
+| quiet-focus | 1193 | 1193 | 0 | 0 |
+| rest-your-eyes | 1193 | 1193 | 0 | 0 |
+| sip-of-water | 1193 | 1193 | 0 | 0 |
+| stand-up | 1193 | 1193 | 0 | 0 |
+| stuffy-air | 1119 | 1119 | 1119 | 1119 |
+| tomorrows-plan | 1193 | 1193 | 0 | 0 |
+| wind-down | 1193 | 1193 | 0 | 0 |
+
+- `least`, all: no pick lost **HELD** · at most half left **MISSED**
+- `wider`, all: no pick lost **MISSED** · at most half left **MISSED**
+- `least`, core: no pick lost **HELD** · at most half left **MISSED**
+- `wider`, core: no pick lost **MISSED** · at most half left **MISSED**
