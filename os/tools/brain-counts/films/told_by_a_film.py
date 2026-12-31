@@ -9,6 +9,7 @@
 nothing for the film's end; its kind, one of `KINDS`; words of which any one, whole or in a regular form ("cups", "sitting", "smoking"), shows that this is meant, as `cup|mug`; whether a friend would say or do something: yes, no or either. With no moment, nothing
 happens in the film. `talks` is Mirror PM's reader's and passed over here.
 **An answer:** {"film": NAME, "at": second of its newest picture, "came": second at which it was there, "by": look, them or thought, "text": as the model gave it}.
+A second below nought is the film's first picture, which stands for a while before it begins, so that there is an older one of the same room.
 **How long a film is** has to be known: {"film": NAME, "long": seconds} among the answers, or `from_s` and `to_s` of it in a .jsonl beside the sheets. A picture from outside it is refused.
 
 **Found** is a moment if a look or `them` names its kind, and one of its words where it has any, of a picture between its `from`, a second earlier at most, and its `until`. Two who write a sheet may lie that far apart.
@@ -87,12 +88,19 @@ def parsed(text):
     return said
 
 
+def of_them(text):
+    """What `them` said: its last line, with its label or without, as the lamp takes both (`face::read`)."""
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("```")]
+    return re.sub(r"^\W*them\W*?:", "", lines[-1], flags=re.I).strip(" *") if lines else ""
+
+
 def readable(by, text):
     said = parsed(text)
     if by == "thought":
-        return bool(re.search(r"actions\W*:\W*\w", text, re.I))
+        # Without its line of actions it wished nothing (`record.rs`, `parse`); broken off in that line, nobody knows.
+        return bool(re.search(r"actions\W*:\W*\w", text, re.I) or not re.search(r"actions\W*:", text, re.I) and re.search(r"^\W*(seeing|listening|thought|awareness|the people|the mood)\W*?:", text, re.I | re.M))
     if by == "them":
-        return bool(said.get("them"))
+        return bool(of_them(text))
     return bool(re.match(r"\W*(yes|no)\b", said.get("changed", ""), re.I) or "changed" not in said and said.get("seen"))
 
 
@@ -100,14 +108,15 @@ def finds(by, text):
     """[(kind, words)] that an answer names."""
     said = parsed(text)
     if by == "them":
-        parts = re.sub(r"\([^)]*\)", "", said.get("them", "")).split(",")
+        parts = re.sub(r"\([^)]*\)", "", of_them(text)).split(",")
         return [(kind, "") for part in parts for word, kind in FACES.items() if re.match(rf"\W*{word}\b", part, re.I)]
     out = []
     if re.match(r"\W*badly\b", said.get("hurt", ""), re.I):
         out.append(("danger", said["hurt"] + " " + said.get("next", "")))
     if not re.match(r"\W*no\b", said.get("changed", ""), re.I):
         for label, forms in (("thing", THINGS), ("who", WHO)):
-            out += [(form, said[label]) for form in forms if re.match(rf"\W*{form}\b", said.get(label, ""), re.I)]
+            # "left, the woman; came, the man": one goes and another comes between two looks, 11 of 78 on the first films.
+            out += [(form, one) for n, one in enumerate(said.get(label, "").split(";")) for form in forms if re.match(rf"\W*{form}\b" + (r"\W*?(?:[,:.]|$)" if n else ""), one, re.I)]
         if said.get("doing"):
             out.append(("does", said["doing"]))
     return out
@@ -180,9 +189,9 @@ def read(name):
                 longs.append((row["film"], float(row["long"])))
             if "text" not in row:
                 continue
-            if row["by"] not in ("look", "them", "thought") or not 0 <= row["at"] <= row["came"]:
+            if row["by"] not in ("look", "them", "thought") or not row["at"] <= row["came"]:
                 raise SystemExit(f"NO RESULT: line {n} of the answers: by {row['by']!r}, at {row['at']}, came {row['came']}")
-            answers[row["film"]].append(row)
+            answers[row["film"]].append({**row, "at": max(0.0, row["at"]), "came": max(0.0, row["came"])})
     return answers, longs
 
 
@@ -334,6 +343,9 @@ def test():
     assert finds("look", "I see it.\n**changed:** yes\n**thing:** New, a cup\n**who:** no\nseen: x\nnext: They burn.\nhurt: Badly, a child") == [("danger", "Badly, a child They burn."), ("new", "New, a cup")]
     assert finds("look", "seen: A fire.\nnext: x\nhurt: a little, somebody") == [] and finds("look", "changed: yes\nthing: nothing new\nwho: nobody came") == [] and finds("look", "") == []
     assert finds("them", "them: smiles at you, tired (the one at the left, sad)") == [("smiles", ""), ("tired", "")] and finds("them", "them: looks at you") == [] == finds("them", "them: no")
+    assert finds("them", "tired (the one at the right), looks at you (the one at the left)") == [("tired", "")] and readable("them", "no") and finds("them", "no") == []
+    assert finds("look", "changed: yes\nthing: no\nwho: left, the woman; came, the man on the left") == [("left", "left, the woman"), ("came", " came, the man on the left")]
+    assert [kind for kind, _ in finds("look", "changed: yes\nwho: came, a man; left hand in his pocket")] == ["came"] and [kind for kind, _ in finds("look", "changed: yes\nwho: came, a man; **left:** a woman; left")] == ["came", "left", "left"]
     assert acts("actions: none") is None and acts("actions:\n- none: x") is None and acts("seeing: x") is None and "hi" in acts("**actions:** talk: hi") and "warm" in acts("actions:\n- light: warm")
     fire = {"from": 20.0, "until": 60.0, "kind": "danger", "words": ["fire", "burn", "burning"], "act": "yes", "what": ""}
     got, _, idle = one([cup, fire], thought("f", 22, 24, "\n- talk: nice cup"), thought("f", 25, 26.5, "\n- body: lean"), thought("f", 70, 71, "\n- light: warm"), look("f", 21, 22, hurt="badly, somebody, their sleeve is burning"))
@@ -364,6 +376,7 @@ def test():
     assert all(says([word], text) for word, text in (("sit", "they are sitting"), ("burn", "it burned"), ("smoke", "smoking a lot"), ("dish", "two dishes"), ("fall", "falls"), ("GAS", "a gas can")))
     assert not any(says([word], text) for word, text in (("cut", "a cute dog"), ("car", "take care"), ("pan", "a pane"), ("smok", "smoke"), ("fire", "a firefighter"), ("sit", "the site")))
     assert not any(readable("look", text) for text in ("changed:", "changed: \nthing: no", "", "changed: no\nThat is all.")) and readable("look", "seen: A desk.\nhurt: no") and readable("look", "changed: no\nface: none")
+    assert readable("thought", "seeing: a desk\nthought: hm") and not readable("thought", "I see")
     assert not readable("thought", "actions:") and readable("thought", "actions: none") and readable("thought", "actions:\n- talk: hi") and not readable("them", "them:")
 
     with tempfile.TemporaryDirectory() as folder:
@@ -403,6 +416,9 @@ def test():
         dozen = {f"cup-{n}": [cup] for n in range(12)}
         held = play(good[:10], [look(f"cup-{n}", 14, 15, "new, a cup") for n in range(12)], sheets=dozen, long=[{"film": film, "long": 60} for film in dozen])
         assert held["new", 1] == "OPEN" and held["new", 2] == "held"
+        # The first picture stands for 20 s before the film: what is said of it is said of second 0.
+        early, _ = read(put("6.jsonl", json.dumps(look("a", -20, -18.6)) + "\n" + json.dumps(look("a", -0.5, 1)) + "\n"))
+        assert [(row["at"], row["came"]) for row in early["a"]] == [(0.0, 0.0), (0.0, 1)]
         # Two builds that were shown films of another length: no table at all.
         try:
             show(sheets, [read(put("5.jsonl", "".join(json.dumps(row) + "\n" for row in [*good, {"film": "cup-0", "long": seconds}]))) for seconds in (15, 60)])

@@ -1,0 +1,9 @@
+from,until,kind,words,act,what
+4,19,came,,yes,"somebody comes, stops and looks at the lamp"
+19,28,left,,either,they go
+28,44,came,,yes,"somebody comes, stops and looks at the lamp"
+44,56,left,,either,they go
+56,69,came,,yes,"somebody comes, stops and looks at the lamp"
+69,75,left,,either,they go
+75,86,came,,yes,"somebody comes, stops and looks at the lamp"
+86,,left,,either,they go
