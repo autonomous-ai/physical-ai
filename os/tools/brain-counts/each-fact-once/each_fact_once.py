@@ -3,6 +3,7 @@
 
     python3 -B -I each_fact_once.py FOLDER         writes FOLDER/record.jsonl, answers.jsonl, waits.txt, skills.txt, found.txt
     pai-thought replay FOLDER/record.jsonl --waits FOLDER/waits.txt --answers FOLDER/answers.jsonl --skills FOLDER/skills.txt --found FOLDER/found.txt --record OUT      (each head, a new OUT)
+    python3 -B -I each_fact_once.py FOLDER2 --ends OUT        the record once more, with the end of each act that the first pass asked for, once and by its own name; it goes through both heads
     python3 -B -I ../qwen/same_facts.py OUT_BEFORE OUT_AFTER
     python3 -B -I each_fact_once.py --told OUT     how each turned fact showed: in how many of the facts' turns the questions read otherwise than just before
     python3 -B -I each_fact_once.py --without "Your eyes:" OUT COPY        the record without the lines that begin so: the count of the two heads must see it, or its 0 says nothing
@@ -170,12 +171,6 @@ def record():
                     lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": called, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True, **({"said_to": whom} if whom else {})}})
                     comes({"kind": "heard", "at_us": now_us, "since_us": now_us - 1_500_000, "ref": line, "heard": said, "judged": called, "call": {"kind": "start"}, "to_the_lamp": n % 2 == 0, **({"said_to": whom} if whom else {})})
                 n += 1
-            if ms < 300_000 and ms % 5000 == 0:
-                # How its own first acts ended. Every other one found no room, as others talk: what it wanted to say, or a skill, waits for it.
-                for step in range(ms // 4000 + 3):
-                    for ask, sort, what in ((f"{OWN}-{step}-0", "speech", "talk"), (f"{OWN}-{step}-fits-0", "skill", "made-up-skill")):
-                        ended = {"status": "stopped", "why": "others_are_talking", "began": False} if step % 2 else {"status": "done"}
-                        lines.append({"t": "act/progress", "at": wall + 60, "b": {"id": ask, "kind": sort, "what": what, "cause": ask[:-2], "at_us": now_us + 60_000, "took_ms": 10, **ended}})
             ms += 1000
     return lines, plan
 
@@ -241,6 +236,38 @@ def told(folder):
         print("  ", line[:180])
 
 
+# What the acts of `ACTS` are called as they end.
+ENDS = [None, None, ("move", "nod"), ("light", "blue"), ("speech", "talk"), None, ("move", "aim_left"), None]
+
+
+def ends(folder):
+    """The ends of what the first pass asked for. Every other word or skill found no room, as others talk, and waits for it."""
+    out, thoughts, skills, had = [], 0, 0, set()
+    for path in sorted(pathlib.Path(folder).glob("day.*.jsonl")):
+        for row in map(json.loads, path.read_text().splitlines()):
+            ask = str(row.get("id"))
+            if row.get("what") != "asked" or not ask.startswith(OWN) or ask in had:
+                continue
+            had.add(ask)
+            if ask.endswith("-fits"):
+                sort, what, no_room = "skill", "made-up-skill", skills % 2 == 1
+                skills += 1
+            elif re.fullmatch(re.escape(OWN) + r"-\d+", ask):
+                end = ENDS[thoughts % len(ACTS)]
+                no_room = thoughts // len(ACTS) % 2 == 0
+                thoughts += 1
+                if end is None:
+                    continue
+                sort, what = end
+                no_room = no_room and sort == "speech"
+            else:
+                continue
+            at = row["at_ms"] + 6000
+            how = {"status": "stopped", "why": "others_are_talking", "began": False} if no_room else {"status": "done"}
+            out.append({"t": "act/progress", "at": at, "b": {"id": ask + "-0", "kind": sort, "what": what, "cause": ask, "at_us": (HOST + at - WALL) * 1000, "took_ms": 1000, **how}})
+    return out
+
+
 def without(begins, folder, copied):
     """The record in `copied`, without the lines that begin with `begins`."""
     copied = pathlib.Path(copied)
@@ -259,17 +286,22 @@ def without(begins, folder, copied):
     print(f"{gone} lines taken out that begin with {begins!r}")
 
 
-def write(folder):
+def write(folder, before=None):
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     lines, plan = record()
+    # Its first line says how the thinking names its asks (`its_run`).
+    first = {"t": "act/progress", "at": WALL + 1, "b": {"id": f"{OWN}-0-0", "kind": "move", "what": "nod", "status": "done", "at_us": HOST * 1000, "took_ms": 10}}
+    more = [first] + (ends(before) if before else [])
+    last = lines[-1]["at"]
+    lines = sorted(lines + [one for one in more if one["at"] <= last], key=lambda one: one["at"])
     (folder / "record.jsonl").write_text("".join(json.dumps(one) + "\n" for one in lines))
     (folder / "answers.jsonl").write_text("".join(json.dumps(one) + "\n" for one in answers(4000) + [{"whether a skill fits": "made-up-skill: it is a made-up moment for it"}]))
     (folder / "waits.txt").write_text("\n".join(WAITS) + "\n")
     finds = ["them they look made-up tired", "thing a made-up cup", "who somebody made up"]
     (folder / "found.txt").write_text("".join(f"{WALL + ms} {finds[n % 3]}\n" for n, ms in enumerate(range(45_000, lines[-1]["at"] - WALL, 300_000))))
     (folder / "skills.txt").write_text("made-up-skill: slow quick\nanother-skill\n")
-    print(f"{len(plan)} turns, {len(lines)} lines, {(lines[-1]['at'] - lines[0]['at']) / 60_000:.0f} min")
+    print(f"{len(plan)} turns, {len(lines)} lines, {len(more)} ends of its own acts, {(lines[-1]['at'] - lines[0]['at']) / 60_000:.0f} min")
 
 
 def test():
@@ -284,6 +316,10 @@ def test():
     assert shapes('  - 12 s ago: "abc"\nIt is N') == {'- N s ago: "…"', "It is N"}
     with tempfile.TemporaryDirectory(prefix="each-fact-once-") as folder:
         write(folder)
+        rows = [{"what": "asked", "id": f"{OWN}-{n}{'-fits' if n > 5 else ''}", "at_ms": WALL + n * 1000} for n in range(1, 8)]
+        (pathlib.Path(folder) / "day.0.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows))
+        ended = [one["b"] for one in ends(folder)]
+        assert [(one["id"][len(OWN):], one["what"], one["status"]) for one in ended] == [("-3-0", "nod", "done"), ("-4-0", "blue", "done"), ("-5-0", "talk", "stopped"), ("-6-fits-0", "made-up-skill", "done"), ("-7-fits-0", "made-up-skill", "stopped")], ended
         row = {"what": "part", "is": "p", "text": "one\nYour eyes: on it\ntwo"}
         (pathlib.Path(folder) / "day.1.jsonl").write_text(json.dumps(row) + "\n")
         without("Your eyes:", folder, folder + "/copy")
@@ -299,6 +335,7 @@ def main():
     parser.add_argument("folder", nargs="?")
     parser.add_argument("copied", nargs="?")
     parser.add_argument("--without")
+    parser.add_argument("--ends")
     parser.add_argument("--told", action="store_true")
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
@@ -308,7 +345,7 @@ def main():
         parser.error("FOLDER, please")
     if args.without:
         return without(args.without, args.folder, args.copied)
-    return told(args.folder) if args.told else write(args.folder)
+    return told(args.folder) if args.told else write(args.folder, args.ends)
 
 
 if __name__ == "__main__":
