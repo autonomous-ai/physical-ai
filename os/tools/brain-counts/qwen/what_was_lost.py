@@ -83,7 +83,8 @@ def the_thoughts(folder):
             one.update(ended=row["at_ms"], text=words.get("text") or "")
             if one["cause"] == "look":
                 looks.append(one)
-            elif facts.get("ended") == "whole":
+            # Whether a skill fits is asked in the same record and is no thought: with its answers 389 were counted at 13:30 of 31 December, and there were 207.
+            elif facts.get("ended") == "whole" and one["cause"] in ("clock", "change"):
                 thoughts.append(one)
     return sorted(thoughts, key=lambda one: one["at"]), sorted(looks, key=lambda one: one["at"])
 
