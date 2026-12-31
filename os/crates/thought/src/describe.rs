@@ -3477,12 +3477,7 @@ mod tests {
                 (&on, &none),
                 &at_once,
             ),
-            (
-                "it breathes",
-                (&breathes, &none),
-                (&breathes, &none),
-                &once,
-            ),
+            ("it breathes", (&breathes, &none), (&breathes, &none), &once),
             (
                 "it begins to breathe",
                 (&on, &none),
