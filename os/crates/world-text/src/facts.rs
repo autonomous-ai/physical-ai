@@ -80,14 +80,9 @@ pub fn write(own: &'static str, order: &[Say], world: &World) -> Text {
     let mut text = Text::new(own);
     for say in order {
         match say {
-            // Two kinds stand among them: what its voice looks up, and what its agent is at.
             Say::Is(Fact::Owes) => {
                 for owed in world.owes {
-                    let from = match owed.from {
-                        OwedFrom::Web => WORLD,
-                        _ => "tasks/progress",
-                    };
-                    text.now_from(from).push_str(&owed.told(world.now_us));
+                    text.now_from(WORLD).push_str(&owed.told(world.now_us));
                 }
             }
             Say::Is(fact) => text.now_from(fact.from()).push_str(&fact.told(world)),
@@ -134,7 +129,7 @@ impl Fact {
             Fact::Who => "world/state and memory/page",
             Fact::Accounts => "services/linked",
             Fact::Now | Fact::NowButTouch => "world/state and act/now",
-            Fact::Owes => "world/state and tasks/progress",
+            Fact::Owes => WORLD,
             Fact::Picture | Fact::Alone | Fact::Hand | Fact::Desk | Fact::Sits | Fact::InNeed => {
                 WORLD
             }

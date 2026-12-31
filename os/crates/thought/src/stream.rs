@@ -49,7 +49,7 @@ use pai_world_text::facts::{
     Fact, Say, World, as_they_sit, of_the_desk, requested_when, stop_of, write,
 };
 pub use pai_world_text::facts::{Owed, OwedFrom, SAID_CHARS, Talk, picture};
-use pai_world_text::text::{OURS as OWN, OWN_LIST, Source, Text};
+use pai_world_text::text::{OURS as OWN, OWN_LIST, Source, Text, WORLD};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -4620,7 +4620,7 @@ impl Stream {
                 Say::Own(&self.whose_time(view, now_us)),
                 Say::Own(weighed),
                 Say::Is(Fact::Hand),
-                Say::From("tasks/progress", &self.under_way(view, now_us)),
+                Say::From(WORLD, &self.under_way(view, now_us)),
                 Say::Is(Fact::InNeed),
                 Say::Is(Fact::Talk),
                 Say::Is(Fact::Owes),
@@ -4647,13 +4647,13 @@ impl Stream {
             }
         }
         if !self.lines.is_empty() {
-            text.now_from("hearing/line")
+            text.now_from(WORLD)
                 .push_str("Heard since the last moment:\n");
             text.push_str(&told_lines(&self.lines_told(), now_us));
         }
         let again = self.again_told();
         if !again.is_empty() {
-            text.now_from("hearing/line")
+            text.now_from(WORLD)
                 .push_str("A line you were told before, now read a second time and better:\n");
             text.push_str(&told(&again, now_us));
         }
@@ -4779,7 +4779,7 @@ impl Stream {
             && let Some(words) = self.words_us
             && now_us.saturating_sub(words) >= QUIET_TOLD_AFTER.as_micros() as u64
         {
-            text.now_from("hearing/line").push_str(&format!(
+            text.now_from(WORLD).push_str(&format!(
                 "Nothing has been said for {}.\n",
                 for_how_long(now_us.saturating_sub(words))
             ));
@@ -4803,7 +4803,7 @@ impl Stream {
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
             let own = self.spoke_own || self.unanswered_call == Some(said);
-            text.now_from("voice/said").push_str(&match (own, last) {
+            text.now_from(WORLD).push_str(&match (own, last) {
                 (true, true) => format!("You spoke last, {when}, and nobody has answered yet.\n"),
                 (true, false) => format!(
                     "You spoke {when}, and nobody has answered yet: what you heard since wasn't said to you.\n"
@@ -5390,7 +5390,7 @@ impl Stream {
                 Say::Is(Fact::Now),
                 Say::Is(Fact::Desk),
                 Say::Is(Fact::Sits),
-                Say::From("tasks/progress", &self.under_way(view, now_us)),
+                Say::From(WORLD, &self.under_way(view, now_us)),
                 Say::Is(Fact::InNeed),
                 Say::Is(Fact::Talk),
                 Say::Is(Fact::Owes),
