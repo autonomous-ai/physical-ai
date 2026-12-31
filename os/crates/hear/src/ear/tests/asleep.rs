@@ -113,9 +113,10 @@ fn what_was_said_before_its_ears_opened_begins_the_line_and_stays_here() {
     assert!(line.words.is_some_and(|words| words.contains("words")));
 }
 
-/// Nor in a language that only the better reader can: asleep it is given nothing, and the room's own looks for the name alone.
+/// Nor in a language that only the better reader can: asleep it is given nothing, and the room's own finds the name. Once the line was for
+/// the lamp, it is read by who can.
 #[test]
-fn a_sleeping_lamp_in_another_language_gives_the_better_reader_nothing() {
+fn a_sleeping_lamp_in_another_language_hears_its_name_and_gives_the_better_reader_nothing() {
     let (mut room, _says) = asleep("name-vi");
     let bus = Bus::new(&room.root).unwrap();
     let mut setup = bus
@@ -125,15 +126,19 @@ fn a_sleeping_lamp_in_another_language_gives_the_better_reader_nothing() {
     setup.publish_json(monotonic_us(), &set).unwrap();
     let until_us = room.pricks_up(0.6);
     while room.better.try_recv().is_ok() {}
-    room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
-        .unwrap();
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+    )
+    .unwrap();
     room.hears(700, true);
     let line = room.over_in_quiet();
+    // Asleep no word is told of a line without the name.
+    assert!(line.words.is_some(), "its name wasn't found: {line:?}");
     assert_eq!(line.sound.unwrap().heard_by, Some(HeardBy::Parakeet));
     thread::sleep(Duration::from_millis(400));
     assert!(room.better.try_recv().is_err(), "heard outside");
     assert!(room.asked.try_recv().is_err(), "read outside");
-    // It was for the lamp: now it's read by who can.
     room.called(&line.line);
     let again = room
         .runtime
