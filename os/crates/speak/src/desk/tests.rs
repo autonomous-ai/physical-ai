@@ -3289,3 +3289,238 @@ fn an_answer_begun_before_its_verdict_stays_named_whichever_line_is_judged_first
         assert_eq!(room.desk.answers(), Some(("l-2", true)));
     }
 }
+
+/// A long answer to `l-1`, begun on `desk`: twenty seconds and more of sound.
+fn lite_room(desk: Desk) -> Room {
+    let long = "The first train leaves at seven, the next one an hour later, and the last one just before midnight. \
+                On Sundays the first one leaves at nine, and there is no last one at all, so plan the trip home early. \
+                On holidays they run as on Sundays, and in the summer there is one more train at ten at night.";
+    let mut room = Room {
+        desk,
+        ..Room::new()
+    };
+    let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+    room.desk.ask(for_somebody("a"), words).unwrap();
+    assert_eq!(room.steps(4), ["a: begun"]);
+    room
+}
+
+/// `line` begun over the answer, now.
+fn over_it(room: &Room, line: &str, state: TurnState, words: Option<bool>) -> Option<HearingTurn> {
+    Some(HearingTurn {
+        line: line.to_owned(),
+        words,
+        ..turn(state, room.now)
+    })
+}
+
+/// Whether the answer goes on over `n` steps.
+fn goes_on(room: &mut Room, n: usize) -> bool {
+    let heard = room.heard();
+    room.steps(n);
+    room.heard() > heard
+}
+
+/// The gate holds for a word that may be a stop.
+fn maybe_stop() -> GateHold {
+    GateHold {
+        scopes: vec!["move".to_owned()],
+        why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: Some(2 * S),
+        told_to_wait: None,
+    }
+}
+
+/// On the ReSpeaker Lite (#13224) a line with no word yet, begun over the lamp's own voice, is what is left of that voice:
+/// the answer plays on through it, and through its end with no word. Off the Lite the same line stands it still, as ever
+/// (`an_answer_goes_on_once_the_sound_beside_it_is_known_to_have_no_word`).
+#[test]
+fn on_the_lite_a_wordless_line_over_its_voice_stands_nothing_still() {
+    for lite in [true, false] {
+        let desk = if lite {
+            Desk::on_a_lite()
+        } else {
+            Desk::default()
+        };
+        let mut room = lite_room(desk);
+        let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+        room.desk.talks(turn);
+        room.steps(10);
+        assert_eq!(goes_on(&mut room, 10), lite, "speaking, lite {lite}");
+        for state in [TurnState::Pausing, TurnState::Resumed, TurnState::Ended] {
+            room.desk.talks(of_line("l-2", state, None));
+            room.steps(10);
+            assert_eq!(goes_on(&mut room, 10), lite, "{state:?}, lite {lite}");
+        }
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(false)));
+        assert!(goes_on(&mut room, 20), "no word: it goes on, lite {lite}");
+        assert!(!room.desk.asks[0].spoken_over, "nobody spoke over it");
+        let told = room.steps(3_000);
+        assert!(told[1].starts_with("a: Did"), "{told:?}");
+    }
+}
+
+/// On the Lite a word in that line stands the answer still at once and marks it spoken over: its sentence is begun once
+/// more if the line was for somebody else, and the line ends it if it was for the lamp, as off the Lite.
+#[test]
+fn on_the_lite_a_word_over_its_voice_stands_it_still_and_cuts_it_as_before() {
+    for for_it in [false, true] {
+        let mut room = lite_room(Desk::on_a_lite());
+        let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+        room.desk.talks(turn);
+        assert!(goes_on(&mut room, 20), "no word yet");
+        room.desk
+            .talks(of_line("l-2", TurnState::Speaking, Some(true)));
+        assert!(room.desk.asks[0].spoken_over, "a word was said over it");
+        room.steps(10);
+        assert!(!goes_on(&mut room, 20), "it stands still at the word");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        assert!(!goes_on(&mut room, 20), "until the line is judged");
+        room.desk.judged(&verdict("l-2", for_it));
+        let told = room.steps(3_000);
+        let end = if for_it {
+            "a: Cut user_interrupted person"
+        } else {
+            "a: Did"
+        };
+        assert!(told[1].starts_with(end), "{for_it} {told:?}");
+    }
+}
+
+/// On the Lite a line over its voice that may have called the lamp ("nearly had its name", Jerry's 175 and 176) stands
+/// it still only once it has a word.
+#[test]
+fn on_the_lite_a_line_that_may_have_called_it_stands_it_still_at_a_word() {
+    let mut room = lite_room(Desk::on_a_lite());
+    let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+    room.desk.talks(turn);
+    room.desk.judged(&early("l-2"));
+    assert!(goes_on(&mut room, 20), "no word yet");
+    room.desk
+        .talks(of_line("l-2", TurnState::Pausing, Some(true)));
+    room.steps(10);
+    assert!(!goes_on(&mut room, 20), "a word: it waits for the verdict");
+}
+
+/// "Lamp, stop." over its voice on the Lite: the gate's stop ends the answer while it plays on, with no stand-still
+/// before it.
+#[test]
+fn on_the_lite_a_stop_over_the_lamps_voice_stops_it_with_no_yield() {
+    let mut room = lite_room(Desk::on_a_lite());
+    let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+    room.desk.talks(turn);
+    assert!(goes_on(&mut room, 20), "no yield");
+    let now = room.now;
+    room.desk.stop(&GateStop {
+        id: "l-2".to_owned(),
+        by: StopBy::Said,
+        at_us: now,
+        said_us: Some(now),
+    });
+    let heard = room.heard();
+    let told = room.steps(40).to_vec();
+    assert!(told[1].starts_with("a: Cut stopped person"), "{told:?}");
+    assert!(
+        room.heard() - heard <= 2 * crate::way::BLOCK as u64,
+        "what the speaker had only"
+    );
+    // The stop model heard it first: the line stands the answer still as ever, and the mind's stop verdict ends it.
+    let mut room = lite_room(Desk::on_a_lite());
+    room.desk.hold(Some(maybe_stop()));
+    let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+    room.desk.talks(turn);
+    room.steps(10);
+    assert!(!goes_on(&mut room, 20), "a stop may be in it");
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(false)));
+    assert!(!goes_on(&mut room, 20), "it waits for the verdict");
+    room.desk.judged(&CallVerdict {
+        kind: Some(CallKind::Stop),
+        ended_us: Some(room.now),
+        ..verdict("l-2", false)
+    });
+    let told = room.steps(20);
+    assert!(told[1].starts_with("a: Cut stopped person"), "{told:?}");
+}
+
+/// After a stop over its voice on the Lite, the next ask, said with the lamp quiet, is judged and owed its answer as ever.
+#[test]
+fn on_the_lite_the_ask_after_a_stop_over_the_lamps_voice_is_judged() {
+    let mut room = lite_room(Desk::on_a_lite());
+    let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+    room.desk.talks(turn);
+    room.steps(10);
+    let now = room.now;
+    room.desk.stop(&GateStop {
+        id: "l-2".to_owned(),
+        by: StopBy::Said,
+        at_us: now,
+        said_us: Some(now),
+    });
+    room.steps(40);
+    assert_eq!(room.desk.sounds(), None);
+    room.desk.talks(None);
+    let turn = over_it(&room, "l-3", TurnState::Speaking, Some(true));
+    room.desk.talks(turn);
+    room.desk
+        .talks(of_line("l-3", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-3", true));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+    assert_eq!(room.desk.state(), Voice::Thinking);
+}
+
+/// On the Lite a line the stop model held for, and that was no stop, lets the answer go on to its end.
+#[test]
+fn on_the_lite_a_line_over_the_lamps_voice_that_is_no_stop_leaves_it_playing() {
+    let mut room = lite_room(Desk::on_a_lite());
+    room.desk.hold(Some(maybe_stop()));
+    let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+    room.desk.talks(turn);
+    room.steps(10);
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(false)));
+    room.desk.judged(&CallVerdict {
+        settled: false,
+        ..verdict("l-2", false)
+    });
+    room.desk.hold(None);
+    assert!(goes_on(&mut room, 20), "no stop: it goes on");
+    let told = room.steps(3_000);
+    assert!(told[1].starts_with("a: Did"), "{told:?}");
+}
+
+/// lamp-9e5f (Jerry, a Lite) at 14:34:22 on 31 Dec: one answer stood still in the lines 172 to 178, each begun over its
+/// voice and settled with no word ("not called"). Each is open as long as the journal has it, with a second between.
+/// How long the answer stands still, by the old rule and on the Lite.
+#[test]
+fn jerrys_wordless_lines_at_14_34_stand_the_answer_still_on_the_lite_no_more() {
+    const OPEN_MS: [u64; 7] = [740, 2_730, 300, 440, 2_760, 670, 1_710];
+    let still_ms = |desk: Desk| {
+        let mut room = lite_room(desk);
+        let mut still = 0;
+        for (n, open_ms) in OPEN_MS.into_iter().enumerate() {
+            let line = format!("l-{}", 172 + n);
+            let turn = over_it(&room, &line, TurnState::Speaking, None);
+            room.desk.talks(turn);
+            for _ in 0..open_ms / 20 {
+                room.step();
+                still += u64::from(room.desk.stands_still()) * 20;
+            }
+            room.desk
+                .talks(of_line(&line, TurnState::Ended, Some(false)));
+            room.desk.judged(&verdict(&line, false));
+            room.steps(50);
+            room.desk.talks(None);
+        }
+        assert_eq!(room.desk.sounds(), Some("a"), "it isn't over");
+        still
+    };
+    let (before, after) = (still_ms(Desk::default()), still_ms(Desk::on_a_lite()));
+    println!(
+        "Jerry 14:34, 7 wordless lines over its voice: stood still {before} ms before, {after} ms on the Lite"
+    );
+    assert_eq!(before, OPEN_MS.iter().map(|ms| ms / 20 * 20).sum::<u64>());
+    assert_eq!(after, 0);
+}
