@@ -71,6 +71,8 @@ pub struct New {
     pub what: String,
     /// Whether a thing is different: it came, is gone, lies somewhere else, or is open, lit or done now. So it is where the answer doesn't say.
     pub thing: bool,
+    /// Whether that thing wasn't there before, by the look's own word: one that moved, is gone or is lit now it knew.
+    pub first: bool,
     /// Whether somebody came into the picture or went out of it.
     pub who: bool,
     /// Whether anybody has been here since the older picture was taken, by the world's word: with nobody there nothing is moved. An empty office at night had
@@ -1273,6 +1275,7 @@ impl Describer {
                         what,
                         // Where it doesn't say, there may be one.
                         thing: said.thing.as_deref() != Some(""),
+                        first: said.names_new(),
                         who: !said.who.is_empty(),
                         anybody,
                         others,

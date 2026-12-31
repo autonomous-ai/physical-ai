@@ -12352,6 +12352,7 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         fresh.saw(&crate::describe::New {
             what: what.into(),
             thing,
+            first: false,
             who,
             anybody: true,
             others: true,
@@ -16614,6 +16615,7 @@ async fn it_asks_its_model_only_when_something_is_new() {
         fresh.saw(&crate::describe::New {
             what: "a cup, or they lean on their hand".into(),
             thing,
+            first: false,
             who: false,
             anybody: true,
             others: true,
