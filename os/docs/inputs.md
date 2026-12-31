@@ -10,27 +10,27 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 |---|---|---|---|---|
 | `pai-mind` | 48 | yes | 14 | 8 |
 | `pai-skills` | 34 | yes | 11 | 5 |
-| `pai-act` | 34 | yes | 11 | 3 |
 | `pai-cloud` | 21 | – | 11 | 1 |
-| `pai-light` | 25 | yes | 9 | 3 |
 | `pai-thought` | 26 | yes | 8 | 3 |
 | `pai-control` | 19 | yes | 6 | 1 |
+| `pai-act` | 34 | yes | 5 | 9 |
 | `pai-seen` | 10 | yes | 5 | 2 |
-| `pai-body` | 19 | yes | 3 | 3 |
-| `pai-expression` | 15 | yes | 3 | 1 |
+| `pai-light` | 25 | yes | 3 | 9 |
 | `pai-eyes` | 10 | yes | 3 | 1 |
 | `pai-tasks` | 7 | yes | 2 | 2 |
-| `pai-ears` | 4 | – | 2 | 1 |
 | `pai-setup` | 7 | yes | 2 | 1 |
 | `pai-posture` | 5 | – | 2 | 0 |
 | `pai-memory` | 2 | yes | 1 | 0 |
 | `pai-selftest` | 15 | – | 0 | 10 |
 | `pai-gate` | 14 | – | 0 | 9 |
 | `pai-name` | 13 | – | 0 | 7 |
+| `pai-body` | 19 | yes | 0 | 6 |
 | `pai-hear` | 13 | yes | 0 | 6 |
 | `pai-speak` | 10 | yes | 0 | 6 |
+| `pai-expression` | 15 | yes | 0 | 4 |
 | `pai-stop` | 9 | – | 0 | 4 |
 | `pai-controls` | 3 | – | 0 | 3 |
+| `pai-ears` | 4 | – | 0 | 3 |
 | `pai-keeper` | 2 | – | 0 | 2 |
 | `pai-learn` | 2 | yes | 0 | 1 |
 | `pai-npu` | 3 | – | 0 | 1 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
 | `pai-schedule` | 1 | – | 0 | 0 |
-| **all** |  |  | **93** | **86** |
+| **all** |  |  | **73** | **106** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -49,14 +49,11 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 
 | What becomes of it | Program | Topics |
 |---|---|---|
-| a fact: to be taken from `world/state` | `pai-act` | `body/now` `body/posture` `call/verdict` `hearing/line` `light/show` `light/state` `schedule/due` `tasks/progress` `voice/line` `voice/now` |
-|  | `pai-body` | `call/verdict` `controls/touch_state` `voice/state` |
+| a fact: to be taken from `world/state` | `pai-act` | `body/posture` `light/show` `light/state` `voice/line` |
 |  | `pai-cloud` | `air/state` `call/verdict` `gate/muted` `hearing/line` `light/state` `robot/health` `setup/meeting` `speaker/played` `update/status` |
 |  | `pai-control` | `hearing/line` `tasks/progress` `tasks/status` `voice/line` |
-|  | `pai-ears` | `speaker/played` `voice/state` |
-|  | `pai-expression` | `speaker/played` `voice/now` `voice/state` |
 |  | `pai-eyes` | `hearing/turn` `update/status` `voice/state` |
-|  | `pai-light` | `controls/pet` `controls/touch_state` `expression/state` `hearing/turn` `humans/faces/tracked` `speaker/played` `update/status` `voice/now` `voice/state` |
+|  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
 |  | `pai-memory` | `hearing/line` |
 |  | `pai-mind` | `act/request` `body/posture` `call/verdict` `hearing/heard` `hearing/line` `hearing/turn` `schedule/due` `speaker/played` `talk/state` `tasks/progress` `voice/line` `voice/now` `voice/state` |
 |  | `pai-posture` | `body/hand` `body/now` |
@@ -84,6 +81,10 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-light` | `act/request` |
 |  | `pai-skills` | `act/request` |
 |  | `pai-speak` | `act/request` |
+| it answers at once, and has to while `pai-world` begins anew (Peter-actor) | `pai-act` | `body/now` `call/verdict` `voice/now` |
+|  | `pai-body` | `call/verdict` `controls/touch_state` `voice/state` |
+|  | `pai-expression` | `speaker/played` `voice/now` `voice/state` |
+|  | `pai-light` | `controls/pet` `controls/touch_state` `hearing/turn` `speaker/played` `voice/now` `voice/state` |
 | a permission: it comes from whoever has the say, and runs out by itself | `pai-act` | `gate/hold` |
 |  | `pai-body` | `gate/hold` `gate/muted` |
 |  | `pai-cloud` | `gate/senses` |
@@ -103,12 +104,14 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-sound` | `gate/senses` |
 |  | `pai-speak` | `gate/hold` |
 |  | `pai-thought` | `gate/senses` |
+| it serves the lamp when its mind is gone, and needs more than `world/state` says (Peter-actor) | `pai-act` | `hearing/line` `schedule/due` `tasks/progress` |
 | a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew | `pai-act` | `name/heard` |
 |  | `pai-gate` | `controls/touch` `name/heard` `stop/heard` |
 |  | `pai-hear` | `name/heard` `stop/heard` |
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
 | the world gets its facts from it: round the world it would be a circle | `pai-controls` | `body/hand` |
 |  | `pai-gate` | `call/open` `call/verdict` `controls/state` `hearing/heard` `hearing/turn` `voice/state` |
+| whether the sound just now was its own: it is held against the sound as it comes (Hearing) | `pai-ears` | `speaker/played` `voice/state` |
 | the order of a talk, in tenths of a second, in front of the world | `pai-hear` | `call/verdict` `speaker/played` `voice/now` |
 |  | `pai-name` | `body/now` `body/posture` `call/verdict` `hearing/line` `speaker/played` `voice/line` `voice/state` |
 |  | `pai-speak` | `call/verdict` `hearing/turn` `mind/decision` `speaker/played` |
