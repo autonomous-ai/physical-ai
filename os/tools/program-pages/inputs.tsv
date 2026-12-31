@@ -50,12 +50,14 @@ pai-cloud	setup/language	open	who the lamp is, out of `me`
 pai-cloud	setup/meeting	open	a fact the app shows; `world/state` says less than it needs (Welcome)
 pai-cloud	speaker/played	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
 pai-cloud	update/status	kept	the app's update page has to work while `pai-world` itself is being replaced (Welcome)
+pai-cloud	voice/state	open	a fact: to be taken from `world/state`
 pai-control	act/now	open	a fact, out of `signals.now`: its owner has still to say
 pai-control	act/progress	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	air/state	open	a fact that is shown (Welcome)
 pai-control	body/hand	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
 pai-control	body/joint_states	open	a fact, out of `signals.now`: its owner has still to say
 pai-control	call/verdict	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
+pai-control	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-control	controls/gesture	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
 pai-control	controls/pet	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
 pai-control	controls/touch	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
@@ -71,6 +73,7 @@ pai-control	name/heard	kept	a reflex: a stop, a touch and its name have to work 
 pai-control	robot/pause	open	a fact, out of `signals.now`: its owner has still to say
 pai-control	room/stood_up	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
 pai-control	setup/language	open	who the lamp is, out of `me`
+pai-control	setup/voice	open	who the lamp is, out of `me`
 pai-control	tasks/progress	kept	a permission: whether a computer's agent may still act, and for whom (Welcome)
 pai-control	tasks/status	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	voice/line	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
@@ -78,6 +81,7 @@ pai-control	voice/state	open	a fact that is shown (Welcome)
 pai-controls	act/request	kept	an order: it is asked to do it
 pai-controls	body/hand	kept	the world gets its facts from it: round the world it would be a circle
 pai-controls	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-ears	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-ears	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-ears	speaker/played	kept	whether the sound just now was its own: it is held against the sound as it comes (Hearing)
 pai-ears	voice/state	kept	whether the sound just now was its own: it is held against the sound as it comes (Hearing)
@@ -90,6 +94,7 @@ pai-expression	speaker/played	kept	it answers at once, and has to while `pai-wor
 pai-expression	voice/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-expression	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-eyes	body/joint_states	kept	a stream and no fact of now: held against the time of each picture (Look-up, Hearing)
+pai-eyes	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-eyes	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-eyes	hearing/turn	kept	held against each picture and sound as it comes: the world makes who is speaking from what it says (laptop team, Look-up)
 pai-eyes	update/status	kept	the updater's word, which has to hold in the middle of an update (laptop team)
@@ -140,6 +145,7 @@ pai-mind	apps/took	beside	what the lamp can do: the list stays with whoever keep
 pai-mind	apps/tools	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	apps/triggers	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	body/lease	open	a fact, out of `signals.now` (Builder 4)
+pai-mind	body/now	open	what the body plays: the judge has it from the world, with this as its way back; whether that stays is asked of the PM (Builder 3)
 pai-mind	body/posture	open	a fact: to be taken from `world/state`
 pai-mind	call/verdict	open	a fact: to be taken from `world/state`
 pai-mind	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
@@ -160,16 +166,25 @@ pai-mind	memory/people/<person>	beside	what the lamp remembers: the pages stay w
 pai-mind	memory/today	beside	what the lamp remembers: the pages stay with `pai-memory`
 pai-mind	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
 pai-mind	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-mind	output/caps	beside	what the lamp can do, for `can`: its owner has still to say
 pai-mind	relay/near	kept	a permission: where something secret is sent to comes from `pai-cloud` itself (the PM)
+pai-mind	reports/state	beside	a yes of its owner, whether reports may be sent: it comes from whoever has the say
 pai-mind	robot/online	open	a fact, out of `signals.now` (Builder 4)
 pai-mind	robot/pause	open	a fact, out of `signals.now` (Builder 4)
 pai-mind	schedule/due	open	a fact: to be taken from `world/state`
+pai-mind	setup/character	open	who the lamp is, out of `me`
+pai-mind	setup/language	open	who the lamp is, out of `me`
+pai-mind	setup/place	open	who the lamp is, out of `me`
+pai-mind	setup/voice	open	who the lamp is, out of `me`
 pai-mind	skills/changed	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	skills/events	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	speaker/played	kept	which of its own words sounded in just this stretch of sound: worked out by the samples played (Builder 3)
+pai-mind	speaker/volume	beside	**a fact of now that `world/state` has no place for yet**: how loud it is set
 pai-mind	stop/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
 pai-mind	talk/state	open	a fact: to be taken from `world/state`
+pai-mind	tasks/engines	beside	what the lamp can do, for `can`: its owner has still to say
 pai-mind	tasks/progress	open	a fact: to be taken from `world/state`
+pai-mind	tasks/status	open	a fact, out of `today`: its owner has still to say
 pai-mind	voice/care	open	a fact, out of `signals.now` (Builder 4)
 pai-mind	voice/line	open	a fact: to be taken from `world/state`
 pai-mind	voice/now	open	a fact: to be taken from `world/state`
@@ -188,6 +203,7 @@ pai-posture	body/hand	kept	the world gets its facts from it: round the world it 
 pai-posture	body/joint_states	kept	the world gets its facts from it: round the world it would be a circle
 pai-posture	body/now	kept	the world gets its facts from it: round the world it would be a circle
 pai-same-voice	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-seen	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-seen	expression/state	kept	it shuts the way of the pictures at once: whether they may be looked at (laptop team, Look-up)
 pai-seen	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-seen	humans/faces/tracked	kept	it needs each face with where it is, and `world/state` leaves out those that show nobody (laptop team)
@@ -227,11 +243,14 @@ pai-skills	light/show	open	a fact: to be taken from `world/state`
 pai-skills	light/state	open	a fact: to be taken from `world/state`
 pai-skills	robot/health	open	a fact: to be taken from `world/state`
 pai-skills	robot/pause	kept	a stop: it ends a move and forbids reading aloud (Mood 2)
+pai-skills	room/activity	open	a fact, for a skill that waits for a rest: its owner has still to say
 pai-skills	room/presence	kept	a promise to developers: told from `world/state` already, by its old name (Mood 2)
+pai-skills	room/stood_up	open	a fact, for a skill that waits for a rest: its owner has still to say
 pai-skills	schedule/due	open	a fact: to be taken from `world/state`
 pai-skills	setup/language	open	who the lamp is, out of `me`
 pai-skills	voice/state	open	a fact: to be taken from `world/state`
 pai-sound	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-speak	act/now	kept	whether `pai-act` is there at all, by its own word
 pai-speak	act/request	kept	an order: it is asked to do it
 pai-speak	call/verdict	kept	the order of a talk, in tenths of a second, in front of the world
 pai-speak	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
@@ -267,6 +286,7 @@ pai-thought	memory/forgot	kept	an order: a forget waits for nobody, and isn't lo
 pai-thought	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-thought	memory/pages	beside	what the lamp remembers: the pages stay with `pai-memory`
 pai-thought	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/rules	beside	a person's own rule, not to start at noises: it comes from whoever has the say
 pai-thought	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
 pai-thought	mind/decision	open	a fact; `world/state` has no place for it yet
 pai-thought	mind/state	open	a fact: to be taken from `world/state`

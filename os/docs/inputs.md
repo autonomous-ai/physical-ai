@@ -8,28 +8,28 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Taken twice on purpose |
 |---|---|---|---|---|
-| `pai-mind` | 48 | yes | 20 | 12 |
-| `pai-thought` | 28 | yes | 16 | 3 |
-| `pai-cloud` | 23 | yes | 10 | 5 |
-| `pai-control` | 38 | yes | 8 | 17 |
-| `pai-skills` | 36 | yes | 8 | 13 |
+| `pai-mind` | 58 | yes | 26 | 12 |
+| `pai-thought` | 29 | yes | 16 | 3 |
+| `pai-cloud` | 24 | yes | 11 | 5 |
+| `pai-skills` | 38 | yes | 10 | 13 |
+| `pai-control` | 41 | yes | 9 | 18 |
 | `pai-act` | 34 | yes | 7 | 14 |
 | `pai-light` | 25 | yes | 3 | 10 |
-| `pai-seen` | 10 | yes | 2 | 5 |
+| `pai-seen` | 11 | yes | 2 | 6 |
 | `pai-body` | 20 | yes | 1 | 10 |
-| `pai-expression` | 17 | yes | 1 | 7 |
+| `pai-expression` | 18 | yes | 1 | 7 |
 | `pai-hear` | 13 | yes | 1 | 7 |
-| `pai-memory` | 2 | yes | 1 | 0 |
+| `pai-memory` | 3 | yes | 1 | 0 |
 | `pai-selftest` | 15 | – | 0 | 11 |
 | `pai-gate` | 14 | – | 0 | 10 |
+| `pai-speak` | 11 | yes | 0 | 9 |
 | `pai-name` | 13 | – | 0 | 8 |
-| `pai-speak` | 10 | yes | 0 | 8 |
 | `pai-stop` | 9 | – | 0 | 7 |
-| `pai-eyes` | 10 | yes | 0 | 5 |
+| `pai-eyes` | 11 | yes | 0 | 6 |
 | `pai-tasks` | 7 | yes | 0 | 5 |
+| `pai-ears` | 5 | – | 0 | 4 |
 | `pai-setup` | 7 | yes | 0 | 4 |
 | `pai-controls` | 3 | – | 0 | 3 |
-| `pai-ears` | 4 | – | 0 | 3 |
 | `pai-posture` | 5 | – | 0 | 3 |
 | `pai-keeper` | 2 | – | 0 | 2 |
 | `pai-learn` | 2 | yes | 0 | 1 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
 | `pai-schedule` | 1 | – | 0 | 0 |
-| **all** |  |  | **78** | **176** |
+| **all** |  |  | **88** | **181** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -50,7 +50,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | What becomes of it | Program | Topics |
 |---|---|---|
 | a fact: to be taken from `world/state` | `pai-act` | `body/posture` `light/show` `light/state` `voice/line` |
-|  | `pai-cloud` | `call/verdict` |
+|  | `pai-cloud` | `call/verdict` `voice/state` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
 |  | `pai-mind` | `act/request` `body/posture` `call/verdict` `hearing/heard` `hearing/line` `hearing/turn` `schedule/due` `talk/state` `tasks/progress` `voice/line` `voice/now` `voice/state` |
 |  | `pai-seen` | `room/activity` `room/stood_up` |
@@ -66,8 +66,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
 | a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `gate/muted` `light/state` `robot/health` `setup/meeting` |
 | who the lamp is, out of `me` | `pai-cloud` | `setup/language` |
-|  | `pai-control` | `setup/language` |
+|  | `pai-control` | `setup/language` `setup/voice` |
 |  | `pai-hear` | `setup/language` |
+|  | `pai-mind` | `setup/character` `setup/language` `setup/place` `setup/voice` |
 |  | `pai-skills` | `character/energy` `setup/language` |
 |  | `pai-thought` | `setup/character` `setup/language` |
 | a fact that is shown (Welcome) | `pai-control` | `air/state` `light/drawn` `light/state` `voice/state` |
@@ -75,6 +76,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact, out of `signals.now` (Builder 4) | `pai-mind` | `act/holds/tasks` `act/now` `body/lease` `hearing/word` `robot/online` `robot/pause` `voice/care` |
 | a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said | `pai-mind` | `act/progress` |
 |  | `pai-thought` | `act/progress` |
+| what the body plays: the judge has it from the world, with this as its way back; whether that stays is asked of the PM (Builder 3) | `pai-mind` | `body/now` |
+| a fact, out of `today`: its owner has still to say | `pai-mind` | `tasks/status` |
+| a fact, for a skill that waits for a rest: its owner has still to say | `pai-skills` | `room/activity` `room/stood_up` |
 | a fact, out of `signals.now` (Brain Loop takes it) | `pai-thought` | `act/holds/tasks` `act/now` `body/gaze_command` `body/joint_states` `robot/online` |
 
 ## Taken twice on purpose
@@ -101,18 +105,18 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a permission: it comes from whoever has the say, and runs out by itself | `pai-act` | `gate/hold` |
 |  | `pai-body` | `gate/hold` `gate/muted` |
 |  | `pai-cloud` | `gate/senses` |
-|  | `pai-control` | `gate/muted` `gate/senses` |
+|  | `pai-control` | `consent/state` `gate/muted` `gate/senses` |
 |  | `pai-controls` | `gate/muted` |
-|  | `pai-ears` | `gate/senses` |
+|  | `pai-ears` | `consent/state` `gate/senses` |
 |  | `pai-expression` | `gate/senses` |
-|  | `pai-eyes` | `gate/senses` |
+|  | `pai-eyes` | `consent/state` `gate/senses` |
 |  | `pai-hear` | `gate/senses` |
 |  | `pai-learn` | `gate/senses` |
 |  | `pai-light` | `gate/hold` `gate/senses` |
 |  | `pai-mind` | `consent/state` `gate/hold` `gate/senses` |
 |  | `pai-npu` | `gate/senses` |
 |  | `pai-same-voice` | `gate/senses` |
-|  | `pai-seen` | `gate/senses` |
+|  | `pai-seen` | `consent/state` `gate/senses` |
 |  | `pai-skills` | `consent/state` `gate/hold` `gate/muted` `gate/senses` |
 |  | `pai-sound` | `gate/senses` |
 |  | `pai-speak` | `gate/hold` |
@@ -163,6 +167,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a promise to developers: the words for skills that name `voice/heard`; its other two uses are a stop and a permission (Mood 2) | `pai-skills` | `hearing/line` |
 | a stop: it ends a move and forbids reading aloud (Mood 2) | `pai-skills` | `robot/pause` |
 | a promise to developers: told from `world/state` already, by its old name (Mood 2) | `pai-skills` | `room/presence` |
+| whether `pai-act` is there at all, by its own word | `pai-speak` | `act/now` |
 | a permission: whether this line is a person's yes to signing in, from its one writer (Hearing) | `pai-tasks` | `call/verdict` |
 | an order: a skill that is due is handed over (Hearing) | `pai-tasks` | `schedule/due` |
 
@@ -174,4 +179,8 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-thought` | `act/library` |
 | what the lamp remembers: the pages stay with `pai-memory` | `pai-mind` | `memory/ahead` `memory/pages` `memory/people/<person>` `memory/today` `memory/week` |
 |  | `pai-thought` | `memory/ahead` `memory/pages` `memory/people/<person>` `memory/week` |
+| what the lamp can do, for `can`: its owner has still to say | `pai-mind` | `output/caps` `tasks/engines` |
+| a yes of its owner, whether reports may be sent: it comes from whoever has the say | `pai-mind` | `reports/state` |
+| **a fact of now that `world/state` has no place for yet**: how loud it is set | `pai-mind` | `speaker/volume` |
+| a person's own rule, not to start at noises: it comes from whoever has the say | `pai-thought` | `memory/rules` |
 | what the lamp can do: the list stays with `pai-skills` | `pai-thought` | `skills/changed` |
