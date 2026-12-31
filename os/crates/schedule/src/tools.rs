@@ -243,7 +243,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[1],
             "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. Ask for missing or ambiguous intent; never calculate a Unix timestamp.",
-            json!({"text":text_too,"wake":wake_too,"time":their_time,"day":{"type":"string","description": "today, tomorrow, next, YYYY-MM-DD"},"zone":zone}),
+            json!({"text":text_too,"wake":wake_too,"time":their_time,"day":{"type":"string","description": "today, tomorrow, friday, next, YYYY-MM-DD"},"zone":zone}),
             json!(["text"]),
         ),
         if every {
@@ -800,6 +800,8 @@ impl Tools<'_> {
             .map(str::to_owned);
         let local_day = local.get(..10).filter(|d| self::day(d)).map(str::to_owned);
         let zone = one["repeat"]["zone"].as_str().map(str::to_owned);
+        let named = day.as_deref().and_then(Weekday::named);
+        let mut on_weekday = Value::Null;
         let (when, repeat) = match one["repeat"]["kind"].as_str() {
             None if one["repeat"].is_null() => (
                 When::At {
@@ -810,6 +812,11 @@ impl Tools<'_> {
                 },
                 "once",
             ),
+            Some("daily") if named.is_some() => {
+                return Ok(
+                    json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This comes every day, so it has no weekday to move from, and nothing changed. Say so in a few words, and ask what they want: another time every day, or once a week on that day."}),
+                );
+            }
             Some("daily") => (
                 When::Daily {
                     time: time.clone(),
@@ -818,8 +825,11 @@ impl Tools<'_> {
                 "daily",
             ),
             Some("weekly") => {
-                let weekday: Weekday = serde_json::from_value(one["repeat"]["weekday"].clone())
+                let was: Weekday = serde_json::from_value(one["repeat"]["weekday"].clone())
                     .map_err(|_| Failure::Unavailable)?;
+                // A weekday they name is the one it comes on from now on.
+                let weekday = named.unwrap_or(was);
+                on_weekday = json!(weekday);
                 (
                     When::Weekly {
                         weekday,
@@ -834,7 +844,7 @@ impl Tools<'_> {
         };
         let mut moved = self.in_its_place(&one, when, "moved", caller)?;
         moved["repeat"] = json!(repeat);
-        moved["weekday"] = one["repeat"]["weekday"].clone();
+        moved["weekday"] = on_weekday;
         if moved["moved"] == true {
             moved["message"] =
                 json!("Moved. Say it once: its words, the new time, and how it repeats.");
@@ -1395,6 +1405,8 @@ enum Failure {
     NoLength,
     /// A reminder whose asker gave no time.
     NoTime,
+    /// A day that is none of those a reminder can be set for.
+    BadDay,
     Unavailable,
     Uncertain,
     Conflict,
@@ -1425,6 +1437,10 @@ fn failure(why: Failure) -> Value {
         Failure::NoTime => (
             "no_time",
             "They gave no time, so no reminder is set. Ask them what time, in a few words.",
+        ),
+        Failure::BadDay => (
+            "bad_day",
+            "That day can't be read, so nothing is changed. A day is today, tomorrow, a weekday as in friday, next, or a date as in 2027-01-31.",
         ),
         Failure::Unavailable => (
             "unavailable",
@@ -1680,7 +1696,7 @@ fn time(value: &str) -> bool {
         && &b[3..] <= b"59"
 }
 fn day(value: &str) -> bool {
-    if matches!(value, "today" | "tomorrow" | "next") {
+    if matches!(value, "today" | "tomorrow" | "next") || Weekday::named(value).is_some() {
         return true;
     }
     let b = value.as_bytes();
@@ -1750,7 +1766,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             let time = a.time.ok_or(Failure::NoTime)?;
             calendar(&time, a.zone.as_deref())?;
             if a.day.as_deref().is_some_and(|d| !day(d)) {
-                return Err(Failure::BadArguments);
+                return Err(Failure::BadDay);
             }
             Call::Set {
                 wake: a.wake,
@@ -1859,7 +1875,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
         MOVE => {
             let a: Move = decode(value)?;
             if a.day.as_deref().is_some_and(|d| !day(d)) {
-                return Err(Failure::BadArguments);
+                return Err(Failure::BadDay);
             }
             calendar(&a.time, None)?;
             let by = match (a.id, a.text) {

@@ -1,5 +1,7 @@
 # Brain v3: the first working loop
 
+> **Version note.** The early Brain v3 builds below used the old voice service. See [current program names and bus topics](voice-path.md).
+
 **Ready for the team to try on Sunday 20 Dec, by 19:30** (first planned for Monday 08:00; the pieces are arriving in minutes, not hours). One loop, end to end, on the virtual lamp and on one test lamp. It is not the product: it runs from this branch, beside today's build, and nothing here reaches `main` before the migration is released.
 
 ## What the first loop does

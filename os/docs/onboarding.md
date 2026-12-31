@@ -38,8 +38,9 @@ The record, for pai-ears:
   (`{"room_sounds":"no",...}`, `pai_msgs::consent::no_bytes`: the voice's
   stop, the app's off or the old walk's) is left in place by every start;
   only a yes or the factory reset replaces it. A no given
-  before the switch was on removed the file then, so at each pai-voice
-  start with the switch on, until done, `keep_old_nos` keeps a no
+  before the switch was on removed the file then, so on startup
+  [`pai-setup settings`](../crates/setup/src/settings.rs) runs `keep_old_nos`
+  until migration is complete. It keeps a no
   (`"by":"voice"`) for each step whose old progress file holds the "no"
   (`skipped`), at the "no"'s time (now when it is 0), and for seen
   activity when the app's mark (`seen-activity-mark.json`, raised by an
@@ -161,8 +162,7 @@ revisions' `app-revs.json`, the desk-noticing mark and the old nos' done
 mark) is the store of its writers: setup's settings program (`pai-setup
 settings`: a yes or no asked of `pai-act`, the start's migration), root's
 one-shot helper (`pai-setup change`, the app's `consent.set` and
-`desk_noticing.set`) and, while it is there, pai-voice (its own spoken yes
-or no, a forget).
+`desk_noticing.set`). Software V2 also had a writer in `pai-voice`.
 Every part that acts on a yes takes it from the bus instead, by the owner's
 rule that data between programs goes over topics:
 

@@ -1,5 +1,7 @@
 # The lamp's eyes
 
+> **Software V3.** For a spoken request about a picture, follow [`pai-mind`](programs/pai-mind.md) and [`pai-eyes`](programs/pai-eyes.md). References to the old `pai-voice` client below cover earlier releases, compatibility permissions and measurements.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,
@@ -306,7 +308,10 @@ part. In place of the removal, the unit empties it at each start and after
 each stop, a crash or a kill included (`ExecStartPre=` and
 `ExecStopPost=`, `find /run/pai-eyes -mindepth 1 -delete`, as
 `pai`), so no frame, full look, known name or socket outlives the run
-that wrote it, as when systemd removed it. Nothing in it was ever kept
+that wrote it, as when systemd removed it. After a stop it spares one
+file, the run's stop note (`stop-note.json`, where a panic happened, never
+its message), which the unit's `exit-note` reads after it (cloud.md,
+"Health and crash reports"); the next start empties it with the rest. Nothing in it was ever kept
 across a restart: the sitting is in `/run/pai-eyes-kept` ("A sitting
 kept across a restart") and `camera/image`'s file in
 `/run/pai-eyes-image` ("The camera stream"), each a folder of its own. A
@@ -1907,16 +1912,15 @@ this room" until someone asks to be recognised.
   | `photo_here` | pai-mind; pai-act | under which name to ask, and whose answer it is |
   | `photo_asked` | pai-mind | it asks the person at the lamp |
   | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.268) |
-  | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
+  | `visits_yes`, `visits_no` | root by hand alone | a yes or no said at the lamp; no part sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
-  | `list` | the voice; the kit's bridge; pai-memory | the voice's names (`known_faces::names_known`); the kit's list; pai-memory's, for the name on each person's topic (contract 0.245) |
+  | `list` | the kit's bridge; pai-memory | the kit's list; pai-memory's, for the name on each person's topic (contract 0.245) |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
-  | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
-  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
+  | `who` | the kit's bridge | the kit's who |
+  | `known` | pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
   | `tellable_check` | pai-cloud | whether a named text from an older sender may name those it names: a yes or no, no name |
 
-  - The voice is `pai-voice.service` run as root; pai-cloud is
-    `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
+  - pai-cloud is `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
     `/etc/passwd` at start: with none, none of them may ask), and pai-world
     `pai-world.service` as `pai` (the waits on `eyes/known` alone); pai-memory is
@@ -2123,9 +2127,9 @@ no longer pass it.
   name: `p-` and 16 hex), is answered `{"tellable":true}` only when each is
   someone who said yes to being named, else `false`; never a name. Any
   other shape is `not_understood`.
-- **Who may ask** ([the table above](#who-is-there)): `known` and the
-  waits (`{"known_wait":REV}` on `eyes/known`) from the voice, in full, and
-  from pai-skills, given
+- **Who may ask** ([the table above](#who-is-there)): `known` from
+  pai-skills and pai-memory, and the waits (`{"known_wait":REV}` on
+  `eyes/known`) from pai-skills. Both are given
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. pai-world may wait too, and is
@@ -2146,8 +2150,8 @@ no longer pass it.
   the name, like their last (`SAME_PERSON`). A check is due every half second meanwhile
   (`who::recognise_due_unsure`).
   - **pai-skills and pai-world are told nobody then,** at the look itself,
-    and the name again at the check that read it. The voice and root by hand
-    are given the name with `by_place`, as the hold is theirs.
+    and the name again at the check that read it. Root by hand
+    is given the name with `by_place`.
   - **The hold itself isn't changed:** a face turned away or covered that
     never left the picture keeps its name.
 - **Everybody who is known** (`faces[]{id, face, age_ms}`, contract 0.159;
@@ -2170,24 +2174,6 @@ no longer pass it.
     check (contract 0.374).
   - Matching the same people again wakes no wait; a wait hears their new age
     at its heartbeat. A forget, and a camera closed for its permit, empty it.
-- **The voice** keeps a wait on `eyes/known` on one thread a process
-  (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
-  Every reader reads that copy: none asks, waits or opens a file.
-  `coordinator::run_serve` starts it at the service's start, and
-  `known_faces::known_of` keys the reads by the bus root. The first
-  subscription of a process waits up to 300 ms (`FIRST_WITHIN`) for its
-  first answer. A change is heard at the turn of the eyes' loop that made
-  it, as the file was written then, so the line's end wait adds nothing
-  for hearing it (`speaking_faces::FOLLOW_DECIDED_WITHIN`, 1 s). A wait
-  unanswered for 3 s (`SUBSCRIBE_SILENT`, three heartbeats, as the socket
-  subscription's silence was, so a pass of the eyes' loop slowed by a
-  look is no gap), eyes not on the bus, a refusal, or old eyes that answer
-  `not_understood` read as nobody at once, never a stale name, and the thread subscribes
-  again after 100 ms, doubling to at most 2 s (`RESUBSCRIBE_FIRST`,
-  `RESUBSCRIBE_MOST`); an answer sets the wait back. The journal says each
-  change of that, with no name, and once a minute, while any change was
-  heard, how many and how late after the eyes made them (`changes of who
-  is known heard in the last minute: N, after p50 X ms, most Y ms`).
 - **pai-skills** keeps a wait on `eyes/known`, on its own bus root, on one
   thread for its life (`pai_skills::known::Eyes`), so a watch, a hello and
   a watch's tool call read the last answer and never wait on the eyes; a
@@ -2222,14 +2208,14 @@ name it no longer either, so its row in `paths.tsv` is `moved`.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender
-  (`who_callers::ASKERS`: `pai-voice.service` as root, `pai-cloud`,
-  `pai-skills` and `pai-bridge` as `pai`, and root by hand,
+  (`who_callers::ASKERS`: `pai-cloud`, `pai-skills`, `pai-bridge`,
+  `pai-act` and `pai-mind` as `pai`, `pai-memory` as itself, and root by hand,
   `pai_bus::Writer::by_hand`, on a login session's cgroup read as the call
   comes). Anyone else is answered `not allowed` before a byte of the call
   is read. Each call taken is then held to what its caller may ask, by the
   table above (`services::who_call`, the same `who_callers::takes` as a
   socket line), and refused `{"error":"authority"}` otherwise, counted and
-  said as on the socket. A v2 frame is the voice's alone, and `disabled`.
+  said as on the socket. A v2 frame is answered `disabled`.
 - **The camera loop answers.** Up to 16 calls a turn (`MOST_WHO_CALLS`;
   the socket's four connections a turn went with it), through the same
   handling: a
@@ -2247,7 +2233,7 @@ name it no longer either, so its row in `paths.tsv` is `moved`.
 - **The wait for who is known**, the subscription's form on the bus, on
   its own private service `eyes/known` (`pai_msgs/EyesKnown`,
   `pai_msgs::known::KNOWN_SERVICE`; `pai_ipc::eyes_who::wait`), which takes
-  a call only from `pai-voice.service` as root, `pai-skills` as `pai`
+  a call only from `pai-skills` and `pai-world` as `pai`
   and root by hand (`who_callers::KNOWN_ASKERS`), then holds it to what its
   caller may ask as `eyes/who` does: `{"known_wait":REV}`
   (`pai_msgs::known::KNOWN_WAIT`) is answered the
@@ -3753,7 +3739,7 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
 
 - **Which pictures:** while at least one face is in the look and the
   owner's seen-activity yes holds on `consent/state` (the eyes' one
-  follower, `pai_msgs::ConsentFollow` from pai-voice.service alone,
+  follower, `pai_msgs::ConsentFollow` from pai-setup-settings.service alone,
   subscriber `eyes_consent`; none heard, the last run out or a no is no;
   `doing_now::due`), the look offers its picture
   at most every 5.25 s (`doing_now::READ_EVERY`: pai-npu's 5 s budget at

@@ -328,6 +328,66 @@ fn a_call_ends_with_its_own_lines_no_and_with_no_other() {
     }
 }
 
+/// Something sounded like its name in the middle of what they say to somebody else, and at their next pause the mind has it so: the call ends
+/// there, while they talk on. A line of a talk it had already stays one, and so does a call whose line has ended, until it is judged for good.
+#[test]
+fn a_call_taken_back_while_they_still_speak_ends_there() {
+    let turn = |state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": "l-7", "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    let early = |fields: serde_json::Value| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": "l-7", "called": {"open": false}, "waited_ms": 0, "at_us": T0 + S, "settled": false
+        });
+        for (name, value) in fields.as_object().unwrap() {
+            verdict[name] = value.clone();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    let call =
+        || early(serde_json::json!({"called": {"open": true, "why": "name"}, "kind": "start"}));
+    let no = || early(serde_json::json!({}));
+    let seems = || early(serde_json::json!({"seems_for_it": true}));
+    let other = || early(serde_json::json!({"line": "l-6"}));
+    for (what, talked, back, ended, open) in [
+        ("taken back", false, no(), false, false),
+        ("it may still be for it", false, seems(), false, true),
+        ("another line's", false, other(), false, true),
+        ("in a talk it had already", true, no(), false, true),
+        ("behind its end", false, no(), true, true),
+    ] {
+        let mut world = World::new();
+        if talked {
+            world.voice_state(&state(Voice::Speaking), T0 - 2 * S);
+            world.voice_state(&state(Voice::Resting), T0 - S);
+        }
+        world.hearing_turn(&turn("speaking", T0), T0);
+        world.verdict(&call(), T0 + S);
+        assert!(world.snapshot(T0 + S, false).conversation_open, "{what}");
+        if ended {
+            world.hearing_turn(&turn("ended", T0 + 2 * S), T0 + 2 * S);
+        }
+        world.verdict(&back, T0 + 2 * S);
+        // They talk on, for longer than its own words keep a talk open.
+        for n in 2..40 {
+            let at = T0 + n * S;
+            if !ended {
+                world.hearing_turn(&turn("speaking", T0), at);
+            }
+            let told = world.snapshot(at, false).conversation_open;
+            assert_eq!(told, open, "{what}, {n} s");
+        }
+        if !open {
+            world.verdict(&call(), T0 + 40 * S);
+            let again = world.snapshot(T0 + 40 * S, false).conversation_open;
+            assert!(again, "its name in a later piece");
+        }
+    }
+}
+
 /// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
 /// read, in both places the moment tells it.
 #[test]
@@ -1030,4 +1090,255 @@ fn an_empty_sound_is_not_a_private_read() {
             .iter()
             .all(|entry| entry.said.is_none())
     );
+}
+
+/// A false call stands for a moment, and somebody goes on talking: the next line begins while it stands. As the call is found to be none, that
+/// line is of no talk either. It stays one where the call was one, where a talk was open before, where the lamp has spoken since, and where its
+/// own name is in it.
+#[test]
+fn what_began_in_a_false_call_falls_with_it() {
+    let turn = |line: &str, state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": line, "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    let verdict = |line: &str, open: bool, settled: bool| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": line, "called": {"open": open}, "waited_ms": 0, "at_us": T0 + S, "settled": settled
+        });
+        if open {
+            verdict["called"]["why"] = "name".into();
+            verdict["kind"] = "start".into();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    for (what, before, spoke, own_name, called, open) in [
+        ("a false call", false, false, false, false, false),
+        ("a call", false, false, false, true, true),
+        ("a talk was open", true, false, false, false, true),
+        ("the lamp has spoken", false, true, false, false, true),
+        ("its own name", false, false, true, false, true),
+    ] {
+        let mut world = World::new();
+        if before {
+            world.voice_state(&state(Voice::Thinking), T0 - S);
+        }
+        world.hearing_turn(&turn("l-1", "speaking", T0), T0);
+        world.verdict(&verdict("l-1", true, false), T0 + S);
+        if spoke {
+            world.voice_state(&state(Voice::Speaking), T0 + S);
+        }
+        world.hearing_turn(&turn("l-1", "ended", T0 + 2 * S), T0 + 2 * S);
+        world.hearing_turn(&turn("l-2", "speaking", T0 + 2 * S), T0 + 2 * S);
+        if before || spoke {
+            world.voice_state(&state(Voice::Resting), T0 + 2 * S);
+        }
+        if own_name {
+            world.verdict(&verdict("l-2", true, false), T0 + 2 * S);
+        }
+        world.verdict(&verdict("l-1", called, true), T0 + 3 * S);
+        for n in 3..40 {
+            let at = T0 + n * S;
+            world.hearing_turn(&turn("l-2", "speaking", T0 + 2 * S), at);
+            let told = world.snapshot(at, false).conversation_open;
+            assert_eq!(told, open, "{what}, {n} s");
+        }
+    }
+}
+
+/// The same in the orders a room full of people and four programs give it: the voice says that it listens to that call before the verdict is
+/// read, or thinks of an answer meanwhile; it is taken back at a pause and called again; a second false call comes while the first one stands;
+/// and it is settled as a call and taken back by the line's second reading.
+#[test]
+fn a_false_call_leaves_no_talk_behind_in_any_order() {
+    let turn = |line: &str, state: &str| -> HearingTurn {
+        let turn = serde_json::json!({"line": line, "state": state, "since_us": T0});
+        serde_json::from_value(turn).unwrap()
+    };
+    let verdict = |line: &str, open: bool, settled: bool, again: bool| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": line, "called": {"open": open}, "waited_ms": 0, "at_us": T0 + S, "settled": settled
+        });
+        if open {
+            verdict["called"]["why"] = "name".into();
+            verdict["kind"] = "start".into();
+        }
+        if again {
+            verdict["again"] = "had".into();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    let call = |line: &str| verdict(line, true, false, false);
+    let no = |line: &str| verdict(line, false, true, false);
+    for what in ["listens first", "thinks", "again", "two", "second reading"] {
+        let mut world = World::new();
+        world.hearing_turn(&turn("l-1", "speaking"), T0);
+        if what == "listens first" {
+            world.voice_state(&state(Voice::Listening), T0 + S);
+        }
+        world.verdict(&call("l-1"), T0 + S);
+        if what == "again" {
+            world.voice_state(&state(Voice::Listening), T0 + S);
+            world.verdict(&verdict("l-1", false, false, false), T0 + S + S / 4);
+            world.verdict(&call("l-1"), T0 + S + S / 2);
+        }
+        world.hearing_turn(&turn("l-1", "ended"), T0 + 2 * S);
+        if what == "thinks" {
+            world.voice_state(&state(Voice::Thinking), T0 + 2 * S);
+        }
+        world.hearing_turn(&turn("l-2", "speaking"), T0 + 2 * S);
+        if matches!(what, "two" | "thinks") {
+            world.verdict(&call("l-2"), T0 + 2 * S);
+            world.verdict(&no("l-1"), T0 + 2 * S + S / 4);
+            world.hearing_turn(&turn("l-2", "ended"), T0 + 2 * S + S / 2);
+            world.hearing_turn(&turn("l-3", "speaking"), T0 + 2 * S + S / 2);
+            world.verdict(&no("l-2"), T0 + 3 * S);
+        } else if what == "second reading" {
+            world.verdict(&verdict("l-1", true, true, false), T0 + 2 * S + S / 4);
+            world.verdict(&verdict("l-1", false, true, true), T0 + 3 * S);
+        } else {
+            world.verdict(&no("l-1"), T0 + 3 * S);
+        }
+        world.voice_state(&state(Voice::Resting), T0 + 3 * S);
+        let last = if matches!(what, "two" | "thinks") {
+            "l-3"
+        } else {
+            "l-2"
+        };
+        for n in 3..40 {
+            let at = T0 + n * S;
+            world.hearing_turn(&turn(last, "speaking"), at);
+            assert!(
+                !world.snapshot(at, false).conversation_open,
+                "{what}, {n} s"
+            );
+        }
+    }
+}
+
+/// Something sounded like its name and no word was said: the lamp has looked up, and no talk is open by it.
+#[test]
+fn a_false_call_without_a_word_leaves_no_talk_open() {
+    let mut world = World::new();
+    let turn = |state: &str| -> HearingTurn {
+        let turn = serde_json::json!({"line": "l-1", "state": state, "since_us": T0});
+        serde_json::from_value(turn).unwrap()
+    };
+    let verdict = |fields: serde_json::Value| -> CallVerdict {
+        let mut verdict = serde_json::json!({"line": "l-1", "waited_ms": 0, "at_us": T0 + S});
+        for (name, value) in fields.as_object().unwrap() {
+            verdict[name] = value.clone();
+        }
+        serde_json::from_value(verdict).unwrap()
+    };
+    world.hearing_turn(&turn("speaking"), T0);
+    let call = serde_json::json!({"called": {"open": true, "why": "name"}, "kind": "start"});
+    world.verdict(&verdict(call), T0 + S);
+    assert!(world.snapshot(T0 + S, false).conversation_open);
+    world.hearing_turn(&turn("ended"), T0 + 2 * S);
+    let no = serde_json::json!({"called": {"open": false}, "settled": true});
+    world.verdict(&verdict(no), T0 + 3 * S);
+    assert!(!world.snapshot(T0 + 3 * S, false).conversation_open);
+}
+
+/// Whoever was at the lamp has gone, and people talk near it. A call that is taken back is no sign of somebody there, however often one comes: they
+/// have left as if there had been none. One that holds is, and a hand is beside it.
+#[test]
+fn a_call_taken_back_keeps_nobody_at_the_lamp() {
+    let verdict = |line: &str, open: bool, settled: bool, again: bool| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": line, "called": {"open": open}, "waited_ms": 0, "at_us": T0, "settled": settled
+        });
+        if open {
+            verdict["called"]["why"] = "name".into();
+            verdict["kind"] = "start".into();
+        }
+        if again {
+            verdict["again"] = "had".into();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    // How each of three calls ends 2 s after it, if it does; whether a hand is on the lamp at 50 s; and when nobody is there any more: 20 s are held,
+    // and the stay goes on for a minute.
+    for (what, end, hand, gone) in [
+        ("no call", None, false, 80..=81),
+        (
+            "taken back early",
+            Some(vec![(false, false, false)]),
+            false,
+            80..=81,
+        ),
+        (
+            "settled as none",
+            Some(vec![(false, true, false)]),
+            false,
+            80..=81,
+        ),
+        (
+            "taken back by its second reading",
+            Some(vec![(true, true, false), (false, true, true)]),
+            false,
+            80..=81,
+        ),
+        (
+            "it was one",
+            Some(vec![(true, true, false)]),
+            false,
+            130..=131,
+        ),
+        (
+            "taken back, and a hand beside it",
+            Some(vec![(false, false, false)]),
+            true,
+            130..=131,
+        ),
+    ] {
+        let mut world = World::new();
+        let mut left = None;
+        for s in 0..300u32 {
+            let at = T0 + u64::from(s) * S;
+            let presence = RoomPresence {
+                someone: s < 20,
+                someone_now: None,
+                nobody_s: s,
+                seen_empty: false,
+                by: None,
+            };
+            world.presence(&presence, at);
+            for (n, begins) in [30, 70, 130].into_iter().enumerate() {
+                let line = format!("l-{n}");
+                let told = |state: &str| -> HearingTurn {
+                    let turn = serde_json::json!({"line": line, "state": state, "since_us": at});
+                    serde_json::from_value(turn).unwrap()
+                };
+                if end.is_some() && s == begins {
+                    world.hearing_turn(&told("speaking"), at);
+                    world.verdict(&verdict(&line, true, false, false), at);
+                }
+                if let Some(end) = end.as_ref().filter(|_| s == begins + 2) {
+                    if end[0].1 {
+                        world.hearing_turn(&told("ended"), at);
+                    }
+                    for (open, settled, again) in end {
+                        world.verdict(&verdict(&line, *open, *settled, *again), at);
+                    }
+                }
+            }
+            if hand && s == 50 {
+                world.somebody_felt(at);
+                world.grown.shown(at);
+            }
+            let here = world.view(at, false).here.is_some_and(|here| here.someone);
+            if s >= 20 && !here {
+                left = left.or(Some(s));
+            }
+        }
+        let left = left.expect(what);
+        assert!(gone.contains(&left), "{what}: gone at {left} s");
+    }
 }

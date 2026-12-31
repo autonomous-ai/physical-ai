@@ -144,6 +144,7 @@ pub fn line(
         args[ActRequest::PRIVATE_READ] = serde_json::json!(true);
     }
     let piece = TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: id.clone(),
         n: 1,

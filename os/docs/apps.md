@@ -35,9 +35,12 @@ phrases stay for a session's fast words. The voice, `pai-control` and `pai-apps-
 
 ## Lamp Doctor's grants (#8726)
 
-Lamp Doctor's grants are app-only. A paired computer cannot request either one. The manifest readers in `pai-apps-manage` and `pai-control` accept `turns` only with `PAI_DOCTOR_TURNS=on`. An install, approval or connection that requests an unavailable grant fails.
+Lamp Doctor's grants are app-only. The lamp refuses new requests for either grant.
 
-- **`turns`:** with `PAI_DOCTOR_TURNS=on` in the voice (off in every unit), it publishes each finished turn's record on `voice/turn_record` ([bus.md](bus.md)), and pai-control tells it as the event `turns.finished` (the record's fields and `ev`) to a running app whose manifest holds `turns` and to no other. A failed call becomes a case where the voice sees it fail: a chat round's error or time-out, a speech-to-text error, a speech socket that failed to open or before its first audio; a tool's own 4.5 s time-out, `web_search`, `weather` and an app tool's failure are not recorded yet. The words heard and said are counted as they pass; none is kept. The route is `unknown` and the cut-ins are none until the voice counts them.
+- **`turns`** is retired. No part writes `voice/turn_record`, and the app schema omits `turns.finished`.
+  If an installed app still requests `turns`, [`pai-control`](../crates/control/src/server.rs) closes the connection before sending a reply.
+  Look in its journal for [the refusal](../crates/control/src/app_socket.rs) “turns.finished is no longer available on this lamp”.
+  Remove `turns` from the app manifest before reconnecting.
 - **`report`** is unavailable. The app socket keeps the `log.send` refusal for older apps. Missing grants and combinations with `hear`, `speech`, `microphone`, `camera`, `notes` or `remember` return `no_grant`. Other requests holding `report` return `off`. The lamp stores and sends no reports.
 - `conversation` and `model` are not in the first version.
 

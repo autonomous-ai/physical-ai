@@ -352,7 +352,7 @@ mod tests {
             .unwrap();
         build.models = install::models().unwrap();
         let parts = plan(&build).unwrap();
-        let exact = binary_bytes + 242_613_272 + 4096;
+        let exact = binary_bytes + 241_297_459 + 4096;
         capacity(&parts, 4096, exact).unwrap();
         assert!(capacity(&parts, 4096, exact - 1).is_err());
         assert!(capacity(&parts, u64::MAX, u64::MAX).is_err());

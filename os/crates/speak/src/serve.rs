@@ -17,10 +17,11 @@ use pai_bus::{
 use pai_ipc::{act_ends::ActEnds, act_in::ActIn, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
-    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
+    GateHold, GateMaySay, GateStop, Happened, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
     RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
-    VoiceSaying, VoiceState, Went, WorldState,
+    VoiceSaying, VoiceState, Went, WorldHappened, WorldState,
 };
+use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -822,7 +823,8 @@ impl Serve {
         // Looked at while something rings alone: whoever sits up without a word is awake too.
         let world = waiting(&mut self.doors.world).last();
         if self.desk.rings_on()
-            && let Some(world) = world.and_then(|told| told.parse::<serde_json::Value>().ok())
+            && let Some(world) = world.as_ref()
+            && let Ok(world) = world.parse::<serde_json::Value>()
             && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
         {
             self.desk.stirred(at_us);
@@ -846,6 +848,9 @@ impl Serve {
                 self.desk.judged(&verdict);
             }
         }
+        // Taken before the verdicts and gone by after them: of what the world knows the mind's own word is here by then, unless it was
+        // lost. The mind's own says more, as which answer a line leaves alone.
+        self.hears_of_the_lost(world.as_ref());
         for message in waiting(&mut self.doors.decisions) {
             let decision = message.parse::<MindDecision>().ok();
             if let Some(decision) = decision.filter(|decision| decision.check().is_ok()) {
@@ -854,6 +859,28 @@ impl Serve {
         }
         if (self.doors.decisions.notices()).contains(&Notice::SourceGone) {
             self.desk.mind_gone();
+        }
+    }
+
+    /// The mind's last word on a line for which something waits, where it never came: as the world has it.
+    fn hears_of_the_lost(&mut self, world: Option<&Message>) {
+        let waits = self.desk.waits_for_a_word();
+        let Some(world) = world.filter(|_| !waits.is_empty()) else {
+            return;
+        };
+        let world = world.parse::<serde_json::Value>().unwrap_or_default();
+        let Ok(happened) = WorldHappened::deserialize(&world["happened"]) else {
+            return;
+        };
+        let in_need = world["signals"]["in_need_us"].is_u64();
+        for line in waits {
+            // It may stand in an entry of its own.
+            let of_it = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
+            let of_it = || happened.entries.iter().rev().filter(of_it);
+            let first = || of_it().find_map(|one| one.heard.as_ref()?.called);
+            if let Some(called) = of_it().find_map(|one| one.judged).or_else(first) {
+                self.desk.told_by_the_world(&line, called.open, in_need);
+            }
         }
     }
 
@@ -900,7 +927,8 @@ impl Serve {
             self.told = Some((state, now_us));
             // The mind shows itself on this topic also while it has nothing to say.
             let minds = self.bus.publishers(MindDecision::TOPIC)?;
-            self.desk.is_judged(!minds.is_empty());
+            self.desk
+                .judged_by(minds.into_iter().map(|mind| mind.boot).collect());
             told_or_not(VoiceState::TOPIC, self.state.publish_json(now_us, &state));
         }
         Ok(())

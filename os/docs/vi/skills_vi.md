@@ -20,6 +20,17 @@ rồi tiếp tục cập nhật. Nếu có lỗi khác khiến kỹ năng đang 
 bản cũ không được miễn kiểm tra. Tên bộ phận không xác định mà đèn không
 đáp ứng vẫn chặn cập nhật dù đứng sau tên cảm biến bị thiếu.
 
+## Nhật ký khi nạp
+
+Mỗi thư mục kỹ năng hoặc được nạp, hoặc bị từ chối kèm lý do, hoặc được ghi
+một lần mỗi lần chạy: `pai-skills: not loaded: <thư mục>: <lý do>`
+(`load_all_told`). Ba trường hợp hợp lệ nhưng không chạy: `enabled = false`
+trong `skill.toml`; thư mục kỹ năng lõi cũ mà bản cài trước để lại
+(`kind = "core"`, không còn chạy; cài từ Store với `kind = "installable"` thì
+chạy); thư mục mà `was` của kỹ năng khác gọi tên. Trước đây ba trường hợp này
+không có dòng nào (lamp-52e6, 30/12: 12 trên 45 thư mục). Kiểm thử
+`every_folder_not_loaded_says_why` (`crates/skills/tests/every_folder_said.rs`).
+
 ## Tạo bằng giọng nói (#1685, `PAI_MAKE_SKILL=on`, bật trong sản phẩm)
 
 Từ fourteen-P15 (first builder đồng ý, 30/10 15:5x), `PAI_MAKE_SKILL` bật trong sản phẩm. Kỹ năng do chính mô hình của đèn

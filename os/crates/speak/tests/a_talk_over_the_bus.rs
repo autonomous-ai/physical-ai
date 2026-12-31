@@ -8,9 +8,10 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::{self, Where};
 use pai_msgs::{
-    ActNow, ActRequest, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop, HearingTurn,
-    LineSource, MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy,
-    TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    ActNow, ActRequest, CallPause, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop,
+    HearingTurn, LineSource, MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay,
+    SpeakerPlayed, StopBy, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    WorldState,
 };
 use pai_speak::{
     keep::Keep,
@@ -19,12 +20,13 @@ use pai_speak::{
 };
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     path::Path,
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU16, Ordering},
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -142,7 +144,7 @@ fn speaker(
     bus: &Bus,
     over: Arc<AtomicBool>,
     deaf: Arc<AtomicBool>,
-) -> (Heard, thread::JoinHandle<()>) {
+) -> (Heard, Arc<AtomicU64>, thread::JoinHandle<()>) {
     let mut play = bus
         .subscribe_typed(SpeakerPlay::TOPIC, "sound", SpeakerPlay::TYPE)
         .unwrap();
@@ -152,11 +154,15 @@ fn speaker(
         .unwrap();
     let heard = Heard::default();
     let out = heard.clone();
+    let stood_still = Arc::new(AtomicU64::new(0));
+    let stood = stood_still.clone();
     // pai-sound's own player, with a card that takes 20 ms at a time.
     let on = thread::spawn(move || {
         let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
         let mut next = Instant::now();
+        let mut looked = Instant::now();
         while !over.load(Ordering::Relaxed) {
+            looks(&mut looked, &stood);
             while let Some(message) = play.recv(Duration::ZERO).unwrap() {
                 let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
                 let samples = sound.chunks_exact(2);
@@ -181,7 +187,13 @@ fn speaker(
             thread::sleep(next.saturating_duration_since(Instant::now()));
         }
     });
-    (heard, on)
+    (heard, stood_still, on)
+}
+
+/// Another look of a loop, and how long it was since the one before.
+fn looks(looked: &mut Instant, stood: &AtomicU64) {
+    let since = std::mem::replace(looked, Instant::now()).elapsed();
+    stood.fetch_max(since.as_millis() as u64, Ordering::Relaxed);
 }
 
 struct Lamp {
@@ -189,6 +201,8 @@ struct Lamp {
     unit: &'static str,
     bus: Bus,
     heard: Heard,
+    /// The longest that the program or its speaker stood still, in ms. The speaker looks every 20.
+    stood_still: Arc<AtomicU64>,
     client: Client,
     outcomes: pai_ipc::act_ends::Ends,
     lines: Subscriber,
@@ -206,6 +220,7 @@ struct Lamp {
     /// The program itself, and the speaker.
     speak: Option<thread::JoinHandle<()>>,
     sound: Option<thread::JoinHandle<()>>,
+    _place: Place,
     _dir: tempfile::TempDir,
 }
 
@@ -230,13 +245,14 @@ impl Lamp {
         services: Vec<String>,
         folder: Option<std::path::PathBuf>,
     ) -> Self {
+        let place = Place::free();
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
         let bus = Bus::new(dir.path()).unwrap();
         let over = Arc::<AtomicBool>::default();
         let deaf = Arc::<AtomicBool>::default();
-        let (heard, sound) = speaker(&bus, over.clone(), deaf.clone());
+        let (heard, stood_still, sound) = speaker(&bus, over.clone(), deaf.clone());
         let is = Arc::new(Mutex::new(Diagnostic::ok(NAME)));
         let mut lamp = Self {
             client: Client::asking_private(&bus, SAY, "pai_msgs/Say", "act").unwrap(),
@@ -253,9 +269,11 @@ impl Lamp {
             unit,
             services,
             folder,
+            stood_still,
             killed: Arc::default(),
             speak: None,
             sound: Some(sound),
+            _place: place,
             _dir: dir,
         };
         lamp.starts();
@@ -267,6 +285,7 @@ impl Lamp {
         let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
         self.killed = killed.clone();
         let (unit, folder) = (self.unit, self.folder.clone());
+        let stood = self.stood_still.clone();
         let (ready, is_ready) = std::sync::mpsc::channel();
         self.speak = Some(thread::spawn(move || {
             let mut serve = serve(&root, unit, services);
@@ -274,7 +293,9 @@ impl Lamp {
                 serve = serve.keeping(Keep::at(folder), own_lines);
             }
             ready.send(()).unwrap();
+            let mut looked = Instant::now();
             while !killed.load(Ordering::Relaxed) {
+                looks(&mut looked, &stood);
                 serve.step().unwrap();
                 *told.lock().unwrap() = serve.is();
             }
@@ -331,6 +352,45 @@ impl Drop for Lamp {
         self.dies();
         self.over.store(true, Ordering::Relaxed);
         let _ = self.sound.take().map(thread::JoinHandle::join);
+        if thread::panicking() {
+            let ms = self.stood_still.load(Ordering::Relaxed);
+            eprintln!("the program or its speaker had stood still for {ms} ms");
+        }
+    }
+}
+
+/// How many tests may still have a lamp now. Each lamp is some threads that look every few milliseconds, and what it says of its sound
+/// goes by the clock: sixteen at once held each other up for a second and more, and tests went red that had nothing wrong (30 Dec).
+static AT_ONCE: (Mutex<usize>, Condvar) = (Mutex::new(4), Condvar::new());
+
+thread_local! {
+    /// The lamps of this test. Its second waits for nobody: it would wait for one that waits for it.
+    static HELD: Cell<usize> = const { Cell::new(0) };
+}
+
+/// A lamp's place among them, given back as it goes: also where the lamp couldn't be made, or the rest would wait for ever.
+struct Place;
+
+impl Place {
+    /// A lamp more for this test, once there is room for it.
+    fn free() -> Self {
+        if HELD.get() == 0 {
+            let (room, left) = &AT_ONCE;
+            let room = left.wait_while(room.lock().unwrap(), |room| *room == 0);
+            *room.unwrap() -= 1;
+        }
+        HELD.set(HELD.get() + 1);
+        Self
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        HELD.set(HELD.get() - 1);
+        if HELD.get() == 0 {
+            *AT_ONCE.0.lock().unwrap() += 1;
+            AT_ONCE.1.notify_one();
+        }
     }
 }
 
@@ -1558,6 +1618,190 @@ fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
 }
 
+/// The same with a line that called nobody, and nobody says a word after it: the answer goes on by itself, as the mind that is there
+/// now never heard that line (29 Dec, #13122). It stood still until somebody spoke again.
+#[test]
+fn an_answer_goes_on_though_the_mind_began_again_and_nobody_speaks_any_more() {
+    // Ended in good order, or killed: then the bus lists it for some seconds more.
+    for killed in [false, true] {
+        goes_on_with_another_mind(killed);
+    }
+}
+
+fn goes_on_with_another_mind(killed: bool) {
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mind = || {
+        let mut decisions = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        decisions.alive().unwrap();
+        decisions
+    };
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let first = mind();
+    // Until the voice has seen the mind.
+    thread::sleep(Duration::from_millis(1_200));
+    lamp.goal(
+        "c-1",
+        talk(1, "One two three. Four five.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    for (state, words) in [
+        (TurnState::Speaking, None),
+        (TurnState::Ended, None),
+        (TurnState::Ended, Some(true)),
+    ] {
+        let turn = HearingTurn {
+            line: "l-2".to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+            began_after: false,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    }
+    let first = killed.then_some(first);
+    let mut other = mind();
+    let (mut end, began) = (None, Instant::now());
+    while end.is_none() && began.elapsed() < Duration::from_secs(8) {
+        // Both stay there: neither is missed.
+        other.alive().unwrap();
+        turns.alive().unwrap();
+        end = lamp.outcomes.recv(Duration::from_millis(40)).unwrap();
+    }
+    let end: RobotOutcome = end
+        .unwrap_or_else(|| panic!("it goes on, killed: {killed}"))
+        .parse()
+        .unwrap();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+    drop(first);
+}
+
+/// The mind stays, its word on a line is lost on the way, and nobody speaks any more: the world has heard it and tells it. Of a line
+/// the world knows nothing of yet, or of which it doesn't say for whom it was, the answer goes on waiting.
+#[test]
+fn an_answer_goes_on_by_what_the_world_says_of_a_line_whose_verdict_was_lost() {
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mut mind =
+        (bus.publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind"))
+            .unwrap();
+    mind.alive().unwrap();
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    thread::sleep(Duration::from_millis(1_200));
+    lamp.goal(
+        "c-1",
+        talk(1, "One two three. Four five.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    for (state, words) in [(TurnState::Speaking, None), (TurnState::Ended, Some(true))] {
+        let turn = HearingTurn {
+            line: "l-2".to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+            began_after: false,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    }
+    let mut tells = |line: &str, called: serde_json::Value| {
+        let mut heard = json!({"words": "Shall we eat?", "faced": false});
+        if !called.is_null() {
+            heard["called"] = called;
+        }
+        let entry = json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": line, "heard": heard,
+            "to_the_lamp": (line == "l-2" && !heard["called"].is_null()).then_some(false)});
+        let state = json!({"people_in_view": 0, "happened": {"n": 1, "entries": [entry]}});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        mind.alive().unwrap();
+        turns.alive().unwrap();
+        lamp.outcomes.recv(Duration::from_millis(300)).unwrap()
+    };
+    assert!(
+        tells("l-1", json!({"open": false})).is_none(),
+        "another line"
+    );
+    assert!(tells("l-2", json!(null)).is_none(), "not settled yet");
+    let (mut end, began) = (None, Instant::now());
+    while end.is_none() && began.elapsed() < Duration::from_secs(8) {
+        end = tells("l-2", json!({"open": false}));
+    }
+    let end: RobotOutcome = end.expect("it goes on").parse().unwrap();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+}
+
+/// All of it lies there as the voice looks: the mind says that the line leaves this answer alone, and that it was for the lamp, and
+/// the world has that verdict already. The mind's own word goes first, and the answer goes on (Builder 3 on #13122, 29 Dec).
+#[test]
+fn what_the_world_says_never_goes_before_the_minds_own_word() {
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mut mind =
+        (bus.publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind"))
+            .unwrap();
+    let mut pauses =
+        (bus.publisher_declared(CallPause::TOPIC, &CallPause::declaration(), "mind")).unwrap();
+    let mut verdicts =
+        (bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")).unwrap();
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    mind.alive().unwrap();
+    thread::sleep(Duration::from_millis(1_200));
+    let whole = json!({"ended": "whole", "answers_line": "l-1"});
+    lamp.goal("c-1", talk(1, "One two three. Four five.", whole))
+        .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    let mut says = |state, words| {
+        let turn = HearingTurn {
+            line: "l-2".to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+            began_after: false,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    says(TurnState::Speaking, None);
+    says(TurnState::Ended, Some(true));
+    // It stands still at the end of a pass for as long as this is held.
+    let is = lamp.is.clone();
+    let held = is.lock().unwrap();
+    thread::sleep(Duration::from_millis(200));
+    let now = monotonic_us();
+    let pause = json!({"line": "l-2", "until_us": 1, "finished": "not_known", "leaves": "l-1", "at_us": now});
+    let pause: CallPause = serde_json::from_value(pause).unwrap();
+    pause.check().unwrap();
+    pauses.publish_json(now, &pause).unwrap();
+    let called = json!({"open": true, "why": "for_me"});
+    let verdict =
+        json!({"line": "l-2", "called": called, "waited_ms": 0, "at_us": now, "settled": true});
+    verdicts.publish_json(now, &verdict).unwrap();
+    let entry = json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": "l-2", "to_the_lamp": true,
+        "heard": {"words": "Go on.", "faced": false, "called": called}});
+    let state = json!({"people_in_view": 0, "happened": {"n": 1, "entries": [entry]}});
+    world.publish_json(now, &state).unwrap();
+    drop(held);
+    let end = lamp.outcome();
+    assert_eq!((end.outcome, end.why), (pai_msgs::Went::Did, None));
+}
+
 /// Nothing it tells of itself can be kept any more, as where `/run` is full (a lamp was silent for three minutes, 28 Dec
 /// 2026). It speaks all the same, line after line, and whoever listens hears how each went. Once there is room again, its
 /// list is as it should be.
@@ -1606,4 +1850,17 @@ fn it_speaks_though_nothing_it_tells_can_be_kept() {
         assert!(began.elapsed() < Duration::from_secs(20), "{:?}", find());
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Were its place kept by a lamp that couldn't be made, the fifth would wait for ever.
+#[test]
+fn a_lamp_that_cannot_be_made_gives_its_place_back() {
+    for _ in 0..5 {
+        let made = thread::spawn(|| {
+            let _place = Place::free();
+            panic!("no room on the disk");
+        });
+        made.join().unwrap_err();
+    }
+    drop(Place::free());
 }

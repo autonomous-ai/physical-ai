@@ -87,6 +87,8 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// So is `lamp-peek.service`, the page of what was heard and said (26 Dec 2026). What it kept moves
 /// with the other stores, so that a return finds it.
 pub(super) const RETIRED: &[&str] = &[
+    "lamp-records.timer",
+    "lamp-records.service",
     "lamp-eyes-camera.socket",
     "lamp-eyes-camera@.service",
     "lamp-addons.service",

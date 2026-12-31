@@ -347,6 +347,13 @@ impl Runs {
         self.prune();
     }
 
+    /// Whether `id` was ended here by a drop ([`DROPPED`]), not by its own
+    /// end.
+    pub(crate) fn dropped(&self, id: &RunId) -> bool {
+        self.get(id)
+            .is_some_and(|r| matches!(&r.closed, Some(Closed::Failed(w)) if w == DROPPED))
+    }
+
     /// A run of this exact turn (task and words) that a drop ended no more
     /// than `within` ago: a hand-over of it again gets that run back, never
     /// a second one.

@@ -38,12 +38,23 @@ A check during a conversation leaves the round due.
   The learner uses `said_by` to find personal ids and `said_after` with that id to read just their lines.
   No speaker means no list entry. Today's events stay in the journal. The old room list stays on disk.
 - **What's new** starts after the last exchange processed for that speaker. The learner reads up to 6,400
-  lines per round in groups of 100, with local times. It compares the newest exchange id
+  lines per round in groups of 100, each with its local time as `at` ("18:30 on Sunday 27 December
+  2026"), and `now` the same way; the prompt asks for a day said in a line to be read from the day
+  it was said (the M10 kit on #13165, 30 Dec). It compares the newest exchange id
   (`said_by` with `back: 0`) with each speaker's saved progress. It skips the model when
   there is nothing new. A failure for one person leaves the others free to update.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
   before made.
+- **Every entry that still holds is carried over in its own words**, unless the talk changes what
+  it says or it breaks a rule of the list; something new of the same kind (another trip) is an
+  entry of its own and never takes an older one's place. Memory gives each entry a number on its
+  page (`<!-- learned-through: N; entries: ... -->`, one an entry, in order): the newest exchange
+  it can have anything of, which a forget goes by. It is no list of sources: two entries can have
+  the same one, and an entry the model rewords takes the newest number given with that
+  conversation, its last line's or a later one already on the list (the M10 kit on #13165, 30 Dec:
+  a ticket bought took the place of a flight still ahead, and an entry reworded with nothing new
+  took the next line's number).
 - **Resume after a restart.** Each successful batch sends `{op: "learned", from, person, list, through}`
   to `memory/remember`. Memory saves the list and its last exchange id (`through`) together.
   The next `memory/page` read for that person returns both from the same file. The learner
@@ -61,9 +72,11 @@ A check during a conversation leaves the round due.
   is left of that conversation is too, so it holds up none of the talk after it. Both only
   once something later is answered (at most three conversations on end), so while the model
   is out of reach nothing is lost.
-- **A forget** of one thing or everything that removed any talk
-  removes every list in `pai-memory` itself, since it can't be told which entry
-  came from what was forgotten; one of a person removes theirs and the room's. Each moves
+- **A forget** of one thing or everything that removed any talk takes off each person's list, in
+  `pai-memory` itself, each entry whose number is that of the oldest exchange that went or later,
+  and a list that lost one or had read that far is read again from its first line; the room's list
+  goes whole, and without that number every list goes. One of a person removes theirs and the
+  room's. Each moves
   the lists' one mark on. `pai-learn` takes
   the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
   back with the list, so memory refuses a list made across a forget
@@ -127,11 +140,11 @@ pai-learn list --second-config second.json [--model NAME] < new.json > list.json
 **In (stdin, JSON, at most 4 MiB):**
 
 ```json
-{"now": "Wed 23 Dec 2026 23:40",
+{"now": "23:40 on Wednesday 23 December 2026",
  "who": "Sam",
  "list": ["The person is called Sam."],
- "talk": [{"at": "Wed 23 Dec 21:10", "heard": "My dog is called Biscuit", "said": "What a lovely name!", "feeling": "happy"}],
- "notes": [{"at": "Wed 23 Dec 21:30", "text": "Sam leaned back and sighed", "feeling": "caring"}]}
+ "talk": [{"at": "21:10 on Wednesday 23 December 2026", "heard": "My dog is called Biscuit", "said": "What a lovely name!", "feeling": "happy"}],
+ "notes": [{"at": "21:30 on Wednesday 23 December 2026", "text": "Sam leaned back and sighed", "feeling": "caring"}]}
 ```
 
 Every field may be left out. Each request covers one speaker. `who` is their name from

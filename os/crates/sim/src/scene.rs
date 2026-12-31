@@ -26,13 +26,22 @@
 //!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
 //! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
-//!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
+//!   further back. The words above and below are the first one's; with only the second there, somebody is there all the same.
+//! - `another looks away`, `another looks back`: the second one's face turns from the lamp, or back to it.
+//! - `another talks UNTIL`: the second one's lips move until then, as `talk` has the first one's. What is said is a `say` at
+//!   its end, which names nobody: whose words they are is the lamp's to tell.
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
 //!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no; and they
 //!   tell `pai-memory` the name.
 //!   With `--kit`, whose own stand-in answers on `eyes/who`, only beside `--eyes-by-scene`.
+//! - `print KEY`: the first face's print is `KEY`'s from now on, whoever it is (it stays through `face new`, and the next
+//!   `print` changes it). The scene's eyes then answer `remember` on `eyes/who` as a lamp's do: the face in view that said
+//!   it is kept under the name, for that print. Each look after, a print kept under a name is known as memory's id for it
+//!   (`person_id`, on `eyes/known`) and one kept under none as nobody: what `known` says is the eyes' own word then.
+//!   `list` names everybody kept, and a print kept under another name is answered `known_as`. Same `--eyes-by-scene` as
+//!   `photo`. Nothing is kept on disk: the scene is one run of the eyes.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
@@ -53,6 +62,8 @@
 //!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
 //!   come at the scene time `UNTIL`, as a `say` does, but the lamp's name at its beginning is heard as soon as it is
 //!   said. A `say` is a line whose beginning and words are one moment.
+//! - `pause WORDS`: in the middle of a `speak` they are quiet, with `WORDS` of it said so far (`hearing/line`, not `final` yet,
+//!   as the ears say it at a pause): an answer can be begun there, before the line is over.
 //! - `sound UNTIL`: a voice from now until then of which no word can be made out: their face speaks, and a line
 //!   begins, as a `speak`'s does, and is over with no words. Over the lamp's words it cuts them.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
@@ -375,6 +386,10 @@ pub enum Act {
     Arrive(ComesIn),
     /// A second face in the picture (true), or gone from it.
     Another(bool),
+    /// The second face turned away from the lamp (true), or back to it.
+    AnotherLooksAway(bool),
+    /// The second one talks until this scene time.
+    AnotherTalks(Duration),
     Sit,
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
@@ -383,6 +398,8 @@ pub enum Act {
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
     Speak(Duration, String),
+    /// Quiet in the middle of a line, with these of its words said.
+    Pause(String),
     /// The lamp's name is heard in a line that is still being said ([`spoken_out`]): the line's words.
     Name(String),
     /// A voice until this scene time of which no word can be made out.
@@ -427,6 +444,8 @@ pub enum Act {
     AnotherKnown(Option<String>),
     /// Their face was added from a photo, under this name.
     Photo(String),
+    /// The first face's print is this one's from now on (`print KEY`).
+    Print(String),
     /// The time until this scene time goes by at once.
     Pass(Duration),
     /// The lamp's body: standing (true) or folded.
@@ -439,6 +458,8 @@ pub enum Act {
     Update(Option<&'static str>),
     /// The base's button pressed for a moment, which is a stop.
     Press,
+    /// A hand takes the base and turns it, as `pai-sim push` does.
+    Push,
     /// One of the lamp's programs killed and started again, as after a fault of its own.
     /// A program killed, and started again after so many seconds.
     Restart(String, u8),
@@ -498,6 +519,19 @@ fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
                 at: *until,
                 act: Act::SoundOver,
             }),
+            Act::Pause(words) => {
+                let within = |line: &Event| match &line.act {
+                    Act::Speak(until, text) => {
+                        line.at < event.at && event.at < *until && text.starts_with(words.as_str())
+                    }
+                    _ => false,
+                };
+                if !events.iter().any(within) {
+                    return Err(
+                        "a pause is in the middle of a speak, with its first words".to_owned()
+                    );
+                }
+            }
             _ => {}
         }
     }
@@ -534,6 +568,18 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
             ("another", "arrives") => Act::Another(true),
             ("another", "leaves") => Act::Another(false),
+            ("another", "looks away") => Act::AnotherLooksAway(true),
+            ("another", "looks back") => Act::AnotherLooksAway(false),
+            ("another", talks) if talks.starts_with("talks") => {
+                match talks.strip_prefix("talks ").and_then(time_of) {
+                    Some(until) if until > at => Act::AnotherTalks(until),
+                    _ => {
+                        return Err(bad(
+                            "another talks takes the time the talk ends, after its own",
+                        ));
+                    }
+                }
+            }
             ("another", "new") => Act::AnotherNew,
             ("blur", "") => Act::Blur(true),
             ("blur", "over") => Act::Blur(false),
@@ -559,6 +605,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("pause", words) if !words.trim().is_empty() => Act::Pause(words.trim().to_owned()),
             ("sound", until) => match time_of(until) {
                 Some(until) if until > at => Act::Sound(until),
                 _ => return Err(bad("sound takes the time the sound ends, after its own")),
@@ -620,6 +667,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Act::AnotherKnown(known.strip_prefix("known ").map(str::to_owned))
             }
             ("photo", name) if !name.is_empty() => Act::Photo(name.to_owned()),
+            ("print", key) if !key.is_empty() => Act::Print(key.to_owned()),
             ("pass", until) => match time_of(until) {
                 Some(until) if until > at => Act::Pass(until),
                 _ => return Err(bad("pass takes the time it goes on until, after its own")),
@@ -637,6 +685,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
+            ("push", "") => Act::Push,
             ("restart", rest) => {
                 let (program, gone) = rest.split_once(' ').unwrap_or((rest, "0"));
                 match gone.parse::<u8>() {
@@ -655,7 +704,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, push, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -701,6 +750,7 @@ fn name_heard() -> NameHeard {
         score: 0.95,
         ago_ms: NAME_TOLD_AFTER_MS,
         rising: false,
+        greeted: None,
     }
 }
 
@@ -793,7 +843,13 @@ struct Person {
     other: Option<Option<u64>>,
     /// A second face is in the picture too (`another arrives`).
     another: bool,
-    /// The second one's lips: they never talk.
+    /// Since when, by the scene's monotonic clock (us).
+    another_since_us: Option<u64>,
+    /// It is turned away from the lamp (`another looks away`).
+    another_away: bool,
+    /// It talks until then, by the scene's monotonic clock (us).
+    another_talks_until_us: Option<u64>,
+    /// The second one's lips.
     another_lips: Lips,
     /// Which id the eyes have for the second face: one more at each `another new`.
     another_face: u32,
@@ -809,6 +865,8 @@ struct Person {
     photo: Option<(String, bool)>,
     /// The name it was kept under, once they said yes.
     named: Option<String>,
+    /// Whose the first face's print is (`print KEY`).
+    print: Option<String>,
 }
 
 /// What somebody was seen doing in this sitting, as `pai-seen` counts it: when last, and how often.
@@ -883,8 +941,10 @@ impl Done {
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
 struct Known {
     waits: Server,
-    /// `eyes/who`, for a scene with a `photo` word alone: the kit's own stand-in has it otherwise.
+    /// `eyes/who`, for a scene with a `photo` or `print` word alone: the kit's own stand-in has it otherwise.
     asks: Option<Server>,
+    /// The names kept by `remember`, by print: the eyes' people file.
+    kept: std::collections::BTreeMap<String, String>,
     now: KnownNow,
     waiters: Waiters<Request>,
     /// Who was in view and known at the last look, and when that was last matched.
@@ -903,6 +963,7 @@ impl Known {
             now: KnownNow::default(),
             waiters: Waiters::default(),
             said: None,
+            kept: Default::default(),
         })
     }
 
@@ -963,10 +1024,14 @@ impl Known {
     /// The asks about a face from a photo, for the first face, `face` while it is in view: answered as
     /// the eyes answer them (`pai-eyes`' `photo_*`). A yes makes it known.
     fn photo(&mut self, person: &mut Person) {
-        let Some(asks) = self.asks.as_mut() else {
+        let Self {
+            asks, kept: prints, ..
+        } = self;
+        let Some(asks) = asks.as_mut() else {
             return;
         };
         let here = person.in_view;
+        let face = format!("scene{}", person.face);
         while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
             let name = |ask: &str| call.body[ask].as_str().map(str::to_owned);
             let kept = person.photo.clone().filter(|_| here);
@@ -975,9 +1040,32 @@ impl Known {
             };
             let answer = if call.body["list"] == true {
                 // Everybody the eyes have a name for, as they tell it to `pai-memory`.
-                let known = person.named.as_ref().zip(person.known.as_ref());
-                let (names, ids): (Vec<_>, Vec<_>) = known.into_iter().unzip();
+                let photo = person.named.clone().zip(person.known.clone());
+                let remembered = prints
+                    .values()
+                    .map(|name| (name.clone(), pai_msgs::known::person_id(name)));
+                let (names, ids): (Vec<_>, Vec<_>) = photo.into_iter().chain(remembered).unzip();
                 json!({"people": names, "ids": ids})
+            } else if let Some(called) = name("remember") {
+                // Of the face in view that said it, and its print alone, as `remember_face` asks it (contract 0.351).
+                let print = person
+                    .print
+                    .clone()
+                    .filter(|_| here && call.body["of"]["face"] == face.as_str());
+                let had = print.as_ref().and_then(|print| prints.get(print));
+                match (print, had) {
+                    (None, _) => json!({"error": "not_in_the_scene"}),
+                    (Some(_), Some(had)) if had.eq_ignore_ascii_case(&called) => {
+                        json!({"remembered": had, "already": true})
+                    }
+                    (Some(_), Some(had)) if call.body["replace"] != true => {
+                        json!({"known_as": had})
+                    }
+                    (Some(print), _) => {
+                        prints.insert(print, called.clone());
+                        json!({"remembered": called})
+                    }
+                }
             } else if call.body["photo_here"] == true {
                 let (name, asked) = kept.unzip();
                 json!({"photo_here": name, "asked": asked})
@@ -998,7 +1086,12 @@ impl Known {
             let _ = asks.reply(call, Ok(answer));
         }
         asks.forget_kept();
-        let face = format!("scene{}", person.face);
+        // A print says whose the face is: the eyes know it by the name kept for it, or as nobody.
+        if let Some(print) = &person.print {
+            person.known = prints
+                .get(print)
+                .map(|name| pai_msgs::known::person_id(name));
+        }
         let photo = person.photo.as_ref().filter(|_| here);
         let photo = photo.map(|(_, asked)| (face.as_str(), *asked));
         self.now.keep_photo(photo, Instant::now());
@@ -1187,10 +1280,13 @@ impl Out {
     }
 }
 
-/// The body's two publishers: `body/joint_states`, `body/limits`.
-fn body_publishers(bus: &Bus) -> io::Result<(Publisher, Publisher)> {
+/// The body's two publishers: `body/joint_states`, `body/limits`, in a scene played at `speed` ([`play_paced`]).
+fn body_publishers(bus: &Bus, speed: Option<f64>) -> io::Result<(Publisher, Publisher)> {
+    let mut joints =
+        stamped(bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body"))?;
+    joints.expires_after(joints_last(speed));
     Ok((
-        stamped(bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body"))?,
+        joints,
         stamped(bus.publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), "body"))?,
     ))
 }
@@ -1283,6 +1379,17 @@ impl RealBody {
 /// How long the CLI waits, in real time, between declaring every topic and
 /// the first look: what a recorder that finds topics as they come needs.
 pub const WARMUP: Duration = Duration::from_secs(2);
+
+/// How long a word of the joints is good, as `pai-body` says it with each (`pai_body::bus_out::LASTS`): a reader that keeps the last one needs it.
+const JOINTS_LAST: Duration = Duration::from_secs(1);
+
+/// The same by the clock of a scene played at `speed`: a second of life, or a reader on a slow machine passes over what was said just now (`alone-awake`,
+/// ten times as fast as life, 168 times, #13165). For good where the scene goes as fast as it can.
+fn joints_last(speed: Option<f64>) -> Option<Duration> {
+    speed
+        .filter(|speed| *speed > 0.0)
+        .map(|speed| JOINTS_LAST.mul_f64(speed))
+}
 
 /// How often `body/limits` is said again, as `pai-body` says it.
 const LIMITS_EVERY: Duration = Duration::from_secs(10);
@@ -1622,11 +1729,11 @@ fn play_paced(
         .iter()
         .any(|event| matches!(event.act, Act::LampStands(_)))
     {
-        out.body = Some(body_publishers(bus)?);
+        out.body = Some(body_publishers(bus, speed)?);
     }
     let mut real_body = match &options.real_body {
         Some(host) if out.body.is_none() => {
-            out.body = Some(body_publishers(bus)?);
+            out.body = Some(body_publishers(bus, speed)?);
             Some(RealBody::on(host)?)
         }
         _ => None,
@@ -1634,13 +1741,13 @@ fn play_paced(
     let mut known = if events.iter().any(|event| {
         matches!(
             event.act,
-            Act::Known(_) | Act::AnotherKnown(_) | Act::Photo(_)
+            Act::Known(_) | Act::AnotherKnown(_) | Act::Photo(_) | Act::Print(_)
         )
     }) {
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("known needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
-        let photo = events.iter().any(|one| matches!(one.act, Act::Photo(_)));
+        let photo = (events.iter()).any(|one| matches!(one.act, Act::Photo(_) | Act::Print(_)));
         Some(Known::on(host, photo)?)
     } else {
         None
@@ -1697,7 +1804,16 @@ fn play_paced(
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
-                Act::Another(here) => person.another = *here,
+                Act::Another(here) => {
+                    person.another = *here;
+                    person.another_since_us = here.then_some(now_us);
+                    person.another_away = false;
+                    person.another_talks_until_us = None;
+                }
+                Act::AnotherLooksAway(away) => person.another_away = *away,
+                Act::AnotherTalks(until) => {
+                    person.another_talks_until_us = Some(start_us + until.as_micros() as u64);
+                }
                 Act::Sit => {
                     person.sat_us = Some(now_us);
                     person.done = Done::default();
@@ -1708,6 +1824,7 @@ fn play_paced(
                 | Act::Name(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
+                | Act::Pause(_)
                 | Act::Sound(_)
                 | Act::SoundOver
                     if muted == Some(true) => {}
@@ -1721,6 +1838,15 @@ fn play_paced(
                         request: None,
                     };
                     out.heard.publish_json(now_us, &begun)?;
+                }
+                Act::Pause(words) => {
+                    let so_far = Speech {
+                        text: words.clone(),
+                        finished: false,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &so_far)?;
                 }
                 // Its beginning and its end, with no words at either.
                 Act::Sound(_) | Act::SoundOver => {
@@ -1881,9 +2007,15 @@ fn play_paced(
                 Act::Known(id) => person.known.clone_from(id),
                 Act::AnotherKnown(id) => person.another_known.clone_from(id),
                 Act::Photo(name) => person.photo = Some((name.clone(), false)),
+                Act::Print(key) => person.print = Some(key.clone()),
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
+                // The servo bus of `pai-sim run` in the same folder takes the file (`Bus::pushed_by`).
+                Act::Push => fs::write(
+                    clock.path.parent().unwrap_or(Path::new(".")).join("push"),
+                    "a hand",
+                )?,
                 Act::Restart(program, gone) => {
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
@@ -1960,7 +2092,7 @@ fn play_paced(
                 }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
-                        out.body = Some(body_publishers(bus)?);
+                        out.body = Some(body_publishers(bus, speed)?);
                     }
                     stands = Some(*up);
                 }
@@ -1987,6 +2119,10 @@ fn play_paced(
         if person.in_view {
             person.last_us = Some(now_us);
             out.near.publish_json(now_us, &EyesNear { size: tall })?;
+        } else if person.another {
+            person.last_us = Some(now_us);
+            out.near
+                .publish_json(now_us, &EyesNear { size: ANOTHER[2] })?;
         }
         let side = person
             .arrived_us
@@ -2008,6 +2144,8 @@ fn play_paced(
         let middle = 0.5 + side;
         let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
         let talking = person.talking_until_us.is_some_and(|until| now_us < until);
+        let another_talks =
+            person.another && (person.another_talks_until_us).is_some_and(|until| now_us < until);
         let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
@@ -2061,13 +2199,17 @@ fn play_paced(
                 xmax: left + size,
                 ymax: top + size,
                 confidence: 0.99,
-                yaw: Some(0.0),
-                facing: Some(true),
+                yaw: Some(if person.another_away { 0.8 } else { 0.0 }),
+                facing: Some(!person.another_away),
                 speaking: Some(Speaking {
-                    state: SpeakingState::No,
-                    score: 0.0,
+                    state: if another_talks {
+                        SpeakingState::Yes
+                    } else {
+                        SpeakingState::No
+                    },
+                    score: if another_talks { 0.03 } else { 0.0 },
                     from: Some(SpeakingFrom::Mesh),
-                    lips: person.another_lips.look(false, now_us),
+                    lips: person.another_lips.look(another_talks, now_us),
                 }),
                 follows: None,
             });
@@ -2120,7 +2262,8 @@ fn play_paced(
         // they laugh, laughter.
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
         let music = now_us < music_until_us;
-        if talking || laughing || music {
+        let speech = talking || another_talks;
+        if speech || laughing || music {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
                 end_us: now_us,
@@ -2131,7 +2274,7 @@ fn play_paced(
                 model_id: "pai-sim-scene".to_owned(),
                 window,
                 scores: SoundScores {
-                    speech: if talking { 0.9 } else { 0.0 },
+                    speech: if speech { 0.9 } else { 0.0 },
                     music: if music { 0.9 } else { 0.0 },
                     laughter: if laughing { 0.9 } else { 0.0 },
                     door: 0.0,
@@ -2146,7 +2289,7 @@ fn play_paced(
                 kinds: Vec::new(),
             };
             out.ears.publish_json(now_us, &heard)?;
-            played.talking += u64::from(talking);
+            played.talking += u64::from(speech);
             played.laughing += u64::from(laughing);
         }
         if let (Some((contact, began_us, until_us)), Some(pet)) = (patting, &mut out.pet) {
@@ -2212,7 +2355,7 @@ fn play_paced(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view {
+        let state = if person.in_view || person.another {
             Activity::AtDesk
         } else {
             Activity::Away
@@ -2225,11 +2368,8 @@ fn play_paced(
             let value = RoomActivity {
                 left_by: None,
                 state,
-                for_s: if person.in_view {
-                    since(person.arrived_us)
-                } else {
-                    0
-                },
+                // For as long as whoever is there has been: with the first one gone, the second.
+                for_s: since(person.arrived_us.or(person.another_since_us)),
                 sitting_s: if person.in_view {
                     since(person.sat_us)
                 } else {
@@ -2977,6 +3117,12 @@ mod tests {
         assert_eq!(events[1].at, events[2].at);
         assert_eq!(events[1].act, Act::Name("Hey Lamp".to_owned()));
         assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
+        let events = parse("5 speak 8 the kettle is on\n7 pause the kettle\n10 end\n").unwrap();
+        assert_eq!(events[1].act, Act::Pause("the kettle".to_owned()));
+        for wrong in ["9 pause the kettle", "7 pause a pot"] {
+            let scene = format!("5 speak 8 the kettle is on\n{wrong}\n10 end\n");
+            assert!(parse(&scene).unwrap_err().contains("pause"), "{wrong}");
+        }
         let events = parse("5 sound 5.8\n10 end\n").unwrap();
         assert_eq!(events[0].act, Act::Sound(Duration::from_millis(5_800)));
         assert_eq!(
@@ -3050,6 +3196,15 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// The joints as the real `pai-body` says them: with no clock in the header, and good for a second.
+    fn real_joints(host: &Bus) -> Publisher {
+        let mut joints = host
+            .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+            .unwrap();
+        joints.expires_after(Some(JOINTS_LAST));
+        joints
+    }
+
     /// Someone with a place in the room is seen from where the base points: at the right as they come in, in the middle once it
     /// has turned to them, and on the other side when it has turned past.
     #[test]
@@ -3061,7 +3216,7 @@ mod tests {
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
         let host = Bus::new(dir.join("bus")).unwrap();
-        let (mut joints, _limits) = body_publishers(&host).unwrap();
+        let mut joints = real_joints(&host);
         let options = Options {
             real_body: Some(host),
             ..Options::default()
@@ -3125,6 +3280,46 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// The second one alone is somebody there, and they turn away and talk as they are told to.
+    #[test]
+    fn the_second_one_stays_turns_away_and_talks() {
+        let dir = folder("another-alone");
+        let text = "0 arrive\n0:02 another arrives\n0:04 leave\n0:04 another looks away\n0:28 another talks 0:32\n0:34 another looks back\n0:36 another leaves\n1:00 end\n";
+        assert!(parse("0:05 another talks").is_err());
+        assert!(parse("0:05 another talks 0:05").is_err());
+        let events = parse(text).unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 27, 30, 35, 59].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let faces = faces.parse::<Faces>().unwrap().faces;
+                let there = bus.latest(RoomPresence::TOPIC).unwrap().unwrap();
+                let there = there.parse::<RoomPresence>().unwrap().someone;
+                let last = faces.last().map(|face| {
+                    let speaks = face.speaking.as_ref().map(|said| said.state);
+                    (face.facing, speaks == Some(SpeakingState::Yes))
+                });
+                seen.push((faces.len(), there, last));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            seen,
+            [
+                (2, true, Some((Some(true), false))),
+                (1, true, Some((Some(false), false))),
+                (1, true, Some((Some(false), true))),
+                (1, true, Some((Some(true), false))),
+                (0, false, None),
+            ],
+            "alone for longer than presence holds a face, and still somebody"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// `known ID`: whoever waits on `eyes/known` is told whose the face in view is, by its number then,
     /// and nobody while none is in view or nobody is known.
     #[test]
@@ -3173,6 +3368,77 @@ mod tests {
         let told: Vec<_> = told.try_iter().collect();
         let known = |face: &str| Some((who.to_owned(), face.to_owned()));
         assert_eq!(told, [None, known("scene0"), None, known("scene1"), None]);
+    }
+
+    /// `print KEY` and `remember` on `eyes/who`: the face in view is kept under its name, a print kept under another one is
+    /// answered `known_as`, and after a night the same print is known again by memory's id for the name, another print never.
+    #[test]
+    fn a_remembered_print_is_known_again_and_another_is_not() {
+        let text = "0 arrive\n0 print one\n0:04 leave\n0:06 face new\n0:06 print two\n0:06 arrive\n0:10 leave\n\
+                    0:11 pass 30000\n30000 face new\n30000 print one\n30000 arrive\n30004 end\n";
+        assert!(parse("0 print\n").is_err());
+        let events = parse(text).unwrap();
+        let dir = folder("print");
+        let clock = Clock::create(&dir.join("clock"), 5_000_000, 0).unwrap();
+        let root = dir.join("bus");
+        let bus = clock.bus(&root).unwrap();
+        let options = Options {
+            camera: Some(Bus::new(&root).unwrap()),
+            ..Options::default()
+        };
+        let ask = |body: Value| {
+            pai_ipc::eyes_who::ask(&root, "act", &body, Duration::from_secs(5)).unwrap()
+        };
+        let remember = |name: &str, face: &str| json!({"remember": name, "one_face": true, "of": {"face": face}});
+        let (mut answers, mut known) = (Vec::new(), Vec::new());
+        std::thread::scope(|scope| {
+            let (mut asking, mut waiting) = (Vec::new(), Vec::new());
+            play_with(&events, &clock, &bus, &options, |at| {
+                let ms = at.as_millis();
+                let asks: &[Value] = match ms {
+                    1_000 => &[remember("Ada", "scene0")],
+                    2_000 => &[remember("Bo", "scene0"), remember("Ada", "scene9")],
+                    7_000 => &[remember("Bo", "scene1")],
+                    30_002_000 => &[json!({"list": true})],
+                    _ => &[],
+                };
+                for body in asks {
+                    let (ask, body) = (&ask, body.clone());
+                    asking.push(scope.spawn(move || ask(body)));
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                if [600, 3_000, 8_000, 30_003_000].contains(&ms) {
+                    let root = &root;
+                    waiting.push(scope.spawn(move || {
+                        let said =
+                            pai_ipc::eyes_who::wait(root, "world", None, Duration::from_secs(5))
+                                .unwrap();
+                        pai_msgs::known::known_answer(&said.to_string()).unwrap().id
+                    }));
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                true
+            })
+            .unwrap();
+            answers = asking.into_iter().map(|one| one.join().unwrap()).collect();
+            known = waiting.into_iter().map(|one| one.join().unwrap()).collect();
+        });
+        let _ = fs::remove_dir_all(&dir);
+        let (ada, bo) = (
+            pai_msgs::known::person_id("Ada"),
+            pai_msgs::known::person_id("Bo"),
+        );
+        assert_eq!(
+            answers,
+            [
+                json!({"remembered": "Ada"}),
+                json!({"known_as": "Ada"}),
+                json!({"error": "not_in_the_scene"}),
+                json!({"remembered": "Bo"}),
+                json!({"people": ["Ada", "Bo"], "ids": [ada.clone(), bo.clone()]}),
+            ]
+        );
+        assert_eq!(known, [None, Some(ada.clone()), Some(bo), Some(ada)]);
     }
 
     /// `another known ID` is the second face's, and `pass` an hour nobody plays: the clock has it, the pace doesn't wait.
@@ -3604,15 +3870,22 @@ mod tests {
     /// `lamp` word of its own, and never a scene's own word taken for the body's.
     #[test]
     fn the_real_bodys_pose_is_passed_on_in_the_scenes_time_unless_the_scene_says_the_body() {
-        for (scene, passed_on) in [
-            ("0 arrive\n0:02 end\n", true),
-            ("0 lamp folds\n0:02 end\n", false),
-        ] {
-            let dir = folder(if passed_on { "real-body" } else { "said-body" });
+        // How fast it plays, and how long a word is good then: a second of life, as the real body's (`pai-thought` waits only while its last one is).
+        for (n, (scene, passed_on, speed, good_ms)) in [
+            ("0 arrive\n0:02 end\n", true, None, None),
+            ("0 arrive\n0:02 end\n", true, Some(1.0), Some(1_000)),
+            ("0 arrive\n0:02 end\n", true, Some(10.0), Some(10_000)),
+            ("0 lamp folds\n0:02 end\n", false, Some(10.0), Some(10_000)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dir = folder(&format!("real-body-{n}"));
             let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
             let bus = clock.bus(&dir.join("bus")).unwrap();
             let host = Bus::new(dir.join("bus")).unwrap();
-            let (mut joints, mut said_limits) = body_publishers(&host).unwrap();
+            let (mut joints, (_, mut said_limits)) =
+                (real_joints(&host), body_publishers(&host, None).unwrap());
             said_limits
                 .publish_json(pai_ipc::monotonic_us(), &limits())
                 .unwrap();
@@ -3626,25 +3899,37 @@ mod tests {
                 real_body: Some(host),
                 ..Options::default()
             };
-            play_with(&parse(scene).unwrap(), &clock, &bus, &options, |_| {
-                joints
-                    .publish_json(pai_ipc::monotonic_us(), &pose(true))
-                    .unwrap();
-                true
-            })
-            .unwrap();
             let on_the_scene = |from: &mut Subscriber| {
                 std::iter::from_fn(|| from.recv(Duration::ZERO).unwrap())
                     .filter(|message| message.header.clock.as_deref() == Some(BOOT_ID))
                     .collect::<Vec<_>>()
             };
-            let poses = on_the_scene(&mut poses);
+            let mut heard = Vec::new();
+            play_paced(
+                &parse(scene).unwrap(),
+                &clock,
+                &bus,
+                &options,
+                speed,
+                |at| {
+                    // The body's stamp counts from its own start.
+                    joints
+                        .publish_json(1 + at.as_micros() as u64, &pose(true))
+                        .unwrap();
+                    heard.extend(on_the_scene(&mut poses));
+                    true
+                },
+            )
+            .unwrap();
+            heard.extend(on_the_scene(&mut poses));
+            let poses = heard;
             let stands = |message: &pai_bus::Message| {
                 message.parse::<JointState>().unwrap().position == pose(true).position
             };
             assert!(poses.len() >= 8, "{} poses", poses.len());
             assert!(poses.iter().all(|pose| stands(pose) == passed_on));
             assert!(poses.iter().all(|pose| pose.header.at_us <= 3_000_000));
+            assert!(poses.iter().all(|pose| pose.header.expires_ms == good_ms));
             assert_eq!(on_the_scene(&mut heard_limits).len(), 1);
             let _ = fs::remove_dir_all(&dir);
         }

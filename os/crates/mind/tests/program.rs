@@ -498,6 +498,9 @@ fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
             "sound": {"for_ms": for_ms, "over_room_db": case["over_room_db"]}});
     if touched {
         line["opened"] = "touch".into();
+    } else {
+        // With no word in it, a sound like its name gets a look alone.
+        line["words_unknown"] = true.into();
     }
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
