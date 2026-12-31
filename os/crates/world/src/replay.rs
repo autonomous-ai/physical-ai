@@ -145,6 +145,8 @@ fn comparable(mut state: Value) -> Value {
             }
             // By a change that has held a moment, as `news`.
             signals.remove("stirred_us");
+            // Numbered on from the clock, by when pai-world began.
+            signals.remove("steps");
             for gone in signals
                 .get_mut("gone")
                 .and_then(Value::as_array_mut)

@@ -493,9 +493,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::NameHeard => message.parse::<NameHeard>().map(|v| {
             world.signals.name(&v, at);
         }),
-        Input::VoiceState => message
-            .parse::<VoiceState>()
-            .map(|v| world.voice_state(&v, at)),
+        Input::VoiceState => message.parse::<VoiceState>().map(|v| {
+            world.steps.voice(&v, at, &message.header.boot);
+            world.voice_state(&v, at);
+        }),
         Input::Line => message.parse::<SaidLine>().map(|v| world.line(&v, at)),
         Input::Played => message.parse::<SpeakerPlayed>().map(|v| {
             if v.check().is_ok() {
@@ -609,12 +610,16 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         // Said by `pai-hear`.
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
             world.hearing_boot(&message.header.boot);
+            if v.check().is_ok() {
+                world.steps.turn(&v, at, &message.header.boot);
+            }
             world.hearing_turn(&v, at);
         }),
         Input::HearingLine => message.parse::<LineSeen>().and_then(|mut seen| {
             let mut line = message.parse::<HearingLine>();
             let whole = line.as_mut().ok().filter(|line| line.check().is_ok());
             if let Some(line) = whole {
+                world.steps.line(line, at, &message.header.boot);
                 world.seen_said(line, at);
                 seen.faced = line.faced;
                 world.hearing_line(&seen, at);
@@ -694,6 +699,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             }
             message.parse::<pai_msgs::HearingHeard>().map(|v| {
                 if !message.expired && v.check().is_ok() {
+                    world.steps.heard(&v, at, &message.header.boot);
                     world.heard_through(v.until_us, clock.now_us);
                 }
             })
@@ -812,12 +818,18 @@ fn senses(world: &mut World, message: &Message, clock: Clock, counts: &mut Count
 /// without them; the rest are events, or run out by their own age.
 pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
-        Input::VoiceState => world.voice_gone(now_us),
+        Input::VoiceState => {
+            world.steps.voice_gone();
+            world.voice_gone(now_us);
+        }
         Input::Camera => {
             world.signals.camera_gone();
             world.hearing_stopped();
         }
-        Input::HearingHeard => world.hearing_stopped(),
+        Input::HearingHeard => {
+            world.steps.hearing_gone();
+            world.hearing_stopped();
+        }
         Input::UpdateStatus => world.update_phase(None),
         Input::HearingTurn => world.hearing_gone(),
         Input::Verdict | Input::Talk => world.mind_gone(),

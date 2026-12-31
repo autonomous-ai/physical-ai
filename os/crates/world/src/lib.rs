@@ -18,6 +18,7 @@ mod said;
 mod same_body;
 mod signals;
 mod speaker;
+mod steps;
 mod talk;
 mod turned;
 pub mod under_way;
@@ -173,6 +174,7 @@ pub struct World {
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
     signals: signals::Signals,
+    steps: steps::Steps,
 }
 
 impl World {

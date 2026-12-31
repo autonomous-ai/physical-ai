@@ -100,6 +100,9 @@ pub struct WorldSignals {
     /// it. Absent once its final words are there: those are in `happened`, and only they count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<HearingLine>,
+    /// Each step of what the hearing and the voice said, for whoever has to miss none.
+    #[serde(default, skip_serializing_if = "WorldSteps::is_empty")]
+    pub steps: WorldSteps,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
     /// `pai-mind`'s newest word on a line, an early one too.
@@ -198,6 +201,61 @@ pub struct WorldSignals {
     /// The answers the talk keeps the rest of ([`crate::TalkState::keeps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keeps: Vec<String>,
+}
+
+/// The newest messages of the hearing and the voice, each whole as its writer said it, in order: [`WorldSignals::line`] and
+/// [`WorldSignals::turn`] hold one alone, and a pause told between two `world/state` would be told to nobody. Absent in a quiet
+/// room but for what is so all the time.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct WorldSteps {
+    /// `hearing/line`, a line still being said and one that is over alike, oldest first, for [`Self::HELD`], at most [`Self::MOST`].
+    /// Who said it is as the hearing has it: what the eyes add is in `signals.line` and `happened`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<Step<HearingLine>>,
+    /// `hearing/turn` in the same way, each once, `at_us` being when it was last said to be so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<Step<HearingTurn>>,
+    /// `hearing/heard`. Absent once nobody says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<Step<crate::HearingHeard>>,
+    /// `voice/state` in the same way as the turns: the last is what it is at. None once nobody says it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voice: Vec<Step<crate::VoiceState>>,
+}
+
+impl WorldSteps {
+    pub const MOST: usize = 8;
+    /// As long as a `world/state` is good for.
+    pub const HELD: std::time::Duration = crate::WorldState::LASTS;
+
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn check(&self) -> Result<(), Invalid> {
+        fn grow<T>(steps: &[Step<T>]) -> bool {
+            steps.len() <= WorldSteps::MOST && steps.windows(2).all(|two| two[0].n < two[1].n)
+        }
+        if !grow(&self.lines) || !grow(&self.turns) || !grow(&self.voice) {
+            return invalid("signals.steps are too many, or out of order".into());
+        }
+        (self.lines.iter()).try_for_each(|step| step.it.check())?;
+        (self.turns.iter()).try_for_each(|step| step.it.check())?;
+        (self.heard.as_ref()).map_or(Ok(()), |step| step.it.check())
+    }
+}
+
+/// A message as it was said, and which it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step<T> {
+    /// It only grows, also when `pai-world` starts again: a reader that keeps the last one it took is told nothing twice.
+    pub n: u64,
+    /// When its writer said it, on this boot's clock.
+    pub at_us: u64,
+    /// Which start of its writer said it: another one knows nothing of a line this one had open.
+    pub boot: String,
+    #[serde(flatten)]
+    pub it: T,
 }
 
 /// A face that has gone out of view, as it was last seen: looking aside and walking out are told apart by this, not by a time.
@@ -457,6 +515,7 @@ impl WorldSignals {
                 return invalid("signals.line is a line still being said".into());
             }
         }
+        self.steps.check()?;
         if let Some(talk) = &self.talk {
             check_id("signals.talk.line", &talk.line)?;
         }
