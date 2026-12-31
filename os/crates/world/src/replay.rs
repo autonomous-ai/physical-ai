@@ -117,6 +117,28 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// The same, back again.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for chunk in bytes.chunks(3) {
+        let group = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |group, (index, &byte)| {
+                group | u32::from(byte) << (16 - 8 * index)
+            });
+        for index in 0..4 {
+            if index <= chunk.len() {
+                text.push(ALPHABET[(group >> (18 - 6 * index) & 63) as usize] as char);
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
+}
+
 /// `state` as JSON, without what a replay can't give: the publisher's count, the news and since when somebody stirred, since when
 /// it watched, whose face it was (asked of the eyes, not on the bus's topics), what had happened by the recording's first line, and a mind that is gone, as one
 /// never heard is so by when pai-world began.
@@ -205,6 +227,46 @@ fn input_of(topic: &str) -> Option<Input> {
 
 /// Takes the recording read from `lines` through a new [`World`].
 pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
+    let mut moments = Vec::new();
+    let mut done = replay_each(lines, |one| {
+        moments.push(Moment {
+            n: one.n,
+            at_us: one.header.at_us,
+            live: comparable(one.live),
+            replayed: comparable(one.replayed),
+            before: one.before,
+        });
+        Ok(())
+    })?;
+    done.moments = moments;
+    Ok(done)
+}
+
+/// A `world/state` of the recording, and what this program would have said in its place, whole.
+pub struct Said {
+    pub n: u64,
+    pub recv_us: u64,
+    pub header: Header,
+    pub live: Value,
+    pub replayed: Value,
+    /// As [`Moment::before`].
+    pub before: bool,
+}
+
+impl Said {
+    /// The recording's line as this program would have had it written: the same number, times and header.
+    pub fn line(&self) -> io::Result<String> {
+        let payload = serde_json::to_vec(&self.replayed).map_err(io::Error::other)?;
+        let line = serde_json::json!({"n": self.n, "recv_us": self.recv_us, "header": self.header, "payload_b64": base64(&payload)});
+        Ok(line.to_string())
+    }
+}
+
+/// [`replay`], with each moment handed on as it comes and none kept: an hour has some 38,000, of 20 kB each.
+pub fn replay_each(
+    lines: impl BufRead,
+    mut said: impl FnMut(Said) -> io::Result<()>,
+) -> io::Result<Replay> {
     let mut world = World::new();
     let mut done = Replay::default();
     let mut made_on: Option<MadeOn> = None;
@@ -289,13 +351,14 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             let replayed = serde_json::to_vec(&view)
                 .and_then(|bytes| serde_json::from_slice(&bytes))
                 .map_err(io::Error::other)?;
-            done.moments.push(Moment {
+            said(Said {
                 n,
-                at_us: header.at_us,
-                live: comparable(live),
-                replayed: comparable(replayed),
+                recv_us,
                 before: header.at_us < made.recv_us,
-            });
+                header,
+                live,
+                replayed,
+            })?;
             continue;
         }
         let Some(input) = input_of(&header.topic) else {
@@ -323,28 +386,6 @@ mod tests {
     use super::*;
     use pai_msgs::{Voice, VoiceState};
     use serde_json::json;
-
-    fn base64(bytes: &[u8]) -> String {
-        const ALPHABET: &[u8; 64] =
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let mut text = String::new();
-        for chunk in bytes.chunks(3) {
-            let group = chunk
-                .iter()
-                .enumerate()
-                .fold(0u32, |group, (index, &byte)| {
-                    group | u32::from(byte) << (16 - 8 * index)
-                });
-            for index in 0..4 {
-                if index <= chunk.len() {
-                    text.push(ALPHABET[(group >> (18 - 6 * index) & 63) as usize] as char);
-                } else {
-                    text.push('=');
-                }
-            }
-        }
-        text
-    }
 
     fn header(topic: &str, source: &str, at_us: u64) -> Value {
         json!({"topic": topic, "kind": "latest", "enc": "json", "source": source,
@@ -390,5 +431,40 @@ mod tests {
         );
         let gone = replay(lines(&["source_gone"]).as_bytes()).unwrap();
         assert_eq!(gone.moments[0].differences(), ["conversation_open", "self"]);
+    }
+
+    /// What it would have said instead stands in the recording's own form, whole, with the list: put in its place it is a recording again.
+    #[test]
+    fn a_recording_is_said_again_as_this_program_would_have() {
+        let voice = VoiceState::of(Voice::Listening);
+        let old = json!({"at_ms": 2, "seq": 7});
+        let rest = [
+            json!({"recording": {"format": 1, "boot": null, "recv_us": 500, "recv_unix_ms": 1}})
+                .to_string(),
+            json!({"n": 1, "recv_us": 1_000, "header": header(VoiceState::TOPIC, "voice", 1_000),
+                "payload_b64": base64(&serde_json::to_vec(&voice).unwrap())})
+            .to_string(),
+        ];
+        let said = json!({"n": 9, "recv_us": 2_000, "header": header(WorldState::TOPIC, PUBLISHER, 2_000),
+            "payload_b64": base64(&serde_json::to_vec(&old).unwrap())});
+        let again = |last: &str| {
+            let mut lines = Vec::new();
+            let text = [&rest[0], &rest[1], last].join("\n");
+            replay_each(text.as_bytes(), |one| {
+                lines.push((one.live == one.replayed, one.line()?));
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(lines.len(), 1);
+            lines.remove(0)
+        };
+        let (same, line) = again(&said.to_string());
+        assert!(!same);
+        let read: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!((&read["n"], &read["header"]), (&said["n"], &said["header"]));
+        let world = unbase64(read["payload_b64"].as_str().unwrap()).unwrap();
+        let world: Value = serde_json::from_slice(&world).unwrap();
+        assert!(world["happened"].is_object() && world["signals"]["steps"].is_object());
+        assert!(again(&line).0, "played once more it says the same");
     }
 }

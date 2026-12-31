@@ -9,6 +9,9 @@ use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+/// How long it waits for a question before it looks again, and after a door that failed.
+const LOOKS_EVERY: Duration = Duration::from_secs(1);
+
 /// All parts there are now. Shared with whoever answers for them.
 #[derive(Clone, Debug)]
 pub struct Parts(Arc<Mutex<Held>>);
@@ -124,12 +127,12 @@ impl Parts {
             .name("world ask".into())
             .spawn(move || {
                 loop {
-                    let request = match server.recv(Duration::from_secs(1)) {
+                    let request = match server.recv(LOOKS_EVERY) {
                         Ok(Some(request)) => request,
                         Ok(None) => continue,
                         Err(error) => {
                             eprintln!("pai-world: {}: {error}", WorldAsk::NAME);
-                            std::thread::sleep(Duration::from_secs(1));
+                            std::thread::sleep(LOOKS_EVERY);
                             continue;
                         }
                     };

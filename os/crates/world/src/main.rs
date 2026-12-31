@@ -28,7 +28,10 @@ const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|Z
        pai-world replay FILE [--check]\n\
   a recording of the bus (pai-bus record-all) taken through the world view again:\n\
   one line for each world/state pai-world said in it, with what the replay gives\n\
-  then; with --check, only those that differ, and status 1 if any does";
+  then; with --check, only those that differ, and status 1 if any does\n\
+       pai-world replay FILE --whole\n\
+  the recording's world/state lines as this pai-world would have said them, each whole and with its\n\
+  own header: the other lines aren't written, and nothing is compared";
 /// The longest wait on the desk's clock (`--clock-file`), which can run many times
 /// faster than real time, and moves with no message to wake on: at 30 times, 50 ms is 1.5 s of
 /// the desk's time, and the voice's slide reading (a 50 ms lease) would be over before each look.
@@ -269,10 +272,39 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     Ok(())
 }
 
+/// `pai-world replay FILE --whole`: each `world/state` of the recording as this program would have said it, one line of a recording each, for whoever
+/// plays that hour to a reader of the world (#13331). One before the recording's first line was made of what no line says, and is left out.
+fn replay_whole(file: &str) -> ExitCode {
+    use std::io::Write;
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    let said = std::fs::File::open(file).and_then(|opened| {
+        pai_world::replay::replay_each(std::io::BufReader::new(opened), |one| {
+            if one.before {
+                return Ok(());
+            }
+            writeln!(out, "{}", one.line()?)
+        })
+    });
+    match said.and_then(|done| out.flush().map(|()| done)) {
+        Ok(done) => {
+            eprintln!(
+                "pai-world: replay: {} messages taken, {} unreadable, {} passed over",
+                done.counts.received, done.counts.unreadable, done.passed_over
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("pai-world: replay: {file}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// `pai-world replay FILE [--check]` (Brain v3's test rig): each moment
 /// pai-world said in the recording, beside what the replay gives for it.
 fn replay(args: &[String]) -> ExitCode {
     let (file, check) = match args {
+        [file, flag] if flag == "--whole" => return replay_whole(file),
         [file] => (file, false),
         [file, flag] if flag == "--check" => (file, true),
         _ => {
