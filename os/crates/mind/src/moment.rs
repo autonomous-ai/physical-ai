@@ -362,12 +362,7 @@ impl Mind {
 
     /// Start this beside recall. Its answer decides whether to speak, so
     /// the wording may begin before it comes back.
-    ///
-    /// Not asked of a danger its eyes saw: one wrong yes ends a warning for good, and heard twice it does no harm.
     fn ask_did_it(&self, talk: &Talk, since: Option<&Since>) -> Option<mpsc::Receiver<Piece>> {
-        if talk.hurts.is_some() {
-            return None;
-        }
         let since = since.filter(|since| since.said.iter().any(|line| !line.theirs))?;
         let said = since.said.iter().map(|line| {
             let what = match line.theirs {
