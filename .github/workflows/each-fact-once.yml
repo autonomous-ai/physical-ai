@@ -8,8 +8,8 @@ permissions:
   contents: read
 env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
-  TODAY: d3ecfaa614f1a5eb7917deb3dbf507d8637d0f11
-  TRAIN: 67225c6ab7e508822d5eba77f49d9c17d5f47f41
+  TODAY: 7ff3e74e14830e5e4f4683667c0dc25ef0d415cb
+  TRAIN: f98a54a73dd7bcd011ba6c1cbf5a050db40e50ab
 jobs:
   replay:
     runs-on: ubuntu-24.04
@@ -44,14 +44,16 @@ jobs:
           git checkout -q --force "${!WHICH}"
           cd os && cargo build --locked -p pai-thought --target-dir "$RUNNER_TEMP/target"
       - name: the record through it, twice
+        env:
+          TZ: Asia/Ho_Chi_Minh
         run: |
           set -uo pipefail
           cd "$RUNNER_TEMP"
           for n in 1 2; do
-            target/debug/pai-thought replay made/record.jsonl --waits made/waits.txt --answers made/answers.jsonl --skills made/skills.txt --record "out/$n" > "said-$n.txt" 2>&1 &
+            target/debug/pai-thought replay made/record.jsonl --waits made/waits.txt --answers made/answers.jsonl --skills made/skills.txt --found made/found.txt --record "out/$n" > "said-$n.txt" 2>&1 &
           done
           wait
-          head -c 6000 said-1.txt
+          tail -c 5000 said-1.txt
           ls -l out/1 out/2
       - uses: actions/upload-artifact@v4
         with:

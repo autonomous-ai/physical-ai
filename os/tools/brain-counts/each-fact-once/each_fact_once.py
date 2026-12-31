@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A made-up record in which each fact of `world/state` turns once, for the same record through two heads of the thinking. No model, nobody's words.
 
-    python3 -B -I each_fact_once.py FOLDER         writes FOLDER/record.jsonl, answers.jsonl, waits.txt, skills.txt
-    pai-thought replay FOLDER/record.jsonl --waits FOLDER/waits.txt --answers FOLDER/answers.jsonl --skills FOLDER/skills.txt --record OUT      (each head, a new OUT)
+    python3 -B -I each_fact_once.py FOLDER         writes FOLDER/record.jsonl, answers.jsonl, waits.txt, skills.txt, found.txt
+    pai-thought replay FOLDER/record.jsonl --waits FOLDER/waits.txt --answers FOLDER/answers.jsonl --skills FOLDER/skills.txt --found FOLDER/found.txt --record OUT      (each head, a new OUT)
     python3 -B -I ../qwen/same_facts.py OUT_BEFORE OUT_AFTER
     python3 -B -I each_fact_once.py --told OUT     how each turned fact showed: in how many of the facts' turns the questions read otherwise than just before
     python3 -B -I each_fact_once.py --test
@@ -13,9 +13,11 @@ told each second, and in turn each of its facts is changed for `HELD_S` and then
 """
 import argparse, collections, copy, json, pathlib, re, sys, tempfile  # noqa: E401
 
-WALL, HOST = 1_798_430_400_000, 500_000_000       # 28 December 2026, 11:00 in Vietnam; ms
+WALL, HOST = 1_798_471_800_000, 500_000_000       # 28 December 2026, 22:30 in Vietnam, so that a midnight lies in it; ms
 HELD_S, RUN = 12, "a1b2c3d4e5f60718"
 LINE = f"{RUN}-line-"
+OWN = f"a1b2c3d4-{WALL}"                                # how the thinking names its own steps
+WHOM = ["person", "phone", "self", "pet", "radio", "own", "nobody", "not_known"]
 
 
 class Ago(int):
@@ -39,7 +41,6 @@ WORLD = {
         "tasks": [{"id": "task-1", "status": "running", "line_us": Ago(200), "cause": LINE + "1", "goal": "a made-up list", "note": "half of it is there"}],
         "mood": {"energy": 0.6, "warmth": 0.4, "felt": {"kind": "happy", "since_us": Ago(30), "until_us": Ago(-60), "strength": "small", "dials": {"energy": 0.5, "warmth": 0.7, "direction": 1.0}}},
         "health": "ok", "unwell": [{"part": "camera", "level": "warn", "says": "a made-up fault", "since_us": Ago(50)}], "waiting": [{"kind": "answer", "since_us": Ago(3)}], "ready": True, "ready_us": Ago(3000),
-        "sign_in": {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}, "signed_out_since_us": Ago(60),
     },
     "people": [{"track": "face-1", "ids": ["face-1"], "face": FACE, "known": True, "familiar": "regular", "near": True, "facing": True, "turned": "to", "speaking": False, "here_s": 1500, "away_s": 0, "visit": {"id": "visit-1", "spoken": True}}],
     "hold": [{"scope": "body", "why": "a_person"}], "touch": {"kind": "stroke", "source": "head", "patted": True, "ms_ago": 400_000}, "news": "someone laughed 8 s ago",
@@ -50,7 +51,7 @@ WORLD = {
         "slide": "open", "camera": True, "mute": {"muted": False}, "sits_since_us": Ago(300), "head": {"hand": False, "since_us": Ago(400)},
         "desk": {"state": "head_down", "since_us": Ago(90), "sitting_since_us": Ago(1500), "head_down": {"since_us": Ago(90)}},
         "verdict": {"line": LINE + "3", "called": {"open": False}, "score": 0.1, "waited_ms": 900, "at_us": Ago(100), "kind": "start", "settled": True},
-        "looking": [{"line": LINE + "3", "since_us": Ago(6), "what": ["a made-up question"]}], "in_need_us": Ago(500), "waits_for": {"line": LINE + "3", "what": "the next made-up move", "since_us": Ago(15)},
+        "looking": [{"line": LINE + "3", "since_us": Ago(6), "what": ["a made-up question"]}], "waits_for": {"line": LINE + "3", "what": "the next made-up move", "since_us": Ago(15)},
         "keeps": [LINE + "2"], "stirred_us": Ago(5), "gone": [{"n": 5, "last_us": Ago(600), "at": 0.2, "wide": 0.1}], "stood_up": {"sat_s": 2400, "side": "left"},
         "talk": {"line": LINE + "3", "since_us": Ago(4), "said": "Some made-up words."},
     },
@@ -61,6 +62,10 @@ WORLD = {
         {"n": 14, "kind": "touch", "at_us": Ago(50), "since_us": Ago(52), "touched": {"source": "head", "gesture": "stroke", "patted": True}}]},
 }
 # Another value a named one can have, where the field takes none but its own.
+# What shuts the day's record while it is so and for a while behind it: each at the very end, as its own turn.
+LAST = [(("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500))]
+# The kinds of line that stood in a real question and in no play (tests-9674, 8252556131 on #13331), by how they begin or what is in them.
+WANTED = ["Somebody was about to", "Notes you asked to", "You keep this until", "Your eyes: on", "On N December", "The lamp is still", "The lamp asked about", "you looked at who", "nobody could tell whom", "The most recent of", "It comes in these", "What you did of"]
 OTHER = {"stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
          "person": "lamp", "to": "away", "facing": "called", "ok": "warn:body", "asking": "code", "timer": "alarm", "stroke": "hold", "body": "voice", "actions": "body", "cut": "did", "outcome": "outcome", "left": "right", "warn": "error"}
 EVENTS = ["touch", "laughed", "sudden_sound", "hand_raised", "facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone", "left", "arrived", "room_busy", "room_quiet", "air", "called", "task_began", "task_ended", "muted", "unmuted", "health"]
@@ -127,6 +132,10 @@ def turns():
             world = turned(WORLD, path, drop)
             if world is not None and world != WORLD:
                 out += [(f"{name} {how}", world), ("nothing", WORLD)]
+    for (part, name), value in LAST:
+        world = copy.deepcopy(WORLD)
+        world[part][name] = value
+        out += [(f"{part}.{name} there", world), ("nothing", WORLD)]
     return out
 
 
@@ -146,8 +155,12 @@ def record():
                 if n % 3 == 0:
                     line = f"{RUN}-line-{100 + n}"
                     lines.append({"t": "hearing/line", "at": wall + 20, "b": {"line": line, "words": f"made-up words number {n}", "final": True, "called": {"open": False}, "start_us": now_us - 1_500_000, "until_us": now_us, "opened": "person"}})
-                    lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": {"open": n % 2 == 0, **({"why": "name"} if n % 2 == 0 else {})}, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True}})
+                    lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": {"open": n % 2 == 0, **({"why": "name"} if n % 2 == 0 else {})}, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True, **({} if n % 2 == 0 else {"said_to": WHOM[n // 6 % len(WHOM)]})}})
                 n += 1
+            if ms < 90_000 and ms % 5000 == 0:
+                # Its own first acts find no room, as others talk: what it wanted to say, or a skill, waits for it.
+                for step in range(ms // 3000 + 2):
+                    lines.append({"t": "act/progress", "at": wall + 60, "b": {"id": f"{OWN}-{step}-0", "status": "stopped", "kind": "speech", "what": "talk", "cause": f"{OWN}-{step}", "why": "others_talk", "began": False, "at_us": now_us + 60_000, "took_ms": 10}})
             ms += 1000
     return lines, plan
 
@@ -207,6 +220,8 @@ def told(folder):
             shown[plan[at][1]] |= has
     names = [what for _, what in plan if what != "nothing"]
     print(f"{len(asked)} questions, {len(every)} kinds of line. Of {len(names)} turns {sum(n in seen for n in names)} had a question, and in {sum(bool(shown[n] - base) for n in names)} a line stood that never stands else")
+    for want in WANTED:
+        print(f"   {'yes' if any(want in line for line in every) else 'NO '}  {want}")
     for line in sorted(every):
         print("  ", line[:180])
 
@@ -216,8 +231,10 @@ def write(folder):
     folder.mkdir(parents=True, exist_ok=True)
     lines, plan = record()
     (folder / "record.jsonl").write_text("".join(json.dumps(one) + "\n" for one in lines))
-    (folder / "answers.jsonl").write_text("".join(json.dumps(one) + "\n" for one in answers(4000)))
+    (folder / "answers.jsonl").write_text("".join(json.dumps(one) + "\n" for one in answers(4000) + [{"whether a skill fits": "made-up-skill: it is a made-up moment for it"}]))
     (folder / "waits.txt").write_text("\n".join(WAITS) + "\n")
+    finds = ["them they look made-up tired", "thing a made-up cup", "who somebody made up"]
+    (folder / "found.txt").write_text("".join(f"{WALL + ms} {finds[n % 3]}\n" for n, ms in enumerate(range(45_000, lines[-1]["at"] - WALL, 300_000))))
     (folder / "skills.txt").write_text("made-up-skill\nanother-skill\n")
     print(f"{len(plan)} turns, {len(lines)} lines, {(lines[-1]['at'] - lines[0]['at']) / 60_000:.0f} min")
 
@@ -228,7 +245,7 @@ def test():
     world = turned(WORLD, ("self", "light", "on"), False)
     assert world["self"]["light"]["on"] is False and WORLD["self"]["light"]["on"] is True and "on" not in turned(WORLD, ("self", "light", "on"), True)["self"]["light"]
     names = [what for what, _ in turns()]
-    assert "air.co2_ppm changed" in names and "signals.in_need_us left out" in names and names[2] == "nothing"
+    assert "air.co2_ppm changed" in names and "signals.in_need_us there" in names and names[2] == "nothing"
     lines, plan = record()
     assert lines == record()[0] and [one["at"] for one in lines if one["t"] == "world/state"] == sorted(one["at"] for one in lines if one["t"] == "world/state")
     assert shapes('  - 12 s ago: "abc"\nIt is N') == {'- N s ago: "…"', "It is N"}
