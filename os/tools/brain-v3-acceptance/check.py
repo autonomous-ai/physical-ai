@@ -68,11 +68,11 @@ SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
+SCENES += ("made-film", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
 SCENES += ("talk-no-world", "talk-with-world")
-SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-told")
+SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-stays", "thought-wish-told")
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
@@ -4847,6 +4847,8 @@ def wish_that_stands(messages, report, args):
     offered = [r for r in args.thought_requests or [] if any(f"- {WISH}: " in text for text in texts(r))]
     behind = [r for r in offered if request_us(r) > asked[0].at_us]
     report.check(bool(offered) and not behind, "asked-for-once", f"on offer in {len(offered)} question(s), {len(behind)} of them behind its pick")
+    others = [r for r in args.thought_requests or [] if request_us(r) > asked[0].at_us and any("these are your skills, each with what it is for" in text for text in texts(r))]
+    report.say("INFO", "asked-without-it", f"{len(others)} skill question(s) behind the pick, none with it on offer" if not behind else f"{len(others)} behind the pick")
     waits = [m for m in on(messages, "mind/state") if any(wish.get("skill") == WISH for wish in m.payload.get("waits") or [])]
     report.check(bool(waits), "stands-in-the-world", f"it waited in {len(waits)} word(s) of `mind/state`")
     dust = [m for m in on(messages, "voice/line") if "dusty" in (m.payload.get("text") or "").lower()]
@@ -4869,6 +4871,17 @@ def scene_thought_wish_stands(messages, report, args, requests):
         world = [m for m in on(messages, "world/state") if m.at_us <= dust[0].at_us][-1:]
         there = bool(world) and (world[0].payload.get("here") or {}).get("someone") is True
         report.check(there, "to-somebody", "somebody was there as it was said" if there else "said into a room in which the world has nobody")
+
+
+def scene_thought_wish_stays(messages, report, args, requests):
+    """The same with two in view, and only one goes: whoever stays is told as they are through."""
+    found = wish_that_stands(messages, report, args)
+    if not found:
+        return
+    theirs, dust = found
+    if report.check(len(dust) == 1, "said-once", f"it was heard {len(dust)} time(s)"):
+        after_s = (dust[0].at_us - theirs[-1].at_us) / 1e6
+        report.check(after_s > 0, "as-they-are-through", f"{after_s:.1f} s after their last line")
 
 
 def scene_thought_wish_told(messages, report, args, requests):
@@ -8340,6 +8353,13 @@ def smoke_calls(report, case, zero, calls, ends):
     without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S]) if not any(s <= lift < till for lift in lifts)]
     report.check(not without, "it-lifts-each-time", f"{len(at) - len(without)} of {len(at)} calls with a lift of the head")
     return wrong
+
+
+def scene_made_film(messages, report, args, requests):
+    """A film before the camera: the thinking saw pictures of it. What came of each moment is `film_way.py`'s to say, and no verdict of this one."""
+    asked = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
+    looks = [r for r in asked if any("the one you see now" in text.lower() or "is what you see now" in text.lower() for text in texts(r))]
+    report.check(bool(looks), "it-looked", f"{len(looks)} of the thinking's {len(asked)} questions are of a picture")
 
 
 def scene_made_airs(messages, report, args, requests):
