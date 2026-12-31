@@ -965,6 +965,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                         let sight = sight.and_then(|(_, sight)| sight.as_ref());
                         new.others =
                             sight.is_none_or(|sight| describer.bears_out_by(sight, &new.what));
+                        new.known = new.others;
                     }
                     new.twice = tell.twice && says_came(&tell.what);
                     let begins = new.twice || new.anybody && (new.thing || new.others);
@@ -1202,6 +1203,9 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         within_us: since_us,
         anybody: true,
         others: true,
+        // The looks' list doesn't say either: not the first of its name, and known as far as the eyes bear it out.
+        first: false,
+        known: true,
         twice: false,
         // `--found` doesn't say it, so a thing beside an arm alone waits here where the lamp begins at once: too late, never too soon.
         near: false,
