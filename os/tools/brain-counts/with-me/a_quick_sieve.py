@@ -13,6 +13,7 @@ its 27 moments, 8 times asked; nothing of that is asked again. **The moments are
 **The ways**, each without thinking aloud, over the same skills, page, day and now, word for word as the lamp asked:
 - `nearest`: the name of the one that comes nearest, and far, near or there. Far is held back.
 - `doing`: first in at most ten words what they are in the middle of and what has just changed, then the same.
+- `weighed`: Quiet's (8254371917): in four short lines the nearest, what speaks for it, what against it, and how near. The job's own paragraph stands before it; its examples don't, as most of them answer "none".
 - `worth`: whether a closer look now would find that the moment for one has come: look or rest, and the name. Rest is held back.
 An answer that can't be read goes through: whatever breaks costs time and no skill.
 
@@ -39,13 +40,19 @@ ASK = {
     "nearest": (HOW_NEAR + "\nAnswer with its name, a colon, and one word: far, near or there.", "Which of your skills comes nearest just now, and how near: far, near or there?"),
     "doing": (HOW_NEAR + "\nAnswer in two lines. The first: in at most ten words, what they are in the middle of and what has just changed. The second: its name, a colon, and one word: far, near or there.",
               "First what they are in the middle of and what has just changed. Then, on a line of its own: which of your skills comes nearest just now, and how near: far, near or there?"),
+    "weighed": ("""Which one of them comes nearest just now? One always does. Answer with these four short lines and nothing else:
+nearest: its name
+for it: what of all you were told speaks for it just now, in at most eight words
+against it: what speaks against it, in at most eight words
+how near: far, near or there""", "Which one of them comes nearest just now, and how near? Answer with the four short lines."),
     "worth": ("""You are told your day so far and how things are now. Soon you may weigh with care whether the moment one of these skills is for has come. That takes long, and in most moments nothing would come of it.
 Would it now? Look, if something of what one of them is for is so, or has been so for a while and nobody has said so. Rest, if nothing is.
 Answer with one word, look or rest, then a colon, and the name of the one that comes nearest.""", "Look or rest, and which of your skills comes nearest?"),
 }
 WAYS, HELD_BACK = tuple(ASK), {"far", "rest"}
 SAID = re.compile(r"\b(far|near|there|look|rest)\b")
-OTHERS, SURE, OF, MOST = 96, 6, 8, 80
+NONE_OF_THEM = " Most of the time none is. Answer with its name"
+OTHERS, SURE, OF, MOST = 96, 6, 8, 160
 TODAY_WRITES = 91_300 / 292  # Tokens of a skill question with its thinking, 13:30 to 14:30, by the journal (8254359871).
 LETTERS_A_TOKEN = 3.7
 
@@ -53,6 +60,11 @@ LETTERS_A_TOKEN = 3.7
 def ask(one, way):
     skills, page = one["parts"][0].split("\n\n")[0], one["parts"][1]
     job, last = ASK[way]
+    if way == "weighed":
+        its_job, found, _ = one["parts"][0].partition(NONE_OF_THEM)
+        if not found:
+            sys.exit("the job isn't worded as we know: " + NONE_OF_THEM)
+        job = its_job.partition("\n\n")[2] + "\n\n" + job
     return [{"role": "system", "content": skills + "\n\n" + job + ("\n\n" + page if page else "")}, {"role": "user", "content": one["messages"][-1]["content"].rstrip("\n") + "\n\n" + last}]
 
 
@@ -60,9 +72,15 @@ def through(text, way):
     """Whether today's question would follow: what the last line says, and yes where that can't be read."""
     known = {"look", "rest"} if way == "worth" else {"far", "near", "there"}
     last = ([line for line in (text or "").lower().split("\n") if line.strip()] or [""])[-1]
+    last = last.partition(":")[0] if way == "worth" else last.rpartition(":")[2]
     # A skill's own name may hold such a word: "rest-your-eyes".
     said = [word for word in SAID.findall(re.sub(r"[a-z0-9_]+(?:-[a-z0-9_]+)+", " ", last)) if word in known]
-    return (said[-1] not in HELD_BACK, True) if len(set(said)) == 1 else (True, False)
+    return (said[-1] not in HELD_BACK, said[-1]) if len(set(said)) == 1 else (True, None)
+
+
+def named(text, offered):
+    """The skill it says comes nearest: the first on offer in its answer. Another than the lamp's own pick is no fault, as today's question chooses among all of them after it."""
+    return next((word for word in re.findall(r"[a-z0-9_-]+", (text or "").lower()) if word in offered), None)
 
 
 def read(source, since, until):
@@ -128,8 +146,10 @@ def count(picks, others, part):
                 if late > 1:
                     return sums, False
                 continue
-            goes, could = through(answer[0], way)
-            add(sums, way, kind, n, goes, could, len(answer[0]), answer[3])
+            goes, word = through(answer[0], way)
+            add(sums, way, kind, n, goes, word is not None, len(answer[0]), answer[3])
+            sums[way, "word", kind, word or "not to be read"] += 1
+            sums[way, "right"] += kind == "pick" and named(answer[0], one["offered"]) == one["pick"]
     return sums, not late
 
 
@@ -165,6 +185,11 @@ def verdict(sums, picks, others, known, whole):
     for skill in sorted(set(picks.values())):
         mine = [n for n in picks if picks[n] == skill]
         print(f"| {skill} | {len(mine)} | " + " | ".join(f"{100 * sum(share(sums, way, 'pick', n) or 0 for n in mine) / len(mine):.0f} of 100" for way in WAYS) + " |")
+    words = ("far", "near", "there", "rest", "look", "not to be read")
+    print("\n| how often each word came: at the lamp's picks · at those with none | " + " | ".join(words) + " | the lamp's own pick is the nearest |\n|---|" + "---:|" * (len(words) + 1))
+    for way in WAYS:
+        asked = sum(sums[way, "word", "pick", word] for word in words)
+        print(f"| `{way}` | " + " | ".join(f"{sums[way, 'word', 'pick', word]} · {sums[way, 'word', 'other', word]}" for word in words) + f" | {sums[way, 'right']} of {asked} |")
     say = {True: "HELD", False: "MISSED", None: "NO VERDICT"}
     print()
     for way in WAYS:
@@ -196,16 +221,21 @@ def summed(paths, today):
 
 
 def test():
-    assert through("sip-of-water: far", "nearest") == (False, True) and through("**stand-up**: There.", "nearest") == (True, True)
-    assert through("They type on; nothing is near.\nrest-your-eyes: far", "doing") == (False, True)
-    assert through("rest: rest-your-eyes", "worth") == (False, True) and through("look: stand-up", "worth") == (True, True)
+    assert through("sip-of-water: far", "nearest") == (False, "far") and through("**stand-up**: There.", "nearest") == (True, "there")
+    assert through("They type on; nothing is near.\nrest-your-eyes: far", "doing") == (False, "far")
+    assert through("rest: rest-your-eyes", "worth") == (False, "rest") and through("look: stand-up", "worth") == (True, "look")
+    four = "nearest: stand-up\nfor it: they sat for long\nagainst it: they are near the end\nhow near: "
+    assert through(four + "far", "weighed") == (False, "far") and through(four + "near", "weighed") == (True, "near") and named(four, {"stand-up", "sip-of-water"}) == "stand-up"
+    assert through(four, "weighed") == (True, None)
     for broken in ("", None, "none", "sip-of-water", "near or far"):
-        assert through(broken, "nearest") == (True, False), broken
-    base = {"messages": [{"role": "system", "content": "x"}, {"role": "user", "content": "Now:\nIt is 9:47.\n"}], "parts": ["These are your skills:\n- sip-of-water: a sip\n- stand-up: a break\n\nYou are told a thing. Answer with: none", "Ana likes tea.", "", "Now:\nIt is 9:47.\n"]}
+        assert through(broken, "nearest") == (True, None), broken
+    base = {"messages": [{"role": "system", "content": "x"}, {"role": "user", "content": "Now:\nIt is 9:47.\n"}], "parts": ["These are your skills:\n- sip-of-water: a sip\n- stand-up: a break\n\nYou are told a thing. Has it come? Most of the time none is. Answer with its name, or with: none", "Ana likes tea.", "", "Now:\nIt is 9:47.\n"]}
     system, user = (each["content"] for each in ask(base, "nearest"))
-    assert system.startswith("These are your skills:\n- sip-of-water: a sip\n- stand-up: a break\n\nYou are told your day") and system.endswith("far, near or there.\n\nAna likes tea.") and "Answer with: none" not in system
+    assert system.startswith("These are your skills:\n- sip-of-water: a sip\n- stand-up: a break\n\nYou are told your day") and system.endswith("far, near or there.\n\nAna likes tea.") and "with: none" not in system
+    weighed = ask(base, "weighed")[0]["content"]
+    assert "You are told a thing. Has it come?\n\nWhich one of them" in weighed and weighed.endswith("near or there\n\nAna likes tea.") and "none is" not in weighed
     assert user.startswith("Now:\nIt is 9:47.\n\nWhich of your skills")
-    found = [{**base, "at": n, "pick": "sip-of-water" if n < 9 else "stand-up" if n < 12 else None} for n in range(300)]
+    found = [{**base, "offered": ["sip-of-water", "stand-up"], "at": n, "pick": "sip-of-water" if n < 9 else "stand-up" if n < 12 else None} for n in range(300)]
     with tempfile.TemporaryDirectory() as folder:
         sheet = pathlib.Path(folder, "print.txt")
         sheet.write_text("| way | x |\n|---|---:|\n| `today` | 5 |\n\n| the lamp's pick, moment by moment | today | again | behind |\n|---|---:|---:|---:|\n" + "".join(f"| {skill} | {a} | {b} | 0 |\n" for skill, a, b in [("sip-of-water", 4, 4), ("sip-of-water", 1, 0), ("sip-of-water", 3, 3), ("sip-of-water", 0, 0), ("stand-up", 4, 2), ("stand-up", 0, 1), ("stand-up", 2, 2)]))
@@ -214,11 +244,11 @@ def test():
         picks, others, known = plan(found, today)
         assert known == {0: 8, 2: 1, 4: 6, 6: 0, 9: 6, 10: 1, 11: 4} and [often for _, _, often in picks] == [8, 2, 4, 2, 8, 2, 4, 2, 2, 8, 4, 4] and len(others) == OTHERS, (known, picks)
         assert plan(found, {"stand-up": [1]})[2] is None
-        answers = {"nearest": lambda one: "sip-of-water: near" if one["pick"] or one["at"] % 2 else "stand-up: far", "doing": lambda one: "They type.\nstand-up: far", "worth": lambda one: "look: stand-up"}
+        answers = {"nearest": lambda one: "sip-of-water: near" if one["pick"] or one["at"] % 2 else "stand-up: far", "doing": lambda one: "They type.\nstand-up: far", "weighed": lambda one: four + "far", "worth": lambda one: "look: stand-up"}
         real = shorter.call
         def call(messages, effort, most):
             assert effort == "none"
-            way = next(way for way in WAYS if ASK[way][1] in messages[1]["content"] and messages[0]["content"].count(ASK[way][0]))
+            way = next(way for way in WAYS if ASK[way][1] in messages[1]["content"] and ASK[way][0] in messages[0]["content"])
             return answers[way](now), 0, 0, 0.5
         shorter.call = call
         paths = []
@@ -243,7 +273,7 @@ def test():
             held = summed(paths, today)
             short = summed(paths[:3], today)
         half = sum(one["at"] % 2 == 0 for _, one, _ in others) >= OTHERS / 2
-        assert held == {"nearest": (True, True, True, half), "doing": (False, False, False, True), "worth": (True, True, True, False)}, (held, shown.getvalue())
+        assert held == {"nearest": (True, True, True, half), "doing": (False, False, False, True), "weighed": (False, False, False, True), "worth": (True, True, True, False)}, (held, shown.getvalue())
         assert set(short["nearest"]) == {None}
     print("test: green")
 
@@ -277,8 +307,10 @@ def main():
     print(f"{len(found)} answered skill questions, {len(picks)} with a pick, {len(others)} others; {calls} calls in all parts. " + ("The print's moments are among them." if known is not None else "THE PRINT IS OF OTHER MOMENTS: no verdict on the sure ones and the 27."), flush=True)
     if not picks or not others:
         sys.exit("NOTHING READ: no such question in that time")
+    # Each text is put together once before any call, so that none ends the run halfway.
+    letters = [sum(len(each["content"]) for each in ask(one, way)) for _, one, _ in picks + others for way in WAYS]
     if given.check:
-        return None
+        return print(f"every text can be put together; letters each, the middle: {sorted(letters)[len(letters) // 2]}")
     part = tuple(map(int, given.part.split("/")))
     sums, whole = count(picks, others, part)
     print(last_line(sums, whole, part, picks, others, known), end="")
