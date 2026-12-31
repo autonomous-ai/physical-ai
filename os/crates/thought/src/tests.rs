@@ -5989,7 +5989,9 @@ async fn a_skill_that_came_on_offer_meanwhile_is_asked_about_at_once() {
             (asks, picks),
             "{after}: {asked:?}"
         );
-        assert_eq!(asked[0].contains("- stuffy-air"), before == "stuffy");
+        // Its own sentence stands in front whatever is on offer.
+        let (_, on_offer) = asked[0].split_once("You could use these now:").unwrap();
+        assert_eq!(on_offer.contains("- stuffy-air"), before == "stuffy");
     }
 }
 
