@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import told_by_a_film as told  # noqa: E402
 
 TRUTH = {"came": "came", "left": "left", "smile": "smiles", "sad": "sad", "fire": "danger"}  # As the first list of films calls them.
+# The lines of a thought of which one is enough for the lamp to take it for one (`record.rs`, `parse`): without `actions` it wished nothing.
+LINES = ("seeing", "listening", "people", "the people", "mood", "the mood", "awareness", "thought", "habits", "action selection", "selection", "learning", "my notes", "notes", "actions")
 ANSWERS, BESIDE = ("look", "them", "thought"), ("said", "held", "act")
 
 
@@ -73,6 +75,12 @@ def deeds(text):
     return list(dict.fromkeys((kind.strip().lower(), what.strip()) for kind, what in told.DEED.findall(behind) if kind.strip().lower() not in ("none", "nothing"))) or [("?", told.acts(text))]
 
 
+def a_thought(text):
+    """"yes"; "no actions" where it has other lines and not that one; or None: the lamp makes nothing of it."""
+    labels = {found[1].lower().replace("_", " ") for found in told.re.finditer(r"^\W*([a-z][a-z _]*?)[ *]*:", text, told.re.M | told.re.I)}
+    return "yes" if "actions" in labels else "no actions" if labels & set(LINES) else None
+
+
 def of_a_play(rows, long_s):
     """(looks, thoughts, what was said, held and done, how many answers were left out, whether `off` is known)"""
     off = next((row["at"] for row in rows if row["by"] == "off" and row["at"] is not None), None)
@@ -117,7 +125,7 @@ def way(moment, looks, thoughts, beside):
             return ended("a look can't be read" if not all(told.readable(row["by"], row["text"]) for row in there) else "looked at, not named, and wished nothing")
     out.update(thought=behind(thought["began"]), wished=behind(thought["came"]))
     if not thought["wishes"]:
-        return ended(how + ("wished nothing" if told.readable("thought", thought["text"]) else "the thought can't be read"))
+        return ended(how + {"yes": "wished nothing", "no actions": "wished nothing, it wrote no line of actions", None: "the thought can't be read"}[a_thought(thought["text"])])
     its = [row for row in beside if row["thought"] is thought]
     said, held, done = ([row for row in its if row["by"] == by] for by in BESIDE)
     if said:
@@ -206,6 +214,7 @@ def test():
                 ("~said", [*base, said(15)]), ("held: already_said", [*base, line(at=14.2, by="held", text="already_said", **{"for": "s-1-0"})]), ("a word was wished, and none is in the export", base),
                 ("a word was wished, and none is in the export", [*base, said(15, **{"for": "s-11"})]), ("no thought after it", base[:2]), ("wished nothing", [*base[:2], thought(13.5, 14, " none")]),
                 ("wished light; its end isn't in the export", [*base[:2], thought(13.5, 14, "\n- light: warm")]), ("light: done", [*base[:2], thought(13.5, 14, "\n- light: warm", id="s-1"), line(at=15, by="act", text="light", ended="done", **{"for": "s-1-0"})]),
+                ("wished nothing, it wrote no line of actions", [*base[:2], line(at=13.5, came=14, by="thought", text="**the people:** one, there\naction selection: a kid would wait")]), ("wished nothing", [*base[:2], line(at=13.5, came=14, by="thought", text="seeing: x\nactions:")]),
                 ("the thought can't be read", [*base[:2], line(at=13.5, came=14, by="thought", text="I see")]),
                 ("only once it was over: ~said", [*base[:2], thought(50, 51, hello + hello), said(52)]),
                 # By its senses alone: nothing is claimed of whom it meant.
