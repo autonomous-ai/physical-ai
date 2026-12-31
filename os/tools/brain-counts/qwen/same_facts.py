@@ -13,7 +13,9 @@ places in a text alone; `--each` writes the lines themselves, for its owner's ey
 - **another number:** the same line with a number that's further off. *No loss by itself; many of one name are a fault to look at*
 - **told before:** an event told to the second, or a line by its id, that one of the five questions before it had already, and that stands in no fewer questions than it did. *No loss; named apart.*
 - **another minute:** a happening told by the minute, that stands in the new text as often, under a minute further off. A thought's rows of the day so far all stand under the thought's own minute, so another thought is another minute. *No fact gone; whether the time is the right one this can't say. Each needs one of its own.*
+- **left out on purpose:** by its name in `ON_PURPOSE`, each with who said so and why. *Counted and printed apart. That the reason holds in this hour this script doesn't check.*
 - **missing:** none of these. By its name: where it stood
+**Gone from the whole time:** the happenings, by their letters alone, that stand in no question of the new head at all, of any kind and at any minute. *It's no verdict and forgives nothing: it says how many of the missing ones are a matter of when. The older half of the time so far goes into the page of the day now and then; does it go a minute earlier in the new head, all of it is missing in the questions between.*
 **Told in addition:** the fields that stand in the new questions of a kind and in none of the old. *No loss; what the model is told more is somebody's to want.*
 **A question without a partner** isn't asked any more. What had happened (each line with a moment) must then stand in a later one of its kind, and it's said how much later. What only was so just then (the light, who's in view) is told by the next one as it is by then: not judged, and the count of such questions is printed.
 **Bar, set before any run (31 December): 0 missing,** of every kind that was asked `FEW` times or more before. If such a kind has fewer than `FEW` pairs, or pairs for less than half of what the new head asks of it, or isn't asked at all any more, the whole is NOT COUNTED WHOLE and never HELD; nor is it where a piece of the older text isn't in the record.
@@ -33,6 +35,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nothing_is_lost as lost  # noqa: E402
 
 NEAR_S, FEW = 2.0, 10
+ON_PURPOSE = {"your act: move.drawn (": "one piece of a whole act: the whole act is told by its name, with its own end and which piece wasn't done (the PM, 8255004463 on #13331)"}
 UNIT = {"s": 1, "min": 60, "h": 3600}
 AGE = re.compile(r"^(?:- )?(?:(\d+) (s|min|h)(?: (\d+) (min|s))? ago|(?:(?:the day before|\d+ days before), )?(\d\d):(\d\d)(?::(\d\d))?)(?:, |: )(.*)$")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -218,6 +221,10 @@ def pairs(before, after):
     return one
 
 
+def on_purpose(says):
+    return next((name for name in ON_PURPOSE if name in says), None)
+
+
 def count(before, after, zeros, ms):
     """({kind: Counter}, {(kind, how, place): how many}, [each line], {kind: [s later]})"""
     sums, names, each, later = collections.defaultdict(collections.Counter), collections.Counter(), [], collections.defaultdict(list)
@@ -262,6 +269,8 @@ def count(before, after, zeros, ms):
                     elif how == "missing" and when and when[1] >= 60 and (free := [i for i in range(len(other.exact.get(says, ()))) if (says, i) not in used and other.exact[says][i]]):
                         used.add((says, min(free, key=lambda i: abs(other.exact[says][i][0] - when[0]))))
                         how = "another minute"
+                    if how == "missing" and on_purpose(says):
+                        how = "left out on purpose"
                     c[how] += 1
                     c["facts"] += 1
                     if how != "stands":
@@ -287,10 +296,18 @@ def count(before, after, zeros, ms):
                 elif not theirs or times[-1] <= at:
                     c["not due yet"] += 1
                 else:
-                    c["missing later"] += 1
-                    names[kind, "missing later", place] += 1
-                    each.append((kind, at, "missing later", place, says))
+                    how = "left out on purpose" if on_purpose(says) else "missing later"
+                    c[how] += 1
+                    names[kind, how, place] += 1
+                    each.append((kind, at, how, place, says))
     return sums, names, each, later
+
+
+def gone(before, after, zeros, ms):
+    """(the happenings of the old head that no question of the new one tells, how many it told)"""
+    told = lambda heads, zero: {says for its in heads.values() for at, texts in its if 0 <= at - zero < ms for text in texts for says, when, _ in facts_of(text) if when is not None}  # noqa: E731
+    old, new = told(before, zeros[0]), told(after, zeros[1])
+    return sorted(says for says in old - new if not on_purpose(says)), len(old)
 
 
 def verdict(sums, short=0):
@@ -308,10 +325,12 @@ def show(sums, names, later, out=print, short=0):
     for kind, c in sums.items():
         wait = sorted(later.get(kind, []))
         out(f"| {kind} | {c['asked before']}, {c['asked now']} | {c['pairs']} | {c['facts']} | {c['stands']} | {c['another number']} | **{c['missing']}** | {c['of questions no longer asked: happenings']}, **{c['missing later']}**" + (f", {wait[len(wait) // 2]:.0f}, {wait[-1]:.0f}" if wait else "") + (f"; {c['not due yet']} with none behind them" if c["not due yet"] else "") + " |")
-    for how in ("missing", "missing later", "another minute", "told before", "another number"):
+    for how in ("missing", "missing later", "left out on purpose", "another minute", "told before", "another number"):
         its = [(n, kind, place) for (kind, h, place), n in names.items() if h == how]
         if its:
             out(f"\n{how}, by where it stood: " + " · ".join(f"{kind}: {place} {n}" for n, kind, place in sorted(its, reverse=True)[:25]) + (f" · and {len(its) - 25} names more" if len(its) > 25 else ""))
+    if any(h == "left out on purpose" for _, h, _ in names):
+        out("  ".join(f'\n"{name}…": {why}' for name, why in ON_PURPOSE.items()))
     more = [(n, kind, place) for (kind, h, place), n in names.items() if h == "told in addition"]
     out("\ntold in addition, in how many questions: " + (" · ".join(f"{kind}: {place} {n}" for n, kind, place in sorted(more, reverse=True)) or "no field"))
     word, _ = verdict(sums, short)
@@ -381,6 +400,15 @@ def test():
     assert word == "HELD" and sums["thought"]["another minute"] == 24, (word, sums)
     assert run(day("09:03"), day("09:12", rows=1))[0] == "MISSED, 12 lost"
     assert run(day("09:12"), [(at, cause, words.replace("  - bang", "  - 09:03: bang")) for at, cause, words in day("09:12")])[0] == "HELD"
+    two = lambda *rows: [(at, ["".join(f"At {minute} on Thursday 31 December 2026:\n  - {what}\n" for minute, what in rows)]) for at in (base, base + 9000)]  # noqa: E731
+    all_ = {"thought": two(("09:01", "bang"), ("09:05", "door"), ("09:05", "your act: move.drawn (did)"))}
+    assert gone(all_, {"thought": two(("09:05", "door"))[:1] + two(("09:02", "bang"))[1:]}, (base, base), 60_000) == ([], 3)
+    assert gone(all_, {"thought": two(("09:05", "door"))}, (base, base), 60_000)[0] == ["bang"]
+    piece = [(at, cause, words.replace("  - bang", "  - your act: move.drawn (did)")) for at, cause, words in day("09:03")]
+    word, sums, _, _ = run(piece, [(at, cause, words.replace("  - your act: move.drawn (did)\n", "").replace("\n  - your act: move.drawn (did)", "")) for at, cause, words in piece])
+    assert word == "HELD" and sums["thought"]["left out on purpose"] and not sums["thought"]["missing"], (word, sums)
+    act = [(at, cause, words.replace("move.drawn", "act.lean")) for at, cause, words in piece]
+    assert run(act, [(at, cause, words.replace("  - your act: act.lean (did)\n", "").replace("\n  - your act: act.lean (did)", "")) for at, cause, words in act])[0].startswith("MISSED")
     assert run(day("09:03"), [(at, cause, words.replace("  - bang", "  - the day before, 09:03: bang")) for at, cause, words in day("09:12")])[0] == "HELD"
     *_, names, _ = run(same, [(at, cause, words.replace('"said_to"', '"seen_by":"f1","said_to"')) for at, cause, words in same])
     assert names["thought", "told in addition", "field seen_by of a line heard"] == 12, names
@@ -447,6 +475,9 @@ def main():
             zeros.append(datetime.datetime.combine(day, datetime.time.fromisoformat(clock), lost.ZONE).timestamp() * 1000)
     sums, names, each, later = count(*told, zeros, given.minutes * 60_000)
     show(sums, names, later, short=SHORT[str(given.records[0])])
+    none, all_ = gone(*told, zeros, given.minutes * 60_000)
+    print(f"\n**Gone from the whole time: {len(none)}** of {all_} different happenings")
+    each += [("any", 0, "gone from the whole time", "what has happened", says) for says in none]
     if given.each:
         path = pathlib.Path(given.each)
         path.touch(mode=0o600)
