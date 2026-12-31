@@ -13,5 +13,9 @@ hears() {
     done
     return 1
 }
-# The sums of the program and the unit as the build brought them: ours are never in it.
-builds_own() { sha256sum < "$N/current/pai-name"; cat "$(systemctl show -p FragmentPath --value "$unit")" | sha256sum; }
+# What the lamp has by itself is told by what RUNS, never by a folder's name or a note of the update: a build laid by hand stands in neither.
+# Ours is the last of the unit's files, so that it counts whatever else lies there.
+ours=zzz-pair.conf
+starts() { systemctl cat "$unit" | sed -n 's/^ExecStart=\(..*\)/\1/p' | tail -n 1; }
+runs() { sha256sum < "/proc/$(systemctl show -p MainPID --value "$unit")/exe" | cut -c1-64; }
+builds_own() { runs; for f in $(systemctl show -p FragmentPath -p DropInPaths --value "$unit"); do case "$f" in */"$ours") ;; *) echo "$f"; cat "$f";; esac; done | sha256sum; }
