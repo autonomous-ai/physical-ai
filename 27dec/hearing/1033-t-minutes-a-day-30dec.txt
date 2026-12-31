@@ -1,0 +1,12 @@
+2f0eaa0d06, minutes_a_day.py, 30 Dec, 13.0 h
+
+
+## hearing_line.jsonl
+13.0 h from the first line to the last
+
+| heard by | lines | minutes of sound |
+|---|---:|---:|
+| nova | 1702 | 122 |
+| parakeet | 3298 | 172 |
+
+to Nova today 122 min, all by Nova 293 min; sent, as each live line goes twice: 243 and 587

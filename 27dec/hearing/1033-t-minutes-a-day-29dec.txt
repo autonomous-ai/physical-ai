@@ -1,0 +1,12 @@
+2f0eaa0d06, minutes_a_day.py, 29 Dec, 8:16 to 18:02
+
+
+## bus.jsonl.gz
+9.8 h from the first line to the last
+
+| heard by | lines | minutes of sound |
+|---|---:|---:|
+| nova | 884 | 52 |
+| parakeet | 3319 | 208 |
+
+to Nova today 52 min, all by Nova 260 min; sent, as each live line goes twice: 104 and 519
