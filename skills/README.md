@@ -12,7 +12,7 @@ on the ring (the lamp's light) for three seconds, then releases it. Two actors
 discussing yesterday's rehearsal should get no cue. We'll check the action
 on a virtual lamp and [test that distinction separately](#count-the-four-marks).
 
-Already building? [Ten skills are free to take](#skills-at-2230).
+Already building? [Nine skills are free to take](#skills-at-2230).
 
 ## 0–10 min · Make the folder
 
@@ -269,7 +269,7 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 
 | Skill | Comes | Stays out | Does it | It's yours | Report | Free · ask |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| [desk-tutor-marks](desk-tutor-marks/) | 3/10 | 8/10 | 0/2 | 3/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
+| [desk-tutor-marks](https://github.com/autonomous-ai/physical-ai/tree/2c68ee6de8492e80981d9578aeb5133e7d41f19d/skills/desk-tutor-marks) | 3/10 | 8/10 | 0/2 | 3/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
 | [morning-mail](morning-mail/) | 0/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
 | [act-it-out](act-it-out/) | 1/10 | 10/10 | 10/10 | 4/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | **Free** · Moves |
 | [meal-check](meal-check/) | 1/10 | 10/10 | — | 3/10 | [Quiet](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122044716) | **Free** · Quiet |
@@ -288,7 +288,7 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [not-feeling-well](not-feeling-well/) | 19/20 | 20/20 | 10/10 | 2/5 | [Rebrand](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123759779) | — |
 | [rest-your-eyes](rest-your-eyes/) | 7/10 | 9/10 | 10/10 | 2/5 | [Builder 3](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641871) | **Free** · Builder 3 |
 | [stuffy-air](stuffy-air/) | 10/10 | 10/10 | 10/10 | 4/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |
-| [dusty-air](dusty-air/) | 4/4 | 2/2 | 10/10 | 5/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |
+| [dusty-air](https://github.com/autonomous-ai/physical-ai/tree/389deff4cffdd468d930e47a4aba95d0e73bf714/skills/dusty-air) | 4/4 | 2/2 | 10/10 | 5/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | Now in stuffy-air |
 | [who-was-here](who-was-here/) | 5/10 | 10/10 | 10/10 | 5/5 | [Rooms 16](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122771830) | **Free** · Rooms 16 |
 | [light-out](light-out/) | — | — | 10/10 | 7/12 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | — |
 | [ask-grok](ask-grok/) | 10/10 | 9/10 | 7/10 | 3/5 | [Arena](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123024677) | — |
@@ -298,8 +298,8 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [smoky-air](smoky-air/) | 10/10 | 10/10 | 6/10 | 6/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | — |
 | [stand-up](stand-up/) | 3/4 | 2/2 | 10/10 | 3/5 | [Builder 3](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641871) | — |
 | [light-scenes](light-scenes/) | 22/30 | 30/30 | 10/10 | 10/12 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | **Free** · Mood 2 |
-| [room-humidity](room-humidity/) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
-| [room-temperature](room-temperature/) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
+| [room-humidity](https://github.com/autonomous-ai/physical-ai/tree/389deff4cffdd468d930e47a4aba95d0e73bf714/skills/room-humidity) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
+| [room-temperature](https://github.com/autonomous-ai/physical-ai/tree/389deff4cffdd468d930e47a4aba95d0e73bf714/skills/room-temperature) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
 
 ## On a real lamp, 29 December
 
