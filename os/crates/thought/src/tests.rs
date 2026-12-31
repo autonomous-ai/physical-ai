@@ -570,6 +570,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         unwatched: false,
         heard_us: Some(3),
         felt_us: Some(6),
+        looked_us: None,
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
         last_heard_us: None,
@@ -12243,6 +12244,12 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         });
         fresh
     };
+    let sits_down = || {
+        let mut fresh = looked("came, an arm in a grey sleeve", false, false);
+        fresh.sits_down(1);
+        assert!(fresh.looked.len() == 1 && fresh.looked[0].1.contains("right here at your desk"));
+        fresh
+    };
     let moved = Fresh {
         did: vec![crate::stream::Did {
             at_us: 1,
@@ -12280,6 +12287,12 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
             "somebody came in at the back",
             looked("somebody at the door", false, true),
             awake(),
+            true,
+        ),
+        (
+            "somebody sits down at its desk in a busy room",
+            sits_down(),
+            busy(),
             true,
         ),
         (
