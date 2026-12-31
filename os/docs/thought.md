@@ -904,23 +904,9 @@ the day.
   there, so what came to an empty desk is new, and goes once they have left and somebody else is there. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
   only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`). *That one is known again will seldom be seen:* of 825 first looks
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
-- **Whose picture may go out beside whose (changed on 30 December, for the test lamp alone).** Until then the lamp promised: *a picture of you is never sent
-  to its model beside a picture of somebody else.* **Now: if somebody takes your place without the lamp seeing the seat empty, your last picture may be laid beside
-  theirs, unless its eyes are sure that it's somebody else.** They are sure where it knows both of you by name, or where the prints of both faces say so (`unlike` in
-  `world/state`). The second they said of 148 faces in two hours of 30 December, but only once each face was read more than once, so a look may go out before it; and where they can't tell, the picture stays. The older picture, small, goes with each
-  look at that place until one has found something changed and written the place down anew (a "no" leaves it); a forget, the slide or a mute ends it at once. *Why:* a face gets
-  a new number whenever somebody only looks down and up, 337 in 51 minutes, and each let every picture go; so half of the looks at a desk with people had nothing to find a new cup by.
-  What the thoughts themselves are shown keeps the old promise (`Stream`, `gave_way_to`). **No customer gets this before the product owner and the Lead have read this paragraph
-  and decided it for them.** **The old promise can be kept whole,
-  and what it costs is thoughts:** in a replay of two hours of 30 December, with a thought begun by each look that has no older picture beside it, none of 39 things and people that came, went or changed was lost either way.
-
-  | | thoughts an hour | a thought within 10 s | 20 s |
-  |---|---:|---:|---:|
-  | the promise as changed, by name alone | 179 and 115 | 30 of 39 | 39 |
-  | the old promise, whole | 272 and 218 | 27 | 37 |
-  | *the lamp until 30 December* | *682 and 435* | | |
-
-  By the replay alone: a look with an older picture counts as one that finds, `unlike` isn't in the first row, and the second still has the old waiting for a still picture in it (the PM on #13270, 8225580705). One way more, not measured yet: the people in the older picture blanked out (#13196, 8224738839).
+- **Whose picture may go out beside whose: a picture of you is never sent to its model beside a picture of somebody else.** Has somebody in the older picture gone and is there somebody it
+  wasn't made with, it is let go, the last still one as well (`Who::gave_way_to`). A new number of a face is somebody else, unless both have the same name: whoever only looks down and up may get one, and their picture goes too. The older picture, small, goes with each
+  look at that place until one has found something changed and written the place down anew (a "no" leaves it); a forget, the slide or a mute ends it at once. What the thoughts themselves are shown keeps the same promise (`Stream`).
 - **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
   thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
   goes lays something bare; how somebody sits, never. In an
