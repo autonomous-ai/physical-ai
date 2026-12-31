@@ -501,6 +501,9 @@ SCENES = {
     "act-two-marks": dict(file="act-two-marks.scene", at="10:00", speed=1, run=ACT_TWO_MARKS),
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    # A hand on the base stops what moves it: an asked dance, and a peek of its own.
+    "hand-dance": dict(file="hand-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "hand-own-move": dict(file="hand-own-move.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
     "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
     "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT,
                                                                                          "--asked-script", os.path.join(SCENE_FILES, "go-on-after-wait.asked.json"))),
