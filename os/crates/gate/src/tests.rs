@@ -455,6 +455,43 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
     assert_eq!(held(&gate, 10 * S + FRESH_US), (vec![], None));
 }
 
+/// Told to wait, and then one says "wait" to another beside it: that one is let go as it is known whose it was, and the lamp's own stands
+/// (Stage on #13331, 31 December). Was it for the lamp as well, the newer stands; and a "go on" ends both.
+#[test]
+fn a_wait_said_to_somebody_else_takes_the_lamps_own_with_it_no_more() {
+    let wait = Some(CallKind::Pause);
+    let told = |gate: &Gate| gate.hold(30 * S).told_to_wait.map(|told| told.since_us);
+    let said = |line: &str, kind, at| CallVerdict {
+        ended_us: Some(at),
+        ..judged(line, kind, at)
+    };
+    let settled = |line: &str, kind, open: bool, at| CallVerdict {
+        called: Called { open, why: None },
+        settled: true,
+        ..said(line, kind, at)
+    };
+    for (second, goes_on, stands) in [
+        (None, false, Some(9 * S)),
+        (wait, false, Some(20 * S)),
+        (None, true, None),
+        (wait, true, None),
+    ] {
+        let mut gate = read_unmuted();
+        assert!(gate.verdict(&said("line-1", wait, 9 * S), 9 * S).is_some());
+        gate.verdict(&settled("line-1", wait, false, 9 * S), 10 * S);
+        assert!(
+            gate.verdict(&said("line-2", wait, 20 * S), 20 * S)
+                .is_some()
+        );
+        assert_eq!(told(&gate), Some(20 * S), "till it is known whose it was");
+        gate.verdict(&settled("line-2", second, false, 20 * S), 21 * S);
+        if goes_on {
+            gate.verdict(&settled("line-3", None, true, 25 * S), 25 * S);
+        }
+        assert_eq!(told(&gate), stands, "{second:?}, {goes_on}");
+    }
+}
+
 /// "Wait" ends what runs, once, and nothing is held for it: the gate says that the lamp was told to wait
 /// until somebody speaks to it (contract 0.346). A line said to somebody else changes
 /// nothing, and neither does one that ended before it.
