@@ -904,6 +904,10 @@ the day.
   there, so what came to an empty desk is new, and goes once they have left and somebody else is there. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
   only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`). *That one is known again will seldom be seen:* of 825 first looks
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
+- **The room's memory, beside the looks and asking nobody (1 January, `room_memory.rs`, `beside.rs`).** Each picture, one a second, grey and 128 by 96, is held against every view of the room it remembers, 150 at the most, and not against
+  the last one from the same stand. It says what is new, what is in a state it has been in before ("back"), and what is bare now. Today nothing goes by it: for each look that ends the journal says what kind of thing that look found and whether the memory
+  had something as well, and once an hour how often it would have asked, how long a picture took it and how many it passed over. No word of a look stands there, no place and no person. Its pictures are in this program's memory alone, on a thread of their own, and go with a
+  shut camera and with a forget like the others. *Whether looks may go by it, those lines are to say; until then they are asked as before.*
 - **Whose picture may go out beside whose (changed on 30 December, for the test lamp alone).** Until then the lamp promised: *a picture of you is never sent
   to its model beside a picture of somebody else.* **Now: if somebody takes your place without the lamp seeing the seat empty, your last picture may be laid beside
   theirs, unless its eyes are sure that it's somebody else.** They are sure where it knows both of you by name, or where the prints of both faces say so (`unlike` in

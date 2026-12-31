@@ -19,10 +19,12 @@
 //! the room once they have moved. By the side, where a wide lens is bent, and past all it remembers, a spot stays new and is asked once it is [`EDGE`] of the picture, or has stood
 //! there for [`STOOD_S`] where something else was known. Where there is no contrast nothing is there to look at.
 //!
-//! It keeps no colours: a red cup for a blue one of the same shape in the same place it can't tell.
+//! It keeps no colours and holds outlines against each other, not light: a red cup for a blue one of the same shape in the same place it can't tell, nor a white box just where a light patch of
+//! that size had been.
 //!
 //! Before a plain wall the picture is taken to have turned after a thing that moves, and then the thing seems to lie still: a look too many, and nothing lost. Asked to follow only what
 //! most of the picture follows it found 161 of 202 things on film, for 168, with as many looks; so it stays (1 January).
+use pai_msgs::head_settle::Pose;
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -84,6 +86,8 @@ pub struct Spot {
 
 struct View {
     at_us: u64,
+    /// How the lamp stood, where the body has said so.
+    pose: Option<Pose>,
     grey: Vec<f32>,
     mean: Vec<f32>,
     spread: Vec<f32>,
@@ -192,10 +196,17 @@ impl Room {
         self.views.len()
     }
 
-    /// The picture taken at `at_us`, a byte a point, with somebody in each of those boxes (from the left, from the top, how wide, how high, in shares of the picture): what is in it that the
-    /// room hadn't, once that has been still.
-    pub fn sees(&mut self, at_us: u64, grey: &[u8], people: &[[f32; 4]]) -> Option<Spot> {
+    /// The picture taken at `at_us`, a byte a point, with somebody in each of those boxes (from the left, from the top, how wide, how high, in shares of the picture), the lamp standing as
+    /// `pose` says: what is in it that the room hadn't, once that has been still.
+    pub fn sees(
+        &mut self,
+        at_us: u64,
+        grey: &[u8],
+        people: &[[f32; 4]],
+        pose: Option<Pose>,
+    ) -> Option<Spot> {
         let mut view = self.view(at_us, grey);
+        view.pose = pose;
         view.somebody = self.boxes(people);
         if self.views.is_empty() {
             self.new_s.fill(0.0);
@@ -486,6 +497,7 @@ impl Room {
             .collect();
         View {
             at_us,
+            pose: None,
             grey,
             mean,
             spread,
@@ -629,6 +641,7 @@ impl Room {
     /// Where the views lie that this picture may be of, by their waves: the likeliest first.
     fn lies(&self, view: &View) -> Vec<(usize, Aside)> {
         let mut all: Vec<_> = (self.views.iter().enumerate())
+            .filter(|(_, other)| may_reach(view, other))
             .map(|(which, other)| (which, self.lies_on(view, other)))
             .collect();
         all.sort_by(|(_, (one, _)), (_, (other, _))| other.total_cmp(one));
@@ -816,6 +829,30 @@ impl Room {
     }
 }
 
+/// How far a radian of each joint moves the picture, in shares of its width and of its height: fitted on 3,051 pairs of the lamp's own pictures, with 0.002 and 0.005 left over (the PM, 1 January).
+const TURNS: [f64; 2] = [0.46, 0.46];
+const TILTS: [f64; 3] = [-0.52, 0.58, -0.57];
+
+/// Whether that view may show any of this picture that counts, by how the lamp stood at both. Where the body didn't say it is tried.
+fn may_reach(view: &View, other: &View) -> bool {
+    let (Some(now), Some(was)) = (view.pose, other.pose) else {
+        return true;
+    };
+    let turned = [now.base_yaw - was.base_yaw, now.head_roll - was.head_roll];
+    let tilted = [
+        now.shoulder - was.shoulder,
+        now.elbow - was.elbow,
+        now.head_pitch - was.head_pitch,
+    ];
+    let moved = |by: &[f64], shares: &[f64]| {
+        let all = by.iter().zip(shares).map(|(by, share)| by * share);
+        all.sum::<f64>().abs() as f32
+    };
+    // A tenth of the picture more than it is tried at: the joints say it well, and not to the point.
+    let most = ASIDE + 0.1;
+    moved(&turned, &TURNS) < most && moved(&tilted, &TILTS) < most
+}
+
 /// How much of `points` is so.
 fn share_of(points: &[bool], is_so: impl Fn(usize) -> bool) -> f32 {
     let all = (0..points.len()).filter(|at| points[*at]);
@@ -856,6 +893,7 @@ impl View {
     fn again(&self) -> Self {
         Self {
             at_us: self.at_us,
+            pose: self.pose,
             grey: self.grey.clone(),
             mean: self.mean.clone(),
             spread: self.spread.clone(),
@@ -922,7 +960,7 @@ mod tests {
         for turn in TURNS {
             for _ in 0..5 {
                 *at_us += 500_000;
-                said.extend(lamp.sees(*at_us, &view(room, turn, 1.0), &[]));
+                said.extend(lamp.sees(*at_us, &view(room, turn, 1.0), &[], None));
             }
         }
         said
@@ -958,6 +996,31 @@ mod tests {
         assert_eq!(round(&empty), [], "told once");
     }
 
+    /// By the joints a view from quite another stand isn't even tried, and one from beside is.
+    #[test]
+    fn only_what_may_reach_is_tried() {
+        let lamp = Room::new(HIGH, WIDE);
+        let at = |base_yaw: f64| Pose {
+            base_yaw,
+            shoulder: 0.2,
+            elbow: 0.4,
+            head_roll: 0.0,
+            head_pitch: 0.1,
+        };
+        let view = |yaw: f64| {
+            let mut view = lamp.view(1, &[7; HIGH * WIDE]);
+            view.pose = Some(at(yaw));
+            view
+        };
+        let (here, beside, elsewhere) = (view(0.0), view(1.0), view(1.6));
+        assert!(may_reach(&here, &beside) && !may_reach(&here, &elsewhere));
+        let unknown = View {
+            pose: None,
+            ..view(1.6)
+        };
+        assert!(may_reach(&here, &unknown));
+    }
+
     /// Phone and keys: the second is put down as the first is about to be asked of, and is asked of by itself.
     #[test]
     fn a_second_thing_a_moment_later_is_told_as_well() {
@@ -974,7 +1037,7 @@ mod tests {
             let mut said = Vec::new();
             for _ in 0..times {
                 at_us += 500_000;
-                let spot = lamp.sees(at_us, &view(room, TURNS[0], 1.0), &[]);
+                let spot = lamp.sees(at_us, &view(room, TURNS[0], 1.0), &[], None);
                 said.extend(spot.map(|spot| {
                     let columns = (0..HIGH * WIDE)
                         .filter(|at| spot.points[*at])
@@ -1000,11 +1063,11 @@ mod tests {
         let room = room();
         let mut lamp = Room::new(HIGH, WIDE);
         for n in 0..6 {
-            lamp.sees(n * 500_000, &view(&room, TURNS[0], 1.0), &[]);
+            lamp.sees(n * 500_000, &view(&room, TURNS[0], 1.0), &[], None);
         }
         for n in 6..12 {
             assert_eq!(
-                lamp.sees(n * 500_000, &view(&room, TURNS[0], 0.6), &[]),
+                lamp.sees(n * 500_000, &view(&room, TURNS[0], 0.6), &[], None),
                 None
             );
         }

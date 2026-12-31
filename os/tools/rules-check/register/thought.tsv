@@ -7,6 +7,12 @@ thought/another.rs STEP	signal	pai-eyes' own measure for a cell that changed (CE
 thought/another.rs STILL	signal	How little differs from one second to the next where nothing moves: nothing. It tells one picture from another; what the lamp does with a new one is the model's
 thought/another.rs STILL_FOR_US	signal	For how long nothing has moved before a single cell counts, so that the cup is seen and not the hand: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
 thought/another.rs WIDE	signal	The size the camera's picture is made small to before it is held against the last thought's
+thought/beside.rs EVERY_US	plumbing	how often the room's memory is given a picture beside today's looks: its own thread's time
+thought/beside.rs FOUND	plumbing	the kinds a look's find is counted by in the journal; nothing goes by them
+thought/beside.rs HIGH	plumbing	the size of its pictures, the one the films were counted at
+thought/beside.rs SAID_EVERY_US	plumbing	how often the journal says the sum of it
+thought/beside.rs SEEN_US	plumbing	how long the eyes' word on where somebody is in the picture holds for one taken beside it
+thought/beside.rs WIDE	plumbing	the size of its pictures, the one the films were counted at
 thought/both.rs FITS	plumbing	how near a point's light must come to the others' to count as the same: the camera's noise, 5 of 255 steps
 thought/both.rs OFF	signal	how far the joints' word and the picture may be apart: in 60 stands drawn with the arm's own model the two were never further than this and what the arm carried the camera
 thought/both.rs QUALITY	plumbing	how well a picture that is written anew is kept: 90 of 100, for the model alone
@@ -33,15 +39,23 @@ thought/record.rs STEPS_OF_LIGHT	plumbing	The `light` tool's four words that go 
 thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk that waits until somebody turns to the lamp, and its short form: the form of the model's own answer, nothing a person says
 thought/room_memory.rs AREA	signal	the least share of the picture that counts as a spot, on films: smaller is the camera's grain
 thought/room_memory.rs ASIDE	plumbing	how far aside a remembered view is still cut to this picture; past it the two have too little in common to be laid on each other
+thought/room_memory.rs BESIDE_S	signal	as REST_S, beside somebody or before them, who move all the time (the PM on films, 1 January)
+thought/room_memory.rs EDGE	signal	how large a spot is by the side of a wide lens, or past all it remembers, to be asked at once; smaller it stays new
 thought/room_memory.rs FLAT	signal	so that two empty spots are alike whatever their grain: the constant of the structural comparison (SSIM)
 thought/room_memory.rs KEEP	plumbing	the most views it keeps, some 25 MB; the oldest goes first
 thought/room_memory.rs LIKE	signal	from when on two spots are the same, the comparison's working point, set on films and on two hours of the lamp's own pictures (the PM on #13392, 1 January)
 thought/room_memory.rs OFF	signal	how many points a spot may lie aside of where the whole view lies: near things move against far ones as the arm lifts
+thought/room_memory.rs PLAIN	signal	the least contrast in which there is anything to look at, above the camera's grain
 thought/room_memory.rs REACHES	signal	how much of a picture a view has to show for the two to be laid on each other at all
 thought/room_memory.rs REST_S	signal	how long a spot has been still before it's looked at: what a hand carries isn't put down yet
+thought/room_memory.rs RIM	signal	how much of the picture's side a wide lens bends and cuts things at
+thought/room_memory.rs ROOM_SEEN	signal	how much of the room it has to see to say where it looks, while somebody fills the picture
 thought/room_memory.rs STILL	signal	from when on a spot is the same as in the picture a second before
+thought/room_memory.rs STOOD_S	signal	how long a small thing by the side has stood before it is asked (Mirror PM's drawn rooms, 1 January)
+thought/room_memory.rs TILTS	plumbing	how far the arm's joints move the picture up and down, measured on the lamp's own pictures
 thought/room_memory.rs TOP	plumbing	how many of the views that fit best are compared spot by spot: time on the lamp's processor
 thought/room_memory.rs TRUST	signal	how much of what both show must be alike for a view to lie right
+thought/room_memory.rs TURNS	plumbing	how far the base and the head's roll move the picture sideways, measured on the lamp's own pictures
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs Began::DAY_S	plumbing	the seconds of a day, to work out at which minute something was
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
