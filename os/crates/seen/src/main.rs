@@ -31,7 +31,7 @@ use pai_seen::{
     pose::{self, Pose},
     sitting::BREAK_IS_STANDING,
     switched_on,
-    watch::{Numbers, Readings},
+    watch::{Beside, Numbers, Readings},
 };
 use std::{
     io,
@@ -224,6 +224,11 @@ struct Inputs {
     stood_up: Subscriber,
     /// `room/activity`'s sitting length and when it was read.
     sitting_s: Option<(u32, u64)>,
+    /// When `room/stood_up` was last said.
+    stood_up_us: Option<u64>,
+    /// The same two by the world, and when it said so ([`Beside`]).
+    world_says: Option<(Option<u64>, Option<u64>, u64)>,
+    beside: Beside,
 }
 
 /// What came in one step besides the gate's readings.
@@ -246,6 +251,9 @@ impl Inputs {
             activity: typed(RoomActivity::TOPIC, RoomActivity::TYPE)?,
             stood_up: typed(StoodUp::TOPIC, StoodUp::TYPE)?,
             sitting_s: None,
+            stood_up_us: None,
+            world_says: None,
+            beside: Beside::default(),
         })
     }
 
@@ -258,6 +266,26 @@ impl Inputs {
                 now_us.saturating_sub(u64::from(sitting_s).saturating_mul(1_000_000))
             }
             _ => now_us,
+        }
+    }
+
+    /// What the world says of the desk otherwise than the eyes' own topics, for the journal: the topics still count.
+    fn compares(&mut self, now_us: u64) {
+        let lately = |at_us: u64, last_us: u64| now_us.saturating_sub(at_us) <= last_us;
+        let Some((since_us, stood_us, said_us)) = self.world_says else {
+            return;
+        };
+        let desk_said = (self.sitting_s)
+            .is_some_and(|(_, at)| lately(at, RoomActivity::LASTS.as_micros() as u64));
+        // Of a world that has fallen silent, or eyes that have, nothing is to be compared.
+        if !lately(said_us, pai_seen::watch::WORLD_LAST_US) || !desk_said {
+            return;
+        }
+        let topic_us = self.arrived_us(now_us);
+        let apart = self.beside.sitting(topic_us, since_us.unwrap_or(now_us));
+        let missed = self.beside.stood_up(self.stood_up_us, stood_us, now_us);
+        for told in apart.into_iter().chain(missed) {
+            eprintln!("pai-seen: {told}");
         }
     }
 
@@ -274,6 +302,7 @@ impl Inputs {
             readings.tracked(&faces, now);
         }
         if let Some((numbers, said_us)) = kept_numbers(&self.world) {
+            self.world_says = Some((numbers.sitting_since_us(), numbers.stood_up_us(), said_us));
             readings.numbers(numbers, said_us);
         }
         if let Some(state) = newest::<ExpressionState>(&mut self.expression) {
@@ -282,9 +311,15 @@ impl Inputs {
         if let Some(activity) = newest::<RoomActivity>(&mut self.activity) {
             self.sitting_s = Some((activity.sitting_s, now));
         }
+        let stood_up = newest_said::<StoodUp>(&mut self.stood_up);
+        self.stood_up_us = stood_up
+            .as_ref()
+            .map(|(_, at_us)| *at_us)
+            .or(self.stood_up_us);
+        self.compares(now);
         Came {
             forgot: forgot(&mut self.forgot),
-            stood_up: newest::<StoodUp>(&mut self.stood_up).is_some(),
+            stood_up: stood_up.is_some(),
         }
     }
 }
