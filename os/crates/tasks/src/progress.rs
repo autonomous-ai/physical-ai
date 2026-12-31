@@ -656,6 +656,19 @@ impl Tracker {
         })
     }
 
+    /// Whether task `id` has a step to read ([`Self::step`]'s own test of the tracker).
+    pub(crate) fn has_step(&self, id: u64) -> bool {
+        self.tasks.get(&id).is_some_and(|tracked| {
+            tracked.state == AgentState::Working
+                && tracked.about_read_ms.is_some_and(|ms| ms != 0)
+                && tracked
+                    .about
+                    .as_deref()
+                    .and_then(|about| crate::now::step(about, crate::now::MOST_STEP_CHARS))
+                    .is_some()
+        })
+    }
+
     /// The last step on the private read path. Check the current job again,
     /// since a queue, stop, end or forget can have intervened since the offer.
     pub(crate) fn step(

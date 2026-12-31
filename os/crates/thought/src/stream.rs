@@ -341,8 +341,6 @@ impl Owed {
                                 OwedFrom::AskedThere(untold.is_none())
                             }
                             (Some(_), Some(Person)) => OwedFrom::Question,
-                            // How it goes, from the lamp: its agent said nothing yet.
-                            (Some(pai_msgs::TaskWork::UNDER_WAY), None) => OwedFrom::Agent,
                             (Some(_), None) => OwedFrom::AgentSaid(work.status),
                             (None, Some(Person)) => OwedFrom::TheirAnswer,
                             (None, None) => OwedFrom::Agent,
@@ -7560,6 +7558,18 @@ mod stream_state {
             let agent = Owed::of_the_agent(&v).next().unwrap().told(5_000_000);
             assert!(agent.contains(&format!("requested {when}")), "{agent}");
         }
+    }
+
+    #[test]
+    fn a_step_its_agent_reached_is_its_agent_saying_how_it_goes() {
+        let step = pai_msgs::TaskWork::step(1);
+        let v = view(json!({"skill":null,"untold":step}));
+        let owed = Owed::of_the_agent(&v).next().unwrap();
+        assert_eq!(
+            owed.from,
+            OwedFrom::AgentSaid(pai_msgs::WorkStatus::Started)
+        );
+        assert!(owed.told(5_000_000).contains("has said how it goes"));
     }
 
     #[test]

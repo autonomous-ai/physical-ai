@@ -3782,13 +3782,10 @@ fn owner<C: Clock>(
                     );
                     // The voice told this task's news: kept for "tasks now",
                     // also when nothing is written (without `--close-told`).
-                    // A word of how it goes is no news of its end.
+                    // A step it reached is no news of its end.
                     let under_way = matches!(
                         &work.request,
-                        Request::WorkTold {
-                            word: pai_msgs::TaskWork::UNDER_WAY,
-                            ..
-                        }
+                        Request::WorkTold { word, .. } if pai_msgs::TaskWork::step_of(*word).is_some()
                     );
                     if let (
                         Request::Told { id, .. } | Request::WorkTold { id, .. },
@@ -3931,6 +3928,11 @@ fn owner<C: Clock>(
             now.since_us = Some(began_us);
             person_asks.tell(&mut now);
             engine.waits_at_its_agent(&mut now, crate::direct::lamp_queue);
+            // A step only while the tracker has its words for `tasks/read`.
+            let readable = |id| tracker.as_ref().is_some_and(|seen| seen.has_step(id));
+            engine.steps_reached(&mut now, |id, agent| {
+                crate::direct::lamp_steps(agent).filter(|_| readable(id))
+            });
             // Said again as it stands: a reader that takes it from this part alone, and begins to listen
             // later, has it too.
             let said = work_said.as_ref();

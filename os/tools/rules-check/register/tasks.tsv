@@ -1,6 +1,5 @@
 tasks/engine.rs ANSWER_GOES_MS	plumbing	how much longer it is held open, for an answer on its way to it
 tasks/engine.rs ANSWER_MS	plumbing	how long an agent on a computer is held open for what they say to its last word; whether that is an answer the model says
-tasks/engine.rs UNDER_WAY_AFTER_MS	plumbing	the 60 s E15 bound: agent work still at it this long after its start owes whoever asked one word of how it goes ("tells you how it goes" on a long job), once; when and how it is said is the mind's
 tasks/harness.rs HANDOVER_BYTES	plumbing	Linux exec limit for one argument on 4 KiB pages, including the skill page and excluding the terminating NUL
 tasks/hermes_config.rs LOG_NO_WORDS	plumbing	Hermes's log level: its agent.log would hold people's words
 tasks/hermes_config.rs MEMORY_OFF	plumbing	Hermes's own memory switched off: one memory of a person, pai-memory's

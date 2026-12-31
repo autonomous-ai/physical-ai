@@ -315,9 +315,9 @@ struct Dispatch {
     /// ([`TaskWork::NEVER_BEGAN`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     told: Option<Audit>,
-    /// When they were told that it goes on ([`TaskWork::UNDER_WAY`]).
+    /// The last step of its agent's plan they were told it reached ([`TaskWork::step`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    under_way_told: Option<Audit>,
+    steps_told: Option<u32>,
 }
 impl Dispatch {
     fn prepared() -> Self {
@@ -332,7 +332,7 @@ impl Dispatch {
             joined: None,
             joined_on: None,
             told: None,
-            under_way_told: None,
+            steps_told: None,
         }
     }
 }
@@ -666,10 +666,6 @@ pub const GONE_READS: u32 = 3;
 /// task 85 read `working` for 3.75 h, its run gone, a read failing every
 /// 120 s across restarts, and held every later hand-over behind it.
 pub const GONE_AFTER_MS: u64 = 5 * 60_000;
-/// Work still at it this long after its start was confirmed (`Dispatch::confirmed`, on the
-/// store's own clock) owes whoever asked a word of how it goes ([`TaskWork::UNDER_WAY`]), once
-/// (E15: "tells you how it goes").
-pub const UNDER_WAY_AFTER_MS: u64 = 60_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Receipt {
@@ -3429,9 +3425,17 @@ impl<P: Persistence> Engine<P> {
             self.save(next)?;
             return self.reply(json!({"id": id, "word": word, "told": true}));
         }
+        // A step: the newest told, and none before it again.
+        if let Some(k) = TaskWork::step_of(word) {
+            if self.close_told && task.dispatch.steps_told.is_none_or(|told| told < k) {
+                task.dispatch.steps_told = Some(k);
+                task.updated = at;
+                self.save(next)?;
+            }
+            return self.reply(json!({"id": id, "word": word, "told": self.close_told}));
+        }
         let told = match word {
             TaskWork::NEVER_BEGAN => &mut task.dispatch.told,
-            TaskWork::UNDER_WAY => &mut task.dispatch.under_way_told,
             word => {
                 let seen = find_observation(task, word)?;
                 &mut task.observations[seen].told
@@ -4736,21 +4740,6 @@ impl<P: Persistence> Engine<P> {
             .filter(|stop| status == WorkStatus::Started && stop.given_up.is_some());
         let news = failed_stop.filter(|stop| theirs && stop.late && !stop.failure_told);
         let untold = untold.or_else(|| news.and_then(|stop| stop.given_up));
-        // Agent work still at it [`UNDER_WAY_AFTER_MS`] after its start, with no word of its own
-        // yet (no question, no end, nothing taken up again), owes whoever asked one word of how it
-        // goes, once; what came of it is told as it ends. A silent delivery has none.
-        let under_way = !before
-            && theirs
-            && task.skill.is_none()
-            && status == WorkStatus::Started
-            && waits_for.is_none()
-            && !stop_requested
-            && current.is_none()
-            && !matches!(then, Some(pai_msgs::TaskAnswer::Silent))
-            && task.dispatch.under_way_told.is_none()
-            && started.boot_id == now.boot_id
-            && now.monotonic_ms.saturating_sub(started.monotonic_ms) >= UNDER_WAY_AFTER_MS;
-        let untold = untold.or_else(|| under_way.then_some(TaskWork::UNDER_WAY));
         if before {
             let seen_now = current.map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
@@ -4899,11 +4888,40 @@ impl<P: Persistence> Engine<P> {
             let under_way = work.status == WorkStatus::Started && work.waits_for.is_none();
             if under_way && let Some(queued) = agent.and_then(&waits) {
                 work.waits_for = Some(WaitsFor::Turn);
-                // Not begun at its agent: no word of how it goes yet.
-                if work.untold == Some(TaskWork::UNDER_WAY) {
-                    work.untold = None;
-                }
                 work.blocked_by = queued.blocked_by.filter(|id| open.contains(id));
+            }
+        }
+    }
+
+    /// Agent work at it that somebody known asked for aloud (its `person`),
+    /// and whose agent has reached a step of its plan since they were last told one (`reached`, by
+    /// the work's number and its agent's id: how many of its plan's steps are done, while there are
+    /// words of it to read), owes them that step ([`TaskWork::step`]): the newest alone, never over a
+    /// word of its own (a question, its end, other news), never for a skill, a stop asked for, a
+    /// forget or a silent delivery. Work that reached no step says nothing of how it goes. After
+    /// [`Self::waits_at_its_agent`]: work waiting its turn there has none.
+    pub(crate) fn steps_reached(
+        &self,
+        told: &mut TasksProgress,
+        reached: impl Fn(u64, &str) -> Option<u32>,
+    ) {
+        for work in &mut told.tasks {
+            let Some(task) = self.state.tasks.iter().find(|task| task.id == work.id) else {
+                continue;
+            };
+            let owed = work.untold.is_none()
+                && work.skill.is_none()
+                && work.cause.is_some()
+                && work.person.is_some()
+                && work.step_for().is_some()
+                && !task.no_news
+                && !matches!(work.then, Some(pai_msgs::TaskAnswer::Silent));
+            let Some(agent) = task.dispatch.agent_id.as_deref().filter(|_| owed) else {
+                continue;
+            };
+            let told = task.dispatch.steps_told.unwrap_or(0);
+            if let Some(k) = reached(work.id, agent).filter(|k| *k > told) {
+                work.untold = Some(TaskWork::step(k));
             }
         }
     }
@@ -6376,63 +6394,93 @@ mod tests {
         }
     }
 
-    #[test]
-    fn work_going_on_a_minute_owes_one_word_of_how_it_goes() {
-        let (mut engine, _) = opened();
-        let id = accepted(&mut engine, 10);
-        let asked = engine.state.tasks[0].asked.as_mut().unwrap();
-        (asked.cause, asked.line_us) = (Some("line-1".into()), 10_000);
-        let none = BTreeSet::new();
-        let work =
-            |engine: &Engine<Memory>, at| engine.progress(&clock(at), &none, None).tasks[0].clone();
-        let before = work(&engine, 10 + UNDER_WAY_AFTER_MS - 1);
-        assert_eq!((before.status, before.untold), (WorkStatus::Started, None));
-        let going = work(&engine, 10 + UNDER_WAY_AFTER_MS);
-        assert_eq!(
-            (going.status, going.untold),
-            (WorkStatus::Started, Some(TaskWork::UNDER_WAY))
-        );
-        assert_eq!(going.note, None, "how it goes, not what came of it");
-        let told = engine
-            .work_told(STORE, id, TaskWork::UNDER_WAY, &clock(70_000))
-            .unwrap();
-        assert_eq!(told["told"], true);
-        assert_eq!(work(&engine, 200_000).untold, None, "once, not twice");
-        let end = observe(&mut engine, id, "The report is filed.", 210_000);
-        let done = work(&engine, 210_001);
-        assert_eq!((done.status, done.untold), (WorkStatus::Done, Some(end)));
-        assert_ne!(end, TaskWork::UNDER_WAY);
+    /// The work row as published, with `k` steps of its agent's plan done.
+    fn with_steps(engine: &Engine<Memory>, at: u64, stops: &BTreeSet<u64>, k: u32) -> TaskWork {
+        let mut now = engine.progress(&clock(at), stops, None);
+        let reached = |_, agent: &str| (agent == AGENT && k > 0).then_some(k);
+        engine.steps_reached(&mut now, reached);
+        now.tasks[0].clone()
     }
 
     #[test]
-    fn work_over_within_a_minute_or_unasked_owes_no_word_of_how_it_goes() {
-        let none = BTreeSet::new();
+    fn a_step_reached_is_owed_once_the_newest_alone_and_never_over_the_end() {
         let (mut engine, _) = opened();
         let id = accepted(&mut engine, 10);
         let asked = engine.state.tasks[0].asked.as_mut().unwrap();
         (asked.cause, asked.line_us) = (Some("line-1".into()), 10_000);
-        let end = observe(&mut engine, id, "Done.", 30_000);
-        let done = engine.progress(&clock(10 + UNDER_WAY_AFTER_MS), &none, None);
-        assert_eq!(done.tasks[0].untold, Some(end), "its end only");
-        engine
-            .work_told(STORE, id, end, &clock(10 + UNDER_WAY_AFTER_MS))
-            .unwrap();
-        // Taken up again once told, long after its line: still no word of how it goes.
-        engine.state.tasks[0].taken_up = true;
-        let again = engine.progress(&clock(10 * UNDER_WAY_AFTER_MS), &none, None);
+        asked.person = Some("p-0123456789abcdef".into());
+        let none = BTreeSet::new();
+        // No step, however long it goes on: nothing of how it goes.
+        assert_eq!(with_steps(&engine, 10 * 60_000, &none, 0).untold, None);
+        let first = with_steps(&engine, 20, &none, 1);
         assert_eq!(
-            (again.tasks[0].status, again.tasks[0].untold),
-            (WorkStatus::Started, None)
+            (first.status, first.untold),
+            (WorkStatus::Started, Some(TaskWork::step(1)))
         );
-        // Nobody asked aloud, or they asked for its stop: nothing of how it goes.
+        assert_eq!(first.note, None, "how it goes, not what came of it");
+        // Two steps before either was told: the newest alone.
+        assert_eq!(
+            with_steps(&engine, 30, &none, 2).untold,
+            Some(TaskWork::step(2))
+        );
+        let told = engine
+            .work_told(STORE, id, TaskWork::step(2), &clock(40))
+            .unwrap();
+        assert_eq!(told["told"], true);
+        assert_eq!(with_steps(&engine, 50, &none, 2).untold, None, "once");
+        assert_eq!(
+            with_steps(&engine, 50, &none, 1).untold,
+            None,
+            "nor one before"
+        );
+        // An older step's word heard late takes nothing back.
+        engine
+            .work_told(STORE, id, TaskWork::step(1), &clock(55))
+            .unwrap();
+        assert_eq!(
+            with_steps(&engine, 60, &none, 3).untold,
+            Some(TaskWork::step(3))
+        );
+        // A step just before the end: the end alone.
+        let end = observe(&mut engine, id, "The report is filed.", 70);
+        let done = with_steps(&engine, 71, &none, 4);
+        assert_eq!((done.status, done.untold), (WorkStatus::Done, Some(end)));
+    }
+
+    #[test]
+    fn no_step_is_owed_unasked_unnamed_stopped_silent_or_without_news() {
+        let none = BTreeSet::new();
         let (mut engine, _) = opened();
         let id = accepted(&mut engine, 10);
         engine.state.tasks[0].asked.as_mut().unwrap().line_us = 10_000;
-        let at = clock(10 + UNDER_WAY_AFTER_MS);
-        assert_eq!(engine.progress(&at, &none, None).tasks[0].untold, None);
+        // Nobody asked aloud.
+        assert_eq!(with_steps(&engine, 20, &none, 1).untold, None);
         engine.state.tasks[0].asked.as_mut().unwrap().cause = Some("line-1".into());
-        let stopping = engine.progress(&at, &BTreeSet::from([id]), None);
-        assert_eq!(stopping.tasks[0].untold, None);
+        // Asked aloud by somebody it can't name: nobody it is theirs to tell.
+        assert_eq!(with_steps(&engine, 20, &none, 1).untold, None);
+        engine.state.tasks[0].asked.as_mut().unwrap().person = Some("p-0123456789abcdef".into());
+        // They asked for its stop.
+        assert_eq!(
+            with_steps(&engine, 20, &BTreeSet::from([id]), 1).untold,
+            None
+        );
+        // Its answer is to be kept silent.
+        let silent: pai_msgs::TasksRequest = serde_json::from_value(json!({
+            "id":"a-1","at_us":1,"from":"thought","words":"Tidy the notes","then":"silent"
+        }))
+        .unwrap();
+        let occasion = crate::handover::Occasion::new(&silent, false);
+        engine.state.tasks[0].asked.as_mut().unwrap().occasion = Some(Box::new(occasion));
+        assert_eq!(with_steps(&engine, 20, &none, 1).untold, None);
+        engine.state.tasks[0].asked.as_mut().unwrap().occasion = None;
+        // A kit's program: no news of it.
+        engine.state.tasks[0].no_news = true;
+        assert_eq!(with_steps(&engine, 20, &none, 1).untold, None);
+        engine.state.tasks[0].no_news = false;
+        assert_eq!(
+            with_steps(&engine, 20, &none, 1).untold,
+            Some(TaskWork::step(1))
+        );
     }
 
     #[test]
