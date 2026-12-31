@@ -4517,6 +4517,9 @@ Example values (made up from the type, not from a lamp):
         "until_us": 1,
         "reason": "snoozed"
       },
+      "steps": [
+        "example"
+      ],
       "on": [
         "example"
       ],
@@ -9027,6 +9030,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
+| `steps` | list of string (may be absent) | — | Every name `skills/run` could take in `args.on`, in its author's order, also those that are off now (contract 0.609): the first is the one that whoever picks it starts from. |
 | `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |
 | `kinds` | list of object, see [`SkillKindListed`](#type-skillkindlisted) (may be absent) | — | Its kinds with a switch of their own (contract 0.520), also those that are off. |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
