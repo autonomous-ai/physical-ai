@@ -18,7 +18,7 @@ with "hi", "hello", "hey", "good morning" and the like or has "welcome back" in 
   begun anew      shown, no bar     `arrived` with nobody having left: `pai-world` had begun anew, as with each new build, and whoever sat there "arrives" once more. The sitting
                          before ends there (tests-9674 on #13196, 30 Dec: three of seven hours lay over each other)
 How well it greets, and whether a nod was enough, no script can say. A person who comes while another is there is no sitting of their own: `arrived` isn't said of them."""
-import argparse, gzip, json, re, time  # noqa: E401
+import argparse, gzip, json, lzma, re, time  # noqa: E401
 
 TOPICS = ("world/events", "voice/line", "act/request", "act/progress")
 HELLO = re.compile(r"^\W*(hi|hello|hey|good (morning|afternoon|evening)|morning)\b|\bwelcome back\b", re.I)
@@ -26,10 +26,21 @@ PASSES_S, SOON_S, AGAIN_S, FEW = 20, 10, 600, 10
 OWN = "mind"  # pai_mind::acts::SAY_SKILL: what the thinking asked its voice to say
 
 
+def opened(path):
+    """`path`'s lines, however it is packed, told by what is in it and not by its name. One packed in a way that isn't known here is said: read as plain
+    text it would be an empty hour, and an empty hour looks like a lamp that did nothing."""
+    with open(path, "rb") as plain:
+        first = plain.read(6)
+    way = gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\x00" else open
+    if way is open and first and first[:1] not in b"{[ \t\r\n":
+        raise ValueError(f"{path}: packed in a way this doesn't know; unpack it first")
+    return way(path, "rt", encoding="utf-8", errors="replace")
+
+
 def rows(path):
     """(arrival in seconds, topic, body)."""
     read, marks = json.JSONDecoder(), [f'"{topic}"' for topic in TOPICS]
-    with (gzip.open if path.endswith(".gz") else open)(path, "rt", errors="replace") as lines:
+    with opened(path) as lines:
         for line in lines:
             if not any(mark in line[:900] for mark in marks):
                 continue
