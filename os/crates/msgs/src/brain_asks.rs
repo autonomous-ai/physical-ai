@@ -332,6 +332,10 @@ impl MindTalk {
     /// it. Only `pai-thought` sets it, never the model. The look's word, not a proof, and the talk may be about
     /// something else: whether it is the warning is asked of its words alone.
     pub const HURTS: &str = "hurts";
+    /// What the thought behind this talk saw in the picture it was shown (contract 0.579), in its own words. Only
+    /// `pai-thought` sets it, never the model. For whoever has to tell whether the talk can wait: "ask if he is okay"
+    /// doesn't say that he lies on the floor. It is no part of what is to be said.
+    pub const SEEING: &str = "seeing";
     /// Which of the things to be done once this talk does (contract 0.433), by what would take it back
     /// ([`crate::memory_asked::TakeBack`]). The voice says it only while that still stands, and one that is between the
     /// two of them only while they are alone.
