@@ -12875,6 +12875,12 @@ fn the_head_and_the_arm_move_or_stand_since() {
         .the_bus_says(JointState::TOPIC, Some(true), &[Notice::Late]);
     let now = run.world.view(T0 + 2 * S, false).signals.unwrap().now;
     assert_eq!(
+        (now.head, now.arm),
+        (stands(4), stands(14)),
+        "late, and good still"
+    );
+    let now = run.world.view(T0 + 3 * S, false).signals.unwrap().now;
+    assert_eq!(
         (now.head, now.arm, now.silent),
         (None, None, vec![JointState::TOPIC.to_owned()])
     );

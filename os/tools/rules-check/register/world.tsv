@@ -2,6 +2,7 @@ world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, 
 world/happened.rs OF_THE_MOMENT_KEPT	plumbing	How many entries of the moment a full list keeps beside what happened: a share of its 64 places. It says what is kept, and never what the lamp does.
 world/here.rs HELD_US	plumbing	`RoomPresence::SOMEONE_WITHIN_S` in microseconds: a voice holds somebody as long as a face does, as it did in pai-eyes
 world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
+world/now_said.rs JOINTS_US	plumbing	How long a word of the joints is good, as the body itself promises it, and the second within which the arm counts as moving, as it was; a shorter gap is no silence
 world/now_said.rs joints::SECOND_US	plumbing	Over how long the arm's joints are compared to say that it moves: the same second and the same six degrees by which the thinking has said it until now (thought/turning.rs), said in one place
 world/parts.rs LOOKS_EVERY	plumbing	How long the thread that answers for the parts waits before it looks again: a question wakes it at once
 world/remembered.rs WAIT	plumbing	how long memory and the skills have for an answer, on a thread of its own; past it they are asked again at their next word

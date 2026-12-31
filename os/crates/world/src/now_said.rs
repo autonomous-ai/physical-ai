@@ -10,6 +10,9 @@ use pai_msgs::{
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+/// For how long a word of the joints is good, as the body says it (`body/joint_states`), and within which the arm moves if a joint stood elsewhere.
+const JOINTS_US: u64 = 1_000_000;
+
 #[derive(Debug, Default)]
 pub(crate) struct NowSaid {
     now: WorldNow,
@@ -151,10 +154,18 @@ impl NowSaid {
         self.now.head_sent = Some(HeadSent { at_us, look });
     }
 
+    /// Whether the body's last word of its joints is good still. The bus calls it late after two of its periods, 200 ms: it is no silence yet (Reviewer 5 on #13392).
+    fn joints_hold(&self, now_us: u64) -> bool {
+        (self.second.back()).is_some_and(|(at_us, _)| now_us.saturating_sub(*at_us) <= JOINTS_US)
+    }
+
     pub(crate) fn joints(&mut self, said: &JointState, at_us: u64) {
-        const SECOND_US: u64 = 1_000_000;
         if said.check().is_err() {
             return;
+        }
+        // Silent for longer than its word is good for: what it did meanwhile nobody knows.
+        if !self.joints_hold(at_us) {
+            (self.now.head, self.now.arm) = (None, None);
         }
         self.now.head = match head_by(said, true) {
             Head::Moving => so(self.now.head, true, at_us),
@@ -162,7 +173,7 @@ impl NowSaid {
             Head::Still(_) | Head::Absent => None,
         };
         self.second.retain(|(was_us, was)| {
-            at_us.saturating_sub(*was_us) <= SECOND_US && was.len() == said.position.len()
+            at_us.saturating_sub(*was_us) <= JOINTS_US && was.len() == said.position.len()
         });
         let elsewhere = |(_, was): &(u64, Vec<f64>)| {
             let mut each = was.iter().zip(&said.position);
@@ -209,7 +220,8 @@ impl NowSaid {
                 _ => continue,
             };
         }
-        let silent = self.gone.contains(topic) || self.late.contains(topic);
+        let late = self.late.contains(topic) && topic != JointState::TOPIC;
+        let silent = self.gone.contains(topic) || late;
         if silent && !notices.is_empty() {
             self.falls_silent(topic);
         }
@@ -251,6 +263,9 @@ impl NowSaid {
             .union(&self.late)
             .map(|topic| (*topic).to_owned())
             .collect();
+        if !self.joints_hold(now_us) {
+            (now.head, now.arm) = (None, None);
+        }
         now.acts.take_if(|one| !holds(one.at_us, ActNow::LASTS));
         now.lease.take_if(|one| !holds(one.at_us, BodyLease::LASTS));
         now.body.take_if(|one| !holds(one.at_us, BodyNow::LASTS));
@@ -269,6 +284,43 @@ impl NowSaid {
 #[cfg(test)]
 mod skills_tests {
     use super::*;
+
+    /// A gap that the bus calls late is no silence of the body's: it stands, or goes on with its move, since when it did. After a second without a word nobody
+    /// knows, and what comes then is counted anew. A body that is gone is so at once.
+    #[test]
+    fn a_short_gap_in_the_joints_ends_no_move() {
+        const MS: u64 = 1_000;
+        let joints = |at: f64| JointState {
+            name: ["base_yaw", "head_pitch", "head_roll"]
+                .map(String::from)
+                .to_vec(),
+            position: vec![at, 0.0, 0.0],
+            velocity: vec![0.0; 3],
+            effort: vec![],
+            commanded: vec![],
+        };
+        for moves in [false, true] {
+            let by = if moves { 0.2 } else { 0.0 };
+            for (gap_ms, goes_on) in [(220, true), (500, true), (990, true), (1_100, false)] {
+                let mut said = NowSaid::default();
+                for n in 0..5_u32 {
+                    said.joints(&joints(f64::from(n) * by), u64::from(n) * 80 * MS);
+                }
+                let before = said.at(320 * MS);
+                assert_eq!(before.arm.unwrap().moves, moves);
+                said.the_bus_says(JointState::TOPIC, Some(true), &[Notice::Late]);
+                let meanwhile = said.at((320 + gap_ms - 1) * MS);
+                let known = (meanwhile.head, meanwhile.arm) == (before.head, before.arm);
+                assert_eq!(known, goes_on, "{moves} {gap_ms}");
+                said.the_bus_says(JointState::TOPIC, Some(true), &[Notice::OnTime]);
+                said.joints(&joints(5.0 * by), (320 + gap_ms) * MS);
+                let after = said.at((320 + gap_ms) * MS);
+                assert_eq!((after.arm == before.arm), goes_on, "{moves} {gap_ms}");
+                said.the_bus_says(JointState::TOPIC, Some(true), &[Notice::SourceGone]);
+                assert!(said.at((321 + gap_ms) * MS).arm.is_none());
+            }
+        }
+    }
 
     /// How the skills stand is known as long as they are there to say that it changed, and known again as they are back.
     #[test]
