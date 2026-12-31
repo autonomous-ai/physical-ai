@@ -207,6 +207,12 @@ face the lamp knows, and any installed or made-here skill, one another
 person made by voice at the lamp included (`skills.remove`); nothing at the
 lamp says so.
 
+**One source of truth.** The person's light, what a new lamp has met, the air and
+the mute stand in `world/state` too (`signals.now`, `signals.mute`). For one build
+each part's own word still decides, and `by_the_world` holds the world's beside it
+each time the app asks: the journal says once whether the two agree, never what
+they said. Then the app is told by the world alone.
+
 | `cmd` / `kind` | Answer |
 |---|---|
 | `info` | the identity fields above |
