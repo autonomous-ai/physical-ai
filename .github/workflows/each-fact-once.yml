@@ -147,7 +147,20 @@ jobs:
           diff "$RUNNER_TEMP/kept-TODAY.txt" "$RUNNER_TEMP/kept-TRAIN2.txt" | head -60 || true
           for which in TODAY TRAIN2; do python3 -B -I "$tool" --at 6225-6252 "record-$which/1" > "$RUNNER_TEMP/at-$which.txt"; done
           diff "$RUNNER_TEMP/at-TODAY.txt" "$RUNNER_TEMP/at-TRAIN2.txt" | cut -c1-400 | head -60 || true
-          grep -nE "^===|another-skill|You keep" "$RUNNER_TEMP/at-TRAIN2.txt" | cut -c1-400 | head -60 || true
+          for which in TODAY TRAIN2; do echo "-- $which"; python3 -B -I "$tool" --at 6243-6304 "record-$which/1" | grep -E "^===|s ago, your act: |You keep|line|answer|turned to you|talking with" | cut -c1-260 | head -110 || true; done
+          echo "-- what stands in the newest train alone"
+          python3 -B -I "$same" --minutes 200 record-TRAIN2/1 record-TODAY/1 --each "$RUNNER_TEMP/turned.txt" | tail -8 || true
+          grep -P '\tmissing' "$RUNNER_TEMP/turned.txt" | cut -f1,3- | sort | uniq -c | sort -rn | cut -c1-300 | awk 'NR <= 30' || true
+          for n in 0; do for which in TODAY TRAIN2; do echo "-- $which, its acts from $n"; python3 -B -I - "record-$which/1" $n <<'P' || true
+          import glob, json, sys
+          for path in sorted(glob.glob(sys.argv[1] + "/*.jsonl")):
+              for line in open(path):
+                  one = json.loads(line)
+                  at = one.get("at_ms")
+                  if at and one.get("what") not in ("part", "asked") and "another-skill" in line:
+                      print(at, one.get("what"), one.get("id"), json.dumps(one.get("facts"))[:240])
+          P
+          done; done 2>&1 | tail -40 | cut -c1-330
           echo "::endgroup::"
           echo "::group::how long nothing was said, where the two heads differ (< today, > the newest train)"
           for which in TODAY TRAIN2; do python3 -B -I "$tool" --lines "Nothing has been said" "record-$which/1" > "$RUNNER_TEMP/quiet-$which.txt"; done
