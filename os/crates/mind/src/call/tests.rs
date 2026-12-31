@@ -1757,6 +1757,51 @@ fn a_stop_reaches_a_lamp_that_moves_without_a_word() {
     assert_eq!(said(&mut call, 101 * S), [("l-1".into(), false, stop)]);
 }
 
+/// "Hold on" beside a lamp that looks about by itself: it is still at once, and then whom that was for is asked, as of any line. Two in an
+/// hour among people stood as told to the lamp, and the next murmur was its "go on" (31 December).
+#[test]
+fn a_wait_beside_a_lamp_that_only_moves_is_somebodys_till_it_is_known_whose() {
+    let pause = Some(CallKind::Pause);
+    for (of, stands) in [
+        (Answer::NotForIt, false),
+        (Answer::Asks(CallKind::Pause), true),
+        (Answer::ForTheLamp, true),
+        (Answer::NobodyKnows, true),
+    ] {
+        let mut call = over_a_move();
+        call.no_talk_is_open(true);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        words(&mut call, "l-1", "Hold on.", 102 * S);
+        // Still at once, before anybody was asked.
+        let first = said(&mut call, 102 * S);
+        assert_eq!(first[0], ("l-1".into(), false, pause), "{of:?}");
+        assert!(call.sounds("l-1").stop, "it may be told as a wait");
+        answer(&mut call, "l-1", of);
+        let settled = settled_of(&mut call, 103 * S);
+        assert_eq!(settled.kind == pause, stands, "{of:?}");
+        assert!(!settled.called.open, "{of:?}");
+        assert!(call.take(104 * S).is_empty(), "{of:?}: once");
+    }
+}
+
+/// In a talk, over its words, and of a "stop" nobody is asked.
+#[test]
+fn a_wait_in_a_talk_and_every_stop_stand_as_they_were_said() {
+    for (over, no_talk, text, kind) in [
+        (over_a_move as fn() -> Call, false, "Wait.", CallKind::Pause),
+        (over_its_words, true, "Wait.", CallKind::Pause),
+        (over_a_move, true, "Stop.", CallKind::Stop),
+    ] {
+        let mut call = over();
+        call.no_talk_is_open(no_talk);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        words(&mut call, "l-1", text, 102 * S);
+        let settled = settled_of(&mut call, 102 * S);
+        assert_eq!(settled.kind, Some(kind), "{text}");
+        assert!(call.to_ask().is_empty(), "{text}");
+    }
+}
+
 /// People talking beside a lamp that moves: the model took a word of theirs
 /// for a stop. The body goes still a moment, and nobody is answered.
 #[test]
