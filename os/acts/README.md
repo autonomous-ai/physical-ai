@@ -195,7 +195,7 @@ Leave these as they are.
 | `hide` | shy, hides its face | bows low, ashamed or tenderly sorry · goes shy, hides its face, peeks back · shy, bashful, bows its head | 7.7 |
 | `startle` | startled | startled, snaps upright, alert surprise · alarmed, stretches up and stares · startled, stares up, then relaxes | 5.0 |
 | `tilt` | a questioning tilt | quick curious head tilt, "hm?" · brief "hm?" head tilt · curious little head tilt | 5.3 |
-| `peek` | peeks to the side | leans to peek at something beside it · quick curious look off to one side · quick interested glance to one side | 6.0 |
+| `peek` | peeks out shyly from hiding | bows shyly, peeks up, then perks up · bows bashfully, peeks up, hides again, then brightens · bows low, peeks up shyly, then perks up (drawn anew; ten AI viewers of a film of a real lamp, 31 December, ten of ten a peek) | 6.6 |
 | `shrink` | afraid, makes itself small | shy, ducks its head aside, peeking down · flinches down, ashamed or disappointed · flinches, cowers, ducks again, recovers | 7.3 |
 | `bob` | three glad little bounces | bobs up and down, eager, excited · two little hops, excited or calling me · eagerly nodding yes, pleased | 5.3 |
 | `dance_skeleton` | dances | dancing happily to music · sweet, flirty little dance · joyful wiggly dance | 7.0 |
@@ -215,7 +215,7 @@ An animation designer made these recordings. `os/acts/acts/NAME.py` plays `os/ac
 
 `acknowledge` `confused` `curious` `excited` `fear` `goodbye` `greeting` `happy_wiggle` `headshake` `laugh` `listening` `music_chill` `music_classical` `music_groove` `music_hiphop` `music_hype` `music_jazz` `music_rock` `music_waltz` `nod` `playful` `sad` `scanning` `shock` `shy` `sleepy` `stretching` `sway`
 
-`sway` plays the recording called `idle`. `dance_long` is three of them in a row, for when somebody asks for a long dance.
+`sway` plays the recording called `idle`. `dance_long` is no recording: it is one dance in three parts of its own, for when somebody asks for a long dance.
 
 Five acts use sound alone. `whisper` and `drowsy` are ways to speak, `hm`, `waking` and `falling_asleep` are sounds.
 

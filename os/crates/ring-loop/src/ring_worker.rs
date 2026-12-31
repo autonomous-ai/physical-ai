@@ -1659,6 +1659,7 @@ mod drawn_tests {
                 chosen: None,
                 more_at_ms: None,
                 hears: None,
+                under: None,
             };
             let bus = Bus::new(&root).unwrap();
             let declared = pai_msgs::LightShow::declaration();

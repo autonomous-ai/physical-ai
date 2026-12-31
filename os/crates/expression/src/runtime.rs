@@ -969,6 +969,10 @@ impl Service {
         let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
+        // Whose light the ring shows, for the glow's journal line.
+        let light_over = (view.and_then(|view| view.lamp.as_ref()))
+            .and_then(|lamp| lamp.light.as_ref())
+            .map(|light| light.whose);
         self.engine.set_felt(felt.clone());
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
@@ -1041,14 +1045,21 @@ impl Service {
             } else {
                 self.engine.may_glow()
             };
+            let dials = felt.as_ref().map(|felt| (felt.kind, felt.dials()));
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
-                felt.map(|felt| felt.dials()),
+                dials.map(|(_, dials)| dials),
                 may,
                 self.engine.person_light(),
                 self.head.as_ref().and_then(|head| head.beat(at_us)),
             ) {
+                let line = dials.and_then(|(kind, dials)| {
+                    glow.line(&ask, kind, dials.warmth, light_over, at_us)
+                });
+                if let Some(line) = line {
+                    eprintln!("{line}");
+                }
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
             // Someone comes to the lamp, or looks at it: the ring lifts at

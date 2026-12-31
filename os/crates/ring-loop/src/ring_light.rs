@@ -2416,6 +2416,7 @@ mod tests {
                 chosen: None,
                 more_at_ms: None,
                 hears: None,
+                under: None,
             };
             show.publish_json(1, &show_now).unwrap();
         };
@@ -2456,6 +2457,7 @@ mod tests {
             chosen: None,
             more_at_ms: None,
             hears: None,
+            under: None,
             request,
         }
     }
@@ -2608,6 +2610,7 @@ mod tests {
                     chosen: None,
                     more_at_ms: None,
                     hears: None,
+                    under: None,
                 },
             )
             .unwrap();
@@ -2643,6 +2646,7 @@ mod tests {
                 chosen,
                 more_at_ms: None,
                 hears: None,
+                under: None,
             };
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);

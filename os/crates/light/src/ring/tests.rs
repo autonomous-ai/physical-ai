@@ -665,6 +665,7 @@ fn what_the_ring_shows_is_told_with_its_reason() {
             chosen: None,
             more_at_ms: None,
             hears: None,
+            under: None,
         };
         show.publish_json(now, &said).unwrap();
     };
@@ -969,6 +970,7 @@ impl Somebody {
                 clock_id: "boot".into(),
                 until_us: now + 1_000_000,
             }),
+            under: None,
         };
         self.show.publish_json(now, &said).unwrap();
         let level = VoiceLevel {

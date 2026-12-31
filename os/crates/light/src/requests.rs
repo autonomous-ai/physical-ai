@@ -631,10 +631,10 @@ impl Requests {
 
     /// The light shown at `now_us` over the person's own, under the lamp's signs that it hears, thinks or notices
     /// someone: a sign goes by itself, and nobody means it by the lamp's light ([`LightOwner::is_a_sign`]).
-    pub fn over_theirs(&self, now_us: u64) -> Option<&Light> {
+    pub fn over_theirs(&self, now_us: u64) -> Option<&LightRequest> {
         let light = |request: &LightRequest| !LightOwner::is_a_sign(&request.claim.source);
         let at = self.shown_of(now_us, light)?;
-        Some(&self.held[at].request.light)
+        Some(&self.held[at].request)
     }
 
     /// While `still`, the light an act or a program plays on the ring stands as it is, whatever that
@@ -1424,7 +1424,7 @@ mod tests {
         requests.take(skill, S, false);
         let shown = requests.shown(S).unwrap();
         assert_eq!(shown.claim.source, "expression-called");
-        assert_eq!(requests.over_theirs(S), Some(&red));
+        assert_eq!(requests.over_theirs(S).map(|r| &r.light), Some(&red));
     }
 
     /// Renewed under its `id`, it is one ask: nothing is told until its
