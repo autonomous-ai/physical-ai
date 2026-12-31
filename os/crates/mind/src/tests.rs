@@ -29089,6 +29089,73 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
     }
 }
 
+/// Somebody sat down beside the lamp, and all it had of them was an arm and a hand on the keyboard: nobody by any face, so its question
+/// to them was for nobody (an hour among people, 31 December). Whether anybody is here it is for is asked with what its thought saw, but
+/// not with what it saw before a forget, and that goes into no words.
+#[tokio::test]
+async fn whether_anybody_is_here_is_asked_with_what_its_thought_saw() {
+    struct BySight(std::sync::Mutex<Vec<(bool, bool)>>);
+    impl model::Model for BySight {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let all: String = ask.messages.iter().map(|one| one.to_string()).collect();
+            let is_for = all.contains("Is there somebody here it is for?");
+            let saw = all.contains("a hand types on the keyboard");
+            self.0.lock().unwrap().push((is_for, saw));
+            let answer = match (is_for, ask.what == "a moment's words") {
+                (true, _) if saw => "yes",
+                (_, true) => "What have you got there?",
+                _ => "no",
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    let hand = "a hand types on the  keyboard beside me";
+    let unsaid = Some(moment::quiet::NOBODY);
+    for (seeing, knew, forgot, told, quiet) in [
+        (Some(hand), 7, 7, true, None),
+        (None, 7, 7, false, unsaid),
+        (Some(hand), 7, 0, true, None),
+    ] {
+        let model = Arc::new(BySight(Default::default()));
+        let room = Arc::new(Room::default());
+        room.forgot_us.store(forgot, Ordering::SeqCst);
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage,
+        );
+        *room.world.lock().unwrap() = Some(json!({"at_ms": 100_000, "people_in_view": 0,
+            "here": {"someone": false, "since_us": 1}, "seen": {"face_ms_ago": 90_000}}));
+        let mut talk = json!({"id": "s-7-1", "what": "ask what they have got there", "forgot_us": knew, "args": {"chosen_us": 1}});
+        if let Some(seeing) = seeing {
+            talk["args"][pai_msgs::MindTalk::SEEING] = json!(seeing);
+        }
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        // As a danger or a promise goes on behind a forget, what was seen before it is not told.
+        let mut before =
+            mind.talk_of(&serde_json::from_value(json!({"id": "s-7-2", "what": "x"})).unwrap());
+        before.seeing = Some(hand.to_owned());
+        before.forgot_us = forgot.checked_sub(1);
+        assert_eq!(mind.may_tell_it_saw(&before).is_some(), forgot == 0);
+        let by = std::time::Instant::now() + Duration::from_millis(2_600);
+        let decision = mind.talk_by(talk, by, |_| ()).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{seeing:?}");
+        let asked = model.0.lock().unwrap().clone();
+        assert!(asked.contains(&(true, told)), "{seeing:?} {asked:?}");
+        let others = asked.iter().filter(|(is_for, _)| !is_for);
+        assert!(others.clone().all(|(_, saw)| !saw), "{asked:?}");
+    }
+}
+
 /// The thinking wishes to say something, and nobody is with it by the world's own word. Whether there is somebody here it is for is
 /// asked by itself, before it is put into words: with no, or no answer, it stays unsaid and isn't worded at all. What brings harm if nobody hears it is said.
 /// With somebody there, seen or heard, while the eyes can't tell, or for what somebody wished to be told, nobody asks.

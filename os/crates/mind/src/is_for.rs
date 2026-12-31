@@ -26,8 +26,9 @@ pub(crate) struct Asked {
     looks: Option<(Answer, Answer)>,
 }
 
-/// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
-fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
+/// Who is with it, what was said lately, `wish`, and what its thought `saw`: whoever sat down beside it is an arm and a hand on the
+/// keyboard to it, and nobody by any face (the PM on #13331, 31 Dec). None where somebody is there, or nobody can say.
+fn told(wish: &str, lately: &str, world: &Value, saw: Option<&str>) -> Option<String> {
     // Somebody in view is in view, also across the room, where they haven't come to the lamp (contract 0.539).
     if world["here"]["someone"] != false || world["people_in_view"].as_u64().unwrap_or(0) > 0 {
         return None;
@@ -42,8 +43,9 @@ fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
         true => "- nothing".to_owned(),
         false => said.join("\n"),
     };
+    let saw = saw.map(crate::guest::what_it_saw).unwrap_or_default();
     Some(format!(
-        "Who is with it:\n{with}What was said lately, oldest first:\n{said}\nIt wishes to say: {}",
+        "Who is with it:\n{with}What was said lately, oldest first:\n{said}\nIt wishes to say: {}{saw}",
         wish.trim()
     ))
 }
@@ -56,8 +58,9 @@ impl Mind {
         hurts: bool,
         lately: &str,
         world: Option<&Value>,
+        saw: Option<&str>,
     ) -> Option<Asked> {
-        let told = told(wish, lately, world?)?;
+        let told = told(wish, lately, world?, saw)?;
         Some(Asked {
             is_for: self.guest_ask(IS_FOR, told),
             harm: self.guest_ask(HARM, means_to_say(wish)),

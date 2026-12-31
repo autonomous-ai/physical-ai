@@ -375,6 +375,15 @@ impl Mind {
         (lines.iter()).any(|line| line.ended_us.is_some_and(|ended| ended > chosen_us))
     }
 
+    /// What the thought behind `talk` saw. From before a forget it is told to nobody, also where the wish goes on: it says who sat there,
+    /// and what they held.
+    pub(crate) fn may_tell_it_saw<'a>(&self, talk: &'a Talk) -> Option<&'a str> {
+        let knew = |us: u64| us >= self.senses.forgot_us();
+        talk.seeing
+            .as_deref()
+            .filter(|_| talk.forgot_us.is_none_or(knew))
+    }
+
     /// Start this beside recall. Its answer decides whether to speak, so
     /// the wording may begin before it comes back.
     fn ask_did_it(&self, talk: &Talk, since: Option<&Since>) -> Option<mpsc::Receiver<Piece>> {
@@ -1103,6 +1112,7 @@ impl Mind {
                     talk.hurts.is_some(),
                     &lately,
                     world.as_ref(),
+                    self.may_tell_it_saw(&talk),
                 ));
             }
             // Never give the account of a sign-in to another question. What somebody asked to be told once is theirs: that
@@ -1374,10 +1384,7 @@ impl Mind {
             before_theirs,
             past,
             hurts: talk.hurts.is_some(),
-            // From before a forget it is told to nobody, also where the wish goes on: it says who sat there, and what they held.
-            seeing: talk.seeing.as_deref().filter(|_| {
-                (talk.forgot_us).is_none_or(|knew_us| knew_us >= self.senses.forgot_us())
-            }),
+            seeing: self.may_tell_it_saw(&talk),
             telling,
             again,
             ahead,

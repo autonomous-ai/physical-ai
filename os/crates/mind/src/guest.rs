@@ -24,6 +24,11 @@ const CANT_WAIT: &str = include_str!("guest-wait.md");
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
 /// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
 pub(crate) const IN_DANGER: &str = include_str!("need-danger.md");
+/// What the thought behind a wish saw, for whoever may hold that wish back ([`pai_msgs::MindTalk::SEEING`]).
+pub(crate) fn what_it_saw(saw: &str) -> String {
+    format!("\nWhat the lamp saw, for which it wishes to: {saw}")
+}
+
 /// What the two of [`Mind::is_danger`] are called.
 pub(crate) const A_DANGER: &str = "whether it is a danger";
 const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
@@ -176,7 +181,7 @@ impl Mind {
     /// Whether the `wish` can wait. What its thought `saw` goes with it: "ask if he is okay" of a man on a kitchen floor could wait, by the
     /// words alone, 12 of 12, and with the floor told none could; everyday remarks could all the same (our Qwen, 31 December).
     fn urgency(&self, said: &str, wish: &str, saw: Option<&str>) -> Answer {
-        let saw = saw.map(|saw| format!("\nWhat the lamp saw, for which it wishes to: {saw}"));
+        let saw = saw.map(what_it_saw);
         let means = format!(
             "Said:\n{said}\nThe lamp means to say: {}{}",
             quoted(wish),
