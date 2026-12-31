@@ -822,6 +822,8 @@ pub struct Fresh {
     pub slight: Vec<String>,
     /// Somebody came into its picture or went out of it ([`Self::saw`]).
     pub passed: bool,
+    /// Somebody who came is at its own desk now ([`crate::describe::New::sat_down`]).
+    pub sat_down: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
     pub no_room: Vec<String>,
     /// Those that weren't said as somebody spoke first, by their asks: kept as well ([`Stream::gave_way`]).
@@ -864,12 +866,13 @@ impl Fresh {
 
     /// Takes what its second look found different. A thing that came, is gone or is otherwise than before may be a reason to do something,
     /// and so may who came into the picture or went, until the room is busy: then a thing that changed with them is none of its own, as whoever
-    /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none. Nor is what no sense bears out
+    /// goes lays something bare each time. Whoever sits down at its own desk is one in a busy room too: they don't pass. How somebody sits now, who was there already, is told as well and is none. Nor is what no sense bears out
     /// ([`crate::describe::New::borne_out`]): that is told with the next thought, as something that may be wrong.
     pub fn saw(&mut self, new: &crate::describe::New) {
         let (thing, who) = new.borne_out();
         self.new |= thing && !who;
         self.passed |= who;
+        self.sat_down |= new.sat_down();
         self.finds |= thing || who;
         self.looked.push((new.at_us, new.told()));
     }
@@ -3502,6 +3505,7 @@ impl Stream {
             people: self.last_people.clone(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
+            near: None,
         }
     }
 
@@ -6892,6 +6896,7 @@ impl Stream {
             || first_look
             || spoke && nobody
             || fresh.passed && !busy
+            || fresh.sat_down
         {
             self.weigh.comes();
         }

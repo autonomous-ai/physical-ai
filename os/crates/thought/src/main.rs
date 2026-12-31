@@ -1952,8 +1952,12 @@ fn run(args: Args) -> Result<(), String> {
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
+                    let noticed = pai_thought::back::Noticed {
+                        near: describer.near(),
+                        ..stream.noticed()
+                    };
                     if let Some(state) =
-                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        told_back.say(thinking.why(known), stream.attends(), noticed, now)
                         && let Err(error) = back.publish_json(now, &state)
                     {
                         eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
