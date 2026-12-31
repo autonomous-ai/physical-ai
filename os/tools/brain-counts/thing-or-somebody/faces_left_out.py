@@ -13,6 +13,7 @@ Each question asked in that hour is laid beside `world/state`'s `people[]` as it
 - **How thin a 0 is:** the new smiles and laughs of all questions, kept or not. Of those left out without a reading, `none` had no answer (today it brings nothing either) and `unread` had one that `them.py` can't read; the times of the latter are printed, for the smile it may hide.
 - What the record can't say: a moment in which `world/state` is missing for more than five seconds. Such a question is counted apart, and with one of them there is no 0.
 - **What it really spares** is less than what it leaves out (Radio, 8248806949): a question that is due waits for the first picture in which they aren't seen turned away. So both clocks are played over the same `world/state`, ten seconds from one question to the next. That a picture with nothing new is skipped, and the turns, are in neither: it is a part, not a number of calls.
+- **Short turns:** each stretch in which the eyes say "to" of somebody near, by its length, and whether a face was asked about from its beginning to a second behind its end. On a build with the rule that is what a short glance hangs on. A question under way (some two seconds) and the ten seconds since the last one hold it back as well, before the rule and with it.
 - **Moments** need no question in the record, so a day before `face.rs` does too: what the eyes said in the ten seconds from each, the time in which the clock asks once. "Away" all along is one that the rule loses; with nobody near it wasn't asked before either. That row says which: a face too small, nobody in `people[]`, or no `world/state` at all, of which nobody can say anything. Where the bus has `humans/faces/tracked`, the tallest face's part of the picture's height stands beside it (`near` begins at 14 of 100).
 It prints times and numbers and no word of an answer."""
 import argparse, bisect, datetime, json, os, pathlib, sys, tempfile  # noqa: E401
@@ -53,6 +54,23 @@ def clocks(worlds, since, until):
                 last, n = at, n + 1
         out.append(n)
     return tuple(out)
+
+
+def glances(worlds, its, since, until):
+    """{length: (how many stretches of "to", how many of them were asked about)}"""
+    out, begun, last = {name: [0, 0] for name in ("under 1 s", "1 to 3 s", "3 s and more")}, None, None
+    for at, view in [*sorted(worlds, key=lambda one: one[0]), (float("inf"), {})]:
+        if begun is not None and (seen(view) != "to" or at - last > STALE_MS):
+            end = min(at, last + STALE_MS)
+            long = out["under 1 s" if end - begun < 1_000 else "1 to 3 s" if end - begun < 3_000 else "3 s and more"]
+            long[0] += 1
+            long[1] += any(begun <= one["at"] <= end + 1_000 for one in its)
+            begun = None
+        if seen(view) == "to":
+            if begun is None and since <= at < until:
+                begun = at
+            last = at
+    return out
 
 
 def moments(worlds, times, heights=()):
@@ -99,7 +117,7 @@ def lost(its, every=False):
     return out
 
 
-def show(its, by=None, played=None):
+def show(its, by=None, played=None, turns=None):
     left, unknown, gone = [one for one in its if one["kept"] is False], sum(one["kept"] is None for one in its), lost(its)
     unread = [one for one in left if one["answered"] and one["has"] is None]
     print(f"| | |\n|---|---:|\n| asked | {len(its)} |\n| **left out by the rule** | **{len(left)}** |\n| still asked | {sum(one['kept'] is True for one in its)} |\n| of these at a turn | {sum(one['turn'] for one in its)} |\n| nobody can say | {unknown} |\n| of those left out: none | {sum(not one['answered'] for one in left)} |\n| of those left out: unread | {len(unread)} |\n| of those left out: \"looks\", which the program makes nothing of | {sum('looks' in (one['has'] or ()) for one in left)} |\n| **new smiles and laughs in all the hour, kept or not** | **{len(lost(its, every=True))}** |\n| **a smile or a laugh that would be lost** | **{len(gone)}** |\n| of these \"at you\" | {sum(you for _, you, _ in gone)} |")
@@ -111,6 +129,8 @@ def show(its, by=None, played=None):
         print("\n| the eyes say of those near | seconds |\n|---|---:|\n" + "\n".join(f"| {what} | {n:.0f} |" for what, n in by.items()))
     if played:
         print(f"\nthe clock over the same hour: {played[0]} questions as before, {played[1]} by the rule, as one that is due waits")
+    if turns:
+        print("\n| turned to it for | times | asked about |\n|---|---:|---:|\n" + "\n".join(f"| {name} | {n} | {asked} |" for name, (n, asked) in turns.items()))
     said = "no verdict: nothing asked" if not its else "0 LOST" if not gone and not unknown else f"{len(gone)} LOST" if gone else "no verdict: the world is missing"
     print(f"\n**{said}**")
     return said
@@ -141,6 +161,9 @@ def test():
     assert shares([(0, near("away")), (1_000, near("to")), (3_000, near()), (4_000, near("to")), (90_000, near("to"))], 0, 10**6) == {"to": 2.0, "not told": 0.0, "away": 1.0}
     # Turned away but for one look in the 14th second: by the rule it waits for that one, and then for nobody.
     assert clocks([(n * 1_000, near("to" if n == 14 else "away")) for n in range(30)], 0, 10**6) == (3, 1)
+    # Half a second, nobody asked; two seconds, asked at once; and one that's cut off by a gap in the record.
+    looks = [(0, near("away")), (500, near("to")), (1_000, near("away")), (5_000, near("to")), (6_000, near("to")), (7_000, near("away")), (20_000, near("to")), (90_000, near("away"))]
+    assert glances(looks, [{"at": 5_100}], 0, 10**6) == {"under 1 s": [1, 0], "1 to 3 s": [1, 1], "3 s and more": [1, 0]}
     worlds_ = [(n * 1_000, near("away")) for n in range(20)] + [(n * 1_000, near(None)) for n in range(20, 31)] + [(n * 1_000, near()) for n in range(31, 60)]
     worlds_ += [(70_000, {"people": []})]
     assert [(what, rows, tallest) for _, what, _, rows, tallest in moments(worlds_, [0, 15_000, 40_000, 65_000, 90_000], [(5_000, 0.25), (41_000, 0.08), (42_000, 0.05)])] == [("lost", 10, 25), ("asked", 10, None), ("too small", 10, 8), ("nobody in view", 1, None), ("nobody can say", 0, None)]
@@ -187,7 +210,8 @@ def main():
     worlds = read(given.bus)
     if not worlds:
         sys.exit("no world/state in " + " ".join(map(os.path.basename, given.bus)))
-    show(count(faces.rows(given.folder, since, until), worlds), shares(worlds, since, until), clocks(worlds, since, until))
+    its = count(faces.rows(given.folder, since, until), worlds)
+    show(its, shares(worlds, since, until), clocks(worlds, since, until), glances(worlds, its, since, until))
 
 
 if __name__ == "__main__":
