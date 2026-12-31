@@ -2081,8 +2081,9 @@ struct Running {
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
-    /// The ids of the lines this moment told: a talk may answer only one of them.
+    /// The ids of the lines this moment told: a talk may answer only one of them. The newest `whole` of them were numbered ([`Stream::lines_whole`]).
     line_ids: Vec<String>,
+    whole: usize,
     at_us: u64,
     began: Instant,
     /// The time it was told it was, in words; and as [`Began`] has it.
@@ -2780,15 +2781,15 @@ fn keep_newest<T>(items: &mut Vec<T>, most: usize) -> usize {
 
 /// The lines heard, as [`told`]; more than one are numbered, so the model can say which of them were
 /// for it ([`Listened::ForMe`]).
-fn told_lines(lines: &[(u64, String)], now_us: u64) -> String {
+fn told_lines(lines: &[(u64, String)], now_us: u64, most: usize) -> String {
     if lines.len() < 2 {
         return told(lines, now_us);
     }
-    let from = lines.len().saturating_sub(MOST_PER_MOMENT);
+    let from = lines.len().saturating_sub(most);
     let numbered: Vec<(u64, String)> = (lines[from..].iter().enumerate())
         .map(|(n, (at_us, line))| (*at_us, format!("{}: {line}", n + 1)))
         .collect();
-    let told = told(&numbered, now_us);
+    let told = rows(&numbered, now_us);
     match from {
         0 => told,
         from => format!("  ({from} earlier, told below)\n{told}"),
@@ -2798,17 +2799,20 @@ fn told_lines(lines: &[(u64, String)], now_us: u64) -> String {
 /// What came, one a line, each with how long ago.
 fn told(items: &[(u64, String)], now_us: u64) -> String {
     let from = items.len().saturating_sub(MOST_PER_MOMENT);
-    let mut text = String::new();
-    if from > 0 {
-        text.push_str(&format!("  ({from} earlier, not told)\n"));
+    let rows = rows(&items[from..], now_us);
+    match from {
+        0 => rows,
+        from => format!("  ({from} earlier, not told)\n{rows}"),
     }
-    for (at_us, item) in &items[from..] {
-        text.push_str(&format!(
-            "  - {}: {item}\n",
-            ago(now_us.saturating_sub(*at_us))
-        ));
-    }
-    text
+}
+
+/// Each with how long ago it was.
+fn rows(items: &[(u64, String)], now_us: u64) -> String {
+    let row = |(at_us, item): &(u64, String)| {
+        let when = ago(now_us.saturating_sub(*at_us));
+        format!("  - {when}: {item}\n")
+    };
+    items.iter().map(row).collect()
 }
 
 impl Stream {
@@ -4494,6 +4498,15 @@ impl Stream {
             .any(Happening::is_news)
     }
 
+    /// How many of the lines that wait are told with all their fields, the newest; those before them by their words and whom they were for alone. Of what was gathered with nobody there it is
+    /// every one: who said it and how sure its reader was would else be told to no thought (tests-9674 on #13331, 31 December).
+    fn lines_whole(&self) -> usize {
+        match self.alone_us {
+            Some(_) => KEPT_UNTOLD,
+            None => MOST_PER_MOMENT,
+        }
+    }
+
     /// The history as it is sent: each entry's words, what had happened by then since the one before
     /// it, and its record, which only the page of the day is made from. An entry says the time and not how long ago, so it reads the same at the
     /// next step: the service needn't read it anew, nor the day's record keep it again.
@@ -4730,7 +4743,7 @@ impl Stream {
         if !self.lines.is_empty() {
             text.now_from(WORLD)
                 .push_str("Heard since the last moment:\n");
-            text.push_str(&told_lines(&self.lines_told(), now_us));
+            text.push_str(&told_lines(&self.lines_told(), now_us, self.lines_whole()));
         }
         let again = self.again_told();
         if !again.is_empty() {
@@ -4819,7 +4832,7 @@ impl Stream {
         }
         let since = self.conversation.until_us();
         // Of a long talk that has stopped only the newest lines are told above: what was said before them is told here, in its place.
-        let newest = self.line_ids.len().saturating_sub(MOST_PER_MOMENT);
+        let newest = self.line_ids.len().saturating_sub(self.lines_whole());
         let mut happened = self.happened(since, now_us, ANSWERS_NOW, &self.line_ids[newest..]);
         happened.extend(self.not_said_yet());
         happened.extend(self.not_found_yet());
@@ -4976,7 +4989,7 @@ impl Stream {
         }
         let better = (running.again.iter()).rfind(|(_, _, what)| matches!(what, Reread::Words(_)));
         let better = better.map(|(_, line, _)| line);
-        let (told, cause) = (&running.line_ids, running.cause);
+        let (told, cause) = ((&running.line_ids[..], running.whole), running.cause);
         let record = record::parse(&text)
             .and_then(|record| answered(record, told, better, cause, &running.cause_id));
         let Ok(mut record) = record else {
@@ -6686,6 +6699,7 @@ impl Stream {
             cause,
             cause_id,
             line_ids: self.line_ids.clone(),
+            whole: self.lines_whole(),
             at_us: now_us,
             began,
             when: view.time.clone(),
@@ -7410,7 +7424,7 @@ impl Stream {
                         let better = (running.again.iter())
                             .rfind(|(_, _, what)| matches!(what, Reread::Words(_)));
                         let better = better.map(|(_, line, _)| line);
-                        let (told, cause) = (&running.line_ids, running.cause);
+                        let (told, cause) = ((&running.line_ids[..], running.whole), running.cause);
                         answered(record, told, better, cause, &running.cause_id)
                     });
                     let said = listened(&format!("{text}\n"));
@@ -8687,13 +8701,13 @@ impl Running {
 /// them is [`its_own`]'s.
 fn answered(
     mut record: record::Record,
-    told: &[String],
+    (told, whole): (&[String], usize),
     better: Option<&String>,
     cause: Cause,
     cause_id: &Option<String>,
 ) -> Result<record::Record, Refused> {
-    let started_by_a_line =
-        about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
+    let started_by_a_line = about((told, whole), cause, cause_id, &record.answers.listening)
+        .or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
         // Work beside a line is that line's, whether or not it says so, and so is a look-up.
         if matches!(action.kind, record::Kind::Task | record::Kind::Search) {
@@ -8723,13 +8737,13 @@ fn answered(
 /// none named, the one that started the step, or else the newest its moment told. None when it told
 /// none.
 fn about(
-    told: &[String],
+    (told, whole): (&[String], usize),
     cause: Cause,
     cause_id: &Option<String>,
     listening: &str,
 ) -> Option<String> {
     let named = match listened(&format!("listening: {listening}\n")) {
-        Some(Listened::ForMe(named)) => ForMe::of(told, &named).newest(),
+        Some(Listened::ForMe(named)) => ForMe::of(told, whole, &named).newest(),
         _ => None,
     };
     named.or_else(|| match (cause, cause_id) {
@@ -8910,11 +8924,11 @@ pub fn listened(text: &str) -> Option<Listened> {
 struct ForMe<'a>(Vec<&'a String>);
 
 impl<'a> ForMe<'a> {
-    fn of(told: &'a [String], named: &[usize]) -> Self {
+    fn of(told: &'a [String], whole: usize, named: &[usize]) -> Self {
         Self(match told {
             [only] => vec![only],
             _ => {
-                let shown = &told[told.len().saturating_sub(MOST_PER_MOMENT)..];
+                let shown = &told[told.len().saturating_sub(whole)..];
                 shown
                     .iter()
                     .enumerate()
@@ -8938,6 +8952,15 @@ mod stream_state {
     use super::*;
     use pai_mind::model::Scripted;
     use serde_json::json;
+
+    /// "for me (2): ..." is the second of the lines that were numbered: of all twenty gathered alone, or of the newest twelve.
+    #[test]
+    fn a_number_means_the_line_it_stood_at() {
+        let told: Vec<String> = (1..=20).map(|n| format!("l-{n}")).collect();
+        let is = |whole: usize| about((&told, whole), Cause::Clock, &None, "for me (2): a bus");
+        assert_eq!(is(KEPT_UNTOLD).as_deref(), Some("l-2"));
+        assert_eq!(is(MOST_PER_MOMENT).as_deref(), Some("l-10"));
+    }
 
     /// By a step of 9:00:30: its own minute, the same morning, the day before on either side of midnight, and further back.
     #[test]
