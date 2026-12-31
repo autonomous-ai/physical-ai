@@ -57,9 +57,10 @@ pub struct Person {
     ways: Vec<Way>,
     unlike_s: f32,
     at_us: Option<u64>,
-    /// The way they sit; and another of the known ones that they have begun to, for how long.
+    /// The way they sit, and for how long they haven't been as that, moving or not: who does a thing again moves as much as the first time, and that counts for a new way too. Only the time in
+    /// that one other way found 9 of 32 deeds a second time, this 27 (core-loop-m2 on #13392).
     now: u64,
-    other: Option<(u64, f32)>,
+    away_s: f32,
     numbers: u64,
 }
 
@@ -97,14 +98,14 @@ impl Person {
         if since_s > GAP_S {
             since_s = 0.0;
             self.unlike_s = 0.0;
-            self.other = self.other.map(|(other, _)| (other, 0.0));
+            self.away_s = 0.0;
         }
         if self.ways.is_empty() {
             self.remembers(at_us, way);
             return Some(Sits::First);
         }
         let Some(as_was) = self.is_as(&way) else {
-            self.other = None;
+            self.away_s += since_s;
             self.unlike_s += since_s;
             if self.unlike_s < REST_S {
                 return None;
@@ -117,18 +118,14 @@ impl Person {
         self.ways[as_was].seen_us = at_us;
         let number = self.ways[as_was].number;
         if number == self.now {
-            self.other = None;
+            self.away_s = 0.0;
             return None;
         }
-        let rests_s = match self.other {
-            Some((other, rests_s)) if other == number => rests_s + since_s,
-            _ => 0.0,
-        };
-        self.other = Some((number, rests_s));
-        if rests_s < REST_S {
+        self.away_s += since_s;
+        if self.away_s < REST_S {
             return None;
         }
-        (self.now, self.other) = (number, None);
+        (self.now, self.away_s) = (number, 0.0);
         Some(Sits::Back)
     }
 
@@ -159,7 +156,7 @@ impl Person {
     fn remembers(&mut self, at_us: u64, mut way: Way) {
         self.numbers += 1;
         (way.number, way.seen_us) = (self.numbers, at_us);
-        (self.now, self.other) = (way.number, None);
+        (self.now, self.away_s) = (way.number, 0.0);
         self.ways.push(way);
         if self.ways.len() > KEEP {
             let longest = (0..self.ways.len()).min_by_key(|at| self.ways[*at].seen_us);
@@ -366,6 +363,18 @@ mod tests {
         let new = new.count();
         assert!(new >= 7, "{new} of 20");
         assert_eq!(them.is_as(&Way::of(&sits(7), 0.5)), Some(7));
+    }
+
+    /// They take the phone again and move while they do: from when they left off counts, not from when they hold it as they did.
+    #[test]
+    fn who_moves_into_a_known_way_is_back_too() {
+        let (mut them, mut second) = (Person::default(), 0);
+        let (one, two) = (sits(0), sits(1));
+        says(&mut them, &mut second, &one, 3);
+        assert_eq!(says(&mut them, &mut second, &two, 4), [Sits::New]);
+        says(&mut them, &mut second, &one, 4);
+        assert_eq!(says(&mut them, &mut second, &sits(2), 2), [], "on the way");
+        assert_eq!(says(&mut them, &mut second, &two, 1), [Sits::Back]);
     }
 
     /// Two ways so much alike that both fit, and one picture that fitted only the other: they sit as they sat.
