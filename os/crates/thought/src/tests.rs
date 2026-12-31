@@ -1569,13 +1569,13 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
     for n in 0..8_u64 {
         let at_us = (1 + 3 * n) * MINUTE;
         let said = crate::stream::Said {
-            answers: (n == 1).then(|| "line-1".into()),
+            answers: None,
             at_us,
             text: format!("remark {n}"),
             cut: false,
             heard: None,
             ask: None,
-            own: n != 2,
+            own: true,
             due: false,
         };
         let fresh = Fresh {
@@ -1607,17 +1607,6 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
         "{page}"
     );
     assert!(!page.contains("remark 4"), "{page}");
-    // Of what it said there its own remarks stay word for word: no answer, and nothing that a skill had it say.
-    let system = stream.conversation().ask(&[], "now").messages[0]["content"].clone();
-    let (_, said) = system
-        .as_str()
-        .unwrap()
-        .split_once("\n\nWhat you said")
-        .unwrap();
-    assert_eq!(
-        said,
-        " by yourself in that time, word for word, oldest first:\n- 10:01 on Monday: \"remark 0\"\n- 10:10 on Monday: \"remark 3\""
-    );
 }
 
 /// Entries in which nothing happened leave the text without a question and without a line on the page.

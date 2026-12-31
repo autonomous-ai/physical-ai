@@ -860,8 +860,7 @@ oldest entry lies twenty minutes back, a second call writes the page's next piec
 4 at once, and the newest 4 always stay. The same when the history passes 24,000 characters: then it takes all but the
 newest 4 entries, what happened in them included. Entries in which nothing happened
 leave without a question and without a line. It's swapped in at a
-quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. **What the lamp said by itself stands beside it word for word,** a day of it
-(`Page::said`): told in few words, it would say the same again. Answers go on the page alone. A failed
+quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
 the page and the entries since.
 

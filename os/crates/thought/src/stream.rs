@@ -74,8 +74,6 @@ pub const LONG_CHARS: usize = 24_000;
 pub const KEEP_EXCHANGES: usize = 4;
 /// How far back a thought is told everything as it was. What is older goes on the page once the oldest lies twice as far back, so that one call takes ten minutes at once.
 pub const WHOLE_US: u64 = 10 * 60 * 1_000_000;
-/// How long what it said by itself stays word for word beside the page: a day.
-const SAID_US: u64 = 24 * 60 * 60 * 1_000_000;
 /// The most lines, events or frames one moment carries; older ones are counted, not told.
 pub const MOST_PER_MOMENT: usize = 12;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
@@ -1643,8 +1641,6 @@ const DRAWN: usize = 6;
 struct Page {
     /// The oldest first, and so those drawn together the most often first.
     pieces: Vec<PagePiece>,
-    /// What the lamp said by itself in that time, a day of it, with when: on the host's clock and in words. The pieces tell of it in few words, and it would say the same again.
-    said: Vec<(u64, String, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -1694,19 +1690,8 @@ impl Page {
     }
 
     fn told(&self) -> String {
-        let mut told = format!(
-            "Your page of what was, oldest first:\n{}",
-            Self::lines(&self.pieces)
-        );
-        if !self.said.is_empty() {
-            told.push_str(
-                "\n\nWhat you said by yourself in that time, word for word, oldest first:",
-            );
-        }
-        for (_, when, words) in &self.said {
-            told.push_str(&format!("\n- {when}: \"{}\"", quoted(words)));
-        }
-        told
+        let pieces = Self::lines(&self.pieces);
+        format!("Your page of what was, oldest first:\n{pieces}")
     }
 
     /// Where the oldest [`DRAWN`] pieces stand that are due to be drawn together: of the kind there are [`PIECES_STAND`] of.
@@ -8569,27 +8554,6 @@ impl Stream {
         told
     }
 
-    /// What the lamp said by itself in the first `older` entries: no answer to anybody, nor what a skill or a computer had it say.
-    fn said_by_itself(&self, older: usize) -> Vec<(u64, String, String)> {
-        let mut after_us = None;
-        let mut all = Vec::new();
-        for entry in self.conversation.history.iter().take(older) {
-            let its = |past: &&Happening| {
-                past.came_us <= entry.until_us && after_us.is_none_or(|after| past.came_us > after)
-            };
-            all.extend(
-                (self.past.iter().filter(its)).filter_map(|past| match &past.what {
-                    What::Said(said) if said.own && said.answers.is_none() => {
-                        Some((said.at_us, entry.when.1.clone(), said.text.clone()))
-                    }
-                    _ => None,
-                }),
-            );
-            after_us = Some(entry.until_us);
-        }
-        all
-    }
-
     /// How many of the oldest exchanges go on the page now: all but the newest [`KEEP_EXCHANGES`] of a history that is too long, or those from before the last [`WHOLE_US`]. Where thoughts are rare
     /// they wait until there are as many as stay, or each new one would have a page written.
     fn go_on_the_page(&self, now_us: u64) -> usize {
@@ -8630,12 +8594,7 @@ impl Stream {
                     let until_us = (older.checked_sub(1))
                         .and_then(|last| self.conversation.history.get(last))
                         .map(|entry| entry.until_us);
-                    let said = self.said_by_itself(older);
                     self.conversation.swap(text, older);
-                    if let Some(page) = &mut self.conversation.summary {
-                        page.said.extend(said);
-                        (page.said).retain(|(at_us, ..)| at_us.saturating_add(SAID_US) > now_us);
-                    }
                     if let Some(until_us) = until_us {
                         self.paged(until_us);
                     }
