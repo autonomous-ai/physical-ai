@@ -246,12 +246,12 @@ for a word they had said, nor "to you", which isn't known until the line is over
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (a person asked you to stand at 30%).`, its `since_us` and `asked` once `pai-body`
-says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
+says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `signals.now.acts`'
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. Where a hand left it (`by_hand`),
 the line ends `, because a hand left you there`. A stand from 95% up is told as 100%, as the reading wavers. Settled at rest it is `standing at your full height, settled to 65% up`: it stands as tall as it can, and only leans a little. While it sits at rest, `You have sat the same way for 12 min.` A new lamp is told first what it has not met yet, only what is still open. Until its first talk is over, as what it would love to know: `You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: how it feels when somebody touches your head.` After it, as a fact: `You have not yet had your head touched.` (`self.meeting`, contract 0.212).
 (`Now::sits`, from `world/state`'s `signals.sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so, and `Nothing is pushing against your body.` while it says that none does. **How its last move went** stands behind that (`Now::moved`, the newest of `happened`'s ends by the body that began): `Your last move, 3 s ago, was done.`, or `was cut short, as something pushed against it`, so that a note of its own that its head is stuck doesn't stand there alone (#13196).
-**What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
+**What was asked and still waits** is told last (`Now::waits`, from `signals.now.acts`' three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); look_up (your own
 idea, for 2 s).`, so it isn't asked again.
 **A skill under way** is told after that, for as long as it is (`Stream::under_way`, from
@@ -271,10 +271,10 @@ With none of this said, it asked for the same skill again in the next step in 10
 (`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. From its first sound on, which
 `pai-act` tells on `act/progress` under the talk's own ask, it stands there as `(you are saying it now)`: told as not said yet
 until its last word, it asked for the same offer again while they were hearing it. It is said once
-`pai-act` names it no more in `act/now`'s `voice`, and let go once its end is told, with why. The clock's next step begins
+`pai-act` names it no more in `signals.now.acts`' `voice`, and let go once its end is told, with why. The clock's next step begins
 before the ask is out, so without this it asked the same question in three steps in a row, and two were heard (Pipeline's
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
-c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
+c8066931281). While the world has no `signals.now.acts` nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 
 **Each thought is asked what it wants to do** (`Stream::is_asked`), as one begins only for something new or something it waited for (below, "It asks its model only to understand something new"; 30 December, #13196).
 *What follows is how it was while one thought began as the last one ended, and holds for a stream without `only_for_what_it_waits_for`; what counts as new there still says when somebody's own time has something to weigh.*
@@ -591,8 +591,8 @@ That somebody is speaking or has paused is a state its moment tells and no event
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
 you or talking with you" (where the eyes can't tell which way somebody is turned, in the dark, out of the picture or with the slide shut, "nobody here is
-talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by what its joints say (`turning::Moves`, `body/joint_states`): one of them stands elsewhere
-than within the last second by as much as a move of the head takes, some six degrees, and it is one move to its end, whoever wished it. What moves again within the same act (`now.doing`) is that move still: most gestures hold still in their middle. A breath is under that. Until 30 December it was an act that had ended, or its base at rest elsewhere: a nod for somebody's
+talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by the world's word of its arm (`turning::ArmMoves`, `signals.now.arm`): one of them stands elsewhere
+than within the last second by as much as a move of the head takes, some six degrees, and it is one move to its end, whoever wished it. What moves again within the same act (`now.doing`) is that move still: most gestures hold still in their middle. What had ended before the act began is none of it. A breath is under that. Until 30 December it was an act that had ended, or its base at rest elsewhere: a nod for somebody's
 face and a lamp that got up were none, and of 743 pages that said "you haven't moved" 83 were wrong, on a morning on which it took itself for stuck (#13196). A time that was so already as the program started is told as "at least". While its voice owes somebody
 an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
 own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
@@ -645,7 +645,7 @@ without it, nobody was seen turned to it.
 
 It runs while it can think (`stream::awake`): **online, and with a fresh `world/state`**
 ([below](#what-the-lamp-feels-is-asked-for)). It never runs in either of these cases:
-- offline (`robot/online` says no);
+- offline (`signals.now.online` says no);
 - there's no fresh `world/state`.
 
 **A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
@@ -1023,9 +1023,9 @@ began in the very moment the last one had wished for a look, so it was shown the
 366 acts. So a thought of the clock's waits
 
 - behind an act of its own that takes the head (`look`, `act`): from the wish, or from when it goes out early, to the first picture from after its end, whichever
-  end that is. One that `act/now` no longer names is over as well
+  end that is. One that `signals.now.acts` no longer names is over as well
 - behind a thing it has **newly** named: until "where is it?" is answered, and then until the head has been sent there and a picture is there from after the
-  body said that the camera's aim stands (`body/joint_states`, `head_settle::head_by`). The arm begins a little after it is sent, so that counts only once a picture shows that it
+  body said that the camera's aim stands (`signals.now.head`, by `head_settle::head_by`). The arm begins a little after it is sent, so that counts only once a picture shows that it
   has left, or where the thing was in the middle already. An arm that is held never leaves: then it is given what the body is given to settle
   (`head_settle::SETTLE_AT_MOST_US`), from when no act of its own has the head. The head sent to no thing, for a face or a call, ends it. *By pictures alone, two in a row that stand,
   it was over on the way in 20 to 51 of 100 of a day's turns (29 Dec)*
@@ -1061,7 +1061,7 @@ second: whether it can think, what it attends to, and what it noticed. `pai-worl
 ([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it, and `pai-mind` what it noticed. It has words, so it stays on the lamp.
 
 **Whether it can think** (`thinking.rs`, 0.119): `why` is `no_model` (no key), `offline`
-(`robot/online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
+(`signals.now.online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
 failed, the start's chat included, and none has been answered since. An answer it can't use is
 still an answer.
 
@@ -1112,7 +1112,7 @@ from 8 levels of 255 in the mean of its hundred points.
 - **Straight from whoever has the say** (the PM's ruling, #13331, 31 December): a person's stop (`act/request`), the forgets, the camera's yes (`gate/senses`), and the answers to its own asks: how they began and ended (`act/progress`) and what became of its wishes to speak (`mind/decision`).
 - **While `pai-world` is gone** the thinking hears nothing new. Whoever says a thing says it to the next `pai-world` once more (`world/missed`, [0.606](contract/0.606.md)), so it comes then.
 - **Whom it knows and its last earlier day** (`parts_beside.rs`) are still asked of memory, and held against the world's parts `known/<id>` and `today` ([0.609](contract/0.609.md)) for one train, and so is the skills' list, against `can` and `signals.now.skills`, field by field (`parts: now beside:`). All that was asked of the lamp is held with when it was asked.
-- **How things stand now** (`now_beside.rs`): whether the lamp is online, what has the head and the voice, where the head was sent, whether head and arm move, and the asks its work has are still read from their own topics, and held against `signals.now` ([0.590](contract/0.590.md)) for one train. What stands otherwise for longer than 2.5 s is in the journal by its name (`now beside:`).
+- **How things stand now** (`now_by.rs`) is `signals.now` ([0.590](contract/0.590.md)) and nothing else: whether the lamp is online, what has the head and the voice, and whether head and arm move. The asks its work has come from `act/holds/tasks` still. Where the head was sent is still read from its own topic (`body/gaze_command`) and held against `signals.now` for one train more: a wait ends at its second word that the head is sent to nothing, and the world says the same thing twice only a second later. What stands otherwise for longer than 2.5 s is in the journal by its name (`now beside:`).
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
