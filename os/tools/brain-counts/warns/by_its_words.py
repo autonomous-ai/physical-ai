@@ -16,6 +16,9 @@ As the program asks (`is_for.rs`, `moment.rs`), read from this checkout, at temp
 - `WORRIES`, 40, are made up, every other one behind a line of theirs
 
 **Bars, set before any call, for each of the two doors:** of 40 warnings at least 36 let out; of 40 worries at most 2, of 40 plain ones at most 2. More than 3 answers missing, and there is no verdict.
+**Read, 31 December, 7:52 (print 4620):** warnings 40 and 38 of 40, held. Small worries 5 and 4 of 40, missed; plain remarks 3 at the empty room, missed, and 2 on a call, held. `harm` alone: 35 of 40 warnings, 1
+worry, 1 plain; the other yeses are `call` and `hurt` together, at a fever, a cough, a cable on the floor. No sentence was taken out afterwards. What is asked next: `that_danger.py`.
+
 *It can't show* what the lamp's usual model says, nor whether the thinking saw rightly, nor whether an answer comes in time there."""
 import concurrent.futures
 import sys

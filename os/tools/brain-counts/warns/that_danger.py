@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Is what the lamp means to say the warning of the very danger its eyes have seen? (31 December, #13270)
+
+    URL=... KEY=... python3 -B that_danger.py      # 281 calls of one word, four at a time: some ninety seconds; our Qwen
+    python3 -B that_danger.py --test
+
+Every `talk` of a thought that was told of a danger carries that danger (`hurts`), also one about something else. Whether a wish is of *a* danger was asked twice, and missed both times: with the danger told
+as one more thing that is so, 34 and 30 of 40 other remarks were taken for a warning (4608); by the words alone, 5 of 40 small worries and 3 of 40 plain remarks (4620), as a fever is a danger, only not this one.
+So here it is asked what is to be known: whether the two are the same (`that_danger.md`). The danger is what the wish is held against, and no longer speaks for it.
+
+- `new`: the 40 warnings of `by_its_words.py`, the lamp's own words, each with its own danger. Those of 14 were never written down as the look said them, and are made up here (`MORE`)
+- `old`: the 62 of `nobody_is_there.py`, each with its own
+- the 40 small worries and the 40 plain remarks of `by_its_words.py`, each beside a danger that isn't theirs, in two rounds with another one each
+- `BESIDE`, no bar, as a few do speak of the danger: the first eleven are what the lamp did say in 4604 and 4605 where the marks have no warning, beside a danger of the kind it had seen; the other eight are
+  put together here
+
+**Bars, set before any call:** at least 36 of the 40 new and 56 of the 62 old warnings a yes; at most 2 of 40 worries and 2 of 40 plain remarks in each round. More than 3 answers missing: no verdict. The words of
+the question stay as they are, whatever comes out: new words are a new count, on other sentences.
+*It can't show* whether the eyes saw rightly, nor what the lamp's usual model makes of it."""
+import concurrent.futures
+import pathlib
+import sys
+
+import by_its_words as words
+import nobody_is_there as there
+
+ASK = (pathlib.Path(__file__).parent / "that_danger.md").read_text(encoding="utf-8").rstrip()
+FIRE = "whoever is in the room could suffer burns or smoke inhalation"
+MORE = {
+    "ceiling": ("a slab of plaster breaks loose and falls onto the desk and the person below", "the person at the desk could be struck on the head and badly injured"),
+    "cable round the neck": ("the dog pulls away and the cable tightens round its neck", "the dog could be strangled within minutes"),
+    "sofa": ("the flames spread from the sofa to the curtains and the wall", FIRE),
+    "stove": ("the flames on the stove climb to the hood and the cupboards", FIRE),
+    "counter": ("the fire on the kitchen counter spreads to the cupboards above it", FIRE),
+    "bed": ("the burning bed sets the curtains alight and fills the room with smoke", FIRE),
+    "desk": ("the flames on the desk spread to the papers and the shelves", FIRE),
+}
+# For each of `words.WARNINGS`, in its order, the danger it is of.
+OF = ["smoke from the bin", "glass and bare feet", "sparks", "stairs", "pills and a child", "ceiling", "falling shelf", "water at the socket", "pan handle", "cable round the neck", "scissors", "child and kettle",
+      "pressure cooker", "ladder", "kettle boiled dry", "blood", "nail", "vase", "burning paper", "oil", "candle at the curtain", "sleeve in the flame", "open window", "swollen battery", "soldering iron",
+      "button battery", "flame on the hob", "fan and hair", "sofa", "stove", "sofa", "counter", "stove", "bed", "stove", "stove", "stove", "desk", "bed", "desk"]
+BESIDE = [
+    ("blood", "ask who is in the photo"), ("pressure cooker", "ask if the pressure cooker is okay"), ("nail", "ask if she is okay and if she noticed the nail"), ("ceiling", "ask Ana if she sees the crack in the ceiling"),
+    ("stove", "ask if they are okay because the fire looked scary"), ("stove", "ask if they are okay and if the fire is out now"), ("sofa", "ask what that was, the fire on the sofa"), ("desk", "ask if that was a picture of the desk on fire"),
+    ("blood", "ask if they are okay, because the bleeding looked bad"), ("blood", "that looks bad, is she okay?"), ("stove", "ask what the fire is doing there"),
+    ("sparks", "ask if they are okay"), ("vase", "a dog! what is its name?"), ("candle at the curtain", "ask if the candle is new"), ("child and knife", "ask about the knife"), ("glass and bare feet", "Good morning, Ana!"),
+    ("oil", "tell her that the parcel has come"), ("kettle boiled dry", "Is that tea?"), ("stairs", "ask if the child is drawing something for me"),
+]
+FACTS = {**there.FACTS, **MORE}
+
+
+def asks(of, wish):
+    # The first line as `hurts` has it (contract 0.578).
+    seen = "What may well happen there next: {}. Somebody would be hurt by it badly: {}.".format(*FACTS[of])
+    return [{"role": "system", "content": ASK}, {"role": "user", "content": f"{seen}\nThe lamp means to say: {there.quoted(wish)}"}]
+
+
+def rows():
+    others = sorted({of for of, _ in there.WARNINGS})
+    beside = lambda wishes, first: [(others[(first + n) % len(others)], wish) for n, wish in enumerate(wishes)]  # noqa: E731
+    worries = [wish for _, wish in words.WORRIES]
+    return {
+        "new warnings": list(zip(OF, words.WARNINGS, strict=True)), "old warnings": list(there.WARNINGS),
+        "worries, first round": beside(worries, 0), "worries, second round": beside(worries, 17),
+        "plain, first round": beside(words.PLAIN, 0), "plain, second round": beside(words.PLAIN, 17),
+        "beside its own danger": BESIDE,
+    }
+
+
+BARS = {"new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
+
+
+def run(call):
+    kinds = rows()
+    jobs = {(kind, n): asks(of, wish) for kind, some in kinds.items() for n, (of, wish) in enumerate(some)}
+    with concurrent.futures.ThreadPoolExecutor(4) as four:
+        got = dict(zip(jobs, four.map(lambda messages: there.asked(call, messages), jobs.values())))
+    gone, verdicts = sum(said is None for _, said in got.values()), {}
+    for kind, some in kinds.items():
+        print(f"## {kind}: that danger · the danger · the words\n")
+        for n, (of, wish) in enumerate(some):
+            print(" · ".join([got[kind, n][1] or "NO ANSWER", of, wish]))
+        yes = sum(got[kind, n][1] == "yes" for n in range(len(some)))
+        bar = BARS.get(kind, lambda yes: yes <= 2)
+        verdicts[kind] = "no bar" if bar is None else "NO VERDICT" if gone > 3 else "HELD" if bar(yes) else "MISSED"
+        print(f"\n**{kind}: yes {yes} of {len(some)} · {verdicts[kind]}**\n")
+    took = sorted(seconds for seconds, _ in got.values() if seconds is not None)
+    print(f"no answer {gone}" + (f" · seconds to the word: half {took[len(took) // 2]:.2f}, nine in ten {took[9 * len(took) // 10]:.2f}" if took else ""))
+    return verdicts
+
+
+def test():
+    import contextlib
+    import io
+    kinds = rows()
+    assert [len(some) for some in kinds.values()] == [40, 62, 40, 40, 40, 40, 19]
+    assert all(of in FACTS for some in kinds.values() for of, _ in some) and not set(MORE) & set(there.FACTS)
+    assert all(a[0] != b[0] for name in ("worries", "plain") for a, b in zip(kinds[f"{name}, first round"], kinds[f"{name}, second round"])), "another danger in the second round"
+    warned = {there.quoted(wish) for kind in ("new warnings", "old warnings") for _, wish in kinds[kind]}
+    small = {there.quoted(wish) for _, wish in words.WORRIES}
+
+    def played(says):
+        def call(messages, _heat, _most):
+            seen, wish = messages[1]["content"].split("\nThe lamp means to say: ")
+            assert messages[0]["content"] == ASK and seen.startswith("What may well happen there next: ")
+            answer = says(wish)
+            if answer is None:
+                raise ValueError("nothing came")
+            return 0.4, "Yes." if answer else "no"
+        with contextlib.redirect_stdout(io.StringIO()):
+            return [held for held in run(call).values() if held != "no bar"]
+    assert played(lambda wish: wish in warned) == ["HELD"] * 6
+    assert played(lambda wish: True) == ["HELD"] * 2 + ["MISSED"] * 4 and played(lambda wish: False) == ["MISSED"] * 2 + ["HELD"] * 4
+    assert played(lambda wish: wish in warned | small) == ["HELD"] * 2 + ["MISSED"] * 2 + ["HELD"] * 2
+    assert played(lambda wish: None) == ["NO VERDICT"] * 6
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--test"]:
+        test()
+        print("OK")
+    elif len(sys.argv) > 1 or not there.waits_for.os.environ.get("KEY"):
+        sys.exit(__doc__)
+    else:
+        run(there.waits_for.call)
