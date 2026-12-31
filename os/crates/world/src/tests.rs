@@ -60,6 +60,7 @@ fn state(voice: Voice) -> VoiceState {
 
 fn reply(text: &str, request: u64) -> SaidLine {
     SaidLine {
+        withheld: None,
         private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
@@ -76,6 +77,7 @@ fn reply(text: &str, request: u64) -> SaidLine {
 
 fn fixed(text: &str) -> SaidLine {
     SaidLine {
+        withheld: None,
         private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
@@ -273,6 +275,7 @@ fn a_spoken_ask_counts_in_either_order_and_only_its_own_samples() {
         let mut world = World::new();
         world.voice_state(&state(Voice::Resting), T0);
         let line = SaidLine {
+            withheld: None,
             ask: Some("a-1".into()),
             ..fixed("Dinner is ready.")
         };
@@ -423,6 +426,7 @@ fn who_looks_at_the_lamp_goes_by_their_eyes_else_by_their_head() {
 fn the_words_after_a_reminder_are_not_a_reminder() {
     let mut world = World::new();
     let mut line = SaidLine {
+        withheld: None,
         source: LineSource::Reply,
         own: Some(pai_msgs::OwnLine::Reminder),
         ..fixed("Time to drink some water.")
@@ -452,6 +456,7 @@ fn a_reminder_said_opens_the_window_for_a_reply() {
     world.faces(&faces(vec![face("f1", true)]), T0);
     world.voice_state(&state(Voice::Speaking), T0 + S);
     let reminder = SaidLine {
+        withheld: None,
         own: Some(pai_msgs::OwnLine::Reminder),
         ..fixed("Time to drink some water.")
     };
@@ -1043,6 +1048,7 @@ fn a_private_read_is_a_spoken_turn_with_the_skill_but_no_account_words() {
         let mut world = World::new();
         world.voice_state(&state(Voice::Resting), T0);
         let line = SaidLine {
+            withheld: None,
             ask: Some("a-1".into()),
             private_read: true,
             app: Some("morning-mail".into()),
@@ -1080,6 +1086,7 @@ fn an_empty_sound_is_not_a_private_read() {
     let mut world = World::new();
     world.line(
         &SaidLine {
+            withheld: None,
             ask: Some("a-2".into()),
             app: Some("chime".into()),
             by: LineBy::Skill,
@@ -1361,12 +1368,15 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
     .unwrap();
     let mut words = reply("It is noon.", 1);
     (words.request, words.ask) = (None, Some("a-1".to_owned()));
+    let better = serde_json::json!({"line": "l-7", "final": true, "called": {"open": false},
+        "start_us": T0, "words": "what time is it now", "opened": "person", "again": "better"});
     let said = [
         (
             HearingLine::TOPIC,
             T0 + S,
             serde_json::to_value(heard("what time is it", true, 7)),
         ),
+        (HearingLine::TOPIC, T0 + S + 1, Ok(better)),
         (SaidLine::TOPIC, T0 + 2 * S, serde_json::to_value(words)),
         (
             ActProgress::TOPIC,
@@ -1407,6 +1417,68 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
             (Kind::Said, "a-1", T0 + 2 * S),
             (Kind::Outcome, "s-1", T0 + 3 * S),
         ];
-        assert_eq!(told, wanted, "told again: {again}");
+        let heard: Vec<_> = (told.iter())
+            .filter(|told| told.0 != Kind::PutRight)
+            .copied()
+            .collect();
+        assert_eq!(heard, wanted, "told again: {again}");
+        let words = list.entries[0].heard.as_ref().unwrap().words.as_deref();
+        assert_eq!(words, Some("what time is it now"), "the better ones");
+    }
+}
+
+/// A sign-in's code said while this program was gone stands in the list withheld, in whichever order it is told of it.
+#[test]
+fn what_is_missed_stays_withheld() {
+    use pai_msgs::{MindDecision, Missed, memory_record::Withheld};
+    let line = |ask: &str, withheld| {
+        let mut line = reply("The code is 4 4 1.", 1);
+        (line.request, line.ask, line.withheld) = (None, Some(ask.to_owned()), withheld);
+        serde_json::to_value(line).unwrap()
+    };
+    let decision = serde_json::json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "acts": [], "said": true,
+        "says": ["by-the-mind"], "withheld": "sign_in"});
+    let mut told = [
+        (
+            SaidLine::TOPIC,
+            T0 + 4 * S,
+            line("by-itself", Some(Withheld::SignIn)),
+        ),
+        (SaidLine::TOPIC, T0 + 4 * S, line("by-the-mind", None)),
+        (MindDecision::TOPIC, T0 + 3 * S, decision),
+    ];
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    for turned in [false, true] {
+        let mut world = World::new();
+        for (topic, at_us, body) in &told {
+            let missed = Missed {
+                topic: (*topic).to_owned(),
+                at_us: *at_us,
+                body: body.clone(),
+            };
+            let missed = serde_json::to_value(missed).unwrap();
+            let missed = message(Missed::TOPIC, Missed::TYPE, T0 + 9 * S, missed);
+            feed(
+                &mut world,
+                Input::Missed,
+                &missed,
+                clock,
+                &mut Counts::default(),
+            );
+        }
+        let mut said: Vec<_> = (world.happened().entries.iter())
+            .filter_map(|told| Some((told.r#ref.clone()?, told.said.as_ref()?.withheld)))
+            .collect();
+        said.sort_by(|a, b| a.0.cmp(&b.0));
+        let sign_in = Some(Withheld::SignIn);
+        let wanted = [
+            ("by-itself".to_owned(), sign_in),
+            ("by-the-mind".to_owned(), sign_in),
+        ];
+        assert_eq!(said, wanted, "the other way round: {turned}");
+        told.reverse();
     }
 }

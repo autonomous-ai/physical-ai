@@ -468,6 +468,7 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         // Told by the look that found it, to the thinking itself.
         Input::ForgetMark => Err("that something was forgotten, and never what"),
         Input::Found | Input::LookedAt => Err("what its own looks found, and where"),
+        Input::Missed => Err("what others said on their own topics while it was gone"),
         // For the programs, as they were said (contract 0.590): none of it is of the room.
         Input::Online
         | Input::Paused
