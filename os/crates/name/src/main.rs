@@ -10,6 +10,7 @@ use pai_name::{
     own,
     quiet::{self, Loudness, Quiet},
     said::{GAP, Hearings, Telling},
+    told::{Leads, News, Tells},
 };
 use std::{
     io::{self, Write},
@@ -269,7 +270,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         },
         bus.root().display(),
     ));
-    // The pair beside: it is given what this hears, and never waited for.
+    // The pair beside: it is given what this hears, and never waited for. While it hears, the name is told by it. The models here go
+    // on all the same, so that they hear at once where it rests; what they hear meanwhile is told where the pair hears nothing.
     let pair = arguments.pair.clone().map(|(models, runtime, threads)| {
         let bus = bus.root().to_owned();
         beside::start(
@@ -282,6 +284,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             log,
         )
     });
+    let (mut leads, mut tells, mut from_pair) = (Leads::default(), Tells::default(), Vec::new());
     let mut telling = Telling::new(arguments.least);
     // Whatever the switches are: a missed call shows how near it came.
     let mut under_bars = UnderBars::new(arguments.least);
@@ -330,7 +333,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         let made = now.checked_sub(behind).unwrap_or(now);
         if let (Some(pair), Some(message)) = (&pair, &message) {
-            let _ = pair.try_send(message.into());
+            let _ = pair.give.try_send(message.into());
         }
         for notice in sound.notices() {
             match notice {
@@ -353,6 +356,53 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         };
         // In the order they came: a late batch can contain more than one call.
         let mut news: Vec<NameHeard> = Vec::new();
+        for told in pair.iter().flat_map(|pair| pair.told.try_iter()) {
+            leads.told(told, now, at_us(now), &mut from_pair);
+        }
+        leads.tick(now, at_us(now), &mut from_pair);
+        for of_pair in from_pair.drain(..) {
+            match of_pair {
+                News::Name(name) | News::Half(name) => {
+                    let _ = heard.publish_json(at_us(now), &name);
+                    if name.rising || name.score == 0.0 {
+                        continue;
+                    }
+                    if sleeps {
+                        slept.heard(&name, at_us(now));
+                    }
+                    total_heard += 1;
+                    let what = match (&of_pair, name.greeted) {
+                        (News::Half(_), _) => {
+                            "told of today's ear as half sure, the pair didn't hear it"
+                        }
+                        (_, None) => "told of today's ear, the pair rests",
+                        (_, Some(_)) => "heard its name",
+                    };
+                    let by = if name.greeted.is_some() {
+                        "pair"
+                    } else {
+                        "ear"
+                    };
+                    log(&format!(
+                        "{what}: score={:.3} began_ms_ago={} by={by}",
+                        name.score, name.ago_ms,
+                    ));
+                }
+                News::Begins | News::Ends => {
+                    log(match of_pair {
+                        News::Begins => {
+                            "the pair hears the name from here on, the ear goes on beside it"
+                        }
+                        _ => "the ear hears the name by itself again",
+                    });
+                    // One hearing at a time on the topic: what the ear has told the beginning of is ended first. What it hears as the
+                    // pair rests goes on.
+                    if matches!(of_pair, News::Begins) {
+                        telling.cut(made, &mut news);
+                    }
+                }
+            }
+        }
         if let Some(message) = message
             && failed.is_none()
         {
@@ -438,7 +488,11 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 hearing = None;
             }
             let own = its_own(&name);
-            if !own {
+            let told = tells.this(!name.rising, leads.is_on());
+            if !own && !told && !name.rising {
+                leads.beside(name, at_us(now), &mut from_pair);
+            }
+            if !own && told {
                 let _ = heard.publish_json(at_us(now), &name);
                 if sleeps {
                     slept.heard(&name, at_us(now));
@@ -451,11 +505,17 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 log(&format!("its own name: score={:.3}", name.score));
                 continue;
             }
-            total_heard += 1;
+            total_heard += u64::from(told);
             counted.heard += 1;
             log(&format!(
-                "heard its name: score={:.3} began_ms_ago={}",
-                name.score, name.ago_ms,
+                "heard its name: score={:.3} began_ms_ago={}{}",
+                name.score,
+                name.ago_ms,
+                match (&pair, told) {
+                    (None, _) => "",
+                    (_, true) => " by=ear told=yes",
+                    (_, false) => " by=ear told=no",
+                }
             ));
         }
         if now.duration_since(reported) >= Duration::from_millis(950) {
