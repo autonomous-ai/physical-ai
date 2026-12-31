@@ -1249,6 +1249,15 @@ impl Mind {
         }
         let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
+        // What was asked about it until now took its time. Over in the middle, it would end as if the model had failed.
+        if turn.is_forgotten() {
+            let kept = Taken {
+                taken: vec![talk.id.clone()],
+                ..Taken::default()
+            };
+            let why = crate::quiet::FORGOTTEN;
+            return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+        }
         // Who the lamp is stands before its function, as in the talk ([`crate::model::Ask::stays`]).
         let mut who = crate::who_it_is(&self.senses.acts(), self.senses.character().as_deref());
         let stays = who.len();
@@ -1294,15 +1303,6 @@ impl Mind {
         let theirs = crate::lately::has_theirs(&own, &here, world.as_ref(), forgot_us);
         let spoken = spoken_in(theirs, set.as_deref().unwrap_or("en"));
         let ring = matches!(owed, Some(Owed::Plain(_)));
-        // What was asked about it until now took its time. Over in the middle, it would end as if the model had failed.
-        if turn.is_forgotten() {
-            let kept = Taken {
-                taken: vec![talk.id.clone()],
-                ..Taken::default()
-            };
-            let why = crate::quiet::FORGOTTEN;
-            return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
-        }
         let wording = Wording {
             world: world.as_ref(),
             id: &id,
