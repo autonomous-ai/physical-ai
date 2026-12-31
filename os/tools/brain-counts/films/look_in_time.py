@@ -11,8 +11,9 @@ A look at a place without an older picture sees it only as something that stands
 **Late** is from `from` to that picture. *It can't say whether our Qwen would name what the two pictures show, nor how sharp a lamp's own lens is.*"""
 import base64, csv, glob, json, os, re, sys, tempfile  # noqa: E401
 
-KINDS = ("came", "left", "new", "gone", "moved", "changed")
+KINDS = ("came", "left", "new", "gone", "moved", "changed", "unseen")
 AGAINST = {"came": "left", "left": "came", "new": "gone", "gone": "new"}
+STEP = "You think all day in short steps"
 FIRST, AGAIN = "this picture is what you see now. Write down", "the one you last wrote down, and the one you see now"
 WITHIN = (5, 10.4)
 UNIT = {"s": 1, "min": 60, "h": 3600}
@@ -27,10 +28,13 @@ def answers(name, told):
     """`at` is the second from which a look can find it. The first look writes down the room."""
     out = [{"film": name, "at": 0.0, "came": 1.0, "by": "look", "text": "seen: a room"}]
     for one in told:
-        who = {"came": "came, somebody", "left": "left, somebody"}.get(one["kind"], "no")
-        thing = "no" if one["kind"] in ("came", "left") else f"{one['kind']}, {one['what']}"
+        who = {"came": "came, somebody", "left": "left, somebody", "unseen": f"came, {one['what']}"}.get(one["kind"], "no")
+        thing = "no" if one["kind"] in ("came", "left", "unseen") else f"{one['kind']}, {one['what']}"
         at = one["from"] if one["kind"] in ("came", "left") else one["until"]
         out.append({"film": name, "at": at, "came": at + 1, "by": "look", "text": f"changed: yes\nthing: {thing}\nwho: {who}\ndoing: no\nseen: {one['what']}"})
+        if one["kind"] == "unseen":
+            # Somebody of whom no sense knows is looked for twice, and counts if both looks say so.
+            out.append({**out[-1], "when": "The older one was taken"})
     return out
 
 
@@ -70,6 +74,12 @@ def seen(told, found):
     return out
 
 
+def thoughts(rows, film_s, begun_us, words):
+    """When each thought's question went out, in the film's own seconds, and whether it tells of `words`."""
+    pages = (("\n".join(text_of(message.get("content") or "") for message in row["body"]["messages"]), row) for row in rows)
+    return [((row["scene_us"] - begun_us) / 1e6 - film_s, words in page) for page, row in pages if STEP in page and FIRST not in page and AGAIN not in page]
+
+
 def read(played):
     with open(os.path.join(played, "cases.json"), encoding="utf-8") as file:
         case = json.load(file)["cases"][0]
@@ -81,17 +91,23 @@ def read(played):
     told = moments([{**one, "from": word(one["from"]), "until": word(one["until"])} for one in case["moments"]])
     # The scene's clock stands anywhere as the play begins; the first question goes out with the film's first picture, as in `film.py`'s `asks`.
     found = looks(rows, case["film_from_s"], rows[0]["scene_us"])
+    for one in case["moments"]:
+        if one["kind"] == "unseen":
+            asked = thoughts(rows, case["film_from_s"], rows[0]["scene_us"], one["words"][0])
+            of = next((at for at, tells in asked if tells and at >= one["from"]), None)
+            print(f"{case['film']}: " + ("no thought is told of them" if of is None else f"a thought is told of them {of - one['from']:.1f} s behind their coming") + f"; {len(asked)} thoughts in all, {sum(at >= one['from'] for at, _ in asked)} behind it")
     return case["film"], told, found
 
 
 def table(all_of):
     held = [one for _, told, found in all_of for one in seen(told, found)]
     lines = ["| | moments | seen | no picture before | too late | never | within 5 s | within 10.4 s | the middle, s |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
-    for name, kinds in (("somebody comes", ("came",)), ("somebody leaves", ("left",)), ("a thing", KINDS[2:])):
+    for name, kinds in (("somebody comes", ("came",)), ("somebody leaves", ("left",)), ("a thing", KINDS[2:6]), ("somebody no sense knows of", ("unseen",))):
         its = [one for one in held if one["kind"] in kinds]
         late = sorted(one["late"] for one in its if one["how"] in ("seen", "no picture before"))
         count = lambda how: sum(one["how"] == how for one in its)  # noqa: E731
         lines.append(f"| {name} | {len(its)} | {count('seen')} | {count('no picture before')} | {count('too late')} | {count('never')} | " + " | ".join(str(sum(one <= s for one in late)) for s in WITHIN) + f" | {late[len(late) // 2]:.1f} |" if late else f"| {name} | {len(its)} | 0 | 0 | {count('too late')} | {count('never')} | 0 | 0 | |")
+    lines = [line for line in lines if not line.startswith("| somebody no sense knows of | 0 |")]
     n, first = sum(len(found) for _, _, found in all_of), sum(not one["again"] for _, _, found in all_of for one in found)
     return lines + ["", f"{len(all_of)} plays, {n} looks, {first} of them without an older picture"]
 
@@ -109,6 +125,9 @@ def test():
     two = looks([{"scene_us": 25_000_000, **page(AGAIN + " taken 7 s ago, taken 0 s ago")}, {"scene_us": 26_000_000, **page("else")}, {"scene_us": 21_000_000, **page(FIRST)}], 20, 0)
     assert two == [{"at": 5.0, "older": -2.0, "again": True}, {"at": 1.0, "older": None, "again": False}], two
     assert looks([{"scene_us": 190_000_000, **page(AGAIN + " taken 2 min ago, taken 0 s ago")}], 20, 0)[0]["older"] == 50
+    assert thoughts([{"scene_us": 25_000_000, **page(STEP + " in green")}, {"scene_us": 26_000_000, **page(STEP)}, {"scene_us": 27_000_000, **page(FIRST)}], 20, 0, "in green") == [(5.0, True), (6.0, False)]
+    twice = answers("a", moments([{"from": "90", "until": "", "kind": "unseen", "what": "one"}]))[1:]
+    assert [one.get("when") for one in twice] == [None, "The older one was taken"] and "who: came, one" in twice[1]["text"]
     assert table([("a", told, found)])[2].startswith("| somebody comes | 2 | 0 | 0 | 1 | 1 |"), table([("a", told, found)])
     print("ok")
 

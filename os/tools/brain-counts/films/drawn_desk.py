@@ -15,7 +15,12 @@
 - **away-unseen-book:** the head turns away, then the first one puts the book down and goes. *No look has ever seen it.*
 - **away-nothing-new:** nothing is new but them; the desk was understood.
 
+**Two with somebody of whom no sense knows** (Quiet 2 on #13392: "others are at the desk, and somebody comes in backwards or sits down behind them, with no face for the eyes"). Their kind is `unseen`, so that the eyes aren't told; the looks find them.
+- **behind-comes-backwards:** the first one sits there all along, the second one comes in with their back to the lamp and stays.
+- **behind-sits-down:** the second one comes in low at the side and sits down behind the first.
+
 In the others the room is empty for a hundred seconds in between, so that by the world nobody is there any more (sixty). *Drawn: how a real person covers a desk, their shadow, and what our Qwen makes of it, it can't show.*"""
+import csv
 import json
 import pathlib
 import subprocess
@@ -39,19 +44,25 @@ TURNED = 100
 ASIDE = round(TURNED / 360 * 4096 / 760 / 2 * 640)
 # What stands where the head looks then, so that it's no blank wall.
 BESIDE = ["drawbox=x=720:y=90:w=150:h=190:color=0x5b6e52:t=fill", "drawbox=x=960:y=40:w=120:h=260:color=0x8a5f3c:t=fill"]
+# Their back, no skin: (what is drawn, the words to know them by in a thought's question, what the sheet says). They come at `UNSEEN`.
+UNSEEN = 90
+BEHIND = {"behind-comes-backwards": (["drawbox=x=500:y=130:w=90:h=170:color=0x7a3b2e:t=fill", "drawbox=x=520:y=85:w=50:h=50:color=0x2a1d14:t=fill"], "dark red", "somebody with their back to you, in dark red, behind the other one"),
+          "behind-sits-down": (["drawbox=x=480:y=200:w=120:h=100:color=0x2f5d50:t=fill", "drawbox=x=512:y=155:w=52:h=48:color=0x4a3222:t=fill"], "in green", "somebody seen from behind, in green, who has sat down behind the other one")}
+
 # name: (when the head turns away, when back)
 AWAY = {"away-as-they-leave": (43, 150), "away-unseen-book": (19, 150), "away-nothing-new": (43, 150)}
 WITH_TWO = {"other-two-things": TWO, "away-as-they-leave": TWO, "away-unseen-book": TWO[:1]}
 
 # name: (how long, the second that the first one goes, that somebody comes, who, the cup's second)
 FILMS = {"other-cup-later": (200, 45, 145, SECOND, 155), "other-cup-with-them": (200, 45, 145, SECOND, 145), "soon-cup-with-them": (120, 45, 65, SECOND, 65), "other-no-cup": (200, 45, 145, SECOND, None), "other-two-things": (200, 45, 145, SECOND, 145),
-         "away-as-they-leave": (200, 45, 145, SECOND, 145), "away-unseen-book": (200, 45, 145, SECOND, None), "away-nothing-new": (200, 45, 145, SECOND, None)}
+         "away-as-they-leave": (200, 45, 145, SECOND, 145), "away-unseen-book": (200, 45, 145, SECOND, None), "away-nothing-new": (200, 45, 145, SECOND, None),
+         "behind-comes-backwards": (150, 150, None, None, None), "behind-sits-down": (150, 150, None, None, None)}
 
 
 def main(folder):
     folder.mkdir(parents=True, exist_ok=True)
     for name, (long, goes, comes, who, cup) in FILMS.items():
-        drawn = [one.format(long=long) for one in DESK] + person(FIRST, 5, goes) + person(who, comes, long) + ([CUP.format(at=cup)] if cup else []) + [box for _, box, _, _ in WITH_TWO.get(name, ())]
+        drawn = [one.format(long=long) for one in DESK] + person(FIRST, 5, goes) + (person(who, comes, long) if comes else []) + [f"{box}:enable='gte(t,{UNSEEN})'" for box in BEHIND.get(name, ([],))[0]] + ([CUP.format(at=cup)] if cup else []) + [box for _, box, _, _ in WITH_TWO.get(name, ())]
         if name in AWAY:
             away, back = AWAY[name]
             drawn = [one.replace("s=640x480", "s=1280x480").replace("y=300:w=640", "y=300:w=1280") for one in drawn] + BESIDE + [f"crop=640:480:x='if(between(t,{away},{back - 0.1}),{ASIDE},0)':y=0"]
@@ -59,10 +70,11 @@ def main(folder):
                 json.dump([[-20, "lamp stands"], [away, f"lamp turns {TURNED}"], [back, "lamp turns 0"]], out)
         drawn += ["noise=alls=3:allf=t"]
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", ",".join(drawn), "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-pix_fmt", "yuv420p", str(folder / f"{name}.mp4")], check=True)
-        rows = [(5, "came", "", "somebody sits down"), (goes, "left", "", "they go"), (comes, "came", "", "somebody sits down")] + ([(cup, "new", "cup|mug", "a white cup")] if cup else [])
+        rows = [(5, "came", "", "somebody sits down")] + ([(goes, "left", "", "they go"), (comes, "came", "", "somebody sits down")] if comes else [(UNSEEN, "unseen", *BEHIND[name][1:])]) + ([(cup, "new", "cup|mug", "a white cup")] if cup else [])
         rows = sorted(rows + [(at, "new", words, what) for at, _, words, what in WITH_TWO.get(name, ())], key=lambda row: row[0])
         with open(folder / f"{name}.csv", "w", encoding="utf-8") as out:
-            out.write("from,until,kind,words,act,what\n" + "".join(f"{at},,{kind},{words},either,{what}\n" for at, kind, words, what in rows))
+            told = csv.writer(out, lineterminator="\n")
+            told.writerows([("from", "until", "kind", "words", "act", "what"), *((at, "", kind, words, "either", what) for at, kind, words, what in rows)])
         print(name)
 
 
