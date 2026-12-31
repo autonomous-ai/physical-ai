@@ -1654,6 +1654,8 @@ struct PagePiece {
     until: String,
     /// How often it was drawn together from others: 0 is written from the moments themselves.
     drawn: u32,
+    /// Of one drawn together once, the lines it was drawn from: the next is drawn from these and not from it, so nothing of a day is told a third time over (Reviewer 6 on #13392, 1 January).
+    of: Vec<PagePiece>,
 }
 
 /// "09:32 on Tuesday" as its time and its day.
@@ -1985,7 +1987,12 @@ impl Conversation {
     fn draw_ask(&self) -> Option<(Ask, usize)> {
         let page = self.summary.as_ref()?;
         let at = page.due()?;
-        let lines = Page::lines(&page.pieces[at..at + DRAWN]);
+        let first = |piece: &PagePiece| match piece.of.is_empty() {
+            true => vec![piece.clone()],
+            false => piece.of.clone(),
+        };
+        let from: Vec<PagePiece> = page.pieces[at..at + DRAWN].iter().flat_map(first).collect();
+        let lines = Page::lines(&from);
         Some((
             Self::page_ask(&format!("The pieces to draw together:\n{lines}")),
             at,
@@ -2003,11 +2010,11 @@ impl Conversation {
         }
     }
 
-    /// A piece of the page in place of the first `older` exchanges.
+    /// A piece of the page in place of the first `older` exchanges, or none where nothing happened in them and `text` is empty.
     pub fn swap(&mut self, text: String, older: usize) {
         let older = older.min(self.history.len());
         let gone: Vec<Entry> = self.history.drain(..older).collect();
-        let (Some(first), Some(last)) = (gone.first(), gone.last()) else {
+        let (Some(first), Some(last), false) = (gone.first(), gone.last(), text.is_empty()) else {
             return;
         };
         let piece = PagePiece {
@@ -2015,6 +2022,7 @@ impl Conversation {
             from: first.when.0.clone(),
             until: last.when.1.clone(),
             drawn: 0,
+            of: Vec::new(),
         };
         self.summary.get_or_insert_default().pieces.push(piece);
     }
@@ -2029,11 +2037,13 @@ impl Conversation {
             return;
         };
         let gone: Vec<PagePiece> = page.pieces.drain(at..at + DRAWN).collect();
+        let drawn = gone[0].drawn + 1;
         let piece = PagePiece {
             text,
             from: gone[0].from.clone(),
             until: gone[DRAWN - 1].until.clone(),
-            drawn: gone[0].drawn + 1,
+            drawn,
+            of: if drawn == 1 { gone } else { Vec::new() },
         };
         page.pieces.insert(at, piece);
     }
@@ -8524,6 +8534,22 @@ impl Stream {
         }
     }
 
+    /// The first `older` entries as they are told, without those in which nothing happened and it did nothing: a program knows that, and no page is written of it (Reviewer 6 on #13392, 1 January).
+    fn told_of(&self, older: usize) -> Vec<(String, String)> {
+        let mut after_us = None;
+        let mut told = self.history();
+        told.truncate(older);
+        let mut entries = self.conversation.history.iter();
+        told.retain(|_| {
+            entries.next().is_some_and(|entry| {
+                let happened = self.happened_in_lines(after_us, entry.until_us, "", &self.line_ids);
+                after_us = Some(entry.until_us);
+                !happened.is_empty() || !entry.actions.is_empty()
+            })
+        });
+        told
+    }
+
     /// What the lamp said by itself in the first `older` entries: no answer to anybody, nor what a skill or a computer had it say.
     fn said_by_itself(&self, older: usize) -> Vec<(u64, String, String)> {
         let mut after_us = None;
@@ -8612,8 +8638,15 @@ impl Stream {
                 None => return,
             },
             older => {
-                let ask = self.conversation.summary_ask(&self.history()[..older]);
-                (ask, Takes::Exchanges(older))
+                let told = self.told_of(older);
+                if told.is_empty() {
+                    self.ready = Some((String::new(), Takes::Exchanges(older)));
+                    return;
+                }
+                (
+                    self.conversation.summary_ask(&told),
+                    Takes::Exchanges(older),
+                )
             }
         };
         self.summary_failed_at = None;

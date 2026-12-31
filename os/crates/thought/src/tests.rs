@@ -1347,6 +1347,46 @@ async fn the_oldest_pieces_of_the_page_are_drawn_together_and_the_others_stay_as
     );
 }
 
+/// Nine of those drawn together: the next is drawn from the first lines of all six, and not from what was made of them.
+#[tokio::test]
+async fn a_piece_drawn_a_second_time_is_drawn_from_the_first_lines() {
+    // Its steps and the page's writer answer the same, so it's no matter whose turn is whose.
+    let model = Scripted::new(vec![Turn::says(&["thought: y\nactions: none"]); 60]);
+    let mut conversation = Conversation::new("opening".into());
+    for n in 0..57 {
+        conversation.keep(Entry::new(n, "10:00 on Monday", "answer".into()), true);
+        conversation.swap(format!("first {n};"), 1);
+    }
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.with_conversation(conversation);
+    let pieces = |stream: &Stream| {
+        let system = stream.conversation().ask(&[], "now").messages[0]["content"].clone();
+        system
+            .as_str()
+            .unwrap()
+            .matches("\n- 10:00 to 10:00")
+            .count()
+    };
+    let began = Instant::now();
+    // The morning, three drawn together once, and the newest three.
+    while pieces(&stream) != 7 && began.elapsed() < Duration::from_secs(5) {
+        stream.poll(2, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(pieces(&stream), 7);
+    let asked = model.asked();
+    let mut pages = asked
+        .iter()
+        .filter(|ask| !ask.system.starts_with("opening"));
+    let last = &pages.next_back().unwrap().words;
+    assert!(
+        last.contains("first 0;") && last.contains("first 35;") && !last.contains("first 36;"),
+        "{last}"
+    );
+    // Nothing of what was made of them.
+    assert!(!last.contains("thought: y"), "{last}");
+}
+
 /// What the page of the day took is told by the page alone, and what came since by its entry.
 #[tokio::test]
 async fn what_the_page_of_the_day_took_isnt_told_again() {
@@ -1537,6 +1577,30 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
         page.contains("knock 3") && !page.contains("knock 4"),
         "{page}"
     );
+}
+
+/// Entries in which nothing happened leave the text without a question and without a line on the page.
+#[tokio::test]
+async fn nothing_that_happened_gets_no_piece_of_the_page() {
+    const MINUTE: u64 = 60_000_000;
+    let model = Scripted::new(vec![Turn::says(&["thought: y\nactions: none"]); 60]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut conversation = Conversation::new("opening".into());
+    for n in 0..9 {
+        let quiet = Entry::new(n * MINUTE, "10:00 on Monday", "actions: none".into());
+        conversation.keep(quiet, true);
+    }
+    stream.with_conversation(conversation);
+    let mut out = Vec::new();
+    let began = Instant::now();
+    while !summarised(&out) && began.elapsed() < Duration::from_secs(3) {
+        out.extend(stream.poll(40 * MINUTE, &awake(), Fresh::default()));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(summarised(&out), "{out:?}");
+    assert_eq!(stream.conversation().summary(), None);
+    let asked = model.asked();
+    assert!(asked.iter().all(|ask| ask.system.starts_with("opening")));
 }
 
 #[tokio::test]
