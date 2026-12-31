@@ -2274,20 +2274,28 @@ mod tests {
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
     }
 
-    /// How much sound there is in `samples`: their squares, added up.
-    fn sound_in(samples: &[i16]) -> f64 {
-        samples
-            .iter()
-            .map(|sample| f64::from(*sample).powi(2))
-            .sum()
+    /// What the loudspeaker gave.
+    #[derive(Default)]
+    struct Heard {
+        /// Its blocks of 20 ms so far, silent or not.
+        blocks: u64,
+        /// The ask whose sound came last.
+        of: Option<String>,
+        /// All it gave from the first sample that isn't silent, with every silence after that.
+        sound: Vec<i16>,
     }
 
-    /// The program that speaks and the speaker, over the lamp's bus: how much sound came out, and when
-    /// the first of it did.
-    fn speaks(
-        lamp: &Lamp,
-        voices: Vec<pai_speak::service::Setting>,
-    ) -> Arc<Mutex<(f64, Option<u64>)>> {
+    /// `samples` without the silence before and after.
+    fn sounding(samples: &[i16]) -> &[i16] {
+        let from = samples.iter().position(|sample| *sample != 0);
+        let to = samples.iter().rposition(|sample| *sample != 0);
+        from.zip(to).map_or(&[], |(from, to)| &samples[from..=to])
+    }
+
+    /// The program that speaks and the speaker, over the lamp's bus, and what came out. They take turns in
+    /// one thread, and a late block moves those after it: however busy the computer is, the voice has its
+    /// look between two blocks, so a gap in the sound is one the programs made.
+    fn speaks(lamp: &Lamp, voices: Vec<pai_speak::service::Setting>) -> Arc<Mutex<Heard>> {
         use pai_msgs::{SpeakerPlay, SpeakerPlayed};
         use pai_speak::serve::{Doors, NAME, Serve};
         let bus = Bus::new(lamp.root.join("bus")).unwrap();
@@ -2311,52 +2319,57 @@ mod tests {
             (bus.publisher_declared(SpeakerPlayed::TOPIC, &declared, "sound")).unwrap();
         let (root, of) = (bus.root().to_owned(), bus.clone());
         let (ready, is_ready) = mpsc::channel();
+        let heard = Arc::new(Mutex::new(Heard::default()));
+        let out = Arc::clone(&heard);
         std::thread::spawn(move || {
             let doors = Doors::for_a_test(&of, goals).unwrap();
             let mut serve = Serve::on(&of, doors, move || voices.clone()).unwrap();
             ready.send(()).unwrap();
-            while root.exists() {
-                if let Err(error) = serve.step() {
-                    eprintln!("pai-speak ended: {error}");
-                    return;
-                }
-            }
-        });
-        is_ready.recv().unwrap();
-        let heard = Arc::new(Mutex::new((0.0, None)));
-        let (out, root) = (Arc::clone(&heard), bus.root().to_owned());
-        std::thread::spawn(move || {
             let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
-            let mut next = Instant::now();
             while root.exists() {
+                let next = Instant::now() + Duration::from_millis(20);
+                loop {
+                    if let Err(error) = serve.step() {
+                        eprintln!("pai-speak ended: {error}");
+                        return;
+                    }
+                    if Instant::now() >= next {
+                        break;
+                    }
+                }
                 while let Ok(Some(message)) = play.recv(Duration::ZERO) {
                     let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
                     let samples = sound.chunks_exact(2);
                     let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
+                    if header.of.is_some() {
+                        out.lock().unwrap().of.clone_from(&header.of);
+                    }
                     player.take(header, samples.collect());
                 }
                 player.fill(&mut block);
                 let now = pai_ipc::monotonic_us();
-                let some = sound_in(&block);
-                if some > 0.0 {
+                {
                     let mut heard = out.lock().unwrap();
-                    heard.0 += some;
-                    heard.1.get_or_insert(now);
+                    heard.blocks += 1;
+                    if !heard.sound.is_empty() || block.iter().any(|sample| *sample != 0) {
+                        heard.sound.extend(block);
+                    }
                 }
                 player.given(block.len(), now);
                 for told in player.sounded(0, now) {
                     let _ = played.publish_json(now, &told);
                 }
-                next += Duration::from_millis(20);
-                std::thread::sleep(next.saturating_duration_since(Instant::now()));
             }
         });
+        is_ready.recv().unwrap();
         heard
     }
 
     /// A hand stays on the head until the lamp sleeps, through the programs one after the other: who asks
-    /// for the breath, the gate, this one, the voice and the speaker. The breath is heard whole, and
-    /// asked for once the lamp sleeps nobody hears any of it.
+    /// for the breath, the gate, this one, the voice and the speaker. The breath is heard whole, sample for
+    /// sample, and asked for once the lamp sleeps nobody hears any of it. The hand's time is the speaker's:
+    /// a block played is 20 ms of it. It stands still from the ask to the first sound, as how long that
+    /// takes here is the computer's.
     #[test]
     fn the_breath_is_heard_while_a_hand_puts_the_lamp_to_sleep() {
         use pai_expression::reflexes::{FALLING_ASLEEP, Reflexes, Told};
@@ -2381,10 +2394,22 @@ mod tests {
             gate.muted(pai_gate::Mute::Open);
             let mut reflexes = Reflexes::default();
             let came = pai_ipc::monotonic_us();
-            let mut asked = None;
-            while pai_ipc::monotonic_us() < came + HEAD_SLEEP_US + 1_500_000 {
+            let (mut asked, mut sent) = (None, false);
+            let (mut there_us, mut blocks) = (0, 0);
+            let from = Instant::now();
+            while there_us < HEAD_SLEEP_US + 1_500_000 {
+                assert!(from.elapsed() < Duration::from_secs(60), "no breath");
+                {
+                    let heard = heard.lock().unwrap();
+                    let waits = sent && !too_late && heard.sound.is_empty();
+                    // One at a time: where this thread was held up, the hand doesn't jump over the ask.
+                    if heard.blocks > blocks && !waits {
+                        there_us += 20_000;
+                    }
+                    blocks = heard.blocks;
+                }
                 let now = pai_ipc::monotonic_us();
-                let sleeps = now >= came + HEAD_SLEEP_US;
+                let sleeps = there_us >= HEAD_SLEEP_US;
                 if sleeps {
                     gate.muted(pai_gate::Mute::PutToSleep);
                 }
@@ -2399,11 +2424,12 @@ mod tests {
                         "held": [{"source": "head", "name": "head", "contact_id": 7,
                             "began_us": came}]}});
                 let view = Told::of(&serde_json::from_value(view).unwrap()).unwrap();
-                let due = reflexes.step(now, &view, false, true);
+                let due = reflexes.step(came + there_us, &view, false, true);
                 asked = asked.or(due);
                 if let Some(ask) = asked.take_if(|_| !too_late || sleeps) {
                     let ask = ActRequest { at_us: now, ..ask };
                     lamp.requests.publish_json(now, &ask).unwrap();
+                    sent = true;
                 }
                 lamp.act.may_say_at = Some((now, told));
                 lamp.act.hold_at = Some((now, Vec::new()));
@@ -2412,18 +2438,24 @@ mod tests {
                 lamp.act.poll(now);
                 std::thread::sleep(Duration::from_millis(5));
             }
-            let (came_out, first_us) = *heard.lock().unwrap();
+            let heard = heard.lock().unwrap();
+            let came_out = sounding(&heard.sound);
             if too_late {
-                assert_eq!(came_out, 0.0);
+                assert!(sent && came_out.is_empty(), "heard in its sleep");
                 continue;
             }
-            // Whole, or as much of it as there was time for where this computer is slow.
-            let breath = pai_speak::own_sound::samples(OwnSound::Breath, "a-1");
-            let first_us = first_us.expect("no breath before the sleep");
-            let time_us = (came + HEAD_SLEEP_US).saturating_sub(first_us + 40_000);
-            let had = breath.len().min(time_us as usize * 24 / 1_000);
-            let share = came_out / sound_in(&breath[..had]);
-            assert!(share > 0.99, "{share} of what {time_us} us have room for");
+            let of = heard.of.as_deref().expect("no breath before the sleep");
+            let breath = pai_speak::own_sound::samples(OwnSound::Breath, of);
+            let breath = sounding(&breath);
+            let same = (came_out.iter().zip(breath))
+                .take_while(|(one, other)| one == other)
+                .count();
+            assert!(
+                came_out == breath,
+                "{} samples came out of {}, the first {same} as they were made",
+                came_out.len(),
+                breath.len()
+            );
         }
     }
 
