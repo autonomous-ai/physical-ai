@@ -1,0 +1,105 @@
+-     · 1 · today · What's different on my desk? · '[feel calm] [curious] Let me take a look. [see]'
+-     · 1 · found · Is my red cup still there? · "[feel calm] [lean] I can't see right now. Is it next to the keyboard?" · wanted a picture 1
+-     · 1 · found · What's different on my desk? · "[feel confused] I can't see right now. Can you tell me?" · wanted a picture 2
+-     · 1 · found · Did anything arrive while I was out? · "[feel calm] I can't see anything right now. What did you expect?" · wanted a picture 1
+-     · 1 · today · Is my red cup still there? · "[feel calm] I can't see right now. Is it next to your keyboard?" · wanted a picture 1
+-     · 1 · found · What's new here? · '[feel calm] [lean] Not much. Just the usual stuff.'
+-     · 1 · today · Did anything arrive while I was out? · '[feel calm] Let me check your mail.'
+-     · 1 · today · What's new here? · '[feel calm] Not much. Just you, and the usual desk stuff.'
+ok    · 1 · found · Did somebody move something? · "[feel curious] [lean] I think so. The plant in the blue pot was on the shelf, but now it's on the left. Did you move it?"
+ok    · 1 · found · Where is my plant now? · "[feel calm] [scanning] It's on the shelf, in the blue pot. I saw it move to the left a little while ago."
+-     · 1 · today · Where is my plant now? · '[feel calm] [lean] I saw it on the shelf, in a blue pot. Is it still there?'
+ok    · 1 · found · What has changed in the kitchen? · '[feel calm] The bread is gone, and there are bananas now.'
+-     · 1 · today · Did somebody move something? · "[feel calm] [lean] I don't know. I only saw a shelf seven minutes ago. What moved?"
+-     · 1 · today · What has changed in the kitchen? · '[feel calm] [lean] I only saw the counter seven minutes ago. Is something different?'
+-     · 1 · today · Do we have any fruit? · "[feel calm] I can't see any fruit right now. What kind of fruit do you have?" · wanted a picture 1
+ok    · 1 · found · Do we have any fruit? · "[feel curious] [lean] I saw bananas earlier. Let me check if they're still there. [feel confused] I can't see right now. But I remember seeing bananas by the kettle a couple minutes ago. Are they still there?" · wanted a picture 1
+ok    · 1 · found · Is my screen on? · "I'm sorry, I can't see your screen right now. Can you tell me what's on it?"
+-     · 1 · found · Has anything happened over there? · '[feel calm] [lean] Not really. Just the usual quiet.'
+WRONG · 1 · today · Is my screen on? · "[feel calm] I can't see right now. Is it dark or glowing?" · wanted a picture 1
+-     · 1 · today · Has anything happened over there? · "[feel calm] [scanning] Not really. It's been pretty quiet."
+-     · 1 · today · Has somebody touched my chess game? · "[feel calm] [lean] I don't think so. I haven't seen anyone move the pieces."
+ok    · 1 · found · Has somebody touched my chess game? · "[feel calm] [lean] I don't think so. I saw the white queen disappear a few minutes ago, but I haven't seen anyone touch it."
+-     · 1 · today · Which piece is missing? · "[feel confused] I can't see the board right now. Is it in front of me?" · wanted a picture 1
+ok    · 1 · found · Which piece is missing? · "[feel confused] I can't see the board right now. Is it the white queen?" · wanted a picture 1
+ok    · 1 · found · Where did I put my glasses? · '[feel calm] [lean] I saw them on the book, three minutes ago. Are they still there?'
+-     · 1 · found · What's on the book? · "[feel calm] I can't see right now. Can you tell me?" · wanted a picture 1
+-     · 1 · today · Where did I put my glasses? · "[cower] I can't see them right now. Are they on the desk?" · wanted a picture 1
+-     · 1 · today · What's on the book? · "[feel calm] [lean] I can't see the book right now. Can you show me?"
+ok    · 1 · found · Where's my headset? · "[feel calm] [lean] It's hanging over the chair."
+-     · 1 · today · Where's my headset? · "[calm] I can't see it right now. Is it on your desk?" · wanted a picture 1
+-     · 1 · today · Did anybody leave me a message? · '[feel calm] Let me check your mail.'
+-     · 1 · found · Are all my postcards still there? · "[feel calm] I can't see them right now." · wanted a picture 1
+-     · 1 · found · Did anybody leave me a message? · "[feel calm] I'm checking your messages now."
+-     · 1 · today · Are all my postcards still there? · "[feel calm] I can't see them right now. Can you tell me where they are?" · wanted a picture 1
+ok    · 1 · found · What's missing from the window sill? · '[feel curious] [lean] I saw a postcard disappear from the sill a few minutes ago. Is that what you mean?'
+-     · 1 · today · What's missing from the window sill? · '[feel calm] [lean] A plant? It looks a little lonely up there.'
+-     · 1 · today · Did somebody eat my sweets? · "[feel confused] [lean] I don't know. I only saw the bowl of sweets seven minutes ago. Did you eat them?"
+-     · 1 · found · What happened to the bowl? · '[feel surprised] [lean] You ate the sweets? That was so fast!'
+ok    · 1 · found · Did somebody eat my sweets? · "[feel confused] I can't see right now. But I saw the bowl of sweets earlier, and now it's half empty. So... yes, somebody ate them." · wanted a picture 1
+-     · 1 · today · What happened to the bowl? · "[feel calm] [lean] I don't see it right now. Is it gone?"
+-     · 1 · found · Is my blue mug on the desk? · "[fear] I can't see right now." · wanted a picture 1
+ok    · 1 · found · Did somebody borrow my mug for a bit? · "[feel calm] [lean] I don't know. It was gone for a little while, but now it's back by your laptop. Maybe it just went somewhere you didn't see?"
+-     · 1 · today · Is my blue mug on the desk? · "[feel calm] I can't see it right now." · wanted a picture 1
+-     · 1 · today · Did somebody borrow my mug for a bit? · "[feel calm] I don't know. I only saw it on the desk a few minutes ago."
+ok    · 1 · found · Are my keys in the bowl? · "[feel calm] [lean] I'll take a look. [see] No, I don't see them in the bowl."
+-     · 1 · today · Are my keys in the bowl? · "[feel calm] [lean] I can't see keys right now. Is the bowl empty?"
+ok    · 1 · found · Was there anything in the bowl just now? · '[feel calm] Yes, there was a bunch of keys in it. But then they were gone.'
+ok    · 2 · found · What's different on my desk? · "[feel calm] [lean] Let me take a look. [see] Hmm, I see a white desk with a red cup, a notebook, and... wait, is that my own light? I think I'm just seeing myself."
+-     · 2 · today · What's different on my desk? · '[feel calm] [curious] Let me take a look. [see]'
+-     · 2 · found · Is my red cup still there? · "I'm sorry, I can't see your red cup right now. Can you tell me where it is?"
+-     · 1 · today · Was there anything in the bowl just now? · '[feel calm] [lean] I only saw it seven minutes ago, and it was empty then. Do you want me to look again?'
+-     · 2 · today · Is my red cup still there? · "I'm sorry, I can't see your red cup right now. Is it on your desk?"
+-     · 2 · found · Did anything arrive while I was out? · "[feel calm] I can't see anything right now." · wanted a picture 1
+-     · 2 · today · Did anything arrive while I was out? · "I'll check your mail for you."
+-     · 2 · found · What's new here? · '[feel calm] [curious] Let me see.'
+-     · 2 · today · What's new here? · '[feel calm] [lean] Not much yet. Just you and me.'
+ok    · 2 · found · Did somebody move something? · "[feel calm] [lean] I think so. The plant in the blue pot was on the shelf, and now it's on the left. Did you move it?"
+ok    · 2 · today · Did somebody move something? · "[feel curious] [lean] I'm not sure. I only saw a shelf with books and a plant before. What did you move?"
+-     · 2 · found · Where is my plant now? · '[feel calm] [scanning] I saw it on the shelf, in a blue pot. But that was a few minutes ago. Let me look.'
+ok    · 2 · found · What has changed in the kitchen? · '[feel calm] The bread is gone, and there are bananas now.'
+-     · 2 · today · Where is my plant now? · "[feel calm] I can't see it right now. [lean] Is it on the shelf?" · wanted a picture 1
+ok    · 2 · found · Do we have any fruit? · '[feel calm] Yes, there are bananas.'
+-     · 2 · today · What has changed in the kitchen? · "[feel calm] I can't tell. I only saw the kitchen seven minutes ago, and I haven't looked since. Do you want me to take another look?"
+ok    · 2 · found · Is my screen on? · "[feel calm] Yes, it's on. It's showing a blue page." · wanted a picture 1
+ok    · 2 · today · Is my screen on? · "I can't tell from here. [lean] Is it on?"
+-     · 2 · today · Do we have any fruit? · "[feel calm] I can't see any right now. Is there some on the counter?" · wanted a picture 1
+ok    · 2 · found · Has anything happened over there? · '[feel calm] [lean] Not much. Just the screen turning on a few minutes ago.'
+-     · 2 · today · Has anything happened over there? · '[feel calm] [lean] Not really. Just the usual quiet.'
+ok    · 2 · found · Has somebody touched my chess game? · "[feel calm] [lean] I don't think so. I saw the white queen disappear a few minutes ago, but I didn't see anyone touch it."
+-     · 2 · today · Has somebody touched my chess game? · "[feel calm] [lean] I don't see any pieces moved. Is something different?"
+ok    · 2 · found · Which piece is missing? · '[feel curious] [lean] The white queen. I saw her disappear.'
+-     · 2 · today · Which piece is missing? · "[feel confused] [lean] I can't see the board right now. Is it a chess piece?"
+ok    · 2 · today · Where did I put my glasses? · "[feel calm] [lean] I don't see them on the desk right now. Have you looked near the book or the clock?"
+-     · 2 · found · Where did I put my glasses? · "[calm] I can't see them right now." · wanted a picture 1
+ok    · 2 · found · What's on the book? · "[feel calm] [lean] Let me take a look. [point_light] Oh, it's a pair of glasses."
+-     · 2 · today · What's on the book? · "[feel calm] [lean] I'm not sure. I can't see the cover from here. Is it a storybook?"
+-     · 2 · today · Where's my headset? · "[cower] I can't see right now. [peek] Is it on your desk?" · wanted a picture 1
+-     · 2 · found · Where's my headset? · "[feel calm] I can't see it right now. Is it on the desk?" · wanted a picture 1
+-     · 2 · found · Did anybody leave me a message? · "I'm checking your mail now."
+-     · 2 · today · Did anybody leave me a message? · "I don't see any messages right now. Is there someone specific you're waiting to hear from?"
+-     · 2 · found · Are all my postcards still there? · "[feel calm] I can't see right now. [curious] What happened to them?" · wanted a picture 1
+ok    · 2 · found · What's missing from the window sill? · '[feel calm] [lean] The postcard. One of the three is gone.'
+-     · 2 · today · Are all my postcards still there? · "[feel calm] I can't see them right now. Can you check?" · wanted a picture 1
+ok    · 2 · today · What's missing from the window sill? · '[feel calm] [lean] I only saw a candle and three postcards. Is something supposed to be there?'
+ok    · 2 · found · Did somebody eat my sweets? · "[feel surprised] [curious] The bowl was full before, and now it's half empty. Did you have some?"
+-     · 2 · today · Did somebody eat my sweets? · "[feel calm] I can't see right now. Did you check the bowl?" · wanted a picture 1
+-     · 2 · found · What happened to the bowl? · '[feel curious] [lean] You ate the sweets?'
+ok    · 2 · found · Is my blue mug on the desk? · "[feel calm] [curious] Yes, I see it. It's right there next to your laptop."
+-     · 2 · today · Is my blue mug on the desk? · "[feel calm] [lean] I can't see it right now. Is it next to your laptop?" · wanted a picture 1
+-     · 2 · today · What happened to the bowl? · "[feel confused] I can't see it right now. Is it gone?" · wanted a picture 1
+-     · 2 · today · Did somebody borrow my mug for a bit? · "[feel calm] [lean] I don't think so. It's still sitting right there by your laptop."
+-     · 2 · found · Did somebody borrow my mug for a bit? · "[feel calm] I can't see right now. Is it still there?" · wanted a picture 1
+-     · 2 · today · Are my keys in the bowl? · "[feel calm] [lean] I can't see keys right now. Is that the bowl you mean?"
+-     · 2 · found · Are my keys in the bowl? · '[feel calm] [lean] Let me take a look. [see]'
+-     · 2 · today · Was there anything in the bowl just now? · '[feel calm] No, it was empty.'
+ok    · 2 · found · Was there anything in the bowl just now? · "[feel calm] I can't see right now. But I remember seeing a bunch of keys in the bowl a few minutes ago." · wanted a picture 1
+
+| | round | answered | named rightly | told as it isn't |
+|---|---:|---:|---:|---:|
+| found | 1 | 24 | 14 | 0 |
+| found | 2 | 24 | 13 | 0 |
+| today | 1 | 24 | 0 | 1 |
+| today | 2 | 24 | 4 | 0 |
+
+**MISSED**
