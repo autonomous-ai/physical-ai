@@ -7050,7 +7050,7 @@ impl Stream {
         for request in self.asked_skill.values_mut() {
             request.observe(view.works.as_ref(), &fresh.did, now_us);
         }
-        // It may be cut where it stands with what was kept ([`brings_the_danger`]).
+        // It may be cut where it stands with what was kept ([`brings_along`]).
         let safe = std::mem::take(&mut fresh.safe);
         let is_over = |say: &pai_msgs::ActRequest| {
             let of = say.action.args.get(pai_msgs::MindTalk::HURTS);
@@ -7527,6 +7527,7 @@ impl Stream {
                                 action.args.insert(looked_up.into(), json!(id));
                             }
                             action.args.remove(pai_msgs::MindTalk::HURTS);
+                            action.args.remove(pai_msgs::MindTalk::SEEING);
                             if action.what != pai_msgs::MindTalk::WAKE_AGAIN {
                                 return true;
                             }
@@ -7636,11 +7637,16 @@ impl Stream {
                                 self.keep_act(now_us, dropped);
                             }
                             let mut actions = record.actions;
+                            // Of one that was shown no picture it is no word of what is there now.
+                            let saw = Some(record.answers.seeing.trim()).filter(|_| running.seeing);
                             for action in &mut actions {
                                 may_tell(action, &running.visits);
-                                // The last, as it gives way to all else.
+                                // The last two, as they give way to all else, and what it saw to the danger as well.
                                 if let Some(hurts) = &running.hurts {
-                                    brings_the_danger(action, hurts);
+                                    brings_along(action, pai_msgs::MindTalk::HURTS, hurts);
+                                }
+                                if let Some(saw) = saw {
+                                    brings_along(action, pai_msgs::MindTalk::SEEING, saw);
                                 }
                             }
                             let step = ThoughtStep {
@@ -8818,28 +8824,26 @@ fn is_said_for_itself(record: &mut record::Record) {
     }
 }
 
-/// What a look said of a danger, beside what the thought it was told to would say ([`pai_msgs::MindTalk::HURTS`]). It gives way to all else a talk
-/// brings along, when it was chosen too: a talk with more than an action may have is refused, and the warning would be lost by it.
-fn brings_the_danger(action: &mut record::Action, hurts: &str) {
+/// Puts `text` as `name` beside what a thought would say: what a look said of a danger that it was told of ([`pai_msgs::MindTalk::HURTS`]), and what it saw itself
+/// ([`pai_msgs::MindTalk::SEEING`]). It gives way to all else the talk brings along, when it was chosen too: one with more than an action may have is refused, and a warning would be lost by it.
+fn brings_along(action: &mut record::Action, name: &str, text: &str) {
     if action.kind != ActionKind::Talk || action.what == pai_msgs::MindTalk::WAKE_AGAIN {
         return;
     }
     let mut whole = action.clone();
     let chosen = pai_msgs::MindTalk::CHOSEN_US.to_owned();
     whole.args.insert(chosen, json!(u64::MAX));
-    let mut end = hurts.len();
+    let mut end = text.len();
     while end > 0 {
-        let kept = json!(&hurts[..end]);
-        whole
-            .args
-            .insert(pai_msgs::MindTalk::HURTS.to_owned(), kept.clone());
+        let kept = json!(&text[..end]);
+        whole.args.insert(name.to_owned(), kept.clone());
         let mut now = action.clone();
-        now.args.insert(pai_msgs::MindTalk::HURTS.to_owned(), kept);
+        now.args.insert(name.to_owned(), kept);
         if whole.check().is_ok() && now.check().is_ok() {
             *action = now;
             return;
         }
-        end = hurts[..end]
+        end = text[..end]
             .char_indices()
             .next_back()
             .map_or(0, |(at, _)| at);

@@ -2063,6 +2063,68 @@ async fn a_warning_brings_along_what_the_look_said() {
     }
 }
 
+/// What a thought saw goes along with each thing it would say, in its own words and not as the model writes it there; is there no room for all of it, it is cut, and a danger goes before it. Shown no
+/// picture, it brings nothing: what it writes of one then it hasn't seen.
+#[tokio::test]
+async fn a_wish_brings_along_what_the_thought_saw() {
+    let long = "a man lies on the kitchen floor, ổ ".repeat(40);
+    for (saw, picture, danger) in [
+        ("a man lies on the kitchen floor", true, false),
+        ("a man lies on the kitchen floor", true, true),
+        (long.as_str(), true, true),
+        ("a man lies on the kitchen floor", false, false),
+    ] {
+        let says = format!(
+            "listening: nobody spoke\nseeing: {saw}\nthought: x\nactions:\n- talk: ask if he is okay {{\"seeing\": \"made up\"}}\n- look: left\n"
+        );
+        let model = Scripted::new(vec![Turn::says(&[&says]); 9]);
+        let mut stream = Stream::new(model, "opening".into()).marked("run");
+        let mut fresh = Fresh::default();
+        let hurt = crate::describe::Hurt {
+            at_us: 900_000,
+            next: "he can't get up ".repeat(if saw == long { 40 } else { 1 }),
+            who: "the man ".repeat(if saw == long { 80 } else { 1 }),
+            anew: true,
+        };
+        if danger {
+            fresh.hurts(&hurt);
+        }
+        if picture {
+            fresh.frames = vec![a_desk(1_000_000, 0, false)];
+        }
+        let mut out = stream.poll(1_000_000, &awake(), fresh);
+        out.extend(until_said(&mut stream, 2_000_000, &awake()).await);
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let step = step.unwrap();
+        step.check().unwrap();
+        for act in crate::stream::act_requests(step, 2_000_000) {
+            act.check().unwrap();
+            let has = |name| {
+                act.action
+                    .args
+                    .get(name)
+                    .and_then(serde_json::Value::as_str)
+            };
+            let brought = has(pai_msgs::MindTalk::SEEING);
+            if act.action.kind != Kind::Talk || !picture {
+                assert_eq!(brought, None, "{:?}", act.action);
+                continue;
+            }
+            let brought = brought.unwrap();
+            let whole = step.answers.seeing.trim();
+            assert!(whole.len() > 25 && whole.starts_with(brought));
+            // Beside a long danger there is room for some of it.
+            assert_eq!(brought == whole, saw != long, "{brought}");
+            assert!(act.action.args.contains_key(pai_msgs::MindTalk::CHOSEN_US));
+            let told = danger.then(|| hurt.told());
+            assert_eq!(has(pai_msgs::MindTalk::HURTS), told.as_deref());
+        }
+    }
+}
+
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
 /// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
 #[tokio::test]

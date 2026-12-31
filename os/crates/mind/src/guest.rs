@@ -73,6 +73,8 @@ pub(crate) struct Guest {
     nobody_talks: bool,
     /// What others said, as the questions were told it.
     said: String,
+    /// What the thought behind them saw.
+    saw: Option<String>,
     /// Asked of the wish alone: the finished words can still change the answer.
     of_wish: bool,
 }
@@ -171,19 +173,31 @@ impl Mind {
         world.is_some_and(|world| self.their_talk(world).is_some())
     }
 
-    fn urgency(&self, said: &str, wish: &str) -> Answer {
-        let means = format!("Said:\n{said}\nThe lamp means to say: {}", quoted(wish));
+    /// Whether the `wish` can wait. What its thought `saw` goes with it: "ask if he is okay" of a man on a kitchen floor could wait, by the
+    /// words alone, 12 of 12, and with the floor told none could; everyday remarks could all the same (our Qwen, 31 December).
+    fn urgency(&self, said: &str, wish: &str, saw: Option<&str>) -> Answer {
+        let saw = saw.map(|saw| format!("\nWhat the lamp saw, for which it wishes to: {saw}"));
+        let means = format!(
+            "Said:\n{said}\nThe lamp means to say: {}{}",
+            quoted(wish),
+            saw.unwrap_or_default()
+        );
         self.guest_ask(CANT_WAIT, means)
     }
 
     /// Ask about their talk and the thinking's choice while finding the words.
-    pub(crate) fn check_talk(&self, world: Option<&Value>, wish: Option<&str>) -> Option<Checking> {
+    pub(crate) fn check_talk(
+        &self,
+        world: Option<&Value>,
+        wish: Option<&str>,
+        saw: Option<&str>,
+    ) -> Option<Checking> {
         let talk = self.their_talk(world?)?;
         let said = talk.question(clock::now_us());
         Some(Checking {
             talk,
             goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
-            urgent: wish.map(|wish| self.urgency(&said, wish)),
+            urgent: wish.map(|wish| self.urgency(&said, wish, saw)),
         })
     }
 
@@ -193,16 +207,18 @@ impl Mind {
         words: &str,
         until: Instant,
         checking: Option<Checking>,
+        saw: Option<&str>,
     ) -> Option<&'static str> {
-        self.guest(words, until, checking).await.quiet
+        self.guest(words, until, checking, saw).await.quiet
     }
 
-    /// The same, with why its words may be said.
+    /// The same, with why its words may be said. What their thought `saw` comes by itself: others may begin to talk only as the words are found.
     pub(crate) async fn guest(
         &self,
         words: &str,
         until: Instant,
         checking: Option<Checking>,
+        saw: Option<&str>,
     ) -> Guest {
         let Some(world) = self.world().await else {
             let quiet = checking.map(|_| quiet::NO_VERDICT);
@@ -226,7 +242,7 @@ impl Mind {
             _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
         };
         let asked_of_wish = urgent.is_some();
-        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words));
+        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words, saw));
         let (goes_on, cant_wait) = tokio::join!(
             Self::guest_word(answer, until),
             Self::guest_word(urgent, until)
@@ -259,6 +275,7 @@ impl Mind {
             cant_wait: cant_wait.as_deref() == Some("yes"),
             can_wait,
             said,
+            saw: saw.map(str::to_owned),
             of_wish: asked_of_wish,
             ..Guest::default()
         }
@@ -268,7 +285,11 @@ impl Mind {
     /// The draft may name a danger that the wish left out.
     pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
         if std::mem::take(&mut guest.of_wish) && guest.can_wait && Instant::now() < until {
-            let answer = Self::guest_word(self.urgency(&guest.said, words), until).await;
+            let answer = Self::guest_word(
+                self.urgency(&guest.said, words, guest.saw.as_deref()),
+                until,
+            )
+            .await;
             match answer.as_deref() {
                 Some("yes") => {
                     (guest.cant_wait, guest.can_wait) = (true, false);
