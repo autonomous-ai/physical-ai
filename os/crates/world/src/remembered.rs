@@ -161,6 +161,9 @@ fn marked(newest: &mut Option<(String, u64)>, mark: &str, at_us: u64) {
     }
 }
 
+/// A start of the skills, and how often what they answer has changed since.
+type Count = (String, u64);
+
 /// What the three parts are made of.
 pub struct Remembered {
     bus: Bus,
@@ -171,7 +174,7 @@ pub struct Remembered {
     people: BTreeMap<String, Followed<MemoryOfPerson>>,
     changed: Option<Subscriber>,
     /// The count of the skills' changes, and the one they were last asked for under.
-    skills: (Option<(String, u64)>, Option<(String, u64)>),
+    skills: (Option<Count>, Option<Count>),
     can: Option<WorldCan>,
     /// Asked and not answered yet, each with when.
     asked: Vec<(Ask, u64)>,
@@ -380,14 +383,15 @@ mod tests {
     const ANA: &str = "p-0123456789abcdef";
     const BEN: &str = "p-fedcba9876543210";
     /// Memory and the skills, as they are asked: what they hold now, and what they were asked.
-    type Says = Arc<
-        Mutex<(
-            MemoryTold,
-            Vec<pai_msgs::SkillListed>,
-            Vec<Ask>,
-            BTreeMap<String, MemoryOfPerson>,
-        )>,
-    >;
+    type Says = Arc<Mutex<Holds>>;
+
+    #[derive(Default)]
+    struct Holds {
+        days: MemoryTold,
+        people: BTreeMap<String, MemoryOfPerson>,
+        skills: Vec<pai_msgs::SkillListed>,
+        asked: Vec<Ask>,
+    }
 
     struct Rig {
         _root: tempfile::TempDir,
@@ -418,16 +422,16 @@ mod tests {
             let says = Arc::clone(says);
             Remembered::on(bus, move |ask| {
                 let mut says = says.lock().unwrap();
-                says.2.push(ask.clone());
+                says.asked.push(ask.clone());
                 Some(match ask {
                     Ask::Skills => Told::Skills(Box::new(SkillsBriefReply {
                         brief: None,
-                        skills: says.1.clone(),
+                        skills: says.skills.clone(),
                     })),
-                    Ask::Days => Told::Memory(Box::new(says.0.clone())),
+                    Ask::Days => Told::Memory(Box::new(says.days.clone())),
                     Ask::Person(id) => Told::Memory(Box::new(MemoryTold {
-                        person: says.3.get(id).cloned(),
-                        ..says.0.clone()
+                        person: says.people.get(id).cloned(),
+                        ..says.days.clone()
                     })),
                 })
             })
@@ -446,7 +450,7 @@ mod tests {
 
         /// What memory answers of `id`.
         fn knows(&self, id: &str, page: MemoryOfPerson) {
-            self.says.lock().unwrap().3.insert(id.to_owned(), page);
+            self.says.lock().unwrap().people.insert(id.to_owned(), page);
         }
 
         fn mark(&mut self, mark: &str, at_us: u64) {
@@ -515,7 +519,7 @@ mod tests {
     #[test]
     fn it_asks_for_what_it_missed_and_then_hears_what_changes() {
         let mut rig = Rig::new();
-        rig.says.lock().unwrap().0 = MemoryTold {
+        rig.says.lock().unwrap().days = MemoryTold {
             today: day("- they sang", "17f"),
             week: MemoryWeek {
                 days: Vec::new(),
@@ -543,7 +547,7 @@ mod tests {
         assert_eq!(parts[&ana], Some(json!({"about": "likes cocoa"})));
         rig.mark("17f", 41);
         assert!(rig.settled(42, None).is_empty(), "the same is no news");
-        assert_eq!(rig.says.lock().unwrap().2.len(), 2, "one ask for each");
+        assert_eq!(rig.says.lock().unwrap().asked.len(), 2, "one ask for each");
     }
 
     /// Behind a forget nothing is given before it is certain to be from after it, in whichever order memory's words come.
@@ -628,15 +632,15 @@ mod tests {
         let mut rig = Rig::new();
         let kind = SkillsChanged::TYPE;
         let changed = |n: u64| json!({"run": "b2", "n": n, "at_us": 5});
-        rig.says.lock().unwrap().1 = vec![skill(None)];
+        rig.says.lock().unwrap().skills = vec![skill(None)];
         rig.says(SkillsChanged::TOPIC, kind, 5, changed(1));
         let parts = rig.until("can", 6, None);
         let can = json!({"skills": [{"skill": "drink-water", "does": "Reminds them to drink."}]});
         assert_eq!(parts["can"], Some(can));
-        rig.says.lock().unwrap().1 = vec![skill(Some(1_798_000_000_000))];
+        rig.says.lock().unwrap().skills = vec![skill(Some(1_798_000_000_000))];
         rig.says(SkillsChanged::TOPIC, kind, 7, changed(2));
         assert!(rig.settled(8, None).is_empty());
-        assert_eq!(rig.says.lock().unwrap().2, [Ask::Skills, Ask::Skills]);
+        assert_eq!(rig.says.lock().unwrap().asked, [Ask::Skills, Ask::Skills]);
     }
 
     /// The longest that memory says of a day and of a person, each with a hundred wishes at their longest, fits its part.
