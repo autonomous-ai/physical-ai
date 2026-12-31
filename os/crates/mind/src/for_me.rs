@@ -1322,11 +1322,15 @@ pub async fn caller_words(
         });
     }
     // One question can't say both whose words they are and that a name alone is all: told for how long nothing had come, it called half
-    // a request whole as well (print 4639, 31 December). With no answer they may go on, as before.
+    // a request whole as well (print 4639, 31 December). With no answer nothing is known of these words, and they are asked about
+    // again: kept as "they may go on", a call and no more would have stood open for as long as nobody said another word.
     let ask = Ask::line(ONLY_THE_NAME.trim_end(), &heard, Vec::new())
         .of("whether they only called", A_WORD);
-    let only = yes_or_no(model, ask).await;
-    let only = only.is_ok_and(|word| word.eq_ignore_ascii_case("yes"));
+    let only = match yes_or_no(model, ask).await?.to_ascii_lowercase().as_str() {
+        "yes" => true,
+        "no" => false,
+        _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    };
     let letters = |words: &[&str]| -> String {
         let all = words.concat();
         let kept = all.chars().filter(|c| c.is_alphanumeric());
@@ -1578,7 +1582,8 @@ mod tests {
             ("Hey Lamp, who wrote Hamlet?", Err("no answer it can read")),
             ("}{", Err("no answer it can read")),
         ] {
-            let model = Scripted::new(vec![Turn::says(&[text])]);
+            // Of one that may go on it is asked whether they only called: they didn't.
+            let model = Scripted::new(vec![Turn::says(&[text]), Turn::says(&["no"])]);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
             let answer = caller_words(&*model, &words, name).await;
             assert_eq!(answer.map(|said| said.whole), theirs, "{text}");
@@ -1684,7 +1689,10 @@ mod tests {
         ] {
             let words: Vec<_> = text.split_whitespace().collect();
             let answer = serde_json::json!({"theirs":copy, "finished":finished});
-            let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
+            let model = Scripted::new(vec![
+                Turn::says(&[&answer.to_string()]),
+                Turn::says(&["no"]),
+            ]);
             let answer = caller_words(&*model, &words, name).await;
             assert_eq!(answer.map(|said| said.whole), result);
         }
@@ -1704,7 +1712,6 @@ mod tests {
         for (copied, finished, only, asked, called) in [
             ("Hey Lamp.", false, "yes", 2, call),
             ("Hey Lamp.", false, "no", 2, None),
-            ("Hey Lamp.", false, "perhaps", 2, None),
             ("Hey Lamp.", true, "yes", 1, None),
             ("", false, "yes", 1, None),
         ] {
@@ -1719,6 +1726,16 @@ mod tests {
                 assert_eq!(second.messages[0]["content"], ONLY_THE_NAME.trim_end());
                 assert_eq!(second.words, sent[0].words);
             }
+        }
+        // The second answer is lost, or is another word: that is no answer, and never "they may go on", which would be kept.
+        let said = serde_json::json!({"theirs": "Hey Lamp.", "finished": false}).to_string();
+        for second in [
+            Turn::says(&["perhaps"]),
+            Turn::says(&[""]).ending(End::Failed),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&[&said]), second]);
+            assert!(caller_words(&*model, &words, name).await.is_err());
+            assert_eq!(model.asked().len(), 2);
         }
     }
 

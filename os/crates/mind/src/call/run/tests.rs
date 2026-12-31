@@ -3027,13 +3027,19 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     let mut lamp = Lamp::new("beside-radio", Some(model.clone()));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let mut said = Vec::new();
+    // The voice behind the call is known better each time, or the same words would have the answer they had (`beside_others.rs`).
     // Without a timed position, do not guess what part of the line was sent.
-    for positioned in [true, true, true, false] {
+    for (positioned, after_other) in [
+        (true, Some(true)),
+        (true, None),
+        (true, Some(false)),
+        (false, None),
+    ] {
         lamp.room();
         let until_us = monotonic_us();
         let mut line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
             "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty(),
-            "name_in_line":{"word":2,"after_other":said.is_empty().then_some(true)}});
+            "name_in_line":{"word":2,"after_other":after_other}});
         if !positioned {
             line["name_in_line"] = json!(null);
         }
@@ -3063,6 +3069,7 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     assert_eq!(asked.len(), 3, "nothing but whose words they are");
     assert!(asked[0].words.contains("the latest voice is different"));
     assert!(asked[1].words.contains("the latest voice is unknown"));
+    assert!(asked[2].words.contains("the latest voice is same"));
     assert!(asked.iter().all(|ask| ask.words.contains(words)));
 }
 
