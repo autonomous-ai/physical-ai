@@ -1183,7 +1183,9 @@ def first_minute_test():
         for at in heard:
             r.add(at, "voice/line", {"text": "It's got rather dusty in here.", "by": "lamp"})
         if tells:
-            r.add(646.0, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "acts": [], "said": True, "tells": ["stuffy-air"]})
+            first = {"id": "d1", "cause": "line", "cause_id": "l1", "acts": [], "said": True}
+            r.add(644.5, "mind/decision", first)
+            r.add(646.0, "mind/decision", {**first, "over": "whole", "tells": ["stuffy-air"]})
         state(650.0, **({"said": [{"skill": "stuffy-air", "kind": "dusty", "at_us": int(646 * S)}]} if end else {"waits": [{"skill": "stuffy-air", "since_us": 1}]}))
         asks = [ask(33.0, "- stuffy-air: says how the air is" if asked else "nothing")] + ([ask(300.0, "- stuffy-air: says how the air is")] if behind else [])
         r.files = {"thought.jsonl": stream_asked(asks)}

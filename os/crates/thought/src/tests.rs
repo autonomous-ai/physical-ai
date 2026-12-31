@@ -13333,6 +13333,36 @@ fn the_picture_has_no_time_of_the_airs() {
     assert!(told.contains("dust") && !told.contains("_us"), "{told}");
 }
 
+/// While the kept skill is just being tried once more it isn't asked about, and the world has the wish all the while. Said, it is no wish any more.
+#[tokio::test]
+async fn a_kept_skill_that_is_tried_once_more_is_not_on_offer() {
+    let (_, mut stream) = air_found_no_room().await;
+    let quiet = stale(false, "stuffy");
+    let begun = picked(&mut stream, 110_000_000, &quiet, Fresh::default()).await;
+    let [fit] = begun.as_slice() else {
+        panic!("{begun:?}");
+    };
+    let names = |stream: &Stream| -> Vec<String> {
+        let own = stream.own_runs(&quiet, 110_300_000);
+        let offered = stream.offered(&quiet, 110_300_000, &own);
+        offered.into_iter().map(|skill| skill.name).collect()
+    };
+    assert_eq!(names(&stream), ["sip-of-water"]);
+    let waits = stream.noticed().waits;
+    assert_eq!((waits.len(), waits[0].since_us), (1, 60_000_000));
+    let did = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 113_000_000,
+            ask: fit.act_request().unwrap().id,
+            what: "say".into(),
+            went: "did, your ask".into(),
+        }],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 113_000_000, &quiet, did).await;
+    assert!(stream.noticed().waits.is_empty());
+}
+
 /// Two wait, each in its own place. In one pause one of them begins, the longest waiting first, and the other once somebody has spoken since.
 #[tokio::test]
 async fn two_skills_that_wait_for_room_come_in_two_pauses() {
