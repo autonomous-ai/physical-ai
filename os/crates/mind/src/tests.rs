@@ -27596,6 +27596,46 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     assert_eq!(decision.acts.len(), 2);
 }
 
+/// "The pan is on fire!", with a happy wiggle that the stream had in mind beside it: of a warning the talker is told the reason alone. Of any other remark it is told all.
+#[tokio::test]
+async fn a_warning_is_worded_as_one_and_brings_no_dance_along() {
+    let hurts =
+        "What may well happen there next: the pan burns. Somebody would be hurt by it badly.";
+    for (hurts, moves) in [(Some(hurts), false), (None, true)] {
+        let model = Scripted::new(vec![]);
+        let mind = bare(&model, &Arc::new(Stage::default()));
+        let mut asked: pai_msgs::MindTalk = serde_json::from_value(json!({
+            "id": "s-7-1", "what": "the pan is on fire",
+            "args": {"feeling": "excited", "moves": ["curious"], "light": "warm", "why": "you have just seen it"}}))
+        .unwrap();
+        asked
+            .args
+            .extend(hurts.map(|hurts| (pai_msgs::MindTalk::HURTS.to_owned(), json!(hurts))));
+        asked.check().unwrap();
+        let told = mind.talk_of(&asked).with;
+        for glad in ["saying it: excited.", "[curious]", "[warm]"] {
+            assert_eq!(told.contains(glad), moves, "{glad}: {told}");
+        }
+        assert!(told.contains("because: you have just seen it"), "{told}");
+        // Nor is it asked to leave a person's health out of it, or whether it is better left unsaid: that is weighed at the doors.
+        for saying in [false, true] {
+            let ask = moment::talk_ask(&mind.talk_of(&asked), None, false, saying, None, None);
+            for kept_back in ["health, body and looks", "[quiet]"] {
+                assert_eq!(ask.contains(kept_back), moves, "{kept_back}: {ask}");
+            }
+            assert!(
+                ask.contains("one or two short sentences in plain everyday words.")
+                    && ask.contains("What to say: the pan is on fire")
+            );
+            // Its eyes saw it, and whoever words it is told what: a remark has none.
+            let seen =
+                "What your eyes have just seen: What may well happen there next: the pan burns.";
+            assert_eq!(ask.contains(seen), !moves, "{ask}");
+            assert_eq!(ask.contains("your eyes"), !moves, "{ask}");
+        }
+    }
+}
+
 /// The PM's 00:20 on #12464, 24 Dec: "Tilts. Light. Body." was said out loud before the words.
 #[tokio::test]
 async fn a_stage_direction_is_said_in_no_line() {
