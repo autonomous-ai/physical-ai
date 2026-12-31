@@ -1,8 +1,8 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
 use crate::record::{self, Kind, Refused};
 use crate::stream::{
-    Cause, Conversation, Entry, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, KEPT_UNTOLD,
-    MOST_KEPT, Out, Stream, View, awake as awake_for, base64, picture, time_told,
+    Cause, Conversation, Entry, FRAME_MOST_BYTES, Frame, Fresh, KEPT_UNTOLD, MOST_KEPT, Out,
+    Stream, View, awake as awake_for, base64, picture, time_told,
 };
 use pai_mind::model::{End, Model, Piece, Scripted, Settings, Turn};
 use pai_mind::{door, route};
