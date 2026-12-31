@@ -7676,7 +7676,9 @@ def scene_made_skills(messages, report, args, requests):
         told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
         # Older recordings have a whole-run receipt. With parts, a finished
         # gesture or a light alone doesn't tell the next pick that we spoke.
-        ran = told and ("speech completed" in told.split("last run ", 1)[1]
+        # Since #13317 the parts are told as that run's own ("in that run its words done"); recordings before it say "speech completed".
+        after = told.split("last run ", 1)[1] if told and "last run " in told else ""
+        ran = told and (("speech completed" in after or "its words done" in after)
                         if "last run " in told else "you last did it" in told)
         if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")

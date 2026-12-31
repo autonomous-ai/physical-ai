@@ -43,9 +43,10 @@ fn whom(to: Option<To>) -> Option<&'static str> {
 
 pub(crate) type Answer = tokio::sync::mpsc::Receiver<Piece>;
 
-/// Compare the time of the sound, not its changing age in the question.
+/// Compare the time of the sound, not its changing age in the question. The lines, and when the newest words of somebody else's
+/// were heard ([`whom`]: not the lamp's own, nor a line that no person said), told or not.
 #[derive(PartialEq)]
-struct Talk(Vec<(u64, &'static str, String)>);
+struct Talk(Vec<(u64, &'static str, String)>, u64);
 
 impl Talk {
     fn question(&self, now_us: u64) -> String {
@@ -57,6 +58,21 @@ impl Talk {
             })
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// For whether the talk goes on: each line said when and to whom, and when somebody's newest words were heard. Told only
+    /// "46 s ago, to another person", an old line may be read as a talk still going on: a skill's line was kept back three times
+    /// on Finn with nothing said since (31 Dec, #13317; not yet counted on a model, `tools/brain-counts/e23-repeat`).
+    fn goes_on(&self, now_us: u64) -> String {
+        let since = |at: u64| ago(Duration::from_micros(now_us.saturating_sub(at)));
+        let mut lines: Vec<String> = (self.0.iter())
+            .map(|(at, whom, words)| format!("- said {}, {whom}: {}", since(*at), quoted(words)))
+            .collect();
+        lines.push(format!(
+            "The newest words heard in the room were said {}.",
+            since(self.1)
+        ));
+        lines.join("\n")
     }
 }
 
@@ -89,6 +105,7 @@ pub(crate) struct Checking {
 fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Option<Talk> {
     let list = WorldHappened::deserialize(world.get("happened")?).ok()?;
     let mut lines = Vec::new();
+    let mut newest_us = None;
     for entry in list.entries.iter().rev() {
         let Some(heard) = &entry.heard else { continue };
         let said_to = entry.r#ref.as_deref().and_then(&to);
@@ -97,8 +114,11 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         if entry.at_us <= forgot_us || to_it || list.to_the_lamp(entry) == Some(true) {
             break;
         }
-        let words = heard.words.as_deref().filter(|_| !heard.care);
         let whom = whom(said_to);
+        if heard.words.is_some() && whom.is_some() {
+            newest_us.get_or_insert(entry.at_us);
+        }
+        let words = heard.words.as_deref().filter(|_| !heard.care);
         // Until the judge has spoken, nobody says it wasn't to the lamp. It has once the model took it for somebody else's,
         // though it is seen first whether they answer it.
         let judged = said_to.is_some_and(To::for_others) || list.to_the_lamp(entry).is_some();
@@ -107,7 +127,8 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         }
     }
     lines.reverse();
-    (!lines.is_empty()).then_some(Talk(lines))
+    let newest_us = newest_us.unwrap_or_default();
+    (!lines.is_empty()).then_some(Talk(lines, newest_us))
 }
 
 /// Whether both are so. The first that isn't ends it: a warning with its yes doesn't wait for another answer (Rooms 16 on
@@ -171,9 +192,10 @@ impl Mind {
     pub(crate) fn check_talk(&self, world: Option<&Value>, wish: Option<&str>) -> Option<Checking> {
         let talk = self.their_talk(world?)?;
         let said = talk.question(clock::now_us());
+        let goes_on = talk.goes_on(clock::now_us());
         Some(Checking {
             talk,
-            goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
+            goes_on: self.guest_ask(GOES_ON, format!("Said:\n{goes_on}")),
             urgent: wish.map(|wish| self.urgency(&said, wish)),
         })
     }
@@ -214,7 +236,10 @@ impl Mind {
         // Never use an answer about the earlier talk in that case.
         let (answer, urgent) = match checking {
             Some(check) if check.talk == talk => (check.goes_on, check.urgent),
-            _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
+            _ => {
+                let goes_on = talk.goes_on(clock::now_us());
+                (self.guest_ask(GOES_ON, format!("Said:\n{goes_on}")), None)
+            }
         };
         let asked_of_wish = urgent.is_some();
         let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words));
@@ -437,10 +462,11 @@ mod tests {
                 ("l-2", To::Person),
                 ("l-3", To::Nobody),
                 ("l-6", To::Stop),
+                ("l-8", To::Own),
             ];
             said.iter().find(|(id, _)| *id == line).map(|(_, to)| *to)
         };
-        told(&world, to, forgot_s * S).map(|talk| talk.question(100 * S))
+        told(&world, to, forgot_s * S).map(|talk| talk.goes_on(100 * S))
     }
 
     #[test]
@@ -460,9 +486,32 @@ mod tests {
         let told = of(talk(), 0).expect("others talked");
         assert_eq!(
             told,
-            "- 20 s ago, on the phone: \"Say 'when'.\"\n\
-             - 10 s ago, to another person: \"Is the window open?\"\n\
-             - 4 s ago, nobody knows to whom: \"I think so.\""
+            "- said 20 s ago, on the phone: \"Say 'when'.\"\n\
+             - said 10 s ago, to another person: \"Is the window open?\"\n\
+             - said 4 s ago, nobody knows to whom: \"I think so.\"\n\
+             The newest words heard in the room were said 2 s ago."
+        );
+        // Long after the last words, both what was said and the quiet since are told as old: one line 46 s ago and nothing since.
+        let old = of(vec![heard(54, "l-2", "Is the window open?", None)], 0).unwrap();
+        assert_eq!(
+            old,
+            "- said 46 s ago, to another person: \"Is the window open?\"\n\
+             The newest words heard in the room were said 46 s ago."
+        );
+        // Its own voice heard since, and a sound no person made, are nobody's newest words.
+        let mine = vec![
+            heard(54, "l-2", "Is the window open?", None),
+            heard(90, "l-3", "Hm hm.", Some(false)),
+            heard(99, "l-8", "I can open it for you.", Some(false)),
+        ];
+        assert_eq!(of(mine, 0).unwrap(), old);
+        // The other questions are told the lines alone, as before.
+        let world = json!({"happened": {"n": 99, "entries": [heard(54, "l-2", "Is the window open?", None)]}});
+        let to = |line: &str| (line == "l-2").then_some(To::Person);
+        let lines = super::told(&world, to, 0).unwrap().question(100 * S);
+        assert_eq!(
+            lines,
+            "- 46 s ago, to another person: \"Is the window open?\""
         );
         // What was before a forget is told to nobody.
         let left = of(talk(), 90).expect("one is newer");

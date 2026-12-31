@@ -4047,6 +4047,9 @@ def made_skills_test():
     expect("made-skills: worded from another note is bad", run(noted=False), 1, "the talk was never given its note")
     expect("made-skills: worded without the reason is bad", run(why=""), 1, "the talk was never told why it was picked")
     expect("made-skills: the old whole-run receipt is still read", run(did=" You last did it 27 s ago."), 0, "CASE ok sip-of-water")
+    expect("made-skills: the parts told as the run's own are read", run(did=" Last run 27 s ago; in that run its move done, its words done."), 0, "CASE ok sip-of-water")
+    expect("made-skills: the run's own parts without its words are bad", run(did=" Last run 27 s ago; in that run its move done, its words failed."), 1,
+           "the last question doesn't tell that it was done")
     for end in ("", " Last run 27 s ago, movement completed.", " Last run 27 s ago, light completed, speech failed."):
         expect("made-skills: not told that speech completed is bad", run(did=end), 1, "the last question doesn't tell that it was done")
     look, two = "move.look_at_face", ("move.look_at_face", "act.stretching")

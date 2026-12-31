@@ -4694,16 +4694,16 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
 async fn the_most_recent_skill_is_named_without_claiming_it_finished() {
     use pai_msgs::{DidWhat, Went};
     for (said, moved, outcome) in [
-        (Went::Did, Went::Did, "speech completed, movement completed"),
+        (Went::Did, Went::Did, "its words done, its move done"),
         (
             Went::Did,
             Went::Cut,
-            "speech completed, movement was stopped",
+            "its words done, its move stopped before its end",
         ),
         (
             Went::Dropped,
             Went::Dropped,
-            "speech did not start, movement did not start",
+            "its words not begun, its move not begun",
         ),
     ] {
         let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
@@ -4717,7 +4717,7 @@ async fn the_most_recent_skill_is_named_without_claiming_it_finished() {
         picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
         let told = model.asked().pop().unwrap();
         assert!(
-            told.contains(&format!("Last run 3 min ago, {outcome}.")),
+            told.contains(&format!("Last run 3 min ago; in that run {outcome}.")),
             "{told}"
         );
         assert!(

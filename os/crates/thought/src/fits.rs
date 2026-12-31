@@ -219,19 +219,22 @@ pub(crate) fn page_history(
     text
 }
 
+/// One part of a skill's run, told as that run's own. As "movement was stopped" and "light did not start" it may read like a part
+/// of the lamp that had failed, which is not-feeling-well's moment: on Finn, with nothing unwell, it was picked again after runs
+/// whose droop was cut (31 Dec, #13317). Suspected, not yet counted on a model: `tools/brain-counts/e23-repeat` asks it both ways.
 fn part((what, went): &(pai_msgs::DidWhat, pai_msgs::Went)) -> String {
     use pai_msgs::{DidWhat, Went};
     let name = match what {
-        DidWhat::Spoke => "speech",
-        DidWhat::Moved => "movement",
-        DidWhat::Lit => "light",
-        DidWhat::StartedTask => "handover",
+        DidWhat::Spoke => "its words",
+        DidWhat::Moved => "its move",
+        DidWhat::Lit => "its light",
+        DidWhat::StartedTask => "its handover",
     };
     let end = match went {
-        Went::Did => "completed",
-        Went::Dropped => "did not start",
+        Went::Did => "done",
+        Went::Dropped => "not begun",
         Went::Failed => "failed",
-        Went::Cut => "was stopped",
+        Went::Cut => "stopped before its end",
     };
     format!("{name} {end}")
 }
@@ -256,7 +259,10 @@ pub fn opening(
                 .map(part)
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("- {}: {} Last run {ago}, {parts}.", skill.name, skill.when)
+            format!(
+                "- {}: {} Last run {ago}; in that run {parts}.",
+                skill.name, skill.when
+            )
         }
         Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
         None => format!("- {}: {}", skill.name, skill.when),
@@ -270,7 +276,7 @@ pub fn opening(
                 let ended = |(_, went): &(_, pai_msgs::Went)| *went == pai_msgs::Went::Did;
                 if !skill.did_parts.iter().all(ended) {
                     let parts: Vec<String> = skill.did_parts.iter().map(part).collect();
-                    told.push_str(&format!(" Of its last run: {}.", parts.join(", ")));
+                    told.push_str(&format!(" In its last run {}.", parts.join(", ")));
                 }
                 told
             }
@@ -637,7 +643,9 @@ mod tests {
         let skills = skills(&listed);
         let told = opening(&skills, |_| Some("3 min ago".into()), |_| None, "");
         assert!(
-            told.contains("Last run 3 min ago, speech completed, movement was stopped."),
+            told.contains(
+                "Last run 3 min ago; in that run its words done, its move stopped before its end."
+            ),
             "{told}"
         );
         assert!(!told.contains("You last did it"));
