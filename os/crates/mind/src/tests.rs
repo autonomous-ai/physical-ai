@@ -18801,6 +18801,45 @@ fn the_linked_accounts_are_asked_of_the_program_that_keeps_them() {
     assert_eq!(serving.join().unwrap(), ["l-1", "l-2"]);
 }
 
+/// Who the lamp is comes by the world. Until that has said it, as after a start, each setting's own topic is read.
+#[test]
+fn who_the_lamp_is_comes_by_the_world_and_before_its_word_by_the_topic() {
+    use pai_ipc::world_parts::Me;
+    use pai_msgs::{SetupLanguage, WorldPart, WorldState};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut part = bus
+        .publisher_declared(
+            &WorldPart::topic("me").unwrap(),
+            &WorldPart::declaration(),
+            "world",
+        )
+        .unwrap();
+    let mut set = bus
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let me = Me::beside(&bus, "mind_me", "mind", &[], |_| {}).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_me(Some(me));
+    set.publish_json(clock::now_us(), &json!({"language": "vi"}))
+        .unwrap();
+    assert_eq!(senses.place().1, "vi", "the world hasn't said it yet");
+    // Another one than the topic's, so that it shows whose word is taken.
+    let body = json!({"language": {"language": "fr"}, "place": {"name": "Hue"}});
+    let said = json!({"name": "me", "run_us": 1, "n": 1, "body": body});
+    part.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while senses.place().1 != "fr" {
+        assert!(std::time::Instant::now() < by, "{:?}", senses.place());
+        let names = json!({"parts": {"run_us": 1, "n": {"me": 1}}});
+        world.publish_json(pai_bus::monotonic_us(), &names).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(senses.area().as_deref(), Some("Hue"));
+}
+
 /// The area a person set, until they clear it.
 #[test]
 fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
