@@ -1120,9 +1120,11 @@ impl Describer {
             None => answer,
         };
         let pose = self.running.as_ref()?.frame.pose;
-        let (was_near, was_near_us) = (self.places.iter().rev())
+        let (was_near, was_near_us, was_looked_us) = (self.places.iter().rev())
             .find(|place| same_place(place.frame.pose, pose))
-            .map_or((Near::Unknown, 0), |place| (place.near, place.near_us));
+            .map_or((Near::Unknown, 0, 0), |place| {
+                (place.near, place.near_us, place.looked_us)
+            });
         // Whether the other picture has somebody at its own desk, and when that was taken.
         let mut again_near = None;
         let (answer, twice) = match (self.running.as_mut()?.coming.take(), answer) {
@@ -1164,11 +1166,12 @@ impl Describer {
         let since_us = beside.map_or(frame.at_us, |beside| beside.of_us);
         let first = says_near.map(|near| (frame.at_us, near));
         let sure = again_near.is_none() && self.anybody_since(since_us);
-        // The desk is seen from each way the head stands. Seen empty from one before somebody sat down, it was so no more as the head comes back to that: they sat down once, not once for each.
-        let seen_since = (self.near).is_some_and(|near| near.somebody && near.at_us >= was_near_us);
+        // The desk is seen from each way the head stands. Seen empty from one before somebody sat down, it was so no more as the head comes back to that: they sat down once, not once for each. By the newest picture from there, also one that showed nothing else and was asked of nobody.
+        let seen_since =
+            (self.near).is_some_and(|near| near.somebody && near.at_us >= was_looked_us);
         let was_empty = match was_near {
             Near::Nobody => !seen_since,
-            Near::Maybe { was_empty } => was_empty,
+            Near::Maybe { was_empty } => was_empty && !seen_since,
             Near::Unknown | Near::Somebody => false,
         };
         let near = (first.into_iter().chain(again_near))
@@ -2369,6 +2372,73 @@ mod tests {
             }
             // With the senses it is sure at the first look, and without at the second.
             assert_eq!(news, if somebody { [3, 12] } else { [4, 13] }, "{somebody}");
+        }
+    }
+
+    /// Nothing moves at an empty desk, and nobody is asked of it: it has been seen empty all the same, by the picture. So whoever sits down there is new, though another had been seen from another side since anybody
+    /// was asked (Mirror PM on #13331, 31 December). And whoever one look has there, and the next from another side, sits down once.
+    #[tokio::test]
+    async fn an_empty_desk_that_nobody_is_asked_of_is_seen_empty() {
+        const DESK: &str = "seen: A desk.\nnear: no\nnext: nothing\nhurt: not at all";
+        const CAME: &str = "changed: yes\nthing: no\nwho: came, an arm\nseen: An arm.\nnear: yes\nnext: they type\nhurt: not at all";
+        const SAME: &str = "changed: no\nnear: yes\nnext: they type\nhurt: not at all";
+        let empty = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        // Which side the head stands on, whether somebody sits there, and for how many seconds; by the seconds when they are news.
+        for (what, stands, answers, news) in [
+            (
+                "another one, an hour later",
+                vec![
+                    (0.0, false, 20),
+                    (0.5, false, 20),
+                    (0.0, true, 30),
+                    (0.5, false, 60),
+                    (0.5, true, 40),
+                ],
+                vec![DESK, DESK, CAME, SAME, CAME, SAME],
+                2,
+            ),
+            (
+                "one look has them there, and the next from another side",
+                vec![
+                    (0.0, false, 20),
+                    (0.5, false, 20),
+                    (0.0, true, 1),
+                    (0.5, true, 40),
+                    (0.0, true, 40),
+                ],
+                vec![DESK, DESK, CAME, CAME, SAME, SAME],
+                1,
+            ),
+        ] {
+            let (_model, mut describer) = describer(&answers);
+            describer.in_view(&empty);
+            let (mut at_s, mut had) = (0, Vec::new());
+            for (yaw, somebody, long_s) in stands {
+                for _ in 0..long_s {
+                    describer.turns(&empty, at_s * S);
+                    let picture = Frame {
+                        pose: Some(Pose {
+                            base_yaw: yaw,
+                            shoulder: 0.0,
+                            elbow: 0.0,
+                            head_roll: 0.0,
+                            head_pitch: 0.2,
+                        }),
+                        ..desk(at_s * S, 0, somebody, None)
+                    };
+                    if describer.show(&picture, at_s * S, at_s) {
+                        ended(&mut describer).await;
+                    }
+                    describer.taken();
+                    had.extend(describer.sits_down().map(|at_us| at_us / S));
+                    at_s += 1;
+                }
+            }
+            assert_eq!(had.len(), news, "{what}: {had:?}");
         }
     }
 
