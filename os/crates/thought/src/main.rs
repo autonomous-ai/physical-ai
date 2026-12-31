@@ -915,10 +915,10 @@ fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View 
     view
 }
 
-/// What the thinking before this one had been told of the world's list, by the last that it said.
-fn told_before(bus: &Bus) -> Option<u64> {
+/// What the thinking before this one last said of itself: what it had been told of the world's list, and what it still wished to say.
+fn state_before(bus: &Bus) -> Option<pai_msgs::MindState> {
     let last = bus.latest(pai_msgs::MindState::TOPIC).ok().flatten()?;
-    last.parse::<pai_msgs::MindState>().ok()?.told
+    last.parse().ok()
 }
 
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
@@ -1242,12 +1242,15 @@ fn run(args: Args) -> Result<(), String> {
             &pai_mind::clock::boot_id(),
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
+        let before = state_before(&bus);
+        let told_before = before.as_ref().and_then(|before| before.told);
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
             .showing(args.pictures)
             .fetching_larger()
             .only_for_what_it_waits_for()
-            .goes_on_from(told_before(&bus));
+            .goes_on_from(told_before)
+            .goes_on_wishing(before.map(|before| before.waits).unwrap_or_default());
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -1301,7 +1304,7 @@ fn run(args: Args) -> Result<(), String> {
         let mut not_sent: Vec<stream::Did> = Vec::new();
         let mut skill_ends = SkillEnds::default();
         let mut arm_moves = pai_thought::turning::ArmMoves::default();
-        let mut from_world = pai_thought::told::FromTheWorld::from(told_before(&bus));
+        let mut from_world = pai_thought::told::FromTheWorld::from(told_before);
         let own = format!("{run}-");
         let (mut parts_held, mut parts_at_us) = (pai_thought::now_by::NowBeside::default(), 0_u64);
         let (mut now_beside, mut sent_for) = (pai_thought::now_by::NowBeside::default(), None::<u32>);
@@ -1337,10 +1340,13 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard starts no step itself (#12464 c7972389981): whether it is worth a thought hangs on whom it was for (`Stream::a_line_counts`). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
             for message in take(&mut decisions) {
-                if let Ok(decision) = message.parse::<MindDecision>()
-                    && decision.check().is_ok()
-                    && let Some(again) = remarks.decided(&decision)
-                {
+                let Some(decision) = (message.parse::<MindDecision>().ok()).filter(|decision| decision.check().is_ok()) else {
+                    continue;
+                };
+                for skill in &decision.tells {
+                    stream.has_told_of(skill, now);
+                }
+                if let Some(again) = remarks.decided(&decision) {
                     eprintln!("pai-thought: {again}");
                 }
             }

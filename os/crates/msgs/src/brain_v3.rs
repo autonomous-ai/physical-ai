@@ -2576,6 +2576,9 @@ pub struct MindDecision {
     /// isn't known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken_up: Option<bool>,
+    /// The skills whose wish ([`crate::MindState::waits`]) its words have told them of, so that it isn't said once more (contract 0.612). Only of what was said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tells: Vec<String>,
 }
 
 /// How an answer that was said ended ([`MindDecision::over`]).
@@ -2634,6 +2637,12 @@ impl MindDecision {
                 return invalid("a decision that said something did not stay quiet".into());
             }
             check_code("quiet", quiet)?;
+        }
+        for skill in &self.tells {
+            crate::check_skill(skill)?;
+        }
+        if !self.tells.is_empty() && !self.said {
+            return invalid("a decision that said nothing told of no wish".into());
         }
         if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
             return invalid("only an answer that was said is told as over".into());
