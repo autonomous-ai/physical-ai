@@ -5447,6 +5447,12 @@ def happened_test():
     expect("happened: with another word than that entry had fails", run([line, said, nod, judged], [says(said_to="lamp"), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: with other words of its own fails", run([line, said, nod, judged], [says(heard={"words": "I need", "called": word["called"]}), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: with no such entry before it fails", run([line, said, nod], [says(), said, nod]), 1, "FAIL happened-numbers")
+    # What the call was goes along with that word, as the entry had it.
+    call = {"ended_us": 4}
+    with_call = {**judged, "call": call}
+    expect("happened: with what the call was, as that entry had it, passes", run([line, said, nod, with_call], [says(call=call), said, nod]), 0, "PASS happened-numbers")
+    expect("happened: with another call than that entry had fails", run([line, said, nod, with_call], [says(call={"ended_us": 5}), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: and with none, where it had one, fails", run([line, said, nod, with_call], [says(), said, nod]), 1, "FAIL happened-numbers")
     # Judged twice, for the lamp and then not: the first gives way beside the second, and later the second too. The newest word stands, and an old one never comes back.
     yes = {"called": {"open": True, "why": "name"}, "said_to": None, "to_the_lamp": True}
     first = {"n": 13, "kind": "judged", "at_us": 3, "ref": "l1", "judged": yes["called"], "to_the_lamp": True}
