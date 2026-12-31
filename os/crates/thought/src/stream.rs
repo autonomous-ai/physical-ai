@@ -6410,44 +6410,37 @@ impl Stream {
         });
     }
 
-    /// Lets the question go once the moment it was asked for is over:
-    /// somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
-    /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. A fact that [changed](Self::changed)
-    /// ends none, and is held against what it picks ([`Self::fit_found`]): 141 of 607 were let go by one, 139 of them asked again within 5 s, and
-    /// nine in ten say "none" (31 December, #13331). Nor does what is nothing new to weigh
-    /// ([`crate::weigh::is_new`]): that a head turned to the lamp or away. The next question has it, and comes once this one is answered. With
-    /// each ending it, somebody at a desk who looked up every few seconds had 50 of 73 questions cut off before a word, in air that had long
-    /// been stuffy (Sixth on #13165, 30 Dec); one in five takes over ten seconds. Nor does a sentence for somebody else ([`Self::is_for_others`]): two thirds
-    /// of these questions were let go before an answer, 5,131 of 7,575 on a day among people, all of them sent (29 Dec, #13196).
+    /// Lets the question go once somebody said something that may be for the lamp ("stop", "no more of that"): it is asked anew at once, with that. A sentence
+    /// for somebody else ([`Self::is_for_others`]) ends none: two thirds of these questions were let go before an answer, 5,131 of 7,575 on a day among people,
+    /// all of them sent (29 Dec, #13196). Nor does a fact that [changed](Self::changed), nor what happened in the room: let go for those, of 160 questions in an hour
+    /// 52 were thrown away, and nearly all of them put again within seconds (31 December, #13331). Once this one is answered it is asked once more, with all of that ([`Self::fit_found`]).
     fn fit_passed(&mut self) {
         let Some(asking) = &self.fitting else {
             return;
         };
-        let over = self.past.iter().find_map(|past| match past.what {
-            What::Heard(ref heard)
+        let spoke = self.past.iter().any(|past| {
+            matches!(&past.what, What::Heard(heard)
                 if past.came_us > asking.asked_us
                     && !self.not_judged_yet(past)
-                    && !self.is_for_others(heard) =>
-            {
-                Some("over_somebody_spoke")
-            }
-            // Told while it waited for a step, it is on the list with the same time.
-            What::World(ref what)
-                if !asking.events.contains(&past.at_us)
-                    && !self.is_across(past.at_us, what)
-                    && !self.is_slight(past.at_us, what) =>
-            {
-                Some("over_it_happened")
-            }
-            _ => None,
+                    && !self.is_for_others(heard))
         });
-        let waits = |(at_us, what): &(u64, String)| {
-            !asking.events.contains(at_us) && !self.is_slight(*at_us, what)
-        };
-        let over = over.or_else(|| self.waiting_news().any(waits).then_some("over_it_happened"));
-        if let Some(why) = over {
-            self.let_fitting_go(why);
+        if spoke {
+            self.let_fitting_go("over_somebody_spoke");
         }
+    }
+
+    /// Whether something new to weigh ([`crate::weigh::is_new`]) has happened that `asking` wasn't told: a pat, a laugh, somebody who came, and not that
+    /// a head turned to the lamp or away.
+    fn happened_since(&self, asking: &Asking) -> bool {
+        let new = |at_us: u64, what: &str| {
+            !asking.events.contains(&at_us) && !self.is_slight(at_us, what)
+        };
+        // Told while it waited for a step, it is on the list with the same time.
+        let taken = self.past.iter().any(|past| {
+            matches!(&past.what, What::World(what)
+                if !self.is_across(past.at_us, what) && new(past.at_us, what))
+        });
+        taken || self.waiting_news().any(|(at_us, what)| new(*at_us, what))
     }
 
     /// Whether it is out by now.
@@ -6461,9 +6454,8 @@ impl Stream {
     }
 
     /// The answer of [`Self::fits`], once it has come: the skill it picked, told as an act of the lamp's
-    /// own from now on, so that neither a step nor the next question asks for it again. Picked for facts that have changed since, it is
-    /// asked anew at once. With none of them what changed is asked about behind the next thought, as if nothing had been out; at once
-    /// where a skill or a kind came on offer that it wasn't asked about, as the air that turned stuffy while it was.
+    /// own from now on, so that neither a step nor the next question asks for it again. Picked for facts that have changed since, or before something happened, it is
+    /// asked anew at once, and so it is behind a "none": once, with all that has come meanwhile, however much that was. So nothing that has changed or happened goes unasked, and no question is thrown away for it.
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
         let asking = self.fitting.as_mut()?;
         if asking.picked.is_none() {
@@ -6500,7 +6492,10 @@ impl Stream {
             if asking.picked.is_none() {
                 let asked = self.fitting.take()?;
                 let now = self.offered(view, now_us, &self.own_runs(view, now_us));
-                self.fit_owed |= !kinds_of(&now).is_subset(&asked.offered);
+                // Nothing that came meanwhile goes unasked: a "none" was for how things were (31 December, #13331).
+                self.fit_owed |= !kinds_of(&now).is_subset(&asked.offered)
+                    || self.changed(view, asked.asked_us) != asked.moment
+                    || self.happened_since(&asked);
                 return match said {
                     Ok(text) if crate::fits::is_none(&text) => None,
                     Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
@@ -6509,8 +6504,11 @@ impl Stream {
             }
         }
         let asking = self.fitting.as_ref()?;
-        if self.changed(view, asking.asked_us) != asking.moment {
-            self.let_fitting_go("over_facts_changed");
+        let over = (self.changed(view, asking.asked_us) != asking.moment)
+            .then_some("over_facts_changed")
+            .or(self.happened_since(asking).then_some("over_it_happened"));
+        if let Some(why) = over {
+            self.let_fitting_go(why);
             return None;
         }
         // What somebody is saying may take it back ([`Self::fit_passed`]), so it begins once that is read, and once it
