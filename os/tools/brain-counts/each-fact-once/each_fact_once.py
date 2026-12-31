@@ -51,7 +51,7 @@ WORLD = {
     "air": {"feel": "stuffy", "co2_ppm": 1450, "since_us": Ago(800), "stuffy_since_us": Ago(800)}, "focus": {"track": "face-1", "why": "facing"},
     "signals": {
         "slide": "open", "camera": True, "mute": {"muted": False}, "sits_since_us": Ago(300), "head": {"hand": False, "since_us": Ago(400)},
-        "desk": {"state": "head_down", "since_us": Ago(90), "sitting_since_us": Ago(1500), "head_down": {"since_us": Ago(90)}},
+        "desk": {"state": "head_down", "since_us": Ago(90), "sitting_since_us": Ago(1500), "head_down": {"since_us": Ago(90)}, "first_today": True, "last_seen": {"since_us": Ago(1500), "watched_s": 1200, "drank_us": Ago(700), "ate_us": Ago(1100), "break_us": Ago(1300)}, "seen_more": {"yawned_us": Ago(600), "stretched_us": Ago(650), "drank_times": 2, "ate_times": 1}},
         "verdict": {"line": LINE + "3", "called": {"open": False}, "score": 0.1, "waited_ms": 900, "at_us": Ago(100), "kind": "start", "settled": True},
         "looking": [{"line": LINE + "3", "since_us": Ago(6), "what": ["a made-up question"]}], "waits_for": {"line": LINE + "3", "what": "the next made-up move", "since_us": Ago(15)},
         "keeps": [LINE + "2"], "stirred_us": Ago(5), "gone": [{"n": 5, "last_us": Ago(600), "at": 0.2, "wide": 0.1}], "stood_up": {"sat_s": 2400, "side": "left"},
@@ -64,8 +64,9 @@ WORLD = {
         {"n": 14, "kind": "touch", "at_us": Ago(50), "since_us": Ago(52), "touched": {"source": "head", "gesture": "stroke", "patted": True}}]},
 }
 # Another value a named one can have, where the field takes none but its own.
-# What shuts the day's record while it is so and for a while behind it: each at the very end, as its own turn.
-LAST = [(("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500))]
+# Somebody who has left the desk, and what shuts the day's record while it is so and for a while behind it: each at the very end, as its own turn.
+LAST = [(("signals", "desk"), {"state": "away", "since_us": Ago(200), "sat_until_us": Ago(200), "left_by": "left"}),
+        (("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500))]
 # The kinds of line that stood in a real question and in no play (tests-9674, 8252556131 on #13331), by how they begin or what is in them.
 WANTED = ["Somebody was about to", "Notes you asked to", "You keep this until", "Your eyes: on", "On N December", "The lamp is still", "The lamp asked about", "you looked at who", "nobody could tell whom", "The most recent of", "It comes in these", "What you did of"]
 OTHER = {"stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
@@ -141,8 +142,8 @@ def turns():
     return out
 
 
-def record():
-    """The record's lines, and `[(at ms, what turned)]`."""
+def record(ended=()):
+    """The record's lines, with the ends of its own acts (`ends`), and `[(at ms, what turned)]`."""
     lines, plan, ms, n, came = [], [], 0, 0, []
 
     def comes(entry):
@@ -153,6 +154,12 @@ def record():
         plan.append((WALL + ms, what))
         for second in range(HELD_S if what != "nothing" else HELD_S // 2):
             wall, now_us = WALL + ms, (HOST + ms) * 1000
+            while ended and ended[0]["at"] < wall:
+                end, *ended = ended
+                lines.append(end)
+                act = end["b"]
+                comes({"kind": "outcome", "at_us": act["at_us"], "since_us": act["at_us"] - 1_000_000, "ref": act["id"],
+                       "went": {"who": WHO[act["kind"]], "what": act["what"], "outcome": "did" if act["status"] == "done" else "dropped", "cause": act["cause"], **({"why": act["why"]} if "why" in act else {})}})
             body = real(world, now_us)
             body["at_ms"], body["seq"] = HOST + ms, ms // 1000 + 1
             if came and "entries" in (body.get("happened") or {}):
@@ -237,11 +244,12 @@ def told(folder):
 
 
 # What the acts of `ACTS` are called as they end.
+WHO = {"move": "body", "light": "light", "speech": "voice", "skill": "skills"}
 ENDS = [None, None, ("move", "nod"), ("light", "blue"), ("speech", "talk"), None, ("move", "aim_left"), None]
 
 
 def ends(folder):
-    """The ends of what the first pass asked for. Every other word or skill found no room, as others talk, and waits for it."""
+    """The ends of what the first pass asked for. Some words and skills found no room, as others talk, and wait for it."""
     out, thoughts, skills, had = [], 0, 0, set()
     for path in sorted(pathlib.Path(folder).glob("day.*.jsonl")):
         for row in map(json.loads, path.read_text().splitlines()):
@@ -250,7 +258,7 @@ def ends(folder):
                 continue
             had.add(ask)
             if ask.endswith("-fits"):
-                sort, what, no_room = "skill", "made-up-skill", skills % 2 == 1
+                sort, what, no_room = "skill", "made-up-skill", skills % 8 == 1
                 skills += 1
             elif re.fullmatch(re.escape(OWN) + r"-\d+", ask):
                 end = ENDS[thoughts % len(ACTS)]
@@ -262,10 +270,10 @@ def ends(folder):
                 no_room = no_room and sort == "speech"
             else:
                 continue
-            at = row["at_ms"] + 6000
+            at = row["at_ms"] + 9000
             how = {"status": "stopped", "why": "others_are_talking", "began": False} if no_room else {"status": "done"}
             out.append({"t": "act/progress", "at": at, "b": {"id": ask + "-0", "kind": sort, "what": what, "cause": ask, "at_us": (HOST + at - WALL) * 1000, "took_ms": 1000, **how}})
-    return out
+    return sorted(out, key=lambda one: one["at"])
 
 
 def without(begins, folder, copied):
@@ -289,19 +297,17 @@ def without(begins, folder, copied):
 def write(folder, before=None):
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    lines, plan = record()
-    # Its first line says how the thinking names its asks (`its_run`).
-    first = {"t": "act/progress", "at": WALL + 1, "b": {"id": f"{OWN}-0-0", "kind": "move", "what": "nod", "status": "done", "at_us": HOST * 1000, "took_ms": 10}}
-    more = [first] + (ends(before) if before else [])
-    last = lines[-1]["at"]
-    lines = sorted(lines + [one for one in more if one["at"] <= last], key=lambda one: one["at"])
+    of_its_own = ends(before) if before else []
+    lines, plan = record(of_its_own)
+    # Its first act says how the thinking names its asks (`its_run`).
+    lines.insert(1, {"t": "act/progress", "at": WALL + 1, "b": {"id": f"{OWN}-0-0", "kind": "move", "what": "nod", "status": "done", "at_us": HOST * 1000, "took_ms": 10}})
     (folder / "record.jsonl").write_text("".join(json.dumps(one) + "\n" for one in lines))
     (folder / "answers.jsonl").write_text("".join(json.dumps(one) + "\n" for one in answers(4000) + [{"whether a skill fits": "made-up-skill: it is a made-up moment for it"}]))
     (folder / "waits.txt").write_text("\n".join(WAITS) + "\n")
     finds = ["them they look made-up tired", "thing a made-up cup", "who somebody made up"]
     (folder / "found.txt").write_text("".join(f"{WALL + ms} {finds[n % 3]}\n" for n, ms in enumerate(range(45_000, lines[-1]["at"] - WALL, 300_000))))
     (folder / "skills.txt").write_text("made-up-skill: slow quick\nanother-skill\n")
-    print(f"{len(plan)} turns, {len(lines)} lines, {len(more)} ends of its own acts, {(lines[-1]['at'] - lines[0]['at']) / 60_000:.0f} min")
+    print(f"{len(plan)} turns, {len(lines)} lines, {len(of_its_own)} ends of its own acts, {(lines[-1]['at'] - lines[0]['at']) / 60_000:.0f} min")
 
 
 def test():
@@ -318,8 +324,11 @@ def test():
         write(folder)
         rows = [{"what": "asked", "id": f"{OWN}-{n}{'-fits' if n > 5 else ''}", "at_ms": WALL + n * 1000} for n in range(1, 8)]
         (pathlib.Path(folder) / "day.0.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows))
-        ended = [one["b"] for one in ends(folder)]
-        assert [(one["id"][len(OWN):], one["what"], one["status"]) for one in ended] == [("-3-0", "nod", "done"), ("-4-0", "blue", "done"), ("-5-0", "talk", "stopped"), ("-6-fits-0", "made-up-skill", "done"), ("-7-fits-0", "made-up-skill", "stopped")], ended
+        ended = ends(folder)
+        assert [(one["id"][len(OWN):], one["what"], one["status"]) for one in (line["b"] for line in ended)] == [("-3-0", "nod", "done"), ("-4-0", "blue", "done"), ("-5-0", "talk", "stopped"), ("-6-fits-0", "made-up-skill", "done"), ("-7-fits-0", "made-up-skill", "stopped")], ended
+        with_ends, _ = record(ended)
+        listed = [one for line in with_ends if line["t"] == "world/state" for one in (line["b"].get("happened") or {}).get("entries", []) if one.get("ref") == f"{OWN}-5-0"]
+        assert sum(line["t"] == "act/progress" for line in with_ends) == 5 and listed[0]["went"] == {"who": "voice", "what": "talk", "outcome": "dropped", "cause": f"{OWN}-5", "why": "others_are_talking"}
         row = {"what": "part", "is": "p", "text": "one\nYour eyes: on it\ntwo"}
         (pathlib.Path(folder) / "day.1.jsonl").write_text(json.dumps(row) + "\n")
         without("Your eyes:", folder, folder + "/copy")

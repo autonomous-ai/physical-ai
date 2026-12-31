@@ -10,6 +10,7 @@ env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
   TODAY: 1f13cbfccb5b4d23aca794707b3c3cb115a14ade
   TRAIN: 10702a1780141ee3a131940484126e8d19dcb3fe
+  TRAIN2: ad94643fe21f471e09907393ebc2257383b14b62
 jobs:
   replay:
     runs-on: ubuntu-24.04
@@ -34,7 +35,7 @@ jobs:
       - name: each head's own program
         run: |
           set -euo pipefail
-          for which in TODAY TRAIN; do
+          for which in TODAY TRAIN TRAIN2; do
             git fetch -q --depth 1 origin "${!which}"
             git checkout -q --force "${!which}"
             (cd os && cargo build --locked -p pai-thought --target-dir "$RUNNER_TEMP/target")
@@ -52,8 +53,9 @@ jobs:
           play TODAY made2 out/record-TODAY/1 said-TODAY.txt &
           play TODAY made2 out/record-TODAY/2 said-again.txt &
           play TRAIN made2 out/record-TRAIN/1 said-TRAIN.txt &
+          play TRAIN2 made2 out/record-TRAIN2/1 said-TRAIN2.txt &
           wait
-          for which in TODAY TRAIN; do
+          for which in TODAY TRAIN TRAIN2; do
             echo "== $which"
             tail -n 1 "said-$which.txt" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(k, json.dumps(v)[:400]) for k, v in d.items() if k != "found"]'
           done
@@ -83,10 +85,16 @@ jobs:
           same="$RUNNER_TEMP/count/os/tools/brain-counts/qwen/same_facts.py"
           cd "$RUNNER_TEMP/of"
           echo "::group::today's head against itself: the play's own noise"
-          python3 -B -I "$same" record-TODAY/1 record-TODAY/2; echo "exit $?"
+          python3 -B -I "$same" --minutes 200 record-TODAY/1 record-TODAY/2; echo "exit $?"
           echo "::endgroup::"
           echo "::group::today's head against the train"
-          python3 -B -I "$same" record-TODAY/1 record-TRAIN/1 --each "$RUNNER_TEMP/each.txt"; echo "exit $?"
+          python3 -B -I "$same" --minutes 200 record-TODAY/1 record-TRAIN/1 --each "$RUNNER_TEMP/each.txt"; echo "exit $?"
+          echo "::endgroup::"
+          echo "::group::today's head against the second train"
+          python3 -B -I "$same" --minutes 200 record-TODAY/1 record-TRAIN2/1 --each "$RUNNER_TEMP/each2.txt"; echo "exit $?"
+          echo "::endgroup::"
+          echo "::group::the lines of the second train that are missing, by how often"
+          grep -P '\tmissing' "$RUNNER_TEMP/each2.txt" | cut -f1,3- | sort | uniq -c | sort -rn | head -150
           echo "::endgroup::"
           echo "::group::the lines themselves (all made up)"
           head -c 60000 "$RUNNER_TEMP/each.txt"
@@ -94,10 +102,10 @@ jobs:
           for begins in "Your eyes:" "Notes you asked to"; do
             echo "::group::the train without the lines that begin with '$begins': it has to be seen"
             python3 -B -I "$tool" --without "$begins" record-TRAIN/1 "$RUNNER_TEMP/less-$(echo "$begins" | tr -dc a-zA-Z)"
-            python3 -B -I "$same" record-TODAY/1 "$RUNNER_TEMP/less-$(echo "$begins" | tr -dc a-zA-Z)"; echo "exit $?"
+            python3 -B -I "$same" --minutes 200 record-TODAY/1 "$RUNNER_TEMP/less-$(echo "$begins" | tr -dc a-zA-Z)"; echo "exit $?"
             echo "::endgroup::"
           done
-          for which in TODAY TRAIN; do
+          for which in TODAY TRAIN TRAIN2; do
             echo "::group::every kind of line, $which"
             python3 -B -I "$tool" --told "record-$which/1"
             echo "::endgroup::"
