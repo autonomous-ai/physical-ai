@@ -41,6 +41,9 @@ the ten that ask 9. Three of ten warnings, then, fall between two dangers told i
 **`--each`**: the same question, once for each danger, all at the same time, and one yes is enough. The ten warnings of the older one, and 40 others, the first 20 worries and the first 20 plain remarks, beside the
 same pairs. Two questions are two chances of a wrong yes, so the others are the ones to watch. Bars, set before any call: at least 9 of 10 and at most 2 of 40, those of the first count.
 
+**Read, 31 December, 11:47 (print 4645):** held, both just at their bar: the older one's warning 9 of 10 (with both in one question 7), the 40 others 2: "Is that a fire?" beside burning paper, which may well be one,
+and "There's a cable across the floor by your chair." beside a child with pills. Nothing was left without an answer.
+
 *It can't show* whether the eyes saw rightly, nor what the lamp's usual model makes of it."""
 import concurrent.futures
 import pathlib
