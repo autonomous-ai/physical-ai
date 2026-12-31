@@ -4,7 +4,7 @@
     python3 -B -I lamps_on_a_card.py --record FOLDER --journal FOLDER --from "YYYY-MM-DD HH:MM" --to "YYYY-MM-DD HH:MM" [--bus FILE...] [--save HOUR.json]     a real hour
     python3 -B -I lamps_on_a_card.py --record FOLDER --written HOUR.json --from ... --to ... [--bus FILE...]     a head's replay over that hour
     python3 -B -I lamps_on_a_card.py --lengths FILE.jsonl [--written HOUR.json]     an hour of lengths alone, as Backend plays it
-    ... [--card "NAME:WRITES:READS"]... [--share 0.7] [--if "look=20,thought=40,face=5,skill=15"]
+    ... [--card "NAME:WRITES:READS"]... [--share 0.7] [--if "look=20,thought=40,face=5,skill=15"]...
     python3 -B -I lamps_on_a_card.py --test
 
 RECORD: the thinking's `day.*.jsonl`, plain, gzip or xz. JOURNAL: `pai-mind.txt` and `pai-thought.txt` (`journalctl -o short-unix`). BUS: `world/state`, for the moments.
@@ -17,7 +17,7 @@ Counted by what stands beside it: which questions are ours by `calls_an_hour.py`
 - **Lamps:** 3,600 s x `--share` / the seconds of an hour. 0.7 is what Backend would plan with (8259980277).
 - **A card:** an instance is two cards (Backend, 8261184551), so one writes 350 and reads 9,000 tokens a second, half of what an instance did on 31 December. *The reading is from one pair of questions; give the measured one by `--card`.*
 - **Where a head wins** (the PM, 8260874535): by what the record says began a question. What came of it is told of a real hour alone, as a replay's answers are given to it.
-- **If:** that many of a kind an hour, each with the text, the pictures and the writing of this hour's own on the average, and every other kind as it is. *A thought that comes seldom is told more at once, and finds less of its own text kept: that isn't in it.*
+- **If:** that many of a kind an hour, each with the text, the pictures and the writing of this hour's own on the average, and every other kind as it is. *A thought that comes seldom is told more at once, and finds less of its own text kept: that isn't in it.* With `skill=15:6000:0:250` each has 6,000 letters read anew, 0 tokens of pictures and 250 written; a place left empty stays as it is.
 - **The moments,** by `world/state` in the second it was asked: **near**, a face near; **in view or heard**, a face further off, or somebody spoke in the last 10 s; **nobody**, neither: they may still be there, turned away."""
 import argparse, bisect, collections, json, lzma, os, re, sys, tempfile, time  # noqa: E401
 import base64, gzip, pathlib  # noqa: E401
@@ -311,22 +311,47 @@ def show(questions, minutes, cards, share, seconds=None, beside=(), none=None, m
 SHORT = {"look": KINDS["look"], "skill": KINDS["fits"], "face": KINDS["face"], "thought": "a thought", "place": "where a thing is", "page": "the day so far"}
 
 
+def as_wanted(told):
+    """`skill=15` or `skill=15:6000:0:250`: how many an hour, and if told each one's letters, tokens of pictures and tokens written."""
+    out = {}
+    for one in told.split(","):
+        kind, _, rest = one.partition("=")
+        numbers = [float(part) if part else None for part in rest.split(":")]
+        if kind not in SHORT or numbers[0] is None or len(numbers) > 4:
+            sys.exit(f"{one}: not like skill=15 or skill=15:6000:0:250")
+        out[SHORT[kind]] = (numbers + [None] * 3)[:4]
+    return out
+
+
 def were_it(questions, minutes, wanted):
     """The same hour with so many of each kind that is named: one row for all of a kind, as large as they would be together."""
     out = [q for q in questions if q.kind not in wanted]
-    for kind, many in wanted.items():
+    for kind, (many, *forced) in wanted.items():
         its = [q for q in questions if q.kind == kind]
         whole = [q for q in its if not q.gone]
         if not whole:
             sys.exit(f"none of \"{kind}\" in this hour: no telling what so many of them would cost")
         part = lambda name, of: many * minutes / 60 * sum(getattr(q, name) for q in of) / len(of)  # noqa: B023, E731
         out.append(its[0]._replace(gone=False, written=part("written", whole), **{name: part(name, its) for name in ("letters", "anew", "unlike", "pictures")}))
+        letters, pictures, wrote = [None if one is None else one * many * minutes / 60 for one in forced] or [None] * 3
+        change = {} if letters is None else dict.fromkeys(("letters", "anew", "unlike"), letters)
+        change |= {name: one for name, one in (("pictures", pictures), ("written", wrote)) if one is not None}
+        out[-1] = out[-1]._replace(**change)
     return out
 
 
 def show_if(questions, minutes, cards, share, wanted, out=print):
     its = were_it(questions, minutes, wanted)
-    out("\n**If it were " + ", ".join(f"{many:g} of \"{kind}\"" for kind, many in wanted.items()) + " an hour, each as here, and all else as it is**\n")
+    out("\n**If it were " + ", ".join(f"{many:g} of \"{kind}\"" + "".join(f", {one:,.0f} {what}" for one, what in zip(forced, ("letters", "tokens of pictures", "written")) if one is not None) for kind, (many, *forced) in wanted.items()) + " an hour, whatever isn't named each as here, and all else as it is**\n")
+    out("| by question | how many | in tokens: own text kept · only what's alike | pictures, tokens | written | **seconds of a card: reading · writing** |\n|---|---:|---:|---:|---:|---:|")
+    _, writes, reads = cards[0]
+    many_of = collections.Counter(q.kind for q in questions)
+    for kind in sorted({q.kind for q in its}, key=lambda kind: -cost([q for q in its if q.kind == kind], writes, reads, "unlike")):
+        row = [q for q in its if q.kind == kind]
+        n = wanted[kind][0] if kind in wanted else many_of[kind] * 60 / minutes
+        anew, unlike, pictures, written = (sum(getattr(q, name) for q in row) * 60 / minutes for name in ("anew", "unlike", "pictures", "written"))
+        out(f"| {kind} | {n:,.0f} | {anew / LETTERS:,.0f} · {unlike / LETTERS:,.0f} | {pictures:,.0f} | {written:,.0f} | **{(unlike / LETTERS + pictures) / reads:,.1f} · {written / writes:,.1f}** |")
+    out("\n*Reading there is with only what's alike kept.*\n")
     out("| a card | tokens a second: written, read | seconds of it for an hour: own text kept · only what's alike · nothing | **lamps on it, the same three** |\n|---|---:|---:|---:|")
     lamps = []
     for name, writes, reads in cards:
@@ -387,11 +412,13 @@ def test():
         assert abs(lamps[0][0] - 3600 * 0.7 / 60 / cost(questions, 700, 17500)) < 1e-9
         assert any(one.startswith("| **all** | 1 | 5 |") for one in said) and any("1 left out" in one for one in said), said
         # As many as there are cost as much as there is, but for the writing of the one given up; half as many skill questions spare half of theirs, and all else stays.
-        same = were_it(questions, 1, {"whether a skill fits": 60})
+        same = were_it(questions, 1, as_wanted("skill=60"))
         assert abs(cost(same, 700, 17500) - cost(questions, 700, 17500)) < 1e-9
-        half = were_it(questions, 1, {"whether a skill fits": 30, "a thought": 180})
+        half = were_it(questions, 1, as_wanted("skill=30,thought=180"))
         assert sum(q.written for q in half) == 350 + 140 * 3 + 70 and abs(sum(q.anew for q in half) - (439 / 2 + 361 + 379 + 108 + 370)) < 1e-9, half
-        assert show_if(questions, 1, [("a", 700, 17500)], 0.7, {"whether a skill fits": 30}, out=said.append)[0][0] > lamps[0][0]
+        told = [q for q in were_it(questions, 1, as_wanted("skill=30:6000::250")) if q.kind == "whether a skill fits"]
+        assert [(q.letters, q.anew, q.unlike, q.pictures, q.written) for q in told] == [(3000, 3000, 3000, 0, 125)]
+        assert show_if(questions, 1, [("a", 700, 17500)], 0.7, as_wanted("skill=30"), out=said.append)[0][0] > lamps[0][0]
         # The same record as a replay: each kind gets its real mean, and pai-mind's stands beside it as it was.
         hour = json.loads(json.dumps(hour_of(questions, 1, record)))
         again, unknown, beside = reckoned(record, hour, 1, seconds)
@@ -428,9 +455,10 @@ def test():
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("record", "journal", "from", "to", "save", "written", "lengths", "if"):
+    for name in ("record", "journal", "from", "to", "save", "written", "lengths"):
         a.add_argument("--" + name)
     a.add_argument("--bus", nargs="+", default=[])
+    a.add_argument("--if", action="append", default=[])
     a.add_argument("--card", action="append", default=[])
     a.add_argument("--share", type=float, default=0.7)
     a.add_argument("--remembers", type=float, default=120)
@@ -439,13 +467,13 @@ def main():
     if a.test:
         return test()
     cards = CARDS + [(name, float(writes), float(reads)) for name, writes, reads in (one.rsplit(":", 2) for one in a.card)]
-    wanted = {SHORT[kind]: float(many) for kind, many in (one.split("=") for one in (vars(a)["if"] or "").split(",") if one)}
+    wanted = [as_wanted(one) for one in vars(a)["if"]]
     hour = json.loads(pathlib.Path(a.written).read_text()) if a.written else None
     if a.lengths:
         questions, none = of_lengths(a.lengths, hour, a.remembers)
         show(questions, 60, cards, a.share, none=none, replay=bool(hour))
-        if wanted:
-            show_if(questions, 60, cards, a.share, wanted)
+        for one in wanted:
+            show_if(questions, 60, cards, a.share, one)
         return None
     if not a.record or not (a.journal or hour) or not vars(a)["from"] or not a.to:
         sys.exit("--record, --from, --to and one of --journal and --written, please")
@@ -465,8 +493,8 @@ def main():
     else:
         questions, none, beside = reckoned(record, hour, minutes, seconds)
         show(questions, minutes, cards, a.share, seconds, beside, none, missing, replay=True, unsaid=unsaid, wins=won(record))
-    if wanted:
-        show_if(questions, minutes, cards, a.share, wanted)
+    for one in wanted:
+        show_if(questions, minutes, cards, a.share, one)
     return None
 
 
