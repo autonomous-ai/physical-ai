@@ -850,6 +850,21 @@ pins which ones `record::parse` refuses, and how many name their mood with one o
 change to the parser or the opening's form shows there. To refresh it, run the forty again and keep the
 first answer for each case.
 
+## One running conversation, off
+
+*Behind the option `--one-conversation` and off until it has been counted (#13331, 31 December).* Each thought is then asked with the whole text of the last whole one, and only what is new stands behind it (`goes_on.rs`). Our model takes up a text only from a point where its server has saved its state, and a text whose middle changes with each thought is read anew nearly whole.
+
+| stands behind the text before | when |
+|---|---|
+| "Of your time so far, this is how it reads by now:" and those entries | an earlier entry reads otherwise by now: an act has ended, a line was for somebody else |
+| the newest entry of the time so far, and the notes | always |
+| the new moment, in the words it has today | always |
+| the pictures of this moment, in a message of their own | with a picture. The next thought's text doesn't have them: a picture of somebody who has gone isn't sent again |
+
+- **None of its own records stands in it,** as in no request today.
+- **It begins anew,** in just the form of today, past 80,000 bytes, after two minutes without a whole thought, with another opening, behind anything somebody in distress has said, where a line is let go of (`they_left`), and at each forget: the text lives in the `Conversation` that a forget ends.
+- *What it costs:* a thing stands there twice, once as it was new and once in the time so far; and an older moment's "now" stands above the new one.
+
 ## The page of what was
 
 When the history passes 24,000 characters, a second call writes a page of what was from all but the

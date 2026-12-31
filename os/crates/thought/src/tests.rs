@@ -15885,7 +15885,7 @@ async fn a_step_of_light_is_for_the_light_it_was_told_of() {
 }
 
 /// A picture of a desk by day, taken at `at_us`: its camera `down` lines lower, as the lamp breathes, and with a cup on it or not.
-fn a_desk(at_us: u64, down: usize, cup: bool) -> Frame {
+pub(crate) fn a_desk(at_us: u64, down: usize, cup: bool) -> Frame {
     let grey: Vec<u8> = (0..160 * 120)
         .map(|at| match (at % 160, at / 160 + down) {
             (20..=34, 90..=107) if cup => 235,

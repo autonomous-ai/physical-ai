@@ -57,6 +57,8 @@ struct Args {
     clock: Option<(PathBuf, String)>,
     /// How many pictures a moment shows when something moves or someone speaks.
     pictures: usize,
+    /// Its thoughts are one conversation ([`Stream::in_one_conversation`]): off until it is counted.
+    one_conversation: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -69,6 +71,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut seen_dir = None;
     let (mut clock_file, mut boot_id) = (None, None);
     let mut pictures = stream::PICTURES_SHOWN;
+    let mut one_conversation = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -81,6 +84,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--seen-dir" => seen_dir = Some(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
+            "--one-conversation" => one_conversation = true,
             "--pictures" => {
                 pictures = value()?
                     .parse()
@@ -116,6 +120,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         seen_dir,
         clock,
         pictures,
+        one_conversation,
     })
 }
 
@@ -1266,6 +1271,9 @@ fn run(args: Args) -> Result<(), String> {
             .showing(args.pictures)
             .fetching_larger()
             .only_for_what_it_waits_for();
+        if args.one_conversation {
+            stream = stream.in_one_conversation();
+        }
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));

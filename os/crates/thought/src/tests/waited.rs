@@ -2347,3 +2347,64 @@ async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
         assert_eq!(began, begins, "by turns: {what}");
     }
 }
+
+/// Each thought is asked with the whole text of the last one and what is new behind it; none of the lamp's records and no older picture stands in it. After a forget nothing of it is sent again.
+#[tokio::test]
+async fn its_thoughts_go_on_as_one_conversation_until_a_forget() {
+    let turns = vec![Turn::says(&[RECORD]); 8];
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for()
+        .in_one_conversation();
+    let arrives = |id: &str| Fresh {
+        events: vec![format!("arrived ({id})")],
+        begins: true,
+        ..Fresh::default()
+    };
+    for (at_s, id) in [(10, "t-1"), (30, "t-2"), (50, "t-3")] {
+        let mut fresh = arrives(id);
+        fresh.frames = vec![crate::tests::a_desk(at_s * 1_000_000, 0, true)];
+        let began = thoughts_in(&mut stream, &model, (at_s, 5), &plain(), false, fresh).await;
+        assert_eq!(began, 1);
+    }
+    let asked = model.asked();
+    let words = |n: usize| -> Vec<_> {
+        (asked[n].messages.iter())
+            .filter(|message| message["content"].is_string())
+            .cloned()
+            .collect()
+    };
+    let (first, second, third) = (words(0), words(1), words(2));
+    assert!(second.starts_with(&first) && third.starts_with(&second));
+    let all = json!(third).to_string();
+    for id in ["t-1", "t-2", "t-3"] {
+        assert!(all.contains(id), "{id}: {all}");
+    }
+    assert!(!all.contains("action selection"), "{all}");
+    let pictures = |n: usize| {
+        let parts = (asked[n].messages.iter()).filter_map(|message| message["content"].as_array());
+        parts.count()
+    };
+    assert_eq!((pictures(0), pictures(2)), (1, 1));
+    // Somebody in distress: that thought's text isn't gone on from.
+    let mut cares = arrives("t-care");
+    cares.care = true;
+    for (at_s, fresh) in [(56, cares), (62, arrives("t-5"))] {
+        thoughts_in(&mut stream, &model, (at_s, 5), &plain(), false, fresh).await;
+    }
+    let after = model.asked().pop().unwrap().messages;
+    assert!(!after.starts_with(&third), "{after:?}");
+    stream.afresh("opening".into());
+    thoughts_in(
+        &mut stream,
+        &model,
+        (70, 5),
+        &plain(),
+        false,
+        arrives("t-4"),
+    )
+    .await;
+    let after = json!(model.asked().pop().unwrap().messages).to_string();
+    assert!(after.contains("t-4") && !after.contains("t-1"), "{after}");
+}

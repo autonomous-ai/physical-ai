@@ -15,6 +15,7 @@ pub mod find;
 pub mod fits;
 pub mod forget;
 pub mod glimpse;
+mod goes_on;
 pub mod handover;
 pub mod linked;
 pub mod lookup;

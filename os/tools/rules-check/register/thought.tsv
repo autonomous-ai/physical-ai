@@ -16,6 +16,8 @@ thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small pictur
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
 thought/describe.rs TURNED	signal	how long a face looks at the lamp before it is looked at: the eyes tell 100 to 200 turns an hour at a desk, most of them on the way to somewhere else. It asks for a small look and decides nothing, what the look sees does (the PM on #13196, 30 December)
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
+thought/goes_on.rs KEPT_US	plumbing	for how long the model's service is taken to keep a text: behind it the shorter request of today is sent; no word of either is another, and nothing the lamp does hangs on it
+thought/goes_on.rs MOST_BYTES	plumbing	the size of one request: past it the text begins anew in the form of today; nothing that it is told is left out
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
 thought/lookup.rs PAGES	plumbing	how much of a look-up stands in the thinking's history for the day; as before

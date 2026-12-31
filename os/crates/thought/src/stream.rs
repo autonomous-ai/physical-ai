@@ -34,6 +34,7 @@
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::another::{Grey, Pictures};
+use crate::goes_on::GoesOn;
 use crate::record::{self, Refused};
 use crate::round::Round;
 use crate::waits::{Came as CameOf, On, Waits as WaitsFor};
@@ -1952,6 +1953,8 @@ pub struct Conversation {
     opening: String,
     summary: Option<Page>,
     history: Vec<Entry>,
+    /// The text of the last whole thought, where they are one conversation ([`Stream::in_one_conversation`]).
+    goes_on: Option<GoesOn>,
 }
 
 /// One thing that happened, as the history keeps it: when, and what the lamp made of it. What it was
@@ -2046,6 +2049,7 @@ impl Conversation {
             opening,
             summary: None,
             history: Vec::new(),
+            goes_on: None,
         }
     }
 
@@ -2071,10 +2075,8 @@ impl Conversation {
                 messages.push(json!({"role": "user", "content": past}));
             }
             let mut last = newest.clone();
-            let notes = self.newest().map_or("", |entry| entry.notes.trim());
-            if !notes.is_empty() {
-                let words = notes.replace('"', "'").replace(['\n', '\r'], " ");
-                last.push_str(&format!("\nYour notes from your last step: \"{words}\""));
+            if let Some(notes) = self.notes() {
+                last.push_str(&format!("\n{notes}"));
             }
             messages.push(json!({"role": "user", "content": last}));
         }
@@ -2084,6 +2086,27 @@ impl Conversation {
             what: "a step",
             ..Ask::default()
         }
+    }
+
+    /// What the last step noted for this one, as it is told.
+    fn notes(&self) -> Option<String> {
+        let notes = self.newest().map_or("", |entry| entry.notes.trim());
+        let words = notes.replace('"', "'").replace(['\n', '\r'], " ");
+        (!notes.is_empty()).then(|| format!("Your notes from your last step: \"{words}\""))
+    }
+
+    /// The ask for `moment` as the last whole thought's going on ([`crate::goes_on`]), and its text, for the one after it.
+    fn ask_on(&self, history: &[(String, String)], moment: &str, at_us: u64) -> (Ask, GoesOn) {
+        let alone = self.ask(history, moment);
+        let now = crate::goes_on::Now {
+            opening: &self.opening,
+            alone: alone.messages.clone(),
+            history: history.iter().map(|(line, _)| line.clone()).collect(),
+            notes: self.notes(),
+            moment,
+            at_us,
+        };
+        (alone, GoesOn::next(self.goes_on.as_ref(), now))
     }
 
     /// The ask for `moment` with pictures: the moment's user message holds its words and then
@@ -2117,6 +2140,7 @@ impl Conversation {
 
     /// What the last step noted for the next one is told no more.
     fn lets_go_of_notes(&mut self) {
+        self.goes_on = None;
         if let Some(last) = self.history.last_mut() {
             last.notes.clear();
         }
@@ -2307,6 +2331,8 @@ async fn whole(
 }
 
 struct Running {
+    /// The text it was asked with, where its thoughts are one conversation.
+    goes_on: Option<GoesOn>,
     /// What had come of what was waited for, and how many of [`Stream::came_since`] it was told of; whose turn to it; and the world it was given.
     came: (CameOf, usize),
     turned: Vec<(String, Option<String>)>,
@@ -2805,6 +2831,8 @@ pub struct Stream {
     thought_of: Option<ThoughtOf>,
     /// It asks its model only for what is always waited for and what a thought said it waits for ([`Self::what_it_waited_for`]).
     only_waited: bool,
+    /// Its thoughts are one conversation ([`Self::in_one_conversation`]).
+    one_conversation: bool,
     /// What its thoughts wait for, and what of that has come since.
     waits_for: WaitsFor,
     came_since: Vec<On>,
@@ -3191,6 +3219,7 @@ impl Stream {
             only_new: false,
             thought_of: None,
             only_waited: false,
+            one_conversation: false,
             waits_for: WaitsFor::default(),
             came_since: Vec::new(),
             touch_waits: None,
@@ -5548,6 +5577,12 @@ impl Stream {
         self
     }
 
+    /// Its thoughts are one conversation: each is asked with the whole text of the one before it and what is new ([`crate::goes_on`]).
+    pub fn in_one_conversation(mut self) -> Self {
+        self.one_conversation = true;
+        self
+    }
+
     /// With `model` asked each step that only thinks: not one that is asked what it wants to do, nor the questions beside it.
     pub fn thinking_with(mut self, model: Arc<dyn Model>) -> Self {
         self.thinks = model;
@@ -6731,9 +6766,15 @@ impl Stream {
                 HAPPENED_FIRST
             });
         }
-        let mut ask = self
-            .conversation
-            .ask_seeing(&self.history(), &moment, &images);
+        let history = self.history();
+        let (mut ask, goes_on) = if self.one_conversation {
+            let (mut ask, text) = self.conversation.ask_on(&history, &moment, now_us);
+            ask.messages = text.asked(&images);
+            (ask, Some(text))
+        } else {
+            let ask = self.conversation.ask_seeing(&history, &moment, &images);
+            (ask, None)
+        };
         ask.what = "a thought";
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
@@ -6821,6 +6862,7 @@ impl Stream {
         let began = Instant::now();
         let came = self.waits_for.begins(self.come(view), now_us);
         self.running = Some(Running {
+            goes_on,
             came: (came, self.came_since.len()),
             turned: turned_to_it(&view.world),
             world: view.world.clone(),
@@ -7941,6 +7983,9 @@ impl Stream {
                             let new = self.news(after, running.at_us);
                             self.conversation
                                 .keep(Entry::new(running.at_us, &running.when, text), new);
+                            // What somebody in distress has said is kept nowhere longer than today: then the next text begins anew.
+                            self.conversation.goes_on =
+                                running.goes_on.filter(|_| self.withheld.is_none());
                             if noted_before_left {
                                 self.conversation.lets_go_of_notes();
                             }
