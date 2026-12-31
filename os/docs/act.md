@@ -35,7 +35,12 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
     `Flow.play(robot, face="smile")` makes the ring an eye over those paints: it looks where the head is about to go, blinks as
     the head turns quickly, and its lids follow the head up and down. The faces are `open`, `smile`, `tease`, `puzzled`, `shy`
-    and `heavy`; without one the ring shows the paints alone.
+    and `heavy`; without one the ring shows the paints alone. `weave` makes a slow body of each joint's own long curves, one on
+    its way while another turns.
+  - **At rest:** `small_stretch`, `look_lazily`, `look_over_desk` and `follow_something` are slow, gentle acts of 16 to 17 s,
+    each to one side or the other by chance. They bring no light: nobody asked for them,
+    so the ring stays as somebody set it. Their lines say what they show, a lamp busy by itself, and the mind picks
+    them by those lines as it does any act. `scanning`'s says that it searches the room for something.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
@@ -687,3 +692,11 @@ it in, if one did. One that ends on `act/progress` under an ask that isn't `pai-
 asked in the line that is its `cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
 little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
 lost when `pai-act` starts again.
+
+While that is a `fold` a person asked for, a move of the lamp's own doesn't stand it up again, drawn or by name: a
+nod marked in its words, an act or a look it thinks of itself, a feeling's move, an agent's in work nobody asked for.
+The body isn't asked. The move ends `dropped`, why `person_asked_lower`, and an act ends with it, so whoever asked
+knows. What a person asks for goes, in a line, a touch, the app, their skill or their computer, and stands the lamp as
+before. So does a `stand` its minds choose, who are told whose the fold was. Attention's look at whoever speaks stays
+down too: it comes at the first sound, before anybody knows for whom the words are. A call that is settled as one lifts
+the lamp all the same, by the body itself (contract 0.376). Nothing here goes by a time: it is over when the lamp is up.

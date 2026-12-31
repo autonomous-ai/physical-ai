@@ -268,6 +268,12 @@ what is heard (the [list](programs/pai-sound.md)).
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
+- **The amplifier is off while only silence is written** (#13268), on a board that can switch it, which is Hardware V2: it hisses
+  while it is on, and the card's clock never stops. After half a second of silence with no sound in hand it is off, so also while the lamp sleeps or the
+  slide is closed. The first sound switches it on and waits 80 ms, the amplifier's turn-on time as measured on a lamp; nothing of it is lost, and
+  `speaker/played` tells the time it really sounds. It begins switched on: after a power-on its first switch-on takes the USB sound
+  board away for a second, and so not at the first word. `lamp-amp-auto.service` holds the line until `pai-sound` starts and again
+  once it stops, and names it in `/run/pai-amp-mute-line` (`PAI_AMP_MUTE_LINE`). Without that file no line is touched
 - **Silence inside an ask is told in the journal too** (#13224), once it ends, in one line:
   `pai-sound: <ask> ended with silence in it: N ms never came, in K stretch(es), the first M ms in; N ms paused with
   nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
@@ -294,7 +300,7 @@ what is heard (the [list](programs/pai-sound.md)).
 - **Its own sounds with no words**, "hm?", "mmm?" out of a sleep and the breath it falls asleep with, are acts of the library (0.304):
   `pai-expression` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
   make its sound (`sound`). They are no speech, and any words end them.
-- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
+- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone. A clip that a person asked for or set for a time, or a warning's, is as loud as its file; one a skill or a computer plays by itself is turned down to a sound of the lamp's own (`OwnSound::DBFS`), if it is louder. The lamp's recorded words (`--notices`) stay as they are.
   A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
 
 ## What else the old voice does
