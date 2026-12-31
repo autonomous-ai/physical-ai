@@ -44,6 +44,7 @@ pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod facts;
 pub mod gate;
 pub mod glow;
 pub mod grants;

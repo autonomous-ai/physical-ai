@@ -9237,6 +9237,11 @@ impl pai_skills::service_read::Room for LampRoom {
         let faces = said_lately::<pai_msgs::Faces>(&self.bus, pai_msgs::Faces::TOPIC)
             .filter(|faces| faces.check().is_ok())
             .map(|faces| faces.faces.len());
+        let world = pai_skills::facts::world(&self.bus);
+        let in_view = world
+            .as_ref()
+            .map(|world| pai_skills::facts::faces(world, clock::now_us(), 3_000));
+        let faces = pai_skills::facts::beside("faces in view", faces, in_view);
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
         // The owner's name, asked of memory the first time, only with the
@@ -9281,7 +9286,9 @@ impl pai_skills::service_read::Room for LampRoom {
             || pai_local_time::quiet_window().is_some() || self.quiet.is_some(),
             |local| {
                 let minute = local.minute_of_day(clock::wall_ms());
-                pai_local_time::quiet_hours(minute)
+                let quiet = pai_local_time::quiet_hours(minute);
+                let told = world.as_ref().map(|world| world.state.quiet_hours);
+                pai_skills::facts::beside("quiet hours", quiet, told)
                     || self.quiet.is_some_and(|(from, to)| {
                         pai_local_time::QuietWindow { from, to }.contains(minute)
                     })

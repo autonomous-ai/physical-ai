@@ -630,6 +630,20 @@ impl Manager {
                     Desk::Face
                 }
             });
+        let rests = self.sources.values().any(|source| source.active.is_some());
+        let world = rests.then(|| crate::facts::world(&self.bus)).flatten();
+        let world =
+            world.map(
+                |world| match crate::facts::faces(&world, now, crate::FACE_LIFESPAN_MS) {
+                    None => Desk::Unknown,
+                    Some(0) => Desk::Empty,
+                    Some(_) => Desk::Face,
+                },
+            );
+        let desk = match rests {
+            true => crate::facts::beside("the desk", desk, world),
+            false => desk,
+        };
         for (name, source) in &mut self.sources {
             let Some(active) = &mut source.active else {
                 continue;
