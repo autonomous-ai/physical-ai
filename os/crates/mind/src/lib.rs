@@ -1140,8 +1140,8 @@ pub trait Senses: Send + Sync + 'static {
     /// from `hearing/line` itself, and gives it before its verdict. The world may tell it all the same later. Passed over by
     /// default.
     fn heard_beside_the_world(&self, _at_us: u64, _line: &pai_msgs::HearingLine) {}
-    /// The settled `verdict` came and its line's words aren't here. True when they are still on the way, as the two come
-    /// on two topics and nobody promises which is first: `then` is run once they are here, or once a newer word on
+    /// The settled `verdict` came and its line's words aren't here. True when they are still on the way, as they come
+    /// from outside and nobody promises which is first: `then` is run once they are here, or once a newer word on
     /// theirs shows that they were lost. False, and `then` is let go, when they were here and forgotten, or said before
     /// it listened.
     fn when_heard(
@@ -1215,7 +1215,9 @@ pub trait Senses: Send + Sync + 'static {
     fn asked_beside(&self, _line: &str) -> bool {
         false
     }
-    /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
+    /// `verdict` is the judge's, handed on inside this program before it is said: passed over by default.
+    fn judges(&self, _verdict: &pai_msgs::CallVerdict) {}
+    /// The last pause or stop the judge told of ([`Senses::judges`]): none by default.
     fn judged(&self) -> Option<held::Judged> {
         None
     }
@@ -1314,6 +1316,8 @@ pub struct Mind {
     no_moment: AtomicBool,
     /// One of those at a time.
     aloud_turn: tokio::sync::Mutex<()>,
+    /// What the judge has said and [`aloud::serve`] hasn't taken yet.
+    verdicts: aloud::Verdicts,
     /// The lines with no answer heard yet.
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
@@ -2028,6 +2032,7 @@ impl Mind {
             aloud: AtomicU64::new(0),
             no_moment: AtomicBool::new(false),
             aloud_turn: tokio::sync::Mutex::default(),
+            verdicts: aloud::Verdicts::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
             behind: behind::Behind::default(),
