@@ -175,6 +175,19 @@ class Delivered(unittest.TestCase):
             out = printed(rows)
             self.assertRegex(out, r"\| 0 of 11, 11 occasions, 0\.0000 \|", after_us)
 
+    def test_one_that_hung_before_it_was_begun_anew(self):
+        """Reviewer 6, 31 December 2026 (#13331): it said on that it was there and read nothing any more."""
+        there = {"b1": [(0, 0), (100e6, 100)], "b2": [(103e6, 103), (200e6, 200)]}
+        for sent, right in (([(101e6, 103.2e6)], [1, 1, 1]), ([(101e6, None)], [0, 1, 1]), ([(99.5e6, None), (101e6, 103.2e6)], [0, 1, 1]),
+                            ([(99.5e6, None)], [0, 1, 1]), ([(40e6, None)], [0, 1, 1]), ([(40e6, 40.1e6)], [0, 0, 0]), ([(150e6, None)], [0, 0, 0])):
+            self.assertEqual(delivered.anew(there, sent)[0], right, sent)
+
+    def test_a_hole_in_the_record_blames_nobody(self):
+        turns = {("r", "b1"): [(10, 1), (20, 2), (30, 4)], ("r", "b2"): [(50, 2), (60, 3)]}
+        for at, hole in ((15, False), (25, True), (40, True), (55, False), (70, False)):
+            self.assertEqual(delivered.in_a_hole(turns, "r", at), hole, at)
+        self.assertFalse(delivered.in_a_hole(turns, "another", 25))
+
     def test_one_the_bus_refused_shows_by_its_writers_own_count_alone(self):
         due = lambda seq, own, after_s: said("schedule/due", "schedule", seq, after_s, {"stamp": {"sequence": own}})
         text = printed([due(1, 1, 0), due(2, 2, 1), due(3, 4, 3), due(4, 5, 4)])

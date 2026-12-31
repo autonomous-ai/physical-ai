@@ -23,8 +23,8 @@ beginning anew: all that begins anew within a minute is one switch). What the sh
 (an act or a skill with "dance" or "music" in its name), else while somebody talked (a line open, or the lamp's own words), else in the quiet. It is right if it is
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
 a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read, and says each second on `act/now`
-that it is there. A case is a beginning with an ask to take up: one said since the last sign of the one before, or just before it, of which that one told nothing till the first sign of the new one. It is right if
-each such ask is told of after all, by the lamp's own clock. A beginning with nothing to take up shows nothing and is no case; how many there were stands below the table. Eight hours on end (the PM, 30 December 2026): eight full hours or more in one run, from the record's begin on, in which nobody who says the topic was begun
+that it is there. A case is a beginning with an ask to take up: one the new one was the first to tell of, said since the last sign of the one before or just before it, and any that nobody ever told of, whenever the one before
+was there: it may have hung long before it was begun anew. It is right if none was lost so, by the lamp's own clock. Where the record of `act/turns` has a hole an ask nobody told of shows nothing. A beginning with nothing to take up shows nothing and is no case; how many there were stands below the table. Eight hours on end (the PM, 30 December 2026): eight full hours or more in one run, from the record's begin on, in which nobody who says the topic was begun
 anew. Each of them in which it says something is an occasion, and a wrong one if anything of it is missing there; ten hours make the kind.
 
 It prints topics, programs, kinds, counts and times, never a word. Bars, set before the first run: none missing, none out of order, 99 of 100 taken within 0.2 s, a kept one never older than its 3 s."""
@@ -243,20 +243,30 @@ def on_end(said, begun, full):
 
 
 def anew(signs, sent):
-    """([right, cases, occasions], beginnings, asks to take up) of a reader. `signs`: {boot: [(clock, when), ...]}, `sent`: [(clock, clock at which it was first told of, or None)]."""
+    """([right, cases, occasions], beginnings, asks to take up) of a reader. `signs`: {boot: [(clock, when), ...]}, `sent`: [(clock, clock at which it was first told of, or None: nobody ever did)]."""
     spans = sorted((min(its), max(its)) for its in signs.values())
     right, at, beginnings, asks = [], [], 0, 0
-    for (_, (last, _)), ((first, seen), _) in zip(spans, spans[1:]):
+    for ((begins, _), (last, _)), ((first, seen), _) in zip(spans, spans[1:]):
         if first <= last:
             continue  # Two at once, or a lamp whose clock began anew: neither shows a beginning.
         beginnings += 1
         # What the one before told of is not the new one's to take up.
-        its = [told for said, told in sent if last - IN_TIME_S * 1e6 <= said < first and (told is None or told >= first)]
+        its = [told for said, told in sent if said < first and (said >= begins if told is None else said >= last - IN_TIME_S * 1e6 and told >= first)]
         if its:
             asks += len(its)
             right.append(None not in its)
             at.append(seen)
     return [sum(right), len(right), occasions(at)], beginnings, asks
+
+
+def in_a_hole(turns, name, at_us):
+    """Whether `act/turns` lacks a number in that record just behind this moment, so that what became of an ask of then may only be missing here."""
+    before = 0
+    for its in sorted(sorted(its) for (record, _), its in turns.items() if record == name):
+        if any(a[0] <= at_us <= b[0] and b[1] > a[1] + 1 for a, b in zip([(before, 0)] + its, its)):
+            return True
+        before = its[-1][0]
+    return False
 
 
 def record_is_whole(turns, name, at_us):
@@ -409,7 +419,8 @@ def main(args):
     start = max(began, when(begins, first)) if begins else began
     full = [n for n in range(int((last - start) // HOUR_S)) if any(a <= start + n * HOUR_S + 5 and start + (n + 1) * HOUR_S <= b + 5 for a, b in spans)]
     # None is told of a stop, by contract, so it shows nothing here.
-    begun_anew, beginnings, to_take_up = anew(going.signs, [(one[1], min(told[ask].values()) if told.get(ask) else None) for ask, one in fair.items() if one[2] not in UNTOLD])
+    begun_anew, beginnings, to_take_up = anew(going.signs, [(one[1], min(told[ask].values()) if told.get(ask) else None) for ask, one in fair.items()
+                                                           if one[2] not in UNTOLD and (told.get(ask) or not in_a_hole(turns, one[3], one[1]))])
     heard = {"act/request": begun_anew} if going.signs else {}
     print("\n## By what went on: right of all, and the share where there are ten occasions and more\n\n| topic | " + " | ".join(KINDS) + " | eight hours on end | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 2))
     for name in TOPICS:
