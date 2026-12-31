@@ -77,8 +77,8 @@ def talks(sheet, since, until):
 def apart(plays):
     """The plays, by their clock. The same sheet twice, or two that lie over each other, would count one turn as two (Light, 8237828368)."""
     plays = sorted(plays, key=lambda play: play[0])
-    for n, (zero, sheet) in enumerate(plays):
-        if any(sheet == other for _, other in plays[:n]):
+    for n, (zero, sheet, _) in enumerate(plays):
+        if any(sheet == other for _, other, _ in plays[:n]):
             raise SystemExit("the same sheet twice: a film played again is no new turn, name it once")
         if n and zero + sheet[0][0] - NEAR_MS < plays[n - 1][0] + plays[n - 1][1][-1][1]:
             raise SystemExit("two films lie over each other: look at their clocks")
@@ -86,7 +86,8 @@ def apart(plays):
 
 
 def began(names):
-    """{the film's name: the clock in ms of each time it began} by `test/film`, which says once a second where the film is. A word can only come late to the record, so the earliest reckoning is the right one."""
+    """{the film's name: [(the clock in ms, the same moment on the bus's own clock in us) of each time it began]} by `test/film`, which says once a second where the film is. The clock is as late as those words came to the record, so it only
+    says which part of it to read; when a line began in the film is reckoned by the bus's own (Light, 8239191836)."""
     found = collections.defaultdict(dict)
     for name in names:
         with day_of.opened(name) as lines:
@@ -104,7 +105,7 @@ def began(names):
                         continue
             except EOFError:        # one still being written
                 pass
-    return {film: sorted(runs.values()) for film, runs in found.items() if runs}
+    return {film: sorted((zero, start_us) for start_us, zero in runs.items()) for film, runs in found.items() if runs}
 
 
 def off(sheet, begins):
@@ -115,7 +116,7 @@ def off(sheet, begins):
 
 
 def judge(rows, told, plays):
-    """For each film (its first picture's clock, how far out of step, [(clock, who talks, how, told in time)], how many turns its sheet has, how many of them a line was heard in), over `plays`, [(clock in ms, sheet)]."""
+    """For each film (its first picture's clock, how far out of step, [(clock, who talks, how, told in time)], how many turns its sheet has, how many of them a line was heard in), over `plays`, [(clock in ms, sheet, the same moment on the bus's clock in us or None)]."""
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
     day = day_of.Day(rows)
     if day.offset is None:
@@ -130,7 +131,7 @@ def judge(rows, told, plays):
                 if not entries.get(name) or entries[name][-1][1] != face:
                     entries.setdefault(name, []).append((at, face))
     films = []
-    for zero, sheet in apart(plays):
+    for zero, sheet in [((start_us + day.offset) / 1000 if start_us is not None else zero, sheet) for zero, sheet, start_us in apart(plays)]:
         found, begins, heard = [], [], set()
         for name, (start_us, ms, _) in lines.items():
             begin = (start_us + day.offset) / 1000
@@ -208,11 +209,11 @@ def test():
         name = os.path.join(folder, "bus.jsonl")
         with open(name, "w") as made:
             made.write("\n".join(map(json.dumps, [*told, {"t": "test/film", "at": 1, "b": {}}])))
-        assert began([name]) == {"m-1": [5005], "m-2": [199_500, 299_500]}, began([name])
+        assert began([name]) == {"m-1": [(5005, 5)], "m-2": [(199_500, 9), (299_500, 11)]}, began([name])
     # Mixed, so that neither the last one again nor the other one each time passes.
     order = [LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, RIGHT_SIDE, LEFT, RIGHT_SIDE, LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, LEFT] + [AWAY] * 10
 
-    def play(names, shift=0, unsettled=(), late=(), flip=False, unheard=()):
+    def play(names, shift=0, unsettled=(), late=(), flip=False, unheard=(), by_bus=False):
         """Ten seconds a stretch; `names[n]` is the side whose face is told, or None."""
         rows, told, said = [(zero - 100, day_of.ACT, {"at_us": (zero - 100) * 1000 - host})], {}, {}
         people = [{"track": f"t{who}", "face": {"n": who, "ids": [f"f{who}"]}} for who in (1, 2, 3)]
@@ -229,7 +230,7 @@ def test():
             if names[n]:
                 said[name] = ("face", f"face {dict(left=1, right=2).get(names[n], 3)}")
             rows.append((at + (4000 if n in late else 2200), day_of.WORLD, {"people": people, "said": dict(said)}))
-        films = judge(sorted(rows, key=lambda row: row[0]), told, [(zero, sheet)])
+        films = judge(sorted(rows, key=lambda row: row[0]), told, [(zero + 150, sheet, zero * 1000 - host) if by_bus else (zero, sheet, None)])
         assert films[0][3:] == (len(order), len(order) - len(unheard)) or shift > 1000, films[0][3:]
         return show(films)
     true = [who if who != AWAY else None for who in order]
@@ -243,13 +244,15 @@ def test():
     assert play(true, shift=400)[:4] == (0, 0, 0, "too few told") and play(true, shift=2000)[5:] == (0, 0, "too few lines") and play(true, shift=-100)[3] == "held"
     # Light's way to "held" for nothing: five turns named twice; and a second film begun into the first.
     other = [(100, 900, LEFT)]
-    assert [zero for zero, _ in apart([(20_000, other), (0, two)])] == [0, 20_000]
-    for bad in ([(0, two), (0, two)], [(0, two), (60_000, two)], [(0, two), (7000, other)]):
+    assert [zero for zero, *_ in apart([(20_000, other, None), (0, two, 5)])] == [0, 20_000]
+    for bad in ([(0, two, None), (0, two, None)], [(0, two, None), (60_000, two, 5)], [(0, two, None), (7000, other, None)]):
         try:
             apart(bad)
         except SystemExit:
             continue
         raise AssertionError(bad)
+    # Told of 150 ms late, the film's beginning is where the bus's own clock has it.
+    assert play(true, by_bus=True, shift=200)[3] == "held" and play(true, by_bus=True, shift=400)[0] == 0
     # All wrong and in step stays a play: the lips' own misses never throw it out.
     assert play(true, flip=True)[3] == right_face.SIDES
     assert play([LEFT if who else None for who in true])[3] == "missed"
@@ -276,16 +279,16 @@ def main():
         if len(ran.get(film, ())) != 1:
             raise SystemExit(f"the film {film} began {len(ran.get(film, ()))} times in this record: give it the files of one play, or --play")
         with open(name, encoding="utf-8-sig", newline="") as sheet:
-            plays.append((ran[film][0], sheet_of(sheet.read())))
+            plays.append((ran[film][0][0], sheet_of(sheet.read()), ran[film][0][1]))
     for one in asked.play:
         name, _, clock = one.rpartition("@")
         if not name or "." not in clock:
             ask.error("--play is SHEET@HH:MM:SS.mmm, to the thousandth: a second is too coarse for lips")
         at = datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=day_of.ZONE)
         with open(name, encoding="utf-8-sig", newline="") as sheet:
-            plays.append((at.timestamp() * 1000, sheet_of(sheet.read())))
+            plays.append((at.timestamp() * 1000, sheet_of(sheet.read()), None))
     # A minute to either side, as in `right_face.py`.
-    since, until = min(at for at, _ in plays) - 60_000, max(at + sheet[-1][1] for at, sheet in plays) + 60_000
+    since, until = min(at for at, *_ in plays) - 60_000, max(at + sheet[-1][1] for at, sheet, _ in plays) + 60_000
     rows = sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])
     return show(judge(rows, surely_wrong.faces_told(asked.files, since, until), plays))
 

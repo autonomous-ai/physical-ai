@@ -6,6 +6,7 @@
     python3 -B -I talks_of_a_meeting.py --test
 
 WORDS are the meeting's `words/MEETING.X.words.xml`, one of each person, all of them: whoever isn't named is out of view and counts as `away`. **Who sits left and right in the picture is for somebody to look up in that very camera,** the notes don't say.
+One wrong letter there and each right answer counts as a wrong one, so by two ways that know nothing of each other (Moves, 8239310793): the corpus's `meetings.xml` names each letter's own close-up camera, and a face moves with its own one's words.
 A turn is one person's words with less than 0.7 s between them. Two who talk at once stay two turns over each other; `right_face_film.py` gives such a line to nobody. The sheet's seconds are of the cut, 0 is its first picture.
 **Worth a film** are the stretches with the most turns that can be judged: a second and a half at least, and nobody else in more than a fifth of it. Shown are how many of them are the left one's, the right one's and somebody's out of view.
 A stretch in which one of the two in view never talks is left out, and below stands what all shown come to: ten of those in view and ten out of view are the least for a word. **Look at each stretch before it's cut:** the notes don't say who has left
