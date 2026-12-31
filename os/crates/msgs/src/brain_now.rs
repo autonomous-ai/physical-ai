@@ -75,6 +75,22 @@ impl WorldNow {
     /// Many more than come between two words of the world: whoever follows `world/state` misses none.
     pub const PIECES_KEPT: usize = 16;
 
+    /// The same without when each was said last: that a part says the same again, as most do each second, is no change of the world. The world is said
+    /// each second too, so none of these is ever older than that.
+    pub fn without_when_said(&self) -> Self {
+        let mut now = self.clone();
+        for at_us in [
+            now.online.as_mut().map(|one| &mut one.at_us),
+            now.acts.as_mut().map(|one| &mut one.at_us),
+            now.lease.as_mut().map(|one| &mut one.at_us),
+            now.care.as_mut().map(|one| &mut one.at_us),
+            now.room.as_mut().map(|one| &mut one.looked_us),
+        ] {
+            at_us.map(|at_us| std::mem::take(at_us));
+        }
+        now
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         if self.silent.windows(2).any(|two| two[0] >= two[1]) {
             return invalid("now.silent names each topic once, in order".into());

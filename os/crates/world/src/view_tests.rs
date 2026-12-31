@@ -12302,6 +12302,25 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
     assert!(after.words.is_empty() && after.saying.is_empty());
 }
 
+/// That a part says the same again, as most do each second, has the world said no oftener: it is 20,000 letters. What it says new is a change.
+#[test]
+fn the_same_said_again_is_no_change_of_now() {
+    let mut run = Replay::new();
+    let say = |run: &mut Replay, at: u64, online: bool| {
+        run.feed(Input::Online, "health", at, json!({"online": online, "from": "voice"}))
+            .feed(Input::ActNow, "act", at, json!({"head": {"now": null, "waiting": []}, "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}}))
+            .feed(Input::Lease, "body", at, json!({"state": "free", "since_us": T0}))
+            .feed(Input::Care, "voice", at, json!({"line": "You can call somebody.", "at_us": at}))
+            .feed(Input::MaySay, "gate", at, json!({"may": "all"}));
+        run.world.view(at, false)
+    };
+    let first = say(&mut run, T0, true);
+    assert!(first.signals.as_ref().unwrap().now.acts.is_some());
+    let again = say(&mut run, T0 + S, true);
+    assert!(same_view(&first, &again));
+    assert!(!same_view(&again, &say(&mut run, T0 + 2 * S, false)));
+}
+
 /// Each piece of what the voice says once, with its end as that is known; none of a private read has its words; and no more than are asked for.
 #[test]
 fn the_pieces_of_what_it_says_stand_there_and_no_private_word() {

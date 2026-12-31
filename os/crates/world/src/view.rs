@@ -3086,10 +3086,17 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && happened_same(a.happened.as_ref(), b.happened.as_ref())
 }
 
-/// The same signals: the mind that says the same again is no change.
+/// The same signals: whoever says the same again, as most do each second, is no change.
 fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
     let without = |signals: Option<&WorldSignals>| {
         let mut signals = signals.cloned();
+        if let Some(signals) = &mut signals {
+            signals.now = signals.now.without_when_said();
+            // The voice says each second that it is still at it.
+            if let Some(voice) = &mut signals.voice {
+                voice.at_us = 0;
+            }
+        }
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
         }
