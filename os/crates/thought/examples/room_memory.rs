@@ -1,9 +1,11 @@
 //! What [`pai_thought::room_memory`] says of grey pictures, a line for each that has something: to be held against `os/tools/brain-counts/looks/room/room_memory.py`
 //! (`beside_the_script.py` there does it). Asks no model.
 //!
-//!     cargo run --release -p pai-thought --example room_memory -- MS HIGH WIDE FILE      (one after the other in one file, a byte a point, MS apart)
+//!     cargo run --release -p pai-thought --example room_memory -- MS HIGH WIDE FILE [BOXES]      (one after the other in one file, a byte a point, MS apart)
 //!
-//! `N new|back SHARE PAST ROW COLUMN`: which picture, how much of it, how much past all it knows, and the middle of the spot in points. Behind them how long each took.
+//! BOXES: a line for each picture, four numbers for each of the people in it, from the left, from the top, how wide, how high, in shares of the picture.
+//!
+//! `N new|back|bare SHARE PAST ROW COLUMN`: which picture, how much of it, how much past all it knows, and the middle of the spot in points. Behind them how long each took.
 use pai_thought::room_memory::{Kind, Room};
 use std::process::exit;
 
@@ -20,11 +22,26 @@ fn main() {
         eprintln!("{path}: {error}");
         exit(1);
     });
+    let boxes = given
+        .get(4)
+        .map(|path| std::fs::read_to_string(path).unwrap_or_default());
+    let boxes: Vec<Vec<[f32; 4]>> = (boxes.iter().flat_map(|all| all.lines()))
+        .map(|line| {
+            let numbers: Vec<f32> = line
+                .split_whitespace()
+                .filter_map(|n| n.parse().ok())
+                .collect();
+            let four = numbers.chunks_exact(4);
+            four.map(|four| [four[0], four[1], four[2], four[3]])
+                .collect()
+        })
+        .collect();
     let mut room = Room::new(high, wide);
     let (mut seen, mut spent, mut longest) = (0_u64, 0, 0);
     for grey in all.chunks_exact(high * wide) {
+        let people = boxes.get(seen as usize).map_or(&[][..], Vec::as_slice);
         let began = std::time::Instant::now();
-        let told = room.sees(seen * ms as u64 * 1_000, grey);
+        let told = room.sees(seen * ms as u64 * 1_000, grey, people);
         let took = began.elapsed().as_micros();
         (spent, longest) = (spent + took, longest.max(took));
         if let Some(spot) = told {
@@ -36,10 +53,10 @@ fn main() {
             };
             println!(
                 "{seen} {} {:.4} {:.4} {:.1} {:.1}",
-                if spot.kind == Kind::New {
-                    "new"
-                } else {
-                    "back"
+                match spot.kind {
+                    Kind::New => "new",
+                    Kind::Back => "back",
+                    Kind::Bare => "bare",
                 },
                 spot.share,
                 spot.past,
