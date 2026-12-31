@@ -1374,7 +1374,10 @@ impl Mind {
             before_theirs,
             past,
             hurts: talk.hurts.is_some(),
-            seeing: talk.seeing.as_deref(),
+            // From before a forget it is told to nobody, also where the wish goes on: it says who sat there, and what they held.
+            seeing: talk.seeing.as_deref().filter(|_| {
+                (talk.forgot_us).is_none_or(|knew_us| knew_us >= self.senses.forgot_us())
+            }),
             telling,
             again,
             ahead,

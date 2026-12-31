@@ -30680,6 +30680,49 @@ async fn whether_a_wish_can_wait_is_asked_with_what_its_thought_saw() {
     }
 }
 
+/// What the thought behind a wish saw before a forget goes to no question behind it, also where the wish itself goes on, as a danger does and what somebody
+/// asked to be told: a picture put into words tells who sat there and what they held.
+#[tokio::test]
+async fn what_a_thought_saw_before_a_forget_is_told_to_nobody() {
+    for (knew, forgot, told) in [(7, 7, true), (3, 7, false), (3, 3, true)] {
+        let room = Arc::new(Room::default());
+        room.forgot_us.store(forgot, Ordering::SeqCst);
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let model = Arc::new(ForgetsAt("never", room.clone(), Default::default()));
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage,
+        );
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
+        }]}}));
+        let talk = json!({"id": "s-7-1", "what": "say that the pan burns", "forgot_us": knew, "args": {
+            (pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana.",
+            (pai_msgs::MindTalk::SEEING): "she reads a letter from Paris beside the stove"}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        mind.talk_by(talk, by, |_| {}).await;
+        let asks = model.2.lock().unwrap();
+        let wait = include_str!("guest-wait.md").trim_end();
+        let wait = serde_json::to_string(wait).unwrap();
+        assert!(
+            asks.iter().any(|ask| ask.1.contains(&wait)),
+            "{knew} {forgot}"
+        );
+        let saw = asks
+            .iter()
+            .any(|ask| ask.1.contains("letter from Paris beside"));
+        assert_eq!(saw, told, "{knew} {forgot}");
+    }
+}
+
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of
 /// anybody, by two questions of all it is about to say: a secret in the second sentence keeps the first back too.
 /// With no answer to either they are kept, and nothing is asked of words nobody waits to hear. Did its eyes see that somebody will be
