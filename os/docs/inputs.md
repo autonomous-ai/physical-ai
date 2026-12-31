@@ -60,7 +60,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `setup/meeting` |
 | a fact, out of `signals.steps`: held beside it (Builder 3) | `pai-cloud` | `voice/state` |
 | a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
-| in `main.rs` a stop, and for what the voice is at only while the world is silent; in `routine.rs`, through a rest, the source still decides, held beside the world (Mood 2) | `pai-skills` | `voice/state` |
+| in `main.rs` the voice's own word, as its end ends an act; in `routine.rs`, through a rest, the source still decides, held beside the world (Mood 2) | `pai-skills` | `voice/state` |
 | a fact, out of `signals.now` (Brain Loop takes it) | `pai-thought` | `body/gaze_command` |
 | a fact, out of the parts `known/<id>` and `today`, whose number says when it is new | `pai-thought` | `memory/pages` `memory/people/<person>` |
 

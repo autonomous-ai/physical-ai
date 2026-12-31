@@ -234,7 +234,7 @@ pai-skills	room/presence	kept	a promise to developers: told from `world/state` a
 pai-skills	room/stood_up	open	a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2)
 pai-skills	schedule/due	back	whether a wake-up call is due: by the world, and by this only while it is silent: `limits.rs` (Mood 2)
 pai-skills	setup/language	back	by the part `me`, and by this only until the world has said it: `main.rs` (Mood 2)
-pai-skills	voice/state	open	in `main.rs` a stop, and for what the voice is at only while the world is silent; in `routine.rs`, through a rest, the source still decides, held beside the world (Mood 2)
+pai-skills	voice/state	open	in `main.rs` the voice's own word, as its end ends an act; in `routine.rs`, through a rest, the source still decides, held beside the world (Mood 2)
 pai-sound	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-speak	act/now	kept	whether `pai-act` is there at all, by its own word
 pai-speak	act/request	kept	an order: it is asked to do it
