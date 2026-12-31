@@ -19,6 +19,7 @@ def load(name):
 
 F = load("feeling_requested")
 fixture = load("test_own_sound")
+fit = load("feeling_fit")
 
 
 def final(answer="a", line="l", over="whole"):
@@ -50,11 +51,24 @@ class Requested(unittest.TestCase):
 
     def test_dropped_change_and_ambiguous_repetition(self):
         events = [final(), *feel("sad")]
-        for more in (feel("calm", 2), feel("sad", 2)[1:], feel("happy", 2)[:1],
-                     feel("calm", 0), feel("happy"), feel("sad", 3)):
+        for more in (feel("sad", 2)[1:], feel("happy", 2)[:1], feel("happy"), feel("sad", 3)):
             self.assertEqual(F.direction("a", events + more), "?")
         for half in (0, 1):
             self.assertEqual(F.direction("a", [final(), feel("happy")[half]]), "?")
+
+    def test_order_by_mark_number_with_leading_calm(self):
+        events = [final(), *feel("sad"), *feel("calm", 2)]
+        self.assertEqual(F.direction("a", events[::-1]), "sad,calm")
+        self.assertEqual(F.direction("a", events + feel("calm", 0)), "calm,sad,calm")
+        events.extend(feel("excited", 4))
+        self.assertEqual(F.direction("a", events), "?")
+
+    def test_numeric_order_including_tenth_and_repeated_requests(self):
+        expected = ["happy", "excited"] * 5
+        events = [final()]
+        for i, name in enumerate(expected, 1):
+            events.extend(feel(name, i))
+        self.assertEqual(F.direction("a", events[::-1] + events), ",".join(expected))
 
     def test_same_line_another_answer_and_wrong_origin(self):
         events = [final(), *feel("sad", answer="aa"), *feel("playful", answer="a2")]
@@ -94,8 +108,37 @@ class Requested(unittest.TestCase):
                     print(json.dumps({"header": {"topic": row["t"], "at_unix_ms": row["at"]},
                                       "payload_b64": base64.b64encode(json.dumps(row["b"]).encode()).decode()}), file=out)
             actual = subprocess.check_output([sys.executable, "-B", "-I", F.__file__, tmp], text=True)
-            expected = ["happy", "calm", "?", "?", "?", "playful", "?", "?", "?", "amused"]
+            expected = ["happy", "calm", "?", "?", "sad,calm", "playful", "?", "?", "?", "amused"]
             self.assertEqual(actual.splitlines(), [f"{case} {choice}" for case, choice in zip(F.IDS, expected)])
+
+
+class Fit(unittest.TestCase):
+    def test_every_direction_must_fit(self):
+        for target, good in (("gentle", "sad,calm"), ("glad", "happy,excited"),
+                             ("amused", "playful,amused"), ("calm", "calm")):
+            self.assertEqual(fit.fit(target, good), "yes")
+            self.assertEqual(fit.fit(target, "?"), "?")
+            self.assertEqual(fit.fit(target, good + ",curious"), "no")
+            self.assertEqual(fit.fit(target, "surprised," + good), "no")
+        self.assertEqual(fit.fit("calm", "calm,sad"), "no")
+        self.assertEqual(fit.fit("glad", "happy,amused,excited"), "no")
+
+    def test_key_and_table_by_id(self):
+        key = [{"id": case, "want": "gentle"} for case in F.IDS]
+        table = [case + " sad,calm" for case in F.IDS]
+        table[0] = "feeling-01 ?"
+        table[7] = "feeling-08 sad,happy"
+        scores = fit.score("\n".join(table[::-1]), key)
+        self.assertEqual(scores[0], ("feeling-01", "?"))
+        self.assertEqual(scores[7], ("feeling-08", "no"))
+        self.assertEqual(sum(mark == "yes" for _,mark in scores), 8)
+        for bad in (table[1:], table + table[:1], table + ["feeling-11 happy"]):
+            with self.assertRaises((KeyError, ValueError)):
+                fit.score("\n".join(bad), key)
+        for malformed in ("calm,?", "happy,", "notalabel", "calm sad"):
+            table[0] = "feeling-01 " + malformed
+            with self.assertRaises(ValueError):
+                fit.score("\n".join(table), key)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which single direction did the talker request for each feeling10 answer?
+"""Which directions did the talker request for each feeling10 answer?
 
     python3 -B -I feeling_requested.py RUN
 
@@ -73,10 +73,12 @@ def direction(decision, events):
     # possible that the act changing direction was lost. Never guess which.
     if phrases != requested.keys() - {immediate}:
         return "?"
-    if phrases != {f"{decision}-f{i+1}" for i in range(len(phrases))}:
+    ordered = [f"{decision}-f{i+1}" for i in range(len(phrases))]
+    if phrases != set(ordered):
         return "?"
-    choices = set(requested.values())
-    return choices.pop() if len(choices) == 1 else "?"
+    if immediate in requested:
+        ordered.insert(0, immediate)
+    return ",".join(requested[key] for key in ordered) or "?"
 
 
 def read(run):

@@ -1,8 +1,8 @@
 # The direction requested for a spoken answer
 
 This check applies to answers to a line on build `9e7d172f76`. It recovers
-a single named feeling from the public messages when there is evidence for
-one. It cannot reconstruct the private speech stream, tell how the voice
+the sequence of named feelings from the recorded messages. It cannot
+reconstruct the private speech stream, tell how the voice
 sounded or prove the feeling covered every word.
 
 ## Evidence
@@ -21,8 +21,10 @@ sounded or prove the feeling covered every word.
    decision ID followed by `-feel`, the same line as cause, `what: calm`
    and no `when`. Require that positive evidence. A non-calm request
    without a phrase can follow the last word and proves no voiced direction.
-4. Return `?` for a missing request, missing numbered phrase, conflicting
-   evidence, changed direction, incomplete answer or unknown label.
+4. List an initial calm first, then all paired directions in numerical
+   mark order. Two matching copies of one event contribute only once.
+5. Return `?` for a missing request, missing numbered phrase, conflicting
+   evidence, incomplete answer or unknown label.
    A phrase can repeat a direction with no new request. This looks just
    like a lost request for a change, so the reader leaves it uncertain.
 
@@ -39,10 +41,27 @@ Use the recording Mac only. RUN needs `cases.jsonl`, `mind/decision`,
 Keep both the inputs and the individual predictions there.
 
 ```sh
-python3 -B -I feeling_requested.py RUN
+python3 -B -I feeling_requested.py RUN > requested.txt
 ```
 
 The output is ten case IDs and their requested directions or `?`. Keep
 it apart from the acoustic reader until both predictions are final.
 No target list, transcript or audio is used for classification. A request
 alone cannot pass a case.
+
+## Score the request only after both readings are final
+
+```sh
+python3 -B -I feeling_fit.py requested.txt
+```
+
+Match the ten IDs to `feeling10.json`. Every named direction in a reply
+must fit. A gentle reply can use sad or calm, a glad reply happy or
+excited, an amused reply amused or playful, and a calm reply only calm.
+For example, `sad,calm` fits gentle. It fails calm because of the first
+direction. An incomplete record stays `?`. A duplicate or missing ID
+invalidates the table.
+
+This is the requested direction alone. A single acoustic prediction for
+a whole clip cannot confirm each change within that clip. Keep timing
+and measured delivery separate from this result.
