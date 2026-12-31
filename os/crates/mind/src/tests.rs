@@ -28845,6 +28845,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         }
     }
     let nobody = json!({"someone": false, "since_us": 1});
+    let gone = json!({"someone": true, "since_us": 1, "unseen_since_us": 96_000_000, "last_sign_us": 96_000_000});
     let there = json!({"someone": true, "since_us": 1, "heard_us": 1});
     let chosen = json!({"chosen_us": 1});
     let unsaid = Some(moment::quiet::NOBODY);
@@ -28858,6 +28859,9 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             true,
             None,
         ),
+        // A visit goes on for a minute after them: they have gone all the same.
+        ("just gone", gone.clone(), &chosen, Some("no"), true, unsaid),
+        ("just gone, theirs", gone, &chosen, Some("yes"), true, None),
         ("a danger", nobody.clone(), &chosen, Some("no"), true, None),
         // Nobody has said then that nobody is here.
         (

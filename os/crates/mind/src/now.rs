@@ -893,8 +893,7 @@ impl LastWith {
     fn of(world: &Value) -> Option<Self> {
         use pai_msgs::SaidTo;
         let here = &world["here"];
-        // The eyes tell of a last sign only once they have seen somebody go: not in a room that was empty as they began.
-        if here["last_sign_us"].is_null() && here["someone"] != false {
+        if !nobody_there(world) {
             return None;
         }
         let now_us = world["at_ms"].as_u64()?.saturating_mul(1_000);
@@ -928,6 +927,14 @@ impl LastWith {
             others: list.is_some_and(others),
         })
     }
+}
+
+/// Whether nobody is with it, by the world's own word. A visit is held for a minute behind the last sign of them (`here.someone`), so
+/// that a look away doesn't end it: whoever has just gone is told by that sign alone. The eyes tell of one only once they have seen
+/// somebody go, not in a room that was empty as they began.
+pub(crate) fn nobody_there(world: &Value) -> bool {
+    let here = &world["here"];
+    here["someone"] == false || !here["last_sign_us"].is_null()
 }
 
 /// With nobody at the desk, how long ago that was so, and what was said here since and to whom: a line each. Without the touch's.
