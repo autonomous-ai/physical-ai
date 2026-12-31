@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""The same recorded hour through two heads: what stood in a question to our Qwen and doesn't in the new one? (The PM, 8250042919 on #13331, 31 December: "the same amount of world information". Must be 0.)
+
+    python3 -B -I same_facts.py BEFORE AFTER [--from HH:MM:SS HH:MM:SS] [--minutes N] [--each FILE]
+    python3 -B -I same_facts.py --test
+
+BEFORE, AFTER: the folders with `day.*.jsonl` that `pai-thought` and `pai-mind` wrote, one a head. `--from`: when the hour began in the one and in the other, if they weren't played at the same time of day. No model is asked. **People's words stand in these records:** printed are counts and the names of
+places in a text alone; `--each` writes the lines themselves, for its owner's eyes, and that file stays on the Mac it's made on.
+
+**A question's partner** is the one of the same kind (thought, skill, look, face, line, moment ...) asked nearest in time in the other head, within `NEAR_S`, each used once.
+**A fact is a line,** wherever it stands: the order may change, that's what the new text is for. A line with JSON in it is as many facts as it has fields. "  - 12 s ago: x", "  - 13:42:10: x" and x under "At 13:42 on ..." are the same x at the same moment, as far as each can tell it.
+- **stands:** the same letters, and its moment and numbers as near as two plays can have them (`near`)
+- **another number:** the same line with a number that's further off. *No loss by itself; many of one name are a fault to look at*
+- **missing:** neither. By its name: where it stood
+**A question without a partner** isn't asked any more. What had happened (each line with a moment) must then stand in a later one of its kind, and it's said how much later. What only was so just then (the light, who's in view) is told by the next one as it is by then: not judged, and the count of such questions is printed.
+**Bar, set before any run (31 December): 0 missing,** of every kind that was asked `FEW` times or more before. If such a kind has fewer than `FEW` pairs, or isn't asked at all any more, the whole is NOT COUNTED WHOLE and never HELD. A kind that was asked less often is named: nothing is said of it.
+**What it can't say:** whether the two were given the same hour. Play today's head twice first: what differs there is the play's own noise, and no loss."""
+import argparse
+import bisect
+import collections
+import datetime
+import json
+import pathlib
+import re
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import nothing_is_lost as lost  # noqa: E402
+
+NEAR_S, FEW = 2.0, 10
+UNIT = {"s": 1, "min": 60, "h": 3600}
+AGE = re.compile(r"^(?:- )?(?:(\d+) (s|min|h)(?: (\d+) (min|s))? ago|(\d\d):(\d\d)(?::(\d\d))?)(?:, |: )(.*)$")
+NUMBER = re.compile(r"\d+(?:\.\d+)?")
+TIMED = re.compile(r"(\d+(?:\.\d+)?)( s\b| min\b| h\b)?")
+# How the program's own lines begin. Of all else, and that may be somebody's words, no letter is printed.
+OPENS = ("In view", "It is", "The picture", "Your light", "Your body", "Your last", "Your camera", "You spoke", "You see", "You feel", "Someone last", "Notes you", "Events since", "Heard since", "What has", "A new", "Not known", "Nothing new", "At N:N")
+
+
+def kind_of(r):
+    facts, by = r.get("facts") or {}, r.get("by", "stream")
+    cause = facts.get("cause")
+    if by == "stream":
+        return {"clock": "thought", "change": "thought", "skills": "a skill"}.get(cause) or cause or ("a skill" if "-fits" in str(r.get("id")) else "another of the thinking's")
+    return f"{by}: {cause or 'another'}"
+
+
+def questions(folder):
+    """{kind: [(asked ms, [its messages' texts])]}"""
+    paths = sorted(pathlib.Path(folder).glob("day.*.jsonl*"))
+    if not paths:
+        sys.exit(f"no day.*.jsonl in {pathlib.Path(folder).name}: NOT COUNTED")
+    parts, asked = {}, []
+    for path in paths:
+        for r in lost.rows(str(path)):
+            if r.get("what") == "part":
+                parts[r["is"]] = r["text"]
+            elif r.get("what") == "asked" and (r.get("words") or {}).get("messages"):
+                asked.append(r)
+
+    def told(c):
+        if isinstance(c, list):
+            return "\n".join(told(x) for x in c)
+        if isinstance(c, dict):
+            if "part" in c and c["part"] not in parts:
+                gone[0] += 1
+            return parts.get(c["part"], "") if "part" in c else str(c.get("text") or "")
+        return c if isinstance(c, str) else ""
+    gone, out, seen = [0], collections.defaultdict(list), set()
+    for r in sorted(asked, key=lambda r: r["at_ms"]):
+        if (r.get("by"), r.get("id"), (r.get("facts") or {}).get("round")) not in seen:
+            seen.add((r.get("by"), r.get("id"), (r.get("facts") or {}).get("round")))
+            out[kind_of(r)].append((r["at_ms"], [told(m.get("content")) for m in r["words"]["messages"]]))
+    if gone[0]:
+        print(f"{pathlib.Path(folder).name}: {gone[0]} pieces of texts aren't in the record: those questions are told short")
+    return out
+
+
+def leaves(value, path=""):
+    if isinstance(value, dict):
+        for name, one in value.items():
+            yield from leaves(one, f"{path}.{name}" if path else name)
+    elif isinstance(value, list):
+        for one in value:
+            yield from leaves(one, path + "[]")
+    else:
+        yield f"{path}={json.dumps(value, ensure_ascii=False)}"
+
+
+CACHE = {}
+
+
+def facts_of(text):
+    """[(what it says, its moment: None, ("ago", s, how exact) or ("at", s of the day, how exact), its place's name)], and nothing in it hangs on when it was asked"""
+    if text in CACHE:
+        return CACHE[text]
+    out, block, place = [], None, "the text's beginning"
+    for line in text.split("\n"):
+        bare = line.strip()
+        if not bare:
+            continue
+        if m := lost.BLOCK.match(line):
+            block, place = ("at", int(m[1]) * 3600 + int(m[2]) * 60, 60), "a row of the day so far"
+            continue
+        if not line.startswith(" "):
+            block = None if not bare.startswith("- ") else block
+            place = "a line of its own"
+        when, row = block, bare[2:] if bare.startswith("- ") else bare
+        if m := AGE.match(bare):
+            row = m[8]
+            when = ("at", int(m[5]) * 3600 + int(m[6]) * 60 + int(m[7] or 0), 1 if m[7] else 60) if m[5] else ("ago", int(m[1]) * UNIT[m[2]] + int(m[3] or 0) * UNIT[m[4] or "s"], UNIT[m[4] or m[2]])
+        row = re.sub(r"^\d+: (?=\{)", "", row)
+        name = "what has happened" if when else place
+        brace = row.find("{")
+        whole = None
+        if brace >= 0 and row.endswith("}"):
+            try:
+                whole = json.loads(row[brace:])
+            except ValueError:
+                pass
+        if isinstance(whole, dict) and '"' in row[brace:brace + 2]:
+            head = row[:brace].strip()
+            its = f"{head}|{whole.get('line') or ''}|"
+            for leaf in leaves(whole):
+                out.append((its + leaf, when, f"field {leaf.split('=', 1)[0]} of " + ("a line heard" if "line" in whole else "the picture" if head.startswith("The picture") else "another row")))
+        else:
+            opens = next((o for o in OPENS if NUMBER.sub("N", row).startswith(o)), None)
+            out.append((row, when, f'"{opens} ..."' if opens and not when else name))
+    CACHE[text] = out
+    return out
+
+
+def near(one, other):
+    """The numbers of two like lines as two plays of an hour tell them: a time by two of its units (2,000 of ms), all else by one in twenty."""
+    mine, theirs = list(TIMED.finditer(one)), list(TIMED.finditer(other))
+    ms, whole = re.search(r"_ms(_ago)?=", one), re.search(r"_s=", one)
+    return all(abs(float(a[1]) - float(b[1])) <= max(2000 if ms else 2 if a[2] or whole else 0, float(a[1]) / 20) for a, b in zip(mine, theirs))
+
+
+def moment(when, asked, zero):
+    """(s behind the hour's beginning, how exact), or None"""
+    if when is None:
+        return None
+    if when[0] == "ago":
+        return (asked - zero) / 1000 - when[1], when[2]
+    then = datetime.datetime.fromtimestamp(zero / 1000, lost.ZONE)
+    began = then.hour * 3600 + then.minute * 60 + then.second + then.microsecond / 1e6
+    return (when[1] - began + 43_200) % 86_400 - 43_200, when[2]
+
+
+class Pool:
+    """All that one question says, to be asked whether a fact stands in it."""
+
+    def __init__(self, asked, texts, zero):
+        self.exact, self.masked = collections.defaultdict(list), collections.defaultdict(list)
+        self.all, once = [], set()
+        for text in texts:
+            for says, when, place in facts_of(text):
+                at = moment(when, asked, zero)
+                if at and (says, at) in once:
+                    continue  # the same happening, told in two places of one text
+                once.add((says, at))
+                self.all.append((says, at, place))
+                self.exact[says].append(at)
+                self.masked[NUMBER.sub("N", says)].append((says, at))
+
+    @staticmethod
+    def same_time(one, other, late=0):
+        if one is None or other is None:
+            return one is other
+        # "3 min ago" is 180 to 239 s ago, so each is as wide as its own unit
+        return abs(one[0] - other[0]) <= one[1] + other[1] + 1.5 + late
+
+    def has(self, says, at, used=None):
+        """`used`: the happenings already given away, so that of two alike a few seconds apart each needs one of its own"""
+        able = [(abs(at[0] - other[0]) if at and other else 0, n) for n, other in enumerate(self.exact.get(says, ())) if self.same_time(at, other) and (used is None or at is None or (says, n) not in used)]
+        if able:
+            if used is not None and at:
+                used.add((says, min(able)[1]))
+            return "stands"
+        if at and says in self.exact:
+            return "missing"
+        like = self.masked.get(NUMBER.sub("N", says), ())
+        for other, when in like:
+            if self.same_time(at, when) and near(says, other):
+                return "stands"
+        # What has happened and stands there with another moment is another happening. All else may have moved on.
+        return "another number" if at is None and NUMBER.search(says) and any(when is None for _, when in like) else "missing"
+
+
+def pairs(before, after):
+    """[(n of the one, n of the other)] nearest in time first, each used once"""
+    times = [at for at, _ in after]
+    near_ = []
+    for n, (at, _) in enumerate(before):
+        for k in range(bisect.bisect_left(times, at - NEAR_S * 1000), bisect.bisect_right(times, at + NEAR_S * 1000)):
+            near_.append((abs(times[k] - at), n, k))
+    one, two = {}, set()
+    for _, n, k in sorted(near_):
+        if n not in one and k not in two:
+            one[n] = k
+            two.add(k)
+    return one
+
+
+def count(before, after, zeros, ms):
+    """({kind: Counter}, {(kind, how, place): how many}, [each line], {kind: [s later]})"""
+    sums, names, each, later = collections.defaultdict(collections.Counter), collections.Counter(), [], collections.defaultdict(list)
+    cut = lambda told, zero: {kind: [(at - zero, texts) for at, texts in its if 0 <= at - zero < ms] for kind, its in told.items()}
+    old, new = cut(before, zeros[0]), cut(after, zeros[1])
+    for kind in sorted(set(old) | set(new)):
+        mine, theirs, c = old.get(kind, []), new.get(kind, []), sums[kind]
+        c["asked before"], c["asked now"] = len(mine), len(theirs)
+        partner = pairs(mine, theirs)
+        c["pairs"] = len(partner)
+        pools = {}
+
+        def pool(k):
+            if k not in pools:
+                pools[k] = Pool(theirs[k][0] + zeros[1], theirs[k][1], zeros[1])
+            return pools[k]
+        times = [at for at, _ in theirs]
+        done = {}
+        for n, (at, texts) in enumerate(mine):
+            facts = Pool(at + zeros[0], texts, zeros[0]).all
+            if n in partner:
+                other, used = pool(partner[n]), set()
+                for says, when, place in facts:
+                    how = other.has(says, when, used)
+                    c[how] += 1
+                    c["facts"] += 1
+                    if how != "stands":
+                        names[kind, how, place] += 1
+                        each.append((kind, at, how, place, says))
+                got = collections.Counter(says for says, _, _ in facts)
+                c["new in it"] += sum(1 for says, when, _ in other.all if says not in got and NUMBER.search(says) is None)
+                continue
+            for says, when, place in facts:
+                if when is None:
+                    continue
+                # The same happening stood in many questions; it's looked for once.
+                key = (says, round(when[0] / 5))
+                if key in done:
+                    continue
+                done[key] = True
+                c["of questions no longer asked: happenings"] += 1
+                k = bisect.bisect_left(times, at - NEAR_S * 1000)
+                while k < len(theirs) and pool(k).has(says, when) != "stands":
+                    k += 1
+                if k < len(theirs):
+                    later[kind].append(max(0, (times[k] - at) / 1000))
+                elif not theirs or times[-1] <= at:
+                    c["not due yet"] += 1
+                else:
+                    c["missing later"] += 1
+                    names[kind, "missing later", place] += 1
+                    each.append((kind, at, "missing later", place, says))
+    return sums, names, each, later
+
+
+def verdict(sums):
+    asked = {kind: c for kind, c in sums.items() if c["asked before"]}
+    lost_ = sum(c["missing"] + c["missing later"] for c in asked.values())
+    few = [kind for kind, c in asked.items() if c["asked before"] < FEW]
+    thin = [kind for kind, c in asked.items() if c["pairs"] < FEW <= c["asked before"]]
+    return (f"MISSED, {lost_} lost" if lost_ else "NOTHING TO COUNT" if len(few) == len(asked) else "NOT COUNTED WHOLE: too few pairs of " + ", ".join(thin) if thin else "HELD") + (f" (too few were asked to say anything of: {', '.join(few)})" if few and len(few) < len(asked) else ""), thin
+
+
+def show(sums, names, later, out=print):
+    out("| the question | asked before, now | pairs | facts in these | stand | another number | **missing** | of questions no longer asked: what had happened, **missing later**, s later: the middle, the longest |\n|---|---|---:|---:|---:|---:|---:|---|")
+    for kind, c in sums.items():
+        wait = sorted(later.get(kind, []))
+        out(f"| {kind} | {c['asked before']}, {c['asked now']} | {c['pairs']} | {c['facts']} | {c['stands']} | {c['another number']} | **{c['missing']}** | {c['of questions no longer asked: happenings']}, **{c['missing later']}**" + (f", {wait[len(wait) // 2]:.0f}, {wait[-1]:.0f}" if wait else "") + (f"; {c['not due yet']} with none behind them" if c["not due yet"] else "") + " |")
+    for how in ("missing", "missing later", "another number"):
+        its = [(n, kind, place) for (kind, h, place), n in names.items() if h == how]
+        if its:
+            out(f"\n{how}, by where it stood: " + " · ".join(f"{kind}: {place} {n}" for n, kind, place in sorted(its, reverse=True)[:25]) + (f" · and {len(its) - 25} names more" if len(its) > 25 else ""))
+    word, _ = verdict(sums)
+    out(f"\n**The same facts: {word}**")
+
+
+def test():
+    page = "You are a lamp.\nYou think all day."
+    base = 1_798_700_400_000 // 60_000 * 60_000
+    clock = lambda s: f"{datetime.datetime.fromtimestamp(base / 1000 + s, lost.ZONE):%H:%M:%S}"
+
+    def text(at, heard=20, light=3, co2=900, rows=True, by_clock=False, order=False):
+        when = (lambda s: clock(s)) if by_clock else (lambda s: f"{at - s} s ago")
+        its = [f'  - {when(heard)}: 1: {{"line":"l-1","words":"good morning","said_to":"person"}}', f"  - {when(heard + 1)}: facing (f1)"] if rows else []
+        now = [f"Your light now: warm at level {light} of 5", f'The picture: {{"air":{{"co2_ppm":{co2}}},"people":[{{"near":true,"track":"f1"}}]}}']
+        return "\n".join(["What has happened since, oldest first:", *its, *now] if not order else [*now, "What has happened since, oldest first:", *its])
+
+    def ask(folder, asked):
+        with open(pathlib.Path(folder, "day.1.jsonl"), "w") as f:
+            f.write(json.dumps({"by": "stream", "is": "p1", "text": page, "what": "part"}) + "\n")
+            for n, (at, cause, words, *parts) in enumerate(asked):
+                f.write(json.dumps({"at_ms": base + int(at * 1000), "by": "stream", "id": f"x-{n}", "what": "asked", "facts": {"cause": cause, "round": 1}, "words": {"messages": [{"role": "system", "content": {"part": "p1"} if not parts else parts[0]}, {"role": "user", "content": words}]}}) + "\n")
+
+    def run(before, after, zeros=(0, 0)):
+        with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
+            ask(one, before)
+            ask(two, after)
+            sums, names, each, later = count(questions(one), questions(two), [base + z * 1000 for z in zeros], 3_600_000)
+        return verdict(sums)[0], sums, names, later
+    times = [30 + 3 * n for n in range(12)]
+    same = [(at, "clock", text(at)) for at in times]
+    word, sums, *_ = run(same, same)
+    assert word == "HELD" and sums["thought"]["stands"] == sums["thought"]["facts"] == 12 * 11, (word, sums)
+    # asked a second later, told in another order, by the clock and not by "ago": the same facts
+    assert run(same, [(at + 1, "clock", text(at + 1, by_clock=True, order=True)) for at in times])[0] == "HELD"
+    # played at another time of day
+    assert run(same, [(at + 500, "clock", text(at + 500, heard=520)) for at in times], (0, 500))[0] == "HELD"
+    # one question of twelve without its rows of what has happened: three fields and an event
+    word, _, names, _ = run(same, [(at, "clock", text(at, rows=n != 5)) for n, at in enumerate(times)])
+    assert word == "MISSED, 4 lost" and names["thought", "missing", "field words of a line heard"] == 1, (word, names)
+    # a field gone from the picture; a line of the page gone; the same thing at another time is another thing
+    assert run(same, [(at, "clock", text(at).replace('"near":true,', "")) for at in times])[0] == "MISSED, 12 lost"
+    assert run(same, [(at, "clock", text(at), page.split("\n")[0]) for at in times])[0] == "MISSED, 12 lost"
+    assert run(same, [(at, "clock", text(at, heard=11)) for at in times])[0].startswith("MISSED")
+    # another number is no loss, and is told
+    word, sums, *_ = run(same, [(at, "clock", text(at, light=5, co2=1200)) for at in times])
+    assert word == "HELD" and sums["thought"]["another number"] == 24, (word, sums)
+    # every other thought gone: what had happened stands in the next one; without it there, it's lost
+    fewer = same[:-1:2] + same[-1:]
+    # two like events 3 s apart, one of them gone: the other doesn't stand for it
+    two = [(at, "clock", text(at) + "\n  - 5 s ago: near (f1)\n  - 8 s ago: near (f1)") for at in times]
+    assert run(two, two)[0] == "HELD" and run(two, [(at, cause, words.replace("\n  - 8 s ago: near (f1)", "")) for at, cause, words in two])[0] == "MISSED, 12 lost"
+    # told in two places of the old text and in one of the new: nothing lost
+    assert run([(at, cause, words + "\n  - 5 s ago: near (f1)") for at, cause, words in two], two)[0] == "HELD"
+    times = [30 + 10 * n for n in range(24)]
+    fresh = [(at, "clock", text(at, heard=at - 1)) for at in times]
+    late = [(at, "clock", text(at, heard=at - 1) + ("\n" + "\n".join(text(at, heard=times[n - 1] - 1).split("\n")[1:3]) if n else "")) for n, at in enumerate(times)]
+    word, sums, _, later = run(fresh, late[::2] + late[-1:])
+    assert sums["thought"]["pairs"] == 13 and sums["thought"]["missing later"] == 0 and max(later["thought"]) == 10, (word, sums, later)
+    assert run(fresh, fresh[::2] + fresh[-1:])[1]["thought"]["missing later"] > 0
+    assert run(same, fewer)[0].startswith("NOT COUNTED WHOLE")
+    # a kind that nobody asks any more isn't held
+    skills = [(at + 1, "skills", text(at + 1)) for at in times[:12]]
+    assert run(same + skills, same)[0] == "NOT COUNTED WHOLE: too few pairs of a skill"
+    assert run(same + skills[:2], same)[0] == "HELD (too few were asked to say anything of: a skill)"
+    assert near("for 58 s", "for 60 s") and near("spoke_ms_ago=212", "spoke_ms_ago=1500") and not near("level 3 of 5", "level 4 of 5") and not near("for 58 s", "for 70 s")
+    assert run([], [])[0] == "NOTHING TO COUNT"
+    print("test: green")
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("records", nargs="*")
+    given.add_argument("--from", nargs=2, dest="since", metavar=("BEFORE", "AFTER"))
+    given.add_argument("--minutes", type=float, default=60)
+    given.add_argument("--each")
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    if len(given.records) != 2:
+        sys.exit("two records, please: the head before and the new one")
+    told = [questions(folder) for folder in given.records]
+    firsts = [min((at for its in one.values() for at, _ in its), default=0) for one in told]
+    zeros = firsts[:1] * 2
+    if given.since:
+        zeros = []
+        for first, clock in zip(firsts, given.since):
+            day = datetime.datetime.fromtimestamp(first / 1000, lost.ZONE).date()
+            zeros.append(datetime.datetime.combine(day, datetime.time.fromisoformat(clock), lost.ZONE).timestamp() * 1000)
+    sums, names, each, later = count(*told, zeros, given.minutes * 60_000)
+    show(sums, names, later)
+    if given.each:
+        path = pathlib.Path(given.each)
+        path.touch(mode=0o600)
+        path.write_text("".join(f"{kind}\t{at / 1000:.1f}\t{how}\t{place}\t{says}\n" for kind, at, how, place, says in each))
+
+
+if __name__ == "__main__":
+    main()
