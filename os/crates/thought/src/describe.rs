@@ -313,8 +313,11 @@ fn in_its_form(text: &str, begins: &[&str]) -> String {
         .map_or_else(String::new, |_| text.to_owned())
 }
 
+/// Whether somebody came, by the look's own label; also where it has another go first, "left, ...; came, ..." ([`come_or_gone`]).
 fn came(who: &str) -> bool {
-    first_word(who).is_some_and(|word| word.eq_ignore_ascii_case("came"))
+    let mut each = who.split(';').map(str::trim).enumerate();
+    let label = |one: &str| first_word(one).is_some_and(|word| word.eq_ignore_ascii_case("came"));
+    each.any(|(n, one)| (n == 0 || is_label(one)) && label(one))
 }
 
 fn is_new(thing: &str) -> bool {
@@ -2028,6 +2031,7 @@ mod tests {
     async fn whoever_sits_down_at_its_desk_is_news_once_if_only_by_an_arm() {
         const EMPTY: &str = "seen: A desk.\nnear: no\nnext: nothing\nhurt: not at all";
         const CAME: &str = "changed: yes\nthing: no\nwho: came, an arm in a grey sleeve\nseen: An arm.\nnear: yes\nnext: they type\nhurt: not at all";
+        const BOTH: &str = "changed: yes\nthing: no\nwho: left, somebody at the door; came, an arm in a grey sleeve\nseen: An arm.\nnear: yes\nnext: they type\nhurt: not at all";
         const BACK: &str = "changed: yes\nthing: no\nwho: came, somebody at the door\nseen: A desk.\nnear: no\nnext: they walk on\nhurt: not at all";
         const SITS: &str = "changed: yes\nthing: no\nwho: no\ndoing: they type\nseen: Somebody sits there.\nnear: yes\nnext: they type\nhurt: not at all";
         const SAME: &str = "changed: no\nnear: yes\nnext: they type\nhurt: not at all";
@@ -2117,6 +2121,22 @@ mod tests {
                 vec![EMPTY, CAME, SAME],
                 false,
                 true,
+                vec![20],
+                Some((40, true)),
+            ),
+            (
+                "one goes at the back as they sit down",
+                vec![EMPTY, BOTH, SAME],
+                false,
+                true,
+                vec![20],
+                Some((40, true)),
+            ),
+            (
+                "the same, and no sense has anybody",
+                vec![EMPTY, BOTH, SAME, SAME],
+                true,
+                false,
                 vec![20],
                 Some((40, true)),
             ),
