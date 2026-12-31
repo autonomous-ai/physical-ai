@@ -152,6 +152,11 @@ audio and queued metadata, and 128 gates one after another. Linux ALSA behavior,
 delay, physical-switch latency and electrical privacy are not established by
 those fixtures.
 
+**What the journal says of a shut.** Each shut of an open microphone is one line, `the microphone is shut: <why>` (the gate shut it, a
+word of the gate missed or run out, the bus side failed, reading the device failed), then `the microphone is open again`; a device that
+doesn't open is named once, until it has opened. No line holds a word of anybody. The same cause again within a minute is counted, not
+written, and the count goes with the next line (`privacy_runtime.rs`, `Shuts`).
+
 ## Earlier room-microphone observations
 
 These measurements predate the optional privacy boundary above.

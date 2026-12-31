@@ -147,6 +147,8 @@ pub struct SensesGate {
     until_us: u64,
     epoch: u64,
     exhausted: bool,
+    /// Why it last shut, for the journal: fixed words, or what was wrong with a word of the gate's.
+    why: String,
 }
 
 impl SensesGate {
@@ -160,11 +162,17 @@ impl SensesGate {
             until_us: 0,
             epoch: 0,
             exhausted: false,
+            why: String::new(),
         }
     }
 
     pub fn epoch(&self) -> u64 {
         self.epoch
+    }
+
+    /// Why it last shut.
+    pub fn why(&self) -> &str {
+        &self.why
     }
 
     /// The last word that could be read, and when it came.
@@ -193,6 +201,7 @@ impl SensesGate {
     pub fn permit(&mut self, now: u64) -> io::Result<Option<Permit>> {
         self.clock(now)?;
         if self.until_us != 0 && now >= self.until_us {
+            "the gate's word ran out".clone_into(&mut self.why);
             self.close();
         }
         Ok((self.until_us > now).then_some(Permit {
@@ -203,7 +212,8 @@ impl SensesGate {
 
     pub fn observe(&mut self, message: &Message, now: u64) -> io::Result<()> {
         let result = self.observe_inner(message, now);
-        if result.is_err() {
+        if let Err(error) = &result {
+            self.why = error.to_string();
             self.close();
         }
         result
@@ -256,6 +266,12 @@ impl SensesGate {
             },
         ));
         if missed || !senses.open {
+            match self.word {
+                _ if senses.open => "a word of the gate was missed, or the gate began anew",
+                Some((_, Word::Asked)) => "the gate shut the senses, on purpose",
+                _ => "the gate shut the senses",
+            }
+            .clone_into(&mut self.why);
             self.close();
         }
         if senses.open {
@@ -290,6 +306,9 @@ pub struct CaptureOwner<D: Capture> {
     partial_permit: Option<Permit>,
     sequence: u64,
     before_close: Option<Box<dyn FnMut()>>,
+    /// How often an open microphone was shut, and why the last time.
+    shuts: u64,
+    why: String,
 }
 
 impl<D: Capture> CaptureOwner<D> {
@@ -305,6 +324,8 @@ impl<D: Capture> CaptureOwner<D> {
             partial_permit: None,
             sequence: 0,
             before_close: None,
+            shuts: 0,
+            why: String::new(),
         }
     }
 
@@ -318,6 +339,11 @@ impl<D: Capture> CaptureOwner<D> {
         self.handle.is_some()
     }
 
+    /// How often an open microphone was shut, and why the last time: also one that opened again at once.
+    pub fn shuts(&self) -> (u64, &str) {
+        (self.shuts, &self.why)
+    }
+
     /// [`SensesGate::word`].
     pub fn word(&self) -> Option<(u64, Word)> {
         self.gate.word()
@@ -327,7 +353,11 @@ impl<D: Capture> CaptureOwner<D> {
         self.listener.floor_db()
     }
 
-    fn close_handle(&mut self) -> io::Result<()> {
+    fn close_handle(&mut self, why: &str) -> io::Result<()> {
+        if self.handle.is_some() {
+            self.shuts += 1;
+            why.clone_into(&mut self.why);
+        }
         if let Some(revoke) = self.before_close.as_mut() {
             revoke();
         }
@@ -355,14 +385,19 @@ impl<D: Capture> CaptureOwner<D> {
     }
 
     pub fn invalidate(&mut self) -> io::Result<()> {
+        self.invalidate_for("its permission was taken back")
+    }
+
+    /// [`Self::invalidate`], with why for the journal.
+    pub fn invalidate_for(&mut self, why: &str) -> io::Result<()> {
         self.gate.close();
-        self.close_handle()
+        self.close_handle(why)
     }
 
     pub fn observe(&mut self, message: &Message, now: u64) -> io::Result<()> {
         let result = self.gate.observe(message, now);
-        if result.is_err() {
-            let close = self.invalidate();
+        if let Err(error) = &result {
+            let close = self.invalidate_for(&error.to_string());
             return close.and(result);
         }
         self.maintain(now).map(|_| ())
@@ -371,13 +406,13 @@ impl<D: Capture> CaptureOwner<D> {
     /// Must run on every bounded owner tick, including while there is no input.
     pub fn maintain(&mut self, now: u64) -> io::Result<Option<Permit>> {
         if self.sequence == u64::MAX {
-            self.close_handle()?;
+            self.close_handle("PCM sequence exhausted")?;
             return Err(invalid("PCM sequence exhausted"));
         }
         let permit = match self.gate.permit(now) {
             Ok(permit) => permit,
             Err(error) => {
-                self.close_handle()?;
+                self.close_handle(&error.to_string())?;
                 return Err(error);
             }
         };
@@ -385,7 +420,12 @@ impl<D: Capture> CaptureOwner<D> {
             || self.handle.is_some() && self.handle_epoch != self.gate.epoch
             || self.partial_permit.is_some_and(|held| now >= held.until_us);
         if reset {
-            self.close_handle()?;
+            let why = match self.gate.why() {
+                "" => "the gate's word ran out",
+                why => why,
+            }
+            .to_owned();
+            self.close_handle(&why)?;
         }
         Ok(permit)
     }
@@ -461,11 +501,11 @@ impl<D: Capture> CaptureOwner<D> {
         {
             Ok(count) if count <= BLOCK - self.filled => count,
             Ok(_) => {
-                self.close_handle()?;
+                self.close_handle("capture read exceeded its buffer")?;
                 return Err(invalid("capture read exceeded its buffer"));
             }
             Err(error) => {
-                self.close_handle()?;
+                self.close_handle(&format!("reading it failed: {error}"))?;
                 return Err(error);
             }
         };
@@ -505,7 +545,7 @@ impl<D: Capture> CaptureOwner<D> {
 
 impl<D: Capture> Drop for CaptureOwner<D> {
     fn drop(&mut self) {
-        let _ = self.close_handle();
+        let _ = self.close_handle("the program ends");
     }
 }
 

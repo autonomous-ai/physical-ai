@@ -765,3 +765,39 @@ fn not_permitted_takes_somebodys_word() {
         "microphone observed closed"
     );
 }
+
+#[test]
+fn each_shut_of_an_open_microphone_says_why() {
+    let mut fixture = Fixture::new();
+    fixture.observe(word(1, START, true)).unwrap();
+    fixture.tick(0, 0, 0, false, false).unwrap();
+    assert_eq!(fixture.owner.shuts(), (0, ""));
+    // Word 2 never came: it shuts, and opens again at once.
+    fixture.clock.set(START + 1);
+    fixture.observe(word(3, START + 1, true)).unwrap();
+    assert_eq!(
+        fixture.owner.shuts(),
+        (1, "a word of the gate was missed, or the gate began anew")
+    );
+    fixture.tick(0, 0, 0, false, false).unwrap();
+    fixture.clock.set(START + 2);
+    fixture.observe(word(4, START + 2, false)).unwrap();
+    assert_eq!(
+        fixture.owner.shuts(),
+        (2, "the gate shut the senses, on purpose")
+    );
+    // Shut already: no second shut.
+    fixture.clock.set(START + 3);
+    fixture.observe(word(5, START + 3, false)).unwrap();
+    assert_eq!(fixture.owner.shuts().0, 2);
+    fixture.clock.set(START + 4);
+    fixture.observe(word(6, START + 4, true)).unwrap();
+    fixture.tick(0, 0, 0, false, false).unwrap();
+    fixture.clock.set(START + 4 + FRESH_US);
+    fixture.owner.maintain(fixture.clock.get()).unwrap();
+    assert_eq!(fixture.owner.shuts(), (3, "the gate's word ran out"));
+    let now = fixture.clock.get();
+    fixture.observe(word(7, now, true)).unwrap();
+    assert!(fixture.tick(BLOCK, 0, 0, true, false).is_err());
+    assert_eq!(fixture.owner.shuts(), (4, "reading it failed: read failed"));
+}

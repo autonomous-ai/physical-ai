@@ -24,7 +24,7 @@ use std::{
     io,
     path::Path,
     sync::{
-        Arc, OnceLock,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError},
     },
@@ -155,6 +155,8 @@ struct Shared {
     speaking: AtomicBool,
     /// The lamp itself sounds until then ([`OwnSound`]).
     sounds_until_us: AtomicU64,
+    /// Why the pump took the microphone's permission back, until its owner reads it: the first of them.
+    why: Mutex<Option<String>>,
     stop: AtomicBool,
 }
 
@@ -172,8 +174,19 @@ impl Shared {
             publication: PublicationGate::default(),
             speaking: AtomicBool::new(false),
             sounds_until_us: AtomicU64::new(0),
+            why: Mutex::new(None),
             stop: AtomicBool::new(false),
         }
+    }
+    /// [`Self::revoke`], with why for the journal.
+    fn revoke_for(&self, why: &str) {
+        if let Ok(mut said) = self.why.lock() {
+            said.get_or_insert_with(|| why.to_owned());
+        }
+        self.revoke();
+    }
+    fn why(&self) -> Option<String> {
+        self.why.lock().ok().and_then(|mut said| said.take())
     }
     fn revoke(&self) {
         self.publication.fence();
@@ -210,20 +223,23 @@ fn input(
     );
     if before != after {
         gate.close();
-        shared.revoke();
+        shared
+            .revoke_for("a word of the gate was malformed, expired, of the wrong type or repeated");
     }
     // A gate that is late closes by its last word running out.
     if subscriber.notices().contains(&Notice::SourceGone) {
         gate.close();
-        shared.revoke();
+        shared.revoke_for("the gate is gone from the bus");
     }
     let Some(message) = message else {
         return Ok(false);
     };
     let previous = gate.epoch();
     let valid = gate.observe(&message, pai_ipc::monotonic_us()).is_ok();
-    if !valid || previous != gate.epoch() || message.publisher_restarted {
-        shared.revoke();
+    if !valid || previous != gate.epoch() {
+        shared.revoke_for(gate.why());
+    } else if message.publisher_restarted {
+        shared.revoke_for("the gate began anew");
     }
     if !valid {
         return Ok(true);
@@ -233,7 +249,7 @@ fn input(
         Ok(()) => {}
         Err(TrySendError::Full(_)) => {
             gate.close();
-            shared.revoke();
+            shared.revoke_for("the gate's words were not taken up in time");
         }
         Err(TrySendError::Disconnected(_)) => return Err(io::Error::other("capture owner ended")),
     }
@@ -307,7 +323,7 @@ fn connected(
         let drained = pai_ears::pcm::drain_privacy(|| input(&mut privacy, gate, sender, shared))?;
         if !drained {
             gate.close();
-            shared.revoke();
+            shared.revoke_for("more words of the gate waiting than are read at once");
         }
         // Optional export faults must not tear down healthy metadata/capture.
         // Filesystem work precedes PCM access, followed by another bounded
@@ -327,7 +343,7 @@ fn connected(
                         pai_ears::pcm::drain_privacy(|| input(&mut privacy, gate, sender, shared))?;
                     if !drained {
                         gate.close();
-                        shared.revoke();
+                        shared.revoke_for("more words of the gate waiting than are read at once");
                         Ok(())
                     } else {
                         (|| {
@@ -495,7 +511,7 @@ fn pump(
     while !shared.stop.load(Ordering::Acquire) {
         gate.close();
         shared.revoke();
-        let _ = connected(
+        if let Err(error) = connected(
             &bus,
             &clock_id,
             &mut gate,
@@ -503,7 +519,9 @@ fn pump(
             &output,
             classes.as_ref(),
             &shared,
-        );
+        ) {
+            shared.revoke_for(&format!("its bus side failed: {error}"));
+        }
         shared.revoke();
         shared.speaking.store(false, Ordering::Release);
         if !shared.stop.load(Ordering::Acquire) {
@@ -731,6 +749,47 @@ impl Unpermitted {
     }
 }
 
+/// The journal's word on each shut of an open microphone, and on its opening again. No word of anybody: why alone.
+#[derive(Default)]
+struct Shuts {
+    seen: u64,
+    said: Option<(String, u64)>,
+    /// Shuts like the last one said, not written since.
+    more: u64,
+    open_owed: bool,
+}
+
+/// A fault that shuts it over and over is written this often, with how many there were.
+const SAME_SHUT_US: u64 = 60_000_000;
+
+impl Shuts {
+    fn note(&mut self, shuts: u64, why: &str, open: bool, now_us: u64) -> Option<String> {
+        let new = shuts - self.seen;
+        self.seen = shuts;
+        if new == 0 {
+            return (open && std::mem::take(&mut self.open_owed))
+                .then(|| "the microphone is open again".to_owned());
+        }
+        let same = self
+            .said
+            .as_ref()
+            .is_some_and(|(said, at)| said == why && now_us.saturating_sub(*at) < SAME_SHUT_US);
+        if same {
+            self.more += new;
+            return None;
+        }
+        let more = std::mem::take(&mut self.more) + new - 1;
+        self.said = Some((why.to_owned(), now_us));
+        self.open_owed = true;
+        Some(match more {
+            0 => format!("the microphone is shut: {why}"),
+            more => format!(
+                "the microphone is shut: {why} ({more} more shuts since the last such line)"
+            ),
+        })
+    }
+}
+
 /// Where the person's yes to room sounds is taken from: `consent/state` on
 /// `bus`, except on a developer's computer (`--device bus:mic1`, in no product
 /// unit), where `PAI_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
@@ -830,10 +889,14 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
         let mut retry_at = 0u64;
         let mut reported = 0u64;
         let mut unpermitted = Unpermitted::default();
+        let mut shuts = Shuts::default();
         loop {
             let fence = shared.publication.generation();
             if fence != seen_fence || fence == u64::MAX {
-                owner.invalidate()?;
+                match shared.why() {
+                    Some(why) => owner.invalidate_for(&why)?,
+                    None => owner.invalidate()?,
+                }
                 shared.pcm.invalidate();
                 seen_fence = fence;
             }
@@ -852,6 +915,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                             shared.pcm.invalidate();
                         }
                     }
+                    // A word from before the permission was taken back: the fence above says why.
                     Ok(_) => {
                         shared.publication.update(None, seen_fence);
                         owner.invalidate()?;
@@ -927,7 +991,11 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                         }
                     }
                     Ok(None) => {}
-                    Err(_) => {
+                    Err(error) => {
+                        // Once, until it has opened: not at each try.
+                        if !does_not_open && !owner.is_open() && owner.shuts().0 == shuts.seen {
+                            log(&format!("the microphone doesn't open: {error}"));
+                        }
                         does_not_open = true;
                         failures = failures.saturating_add(1);
                         retry_at = pai_ipc::monotonic_us().saturating_add(RETRY_US);
@@ -939,6 +1007,10 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
             }
             if owner.is_open() {
                 does_not_open = false;
+            }
+            let (count, why) = owner.shuts();
+            if let Some(line) = shuts.note(count, why, owner.is_open(), pai_ipc::monotonic_us()) {
+                log(&line);
             }
             if pai_ipc::monotonic_us().saturating_sub(reported) >= 950_000 {
                 reported = pai_ipc::monotonic_us();
@@ -972,6 +1044,33 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shut_is_written_once_and_the_opening_after_it() {
+        let mut shuts = Shuts::default();
+        assert_eq!(shuts.note(0, "", true, 0), None);
+        assert_eq!(
+            shuts.note(1, "why", false, 1).unwrap(),
+            "the microphone is shut: why"
+        );
+        assert_eq!(shuts.note(1, "why", false, 2), None);
+        assert_eq!(
+            shuts.note(1, "why", true, 3).unwrap(),
+            "the microphone is open again"
+        );
+        assert_eq!(shuts.note(1, "why", true, 4), None);
+        // The same again and again: not a line each time.
+        assert_eq!(shuts.note(2, "why", false, 5), None);
+        assert_eq!(shuts.note(3, "why", true, 6), None);
+        assert_eq!(
+            shuts.note(4, "other", false, 7).unwrap(),
+            "the microphone is shut: other (2 more shuts since the last such line)"
+        );
+        assert_eq!(
+            shuts.note(5, "other", false, 7 + SAME_SHUT_US).unwrap(),
+            "the microphone is shut: other"
+        );
+    }
 
     /// No classifier on any route but `on` and `no-slide`: no thread, no
     /// handoff, no publisher, and the yes is never asked for.
@@ -1053,7 +1152,8 @@ mod tests {
             }
             began.elapsed()
         };
-        let started = until(true, &yes, Duration::from_secs(2));
+        // How long it may take is not what this tries: under load 1 and 2 s were not enough (31 Dec, 2 of 27 runs).
+        let started = until(true, &yes, Duration::from_secs(20));
         // A kept no to room sounds, with a yes to everything else.
         let no = ConsentState {
             room_sounds: Consent {
@@ -1063,7 +1163,7 @@ mod tests {
             face_expressions: yes.room_sounds.clone(),
             seen_activity: yes.room_sounds.clone(),
         };
-        let stopped = until(false, &no, Duration::from_secs(1));
+        let stopped = until(false, &no, Duration::from_secs(20));
         let said: Vec<_> = receiver
             .try_iter()
             .map(|classified| classified.classes)
