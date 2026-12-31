@@ -2568,12 +2568,34 @@ fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
     )));
     assert!(speaking.contains("A question answered in a sentence or two stays yours."));
     assert!(!PERSONA.contains(AGENT_ON_IT));
-    let start = (tasks::tools(&[]).into_iter())
-        .find(|tool| tool["function"]["name"] == tasks::START_TASK)
-        .unwrap();
-    let does = start["function"]["description"].as_str().unwrap();
+    let told = |places: &[String]| {
+        let start = (tasks::tools(places).into_iter())
+            .find(|tool| tool["function"]["name"] == tasks::START_TASK)
+            .unwrap();
+        start["function"]["description"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let does = told(&[]);
     assert!(does.contains("Say what its answer says."));
     assert!(does.contains(&format!("once it has begun: \"{AGENT_ON_IT}")));
+    // Something written down, or done on their computer where there is one, that goes on over a span of time is the agent's too: told only of kinds of work, the talk
+    // answered such a job itself and handed nothing over (Jade, 31 Dec 04:05, G3; #13309). What the lamp keeps up itself
+    // (its quiet, its light, a reminder) isn't named by its time alone, here or in the persona.
+    let over = "again and again over a span they set)";
+    assert!(
+        does.contains(&format!("or something written down {over}")),
+        "{does}"
+    );
+    let does = told(&["office".to_owned()]);
+    assert!(
+        does.contains(&format!(
+            "or something written down or done on their computer {over}"
+        )),
+        "{does}"
+    );
+    assert!(!PERSONA.contains("over a span"));
 }
 
 /// What the talk would say of work handed over, which only the function's text holds.

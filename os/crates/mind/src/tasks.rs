@@ -510,9 +510,12 @@ fn work_given_to_do_is_the_agents_not_a_look_up() {
 /// The task functions the model is offered, with the voice's names and wire. `places` are those of the
 /// person's computers that work can go to ([`on`]).
 pub fn tools(places: &[String]) -> Vec<Value> {
-    let there = match places {
-        [] => "",
-        _ => "finding a file or opening a page on their computer, ",
+    let (there, done) = match places {
+        [] => ("", ""),
+        _ => (
+            "finding a file or opening a page on their computer, ",
+            " or done on their computer",
+        ),
     };
     // Only here, where the agent can take the work: web_search is offered without it too (begun.rs).
     let search = crate::search::NAME;
@@ -530,7 +533,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         function(
             START_TASK,
             &format!(
-                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. A subject they want researched or looked into for them, or something found out and written up, is work for this and not for {search}, even when the web or you could answer part of it now; {search} is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays {search} however it is asked. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says. Asked to look into standing desks and write up which one suits them, you call this with all they asked, and once it has begun: \"Okay, my agent's on it. I'll tell you when it's done.\""
+                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app, or something written down{done} again and again over a span they set): the lamp's agent does it, and they are told when it is done. A subject they want researched or looked into for them, or something found out and written up, is work for this and not for {search}, even when the web or you could answer part of it now; {search} is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays {search} however it is asked. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says. Asked to look into standing desks and write up which one suits them, you call this with all they asked, and once it has begun: \"Okay, my agent's on it. I'll tell you when it's done.\""
             ),
             json!({"type": "object", "properties": {
             "task": {"type": "string", "description": "the work, whole, in their words"},
