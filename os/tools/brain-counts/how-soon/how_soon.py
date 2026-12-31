@@ -92,7 +92,7 @@ def never_told(run):
         first, last = min(at, first or at), max(at, last or at)
         for entry in (body.get("happened") or {}).get("entries") or ():
             refs[entry.get("ref")].add(entry.get("kind"))
-    missing = collections.Counter()
+    missing, when = collections.Counter(), collections.defaultdict(list)
     pieces = {one for one, kind in asked.items() if kind == "act"}
     for one, (at, body) in ends.items():
         cause, what = body.get("cause"), body.get("what") or ""
@@ -104,15 +104,17 @@ def never_told(run):
         name = what.split(".")[0]
         name = name if name.replace("_", "").isalnum() and len(name) < 24 else "?"
         ended = body["status"] + ("" if body.get("began", True) else ", never began")
-        missing[(body.get("kind"), name, ended, body.get("why") or "-", of, "as " + "+".join(sorted(map(str, refs[one]))) if refs[one] else "nowhere")] += 1
-    return len(turns), missing
+        key = (body.get("kind"), name, ended, body.get("why") or "-", of, "as " + "+".join(sorted(map(str, refs[one]))) if refs[one] else "nowhere")
+        missing[key] += 1
+        when[key].append((at - first) / 1e6)
+    return len(turns), missing, when
 
 
 def shown_missing(run):
-    turns, missing = never_told(run)
+    turns, missing, when = never_told(run)
     print(f"  ends the world never told: {sum(missing.values())} (`act/turns` in this record: {turns:,})")
     for key, n in missing.most_common(20):
-        print(f"  {n:6,} · " + " · ".join(map(str, key)))
+        print(f"  {n:6,} · " + " · ".join(map(str, key)) + " · s from the world's first word: " + ", ".join(f"{one:.1f}" for one in when[key][:5]))
 
 
 def shown(run, got):
@@ -151,11 +153,12 @@ def test():
                 out.write("\n".join(one for one in rows if f'"{topic}"' in one))
         os.remove(whole)
         assert waits(folder) == got, "a file for each topic says the same"
-        turns, missing = never_told(folder)
+        turns, missing, _ = never_told(folder)
         assert (turns, sum(missing.values())) == (1, 0), missing
         with gzip.open(os.path.join(folder, "act_turns.jsonl.gz"), "wt") as out:
             out.write("")
         assert list(never_told(folder)[1]) == [("move", "move", "done", "-", "of something else", "nowhere")], never_told(folder)
+        assert list(never_told(folder)[2].values()) == [[0.35]], never_told(folder)
     assert got["heard"] == ([30.0], [1]) and got["outcome"] == ([500.0], [0]), got
     print("how_soon: every test is as it should be")
 
