@@ -774,6 +774,10 @@ pub struct WorldView {
     /// Which of its parts are so now (contract 0.600), once it has any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parts: Option<crate::WorldParts>,
+    /// The names of the public fields and groups above whose 0, false or absence only stands in for what is missing
+    /// or too old (contract 0.606). Said even when empty, so that a reader tells it from an older writer.
+    #[serde(default)]
+    pub unknown: Vec<String>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -967,6 +971,7 @@ impl WorldView {
             signals: None,
             happened: None,
             parts: None,
+            unknown: Vec::new(),
         }
     }
 

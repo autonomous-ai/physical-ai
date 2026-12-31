@@ -185,6 +185,11 @@ impl NowSaid {
         }
     }
 
+    /// Nobody says `topic` any more, by the bus's word.
+    pub(crate) fn is_silent(&self, topic: &str) -> bool {
+        self.gone.contains(topic) || self.late.contains(topic)
+    }
+
     fn falls_silent(&mut self, topic: &str) {
         match topic {
             Online::TOPIC => self.now.online = None,

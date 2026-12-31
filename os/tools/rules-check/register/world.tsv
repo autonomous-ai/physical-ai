@@ -9,6 +9,7 @@ world/room.rs KEEPS_MS	plumbing	How long what no look has spoken of since is kep
 world/room.rs MOST_BYTES	plumbing	A bound on the part's size, in bytes of words: it goes over the bus in one piece
 world/room.rs SAME_PLACE_WITHIN	signal	When two looks are of one place: each one's middle lies in the other's picture. Geometry of the camera, read off the joints
 world/room.rs SAME_THING_WITHIN	signal	When a thing in one picture may be the thing in another: as long as the two pictures have anything in common
+world/unknown.rs TOUCH_US	plumbing	How long after the last word of the hands on the lamp (said ten times a second) they are taken as not being said. It says what is unknown, and never what the lamp does.
 world/speaker.rs AHEAD	signal	how much better one face's lips must fit a line than another's to be the ones that said it: under it nobody is named; counted on 654 lines of two people in view
 world/speaker.rs DID_NOT	signal	the eyes' own bar (SPAN_ASD_VETO) for lips that don't fit the sound: under it for everybody in view, somebody unseen said the line
 world/speaker.rs KEPT_US	plumbing	a bound on memory, as in speaking_faces.rs: looks older than any line

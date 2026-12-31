@@ -845,7 +845,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
     };
     match read {
-        Ok(()) => counts.received += 1,
+        Ok(()) => {
+            world.said_on(input.topic_and_type().0, at);
+            counts.received += 1;
+        }
         Err(_) => counts.unreadable += 1,
     }
 }

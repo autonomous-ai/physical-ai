@@ -25,6 +25,7 @@ mod steps;
 mod talk;
 mod turned;
 pub mod under_way;
+mod unknown;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
@@ -167,6 +168,8 @@ pub struct World {
     mouths: speaker::Mouths,
     /// What parts of the lamp say of how things stand now, and who is silent (contract 0.590).
     pub(crate) now_said: now_said::NowSaid,
+    /// When each topic last said something that was taken, by the stamps the view is judged by.
+    said_on: std::collections::BTreeMap<&'static str, u64>,
     /// Which start of the hearing said the newest turn.
     hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.
