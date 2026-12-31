@@ -31,27 +31,33 @@ MADE = ("nobody", "the lamp's", "somebody's", "not told")
 
 def lines(bus):
     bus = sorted(bus, key=lambda row: row[0])
-    first, verdict, answered, begun, windows = {}, {}, set(), set(), []
+    first, verdict, answered, begun, windows, sures = {}, {}, set(), set(), [], {}
     for at, topic, body in bus:
         name = body.get("line")
         if topic == "ears/classes" and body.get("status") == "scored":
             windows.append((at, body["scores"]["speech"]))
         elif topic == "hearing/line" and name and body.get("final") and (body.get("words") or "").strip():
             first.setdefault(name, (at, (body.get("sound") or {}).get("for_ms") or 0, body.get("person_sure")))
+        if topic == "hearing/line" and name and body.get("person_sure") is not None:
+            # It comes with the line's first end, or with a later telling of the same line: the newest is what is known in the end.
+            sures[name] = body["person_sure"]
         elif topic == "call/verdict" and name and body.get("settled"):
             verdict[name] = "the lamp's" if (body.get("called") or {}).get("open") else "nobody" if body.get("said_to") == "nobody" else "somebody's"
         elif topic == "voice/line" and (body.get("text") or "").strip():
             answered.add(body.get("answers"))
         elif topic == "thought/step":
             begun.add(body.get("cause_id"))
-    mend = {one["line"]: one for one in heard_unlifted.lines_of(bus)}
+    # That script goes by the first end alone, so it's given the number there.
+    known = [(at, topic, {**body, "person_sure": sures[body["line"]]} if topic == "hearing/line" and body.get("line") in sures else body) for at, topic, body in bus]
+    mend = {one["line"]: one for one in heard_unlifted.lines_of(known)}
     times = [at for at, _ in windows]
     out = []
     for name, (at, ms, sure) in first.items():
         near = [speech for _, speech in windows[bisect.bisect_left(times, at - ms - BESIDE_MS):bisect.bisect_right(times, at + BESIDE_MS)]]
-        its = mend[name]
+        its, late = mend[name], sure is None and name in sures
+        sure = sures.get(name)
         out.append({
-            "at": at, "ms": ms, "sure": sure,
+            "at": at, "ms": ms, "sure": sure, "late": late,
             "group": "not known" if not near else "speech" if max(near) >= 0.5 else "nobody heard",
             "made": verdict.get(name, "not told"), "answered": name in answered, "thought": name in begun,
             "mend": sure is not None and sure >= 50 and heard_unlifted.both(sure / 100, its["heard"]) < 0.5,
@@ -71,7 +77,7 @@ def report(some, out=print):
         out(f"| {group} | {len(its)} | " + " | ".join(str(sum(one["made"] == made for one in its)) for made in MADE) + f" | {sum(one['answered'] for one in its)} | {sum(one['thought'] for one in its)} | {len(sure)} | {sum(one['mend'] for one in sure)} |")
     its = [one for one in some if one["group"] == "nobody heard"]
     wrong = [one for one in its if one["made"] in ("somebody's", "the lamp's")]
-    out(f"\nnobody heard: {len(its)} of {len(some)}, {100 * len(its) / len(some):.0f} of 100. Of {len(wrong)} not judged as nobody's {sum(one['mend'] for one in wrong)} would be offered \"nobody\" with the mend; {sum(one['sure'] is None for one in wrong)} had no `person_sure` at all.")
+    out(f"\nnobody heard: {len(its)} of {len(some)}, {100 * len(its) / len(some):.0f} of 100. Of {len(wrong)} not judged as nobody's {sum(one['mend'] for one in wrong)} would be offered \"nobody\" with the mend; {sum(one['sure'] is None for one in wrong)} had no `person_sure` at all, and with {sum(one['late'] for one in wrong)} it came behind the line's first end.")
     if any(one["answered"] for one in its):
         return out("\n**it matters today: the lamp answered where nobody was heard**")
     many = sum(one["made"] == "somebody's" for one in its)
@@ -79,23 +85,25 @@ def report(some, out=print):
 
 
 def test():
-    def line(at, name, sure, speech, said_to, answers=False, thought=False, called=False):
+    def line(at, name, sure, speech, said_to, answers=False, thought=False, called=False, late=False):
         rows = [(at + 100 * n, "ears/classes", {"status": "scored", "window": {"start_us": (at - 1_000 + 100 * n) * 1_000, "end_us": (at + 100 * n) * 1_000}, "scores": {"speech": speech}}) for n in range(-4, 1)] if speech is not None else []
         rows.append((at, "hearing/line", {"line": name, "final": True, "words": "three made words", "start_us": (at - 600) * 1_000, "person_sure": sure, "sound": {"for_ms": 500, "over_room_db": 5}}))
-        # Read once more: the same line.
+        # Read once more: the same line, and there the number is.
         rows.append((at + 700, "hearing/line", {"line": name, "final": True, "words": "three made words", "start_us": (at - 600) * 1_000, "person_sure": sure, "sound": {"for_ms": 500}}))
+        if late:
+            del rows[-2][2]["person_sure"]
         rows.append((at + 900, "call/verdict", {"line": name, "settled": True, "called": {"open": called}, "said_to": said_to}))
         rows += [(at + 2_000, "voice/line", {"answers": name, "text": "x"})] * answers + [(at + 2_500, "thought/step", {"cause_id": name})] * thought
         return rows
     bus = []
     for n in range(6):
-        bus += line(100_000 * n + 50_000, f"noise{n}", 80, 0.05, "person", thought=n == 0)
+        bus += line(100_000 * n + 50_000, f"noise{n}", 80, 0.05, "person", thought=n == 0, late=n < 2)
     bus += line(1_000_000, "known", 20, 0.05, "nobody") + line(1_100_000, "real", 99, 0.9, "person") + line(1_200_000, "own", 99, None, "own")
     said = []
     report(lines(bus), said.append)
     assert said[1] == "| nobody heard | 7 | 1 | 0 | 6 | 0 | 0 | 1 | 6 | 6 |", said
     assert said[2] == "| speech | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 |" and said[3].startswith("| not known | 1 |")
-    assert "7 of 9" in said[4] and "worth the mend" in said[5] and "made words" not in "".join(said)
+    assert "7 of 9" in said[4] and "0 had no `person_sure` at all, and with 2 it came behind" in said[4] and "worth the mend" in said[5] and "made words" not in "".join(said)
     said.clear()
     report(lines(bus + line(1_300_000, "taken", 80, 0.05, None, answers=True, called=True)), said.append)
     assert "it matters today" in said[-1]
