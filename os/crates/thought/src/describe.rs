@@ -196,6 +196,9 @@ pub struct Cost {
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
     pub unasked: u32,
+    /// Seconds in which nothing but its own light kept it from looking before its time ([`Shines::is_as`]), and of those the ones in which as much had changed as makes it look ([`MUCH`]).
+    pub lit: u32,
+    pub lit_much: u32,
     /// The longest one that ended, from its ask to its end.
     pub longest_ms: u64,
 }
@@ -913,22 +916,26 @@ impl Describer {
     /// Whether the newest picture shows so much else than the one last asked of at that place that it's looked at now ([`SOONEST`]).
     /// Not where its own head may be what makes the difference.
     /// Nor where its own light may: in low light the ring breathes, and lit half as bright again and back a still room was looked at 25 times a minute, not 2 (Reviewer 6 on #13270, 31 December).
-    fn is_much_else(&self, frame: &Frame) -> bool {
+    fn is_much_else(&mut self, frame: &Frame) -> bool {
         // Of a place it comes back to the daylight alone may have made another. And two pictures are laid on each other across and down, but not turned: a roll of its own head by three degrees
         // is ten cells with nothing moving in the room (Touch on #13270, 31 December).
         let holds = |place: &&Place| {
             let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
-            fresh
-                && !crate::both::has_rolled(place.stood, frame.pose)
-                && self.shines.is_as(&place.lit)
+            fresh && !crate::both::has_rolled(place.stood, frame.pose)
         };
         let mut places = self.places.iter().rev();
         let place = places.find(|place| same_place(place.frame.pose, frame.pose));
-        let answered = place
-            .filter(holds)
-            .and_then(|place| place.answered.as_ref());
-        (answered.zip(self.views.newest()))
-            .is_some_and(|(answered, newest)| newest.differs(answered) >= MUCH)
+        let Some((is_much, as_lit)) = place.filter(holds).and_then(|place| {
+            let differs = self.views.newest()?.differs(place.answered.as_ref()?);
+            Some((differs >= MUCH, self.shines.is_as(&place.lit)))
+        }) else {
+            return false;
+        };
+        if !as_lit {
+            self.cost.lit += 1;
+            self.cost.lit_much += u32::from(is_much);
+        }
+        is_much && as_lit
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
@@ -3406,10 +3413,12 @@ mod tests {
             assert_eq!(looked, looks, "{what}");
         }
         // One that it chose, in which what it feels breathes; and somebody's own, in which nothing does.
-        for (whose, felt, looks) in [
-            ("lamp", true, vec![0, 10]),
-            ("lamp", false, vec![0, 4]),
-            ("person", true, vec![0, 4]),
+        // And how often its light alone stood in the way is counted, with how often half of the picture was another.
+        for (whose, felt, more, looks, lit) in [
+            ("lamp", true, 90, vec![0, 10], (2, 2)),
+            ("lamp", true, 0, vec![0], (2, 0)),
+            ("lamp", false, 90, vec![0, 4], (0, 0)),
+            ("person", true, 90, vec![0, 4], (0, 0)),
         ] {
             let felt = felt.then(|| json!({"kind": "content", "since_us": 1}));
             let world = json!({"self": {"light": {"on": true, "colour": "warm", "level": 2, "whose": whose}, "mood": {"felt": felt}}});
@@ -3419,7 +3428,7 @@ mod tests {
             };
             let (_model, mut describer) = describer(&["seen: A desk."; 9]);
             let mut looked = Vec::new();
-            for (at_s, more) in [(0, 0), (4, 90), (7, 90), (10, 90)] {
+            for (at_s, more) in [(0, 0), (4, more), (7, more), (10, more)] {
                 describer.turns(&view, at_s * S);
                 if describer.show(&picture(at_s, more), at_s * S, at_s) {
                     ended(&mut describer).await;
@@ -3427,6 +3436,8 @@ mod tests {
                 }
             }
             assert_eq!(looked, looks, "{whose}, feels: {felt:?}");
+            let cost = describer.take_cost();
+            assert_eq!((cost.lit, cost.lit_much), lit, "{whose}, {more}");
         }
     }
 
