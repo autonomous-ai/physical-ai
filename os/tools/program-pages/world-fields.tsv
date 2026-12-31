@@ -66,6 +66,7 @@ air.inside_warm_lamp_base_celsius	now	air/state	712	The warmth inside the lamp's
 air.inside_warm_lamp_base_humidity_percent	now	air/state	712	The humidity inside the lamp's own base, not the room's
 air.since_us	now	air/state	712	Since when it has felt so
 air.stuffy_since_us	now	air/state	712	Since when it has been stuffy
+air.dusty_since_us	now	air/state	712	Since when it has been dusty
 air_unavailable	now	air/state	.	Why there is no reading of the air
 hold	now	gate/hold	4	What keeps it still now: a stop, a hand, being asked to wait
 focus	now	attention/focus	376	What it attends to
