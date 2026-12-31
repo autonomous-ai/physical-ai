@@ -9,7 +9,7 @@
 # 100 s whether the lamp hears. If anything is wrong it goes back by itself. Never lay the pieces one by one: with the unit file but
 # without its program "systemctl restart" reports no fault, and the lamp is deaf to its name.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/run/systemd/system/$unit.service.d; umask 022
+here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; umask 022
 no() { echo "$1 Nothing done."; exit "$2"; }
 [ $# = 3 ] || [ $# = 4 ] || no 'sudo ./there.sh FOLDER NUMBER BACK_AT [PROGRAM], BACK_AT as "2027-01-01 06:10:00 Asia/Ho_Chi_Minh".' 2
 [ "$(id -u)" = 0 ] || no "As root, please." 2
@@ -32,13 +32,13 @@ echo "1. the fetched folder is whole, and the one that was meant"
 
 grep -q PAIR_SHEET "$program" 2>/dev/null || no "$program isn't this branch's pai-name." 7
 systemctl is-active --quiet "$unit" || no "$unit isn't running on this lamp, so there is no ear to go beside." 5
-for x in "$N/models/pair" "$N/trial" "$U/$ours" "$U/pair.conf" "/etc/${U#/run/}/pair.conf"; do [ ! -e "$x" ] || no "$x is there already: sudo ./back.sh first." 3; done
+for x in "$Z" "$U/$ours" $EARLIER; do [ ! -e "$x" ] || no "$x is there already: sudo ./back.sh first." 3; done
 # BUILD: a line with the sum of the pai-name that runs in the build this program was made over; its commit beside it is for people.
 now=$(runs) || no "The sum of the $unit that runs can't be read." 4
 grep -qx "$now" "$here/BUILD" 2>/dev/null || no "The $unit that runs here has the sum $now, and that isn't in BUILD: this program was made for another build." 4
-# The ONNX Runtime that pai-hear runs with, else one that lies there.
-runtime=$(sed -n 's/.* \(\/[^ ]*libonnxruntime\.so[^ ]*\)$/\1/p' "/proc/$(systemctl show -p MainPID --value pai-hear 2>/dev/null)/maps" 2>/dev/null | head -n 1 || true)
-[ -f "$runtime" ] || for x in /opt/pai/voice/current/libonnxruntime.so.* /opt/pai/hear/current/libonnxruntime.so.*; do [ ! -f "$x" ] || runtime=$x; done; [ -f "$runtime" ] || no "No ONNX Runtime on this lamp." 8
+# The ONNX Runtime as pai-name itself sees it: a build laid by hand shows its programs another /opt/pai than lies on the disk.
+sees=/proc/$(systemctl show -p MainPID --value "$unit")/root; runtime=
+for x in "$sees"/opt/pai/voice/current/libonnxruntime.so.* "$sees"/opt/pai/hear/current/libonnxruntime.so.*; do [ ! -f "$x" ] || runtime=${x#"$sees"}; done; [ "$runtime" ] || no "No ONNX Runtime that $unit can see." 8
 own=$(starts); case "$own" in /*pai-name\ *) ;; *) no "The unit starts something else: $own." 8;; esac
 [ "$(tr '\0' '\n' < "/proc/$(systemctl show -p MainPID --value "$unit")/cmdline" | head -n 1)" = "${own%% *}" ] || no "What runs isn't what the unit starts: ${own%% *}. Was it changed without a restart?" 8
 LC_ALL=C systemd-analyze calendar "$back_at" 2>/dev/null | grep -q "Next elapse: [A-Z]" || no "\"$back_at\" is no time to come on this lamp, where it is $(date '+%F %T %Z')." 2
@@ -50,19 +50,19 @@ echo "   the clock is set: if nobody has by then, the lamp takes it back by itse
 
 clock_on() { [ -n "$(systemctl show -p NextElapseUSecRealtime --value pair-back.timer 2>/dev/null)" ]; }
 trap 'echo "BROKEN OFF. Going back by itself."; "$here/back.sh"; exit 1' ERR INT TERM
-install -d -m 755 "$N/models/pair" "$N/trial" "$U"
-builds_own > "$N/trial/before"
-install -m 644 "$from"/* "$N/models/pair/"; install -m 755 "$program" "$N/trial/pai-name"
+install -d -m 755 "$Z" "$Z/pair" "$U"
+builds_own > "$Z/before"
+install -m 644 "$from"/* "$Z/pair/"; install -m 755 "$program" "$Z/pai-name"
 cat > "$U/$ours" <<E
 # The new ear tells the lamp's name, today's goes on beside it, for one night. Taken away by back.sh.
 [Service]
 OOMPolicy=continue
 Environment=PAIR_SHEET=$number
 ExecStart=
-ExecStart=$N/trial/pai-name ${own#* } --pair $N/models/pair --pair-runtime $runtime --pair-threads 1
+ExecStart=$Z/pai-name ${own#* } --pair $Z/pair --pair-runtime $runtime --pair-threads 1
 E
 systemctl daemon-reload; systemctl restart "$unit"; echo "3. laid, and $unit started anew. The build's own pai-name lies untouched beside it"
 # The pair takes a few seconds to load, longer than today's ear.
 listens() { for _ in $(seq 30); do says "the pair hears the name from here on" && return 0; sleep 1; done; return 1; }
-if hears "$N/trial/pai-name" && listens && clock_on; then trap - ERR INT TERM; echo "THERE. The pair tells the lamp's name, and today's ear goes on beside it. Back: sudo ./back.sh"; exit 0; fi
+if hears "$Z/pai-name" && listens && clock_on; then trap - ERR INT TERM; echo "THERE. The pair tells the lamp's name, and today's ear goes on beside it. Back: sudo ./back.sh"; exit 0; fi
 trap - ERR INT TERM; echo "NOT RIGHT. Going back by itself."; says_all; "$here/back.sh" || true; exit 1
