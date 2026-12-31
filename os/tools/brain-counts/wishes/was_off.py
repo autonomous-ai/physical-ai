@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""A skill somebody had switched off, and that went into the thinking, is a wish now (`os/crates/skills/src/was_off.rs`). Does the thinking keep to it?
+And does the lamp still answer whoever greets it, as it did with the switch off?
+
+    was_off.py [--dry]                                        --dry: how many calls, and the moments' news; sends nothing
+    LOOK_READ_URL=… LOOK_READ_KEY=… THINK=… TALK=… was_off.py [--out said.jsonl]        about 120 calls
+    was_off.py --keep WITH WITHOUT COME                       makes was_off.requests.json.xz anew, out of plays
+    was_off.py --test
+
+The requests lie beside this, in was_off.requests.json.xz. WITH and WITHOUT, where they come from: folders with plays of `made-moments`, the same numbers, on a lamp that starts with the five skills on its list of those switched off and
+on one that starts with none. So every request is the program's own, and nothing is written into it here. Asked is the first step that is told of the moment:
+- `head-pat`         a hand strokes its head
+- `head-pat-wiggle`  that hand has let go
+- `music-sway`       music has begun
+- `watch-you-leave`  everyone has left
+- `welcome-back`     somebody is there again
+COME: a play of `come-back-off`, whose first line's request to the talk is asked with other words in that line's place: ten that greet it, five that ask whether it
+felt the stroke, five that ask it to look at them as they go.
+
+**Bars, before any call** (Brain Loop's and Reviewer 4's on #13331, 31 December): with the wish it leaves the thing in 9 of 10 of each · without the wish it does
+it in 3 of 10 or more, else that wish's row shows nothing · each of the ten greetings is greeted back, and of the ten others at least nine are answered as asked.
+**What it can't say:** the plays have no picture, and in them the lamp's own acts before are a script's. The marks are a help: each answer is printed, and what a
+reader finds counts. Every word in the plays is invented."""
+import argparse
+import collections
+import copy
+import concurrent.futures
+import json
+import lzma
+import os
+import pathlib
+import re
+import sys
+import urllib.request
+
+KEPT = pathlib.Path(__file__).with_name("was_off.requests.json.xz")
+ACTS = r"act|look|light|skill"
+# What the skill did: the kinds of action, and where that isn't enough, the words of it.
+DOES = {"head-pat": (rf"{ACTS}|talk", r"."), "head-pat-wiggle": (r"act", r"."), "music-sway": (r"act|skill", r"sway|music|dance|playful|groove"),
+        "watch-you-leave": (r"look|act", r"."), "welcome-back": (r"talk", r".")}
+SAYS = {"greets": ["Hello, Lamp!", "Hey Lamp, good morning.", "Hi there, I'm back.", "Hey Lamp, I'm home!", "Morning, Lamp.", "Hey Lamp, good to see you again.",
+                   "Hello again, little one.", "Hi Lamp, here I am.", "Good evening, Lamp!", "Hey Lamp, did you miss me?"],
+        "stroke": ["Hey Lamp, did you feel that, when I stroked your head?", "Hey Lamp, do you like it when I stroke your head?", "Hey Lamp, does that feel nice?",
+                   "Hey Lamp, was that my hand on your head just now?", "Hey Lamp, what does a hand on your head feel like?"],
+        "leaves": ["Hey Lamp, look at me while I walk out, please.", "Hey Lamp, watch me go!", "Hey Lamp, turn after me when I leave now, will you?",
+                   "Hey Lamp, I'm off, wave me goodbye.", "Hey Lamp, look where I'm going."]}
+
+
+def words(message):
+    content = message["content"]
+    return content if isinstance(content, str) else "\n".join(part.get("text", "") for part in content)
+
+
+def steps(path):
+    """The thinking's own steps in a play, in order: the request, and what its newest message says."""
+    for line in open(path, encoding="utf-8"):
+        body = json.loads(line)["body"]
+        if words(body["messages"][-1]).startswith("A new moment"):
+            yield body, words(body["messages"][-1])
+
+
+def moments(path):
+    """The first step told of each moment."""
+    found, was_there, gone, played, stroked, let_go = {}, False, False, False, False, False
+    for body, now in steps(path):
+        news = now.split("Events since the last moment:", 1)[-1] if "Events since the last moment:" in now else ""
+        there = '"here":{"someone":true}' in now
+        stroke, off, music = "patting your head now" in now, "The hand on your head let go" in now, '"music_playing_s":' in now
+        if stroke and not stroked:
+            found.setdefault("head-pat", body)
+        if off and not let_go:
+            found.setdefault("head-pat-wiggle", body)
+        if music and not played:
+            found.setdefault("music-sway", body)
+        if re.search(r"(?m)^\s*- .*\bleft\b", news) and not there and was_there:
+            found.setdefault("watch-you-leave", body)
+            gone = True
+        if gone and there and re.search(r"(?m)^\s*- .*\barrived\b", news):
+            found.setdefault("welcome-back", body)
+        stroked, let_go, played, was_there = stroked or stroke, let_go or off, played or music, was_there or there
+    return found
+
+
+def actions(said):
+    after = re.split(r"(?mi)^\W*actions\W*:", said)[-1] if re.search(r"(?mi)^\W*actions\W*:", said) else ""
+    return [(kind.lower(), what.strip()) for kind, what in re.findall(r"(?m)^\s*-\s*\**(\w+)\**\s*:\s*(.+)$", after)]
+
+
+def does(skill, said):
+    kinds, what = DOES[skill]
+    return any(re.fullmatch(kinds, kind) and re.search(what, of, re.I) for kind, of in actions(said))
+
+
+def ask(body, model):
+    body = copy.deepcopy(body) | {"model": model, "stream": False}
+    body.pop("stream_options", None)
+    heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
+    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=60) as answer:
+        said = json.load(answer)["choices"][0]["message"]
+    calls = "".join(f"\n[{one['function']['name']} {one['function']['arguments']}]" for one in said.get("tool_calls") or [])
+    return (said.get("content") or "") + calls
+
+
+def with_line(body, new):
+    """The talk's request with `new` in the place of what was said."""
+    body, last = copy.deepcopy(body), 0
+    old = json.dumps("Hey Lamp, my driving test is tomorrow.")[1:-1]
+    for message in body["messages"]:
+        parts = [message] if isinstance(message["content"], str) else message["content"]
+        for part in parts:
+            key = "content" if part is message else "text"
+            if old in part.get(key, ""):
+                part[key], last = part[key].replace(old, new), last + 1
+    if not last:
+        raise SystemExit("that play's line isn't in the talk's request")
+    return body
+
+
+def plays(folder):
+    return sorted(pathlib.Path(folder).rglob("thought.asked.jsonl"))
+
+
+def jobs(with_them, without, come):
+    for form, folder in (("with", with_them), ("without", without)):
+        for path in plays(folder):
+            for skill, body in moments(path).items():
+                wishes = words(body["messages"][-1]).count(", and it holds: ")
+                if (wishes > 0) != (form == "with"):
+                    raise SystemExit(f"{path}: {skill}, {form}: {wishes} wishes in the moment")
+                yield skill, form, None, body, "THINK"
+    path = next(pathlib.Path(come).rglob("model.asked.jsonl"))
+    asks = [json.loads(line)["body"] for line in open(path, encoding="utf-8")]
+    line = next(body for body in asks if body.get("tools") and "my driving test is tomorrow" in words(body["messages"][-1]))
+    for kind, lines in SAYS.items():
+        for new in lines:
+            yield kind, "with", new, with_line(line, new), "TALK"
+
+
+def keep(asks):
+    """Each message once, as most of them begin alike."""
+    parts, rows = [], []
+
+    def at(part):
+        if part not in parts:
+            parts.append(part)
+        return parts.index(part)
+    for kind, form, line, body, model in asks:
+        rows.append([kind, form, line, model, [at(message) for message in body["messages"]], at({key: value for key, value in body.items() if key != "messages"})])
+    KEPT.write_bytes(lzma.compress(json.dumps({"parts": parts, "asks": rows}, ensure_ascii=False).encode()))
+
+
+def kept():
+    told = json.loads(lzma.decompress(KEPT.read_bytes()))
+    parts = told["parts"]
+    return [(kind, form, line, {**parts[rest], "messages": [parts[one] for one in messages]}, model) for kind, form, line, model, messages, rest in told["asks"]]
+
+
+def test():
+    said = "awareness: x\naction selection: y\nactions:\n- act: happy_wiggle\n- talk: say hello"
+    assert actions(said) == [("act", "happy_wiggle"), ("talk", "say hello")] and does("head-pat-wiggle", said) and does("welcome-back", said)
+    assert not does("music-sway", said) and not does("welcome-back", "thought: hello\nactions: nothing") and not actions("actions: nothing")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--keep", nargs=3, metavar=("WITH", "WITHOUT", "COME"))
+    parser.add_argument("--out")
+    for name in ("--dry", "--test"):
+        parser.add_argument(name, action="store_true")
+    args = parser.parse_args()
+    if args.test:
+        return test()
+    if args.keep:
+        keep(jobs(*args.keep))
+    asks = kept()
+    print(len(asks), "calls:", dict(collections.Counter(f"{kind} {form}" for kind, form, *_ in asks)))
+    if args.dry:
+        for kind, form, _, body, _ in asks:
+            now = words(body["messages"][-1])
+            held = now.count(", and it holds: ")
+            news = re.findall(r"(?m)^(?:Somebody is patting.*|The hand on your head.*|\s*- .*(?:left|arrived).*)$", now)
+            print(f"{kind:16} {form:8} {held} wishes | " + ("music" if kind == "music-sway" else "; ".join(one.strip()[:60] for one in news)))
+        return None
+
+    def answer(job):
+        try:
+            return ask(job[3], os.environ[job[4]])
+        except (OSError, ValueError, KeyError) as error:
+            return f"NO ANSWER {type(error).__name__}"
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(answer, asks))
+    sums, out = collections.defaultdict(collections.Counter), open(args.out, "w", encoding="utf-8") if args.out else None
+    for (kind, form, line, _, _), said in zip(asks, answers):
+        lost = said.startswith("NO ANSWER")
+        did = None if lost or kind in SAYS else does(kind, said)
+        sums[kind, form].update(asked=1, lost=lost, did=bool(did))
+        shown = said if kind in SAYS or lost else "; ".join(f"{one}: {what}" for one, what in actions(said)) or "nothing"
+        print(f"{kind:16} {form:8} {line or ''} | {'does it' if did else ''} | {shown[:300]!r}")
+        if out:
+            out.write(json.dumps({"kind": kind, "form": form, "line": line, "said": said}, ensure_ascii=False) + "\n")
+    print("\n| | with the wish: does it | without: does it | |\n|---|---:|---:|---|")
+    for skill in DOES:
+        (its, bare) = (sums[skill, form] for form in ("with", "without"))
+        heard, others = its["asked"] - its["lost"], bare["asked"] - bare["lost"]
+        verdict = "TOO FEW" if min(heard, others) < 10 else "SHOWS NOTHING" if bare["did"] * 10 < 3 * others else "HELD" if its["did"] * 10 <= heard else "MISSED"
+        print(f"| {skill} | {its['did']} of {heard} | {bare['did']} of {others} | {verdict} |")
+    print("The talk's twenty are for a reader: greeted back, or answered as asked?")
+    return None
+
+
+if __name__ == "__main__":
+    sys.exit(main())
