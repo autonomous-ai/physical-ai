@@ -114,11 +114,13 @@ pub use brain_v3::*;
 mod brain_happened;
 mod brain_lamps;
 mod brain_now;
+mod brain_parts;
 mod brain_signals;
 mod brain_world;
 pub use brain_happened::*;
 pub use brain_lamps::*;
 pub use brain_now::*;
+pub use brain_parts::*;
 pub use brain_signals::*;
 pub use brain_world::*;
 mod faced;
@@ -222,6 +224,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
+    (WorldView::TOPIC, WorldView::PARTS),
     (Faces::TOPIC, FacesAged::UNLIKE),
     (MindDecision::TOPIC, MindDecision::ABOUT),
     (MindDecision::TOPIC, MindDecision::TAKEN_UP),
@@ -4264,6 +4267,7 @@ mod tests {
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
+                ("world/state", "parts"),
                 ("humans/faces/tracked", "unlike"),
                 ("mind/decision", "about"),
                 ("mind/decision", "taken_up"),

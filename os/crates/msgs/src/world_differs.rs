@@ -197,7 +197,7 @@ impl ToldWorld {
 
 /// The fields that are no change by themselves, and why.
 #[cfg(test)]
-const LEFT_OUT: [(&str, &str); 7] = [
+const LEFT_OUT: [(&str, &str); 8] = [
     (
         "at_ms seq news watching_s window_left_ms lamp_last_spoke_ms_ago since_us nobody_since_us heard_us felt_us looked_us unseen_since_us last_sign_us \
          last_heard_us laughed_ms_ago music_stopped_ms_ago spoke_ms_ago called_ms_ago raised_hand_ms_ago face_ms_ago here_s away_s again_us \
@@ -227,6 +227,10 @@ const LEFT_OUT: [(&str, &str); 7] = [
     (
         "music_style_guess_best_first",
         "a guess that is made anew all the while",
+    ),
+    (
+        "parts",
+        "the numbers of its parts: what is new in one is an event, or an entry of the list",
     ),
 ];
 
