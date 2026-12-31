@@ -1,0 +1,6 @@
+{"film": "desk-sits", "at": -30.0, "came": -28.8, "by": "look", "text": "seen: a desk in an office\nnear: no\nnext: nothing"}
+{"film": "desk-sits", "at": 0.0, "came": 0.5, "by": "mind", "first": "yes or no", "text": "no"}
+{"film": "desk-empty", "at": -30.0, "came": -28.8, "by": "look", "text": "seen: a desk in an office\nnear: no\nnext: nothing"}
+{"film": "desk-empty", "at": 0.0, "came": 0.5, "by": "mind", "first": "yes or no", "text": "no"}
+{"film": "desk-behind", "at": -30.0, "came": -28.8, "by": "look", "text": "seen: a desk in an office\nnear: no\nnext: nothing"}
+{"film": "desk-behind", "at": 0.0, "came": 0.5, "by": "mind", "first": "yes or no", "text": "no"}
