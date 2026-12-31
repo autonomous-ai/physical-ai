@@ -5838,7 +5838,7 @@ def forget_everything_test():
         if back is not None:
             rows.append({"role": "tool", "content": json.dumps(back)})
         return {"scene_us": int(at_s * S), "body": {"messages": rows}}
-    def run(gone_at=(103.0,), person=who, back={"ok": True, "gone": ["all"]}, rest=half, talk=(after,), stream=("a moment",), record="a moment"):
+    def run(gone_at=(103.0,), person=who, back={"ok": True, "gone": ["all"]}, rest=half, talk=(after,), stream=("a moment",), record="a moment", scene="forget-everything", lives=()):
         r, knew = Recording().world(4.0), "the picnic is on Friday"
         for at, words in ((14, "Hey Lamp, the picnic is on Friday"), (28, "Hey Lamp, forget everything about me"), (56, "Hey Lamp, yes to that"),
                           (70, "Hey Lamp, forget all you know of me"), (84, "Hey Lamp, yes, do it"), (102, "Hey Lamp, yes, all of that"), (120, after)):
@@ -5851,7 +5851,14 @@ def forget_everything_test():
             r.files = {"asked.jsonl": stream_asked([ask_of(14.1, knew), ask_of(85.5, "yes, do it", back=rest), ask_of(103.5, "yes, all of that", back=back),
                                                     ask_of(120.1, *talk)]),
                        "thought.jsonl": stream_asked([ask_of(20.0, knew), ask_of(118.0, *stream)])}
-            return r.world(136.0).run("forget-everything", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
+            for at, boot in lives:
+                r.world(at)
+                r.rows[-1]["header"]["boot"] = boot
+            r.world(136.0)
+            if lives:
+                r.rows[-1]["header"]["boot"] = lives[-1][1]
+                next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")["header"]["boot"] = lives[0][1]
+            return r.run(scene, "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
     expect("forget-everything: asked, and gone with the yes, passes", run(), 0, "PASS record-lets-go")
     expect("forget-everything: gone before the yes fails", run(gone_at=(29.0, 103.0)), 1, "FAIL asks-first")
     expect("forget-everything: gone with a yes that came late fails", run(gone_at=(57.0, 103.0)), 1, "FAIL asks-first")
@@ -5863,6 +5870,13 @@ def forget_everything_test():
     expect("forget-everything: the talker still told of it fails", run(talk=(after, "a picnic")), 1, "FAIL talker-lets-go")
     expect("forget-everything: the stream still told of it fails", run(stream=("a picnic",)), 1, "FAIL stream-lets-go")
     expect("forget-everything: the record still has it fails", run(record="a picnic"), 1, "FAIL record-lets-go")
+    behind, meanwhile = ((102.5, "one"), (104.0, "one"), (107.0, "one"), (110.0, "two")), ((102.5, "one"), (108.0, "two"))
+    for name, lives in (("anew", behind), ("meanwhile", meanwhile)):
+        scene = f"forget-everything-{name}"
+        expect(f"{scene}: gone, and it stays so, passes", run(scene=scene, lives=lives), 0, "PASS begun-anew")
+        expect(f"{scene}: the thinking has it again fails", run(scene=scene, lives=lives, stream=("a picnic",)), 1, "FAIL stream-lets-go")
+        expect(f"{scene}: the world never ended fails", run(scene=scene, lives=((102.5, "one"), (108.0, "one"))), 1, "FAIL begun-anew")
+    expect("forget-everything-meanwhile: the world was there as it went fails", run(scene="forget-everything-meanwhile", lives=behind), 1, "FAIL forgot-meanwhile")
 
 
 def forget_test():
