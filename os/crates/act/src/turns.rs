@@ -725,7 +725,8 @@ impl Turns {
         // app's included (contract 0.57).
         let over = (request.task)
             .is_some_and(|task| self.work(task).is_some_and(|work| work.over || !work.goes));
-        if over || (self.stopped_before(request) && !request.owed()) {
+        let stopped = self.stopped_before(request) && !tells_of_a_danger(request);
+        if over || (stopped && !request.owed()) {
             // An agent is told what held it: its work may go on without the robot.
             let agent = request.from == ActFrom::Agent;
             return self.passed_new(request, if agent { "stopped" } else { "held" });
@@ -1493,7 +1494,7 @@ impl Turns {
     /// a part and what somebody asked for, anything else what somebody set to sound at its time.
     /// Only the speaker knows which sentence can finish before it sounds.
     fn turn_for(&self, request: &ActRequest) -> Option<Device> {
-        if request.warns() {
+        if request.warns() || tells_of_a_danger(request) {
             return Some(Device::Warning);
         }
         let says = self.held.get(&Device::Voice);
@@ -2967,6 +2968,16 @@ fn of_a_program(request: &ActRequest) -> bool {
     matches!(request.from, Agent | Computer | Program | Skill)
 }
 
+/// What the thinking says after a look told it of a danger (contract 0.578): somebody may be hurt, so it has a warning's turn, and a
+/// "stop" that was about the story doesn't keep it back. `pai-mind` words it, and asks first whether it is one. A mute and the
+/// closed slide hold it as they do all else.
+fn tells_of_a_danger(request: &ActRequest) -> bool {
+    request.from == ActFrom::Thought
+        && request.action.kind == ActionKind::Talk
+        && !by_a_person(request)
+        && request.action.args.contains_key(pai_msgs::MindTalk::HURTS)
+}
+
 /// A remark the lamp makes by itself, asked for by nobody.
 fn own_remark(request: &ActRequest) -> bool {
     request.action.kind == ActionKind::Talk
@@ -3120,7 +3131,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // anything has said that the quiet is over.
     let act = if by_a_person(request) || request.answers_a_call() {
         ActFor::Person
-    } else if a_line(request) && request.from != ActFrom::Program {
+    } else if a_line(request) && request.from != ActFrom::Program || tells_of_a_danger(request) {
         ActFor::Owed
     } else {
         ActFor::Own
@@ -5374,6 +5385,82 @@ mod tests {
         let mut own = req("s1-0", "s1", "thought", "talk", "smoke!");
         own.action.args = [(ActRequest::WARNS.to_owned(), json!(true))].into();
         assert_eq!(turns.request(&own, &open(), no, 60), Taken::Waits);
+    }
+
+    /// The look saw a danger, and the thinking calls it out (contract 0.578): at once into an answer, into a remark, before what waits,
+    /// and behind a stop. Without the look's word each waits or is held as ever, and so is what the model writes of it by itself.
+    #[test]
+    fn a_danger_the_look_saw_waits_for_no_turn() {
+        let no = &judged;
+        let own = |id: &str, hurts: bool| {
+            let mut own = req(id, id, "thought", "talk", "get out from under it");
+            if hurts {
+                let saw = json!("the vase falls. badly, who sits under it");
+                (own.action.args).insert(pai_msgs::MindTalk::HURTS.to_owned(), saw);
+            }
+            own
+        };
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("stop".into()),
+                word_us: None,
+                told_to_wait: None,
+            }),
+            ..open()
+        };
+        for hurts in [true, false] {
+            let given = |taken: &Taken| matches!(taken, Taken::Given(Ask::Talk { .. }));
+            // Into an answer, with somebody's reminder waiting.
+            let mut turns = Turns::new();
+            turns.answering(Some(("line-2", 2)));
+            let mut bank = req("bank", "run-1", "talk", "talk", "the bank");
+            bank.asked_by = Some("line-1".into());
+            assert_eq!(turns.request(&bank, &open(), no, 3), Taken::Waits);
+            let taken = turns.request(&own("s1-0", hurts), &open(), no, 4);
+            assert_eq!(given(&taken), hurts, "{taken:?}");
+            assert_eq!(taken == Taken::Waits, !hurts);
+            if hurts {
+                assert_eq!(turns.now().voice.now.unwrap().id, "s1-0");
+                // A newer remark takes nothing from it, and at its end the answer goes on.
+                assert_eq!(
+                    turns.request(&own("s2-0", false), &open(), no, 5),
+                    Taken::Waits
+                );
+                assert!(turns.passed_over().is_empty());
+                turns.outcome("s1-0", &Went::Did, &open(), 50);
+                let voice = turns.now().voice;
+                assert_eq!(voice.now.unwrap().id, "line-2", "the answer goes on");
+                assert!(voice.waiting.iter().any(|act| act.id == "bank"));
+            }
+            // Into a remark of its own.
+            let mut turns = Turns::new();
+            assert!(given(&turns.request(&own("s0-0", false), &open(), no, 3)));
+            let taken = turns.request(&own("s1-0", hurts), &open(), no, 4);
+            assert_eq!(given(&taken), hurts, "{taken:?}");
+            // Wished for before the stop came, and while the gate still holds all.
+            let mut turns = Turns::new();
+            turns.stop(5, 5);
+            let taken = turns.request(&own("s1-0", hurts), &quiet, no, 6);
+            assert_eq!(given(&taken), hurts, "{taken:?}");
+            assert_eq!(taken == Taken::Passed("held"), !hurts);
+        }
+        // Muted, or the slide is closed.
+        let shut = Gate {
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
+            ..open()
+        };
+        let taken = Turns::new().request(&own("s1-0", true), &shut, no, 6);
+        assert_eq!(taken, Taken::Passed("shut"));
+        // Nobody else's word makes it one, nor an answer to somebody's line.
+        for from in ["talk", "agent", "computer"] {
+            let mut other = own("a-1", true);
+            other.from = serde_json::from_value(json!(from)).unwrap();
+            assert!(!tells_of_a_danger(&other), "{from}");
+        }
+        let mut answers = own("s1-0", true);
+        answers.action.answers = Some("line-2".into());
+        assert!(!tells_of_a_danger(&answers));
     }
 
     /// The thinking picks a skill, and the skill asks for its line, as both come in a scene.
