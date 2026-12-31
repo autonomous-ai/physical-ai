@@ -30,7 +30,8 @@ khác nhau và giống lại (`world/state beside the source: the desk, in a res
 khuôn mặt chỉ có giá trị 2 hoặc 3 giây, nên thời điểm riêng của lần nhìn được so với mức đó; mắt không nói gì là bàn không rõ, không phải bàn trống.
 **Điều này thay đổi có chủ ý khi nguồn cũ không còn:** khuôn mặt không cho thấy ai theo mức của chính đôi mắt (hợp đồng 0.247) là có người trong
 `humans/faces/tracked`, và không là ai trong thế giới; và thế giới giữ người mà nó đã biết ở lần nhìn trước, dù khuôn mặt họ không còn rõ khi quay đi.
-Vì vậy đôi khi bàn khác nhau trong một hai lần nhìn (khoảng 1 trên 340 lần, 31/12, 13:30), và đó không phải lỗi. Không lấy từ đó: lệnh dừng, bàn tay trên thân đèn, và những gì đang tắt tiếng hay đóng, vì
+Vì vậy đôi khi bàn khác nhau trong một hai lần nhìn (khoảng 1 trên 340 lần, 31/12, 13:30), và đó không phải lỗi. Ngôn ngữ và mức sôi nổi của đèn đến từ phần `me` theo cùng cách, đối chiếu với `setup/language` và
+`character/energy` bằng trình đọc chung của mọi chương trình (`pai_ipc::world_parts`). Không lấy từ đó: lệnh dừng, bàn tay trên thân đèn, và những gì đang tắt tiếng hay đóng, vì
 chúng phải giữ cả khi `pai-world` treo.
 
 ## Nhật ký khi nạp
