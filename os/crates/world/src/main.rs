@@ -205,6 +205,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         // The moment, then the news in it: a
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.
+        remembered.look(now);
+        world.skills_stand(remembered.skills());
         let mut view = world.view(now, quiet);
         // The parts first, and then the state that names them.
         let forgot_us = view.happened.as_ref().and_then(|list| list.forgot_us);
@@ -222,7 +224,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
                 told = Some(list.clone());
             }
         }
-        remembered.look(now);
         for (name, body) in remembered.parts(forgot_us) {
             // One too long to be sent is none, and not the one before: that is no longer so.
             if !body.is_some_and(|body| parts.is(&name, body, forgot_us)) {

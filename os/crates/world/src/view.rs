@@ -2577,6 +2577,14 @@ impl World {
         self.grown.happened.picture(at_us);
     }
 
+    /// How the skills stand, as they last gave their list.
+    pub fn skills_stand(
+        &mut self,
+        stand: Option<&std::collections::BTreeMap<String, pai_msgs::SkillNow>>,
+    ) {
+        self.now_said.skills(stand);
+    }
+
     /// Whether the list has an entry of `kind` about `of`.
     pub(crate) fn tells(&self, kind: WorldEventKind, of: &str) -> bool {
         self.grown.happened.tells(kind, of)
