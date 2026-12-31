@@ -198,6 +198,7 @@ mod tests {
             request: None,
             words: None,
             began_after: false,
+            faint: false,
         }
     }
 
