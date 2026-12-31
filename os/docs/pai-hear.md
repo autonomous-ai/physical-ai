@@ -65,8 +65,8 @@ not decide who should answer or whether to stop the speaker.
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
    **In a language that Parakeet can't read Nova hears the room's lines too,** as with a person's own key: told that it hears
-   Vietnamese, Parakeet writes English nonsense. That is every language but English until one is counted (`PARAKEET_READS` in
-   `ear.rs`). A sleeping lamp still gives Nova nothing: there Parakeet looks for the lamp's name alone.
+   Vietnamese, Parakeet writes English nonsense. By its card it has French, Danish and Spanish, but nobody has counted
+   them in a room: until then all but English go to Nova (`PARAKEET_READS` in `ear.rs`). A sleeping lamp still gives Nova nothing: there Parakeet looks for the lamp's name alone.
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
    has listened as far as they spoke. An answer that stops short of that is asked for again: Nova is 0.5 to 1 s
    behind at times. If the next one goes no further, some of the sound never got there, and the line is read whole (6).
