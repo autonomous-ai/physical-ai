@@ -99,6 +99,11 @@ jobs:
           echo "::group::and the first of them, by time"
           sort -t "$(printf '\t')" -k2,2n "$RUNNER_TEMP/each2.txt" | cut -c1-260 | awk 'NR <= 120' || true
           echo "::endgroup::"
+          echo "::group::how long nothing was said, where the two heads differ (< today, > the second train)"
+          for which in TODAY TRAIN2; do python3 -B -I "$tool" --lines "Nothing has been said" "record-$which/1" > "$RUNNER_TEMP/quiet-$which.txt"; done
+          diff "$RUNNER_TEMP/quiet-TODAY.txt" "$RUNNER_TEMP/quiet-TRAIN2.txt" | head -60 || true
+          echo "around it, today:"; awk '$1 > 3280 && $1 < 3350' "$RUNNER_TEMP/quiet-TODAY.txt"
+          echo "::endgroup::"
           echo "::group::the lines themselves (all made up)"
           head -c 60000 "$RUNNER_TEMP/each.txt"
           echo "::endgroup::"

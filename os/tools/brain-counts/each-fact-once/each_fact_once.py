@@ -275,7 +275,7 @@ def ends(folder):
                 continue
             had.add(ask)
             if ask.endswith("-fits"):
-                sort, what, no_room = "skill", "made-up-skill", skills % 8 == 1
+                sort, what, no_room = "skill", "made-up-skill", skills > 400 and skills % 8 == 1   # one that waits for room isn't offered, so not from the beginning
                 skills += 1
             elif re.fullmatch(re.escape(OWN) + r"-\d+", ask):
                 end = ENDS[thoughts % len(ACTS)]
@@ -342,7 +342,7 @@ def test():
         rows = [{"what": "asked", "id": f"{OWN}-{n}{'-fits' if n > 5 else ''}", "at_ms": WALL + n * 1000} for n in range(1, 8)]
         (pathlib.Path(folder) / "day.0.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows))
         ended = ends(folder)
-        assert [(one["id"][len(OWN):], one["what"], one["status"]) for one in (line["b"] for line in ended)] == [("-3-0", "nod", "done"), ("-4-0", "blue", "done"), ("-5-0", "talk", "stopped"), ("-6-fits-0", "made-up-skill", "done"), ("-7-fits-0", "made-up-skill", "stopped")], ended
+        assert [(one["id"][len(OWN):], one["what"], one["status"]) for one in (line["b"] for line in ended)] == [("-3-0", "nod", "done"), ("-4-0", "blue", "done"), ("-5-0", "talk", "stopped"), ("-6-fits-0", "made-up-skill", "done"), ("-7-fits-0", "made-up-skill", "done")], ended
         with_ends, _ = record(ended)
         listed = [one for line in with_ends if line["t"] == "world/state" for one in (line["b"].get("happened") or {}).get("entries", []) if one.get("ref") == f"{OWN}-5-0"]
         assert sum(line["t"] == "act/progress" for line in with_ends) == 5 and listed[0]["went"] == {"who": "voice", "what": "talk", "outcome": "dropped", "cause": f"{OWN}-5", "why": "others_are_talking"}
@@ -366,6 +366,7 @@ def main():
     parser.add_argument("copied", nargs="?")
     parser.add_argument("--without")
     parser.add_argument("--ends")
+    parser.add_argument("--lines", help="each question's lines that begin so, with the second it was asked in")
     parser.add_argument("--told", action="store_true")
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
@@ -375,6 +376,10 @@ def main():
         parser.error("FOLDER, please")
     if args.without:
         return without(args.without, args.folder, args.copied)
+    if args.lines:
+        for ms, text in questions(args.folder):
+            print(f"{(ms - WALL) / 1000:.2f}", *[line.strip()[:200] for line in text.split("\n") if line.strip().startswith(args.lines)][-1:], sep="\t")
+        return None
     return told(args.folder) if args.told else write(args.folder, args.ends)
 
 
