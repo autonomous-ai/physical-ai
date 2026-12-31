@@ -76,8 +76,22 @@ jobs:
           for scene, seed, gone in plan["plays"][int(os.environ["MACHINE"])::int(plan["machines"])]:
               print(f"::group::{scene}, number {seed}, without {gone or 'nothing'}", flush=True)
               os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser("~/.p/results.jsonl")
+              import threading, time
+              over, most = threading.Event(), {}
+              def looks():
+                  hz = os.sysconf("SC_CLK_TCK")
+                  while not over.wait(0.5):
+                      for pid in filter(str.isdigit, os.listdir("/proc")):
+                          try: text = open(f"/proc/{pid}/stat").read()
+                          except OSError: continue
+                          name, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 2:].split()
+                          if name.startswith("pai-"): most[name, pid] = ((int(rest[11]) + int(rest[12])) / hz, time.monotonic())
+              began = time.monotonic(); thread = threading.Thread(target=looks); thread.start()
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", scene, "--seed", str(seed)]
                              + (["--hangs", gone] if gone else []) + ["--root", os.path.expanduser("~/.p"), "--no-build"])
+              over.set(); thread.join()
+              for (name, pid), (cpu, at) in sorted(most.items()):
+                  if name in ("pai-mind", "pai-world", "pai-thought", "pai-act"): print(f"COST {scene} {seed} {name} {cpu:.2f} s of {at - began:.0f}", flush=True)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
