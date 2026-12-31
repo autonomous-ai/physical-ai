@@ -16,11 +16,11 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
-    BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
-    GateHold, GateSenses, GateStop, HearingLine, HearingWord, Level, LineSource, MindHearRequest,
-    NameHeard, Online, ReadAgain, SaidLine, SkillEvent, Step, StopHeard, StopSettled, StopWord,
-    TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
+    ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyNow, BodyPosture,
+    CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished, GateHold, GateSenses,
+    GateStop, HearingLine, HearingWord, Level, LineSource, MindHearRequest, NameHeard, ReadAgain,
+    SaidLine, SkillEvent, Step, StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture,
+    TouchSource, TurnState, VoiceState, WorldState, WorldView,
 };
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -109,14 +109,14 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
 
 /// What stands in the sound a stop word was heard in, from `pai-hear` alone, as the kernel names it (Linux, every lamp).
 #[cfg(all(target_os = "linux", not(test)))]
-fn word_reads(bus: &Bus) -> std::io::Result<Subscriber> {
+pub(super) fn word_reads(bus: &Bus) -> std::io::Result<Subscriber> {
     let (topic, of) = (HearingWord::TOPIC, HearingWord::TYPE);
     bus.subscribe_from(topic, SUBSCRIBER, of, HearingWord::WRITERS)
 }
 
 /// Off Linux no kernel names a sender, and no test is `pai-hear`'s unit: read by its type alone.
 #[cfg(any(not(target_os = "linux"), test))]
-fn word_reads(bus: &Bus) -> std::io::Result<Subscriber> {
+pub(super) fn word_reads(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(HearingWord::TOPIC, SUBSCRIBER, HearingWord::TYPE)
 }
 
@@ -155,13 +155,13 @@ fn held(bus: &Bus) -> std::io::Result<Subscriber> {
 /// What the body says of itself, taken from `pai-body` alone, as the kernel names it (Linux, every
 /// lamp): it decides whether a stop has something to stop.
 #[cfg(target_os = "linux")]
-fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
+pub(super) fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
     bus.subscribe_from(topic, SUBSCRIBER, type_name, BodyNow::WRITERS)
 }
 
 /// Off Linux no kernel names a sender: read by its type alone.
 #[cfg(not(target_os = "linux"))]
-fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
+pub(super) fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(topic, SUBSCRIBER, type_name)
 }
 
@@ -308,12 +308,12 @@ impl Settled {
 
 /// `act/now`, from `pai-act` alone.
 #[cfg(target_os = "linux")]
-fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
+pub(super) fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_from(ActNow::TOPIC, SUBSCRIBER, ActNow::TYPE, ActNow::WRITERS)
 }
 
 #[cfg(not(target_os = "linux"))]
-fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
+pub(super) fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(ActNow::TOPIC, SUBSCRIBER, ActNow::TYPE)
 }
 
@@ -1021,7 +1021,6 @@ pub fn serve(
     let mut names_of = String::new();
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
-    let mut online = bus.subscribe_typed(Online::TOPIC, SUBSCRIBER, Online::TYPE)?;
     // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
@@ -1030,13 +1029,10 @@ pub fn serve(
     let mut ends = pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)?;
     let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
     let mut body = of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?;
-    let mut lease = of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?;
-    let mut acts = from_pai_act(bus)?;
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
     let mut asked_stops = stops_asked(bus)?;
-    let mut read_words = word_reads(bus)?;
     // The quick reading that nobody was asked about, for as long as the better one hasn't come.
     let mut passed_over: Option<HearingWord> = None;
     let mut own = Saying::on(bus)?;
@@ -1152,24 +1148,13 @@ pub fn serve(
                 _ => false,
             }
         });
-        any |= take(&mut lease, &mut counts, |message| {
-            match message.parse::<BodyLease>() {
-                Ok(held) if held.check().is_ok() => {
-                    acting.lease(&held, clock_now());
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut acts, &mut counts, |message| {
-            match message.parse::<ActNow>() {
-                Ok(now) if now.check().is_ok() => {
-                    acting.act(&now, clock_now());
-                    true
-                }
-                _ => false,
-            }
-        });
+        let (acts, leases) = hears.acts();
+        for held in leases {
+            acting.lease(&held, clock_now());
+        }
+        for now in acts {
+            acting.act(&now, clock_now());
+        }
         any |= take(&mut skills, &mut counts, |message| {
             match message.parse::<SkillEvent>() {
                 Ok(event) if event.check().is_ok() => {
@@ -1180,15 +1165,9 @@ pub fn serve(
             }
         });
         // Before the turns: a line begun offline is judged by its sound alone.
-        any |= take(&mut online, &mut counts, |message| {
-            match message.parse::<Online>() {
-                Ok(said) if said.check().is_ok() => {
-                    call.online(said.online);
-                    true
-                }
-                _ => false,
-            }
-        });
+        if let Some(said) = hears.online() {
+            call.online(said.online);
+        }
         let now_us = clock_now();
         if acting.set_going(now_us) {
             call.acting(now_us);
@@ -1565,43 +1544,37 @@ pub fn serve(
             }
         }
         let now_us = clock_now();
-        any |= take(&mut read_words, &mut counts, |message| {
-            match message.parse::<HearingWord>() {
-                Ok(mut word) if word.check().is_ok() => {
-                    let quick = passed_over.take_if(|quick| quick.word_us == word.word_us);
-                    // The better reader couldn't read it, so the quick one's words stand for its own; not for the name's, which it
-                    // often writes as "Wait".
-                    let stands_in = word.words_unknown && !call.is_the_name(word.word_us);
-                    if let Some(quick) = quick.filter(|_| stands_in) {
-                        word = HearingWord {
-                            first: false,
-                            ..quick
-                        };
-                    }
-                    let asks = if word.first {
-                        call.first_read(&word)
-                    } else {
-                        call.word_read(&word, now_us)
-                    };
-                    let saying = own.between(word.from_us, word.until_us);
-                    let noticed = call.noticed(word.from_us, word.until_us);
-                    // Over its own voice the quick reader writes "Is it waiting?" for words of the lamp's. Where the ears
-                    // noticed nobody, that alone ends no talk: the better reading, which follows, tells.
-                    if word.first && !noticed && saying.is_some() {
-                        passed_over = asks.then_some(word);
-                    } else if asks {
-                        let asked = asking.is_some_and(|asking| {
-                            asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
-                        });
-                        if !asked && !word.first {
-                            call.word_judged(word.word_us, Answer::NobodyKnows, now_us);
-                        }
-                    }
-                    true
-                }
-                _ => false,
+        for mut word in hears.words() {
+            let quick = passed_over.take_if(|quick| quick.word_us == word.word_us);
+            // The better reader couldn't read it, so the quick one's words stand for its own; not for the name's, which it
+            // often writes as "Wait".
+            let stands_in = word.words_unknown && !call.is_the_name(word.word_us);
+            if let Some(quick) = quick.filter(|_| stands_in) {
+                word = HearingWord {
+                    first: false,
+                    ..quick
+                };
             }
-        });
+            let asks = if word.first {
+                call.first_read(&word)
+            } else {
+                call.word_read(&word, now_us)
+            };
+            let saying = own.between(word.from_us, word.until_us);
+            let noticed = call.noticed(word.from_us, word.until_us);
+            // Over its own voice the quick reader writes "Is it waiting?" for words of the lamp's. Where the ears
+            // noticed nobody, that alone ends no talk: the better reading, which follows, tells.
+            if word.first && !noticed && saying.is_some() {
+                passed_over = asks.then_some(word);
+            } else if asks {
+                let asked = asking.is_some_and(|asking| {
+                    asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
+                });
+                if !asked && !word.first {
+                    call.word_judged(word.word_us, Answer::NobodyKnows, now_us);
+                }
+            }
+        }
         // Read after the stop words, what stands around them and the lines, whose own word on them goes first.
         for Step {
             boot, it: heard, ..
