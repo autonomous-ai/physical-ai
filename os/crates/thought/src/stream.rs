@@ -2435,6 +2435,10 @@ type Asked = Option<(String, std::collections::BTreeSet<String>)>;
 const ACTS_FIRST: &str = "They are waiting for you. This once write your actions first, as they stand in the record, and the twelve \
 lines behind them.\n";
 
+/// Of these it knows all that its head could show it: a danger has been seen, by a look of its own, and a hand has been felt. A tree burnt, and the thought of it waited 15 s for the lamp's own look
+/// round to end (the PM on #13270, 31 December).
+const NEEDS_NO_LOOK: [&str; 2] = ["danger", "touch"];
+
 /// Behind the moment of a thought that begins because something has just happened: what it does about it stands first too, and what it waits for right behind, as that was the line
 /// lost in 2 of 20 where it stood last of all. Its actions were there in 0.56 s in place of 1.37, and all 20 records whole; two readers who didn't know which was which liked them as
 /// well (30 December, #13196, print 4533; `os/tools/brain-counts/qwen/acts_first.py`). One that looks up by itself or for an hour it named has nobody and nothing waiting.
@@ -7957,9 +7961,10 @@ impl Stream {
             let cause = if changed || self.pending || self.stirred && due {
                 Some((Cause::Change, "event"))
             } else {
-                let clock = due && !self.awaits_a_start(view) && !self.rests(view, now_us);
+                let starts = self.awaits_a_start(view) && !self.danger_waits;
+                let clock = due && !starts && !self.rests(view, now_us);
                 let new = clock.then(|| self.what_is_new(view, now_us)).flatten();
-                let waits = new.is_some() && self.waits_to_see(view, now_us);
+                let waits = new.is_some_and(|new| self.waits_to_see(new, view, now_us));
                 if waits && self.held.is_none() {
                     self.held = Some(now_us);
                     self.turning.is_waited_for();
@@ -7992,8 +7997,11 @@ impl Stream {
     }
 
     /// Whether a thought, for which something is new, waits until a picture shows where its head turned to by its own wish. Not while somebody needs it now or
-    /// something new is there to weigh, nor where no picture can be had: then it thinks on with what it has.
-    fn waits_to_see(&self, view: &View, now_us: u64) -> bool {
+    /// something new is there to weigh, nor where no picture can be had: then it thinks on with what it has. Nor for what it needs no other picture of ([`NEEDS_NO_LOOK`]).
+    fn waits_to_see(&self, new: &str, view: &View, now_us: u64) -> bool {
+        if NEEDS_NO_LOOK.contains(&new) {
+            return false;
+        }
         let pictures = self.sees()
             && self.look_failed_us.is_none()
             && self.wants_picture(now_us)
