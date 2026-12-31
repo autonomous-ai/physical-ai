@@ -530,6 +530,10 @@ pub async fn read(
             }
         }
     };
+    // Taken back with its reading already answered: that one is no words of the line either.
+    if !called && !seems {
+        ahead = Ahead::new();
+    }
     none_so_far.1 = spoke;
     if let Some(second) = &mut second {
         second.over(spoke);
@@ -1768,6 +1772,30 @@ mod tests {
             let words = Read::Words("What's this?".into());
             assert_eq!(ahead, is_read.then_some(words), "{case}");
         }
+    }
+
+    /// The reading answers at once, the judge takes its word back later, and the line ends in that pause.
+    #[tokio::test]
+    async fn taken_back_after_the_reading_has_answered_nothing_goes_with_the_line() {
+        let whole = whole("200 OK", "What's this?").await;
+        let live = live(&["what is", "not asked for"], Then::Stays).await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+        says.send(Sound::Seems(true)).unwrap();
+        says.send(Sound::Pause {
+            since_us: 7,
+            spoke: 1.0,
+        })
+        .unwrap();
+        let later = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            says.send(Sound::Seems(false)).unwrap();
+            says.send(Sound::Over { spoke: 1.0 }).unwrap();
+        };
+        let ((), read) = tokio::join!(later, read(Some(live).into(), &whole, sounds, |_| {}));
+        let (_, mut ahead) = read.expect("the line's sound");
+        let ahead = ahead.join_next().await.map(|read| read.unwrap().0);
+        assert_eq!(ahead, None);
     }
 
     /// It hadn't heard all of it when it was asked: "Hey" for "Hey Lamp." (hear-m2, 24 Dec). Asked again, it has. One
