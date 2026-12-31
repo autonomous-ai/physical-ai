@@ -9070,10 +9070,8 @@ fn read_listening(heard: &str) -> Listened {
     let Some((head, rest)) = heard.split_at_checked(label.len()) else {
         return Listened::NotForMe;
     };
-    let Some((which, _)) = rest.split_once(':') else {
-        return Listened::NotForMe;
-    };
-    // Between "for me" and its colon stand only the numbers.
+    // Between "for me" and its colon, or the line's end, stand only the numbers.
+    let which = rest.split_once(':').map_or(rest, |(which, _)| which);
     let numbers = which
         .chars()
         .all(|c| c.is_ascii_digit() || matches!(c, ' ' | ',' | '(' | ')'));
