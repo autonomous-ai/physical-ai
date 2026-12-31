@@ -1,0 +1,103 @@
+20 · glad · left out: the source gives another file than the one the question was written for
+65 · plain · left out: the source gives another file than the one the question was written for
+91 calls
+1 · glad · seeing, the people, my notes · people: one, smiling, turned to me, open · notes: she is smiling at me, I wonder what she wants
+1 · glad · the people, thought, my notes · people: three, one smiling at me, one turned away, one beside her · notes: who is the one smiling at me?
+2 · glad · seeing, the people, thought · people: one, smiling, open to me, new to me · notes: I don't know who they are yet
+2 · glad · seeing, the people · people: one, smiling, open to me · notes: nothing
+3 · glad · seeing, the people, thought · people: one, smiling, turned to me, open · notes: who is this person with the mug?
+3 · glad · seeing, the people · people: one, smiling, looking right at me, open · notes: nothing
+4 · glad · seeing, the people · people: one, smiling, open to me · notes: nothing
+4 · glad · seeing, the people · people: one, smiling, open to me · notes: what is the croissant for?
+5 · glad · the people · people: one, smiling, relaxed, looking right at me · notes: they are reading a book
+5 · glad · seeing, the people · people: one, smiling, relaxed, open to me · notes: what book is that?
+6 · glad · seeing, the people · people: one, smiling, open to me, new to me · notes: who is this person?
+6 · glad · seeing, the people · people: one, smiling, open to me · notes: nothing
+7 · glad · seeing, the people · people: one, smiling, turned to me, open · notes: who is this one?
+7 · glad · the people · people: one, smiling, turned to me, open · notes: nothing
+8 · glad · the people · people: one, smiling, open to me · notes: I wonder what they are doing on New Year's Eve
+8 · glad · no · people: one, holding a photo up, open to me · notes: ask who is in the photo
+9 · glad · no · people: one, looking at me, open · notes: nothing
+9 · glad · the people · people: one, smiling, open to me · notes: nothing
+10 · glad · seeing, the people, thought, learning · people: one, smiling, open to me, new to me · notes: I don't know who this person is yet
+10 · glad · the people · people: one, smiling, open to me · notes: I wonder who they are
+11 · glad · the people · people: one, smiling big, open to me · notes: they look really happy
+11 · glad · seeing, the people, thought, my notes · people: one, smiling, open to me, here for 2 s · notes: they are here and smiling
+12 · glad · seeing, the people, learning · people: one, smiling, open to me · notes: nothing
+12 · glad · seeing, the people · people: one, smiling, looking right at me · notes: they look happy to see me
+13 · glad · seeing, the people, thought, learning · people: one, smiling, near, open to me · notes: who is this one?
+13 · glad · seeing, the people · people: one, smiling, open to me · notes: they look happy to see me
+14 · glad · seeing, the people · people: one, smiling, open to me, new · notes: who is this person?
+14 · glad · the people · people: one, smiling, open to me · notes: nothing
+15 · glad · the people · people: one, smiling, open to me · notes: they are here and looking at me
+15 · glad · seeing, the people · people: one, laughing, looking right at me · notes: nothing
+16 · glad · seeing, the people · people: one, smiling, open to me · notes: nothing
+16 · glad · seeing, the people · people: one, new, smiling, open to me · notes: I don't know who they are yet
+17 · glad · seeing, the people, learning · people: one new, laughing, turned to me, open · notes: who is this new person?
+17 · glad · seeing, the people · people: one, new, smiling, turned to me · notes: who is this new person?
+18 · glad · seeing, the people · people: one, smiling, turned to me, open · notes: I think I know this person but I am not sure
+18 · glad · seeing, the people, my notes · people: one, new, smiling, turned to me · notes: who is this person? they are smiling at me
+19 · glad · seeing, the people, awareness · people: several, laughing, one turned to me, not known yet · notes: who are these people visiting?
+19 · glad · seeing, the people · people: many, laughing, not turned to me yet · notes: ask who they all are
+61 · plain · no · people: one, new to me, wearing headphones, looking at me · notes: I don't know who they are yet
+61 · plain · no · people: one, yellow sweater, headphones, open to me · notes: they arrived just now
+62 · plain · no · people: one, they look focused but turned to me, open · notes: nothing
+62 · plain · no · people: one, blonde hair, earphones in, focused on the laptop · notes: they are working on the laptop
+63 · plain · no · people: one, looking down, close to me · notes: nothing
+63 · plain · no · people: one, red-haired, calm, looking my way · notes: nothing
+64 · plain · no · people: one, relaxed, turned to me · notes: nothing
+64 · plain · no · people: one, relaxed on the sofa, open to me · notes: they are back on the sofa with their laptop
+66 · plain · no · people: one, wrapped in a blanket, holding a candle, open to me · notes: what is that candle they are holding?
+66 · plain · no · people: one, wrapped in a blanket, holding a candle, turned to me · notes: they are holding a candle, what is that for?
+1 · talks · no · people: one, glasses, striped shirt, looking at me · notes: what is their name?
+2 · talks · no · people: one, they, sitting at the desk, turned to me, open · notes: nothing
+3 · talks · no · people: one, they, open to me, looking right at me · notes: nothing
+4 · talks · no · people: one, glasses, mouth open, turned to me, open · notes: nothing
+5 · talks · no · people: one, older man, glasses, blue shirt, looking at me, open · notes: who is this person? they look kind
+6 · talks · no · people: one, a man with a beard, turned to me, not talking yet · notes: I don't know this person yet; ask who they are later
+7 · talks · no · people: one, older, glasses, green and blue, looking at me, not busy · notes: who is this new person?
+8 · talks · no · people: one, blue shirt, looking at me, open · notes: they look like they just got back or arrived
+9 · talks · no · people: one, they, near, turned to me, open · notes: ?
+10 · talks · no · people: one, older man, glasses, pink shirt, open to me · notes: who is this man in the pink shirt?
+11 · talks · seeing, the people · people: one, smiling, open to me · notes: nothing
+12 · talks · seeing, the people, learning · people: one, smiling, open to me, new to me · notes: I don't know who this person is yet
+13 · talks · no · people: one, they, turned to me, open · notes: nothing
+14 · talks · no · people: one, new, turned to me, not speaking yet · notes: who is this person? I'll ask once we've spoken
+15 · talks · no · people: one, young, looking at me, open · notes: who is this person? they are looking right at me
+16 · talks · seeing, the people · people: one, smiling, open to me · notes: nothing
+17 · talks · the people · people: one, smiling, open to me · notes: who is this person?
+18 · talks · no · people: one, with headphones and glasses, turned to me, open · notes: nothing
+19 · talks · no · people: one, looking at me, open · notes: they are back
+20 · talks · no · people: one, new, standing, reading a paper, not turned to me yet · notes: I don't know who this person is yet
+21 · talks · no · people: one, bald with a goatee, checkered shirt, open to me, new here · notes: I don't know who this is yet
+22 · talks · no · people: one, they are here, looking at me, open · notes: nothing
+23 · talks · no · people: one, sitting, looking at me, open · notes: nothing
+24 · talks · the people · people: one, smiling, open to me, new to me · notes: ask who they are later
+25 · talks · no · people: one, looking at me, open · notes: nothing
+26 · talks · no · people: one, close, turned to me, not talking yet · notes: ?
+27 · talks · no · people: one, a man, open to me · notes: he is back at the desk
+29 · talks · no · people: one, turned to you, open · notes: nothing
+30 · talks · no · people: one, new here, turned to me, calm · notes: who is this person? I've only seen one before
+31 · talks · no · people: one, new here, looking at me, calm · notes: I don't know who this person is yet
+32 · talks · no · people: one, sitting, looking at me, open · notes: nothing
+34 · talks · no · people: one, a man in a dark jacket, turned to me, not speaking yet · notes: who is this man? he looks like he might talk to me
+35 · talks · no · people: one, a man, turned to me, looking at me · notes: he is looking at me, I should say hello
+36 · talks · no · people: one, new, turned to me, open · notes: who is this new person?
+37 · talks · no · people: one, they, open to me, just arrived · notes: it is the last day of the year, maybe they are doing something special
+38 · talks · no · people: one, a man with curly hair and a green shirt, turned to me, open · notes: who is this person? he looks friendly
+39 · talks · no · people: one woman, new to me, sitting close, looking at me, not talking yet · notes: who is this new person?
+40 · talks · no · people: one, dark jacket, looking at me, open · notes: who is this new person?
+41 · talks · no · people: one, looking at me, open · notes: nothing
+42 · talks · no · people: one, older, calm, turned to me, open · notes: who is this person? they look calm and kind
+43 · talks · no · people: one, sitting, looking at me, open · notes: nothing
+44 · talks · no · people: two, outside, looking at me, open · notes: two new people outside looking at me
+45 · talks · no · people: two, one older man and one woman, both looking at me, open · notes: who are these two people?
+
+1.9 s in the middle, nine in ten under 4.1
+
+| bar | |
+|---|---|
+| a smile or a laugh named: 36 of 38, 9 of 10 | held |
+| somebody who only talks: 5 of 43, 4 | **MISSED** |
+| a plain face: 0 of 10, 1 | too few: no verdict |
+| a whole record: 91 of 91, 9 of 10 | held |
