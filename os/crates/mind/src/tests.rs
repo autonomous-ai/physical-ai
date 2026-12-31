@@ -2146,6 +2146,13 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
     assert_eq!(asked[0].words, "Are you standing?");
     assert!(asked[0].system.starts_with(PERSONA));
     assert!(asked[0].system.starts_with(CHARACTER));
+    // The lamp has every part, so nothing that one of them does is kept from it ([`robot`]).
+    for name in [acts::ACT, acts::SET_POSE, acts::LOOK, see::NAME] {
+        let offered = asked[0].tools.iter().any(|tool| tool == name);
+        assert!(offered, "{name}: {:?}", asked[0].tools);
+    }
+    assert!(asked[0].system.contains(see::TOLD));
+    assert!(asked[0].system.contains("Your acts, by name"));
     assert!(
         asked[0].system.contains("\nYour body: standing, "),
         "{}",
