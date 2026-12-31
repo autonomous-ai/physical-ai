@@ -1200,6 +1200,29 @@ pub struct WhoseVoice {
     /// isn't known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub beside: Vec<BesideOf>,
+    /// Of an ask that names something asked about before as `against`: how likely the two are one voice, in hundredths, rounded
+    /// down, against all other voices held and somebody new together. A likeness and nothing else: it says nothing of who,
+    /// nor whether either is known. 99 is the most it says. **Not for a line in which others talk along:** with another as loud
+    /// in either piece, the caller was under 5 in 24 to 54 of 100, against 0 to 1 alone (a made room, 1 Jan 2027).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same: Option<u8>,
+    /// Why there is no `same` where `against` was named. It never means that they are two. Both absent: not asked, an older
+    /// server, or no print could be made of the sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_unknown: Option<SameUnknown>,
+}
+
+/// Why it can't be told whether two are one voice ([`WhoseVoice::same_unknown`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SameUnknown {
+    /// Less than 0.5 s of sound was asked about.
+    TooShort,
+    /// No print is held under the name: it had less than 1.2 s, was pushed out by newer ones, or went at a mute.
+    NothingToCompare,
+    /// One of the two has a second voice in it. Told only where both voices have numbers: a voice nobody has heard before,
+    /// mixed in, goes unseen.
+    TwoVoices,
 }
 
 /// The voices that are likelier in something than not, beside the one whose it is ([`VoiceOf`]). Two lines with two numbers
