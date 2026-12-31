@@ -221,6 +221,10 @@ class WayBackTest(unittest.TestCase):
         # One file alone needs no name.
         at["pai-mind"]["a/turn"] = {"judge.rs"}
         self.assertEqual(why("the judge goes by the world"), [])
+        # And where none is found, by a name this doesn't know, that is no yes.
+        at["pai-mind"] = {}
+        self.assertIn("nobody found who reads a/turn", why("the judge goes by the world")[0])
+        self.assertEqual(why("the judge, `call/judge.rs`, goes by the world"), [])
 
 
 if __name__ == "__main__":

@@ -246,6 +246,8 @@ def problems(read, own, rows, at=None):
         if kind == "back" and len(readers) > 1 and missing:
             why.append(f"inputs.tsv: {program} reads {topic} in {len(readers)} files, and its way back doesn't name {', '.join(missing)}: "
                        "does the world come first there too?")
+        if kind == "back" and at is not None and not readers and not re.search(r"`[\w/]+\.rs`", words):
+            why.append(f"inputs.tsv: nobody found who reads {topic} in {program}: name the files that do, each with the world first")
         if topic not in read.get(program, ()) or from_world(topic):
             why.append(f"inputs.tsv: {program} doesn't take {topic} any more, so its line can go")
         elif kind != "beside" and topic not in read[WORLD]:
