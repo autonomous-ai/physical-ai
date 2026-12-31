@@ -27,8 +27,8 @@ pub const EVERY: Duration = Duration::from_secs(10);
 /// But at once where so many of 100 cells of a place show something else than when it was last asked of, so long behind the last look at the earliest, and never twice in a row: behind such a look
 /// the next waits its [`EVERY`]. A flame of four seconds, a fall or somebody who walks out fell between two looks: over 82 films it had a picture of 77 of 100 dangers and of 76 of 100 who came or
 /// went, and so it has 90 and 88, for 1.4 times the looks. Each time so much had changed it was 2.6 times (Look-up, `tools/brain-counts/films/when_to_look.py`, 31 December).
-const AT_ONCE: usize = 10;
-const SOONEST: Duration = Duration::from_secs(3);
+const AT_ONCE: usize = 50;
+const SOONEST: Duration = Duration::from_secs(2);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -857,7 +857,7 @@ impl Describer {
                 .push((frame.pose, self.who.clone(), self.somebody));
         }
         self.began_us = Some(now_us);
-        self.at_once = soon;
+        self.at_once = false;
         self.cost.at_once += u32::from(soon);
         true
     }
