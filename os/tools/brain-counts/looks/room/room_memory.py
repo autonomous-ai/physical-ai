@@ -4,6 +4,8 @@
     see(picture, seconds) -> None                              nothing to ask, nothing to tell
                              ("new", share, past, spot)        something none of its views shows, and it has been still for `rest`: ONE look, at this spot
                              ("back", share, past, spot)       a spot is in a state it has been in before: told in the words of then, no model asked
+                             ("bare", share, past, spot)       something known is gone and nothing is there now, a bare table: told, no model asked
+    Person.see(picture, box, seconds) -> "first" | "new" | None  somebody as they have not been seen since they came: ONE look, at them
 
 How, in five steps, on a small grey picture (the lamp's glimpses, 160x120; here 128x96):
 1. Where do the remembered views lie under this one? By the picture itself: phase correlation against all of them, the `top` highest are tried (and the two newest as they lie).
@@ -22,8 +24,13 @@ What it remembers, since Mirror PM's `what_it_loses.py` (8262080289, 1 January; 
 - A view lies in one place, where it fits best. What it shows of a spot it shows with all that lies around it in the window: cut off at its own edge the same table looked another, and the rim of each turn
   was a "thing" that came and went.
 
-It keeps no words and knows no people. A spot that shows somebody is not to be remembered as the room: on the lamp the eyes' boxes are cut out before (Look-up, 8261338524).
-Not in it: the model's answer. On the lamp a spot is understood only once its look has an answer.   Needs numpy and opencv."""
+With people in it (the PM, 929548b432, 1 January), `people` are the eyes' boxes:
+- What lies in them is watched, as things are put down before somebody, but has to be still for `beside` seconds. What lay under them is no knowledge of the room once they have moved.
+  WHERE a view lies it may say by them too: by the room alone, 12 of 202 things were lost more on film.
+- What lies past all it remembers, or on the `rim`, where a wide lens is bent, stays new and is asked once it is `edge` of the picture.
+- Where there is no contrast (`plain`) nothing is there to look at: silent where nothing was known, else "bare".
+
+It keeps no words and knows nobody. Not in it: the model's answer. On the lamp a spot is understood only once its look has an answer. Needs numpy and opencv."""
 import cv2
 import numpy as np
 
@@ -31,9 +38,14 @@ FLAT = 60.0                                                            # so that
 
 
 class View:
-    def __init__(self, grey, at, box, window):
+    def __init__(self, grey, at, box, window, people=()):
         self.at, self.shows, self.states = at, None, {}                # which points it vouches for; {spot: (its points here, which state)}
         self.grey = cv2.GaussianBlur(grey.astype(np.float32), (3, 3), 0)
+        self.somebody = np.zeros(grey.shape, bool)
+        high, wide = grey.shape
+        for x, y, w, h in people:                                      # half a window more on each side: what is compared there has some of them in it
+            more = box // 2 + 1
+            self.somebody[max(0, int(y * high) - more):int((y + h) * high) + more + 1, max(0, int(x * wide) - more):int((x + w) * wide) + more + 1] = True
         plain = (self.grey - self.grey.mean()) / (self.grey.std() + 4)
         self.waves = np.fft.rfft2(plain * window).astype(np.complex64)
         self.mean = cv2.boxFilter(self.grey, -1, (box, box))
@@ -46,8 +58,11 @@ class View:
 
 
 class Room:
-    def __init__(self, high, wide, like=.45, area=.003, rest=1.0, keep=150, top=6, off=2, trust=.6, still=.6):
+    def __init__(self, high, wide, like=.45, area=.003, rest=1.0, keep=150, top=6, off=2, trust=.6, still=.6, edge=.03, beside=2.5, rim=.15, plain=40.):
         self.high, self.wide, self.like, self.area, self.rest, self.keep, self.top, self.trust, self.still = high, wide, like, area, rest, keep, top, trust, still
+        self.edge, self.beside, self.plain = edge, beside, plain
+        self.middle = np.zeros((high, wide), bool)                     # the rim of a wide lens is bent, and a thing there is cut
+        self.middle[int(high * rim):high - int(high * rim), int(wide * rim):wide - int(wide * rim)] = True
         self.box = max(5, (high // 8) | 1)
         self.rim = (self.box // 2) | 1                                 # what is narrower lies along a thing and is none
         self.window = np.outer(np.hanning(high), np.hanning(wide)).astype(np.float32)
@@ -88,8 +103,9 @@ class Room:
     def moved(self, a, y, x):
         return cv2.warpAffine(a, np.float32([[1, 0, -x], [0, 1, -y]]), (self.wide, self.high), flags=cv2.INTER_NEAREST) if y or x else a
 
-    def see(self, grey, at):
-        view, size = View(grey, at, self.box, self.window), (self.high, self.wide)
+    def see(self, grey, at, people=()):
+        view, size = View(grey, at, self.box, self.window, people), (self.high, self.wide)
+        room = ~view.somebody
         if not self.views:
             self.remember(view)
             self.before, self.new = view, np.zeros(size, np.float32)
@@ -100,14 +116,19 @@ class Room:
             if abs(y) > self.high * .6 or abs(x) > self.wide * .6:
                 continue
             likeness = self.best(view, self.views[which], y, x)
+            theirs = self.moved(self.views[which].somebody.astype(np.uint8), y, x) > 0
             reached = likeness >= 0
             right = float((likeness[reached] > self.like).mean()) if reached.mean() >= .15 else 0
             if right < self.trust:
                 continue
+            likeness = np.where(theirs & room, -1, likeness)           # what lay under somebody is no knowledge of the room; under them again it is
             if self.views[which].shows is not None:
                 likeness = np.where(self.moved(self.views[which].shows, y, x) > 0, likeness, -1)
             if which not in lie or right > lie[which][2]:
                 lie[which], shown[which] = (y, x, right), likeness         # a view lies in one place only, where it fits best
+        if not lie and room.mean() < .3:                               # somebody fills the picture: too little of the room to say where it lies
+            self.before, self.new = view, np.zeros(size, np.float32)
+            return None
         known = np.maximum.reduce([np.full(size, -1, np.float32), *shown.values()])
         if not hasattr(self.before, "wide"):
             self.before.with_margin(self.y, self.x)
@@ -120,15 +141,17 @@ class Room:
         older = lambda a: self.moved(a, y, x) if follows else 0
         still, unlike = same > self.still, known < self.like
         self.new = np.where(unlike & still, older(self.new) + since, 0).astype(np.float32)
-        here = self.where(shown, lie)
+        here = {of: one for of, one in self.where(shown, lie).items() if room[one[0] > 0].mean() > .6}      # not one that somebody is before
+        need = np.where(room, self.rest, self.beside)                  # beside somebody, or before them, it has to lie still for longer: they move all the time
         inner = np.s_[self.box // 2:-(self.box // 2), self.box // 2:-(self.box // 2)]
         ripe = np.zeros(size, np.uint8)
-        ripe[inner] = cv2.morphologyEx((self.new[inner] >= self.rest).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        ripe[inner] = cv2.morphologyEx((self.new[inner] >= need[inner]).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         strip = (ripe > 0) & (known < 0)                               # past all it remembers: a place it has never been at, once it's wider than the window
         wide = cv2.morphologyEx(strip.astype(np.uint8), cv2.MORPH_OPEN, np.ones((self.box, self.box), np.uint8))
         ripe[strip & (wide == 0)] = 0
         share, past = float(ripe[inner].mean()), float((ripe[inner] & (known[inner] < 0)).mean())
-        if share >= self.area:                                         # NEW: one look, for all that is still there and unlike in one piece with it
+        seen = float((ripe[inner] & (known[inner] >= 0) & self.middle[inner]).mean())
+        if seen >= self.area or share - seen >= self.edge:             # NEW: one look, for all that is still there and unlike in one piece with it
             _, piece = cv2.connectedComponents((unlike & still).astype(np.uint8))
             whole = np.isin(piece, np.unique(piece[ripe > 0])) & (piece > 0) | (cv2.dilate(ripe, np.ones((self.box, self.box), np.uint8)) > 0)
             view.shows = self.vouches(unlike & ~whole)
@@ -145,6 +168,8 @@ class Room:
                 here[of] = spot, {}
             self.settle(view, here, of if past < .5 * share else None)
             self.new[:] = 0
+            if float(((view.spread > self.plain) & (ripe > 0)).mean()) < self.area:       # no contrast in it: nothing is there to look at
+                return None if past >= .5 * share else ("bare", share, past, ripe)        # where something was known, that is gone: told, and no model asked
             return "new", share, past, ripe
         for of, (points, like) in here.items():                        # BACK: a spot is in another of its states
             now, many, _, waited = state = self.spots[of]
@@ -213,6 +238,56 @@ class Room:
         return out
 
 
+class Person:
+    """One person's own picture, 48 wide and 64 high, held against every way they have been seen since they came: typing, leaning back, drinking, on the phone."""
+    HIGH, WIDE = 64, 48
+
+    def __init__(self, like=.35, much=.2, rest=2.5, keep=40, off=4, shape=.35):
+        self.like, self.much, self.rest, self.keep, self.off, self.shape = like, much, rest, keep, off, shape
+        self.box = max(5, (self.HIGH // 8) | 1)
+        self.around = off + self.box // 2
+        self.window = np.ones((self.HIGH + 2 * self.around, self.WIDE + 2 * self.around), np.float32)
+        self.ways, self.since, self.at = [], 0., None
+
+    def cut(self, grey, box):                                          # with what lies around it, so that a shift and a window never reach past the edge
+        high, wide = grey.shape
+        x, y, w, h = box
+        w, h = max(w, .05) * wide / self.WIDE, max(h, .05) * high / self.HIGH
+        turn = np.float32([[w, 0, x * wide - w * self.around], [0, h, y * high - h * self.around]])
+        size = self.WIDE + 2 * self.around, self.HIGH + 2 * self.around
+        return cv2.warpAffine(grey, turn, size, flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+
+    def alike(self, view, other):
+        half, best = self.box // 2, None
+        part = lambda a, y, x, m: a[self.around + y - m:self.around + y + self.HIGH + m, self.around + x - m:self.around + x + self.WIDE + m]
+        for y in range(-self.off, self.off + 1, 2):
+            for x in range(-self.off, self.off + 1, 2):
+                both = cv2.boxFilter(part(view.grey, 0, 0, half) * part(other.grey, y, x, half), -1, (self.box, self.box))[half:-half, half:-half]
+                together = both - part(view.mean, 0, 0, 0) * part(other.mean, y, x, 0)
+                out = (2 * together + FLAT) / (part(view.spread, 0, 0, 0) + part(other.spread, y, x, 0) + FLAT)
+                best = out if best is None else np.maximum(best, out)
+        return best
+
+    def remember(self, view):
+        self.ways = (self.ways + [view])[-self.keep:]
+
+    def see(self, grey, box, at):
+        view = View(self.cut(grey, box), at, self.box, self.window)
+        view.shape = np.log(box[3] / box[2])
+        passed, self.at = 0. if self.at is None else at - self.at, at
+        if not self.ways:
+            self.remember(view)
+            return "first"
+        known = [self.alike(view, way) for way in self.ways if abs(way.shape - view.shape) <= self.shape]      # who has stood up is another shape
+        unlike = float((np.maximum.reduce(known) < self.like).mean()) if known else 1.
+        self.since = self.since + passed if unlike >= self.much else 0.
+        if self.since < self.rest:
+            return None
+        self.since = 0.
+        self.remember(view)
+        return "new"
+
+
 def test():
     noise = np.random.default_rng(1)
     room = cv2.GaussianBlur(noise.uniform(0, 255, (200, 300)).astype(np.float32), (0, 0), 4)
@@ -235,8 +310,15 @@ def test():
     assert [a for a in asked if a[0] == "cup again"] == [], asked
     assert ("gone", "back") in asked and ("gone", "new") not in asked, asked        # gone: told, and no look
     assert [a for a in asked if a[0] == "gone again"] == [], asked
+    nobody = [lamp.see(look(room, 50, 80), at + n / 2, [(.4, .3, .3, .7)]) for n in range(1, 5)]
+    at += 3
+    assert nobody == [None] * 4, nobody                                             # a box over a known room: nothing
     dark = lamp.see((look(room, 50, 80) * .6).astype(np.uint8), at + .5), lamp.see((look(room, 50, 80) * .6).astype(np.uint8), at + 2)
     assert dark == (None, None), dark                                               # its light goes down: nothing
+    one, two = (np.clip((cv2.GaussianBlur(noise.uniform(0, 255, (96, 128)).astype(np.float32), (0, 0), 8) - 127) * 12 + 127, 0, 255).astype(np.uint8) for _ in range(2))
+    them, box = Person(), (.25, .2, .5, .8)
+    said = [them.see(p, box, n / 2) for n, p in enumerate([one] * 8 + [two] * 8 + [one] * 8 + [two] * 8)]
+    assert said[0] == "first" and said.count("new") == 1, said                      # one new way of sitting, then both are known
     print("test: green")
 
 
