@@ -102,6 +102,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `setup/place` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
+| `skills/changed` | kept | `pai-skills` |
 | `skills/impulses` | kept | – |
 | `speaker/played` | – | `pai-sound` |
 | `speaker/volume` | – | `pai-sound` |
