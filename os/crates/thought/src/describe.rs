@@ -483,6 +483,9 @@ enum Near {
     Maybe {
         was_empty: bool,
     },
+    /// Two pictures both had somebody come, whom no sense knows of. The second follows the first within a second, so it may be somebody who only passes: whether they
+    /// stay the place says as it comes to rest with them in it.
+    Came,
     Somebody,
 }
 
@@ -491,7 +494,7 @@ impl Near {
     fn then(self, says: bool, sure: bool) -> Self {
         match self {
             _ if !says => Self::Nobody,
-            Self::Maybe { .. } | Self::Somebody => Self::Somebody,
+            Self::Maybe { .. } | Self::Came | Self::Somebody => Self::Somebody,
             _ if sure => Self::Somebody,
             Self::Nobody => Self::Maybe { was_empty: true },
             Self::Unknown => Self::Maybe { was_empty: false },
@@ -945,6 +948,15 @@ impl Describer {
             let its = Grey::of(&place.frame.jpeg);
             place.moving = its.is_none_or(|its| newest.differs(&its) > 0);
         }
+        // Whoever came is there as nothing moves: who only passes is another picture by then, and is asked of.
+        if place.near == Near::Came && self.views.is_still() && frame.at_us > place.near_us {
+            (place.near, place.near_us) = (Near::Somebody, frame.at_us);
+            self.near = Some(pai_msgs::NearBy {
+                at_us: frame.at_us,
+                somebody: true,
+                asked_us: None,
+            });
+        }
         let told = (self.unasked_us)
             .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64);
         if !told {
@@ -1330,9 +1342,10 @@ impl Describer {
         Some(ended)
     }
 
-    /// Where no look says who is at the desk, two pictures that both have somebody come say that somebody is there, whom no sense knows of: else the thinking
-    /// thought about them while the world said that nobody was here, and nobody said hello to whoever showed an arm alone (core-loop-m2 on #13392, 1 January).
-    /// They are there for as long as a look says that nothing has changed, and gone as one says that they left. That they sit at the lamp's own desk is
+    /// Where no look says who is at the desk, two pictures that both have somebody come, whom no sense knows of, and the place at rest with them in it say that
+    /// somebody is there: else the thinking thought about them while the world said that nobody was here, and nobody said hello to whoever showed an arm alone. By the
+    /// two pictures alone whoever walked past got one too (core-loop-m2 on #13392, 1 January).
+    /// They are there for as long as nothing changes, and gone as a look says that they left. That they sit at the lamp's own desk is
     /// not said by it, so [`Self::sits_down`] doesn't come of it.
     fn there_by_two(
         &mut self,
@@ -1343,7 +1356,11 @@ impl Describer {
     ) -> (Near, u64) {
         let left = has_left(&said.who) && !came(&said.who);
         let (near, near_us, seen_us) = match (was.0, both_us) {
-            (_, Some(both_us)) => (Near::Somebody, both_us, both_us),
+            // Somebody is there already: one more who comes is no new word of them.
+            (Near::Somebody, Some(_)) => return was,
+            (_, Some(both_us)) => return (Near::Came, both_us),
+            (Near::Came, None) if left => return (Near::Nobody, at_us),
+            (Near::Came, None) if said.changed == Some(false) => (Near::Somebody, at_us, at_us),
             (Near::Somebody, None) if left => (Near::Nobody, at_us, at_us),
             // They are there still, by the word there was of them: that nothing has changed is none, or a coat would be somebody for hours.
             (Near::Somebody, None) if said.changed == Some(false) => (Near::Somebody, was.1, at_us),
@@ -2365,8 +2382,8 @@ mod tests {
         }
     }
 
-    /// No look is asked who is at the desk. Two pictures that both have somebody come, whom no sense knows of, say it to the world all the same; one alone doesn't.
-    /// They stay while nothing changes there, and are gone as a look says so. That somebody sat down at its own desk no look has said.
+    /// No look is asked who is at the desk. Two pictures that both have somebody come, whom no sense knows of, say it to the world all the same, once a look says that nothing has changed since;
+    /// one alone doesn't. They stay while nothing changes there, and are gone as a look says so. That somebody sat down at its own desk no look has said.
     #[tokio::test]
     async fn who_came_by_two_pictures_is_there_for_the_world_too() {
         const EMPTY: &str = "seen: A desk.";
@@ -2377,42 +2394,49 @@ mod tests {
         const LEFT: &str = "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.";
         for (what, answers, newer, here, near) in [
             (
-                "both",
+                "both, and no more",
                 vec![EMPTY, CAME, CAME],
                 true,
                 false,
-                Some((21, true)),
+                None,
+            ),
+            (
+                "they stay",
+                vec![EMPTY, CAME, CAME, SAME],
+                true,
+                false,
+                Some((40, true)),
+            ),
+            (
+                "they pass",
+                vec![EMPTY, CAME, CAME, LEFT, SAME],
+                true,
+                false,
+                None,
             ),
             (
                 "the second doesn't",
-                vec![EMPTY, CAME, SAME],
+                vec![EMPTY, CAME, SAME, SAME],
                 true,
                 false,
                 None,
             ),
             ("no second", vec![EMPTY, CAME, SAME], false, false, None),
             ("the eyes know", vec![EMPTY, CAME, SAME], true, true, None),
-            (
-                "still there",
-                vec![EMPTY, CAME, CAME, SAME],
-                true,
-                false,
-                Some((40, true)),
-            ),
-            // What else is new there says nothing of them: by the last word on them.
+            // What else is new there says nothing of them.
             (
                 "a cup",
-                vec![EMPTY, CAME, CAME, CUP],
+                vec![EMPTY, CAME, CAME, CUP, SAME],
                 true,
                 false,
-                Some((21, true)),
+                Some((60, true)),
             ),
             (
-                "left",
-                vec![EMPTY, CAME, CAME, LEFT, SAME],
+                "they leave",
+                vec![EMPTY, CAME, CAME, SAME, LEFT, SAME],
                 true,
                 false,
-                Some((40, false)),
+                Some((60, false)),
             ),
         ] {
             let looks = answers.len() - usize::from(newer && !here);
@@ -2447,6 +2471,48 @@ mod tests {
             assert_eq!(told, near, "{what}");
             describer.let_go();
             assert_eq!(describer.near(), None);
+        }
+    }
+
+    /// The same by pictures a second apart: an arm that comes and lies there is somebody as nothing moves any more, and nobody is asked for that. Whoever walks past is in
+    /// both pictures too, and is never there for the world.
+    #[tokio::test]
+    async fn who_only_walks_past_is_not_there_for_the_world() {
+        const EMPTY: &str = "seen: A desk.";
+        const CAME: &str = "changed: yes\nthing: no\nwho: came, somebody\nseen: Somebody.";
+        const LEFT: &str = "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.";
+        let nobody = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}, "room": "quiet"}),
+            ..View::default()
+        };
+        for stays in [true, false] {
+            let answers = [EMPTY, CAME, CAME, LEFT, "changed: no", "changed: no"];
+            let (model, mut describer) = describer(&answers);
+            describer.in_view(&nobody);
+            let mut told = Vec::new();
+            for at_s in 0..45 {
+                describer.turns(&nobody, at_s * S);
+                let them = match at_s {
+                    0..=11 => None,
+                    _ if stays => Some(40),
+                    12..=14 => Some(20 + 35 * (at_s as usize - 12)),
+                    _ => None,
+                };
+                let asked = describer.show(&desk(at_s * S, 0, false, them), at_s * S, at_s);
+                // The second picture comes while the first is asked of.
+                if asked && at_s != 12 || at_s == 13 {
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+                told.extend(describer.near().map(|near| (near.at_us / S, near.somebody)));
+            }
+            assert_eq!(!told.is_empty(), stays, "{told:?}");
+            assert!(
+                told.iter().all(|(at_s, near)| *at_s > 13 && *near),
+                "{told:?}"
+            );
+            assert_eq!(model.asked.lock().unwrap().len() > 3, !stays);
         }
     }
 
