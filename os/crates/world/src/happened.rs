@@ -86,6 +86,8 @@ pub(crate) struct List {
     /// The numbers told last, and those of them that were taken back ([`WorldHappened::taken_back`]).
     numbers: Vec<u64>,
     taken_back: VecDeque<u64>,
+    /// What was cut before its end, as it was written ([`WorldHappened::unheard`]).
+    unheard: VecDeque<Happened>,
     /// The newest forget memory told of, by its own time: a find of before it is none ([`Self::found`]).
     finds_forgot_us: u64,
     picture: Option<WorldPicture>,
@@ -548,7 +550,8 @@ impl List {
             }
             self.withheld.push_back((id.clone(), why));
         }
-        for told in self.entries.iter_mut().chain(&mut self.new) {
+        let told = self.entries.iter_mut().chain(&mut self.new);
+        for told in told.chain(&mut self.unheard) {
             let ask = told.r#ref.as_ref();
             if let Some(said) = &mut told.said {
                 // A mark stays, though its name goes from the list in time.
@@ -622,13 +625,32 @@ impl List {
             && let Some(at) = self.ends.iter().position(|(of, _, _)| of == ask)
             && let Some((ask, cut_us, ended)) = self.ends.remove(at)
         {
-            if !apply_cut(&mut told, cut_us, ended) {
+            if !self.cut_short(&mut told, cut_us, ended) {
                 return;
             }
             self.told_with_its_words(ask);
         }
         self.said_us = [at_us, self.said_us[0]];
         self.new.push(told);
+    }
+
+    /// As [`apply_cut`], and what was written stays for the talk where not all of it was heard.
+    fn cut_short(&mut self, told: &mut Happened, at_us: u64, end: HappenedCut) -> bool {
+        let written = told.clone();
+        let stays = apply_cut(told, at_us, end.clone());
+        let text = |told: &Happened| told.said.as_ref().map(|said| said.text.clone());
+        let written_out = text(&written).is_some_and(|text| !text.is_empty());
+        if written_out && (!stays || text(&written) != text(told)) {
+            let mut written = Happened { at_us, ..written };
+            if let Some(said) = &mut written.said {
+                (said.cut, said.ended) = (true, Some(end));
+            }
+            if self.unheard.len() == WorldHappened::UNHEARD_KEPT {
+                self.unheard.pop_front();
+            }
+            self.unheard.push_back(written);
+        }
+        stays
     }
 
     /// The words told at `at_us` were cut before a sound of them.
@@ -666,8 +688,10 @@ impl List {
         let its =
             |told: &Happened| told.r#ref.as_ref() == Some(&outcome.ask) && told.said.is_some();
         if let Some(at) = self.new.iter().position(its) {
-            let said_us = self.new[at].at_us;
-            if apply_cut(&mut self.new[at], outcome.at_us, ended) {
+            let mut told = self.new[at].clone();
+            let said_us = told.at_us;
+            if self.cut_short(&mut told, outcome.at_us, ended) {
+                self.new[at] = told;
                 self.told_with_its_words(outcome.ask.clone());
             } else {
                 self.unsaid(said_us);
@@ -676,8 +700,11 @@ impl List {
             return;
         }
         if let Some(at) = self.entries.iter().position(its) {
-            let said_us = self.entries[at].at_us;
-            if !apply_cut(&mut self.entries[at], outcome.at_us, ended) {
+            let mut told = self.entries[at].clone();
+            let said_us = told.at_us;
+            if self.cut_short(&mut told, outcome.at_us, ended) {
+                self.entries[at] = told;
+            } else {
                 self.unsaid(said_us);
                 self.entries.remove(at);
             }
@@ -903,6 +930,13 @@ impl List {
         // Of an answer told in pieces the end comes first, and its words later: it gives way to them.
         entries.retain(|told| !self.is_forgotten(told) && !self.told_by_its_words(told));
         self.entries = entries;
+        let mut unheard = std::mem::take(&mut self.unheard);
+        unheard.retain(|told| !self.is_forgotten(told));
+        for said in unheard.iter_mut().filter_map(|told| told.said.as_mut()) {
+            let of = self.known(said.answers.as_ref());
+            said.care |= of.is_some_and(|line| line.care);
+        }
+        self.unheard = unheard;
         // Whatever went since the last time, before anything gives way: it was let go of on purpose, wherever that was done.
         for n in std::mem::take(&mut self.numbers) {
             if self.entries.iter().all(|told| told.n != n) {
@@ -944,6 +978,7 @@ impl List {
         self.numbers = self.entries.iter().map(|told| told.n).collect();
         WorldHappened {
             taken_back: self.taken_back.iter().copied().collect(),
+            unheard: self.unheard.iter().cloned().collect(),
             task_faces: self.task_faces.clone(),
             task_voices: self.task_voices.clone(),
             picture: self.picture,

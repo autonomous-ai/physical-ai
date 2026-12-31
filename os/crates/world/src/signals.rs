@@ -1,12 +1,12 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Activity, AtDesk, Bodies, BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture,
-    ControlsState, DeskWork, FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown,
-    HeadFelt, HeadPet, HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture,
-    LastSeen, Light, MindState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue,
-    SeenAtWork, SeenMore, SlideSaid, StoodUp, StopAsked, StopHeard, SuddenSound, TalkState,
-    TouchEvent, TouchSource, TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    Activity, AtDesk, Bodies, BodyNow, CallOpen, CallVerdict, ControlGesture, ControlsState,
+    DeskWork, FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet,
+    HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState,
+    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore,
+    SlideSaid, StoodUp, StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource,
+    TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -64,7 +64,6 @@ pub struct Signals {
     /// When today began.
     today_us: Option<u64>,
     pat_at: u64,
-    consent_at: u64,
 }
 
 pub(crate) fn us(time: std::time::Duration) -> u64 {
@@ -290,11 +289,6 @@ impl Signals {
                     late_by_ms: None,
                     ..notice.clone()
                 });
-    }
-
-    pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
-        self.consent_at = at_us;
-        self.now.consent = Some(consents.clone());
     }
 
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
@@ -604,8 +598,6 @@ impl Signals {
         }
         now.voice
             .take_if(|_| !holds(self.voice_at, us(VoiceNow::GOOD_FOR)));
-        now.consent
-            .take_if(|_| !holds(self.consent_at, us(ConsentState::LASTS)));
         now.faces = now.faces.filter(|look| holds(look.at_us, crate::SEEN_US));
         now.body = now.body.filter(|body| holds(body.at_us, us(Bodies::LASTS)));
         now.turn = now.turn.filter(|turn| {
