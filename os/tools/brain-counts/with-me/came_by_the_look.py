@@ -3,6 +3,7 @@ No model, no picture; no word a look wrote is printed.
 topics: world/state
 
     came_by_the_look.py --day YYYY-MM-DD --from HH:MM --to HH:MM [--nobody-there] RECORD BUS...
+    came_by_the_look.py --empty STRETCHES.json RECORD BUS...      only what lies in the stretches that Stage's `empty_stretches.py` found, [[from, to]] in ms; nobody was there
     came_by_the_look.py --test
 
 RECORD: the folder of the thinking's day.*.jsonl. Today's look has no "near, at my desk" yet, so this counts what it says of anybody at all: **more than Stage's topic will say, never less by that.**
@@ -17,6 +18,7 @@ import argparse
 import bisect
 import collections
 import datetime
+import json
 import pathlib
 import re
 import sys
@@ -66,8 +68,12 @@ def nobody(worlds, at):
     return worlds[last][1] if last >= 0 and at - worlds[last][0] <= 5_000 else None
 
 
-def count(seen, worlds, since=float("-inf"), until=float("inf")):
-    """Each coming whose first answer lies in the stretch; `new`: an arrival; `open`: it could be one, and can't be settled"""
+def within(at, parts):
+    return any(since <= at < until for since, until in parts)
+
+
+def count(seen, worlds, parts=((float("-inf"), float("inf")),)):
+    """Each coming whose first answer lies in one of the stretches; `new`: an arrival; `open`: it could be one, and can't be settled"""
     out, held = [], None
     for n, (asked, at, what) in enumerate(seen):
         if what == "left":
@@ -81,7 +87,7 @@ def count(seen, worlds, since=float("-inf"), until=float("inf")):
         new = could and end == "twice" and empty is True and what != "unread"
         if end == "twice" and what != "unread":
             held = second[1]
-        if since <= at < until:
+        if within(at, parts):
             out.append({"at": asked, "one": at, "two": second and second[1], "what": what, "end": end, "empty": empty, "new": new, "open": could and not new})
     return out
 
@@ -138,7 +144,9 @@ def test():
     assert not any(one["open"] for one in play(came, left)[0] + play(odd, left)[0] + play(came, same, came)[0][1:])
     # At the edges: the second look lies behind the end, and who came before the beginning is there already.
     seen, _ = looks([row for n, text in enumerate((came, same, came, same)) for row in look(f"s{n}", n * 10_000, text)], 0, 10**9)
-    assert [one["new"] for one in count(seen[:2], empty, 0, 5_000)] == [True] and [one["new"] for one in count(seen, empty, 15_000)] == [False] and count(seen, empty, 25_000) == []
+    assert [one["new"] for one in count(seen[:2], empty, [(0, 5_000)])] == [True] and [one["new"] for one in count(seen, empty, [(15_000, 10**9)])] == [False] and count(seen, empty, [(25_000, 10**9)]) == []
+    # Several stretches: only what lies in one of them, and who came between two of them is there already.
+    assert [one["one"] for one in count(seen, empty, [(0, 5_000), (15_000, 10**9)])] == [1_000, 21_000] and count(seen, empty, [(3_000, 5_000), (30_000, 40_000)]) == []
     assert tell(FEW, 0, [], True) is True and tell(FEW - 1, 0, [], True) is None and tell(FEW - 1, 0, play(came, same)[0], True) is False and tell(FEW, 0, [], False) is None
     print("\ntest: green")
 
@@ -151,19 +159,33 @@ def main():
         given.add_argument(name)
     given.add_argument("--from", dest="begin")
     given.add_argument("--nobody-there", action="store_true")
+    given.add_argument("--empty", metavar="STRETCHES.json")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
-    since, until = (datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000 for clock in (given.begin, given.to))
-    worlds = ot.need(sorted((one[0], one[1], empty_now(one[2])) for name in given.bus for one in ot.messages(name, (WORLD,)) if one[1] == WORLD and since - STAY - 5_000 <= one[0] <= until), WORLD)
+    files = given.bus
+    if given.empty:
+        with open(given.empty) as file:
+            parts = sorted(json.load(file))
+        if not parts:
+            sys.exit("**No stretch with nobody there, so nothing to judge.**")
+    else:
+        parts = [tuple(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000 for clock in (given.begin, given.to))]
+    since, until = parts[0][0], max(end for _, end in parts)
+    worlds = ot.need(sorted((one[0], one[1], empty_now(one[2])) for name in files for one in ot.messages(name, (WORLD,)) if one[1] == WORLD and since - STAY - 5_000 <= one[0] <= until), WORLD)
     seen, alone = looks(with_me.rows(given.record), since - STAY, until + SOON + 30_000)
-    looked, alone = (sum(since <= at < until for at in times) for times in ([one[1] for one in seen], alone))
-    whole = sorted([since, until, *(one[1] for one in seen if since <= one[1] < until)])
+    looked, alone = (sum(within(at, parts) for at in times) for times in ([one[1] for one in seen], alone))
     if not looked and not alone:
-        sys.exit("**This record has no look in that stretch: nothing can be said, neither held nor missed.**")
-    print(f"the longest time without a look over two pictures: {max(b - a for a, b in zip(whole, whole[1:])) / 60_000:.1f} min\n")
-    tell(looked, alone, count(seen, [(at, was) for at, _, was in worlds], since, until), given.nobody_there)
+        sys.exit("**This record has no look in that time: nothing can be said, neither held nor missed.**")
+    without = 0
+    for begin, end in parts:
+        whole = sorted([begin, end, *(one[1] for one in seen if begin <= one[1] < end)])
+        without = max(without, *(b - a for a, b in zip(whole, whole[1:])))
+    if given.empty:
+        print(f"{len(parts)} stretches with nobody there, {sum(end - begin for begin, end in parts) / 60_000:.0f} min together\n")
+    print(f"the longest time without a look over two pictures: {without / 60_000:.1f} min\n")
+    tell(looked, alone, count(seen, [(at, was) for at, _, was in worlds], parts), given.nobody_there or bool(given.empty))
 
 
 if __name__ == "__main__":
