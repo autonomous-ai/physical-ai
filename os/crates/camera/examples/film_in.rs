@@ -1,7 +1,7 @@
-//! What the eyes' own rpicam code takes from whatever stands at `/usr/bin/rpicam-vid` (`tools/film-for-the-eyes`): opened twice for SECONDS each at 1280 by 960,
+//! What the eyes' own rpicam code takes from whatever stands at `/usr/bin/rpicam-vid` (`tools/film-for-the-eyes`): opened twice for SECONDS each at 1280 by HEIGHT,
 //! as the eyes do. Counts alone. Each picture's bytes go into FOLDER, if one is given, to be held against the film.
 //!
-//!     film_in SECONDS [FOLDER]
+//!     film_in SECONDS HEIGHT [FOLDER]
 use pai_camera::{CaptureConfig, CaptureId, OperationBudget, PortIo, SourceId, rpicam::RpicamPort};
 use pai_ipc::monotonic_us;
 use pai_turn_owner::{BootId, MonoTime};
@@ -18,12 +18,16 @@ fn budget(us: u64) -> OperationBudget {
 fn main() {
     let mut words = std::env::args().skip(1);
     let seconds: u64 = words.next().and_then(|word| word.parse().ok()).unwrap_or(5);
+    let height = words
+        .next()
+        .and_then(|word| word.parse().ok())
+        .unwrap_or(720);
     let folder = words.next();
     let source = SourceId::new("eyes").unwrap();
     let config = CaptureConfig {
         source,
         width: 1280,
-        height: 960,
+        height,
         interval: None,
         max_frame_bytes: pai_camera::MAX_FRAME_BYTES,
         buffers: 2,

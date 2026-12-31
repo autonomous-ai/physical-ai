@@ -20,8 +20,10 @@ thought of counts as a no. It looks again every ten seconds, and a no then ends 
 `camera/image` says nothing of it.
 
 **What it can't show.** The picture doesn't turn with the head. Whoever stands in the middle stays there; after somebody at the side the head turns on to its stop, as they never come nearer to the middle.
+A film 720 high is a lens that sees less above and below, and the head takes a face for further up or down than it is, by a third.
 
-    film.py make IN OUT.mjpeg          on a computer, with ffmpeg: 1280 by 960 at the film's own rate, 30 a second at most, and OUT.json beside it
+    film.py make IN OUT.mjpeg [--height 960]
+                                       on a computer, with ffmpeg: 1280 by 720 at the film's own rate, 30 a second at most, and OUT.json beside it
     film.py places                     the two lists
     film.py look                       on the lamp, as root, at any time: what of it would hinder a film; changes nothing
 
@@ -50,7 +52,8 @@ import sys
 import tempfile
 import time
 
-WIDTH, HEIGHT, MOST = 1280, 960, 30
+# What the lamp's own pai-eyes asks an `rpicam` camera for. The lens gives 1280 by 960: a film of that height needs the eyes of this branch (`--eyes`).
+WIDTH, HEIGHT, LENS, MOST = 1280, 720, 960, 30
 CHILD = pathlib.Path("/usr/bin/rpicam-vid")
 ROBOT, WORDS = pathlib.Path("/etc/pai/robot.toml"), pathlib.Path("/etc/pai/ROBOT.md")
 NOW = pathlib.Path("/run/pai-film")
@@ -262,9 +265,9 @@ def outside(found, folder, there, places=PLACES, own=OWN):
     ours = {place for place in places if (lain := lies(place, found))[0] == device and within(lain[1], home) and lain[1] != home}
     why = [f"{place} isn't the film's" for place in places if place not in ours and there(place) and lies(place, found)[3] not in IN_MEMORY]
     for where in sorted({one[0] for one in found}):
-        # Something laid inside a place that is the film's.
+        # Something laid inside a place, be that the film's or hidden.
         lain = lies(where, found)
-        if any(within(where, place) for place in ours) and lain[3] not in IN_MEMORY and not (lain[0] == device and within(lain[1], home)):
+        if any(within(where, place) and where != place for place in places) and lain[3] not in IN_MEMORY and not (lain[0] == device and within(lain[1], home)):
             why.append(f"{where} isn't the film's")
     # Without a wall, what it may write to isn't told by its mounts, but by whose the folders are: `writable`.
     for where in sorted({one[0] for one in found}) if walled else ():
@@ -291,6 +294,11 @@ def writable(uid, groups, roots=("/etc", "/home", "/opt", "/root", "/srv", "/usr
                 continue
             if may(folder):
                 found.append(folder)
+                inner.clear()
+                continue
+            told = os.lstat(folder)
+            if not (told.st_mode & 0o001 or (told.st_uid == uid and told.st_mode & 0o100) or (told.st_gid in groups and told.st_mode & 0o010)):
+                # Closed to it: whatever lies in there, it doesn't get to.
                 inner.clear()
                 continue
             found += [path for path in (os.path.join(folder, name) for name in files) if may(path)]
@@ -399,6 +407,19 @@ def tell(*words):
         os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
 
 
+def ends_well():
+    """Told to end from outside, or with the line to the lamp cut, it goes its way back all the same, and once."""
+    ways = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT, signal.SIGINT)
+
+    def ended(*_):
+        for one in ways:
+            signal.signal(one, signal.SIG_IGN)
+        sys.exit(0)
+
+    for one in ways:
+        signal.signal(one, ended)
+
+
 def run(*command):
     subprocess.run(command, check=True)
 
@@ -443,6 +464,7 @@ def memory(folder):
         raise SystemExit("not laid: it can't lie in one of the lamp's own places")
     if why := new_ear():
         raise SystemExit("not laid: " + "; ".join(why))
+    ends_well()
     try:
         still()
         lay(folder)
@@ -465,7 +487,8 @@ def still():
 
 
 def lay(folder):
-    folder.mkdir(mode=0o755)
+    # Closed to all but root: a part gets to a place in it by what is laid over its own, and by no other way, an older evening's folder not at all.
+    folder.mkdir(mode=0o700)
     laid = [place for place in PLACES if os.path.isdir(place)]
     for place in laid:
         at = folder
@@ -509,15 +532,10 @@ def start(folder, film, in_s, eyes, bus):
     about = json.loads(beside(film).read_text())
     if hashlib.sha256(film.read_bytes()).hexdigest() != about["sha256"]:
         raise SystemExit("not begun: the film isn't the one its .json is of")
+    if (about["width"], about["height"]) != (WIDTH, HEIGHT) and not eyes:
+        raise SystemExit(f"not begun: the lamp's own eyes ask for {WIDTH} by {HEIGHT}, and this film is {about['width']} by {about['height']}")
     NOW.mkdir(mode=0o755)
-    # Told to end from outside, or with the line to the lamp cut, it goes the same way back, and once.
-    def ended(*_):
-        for one in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT, signal.SIGINT):
-            signal.signal(one, signal.SIG_IGN)
-        sys.exit(0)
-
-    for one in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT, signal.SIGINT):
-        signal.signal(one, ended)
+    ends_well()
     try:
         for ours, its in ((film, "film.mjpeg"), (beside(film), "film.json"), (pathlib.Path(__file__).resolve(), "rpicam-vid")) + (((pathlib.Path(eyes), "pai-eyes"),) if eyes else ()):
             run("install", "-m", "0755", str(ours), str(folder / its))
@@ -673,6 +691,7 @@ def test_mounts():
     assert why(walled + film + "33 30 8:2 /old /p/eyes/sub rw - ext4 /dev/a rw\n") == ["/p/eyes/sub isn't the film's"]
     assert why(lamp + film + "33 30 8:2 /old /p/eyes/sub ro - ext4 /dev/a rw\n") == ["/p/eyes/sub isn't the film's"]
     assert why(walled + film + "33 30 8:2 /films/a/sub /p/eyes/sub rw - ext4 /dev/a rw\n34 30 0:9 / /p/eyes/t rw - tmpfs t rw\n") == []
+    assert why(walled + film + "32 21 0:9 /x /p/seen ro - tmpfs t rw\n33 32 8:2 /old /p/seen/sub rw - ext4 /dev/a rw\n") == ["/p/seen/sub isn't the film's"]
     # On neither list, it is a no; the lamp's own and what may not be written are none.
     assert why(walled + film + "33 21 8:2 /p/new /p/new rw - ext4 /dev/a rw\n") == ["it may write to /p/new, and nobody has that on a list"]
     assert why(walled + film + "33 21 8:2 /p/body /p/body rw - ext4 /dev/a rw\n34 21 8:2 /p/new /p/new ro - ext4 /dev/a rw\n") == []
@@ -689,6 +708,9 @@ def test_mounts():
         lists = {"places": {f"{folder}/listed": ""}, "own": {}}
         assert sorted(writable(os.getuid(), set(), [folder], **lists)) == [f"{folder}/all", f"{folder}/ours"]
         assert writable(os.getuid() + 1, set(), [folder], **lists) == [f"{folder}/all"]
+        pathlib.Path(folder).chmod(0o500)
+        assert writable(os.getuid() + 1, set(), [folder], **lists) == [] and len(writable(os.getuid(), set(), [folder], **lists)) == 2
+        pathlib.Path(folder).chmod(0o555)
         before = summed([folder])
         pathlib.Path(folder).chmod(0o755)
         assert summed([folder]) != before
@@ -761,6 +783,7 @@ def main():
     making = does.add_parser("make")
     making.add_argument("source")
     making.add_argument("out")
+    making.add_argument("--height", type=int, choices=(HEIGHT, LENS), default=HEIGHT)
     does.add_parser("places")
     does.add_parser("look")
     does.add_parser("memory").add_argument("folder")
@@ -774,7 +797,7 @@ def main():
     does.add_parser("home").add_argument("folder")
     given = parser.parse_args()
     if given.does == "make":
-        about = make(given.source, given.out)
+        about = make(given.source, given.out, height=given.height)
         rate = fractions.Fraction(*about["rate"])
         print(f"{len(about['frames'])} pictures at {float(rate):.2f}, {len(about['frames']) / rate + 0.0:.1f} s, {about['sha256']}")
     elif given.does == "places":
@@ -788,7 +811,7 @@ def main():
         if given.does == "stop":
             return stop()
         why = look() if given.does == "look" else not_home(pathlib.Path(given.folder).absolute())
-        print("\n".join(why) or ("nothing hinders a film here" if given.does == "look" else f"the lamp is on its own memory again, and its lens is open. {given.folder} holds what was seen of the films, and of the room between the last of them and the restart: whoever made it removes it now"))
+        print("\n".join(why) or ("nothing of the lamp's own hinders a film here. Whose memory it is on this can't tell: `memory` covers it, `start` looks" if given.does == "look" else f"the lamp is on its own memory again, and its lens is open. {given.folder} holds what was seen of the films, and of the room between the last of them and the restart: whoever made it removes it now"))
         sys.exit(1 if why else 0)
 
 
