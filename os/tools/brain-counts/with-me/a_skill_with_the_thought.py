@@ -7,7 +7,8 @@ No model is asked, no word is printed but the names of skills, nothing is writte
 
 **The ways,** each on top of the one before, over the hour's own questions:
 - **asked anew is one:** a question let go for what changed or happened, and the ones asked anew for it, are taken as one with the last one's answer. Tonight's piece (`f3efd54576`) lets the first run on and asks at most once behind it, so its number lies between this row and the one above;
-- **not at a rest:** a question that no thought stood behind waits for the next one that has one. *What was said to themselves beside the lamp asks at once today and is a rest here too, so this says rather too much is late;*
+- **not at a rest with nobody here:** a question that no thought stood behind waits for the next one that has one, where the lamp itself held nobody to be there (`here.someone` false; Radio, 8248806949: in an empty room each line of others begins one);
+- **not at a rest, whoever is here:** each such question waits. *What was said to themselves beside the lamp asks at once today and is a rest here too, so this says rather too much is late;*
 - **and the finds gathered:** one behind a thought that a look's find or a new place began (`new` in the record) waits as well, for the next thought begun by anything else, or till twelve such have waited: the room a moment has.
 **A new skill** is one not picked in the ten minutes before. For each that a way doesn't ask at its moment: how much later the next question is that has the skill on offer, and whether that one, as it was answered then, named it too. No such question before the stretch ends, or the skill off the list by then: lost.
 **What it can't say:** whether the later question would answer as the earlier. *That is what "named it there too" is beside it for; by the dice of 30 December (print 4676) few will.*
@@ -21,7 +22,7 @@ from a_skill_by_its_own import asked
 from with_me import ZONE, of, rows
 
 ROOM, GATHERED = 12, ("looked", "a place")
-WAYS = ("as today", "asked anew is one", "not at a rest", "and the finds gathered")
+WAYS = ("as today", "asked anew is one", "not at a rest with nobody here", "not at a rest, whoever is here", "and the finds gathered")
 
 
 def came_of(folder, since):
@@ -48,7 +49,7 @@ def begun(found, whole, gone):
     return out
 
 
-def play(found, by, way):
+def play(found, by, way, alone):
     """(how many it asks, [(skill, ms later or None, whether it was named there too)] of the new ones)"""
     new, asks, waits, late, gathered = lost.new_ones(found), 0, [], [], 0
     chains = []
@@ -61,7 +62,7 @@ def play(found, by, way):
         what = by[each[0][0]][0]
         at, state, how, skill = each[-1]
         gathered += what in GATHERED
-        if not (way >= 2 and what is None or way >= 3 and what in GATHERED and gathered < ROOM):
+        if not (what is None and (way >= 3 or way == 2 and alone.get(each[0][0])) or way >= 4 and what in GATHERED and gathered < ROOM):
             asks, gathered = asks + 1, 0
             late += [(name, at - then, how == again.PICK and skill == name) for then, name in waits if name in state[0]]
             waits = [one for one in waits if one[1] not in state[0]]
@@ -71,13 +72,13 @@ def play(found, by, way):
     return asks, late + [(name, None, False) for _, name in waits]
 
 
-def show(found, by, hours):
+def show(found, by, hours, alone):
     behind = collections.Counter("asked anew" if anew else what or "a rest" for what, anew in by.values())
     print(f"{len(found)} questions in {60 * hours:.0f} min. Behind: " + " · ".join(f"{name} {n}" for name, n in behind.most_common()))
     print("\n| | an hour | new skills at once | later: the middle, the longest | named there too | **lost** | |\n|---|---:|---:|---|---:|---:|---|")
     held, told = [], []
     for way, name in enumerate(WAYS):
-        asks, late = play(found, by, way)
+        asks, late = play(found, by, way, alone)
         gone, after = [one for one in late if one[1] is None], sorted(one[1] for one in late if one[1])
         held.append(not gone if late else None)
         word = {None: "no verdict, no new skill", True: "HELD", False: "MISSED"}[held[-1]] if way else ""
@@ -96,14 +97,15 @@ def test():
     whole, gone = [(900, "event"), (29_900, "looked"), (39_900, "line"), (949_900, "event")], [(1_900, "over_facts_changed")]
     by = begun(found, whole, gone)
     assert by == {1_000: ("event", False), 2_000: ("event", True), 20_000: (None, False), 30_000: ("looked", False), 40_000: ("line", False), 900_000: (None, False), 950_000: ("event", False)}, by
-    assert play(found, by, 0)[0] == 7 and play(found, by, 1) == (6, [("sip", 0, True), ("air", 0, True), ("sip", 0, True)]), play(found, by, 1)
+    assert play(found, by, 0, {})[0] == 7 and play(found, by, 1, {}) == (6, [("sip", 0, True), ("air", 0, True), ("sip", 0, True)]), play(found, by, 1, {})
     # The rest's air goes with the find's question, which didn't name it; the last sip was off the list by the next one.
-    assert play(found, by, 2) == (4, [("sip", 0, True), ("air", 10_000, False), ("sip", None, False)]), play(found, by, 2)
-    assert play(found, by, 3) == (3, [("sip", 0, True), ("air", 20_000, True), ("sip", None, False)]), play(found, by, 3)
+    assert play(found, by, 2, {}) == play(found, by, 1, {}) and play(found, by, 2, {20_000: True}) == (5, [("sip", 0, True), ("air", 10_000, False), ("sip", 0, True)]), play(found, by, 2, {20_000: True})
+    assert play(found, by, 3, {}) == (4, [("sip", 0, True), ("air", 10_000, False), ("sip", None, False)]), play(found, by, 3, {})
+    assert play(found, by, 4, {}) == (3, [("sip", 0, True), ("air", 20_000, True), ("sip", None, False)]), play(found, by, 4, {})
     # Twelve finds are a full moment, asked with the twelfth.
     many = [(at * 10_000, both, N, None) for at in range(1, 26)]
-    assert play(many, {one[0]: ("looked", False) for one in many}, 3)[0] == 2
-    assert show(found, by, 1) == [True, True, False, False]
+    assert play(many, {one[0]: ("looked", False) for one in many}, 4, {})[0] == 2
+    assert show(found, by, 1, {}) == [True, True, True, False, False]
     day = [{"what": "asked", "id": "r-1", "at_ms": 10, "facts": {"cause": "change", "new": "looked", "round": 1}}, {"what": "answered", "id": "r-1", "at_ms": 90, "facts": {"ended": "whole"}},
            {"what": "asked", "id": "r-2", "at_ms": 100, "facts": {"cause": "change", "new": "event"}}, {"what": "answered", "id": "r-2", "at_ms": 190, "facts": {"ended": "failed"}}]
     with tempfile.TemporaryDirectory() as folder:
@@ -127,8 +129,8 @@ def main():
     found = asked(given.record, since, until)
     if not found:
         sys.exit("NOTHING READ: no question on skills in that time")
-    _, gone, _ = once.beside(given.record, since, until)
-    show(found, begun(found, came_of(given.record, since), gone), (until - since) / 3_600_000)
+    _, gone, alone = once.beside(given.record, since, until)
+    show(found, begun(found, came_of(given.record, since), gone), (until - since) / 3_600_000, alone)
 
 
 if __name__ == "__main__":
