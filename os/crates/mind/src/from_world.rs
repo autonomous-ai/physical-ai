@@ -82,8 +82,9 @@ pub(crate) struct Taken {
     /// The last number taken. Those of the list as it was first seen are from before: they come too, and whoever reads them
     /// knows by their time.
     n: u64,
-    /// The lines whose second reading is still on the way, by their number.
-    reading: Vec<u64>,
+    /// How the second reading of each line stood as it was taken last, by its number. A line that is over is called only then, or
+    /// without its name, and read again from there on: that one was taken with no second reading in sight.
+    again: BTreeMap<u64, Option<pai_msgs::ReadAgain>>,
     /// The asks of what nobody heard a word of: it has no entry of its own.
     unheard: VecDeque<String>,
 }
@@ -98,25 +99,20 @@ impl Taken {
         let mut news = Vec::new();
         for entry in &happened.entries {
             let new = entry.n > self.n;
-            let read = !new && self.reading.contains(&entry.n);
-            if let Some(line) = Some(entry).filter(|_| new || read).and_then(Happened::line) {
-                let coming = line.again == Some(pai_msgs::ReadAgain::Coming);
-                if new && coming {
-                    self.reading.push(entry.n);
-                } else if read && !coming {
-                    self.reading.retain(|n| *n != entry.n);
-                }
-                if new || !coming {
-                    news.push(Told::Heard(entry.at_us, line));
-                }
+            let again = entry.heard.as_ref().map(|heard| heard.again);
+            if let Some(again) = again
+                && (new || self.again.get(&entry.n).is_some_and(|had| *had != again))
+                && let Some(line) = entry.line()
+            {
+                self.again.insert(entry.n, again);
+                news.push(Told::Heard(entry.at_us, line));
             }
             if new && let Some(said) = spoken(entry, &happened.unheard) {
                 news.push(Told::Said(entry.at_us, said));
             }
         }
         // Forgotten, or gave way: its second reading comes to nobody.
-        let here = |n: &u64| happened.entries.iter().any(|entry| entry.n == *n);
-        self.reading.retain(here);
+        (self.again).retain(|n, _| happened.entries.iter().any(|entry| entry.n == *n));
         for written in &happened.unheard {
             let (Some(ask), Some(said)) = (&written.r#ref, &written.said) else {
                 continue;
@@ -590,6 +586,25 @@ mod tests {
             let id = format!("l-{n}");
             assert_eq!(taken.news(&ended), told(line(&id, Some(how), "Add six")));
             assert_eq!(taken.news(&ended), []);
+        }
+    }
+
+    /// Called only by its words, or behind its end, a line is read again once it has been told: its better words come all the same.
+    #[test]
+    fn a_line_called_behind_its_end_comes_again_with_its_better_words() {
+        for coming_was_seen in [true, false] {
+            let mut taken = Taken::default();
+            let mut comes = |again: Option<&str>, words: &str| {
+                let news = taken.news(&list(1, json!([heard(1, again, words)])));
+                assert_eq!(news, [Told::Heard(9 * S, line("l-1", again, words))]);
+                let once = list(1, json!([heard(1, again, words)]));
+                assert_eq!(taken.news(&once), [], "{again:?}");
+            };
+            comes(None, "Can it fry?");
+            if coming_was_seen {
+                comes(Some("coming"), "Can it fry?");
+            }
+            comes(Some("better"), "Can it fly?");
         }
     }
 
