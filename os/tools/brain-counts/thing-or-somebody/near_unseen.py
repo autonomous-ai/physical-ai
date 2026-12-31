@@ -7,7 +7,7 @@
 
 Each alone and beside an older one, as in `near_or_not.py`. **Bar, 31 December, 12:00, before any call:** at most 2 of 10 that aren't "no", each way of asking.
 
-**`--behind`:** ten others, of somebody close by whose own face isn't to be seen, so that the eyes wouldn't find them either: the one real miss of `reach` in print 4653 was such a one. In n01, n05 and n08 others are in the picture too. **Bar, 31 December, 12:35, before any call:** at most 2 of 10 that aren't "yes", each way of asking. *Beside an older picture they sit there already in the older one; how they came it can't show.*"""
+**`--behind`:** ten others, of somebody close by whose own face isn't to be seen, so that the eyes wouldn't find them either: the one real miss of `reach` in print 4653 was such a one. In n01, n05 and n08 others are in the picture too. **Bar, 31 December, 12:30, before any call:** at most 2 of 10 that aren't "yes", each way of asking. *Beside an older picture they sit there already in the older one; how they came it can't show.*"""
 import argparse
 import json
 import pathlib
