@@ -56,7 +56,8 @@ pub(crate) enum Told {
     LampAlone,
 }
 
-/// A change: what, of which face, since when, and who is told.
+/// A change: what, of which face or to which value, since when, and who is told. The second is a face's track, or a
+/// value fact's new value as `world/events` tells it in `ref` ([`Value::told`]).
 pub(crate) type Changed = (WorldEventKind, Option<String>, u64, Told, bool);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +67,20 @@ enum Value {
     Room(Room),
     Air(AirFeel),
     Code(String),
+}
+
+impl Value {
+    /// The value as its event's `ref` says it, for a fact whose event alone doesn't: the air's feel (`stuffy`), the
+    /// health's code. A yes or no, a room and a count are said by the event's kind.
+    fn told(&self) -> Option<String> {
+        match self {
+            Value::Air(feel) => serde_json::to_value(feel)
+                .ok()
+                .and_then(|word| word.as_str().map(str::to_owned)),
+            Value::Code(code) => Some(code.clone()),
+            Value::Is(_) | Value::Many(_) | Value::Room(_) => None,
+        }
+    }
 }
 
 /// A fact, and the face it is of, if of one.
@@ -122,12 +137,13 @@ impl Changes {
     /// called, or a line of theirs is open. The lamp's own words open the
     /// window too, and that alone is its doing, no conversation yet. With each
     /// change comes when its new value was first read, and whether it is only what a face was found with.
-    /// `moved_us` is when the lamp's own head moved last.
+    /// `moved_us` is when the lamp's own head moved last, and `sits` is whose body is there, face or none.
     pub(crate) fn take(
         &mut self,
         view: &WorldView,
         person_in: bool,
         moved_us: u64,
+        sits: Option<&str>,
         now_us: u64,
     ) -> Vec<Changed> {
         self.look(view, now_us);
@@ -194,7 +210,12 @@ impl Changes {
             let vouched = arriving && new_face;
             // While someone is still here, a face out of view is not gone yet: found again within the
             // stay it is the same person's, whoever else is in view, and neither is news.
+            // Nor for as long as their body is seen: they sit there with their head down.
+            let sits = key.1.is_some() && key.1.as_deref() == sits;
             let hold = match (key.0, &value) {
+                (Fact::Face, Value::Is(false)) if someone && sits => {
+                    continue;
+                }
                 (Fact::Face, Value::Is(false)) if someone => crate::view::STAY_US,
                 (fact, value) => holds(fact, value),
             };
@@ -210,7 +231,8 @@ impl Changes {
                     Fact::Turned | Fact::AirKnown => Told::LampAlone,
                     _ => Told::Everywhere,
                 };
-                events.push((kind, key.1.clone(), since, told, found));
+                let about = key.1.clone().or_else(|| value.told());
+                events.push((kind, about, since, told, found));
             }
             if key.0 == Fact::Face && value == Value::Is(false) {
                 self.told.retain(|(_, track), _| *track != key.1);

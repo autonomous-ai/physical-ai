@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use ring::rand::SystemRandom;
 use serde_json::{Value, json};
@@ -116,13 +117,36 @@ pub trait Parts {
 pub enum Reply {
     Now(Value),
     Later(Pending),
+    /// The same, with what is said once the answer is with whoever asked.
+    Given(Pending, Given),
+}
+
+/// What is said once a reply is with whoever asked, and never of one that found nobody: the part sets it as
+/// it answers.
+#[derive(Clone, Default)]
+pub struct Given(Arc<Mutex<Option<Say>>>);
+
+type Say = Box<dyn FnOnce() + Send>;
+
+impl Given {
+    pub(crate) fn then(&self, say: impl FnOnce() + Send + 'static) {
+        *self.0.lock().expect("given") = Some(Box::new(say));
+    }
+
+    /// The reply is there. Blocking.
+    pub(crate) fn is(&self) {
+        let say = self.0.lock().expect("given").take();
+        if let Some(say) = say {
+            say();
+        }
+    }
 }
 
 impl std::fmt::Debug for Reply {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Now(with) => write!(f, "Now({with})"),
-            Self::Later(_) => write!(f, "Later"),
+            Self::Later(_) | Self::Given(..) => write!(f, "Later"),
         }
     }
 }
@@ -138,6 +162,7 @@ pub struct Later {
     pub client: String,
     pub op: &'static str,
     pub run: Pending,
+    pub given: Given,
 }
 
 impl Later {
@@ -1414,6 +1439,7 @@ impl Door {
                     client,
                     op: journal::op_name(&op),
                     run: Box::new(move || services.call(&line)),
+                    given: Given::default(),
                 }),
                 ..Outcome::default()
             };
@@ -1714,6 +1740,7 @@ impl Door {
                             client,
                             op: journal::op_name(&op),
                             run,
+                            given: Given::default(),
                         }),
                         ..Outcome::default()
                     },
@@ -1890,17 +1917,20 @@ impl Door {
                 if let Some(class) = class {
                     self.rates.count(&client, class, now_us);
                 }
-                match reply {
-                    Reply::Now(with) => ok(re, with),
-                    Reply::Later(run) => Outcome {
-                        later: Some(Later {
-                            re,
-                            client,
-                            op: journal::op_name(&op),
-                            run,
-                        }),
-                        ..Outcome::default()
-                    },
+                let (run, given) = match reply {
+                    Reply::Now(with) => return ok(re, with),
+                    Reply::Later(run) => (run, Given::default()),
+                    Reply::Given(run, given) => (run, given),
+                };
+                Outcome {
+                    later: Some(Later {
+                        re,
+                        client,
+                        op: journal::op_name(&op),
+                        run,
+                        given,
+                    }),
+                    ..Outcome::default()
                 }
             }
             Err(error) => {

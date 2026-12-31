@@ -128,15 +128,23 @@ class Table(unittest.TestCase):
                  "split-conversation"),
             "drawn by a number, for a count of many plays: each was played once on 28 Dec":
                 ("made-timers", "made-stories", "made-arrivals", "made-returns", "made-timers-steps", "made-reminders", "made-mutes",
-                 "made-asleep", "made-timers-whole", "made-timers-restarted", "made-forgets", "made-forgets-more",
+                 "made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-pairs", "made-timers-restarted", "made-forgets", "made-forgets-more",
                  "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-settings", "made-settings-more", "made-wishes",
                  "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
-                 "made-touches", "made-slide", "made-company", "made-stops", "made-beside"),
+                 "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
             "the update waits for the product owner's word": ("made-updates",),
         }
         with open(against.WORKFLOW) as text:
             played = {scene.split()[0] for scene in against.asked_for(text.read())}
         self.assertEqual(sorted(scene for scene in runner.SCENES if scene not in played), sorted(name for names in why.values() for name in names))
+
+    def test_every_check_has_its_scene(self):
+        # `scene_skill_point_light` stood in the checker, on 28 Dec, and no scene of that name could be played.
+        checks = {name.removeprefix("scene_").replace("_", "-") for name in vars(checker) if name.startswith("scene_")}
+        self.assertGreater(len(checks), 100)
+        waiting = {*checker.WAITING, "sleep-quiet"}  # The last one is part of another's.
+        no_scenes = {"at", "end"}
+        self.assertEqual(sorted((checks | set(checker.SCENES)) - set(runner.SCENES) - waiting - no_scenes), [])
 
     def test_no_scene_turns_a_part_red_by_itself(self):
         # Whether a change broke it is the last job's to say, beside the branch's own run.
@@ -163,6 +171,14 @@ class Table(unittest.TestCase):
 
     def test_every_scene_the_checker_knows_has_a_row_and_nothing_else(self):
         self.assertEqual(set(runner.SCENES), set(checker.SCENES))
+
+    def test_a_scene_whose_check_reads_the_streams_asks_is_given_them(self):
+        # `sleep-wakes` wasn't, and its check that each wake starts a fresh conversation left itself out without a word.
+        with open(os.path.join(HERE, "check.py"), encoding="utf-8") as source:
+            made = {part.split("(")[0]: part for part in re.split(r"^def ", source.read(), flags=re.M)[1:]}
+        reads = [name for name in runner.SCENES if "args.thought_requests" in made.get("scene_" + name.replace("-", "_"), "")]
+        self.assertGreater(len(reads), 20)
+        self.assertEqual([name for name in reads if name not in runner.STREAM_SCENES], [])
 
     def test_every_scene_file_and_model_exists(self):
         for name, spec in runner.SCENES.items():
@@ -210,7 +226,7 @@ class Table(unittest.TestCase):
     def test_no_scene_plays_past_ten_times_and_the_timed_ones_at_one(self):
         for name, spec in runner.SCENES.items():
             self.assertTrue(0 < spec["speed"] <= 10, name)
-        for name in ("line", "posture", "reminder", "reminder-stalled", "reminder-asked", "task"):
+        for name in ("line", "posture", "reminder", "reminder-stalled", "reminder-asked", "asked-at-a-pause", "need-as-it-rings", "need-and-a-call", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
     def test_only_the_sleep_scenes_are_made_at_night(self):

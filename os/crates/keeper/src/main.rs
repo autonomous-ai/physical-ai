@@ -76,6 +76,8 @@ updater, serve also keeps /usr/local/bin/pai-keeper pointing at itself.
 ";
 
 fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`): a restart asked from the app is answered, and only then said here and done.
+    let _log = pai_ipc::log_relay::guard();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words.as_slice() {

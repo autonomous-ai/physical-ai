@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -53,6 +53,11 @@ pub struct Ask {
     pub what: &'static str,
     /// The most tokens its answer can be, thinking included ([`Self::of`]). None: whoever asks gives it up by the clock.
     pub most: Option<u32>,
+    /// How much of its system message, in bytes from the front, is the same at the next line too. 0: nobody says.
+    pub stays: usize,
+    /// The system message's parts by name and size in bytes, in order, for the journal ([`parted`]): never a word of
+    /// them. Empty: nobody says.
+    pub parts: Vec<(&'static str, usize)>,
 }
 
 /// The most tokens of an answer that is a word, with what may stand behind it.
@@ -155,6 +160,11 @@ pub trait Model: Send + Sync + 'static {
 /// The most the first piece of an answer is waited for, the request included. A ceiling, not the
 /// target: the target is a first word at about two seconds (decision 7).
 pub const FIRST_WITHIN: Duration = Duration::from_secs(8);
+/// The most the relay's nearer server is waited for to begin an answer before the same ask goes to the relay's own
+/// address, which then has [`FIRST_WITHIN`] as before. On Nova (#13112, 31 Dec) the talk's heads came at 755 ms p50 and
+/// 1181 ms p90; a dead nearer one held a line 4 s first ([`crate::own::OWN_HEAD_WITHIN`], the person's model's bound):
+/// headers at 5812 ms. The first word's target is about 2 s (decision 7).
+pub const NEAR_HEAD_WITHIN: Duration = Duration::from_secs(2);
 /// The most one later piece is waited for.
 pub const NEXT_WITHIN: Duration = Duration::from_secs(10);
 /// The temperature a reply to a person is asked at, as the voice's reply chats ask it.
@@ -405,10 +415,12 @@ struct Nearer {
     chat: Option<(String, ChatModel)>,
 }
 
-/// Whether a service refuses to be asked at all ([`ChatModel::is_out`]).
+/// Whether a service refuses to be asked at all, or says nothing ([`ChatModel::is_out`]).
 #[derive(Default)]
 struct Out {
-    now: AtomicBool,
+    now: Mutex<Option<&'static str>>,
+    /// How many questions it had a word on: whoever waits in vain knows by it whether others were answered meanwhile.
+    heads: AtomicU64,
     /// Somebody is finding out whether it still does.
     asked: AtomicBool,
 }
@@ -419,6 +431,9 @@ struct Out {
 fn is_shut(status: u16) -> bool {
     status == 402 || near::fails(status)
 }
+
+/// Asked, and nothing came: neither a word nor that there is no connection.
+const SILENT: &str = "no answer in time";
 
 /// An answer's head, or why there is none.
 type Head = Result<reqwest::Response, &'static str>;
@@ -437,12 +452,16 @@ pub struct ChatModel {
     /// The most the answer's head is waited for.
     head_within: Duration,
     nearer: Arc<Mutex<Nearer>>,
+    /// This is the nearer one of another.
+    is_nearer: bool,
     /// Another model behind this one ([`Self::then`]).
     next: Option<Arc<ChatModel>>,
     /// Another model is asked where this one gives no answer, by [`Self::then`] or by whoever has it [`Self::alone`].
     not_the_last: bool,
     /// Every clone's own, at any temperature.
     out: Arc<Out>,
+    /// Told at each answer that begins, for [`Self::next_answer`].
+    answered: Arc<tokio::sync::Notify>,
     /// What is different with it ([`Self::in_the_manner`]).
     manner: Arc<Manner>,
     /// [`Self::the_lamps_own`]. Not a person's own: services differ in the fields' names, and some refuse the other's.
@@ -519,9 +538,11 @@ impl ChatModel {
             last_used: Arc::default(),
             refusals: false,
             head_within: FIRST_WITHIN,
+            is_nearer: false,
             nearer: Arc::default(),
             next: None,
             not_the_last: false,
+            answered: Arc::default(),
             out: Arc::default(),
             manner: Arc::default(),
             lamps_own: false,
@@ -548,6 +569,9 @@ impl ChatModel {
     /// 14 of 42, and side by side with `/no_think` there in 0 and 2.
     fn in_its_names(&self, ask: &Ask) -> (Vec<Value>, Vec<Value>) {
         let (mut messages, mut tools) = (ask.messages.clone(), ask.tools.clone());
+        if self.lamps_own {
+            cut_where_it_moves(&mut messages, ask.stays);
+        }
         for (ours, theirs) in &self.manner.names {
             let offered = |tool: &Value| tool["function"]["name"] == ours.as_str();
             if tools.iter().any(offered) {
@@ -597,7 +621,7 @@ impl ChatModel {
     }
 
     /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
-    /// place. With none there, `why` is told. The next question is asked of this one first, unless it [`Self::is_out`].
+    /// place. With none there, `why` is told. The next question is asked of this one first, unless it is [`Self::out`].
     async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
         let Some(next) = &self.next else {
             let _ = tx.send(Piece::Failed(why)).await;
@@ -621,22 +645,53 @@ impl ChatModel {
         }
     }
 
-    /// It refused the last question it was asked, whatever was asked ([`is_shut`]), and somebody else is there to answer. So
-    /// the next one isn't kept waiting for the same word: it goes past it at once. Silence is no refusal.
+    /// It refused the last question it was asked, whatever was asked ([`is_shut`]), or said nothing to it, and somebody else is
+    /// there to answer: which of the two. So the next one isn't kept waiting for the same: it goes past it at once.
+    fn out(&self) -> Option<&'static str> {
+        let out = self.out.now.lock().unwrap_or_else(PoisonError::into_inner);
+        out.filter(|_| self.not_the_last)
+    }
+
     fn is_out(&self) -> bool {
-        self.not_the_last && self.out.now.load(Ordering::SeqCst)
+        self.out().is_some()
+    }
+
+    /// From now on it is `out`, or isn't. What it was until then.
+    fn turns(&self, out: Option<&'static str>) -> Option<&'static str> {
+        let mut now = self.out.now.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *now, out)
     }
 
     /// Its word on being asked, in an answer's head.
     fn said(&self, status: u16) {
-        let out = is_shut(status);
-        if self.out.now.swap(out, Ordering::SeqCst) != out && self.not_the_last {
-            let now = if out {
+        self.out.heads.fetch_add(1, Ordering::SeqCst);
+        let out = is_shut(status).then_some("refused before");
+        if self.turns(out) != out && self.not_the_last {
+            let now = if out.is_some() {
                 "refuses to be asked: the next questions go past it until it takes one again"
             } else {
                 "takes questions again"
             };
             eprintln!("pai-mind: {} {now} (status {status})", self.told());
+        }
+    }
+
+    /// It said nothing to a question that was asked when it had had a word on `heads` of them. If it has had one on another
+    /// since, that one question was lost, and it is there.
+    fn said_nothing(&self, heads: u64) {
+        if self.out.heads.load(Ordering::SeqCst) != heads {
+            eprintln!(
+                "pai-mind: {}: a question got no answer, though others were answered meanwhile: it keeps its place",
+                self.told()
+            );
+            return;
+        }
+        let out = Some("silent before");
+        if self.turns(out) != out && self.not_the_last {
+            eprintln!(
+                "pai-mind: {} says nothing: the next questions go past it until it answers one again",
+                self.told()
+            );
         }
     }
 
@@ -687,8 +742,13 @@ impl ChatModel {
     /// The model, for the journal: its name and which route, never an address or key.
     pub fn told(&self) -> String {
         format!(
-            "{} ({})",
+            "{} ({}{})",
             self.route.model,
+            if self.is_nearer {
+                "the relay's nearer server, "
+            } else {
+                ""
+            },
             if self.route.deepseek {
                 "DeepSeek's route"
             } else {
@@ -730,8 +790,12 @@ impl ChatModel {
                 ..Route::clone(&self.route)
             }),
             last_used: Arc::default(),
-            head_within: crate::own::OWN_HEAD_WITHIN,
+            head_within: NEAR_HEAD_WITHIN,
             nearer: Arc::default(),
+            is_nearer: true,
+            // What it was silent to says nothing of the relay's own address, which is there to answer in its place.
+            out: Arc::default(),
+            not_the_last: true,
             ..self.clone()
         })
     }
@@ -747,7 +811,12 @@ impl ChatModel {
         nearest.chat.as_ref().map(|(_, chat)| chat.clone())
     }
 
-    /// `chat` gave no answer, or not a whole one: if it is the nearer one, this one is asked until the
+    /// The nearer one, unless it [`Self::is_out`].
+    fn there(&self) -> Option<Self> {
+        self.nearer().filter(|nearer| !nearer.is_out())
+    }
+
+    /// `chat` can't be reached, or refuses to answer: if it is the nearer one, this one is asked until the
     /// relay has been asked again.
     fn hold(&self, chat: &Self, why: &str) {
         let nearest = self.nearest();
@@ -762,17 +831,27 @@ impl ChatModel {
     /// any more.
     async fn answers(&self, body: &str, gone: impl Fn() -> bool) -> Option<(Self, Head, u64)> {
         if let Some(nearer) = self.nearer() {
-            let (head, nth) = nearer.head(body, &gone).await;
-            let why = match &head {
-                Ok(answer) => near::fails(answer.status().as_u16()).then_some("it refused"),
-                Err(why) => Some(*why),
-            };
-            match why {
-                Some(why) => self.hold(&nearer, why),
-                None => return Some((nearer, head, nth)),
-            }
-            if gone() {
-                return None;
+            if nearer.is_out() {
+                nearer.asks_whether_it_is_back(body.to_owned());
+            } else {
+                let heads = nearer.out.heads.load(Ordering::SeqCst);
+                let (head, nth) = nearer.head(body, &gone).await;
+                match &head {
+                    Ok(answer) if near::fails(answer.status().as_u16()) => {
+                        self.hold(&nearer, "it refused");
+                    }
+                    Ok(answer) => {
+                        nearer.said(answer.status().as_u16());
+                        return Some((nearer, head, nth));
+                    }
+                    // The model behind both addresses may be the one that is silent: that is no reason to go the longer
+                    // way until the relay is asked again.
+                    Err(SILENT) => nearer.said_nothing(heads),
+                    Err(why) => self.hold(&nearer, why),
+                }
+                if gone() {
+                    return None;
+                }
             }
         }
         let (head, nth) = self.head(body, gone).await;
@@ -807,7 +886,7 @@ impl ChatModel {
         let head = match head {
             Ok(Ok(response)) => Ok(response),
             Ok(Err(_)) => Err("transport"),
-            Err(_) => Err("no answer in time"),
+            Err(_) => Err(SILENT),
         };
         if head.is_err() {
             self.leave(nth);
@@ -842,7 +921,7 @@ impl ChatModel {
 
     /// Whether the connection has been idle past [`WARM_AFTER`], or never opened.
     pub fn cold(&self) -> bool {
-        self.nearer().as_ref().unwrap_or(self).idle()
+        self.there().as_ref().unwrap_or(self).idle()
     }
 
     fn idle(&self) -> bool {
@@ -859,12 +938,18 @@ impl ChatModel {
     /// HTTP status it gave, or why there was none. For the journal and the trial's check: never
     /// the address or the key. It goes where an ask goes: to the nearer server while one is named.
     pub async fn reach(&self) -> Result<u16, &'static str> {
-        self.nearer().as_ref().unwrap_or(self).reached().await
+        self.there().as_ref().unwrap_or(self).reached().await
     }
 
     /// The model behind this one, when there is one.
     pub fn behind(&self) -> Option<Arc<Self>> {
         self.next.clone()
+    }
+
+    /// The next answer to an ask, from now on. After a power cut the lamp is up before its network is, so what [`Self::reach`] says at
+    /// start may be over with the first line (E26 on #13122, 29 Dec).
+    pub fn next_answer(&self) -> impl Future<Output = ()> + Send + use<> {
+        Arc::clone(&self.answered).notified_owned()
     }
 
     async fn reached(&self) -> Result<u16, &'static str> {
@@ -884,7 +969,7 @@ impl ChatModel {
             self.leave(nth);
         }
         match answer {
-            Err(_) => Err("no answer in time"),
+            Err(_) => Err(SILENT),
             Ok(Err(error)) if error.is_connect() => Err("no connection"),
             Ok(Err(_)) => Err("the request failed"),
             Ok(Ok(response)) => Ok(response.status().as_u16()),
@@ -893,9 +978,11 @@ impl ChatModel {
 
     /// The nearer one's, when there is one: if it gives no answer this one's, before the line ends.
     pub async fn warm(&self) {
-        if let Some(nearer) = self.nearer() {
+        if let Some(nearer) = self.there() {
+            let heads = nearer.out.heads.load(Ordering::SeqCst);
             match nearer.open().await {
                 Ok(()) => return,
+                Err(SILENT) => nearer.said_nothing(heads),
                 Err(why) => self.hold(&nearer, why),
             }
         }
@@ -912,10 +999,19 @@ impl ChatModel {
         let request = client
             .get(url)
             .header("authorization", self.authorization.as_str());
-        let within = self.head_within;
-        let Ok(Ok(mut response)) = tokio::time::timeout(within, request.send()).await else {
-            self.leave(nth);
-            return Err("no connection");
+        // The warming opens a cold connection (DNS, TCP, TLS) as well as asking: the nearer one keeps the 4 s it had, as
+        // [`NEAR_HEAD_WITHIN`] is measured on an ask's head on a warm one, and a warming that runs out marks it silent.
+        let within = if self.is_nearer {
+            crate::own::OWN_HEAD_WITHIN
+        } else {
+            self.head_within
+        };
+        let mut response = match tokio::time::timeout(within, request.send()).await {
+            Ok(Ok(response)) => response,
+            none => {
+                self.leave(nth);
+                return Err(none.map_or(SILENT, |_| "no connection"));
+            }
         };
         let _ = tokio::time::timeout(BODY_END_WITHIN, async {
             while let Ok(Some(_)) = response.chunk().await {}
@@ -1068,6 +1164,22 @@ impl Words {
     }
 }
 
+/// The system message in two, where it `stays` the same and where it moves from line to line. A service puts the functions
+/// behind the first, and a model reads anew all that stands after the first change: so with one message the functions,
+/// most of what the talk is told, were read anew for every line (28 Dec: 19 of a hundred tokens known from before).
+fn cut_where_it_moves(messages: &mut Vec<Value>, stays: usize) {
+    let told = messages.first().and_then(|first| first["content"].as_str());
+    let Some((same, moves)) = told.and_then(|told| told.split_at_checked(stays)) else {
+        return;
+    };
+    let moves = moves.trim_start();
+    if same.is_empty() || moves.is_empty() {
+        return;
+    }
+    let both = [same, moves].map(|part| json!({"role": "system", "content": part}));
+    messages.splice(..1, both);
+}
+
 /// An ask by the size of its parts, for the journal: never a word of it. The first message is what the
 /// model is told; the others are what was said, and what its calls gave.
 fn sized(ask: &Ask) -> String {
@@ -1084,6 +1196,26 @@ fn sized(ask: &Ask) -> String {
         bytes(&ask.tools),
         bytes(lines)
     )
+}
+
+/// How many bytes of it are pictures, as they are sent. They are in the sizes of [`sized`] too.
+fn pictures(ask: &Ask) -> usize {
+    let parts = (ask.messages.iter()).filter_map(|message| message["content"].as_array());
+    let urls = parts
+        .flatten()
+        .filter_map(|part| part["image_url"]["url"].as_str());
+    urls.map(str::len).sum()
+}
+
+/// [`Ask::parts`] for the journal: where the bytes of what it is told are, so a line that grows can be read by its parts.
+fn parted(ask: &Ask) -> String {
+    if ask.parts.is_empty() {
+        return String::new();
+    }
+    let each: Vec<String> = (ask.parts.iter())
+        .map(|(name, bytes)| format!("{name} {bytes}"))
+        .collect();
+    format!("; told in parts: {}", each.join(", "))
 }
 
 /// How long an ask was by the service's own count (`usage`, in its last chunk), how much of it it
@@ -1103,6 +1235,71 @@ fn counted(data: &str) -> Option<String> {
         told += &format!(", {answer} in the answer");
     }
     Some(told)
+}
+
+/// More of the service's own count than [`counted`] tells, for behind the route in the journal, so that nothing before it
+/// moves: how much of the answer was thinking, and how much of the ask it read anew. Nothing when it tells neither.
+fn counted_more(data: &str) -> String {
+    let Ok(chunk) = serde_json::from_str::<Value>(data) else {
+        return String::new();
+    };
+    let usage = &chunk["usage"];
+    let mut told = Vec::new();
+    if let Some(thought) = usage["completion_tokens_details"]["reasoning_tokens"].as_u64() {
+        told.push(format!("{thought} of it thinking"));
+    }
+    if let Some(anew) = usage["prompt_cache_miss_tokens"].as_u64() {
+        told.push(format!("{anew} read anew"));
+    }
+    match told.is_empty() {
+        true => String::new(),
+        false => format!("; {}", told.join(", ")),
+    }
+}
+
+/// When the first chunk with anything of the answer in it came, thinking included, for the journal: nothing when none did.
+fn first_piece(first_ms: Option<u128>) -> String {
+    first_ms.map_or(String::new(), |ms| format!("; first piece at {ms} ms"))
+}
+
+/// The journal's line of an ask that was given up, `how` (`at 410 ms`, ...): its sizes, its pictures, and when its first
+/// piece came, where one did. That last is behind all that was there before.
+fn given_up(how: &str, sizes: &str, seen: &str, first_ms: Option<u128>) -> String {
+    let first = first_piece(first_ms);
+    format!("pai-mind: an ask was given up{how}: {sizes}{seen}{first}")
+}
+
+/// When an ask's headers came, its answer began and was whole, from when it was asked, for the journal: between the last two
+/// lies how long the model wrote. One that was cut, or too long, was never whole.
+fn times(heads_ms: u128, began_ms: Option<u128>, whole_ms: Option<u128>) -> String {
+    let began = began_ms.map_or("not begun".to_owned(), |ms| format!("begun at {ms} ms"));
+    let whole = whole_ms.map_or("not whole".to_owned(), |ms| format!("whole at {ms} ms"));
+    format!("headers at {heads_ms} ms, {began}, {whole}")
+}
+
+/// What a service or the relay in front of it says of its own time on an ask, by the headers that tell it: with the
+/// time to the headers and to the first piece, its load is told apart from what it was asked. Nothing when none says.
+const SERVICE_TIMES: [&str; 4] = [
+    "server-timing",
+    "openai-processing-ms",
+    "x-envoy-upstream-service-time",
+    "req-cost-time",
+];
+
+/// [`SERVICE_TIMES`] as `headers` have them, for the journal, 100 bytes of each at most.
+fn service_time(headers: &reqwest::header::HeaderMap) -> String {
+    let mut told = String::new();
+    for name in SERVICE_TIMES {
+        let Some(value) = headers.get(name).and_then(|value| value.to_str().ok()) else {
+            continue;
+        };
+        let mut end = value.len().min(100);
+        while !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        told += &format!("; {name} {}", &value[..end]);
+    }
+    told
 }
 
 /// Whether a chunk has no part of the answer in it, as the one that only tells what the ask took ([`counted`]).
@@ -1161,7 +1358,8 @@ pub struct Calls {
 }
 
 impl Calls {
-    /// The most calls one answer may carry.
+    /// The most calls of one answer that are done. All of them are read: one further is told as not done
+    /// ([`crate::acts::too_many`]), as whoever called it must know that it wasn't.
     pub const MOST: usize = 8;
 
     /// Reads one chunk's call fragments, if any.
@@ -1181,7 +1379,6 @@ impl Calls {
             });
             let open = match open {
                 Some(open) => open,
-                None if self.pending.len() >= Self::MOST => continue,
                 None => {
                     self.pending
                         .push((index, String::new(), String::new(), String::new()));
@@ -1249,22 +1446,37 @@ impl Model for ChatModel {
         let own = self.clone();
         tokio::spawn(async move {
             let body = own.body(&ask).to_string();
-            if own.is_out() {
+            if let Some(out) = own.out() {
                 own.asks_whether_it_is_back(body);
-                return own.gives_way(ask, "refused before".into(), taken, tx).await;
+                return own.gives_way(ask, out.into(), taken, tx).await;
             }
             let sizes = sized(&ask);
+            let seen = match pictures(&ask) {
+                0 => String::new(),
+                bytes => format!(", pictures {bytes} bytes"),
+            };
             let most = ask.most;
             let asked_at = std::time::Instant::now();
-            let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
-                return;
+            let heads = own.out.heads.load(Ordering::SeqCst);
+            // One that nobody waits for any more was sent all the same: it is counted too.
+            let let_go = |first_ms| {
+                let ms = asked_at.elapsed().as_millis();
+                eprintln!(
+                    "{}",
+                    given_up(&format!(" at {ms} ms"), &sizes, &seen, first_ms)
+                );
             };
-            if let Ok(response) = &head {
-                own.said(response.status().as_u16());
+            let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
+                return let_go(None);
+            };
+            match &head {
+                Ok(response) => own.said(response.status().as_u16()),
+                Err(_) => own.said_nothing(heads),
             }
             let response = match head {
                 Ok(response) if response.status().is_success() => {
                     model.used();
+                    own.answered.notify_waiters();
                     taken(&model.route.model);
                     response
                 }
@@ -1300,13 +1512,24 @@ impl Model for ChatModel {
             };
             let mut response = response;
             let heads_ms = asked_at.elapsed().as_millis();
+            let theirs = service_time(response.headers());
+            let parts = parted(&ask);
             let mut began_ms = None;
-            let mut tokens = None;
-            let tell = |tokens: Option<String>, began_ms: Option<u128>| {
-                let tokens = tokens.unwrap_or_else(|| "tokens not told".to_owned());
-                let began =
-                    began_ms.map_or("not begun".to_owned(), |ms| format!("begun at {ms} ms"));
-                eprintln!("pai-mind: an ask: {sizes}; {tokens}; headers at {heads_ms} ms, {began}");
+            let mut first_ms = None;
+            // The service's own count: what the line has told before the route, and what it tells behind it.
+            let mut tokens: Option<(String, String)> = None;
+            let mut whole_ms = None;
+            // In this order behind the route, so that nothing before it moves: the pictures, the first piece, the rest of
+            // the count, the service's own times, the parts of what it was told.
+            let tell = |tokens: Option<(String, String)>, began_ms, whole_ms, first_ms| {
+                let (tokens, more) =
+                    tokens.unwrap_or_else(|| ("tokens not told".to_owned(), String::new()));
+                let times = times(heads_ms, began_ms, whole_ms);
+                let by = model.told();
+                let first = first_piece(first_ms);
+                eprintln!(
+                    "pai-mind: an ask: {sizes}; {tokens}; {times}; by {by}{seen}{first}{more}{theirs}{parts}"
+                );
             };
             let mut partial: Vec<u8> = Vec::new();
             // By when its next piece is to be here. That it is still there, said without one, is none.
@@ -1327,9 +1550,8 @@ impl Model for ChatModel {
                 if let Some(since) = left {
                     by = (since + BODY_END_WITHIN).into();
                     if since.elapsed() >= BODY_END_WITHIN {
-                        eprintln!(
-                            "pai-mind: an ask was given up, and its answer didn't end: {sizes}"
-                        );
+                        let how = ", and its answer didn't end";
+                        eprintln!("{}", given_up(how, &sizes, &seen, first_ms));
                         return;
                     }
                 }
@@ -1339,7 +1561,8 @@ impl Model for ChatModel {
                         if !handed_on {
                             // The answer let go of here ends its own stream, and no other on the connection.
                             let ms = asked_at.elapsed().as_millis();
-                            eprintln!("pai-mind: an ask was given up at {ms} ms, without a word yet: {sizes}");
+                            let how = format!(" at {ms} ms, without a word yet");
+                            eprintln!("{}", given_up(&how, &sizes, &seen, first_ms));
                             return;
                         }
                         left = Some(std::time::Instant::now());
@@ -1352,7 +1575,6 @@ impl Model for ChatModel {
                     Ok(Ok(None)) => break,
                     Ok(Err(_)) => {
                         model.leave(nth);
-                        own.hold(&model, "its answer broke off");
                         if !handed_on {
                             return own.gives_way(ask, "stream".into(), taken, tx).await;
                         }
@@ -1362,7 +1584,6 @@ impl Model for ChatModel {
                     Err(_) if left.is_some() => continue,
                     Err(_) => {
                         model.leave(nth);
-                        own.hold(&model, "its answer stood still");
                         if !handed_on {
                             return own.gives_way(ask, "stalled".into(), taken, tx).await;
                         }
@@ -1383,6 +1604,9 @@ impl Model for ChatModel {
                     }
                     if goes_on(data.trim_start()) {
                         by = tokio::time::Instant::now() + NEXT_WITHIN;
+                        // Thinking too, but not a chunk with only its role or nothing in it: what came before the words,
+                        // against the headers, is the service's own.
+                        first_ms.get_or_insert_with(|| asked_at.elapsed().as_millis());
                     }
                     if ran_out(data.trim_start()) || most.is_some_and(|most| pieces > most) {
                         too_long = true;
@@ -1394,10 +1618,15 @@ impl Model for ChatModel {
                         began_ms = Some(asked_at.elapsed().as_millis());
                     }
                     if data.contains("\"usage\"") {
-                        tokens = counted(data.trim_start()).or(tokens);
+                        let counts = counted(data.trim_start())
+                            .map(|told| (told, counted_more(data.trim_start())));
+                        tokens = counts.or(tokens);
                     }
                     // A chunk that says why it stopped, words in it or not, ends it whole.
                     finished |= stops(data.trim_start());
+                    if whole_ms.is_none() && (finished || data.trim() == "[DONE]") {
+                        whole_ms = Some(asked_at.elapsed().as_millis());
+                    }
                     match data_piece(data.trim_start()) {
                         Some(Piece::Done) if data.trim() == "[DONE]" => {
                             if let Some(rest) = words.rest() {
@@ -1407,7 +1636,7 @@ impl Model for ChatModel {
                                 let _ = tx.send(model.in_our_names(asked)).await;
                             }
                             let _ = tx.send(Piece::Done).await;
-                            tell(tokens.take(), began_ms);
+                            tell(tokens.take(), began_ms, whole_ms, first_ms);
                             // The body read to its end, after the answer is handed on: only
                             // then does the connection go back to the pool for the next line.
                             let _ = tokio::time::timeout(BODY_END_WITHIN, async {
@@ -1422,7 +1651,7 @@ impl Model for ChatModel {
                             let (text, call) = words.push(&text);
                             handed_on |= !text.is_empty();
                             if !text.is_empty() && tx.send(Piece::Text(text)).await.is_err() {
-                                return;
+                                return let_go(first_ms);
                             }
                             if call {
                                 let _ = tx.send(Piece::Failed(CALL_AS_WORDS.into())).await;
@@ -1431,14 +1660,15 @@ impl Model for ChatModel {
                         }
                         Some(piece) => {
                             if tx.send(piece).await.is_err() {
-                                return;
+                                return let_go(first_ms);
                             }
                         }
                         None => {}
                     }
                 }
                 if too_long || partial.len() > MOST_LINE_BYTES {
-                    tell(tokens.take(), began_ms);
+                    // It may have said why it stopped just before: nobody got it whole all the same.
+                    tell(tokens.take(), began_ms, None, first_ms);
                     eprintln!("pai-mind: an ask's answer was {TOO_LONG}, and is none: {sizes}");
                     // Closed before another is asked: it would go on beside that one's answer.
                     drop(response);
@@ -1449,7 +1679,7 @@ impl Model for ChatModel {
                     return;
                 }
             }
-            tell(tokens, began_ms);
+            tell(tokens, began_ms, whole_ms, first_ms);
             // Ended without `[DONE]`: whole only if a chunk said why it stopped.
             let end = if finished {
                 if let Some(rest) = words.rest() {
@@ -1460,7 +1690,6 @@ impl Model for ChatModel {
                 }
                 Piece::Done
             } else {
-                own.hold(&model, "its answer was cut");
                 if !handed_on {
                     return own.gives_way(ask, "cut".into(), taken, tx).await;
                 }
@@ -1493,6 +1722,8 @@ pub struct Turn {
     pub end: End,
     /// It answers the ask that shows the model what its words left undone ([`crate::undone`]).
     pub undone: bool,
+    /// It answers whether they want not to be heard ([`crate::unheard`]).
+    pub unheard: bool,
 }
 
 impl Turn {
@@ -1504,11 +1735,17 @@ impl Turn {
             every: Duration::ZERO,
             end: End::Done,
             undone: false,
+            unheard: false,
         }
     }
     /// For the ask that shows it what its words left undone, or the one before it, whether they are counted on.
     pub fn undone(mut self) -> Self {
         self.undone = true;
+        self
+    }
+    /// For the question whether they want not to be heard.
+    pub fn unheard(mut self) -> Self {
+        self.unheard = true;
         self
     }
     pub fn every(mut self, every: Duration) -> Self {
@@ -1538,8 +1775,14 @@ pub struct Asked {
     /// The last user message's text: its words alone when it also holds pictures.
     pub words: String,
     pub messages: Vec<Value>,
+    /// The functions as they were sent, byte for byte.
+    pub functions: Vec<Value>,
     /// The functions' names.
     pub tools: Vec<String>,
+    /// How much of the system message, from its front, stays the same at the next line ([`Ask::stays`]).
+    pub stays: usize,
+    /// The system message's parts by size ([`Ask::parts`]).
+    pub parts: Vec<(&'static str, usize)>,
 }
 
 /// A model that answers from a script, one turn an ask, in order, and keeps what it was asked.
@@ -1577,12 +1820,27 @@ impl Model for Scripted {
         // And whether they count on its words: they do.
         let undone = crate::undone::is_shown(&ask);
         let counted = crate::undone::is_counts_on(&ask);
-        let next_is =
-            (self.turns.lock()).is_ok_and(|turns| turns.front().is_some_and(|t| t.undone));
-        if (undone || counted) && !next_is {
+        // And whether it says, telling what it found, that it looks once more: it doesn't.
+        let looks_on = crate::undone::is_says_it_looks(&ask);
+        // And what they told it of a skill: nothing. Nor do they want not to be heard.
+        let of_a_skill = crate::a_no::is_asked(&ask);
+        let unheard = crate::unheard::is_asked(&ask);
+        // And whether it is a danger, once somebody may be hurt: it is.
+        let a_danger = ask.what == crate::guest::A_DANGER;
+        let next_is = (self.turns.lock()).is_ok_and(|turns| {
+            let its = |turn: &Turn| if unheard { turn.unheard } else { turn.undone };
+            turns.front().is_some_and(its)
+        });
+        if (undone || counted || looks_on || of_a_skill || unheard || a_danger) && !next_is {
             let (tx, rx) = mpsc::channel(2);
-            if counted {
+            if counted || a_danger {
                 let _ = tx.try_send(Piece::Text("yes".into()));
+            }
+            if of_a_skill {
+                let _ = tx.try_send(Piece::Text("nothing".into()));
+            }
+            if unheard || looks_on {
+                let _ = tx.try_send(Piece::Text("no".into()));
             }
             let _ = tx.try_send(Piece::Done);
             return rx;
@@ -1613,11 +1871,14 @@ impl Model for Scripted {
             system: text("system", false),
             words: text("user", true),
             messages: ask.messages.clone(),
+            functions: ask.tools.clone(),
             tools: ask
                 .tools
                 .iter()
                 .filter_map(|tool| tool["function"]["name"].as_str().map(str::to_owned))
                 .collect(),
+            stays: ask.stays,
+            parts: ask.parts.clone(),
         };
         if let Ok(mut kept) = self.asked.lock() {
             kept.push(asked);
@@ -1734,6 +1995,14 @@ mod limit {
         );
         assert!(!told.contains("desk") && !told.contains("Lamp"), "{told}");
         assert_eq!(sized(&Ask::default()), "told 0 bytes, functions 0, lines 0");
+        assert_eq!(pictures(&ask), 0);
+        let picture = json!({"type": "image_url", "image_url": {"url": "data:abcd"}});
+        let words = json!({"type": "text", "text": "what is this?"});
+        let mut shown = ask;
+        for content in [json!([words, picture]), json!([picture])] {
+            (shown.messages).push(json!({"role": "user", "content": content}));
+        }
+        assert_eq!(pictures(&shown), 18);
         let last = |usage: Value| {
             json!({"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": usage}).to_string()
         };
@@ -1751,6 +2020,79 @@ mod limit {
         let plain = counted(&last(json!({"prompt_tokens": 12})));
         assert_eq!(plain.as_deref(), Some("12 tokens"));
         assert_eq!(counted(&last(Value::Null)), None);
+        assert_eq!(
+            times(616, Some(640), Some(2410)),
+            "headers at 616 ms, begun at 640 ms, whole at 2410 ms"
+        );
+        assert_eq!(
+            times(616, None, None),
+            "headers at 616 ms, not begun, not whole"
+        );
+        // The rest of the count goes behind the route, so the tokens before it stay as they were.
+        let all = last(
+            json!({"prompt_tokens": 9036, "prompt_cache_hit_tokens": 8832,
+            "prompt_cache_miss_tokens": 204, "completion_tokens": 7,
+            "completion_tokens_details": {"reasoning_tokens": 5}}),
+        );
+        assert_eq!(
+            counted(&all).as_deref(),
+            Some("9036 tokens, 8832 known from before, 7 in the answer")
+        );
+        assert_eq!(counted_more(&all), "; 5 of it thinking, 204 read anew");
+        let anew = last(json!({"prompt_tokens": 12, "prompt_cache_miss_tokens": 12}));
+        assert_eq!(counted_more(&anew), "; 12 read anew");
+        assert_eq!(counted_more(&last(json!({"prompt_tokens": 12}))), "");
+    }
+
+    /// The parts of what an ask is told go in the journal by their sizes alone, and nothing for an ask that has none.
+    #[test]
+    fn an_asks_parts_are_told_by_their_sizes_alone() {
+        let mut ask = Ask::line("You are Lamp. It is ten.", "hi", Vec::new());
+        assert_eq!(parted(&ask), "");
+        ask.parts = vec![("who it is", 14), ("time", 10)];
+        assert_eq!(parted(&ask), "; told in parts: who it is 14, time 10");
+    }
+
+    /// An ask that was given up tells when its first piece came, where one did, behind all its line had before.
+    #[test]
+    fn an_ask_given_up_tells_its_first_piece() {
+        let sizes = "the talk, told 900 bytes, functions 0, lines 300";
+        let seen = ", pictures 88 bytes";
+        let how = " at 4100 ms, without a word yet";
+        assert_eq!(
+            given_up(how, sizes, seen, Some(950)),
+            format!("pai-mind: an ask was given up{how}: {sizes}{seen}; first piece at 950 ms")
+        );
+        assert_eq!(
+            given_up(" at 410 ms", sizes, "", None),
+            format!("pai-mind: an ask was given up at 410 ms: {sizes}")
+        );
+    }
+
+    /// The service's own time on an ask goes in the journal by the headers that tell it, and nothing else of them.
+    #[test]
+    fn the_services_own_time_is_told_from_its_headers() {
+        use reqwest::header::{HeaderMap, HeaderValue};
+        assert_eq!(service_time(&HeaderMap::new()), "");
+        let mut headers = HeaderMap::new();
+        headers.insert("openai-processing-ms", HeaderValue::from_static("412"));
+        headers.insert(
+            "server-timing",
+            HeaderValue::from_static("upstream;dur=388"),
+        );
+        headers.insert("authorization", HeaderValue::from_static("Bearer secret"));
+        headers.insert(
+            "x-envoy-upstream-service-time",
+            HeaderValue::from_str(&"9".repeat(300)).unwrap(),
+        );
+        let told = service_time(&headers);
+        assert_eq!(
+            told,
+            format!(
+                "; server-timing upstream;dur=388; openai-processing-ms 412; x-envoy-upstream-service-time {}",
+                "9".repeat(100)
+            )
+        );
     }
 
     /// The relay's usage limit (#7346) is told from a burst's 429, and its end is read.

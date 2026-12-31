@@ -108,6 +108,11 @@ pub trait Memory {
         None
     }
 
+    /// Every record the last [`Self::answer`] removed, for the pages; none where the store doesn't tell.
+    fn erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
+        None
+    }
+
     /// A database a newer build wrote, set aside and still on disk (#1680).
     fn set_aside(&self) -> Option<&str> {
         None
@@ -151,6 +156,10 @@ impl Memory for crate::days::Days {
 
     fn forgot_from(&mut self) -> Option<u64> {
         self.take_forgot_from()
+    }
+
+    fn erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
+        self.take_erased()
     }
 
     fn set_aside(&self) -> Option<&str> {
@@ -603,6 +612,11 @@ impl Server {
             health.serving();
         }
         let mut first = 0;
+        // Polled beside the store's own work, also with one socket: none may
+        // block the loop on a client that left.
+        if store.more_to_do().is_some() {
+            self.listener.set_nonblocking(true)?;
+        }
         self.tell_what_is_known(store, clock(), log);
         loop {
             let ready = self.accept(&mut first, store.more_to_do())?;
@@ -637,10 +651,11 @@ impl Server {
         }
     }
 
-    /// The next client, and which socket it came on. With one socket, a
-    /// plain blocking accept; with more, whichever is ready first.
+    /// The next client, and which socket it came on. With one socket and
+    /// no work of the store's own, a plain blocking accept; with more,
+    /// whichever is ready first.
     fn accept(&self, first: &mut usize, more: Option<BorrowedFd<'_>>) -> io::Result<Ready> {
-        if self.narrows.is_empty() && self.services.is_empty() {
+        if self.narrows.is_empty() && self.services.is_empty() && more.is_none() {
             return Ok(Ready::Socket(self.listener.accept(), Door::Main));
         }
         let mut fds: Vec<PollFd<'_>> = std::iter::once(&self.listener)
@@ -725,6 +740,10 @@ impl Server {
                 .map(|calls| (calls, pai_ipc::monotonic_us()));
             let forgets = matches!(&request, Line::Whole(line) if asks_to_forget(line));
             let changes = matches!(&request, Line::Whole(line) if may_change_what_is_told(line));
+            let about = match &request {
+                Line::Whole(line) => about_subjects(line),
+                _ => None,
+            };
             if let Line::Whole(line) = &request {
                 self.spoke = said_by(line);
             }
@@ -745,6 +764,14 @@ impl Server {
             };
             log(&answer.log);
             let forgot = answer.forgot;
+            // A forget about a thing takes its lines from the pages before the answer, as over the bus
+            // (contract 0.105, #13092).
+            if let (Some(about), Some(pages)) = (about, self.pages.as_ref())
+                && done(&answer.line)
+                && pages.forget_about(&about).is_err()
+            {
+                log("a forget could not reach the pages");
+            }
             let mut line = answer.line.into_bytes();
             line.push(b'\n');
             let sent = self.send(stream, &line);
@@ -863,7 +890,8 @@ impl Server {
             store.answer(line, clock())
         };
         // A forget of one thing, by whatever way it was asked, reaches
-        // `pai-learn`'s lists too (contract 0.100): the thing may be on them.
+        // `pai-learn`'s lists too (contract 0.100), and the day's and people's
+        // pages (#13092): the thing may be on them.
         if let Some(pages) = self.pages.as_ref() {
             if changes_what_was_asked(line) && done(&answer.line) {
                 pages.asked_changed();
@@ -871,6 +899,12 @@ impl Server {
             if forgets && forgot_something(line, &answer.line) {
                 if pages.forget_list(store.forgot_from()).is_err() {
                     eprintln!("pai-memory: a forget could not reach the learned list");
+                }
+                // A forget about a thing takes the pages' lines by its words ([`Self::serve`], the bus).
+                if about_subjects(line).is_none()
+                    && pages.forget_records(store.erased().as_deref()).is_err()
+                {
+                    eprintln!("pai-memory: a forget could not reach the pages");
                 }
             } else if forgets
                 && answer.forgot.is_none()
@@ -1009,13 +1043,24 @@ impl Drop for Server {
     }
 }
 
+/// The folded key words of a `forget_about`; none for any other ask.
+fn about_subjects(line: &[u8]) -> Option<Vec<Vec<String>>> {
+    let asked = serde_json::from_slice::<serde_json::Value>(line).ok()?;
+    if asked["op"] != "forget_about" {
+        return None;
+    }
+    let about: Vec<Vec<String>> = serde_json::from_value(asked["about"].clone()).ok()?;
+    Some(crate::subjects::subjects_of(&about))
+}
+
 /// Whether `answer` says what was asked was done.
 fn done(answer: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(answer).is_ok_and(|answer| answer["ok"] == true)
 }
 
 /// Whether `line` asked for talk to be forgotten and `answer` says some was:
-/// done, and not "0 removed".
+/// done, and not "0 removed" (a reply that went while its line stayed, `kept_lines`, is some, and so
+/// is one that went beside a line left for them to be asked about, `unsure_replies`).
 fn forgot_something(line: &[u8], answer: &str) -> bool {
     let Ok(asked) = serde_json::from_slice::<serde_json::Value>(line) else {
         return false;
@@ -1023,8 +1068,12 @@ fn forgot_something(line: &[u8], answer: &str) -> bool {
     let op = asked["op"].as_str().unwrap_or_default();
     (matches!(op, "forget_person" | "forget_about")
         || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
-        && serde_json::from_str::<serde_json::Value>(answer)
-            .is_ok_and(|answer| answer["ok"] == true && answer["removed"] != 0)
+        && serde_json::from_str::<serde_json::Value>(answer).is_ok_and(|answer| {
+            answer["ok"] == true
+                && (answer["removed"] != 0
+                    || answer["kept_lines"].as_u64().unwrap_or(0) > 0
+                    || answer["unsure_replies"].as_u64().unwrap_or(0) > 0)
+        })
 }
 
 #[cfg(test)]
@@ -1133,6 +1182,69 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// A forget that only left a line for them to be asked about took the lamp's reply to it: what was
+    /// learned from that line on goes from the list, though they haven't answered and may say no (the
+    /// pottery class, answered "... and yoga on Thursday", for [yoga, class]).
+    #[test]
+    fn a_reply_gone_beside_an_unsure_line_takes_what_was_learned_from_it() {
+        const SAM: &str = "p-0123456789abcdef";
+        let root = PathBuf::from(format!("/tmp/lmfu{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let mut server = Server::bind(&root.join("m")).unwrap();
+        let pages =
+            crate::pages::Pages::open(&root, crate::store::LocalTime::Offset(0), 30).unwrap();
+        server.keeping_pages(pages);
+        let pages = server.pages.as_ref().unwrap();
+        let now = 1_800_000_000_000;
+        let options = crate::Options {
+            dir: root.join("store"),
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        let mut store = crate::days::Days::open(options, now).unwrap();
+        let mut ask = |line: serde_json::Value| -> serde_json::Value {
+            let line = line.to_string();
+            let answer = server.answer(line.as_bytes(), &mut store, &mut || now, None);
+            serde_json::from_str(&answer.line).unwrap()
+        };
+        let pottery = "My pottery class is on Monday evenings.";
+        for (heard, said) in [
+            ("I eat no meat.", "Good."),
+            (
+                pottery,
+                "So you've got pottery on Monday and yoga on Thursday.",
+            ),
+        ] {
+            let line = serde_json::json!({"op": "append", "person": SAM, "at_unix_ms": now, "heard": heard, "said": said});
+            assert_eq!(ask(line)["ok"], true);
+        }
+        let said = ask(serde_json::json!({"op": "said_after", "person": SAM, "after": 0}));
+        let ids: Vec<u64> = (said["exchanges"].as_array().unwrap().iter())
+            .map(|line| line["id"].as_u64().unwrap())
+            .collect();
+        let entries = ["Eats no meat.", "Does yoga on Thursdays."].map(str::to_owned);
+        for (at, id) in ids.iter().enumerate() {
+            pages
+                .learned_through(Some(SAM), &entries[..=at], Some(*id))
+                .unwrap();
+        }
+        let gone = ask(
+            serde_json::json!({"op": "exchanges_forget", "person": SAM, "about": [["yoga", "class"]]}),
+        );
+        assert_eq!(
+            gone,
+            serde_json::json!({"ok": true, "removed": 0, "unsure": [pottery], "unsure_replies": 1})
+        );
+        let (left, _) = pages.learned_page(SAM).unwrap();
+        assert_eq!(
+            left.text,
+            "# What the lamp has learned\n\n- Eats no meat.\n"
+        );
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
+    }
+
     /// Every request that forgets empties the day's record, whichever end of its name says so and
     /// whatever the store finds; one that only reads what a forget did leaves it.
     #[test]
@@ -1188,6 +1300,170 @@ mod tests {
             assert_eq!(kept(), usize::from(!forgets), "{op}");
         }
         drop(store);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// #13086, the memory-same count's miss: a correction, the last line kept, was found by meaning
+    /// before a stop and not after, on every start after, as its vector was only ever held in memory;
+    /// lines dropped from a full queue were never written either. Served on its one socket, with
+    /// nobody asking, the store writes every vector the model made, the dropped ones made again too,
+    /// and a restart finds what was found before it.
+    #[test]
+    fn a_restart_finds_by_meaning_what_was_found_before_it() {
+        use std::sync::atomic::AtomicBool;
+        const SAM: &str = "p-0123456789abcdef";
+        let root = PathBuf::from(format!("/tmp/lmfr{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let now = 1_800_000_000_000;
+        // The model waits until let go: the lines written meanwhile fill a queue of two and the rest
+        // are dropped.
+        let going = Arc::new(AtomicBool::new(false));
+        let open = || {
+            let options = crate::Options {
+                dir: root.join("store"),
+                keep_days: 30,
+                local: crate::store::LocalTime::Offset(0),
+            };
+            let mut store = crate::days::Days::open(options, now).unwrap();
+            let going = Arc::clone(&going);
+            // Any line with a vector is close to any question: found by meaning only once made.
+            let embed = Box::new(move |_: &str| {
+                while !going.load(Ordering::Acquire) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Ok(vec![1.0])
+            });
+            let backend =
+                crate::semantic::local::Local::with_queue("test", embed, 2).with_exchanges(true);
+            store.enable_semantic(Box::new(backend)).unwrap();
+            store.enable_recall_fused();
+            store
+        };
+        let path = root.join("m");
+        let server = Server::bind(&path).unwrap();
+        let stop = server.stopper();
+        let mut store = open();
+        let worker = std::thread::spawn(move || {
+            server.run(&mut store, &mut || now, &mut |_| {}).unwrap();
+        });
+        let ask = |line: serde_json::Value| -> serde_json::Value {
+            let mut stream = UnixStream::connect(&path).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            writeln!(stream, "{line}").unwrap();
+            let mut reply = String::new();
+            io::BufRead::read_line(&mut io::BufReader::new(stream), &mut reply).unwrap();
+            serde_json::from_str(&reply).unwrap()
+        };
+        for n in 0..4 {
+            let line = serde_json::json!({"op": "append", "person": SAM, "at_unix_ms": now + n,
+                "heard": format!("I repainted the shed, day {n}"), "said": "Good."});
+            assert_eq!(ask(line)["ok"], true);
+            let line = serde_json::json!({"op": "append", "at_unix_ms": now + n,
+                "heard": format!("who left the door open, day {n}"), "said": "Not me."});
+            assert_eq!(ask(line)["ok"], true);
+        }
+        let room = serde_json::json!({"op": "remember", "at_unix_ms": now + 5,
+            "text": "The spare lantern is in the hall cupboard"});
+        assert_eq!(ask(room)["ok"], true);
+        let old = ask(
+            serde_json::json!({"op": "remember", "person": SAM, "at_unix_ms": now + 5,
+            "text": "My bike is green"}),
+        )["id"]
+            .clone();
+        let new = ask(
+            serde_json::json!({"op": "remember", "person": SAM, "at_unix_ms": now + 6,
+            "text": "My bike is red now", "replaces": old, "shown": [old]}),
+        )["id"]
+            .clone();
+        assert!(new.is_u64(), "{new}");
+        going.store(true, Ordering::Release);
+        // The loop's quiet look comes when the model rests, not on a clock: given its time.
+        let db =
+            rusqlite::Connection::open(root.join("store").join(crate::days::DATABASE)).unwrap();
+        let unwritten = "SELECT count(*) FROM entries e WHERE e.person IN (?1,'everyone') AND e.active=1 AND (e.kind='kept' OR (e.kind='exchange' AND e.heard!='')) AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid)";
+        let left = || {
+            db.query_row(unwritten, [SAM], |r| r.get::<_, u64>(0))
+                .unwrap()
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while left() > 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            left(),
+            0,
+            "lines the model made are written, the dropped ones too"
+        );
+        drop(db);
+        let recall = serde_json::json!({"op": "recall", "person": SAM, "query": "kite",
+            "with_room": true, "fused": true, "limit": 50});
+        let ids = |answer: serde_json::Value| -> Vec<serde_json::Value> {
+            (answer["entries"].as_array().unwrap().iter())
+                .map(|entry| entry["id"].clone())
+                .collect()
+        };
+        let before = ids(ask(recall.clone()));
+        assert!(before.contains(&new), "{before:?}");
+        stop.stop();
+        worker.join().unwrap();
+        let mut store = open();
+        let answer = crate::days_protocol::answer(&mut store, recall.to_string().as_bytes(), now);
+        let after = ids(serde_json::from_str(&answer.line).unwrap());
+        assert_eq!(after, before);
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The memory-same count's update case: the lamp's build (44153c77ed) held a correction's
+    /// vector in memory only and stopped without writing it. The newer build that opens that store
+    /// makes it at its first quiet look, at the start, with nobody asking: never only after a
+    /// find by meaning has already answered without it.
+    #[test]
+    fn a_store_without_a_vector_gets_it_at_the_start() {
+        const SAM: &str = "p-0123456789abcdef";
+        let root = PathBuf::from(format!("/tmp/lmvs{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let now = 1_800_000_000_000;
+        let options = || crate::Options {
+            dir: root.join("store"),
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        // Kept with meaning search off: the store an older build's stop leaves, no vector.
+        let mut store = crate::days::Days::open(options(), now).unwrap();
+        let person = crate::store::Person::new(SAM).unwrap();
+        store.remember(&person, now, "My bike is red now").unwrap();
+        drop(store);
+        let mut store = crate::days::Days::open(options(), now).unwrap();
+        let backend = crate::semantic::local::Local::new("test", Box::new(|_: &str| Ok(vec![1.0])))
+            .with_exchanges(true);
+        store.enable_semantic(Box::new(backend)).unwrap();
+        let path = root.join("m");
+        let server = Server::bind(&path).unwrap();
+        let stop = server.stopper();
+        let worker = std::thread::spawn(move || {
+            server.run(&mut store, &mut || now, &mut |_| {}).unwrap();
+        });
+        let db =
+            rusqlite::Connection::open(root.join("store").join(crate::days::DATABASE)).unwrap();
+        let vectors = || {
+            db.query_row("SELECT count(*) FROM semantic_vectors", [], |r| {
+                r.get::<_, u64>(0)
+            })
+            .unwrap()
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while vectors() == 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(vectors(), 1, "made and written with nobody asking");
+        drop(db);
+        stop.stop();
+        worker.join().unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 

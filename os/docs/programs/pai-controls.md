@@ -28,6 +28,7 @@ It turns hands on the lamp into messages. It owns:
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `gate/muted` | kept | `pai-gate` |
 

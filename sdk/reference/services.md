@@ -42,19 +42,20 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 ## `voice/say`
 
-Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit. On a lamp whose old voice is gone the bridge asks `pai-act` to say them, for the program: always as written and only words, in the order of the lamp's own talk, and taken back when the caller leaves before they begin.
+Say something. `text` is said exactly as written, straight to speech with no model; the call answers when it is over. The bridge asks `pai-act` for it, in the program's name: the words come in the order of the lamp's own talk, and are taken back when the caller leaves before they begin. Only words are said: a sound, a clip or a note is refused, with why. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.
 
 Socket: `/run/pai-say/say.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `text` | string | The words: nonblank, at most 900 UTF-8 bytes, with no control characters. |
-| `exact` | boolean | `true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority). Through `pai-act` they are said as written either way. |
-| `priority` | integer 0 to 9 | 5 unless given; from 8 up a say needs only 1 s of quiet. Through `pai-act` it changes nothing. |
+| `exact` | boolean | Changes nothing: the words are said as written either way. |
+| `priority` | integer 0 to 9 | Changes nothing: when the words are said is the lamp's to decide. |
 | `expires_in_ms` | integer | How long the say may wait to begin: 30,000 unless given, from 1 to 3,600,000. |
-| `quiet` | boolean | With exact words: wait for the quiet a model's say waits for. Through `pai-act` it changes nothing. |
+| `quiet` | boolean | Changes nothing, as `priority`. |
 | `skill` | string | Who asks: `bridge` unless given. |
-| `cue` | string | In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why. |
+| `cue` | string | Refused, with why: a lamp has no hum any more. |
+| `voice` | string | A line cannot be asked in another of the lamp's voices: it is said in the usual one, and the answer of a line said, whole or in part, has `voice`: `usual` and `asked`: what you asked. Empty, or none, is the voice in use. |
 
 Response: The voice's outcome: `{"outcome":"spoken"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).
 

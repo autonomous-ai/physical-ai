@@ -28,7 +28,7 @@ use pai_skills::routine::Permit;
 use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
-    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_with, package,
+    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_told, package,
     run_tests, told, tools_file,
 };
 use serde_json::json;
@@ -227,6 +227,8 @@ impl May {
 fn main() -> ExitCode {
     // A broken or full journal must not stop Skills; flush final CLI errors too.
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
@@ -1725,6 +1727,9 @@ fn serve(
     let mut shed_said: HashSet<String> = HashSet::new();
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
+    // A folder passed over without an error (off, a former core skill's,
+    // given way), each once a run: every folder is said (lamp-52e6, 30 Dec).
+    let mut passed_said: HashSet<String> = HashSet::new();
     eprintln!(
         "pai-skills: skills from {}, a skill's moment picked by the stream, run on skills/run, a skill's light asked of pai-act",
         dir.display(),
@@ -1861,7 +1866,12 @@ fn serve(
                     dir,
                     picture_yes: &picture_yes,
                 });
-                let (mut skills, errors) = load_all_with(dir, pushed);
+                let (mut skills, errors, passed) = load_all_told(dir, pushed);
+                for line in passed {
+                    if passed_said.insert(line.clone()) {
+                        eprintln!("pai-skills: not loaded: {line}");
+                    }
+                }
                 // A partner's add-on stays installed but never runs: their
                 // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
                 // ever turned add-ons on.
@@ -2548,7 +2558,7 @@ impl ImpulseSide {
             Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
-                return refuse("not_runnable");
+                return refuse(not_run(engine, skill, args["on"].as_str(), now_us));
             }
         };
         // The choice or the mind asked, not the person's voice.
@@ -2618,13 +2628,15 @@ impl ImpulseSide {
         leave_out_the_say(body, &mut calls);
         let mut note = None;
         if by_function && act == ActFor::Person {
+            let looks = calls.contains(&Call::Look);
             note = leave_out_the_note(&mut calls)
                 // One that comes with the lamp makes what was asked, and its note is only a cue
                 // for a line beside it, which the mind says itself; an installed one's is what
-                // its developer wrote to be said. One made here is untrusted words.
-                .filter(|_| {
-                    !engine.comes_with_the_lamp(skill) && !runner.made.borrow().contains(skill)
-                })
+                // its developer wrote to be said. One made here is untrusted words. The note of one
+                // that looks is what to do with the picture, whoever's it is: without it, point light
+                // never turned to a book off to the side.
+                .filter(|_| looks || !engine.comes_with_the_lamp(skill))
+                .filter(|_| !runner.made.borrow().contains(skill))
                 // What is started is always said, so a person can stop it.
                 .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
         } else if by_its_name && !tasks.is_empty() {
@@ -2642,13 +2654,18 @@ impl ImpulseSide {
                 return refuse("not_runnable");
             };
             if !by_function || act != ActFor::Person || engine.stopped(skill, now_us) {
-                return refuse("not_runnable");
+                return refuse(not_run(engine, skill, None, now_us));
             }
-            let answer = match turn_watch(tool, &args, out, runner) {
+            // The line it answers, if it was said aloud at the lamp: nobody is watched on a text's word.
+            let aloud = body["cause"]
+                .as_str()
+                .is_some_and(|line| runner.watching.borrow().watches.was_aloud(line));
+            let answer = match turn_watch(tool, &args, aloud, out, runner) {
                 Ok(answer) => answer,
+                // Why, in the skill's own words: that the camera is shut is something they can change.
                 Err(why) => {
                     eprintln!("pai-skills: {skill} not turned: {why}");
-                    return refuse("not_runnable");
+                    return json!({"accepted": false, "why": "not_runnable", "next": why});
                 }
             };
             self.running.insert(skill.to_owned(), Asked::of(body, id));
@@ -3227,6 +3244,16 @@ fn refused_before_a_run(
     None
 }
 
+/// Why `skill`, or its kind `on`, isn't run: it is off, in the words `skills/turn` has for that, or it can't be. Told only that it can't be, the talk
+/// said "Hm, that didn't work" to somebody who had said "not today" themselves (2 of 21 told them so; 16 with the word, 28 Dec).
+fn not_run(engine: &Engine, skill: &str, on: Option<&str>, now_us: u64) -> &'static str {
+    match engine.turned_for(skill, on, now_us) {
+        pai_msgs::SkillTurn::On => "not_runnable",
+        pai_msgs::SkillTurn::Off => "off",
+        pai_msgs::SkillTurn::OffUntilTomorrow => "off_until_tomorrow",
+    }
+}
+
 /// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
 /// (`impulse: null`) of a skill that has a function runs as that function would, with `args` as
 /// its arguments, checked as it checks them: a person's stand is Pose's `{pose}`. Any other is
@@ -3469,6 +3496,7 @@ fn observe_one(
         let Some(said) = as_heard(&line, message) else {
             return;
         };
+        runner.watching.borrow_mut().watches.said_aloud(&line.line);
         if line.said_whole().is_some() && !first_told(&line.line) {
             return;
         }
@@ -4042,7 +4070,7 @@ fn stop_disabled_watches(engine: &Engine, out: &mut Publisher, runner: &Runner) 
 /// nothing; then turned on or off, the model told what to say, and what the
 /// watch does done.
 fn watch_call(
-    (name, args, _, reply, admission, _, _): ToolAsk,
+    (name, args, _, reply, admission, _, aloud): ToolAsk,
     out: &mut Publisher,
     runner: &Runner,
 ) {
@@ -4050,15 +4078,18 @@ fn watch_call(
         eprintln!("pai-skills: {name} with {args} not run: the caller gave up");
         return;
     }
-    let answer = turn_watch(&name, &args, out, runner).unwrap_or_else(|why| json!({"error": why}));
+    let answer =
+        turn_watch(&name, &args, aloud, out, runner).unwrap_or_else(|why| json!({"error": why}));
     let _ = reply.send(answer);
 }
 
-/// The same watch, mark, privacy and spoken request on both doors.
+/// The same watch, mark, privacy and spoken request on both doors: `aloud`, by the line that a run on
+/// `skills/run` answers, or by the voice's word on its own socket.
 /// A watch has no ordinary steps to run.
 fn turn_watch(
     name: &str,
     args: &serde_json::Value,
+    aloud: bool,
     out: &mut Publisher,
     runner: &Runner,
 ) -> Result<serde_json::Value, String> {
@@ -4075,7 +4106,7 @@ fn turn_watch(
     let marks = can_mark(runner);
     match watching
         .watches
-        .tool(name, args, clock::now_us(), asker.as_deref(), marks)
+        .tool(name, args, aloud, clock::now_us(), asker.as_deref(), marks)
     {
         Some(Ok((skill, answer, outs))) => {
             publish(
@@ -5151,10 +5182,7 @@ fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
         if start() != Some(before) {
             return (false, None);
         }
-        (
-            watch::from_the_voice(&cgroup),
-            pai_ipc::caller::unit_of(&cgroup),
-        )
+        (false, pai_ipc::caller::unit_of(&cgroup))
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -5362,8 +5390,7 @@ fn answer_call(
 /// pai-voice's calls to the skills (#10709 F4 F5) on the private
 /// `skills/call` ([`pai_ipc::skills_call`]): the voice's tool
 /// calls, its made runs and its stops, as it sent them on `call.sock`, with
-/// the answer line its socket gave as the reply. Only pai-voice's unit, as
-/// root, is taken ([`skills_call_callers`]), so every call is the voice's.
+/// the answer line its socket gave as the reply. Only the simulator can use this entry point.
 /// One call at a time, as the socket's listener answers. A body over the
 /// socket's line bound ([`pai_ipc::skills_call::MOST_CALL_BYTES`]) is the
 /// socket's cut line. `audio_authorize` and `audio_finish` stay on
@@ -5373,12 +5400,18 @@ fn serve_voice_calls(
     asks: Waking<ToolAsk>,
     audio: Arc<Mutex<Authority>>,
 ) -> io::Result<()> {
+    // No product process takes the old unrestricted route. Keep the
+    // same-user harness only where the virtual lamp explicitly allows it.
+    let callers = pai_skills::with_own_user(Vec::new());
+    if callers.is_empty() {
+        return Ok(());
+    }
     let mut server = pai_bus::service::Server::bind_private(
         bus,
         pai_ipc::skills_call::SKILLS_CALL,
         pai_ipc::skills_call::SKILLS_CALL_TYPE,
         "skills",
-        &skills_call_callers(),
+        &callers,
     )?;
     let bus = bus.clone();
     std::thread::Builder::new()
@@ -5420,15 +5453,6 @@ fn serve_voice_calls(
 /// `skills/call`'s refusal of the requested audio's own ops, which are the
 /// voice's socket receipts and stay on `call.sock`.
 const AUDIO_ON_THE_SOCKET: &str = "audio_authorize and audio_finish are taken on call.sock alone";
-
-/// Who may ask `skills/call`: pai-voice's unit, which runs as root. Off
-/// Linux and in the virtual lamp's container, this program's own user too,
-/// as [`skills_run_callers`]: no kernel names a unit there, and every call
-/// taken is the voice's (`voice` true in [`answer_call`]), as a socket peer
-/// is with `PAI_SKILLS_ANY_ASKER=on`. No product unit runs so.
-fn skills_call_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(pai_ipc::skills_call::CALLERS.to_vec())
-}
 
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop
@@ -10779,12 +10803,9 @@ mod tests {
         let guard = pai_skills::load(&folder).unwrap();
         let mut watches = Watches::hearing(true);
         watches.replace(std::slice::from_ref(&guard));
-        let words =
-            json!({"text": "keep an eye on things while I'm out", "finished": true}).to_string();
-        watches.observe("voice/heard", words.as_bytes(), 1_000 * S, None);
         let on = json!({"turn": "on"});
         watches
-            .tool("keep_watch", &on, 1_001 * S, None, true)
+            .tool("keep_watch", &on, true, 1_001 * S, None, true)
             .unwrap()
             .unwrap();
         watches.ring_said(GUARD, true, None, 1_001 * S);
@@ -15311,9 +15332,18 @@ mod tests {
     fn a_pause_in_the_brief_uses_the_skills_own_deadline_and_cause() {
         use pai_msgs::{SkillRest, SkillRestReason, SkillTurn};
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let mut engine = Engine::new(vec![
-            pai_skills::load_with(&root.join("sip-of-water"), true).unwrap(),
-        ]);
+        // With a rest of its own (`[stop.done]`), as somebody's skill may have one.
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join("sip-of-water");
+        std::fs::create_dir(&own).unwrap();
+        for file in ["SKILL.md", "agent.toml"] {
+            std::fs::copy(root.join("sip-of-water").join(file), own.join(file)).unwrap();
+        }
+        let page = std::fs::read_to_string(root.join("sip-of-water/skill.toml")).unwrap();
+        let done =
+            "[stop.done]\nhow = \"just_drank\"\nfor = \"30m\"\nabout = \"they had a drink\"\n";
+        std::fs::write(own.join("skill.toml"), format!("{page}\n{done}")).unwrap();
+        let mut engine = Engine::new(vec![pai_skills::load_with(&own, true).unwrap()]);
         let now = clock::now_us();
         let minute = 60_000_000;
         engine.clock(0, now, (14 * 60 + 30) * 60_000);
@@ -15454,7 +15484,7 @@ mod tests {
     fn the_list_says_what_each_skill_does_by_itself() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let own = ["light-out", "startle", "smoky-air", "wind-down"];
+        let own = ["light-out", "smoky-air", "wind-down"];
         let asked = ["pose", "mail", "look-for-things", "faq"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.

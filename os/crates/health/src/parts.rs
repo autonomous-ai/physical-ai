@@ -379,6 +379,20 @@ impl SelfTests {
                     self.failed.retain(|(name, _, _, _)| *name != part.part);
                     self.before.retain(|(name, _)| *name != part.part);
                 }
+                // The room microphone closed on purpose: a fail that only said its level had stopped coming
+                // is what a closed one looked like before (8140492804), and goes. One that heard nothing
+                // while open stays until a run hears.
+                Verdict::NotChecked
+                    if part.part == "room_mic"
+                        && part.values.iter().any(|value| value.key == "closed") =>
+                {
+                    let stopped =
+                        |reason: &str| reason.contains(pai_msgs::RoomSound::LEVEL_STOPPED);
+                    self.failed
+                        .retain(|(name, reason, _, _)| *name != part.part || !stopped(reason));
+                    self.before
+                        .retain(|(name, reason)| *name != part.part || !stopped(reason));
+                }
                 Verdict::NotChecked => {}
             }
             if part.part == "voice_mic" {
@@ -783,6 +797,27 @@ mod tests {
             parts,
             build: None,
             lamp: None,
+        }
+    }
+
+    /// A closed room microphone is not checked, and takes back only the fail a closed one gave before.
+    #[test]
+    fn a_room_microphone_closed_on_purpose_takes_back_only_a_level_that_stopped() {
+        let stale = "the newest ears/level is 40.0 s old: pai-ears stopped giving it";
+        let silent = "silent at -120 dBFS: the microphone gives nothing";
+        let closed = |started| {
+            let mut test = run(&[("room_mic", Verdict::NotChecked, "closed")], started);
+            test.parts[0] = test.parts[0].clone().with("closed", "on_purpose");
+            test
+        };
+        for (reason, after) in [(stale, Level::Ok), (silent, Level::Error)] {
+            let mut tests = SelfTests::default();
+            tests.take(&run(&[("room_mic", Verdict::Fail, reason)], 1_000.0));
+            // Not checked for another reason takes nothing back.
+            tests.take(&run(&[("room_mic", Verdict::NotChecked, "")], 1_001.0));
+            assert_eq!(tests.item(1_002.0).unwrap().level, Level::Error);
+            tests.take(&closed(1_003.0));
+            assert_eq!(tests.item(1_004.0).unwrap().level, after, "{reason}");
         }
     }
 

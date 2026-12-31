@@ -24,16 +24,9 @@ pub fn of(world: &Value) -> Option<TaskSignIn> {
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": SIGN_IN,
-        "description": "Connect the person's own computer to you, by signing you in to their \
-            Harness, so that you can hand work to it. Call it when they ask to connect or pair a \
-            computer or to sign in, and when they want the code again. It gives you a code to say and \
-            where they type it. Once they have approved it there, call it again: it gives you the \
-            account, and you ask whether to sign in as that. Then call it with their `answer`. When \
-            nobody asked and a computer isn't there, offer it in words.",
+        "description": "Connect their computer, when they ask to connect, sign in, or for the code again. It gives a code to say.",
         "parameters": {"type": "object", "properties": {
-            "answer": {"type": "string", "enum": ["yes", "no"],
-                "description": "What they said when you asked whether to sign in as that account. \
-                                Leave it out otherwise."}}},
+            "answer": {"type": "string", "enum": ["yes", "no"]}}},
     }})
 }
 

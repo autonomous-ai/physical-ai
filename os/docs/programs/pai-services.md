@@ -32,7 +32,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/services/src/main.rs`](../../../os/crates/services/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-services.service`
-- **Tests:** beside the code and in `os/crates/services/tests/agent_mcp.rs`, `os/crates/services/tests/pdf_child.rs`
+- **Tests:** beside the code and in `os/crates/services/tests/agent_mcp.rs`, `os/crates/services/tests/full_log.rs`, `os/crates/services/tests/pdf_child.rs`
 - From `os/` run `cargo test --locked -p pai-services --lib`.
 - **Scenes that check a topic it writes:** none
 

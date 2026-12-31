@@ -264,6 +264,7 @@ mod tests {
             to,
         };
         let result = |words: &str, to, each| crate::words::Heard {
+            sure: None,
             words: words.into(),
             each,
             r#final: false,

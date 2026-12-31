@@ -19,7 +19,7 @@ pub enum Trigger {
     Concentrating,
     Rest,
     /// A short sound rose suddenly out of the room's quiet (`ears/sudden`).
-    /// Only the startle skill's own clip ([`crate::startle`], #2822): a
+    /// Only the lamp's own start ([`crate::startle`]): a
     /// catalogue file's is dropped, and without the skill's none reacts.
     // Old catalogue files may also contain a retired "remarked" clip.
     // Both spellings are discarded when the catalogue is loaded.
@@ -72,7 +72,7 @@ impl Behaviour {
     }
 
     /// One clip's own bounds, whichever catalogue or skill file it came
-    /// from: a startle read from its skill's file is held to the same.
+    /// from: the start's own file is held to the same.
     pub fn check(&self) -> Result<(), Error> {
         let clip = self;
         if !(0.0..=1.0).contains(&clip.weight) {
@@ -407,11 +407,11 @@ impl Catalogue {
             .map_err(|error| Error(format!("catalogue JSON: {error}")))?;
         let mut unread = Vec::new();
         unread_paths(&written, &read, "", &mut unread);
-        // The startle is its skill's file's alone (#2822): a sudden clip a
+        // The start is the program's own alone: a sudden clip a
         // catalogue from before it still carries is named and never played.
         for (index, clip) in catalogue.behaviours.iter().enumerate() {
             if clip.trigger == Trigger::Sudden {
-                unread.push(format!("behaviours[{index}] (the startle is its skill's)"));
+                unread.push(format!("behaviours[{index}] (the start is its own)"));
             }
         }
         catalogue

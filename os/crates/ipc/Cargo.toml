@@ -31,6 +31,8 @@ test-seam = ["pai-bus/test-seam"]
 [dev-dependencies]
 # A test's eyes/who server names its caller itself (`Server::bind_private_for_test`).
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A stop note's folder (`stop_note`).
+tempfile = "3"
 
 [lints]
 workspace = true

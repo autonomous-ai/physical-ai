@@ -8,6 +8,22 @@
 //!   count), but "What did you say?" is a yes to it in 12 of 12, and as a yes or no the second lost 3 of those 12.
 //! - **Asked of the model that thinks first:** without thinking it kept 6 of 20 requests ("Louder, the tap's running":
 //!   nothing to do), and thinking all 20 (Bench M2 (b), 27 Dec).
+//! - **But not of what was cut before that:** this one is asked at every line while a rest is kept, and most want none.
+//!   Thinking first, it held 7 of 13 answers that went on late, by up to 1.9 s, with the talk's own there already (the lamp,
+//!   28 Dec). Without, for its one word alone, it was right for 14 of 24 who came back to one. Saying first in a few words what
+//!   they talk about, and then the word, it takes half a second, and was right in 139 of 142 (29 Dec). The two of what was cut
+//!   just now lost more that way: 5 of 61 who wanted the rest, and 4 of 23 who wanted it louder first.
+//! - **A "no" said at once ends the wait where the talk does nothing for them.** All five of those 61 wanted something done, "Less
+//!   bright, please.", and the talk's own calls tell that ([`crate::undone::lasts`]). So whether they want the rest is asked both
+//!   ways, and the answer goes out once it is whole, without such a call, and the quick word is "no". Else the one that thinks
+//!   decides. Of 48 who wanted the rest it lost 6, as thinking alone did, brought it to none of 32 who didn't, and 28 of
+//!   those no longer waited for thinking (Mood 2, 29 Dec).
+//! - **A "yes" and a "nothing" said at once end it where the talk calls nothing at all.** Who only listened, "Oh, how nice.", waited
+//!   for both questions to be thought about, up to 10 s (29 Dec). Of 24 such lines 23 go on at once this way, and of 16 who wanted
+//!   none of it nobody hears more. What it gets wrong is one of 23 who asked for a sentence once more, "Sorry, the kettle. What was
+//!   that?": they hear the next one. With a call that lasts alone in the way, not any call, "What did you say?" did as well, 1 of 12:
+//!   once more is a function of its own ([`crate::say_again`]). A third quick answer for it let the kettle through too. The
+//!   mistake shows at once and one word mends it; the wait told nobody why (Builder 4, 29 Dec).
 //! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
 //!   is said, the talk hasn't its words.
 //! - **The rest and nothing else:** it is said as it was written, and nothing of the talk's. **The rest and something
@@ -22,32 +38,50 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
-//! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
+//! - **Whoever asks the same question again wants it from the beginning.** That is about what the lamp was telling, so without being told
+//!   that it picked the old answer in 18 of 32, and they heard its second half, or both. Told, in none; another question about the same
+//!   thing brought one in 2 of 28 in place of 5, and whoever came back to it got it in 30 of 32, 28 before (Mood 2, 29 Dec).
+//! - **A deed waits for none of those.** "Set a timer for three minutes" was understood after 0.9 s, and two timers were set only after
+//!   2.5 and 3.9 s, as that question held the talk's calls back with its words (30 Dec); and a timer runs from when it is set. Where the
+//!   talk has called something that lasts they asked for something new, and the older rest is kept as it was. What takes something away
+//!   ([`undone::takes_away`]) waits as before, and so does a look on the web: "how long does it cook?" may want the rest.
+//! - **Else the answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
+//! - **Where the answer before it asks them something, it waits for what they say.** "What should we call him?", and the story went on
+//!   over their "Tom". That they want it is known by then, so their next line is asked only whether it turns away
+//!   (`rest_turns_away.md`): asked whether they want it, "Tom." brought it back in 15 of 40, this way in 80 of 80, and 2 of 32 who
+//!   turned away got it all the same, one line twice (Mood 2, 29 Dec). A question behind something it has just changed for them,
+//!   "Better like this?", asks about that, and nobody has to answer it: there the rest goes on.
 //! - **Not of words that no line after them is told,** a sign-in's code: the talk gives it again by its own tool.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
 //! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
-use crate::asked_first::whole_of;
 use crate::for_me::first_word_of;
 use crate::held::squeezed;
 use crate::let_off::quoted;
 use crate::model::{A_WORD, Ask, Model, Piece};
-use crate::{Answer, Line, Mind, Own, Sayer, marks, quiet};
+use crate::{Answer, Line, Mind, Own, Sayer, marks, quiet, undone};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 /// Whether they want the rest.
 const WANTED: &str = include_str!("rest.md");
+/// How [`WANTED`] and [`FIRST`] end, before their words, for the model that thinks before it answers.
+const ONE_WORD: &str = "Your whole answer is one word: ";
+/// In place of that for the one that answers at once: what it writes first is what it decides on ([`word_behind`]).
+const SAYS_FIRST: &str = "Write first, in a few words, what they are doing by saying this now. Then, on a line of its \
+own, one word: ";
 /// What they want before it: something changed, done or answered, what they heard once more, or nothing.
 const FIRST: &str = include_str!("rest_first.md");
 /// Which of those from before what was said last they want, if any.
 const LATER: &str = include_str!("rest_later.md");
+/// Whether what they say to the lamp's own question turns away from the rest they wanted.
+const TURNS_AWAY: &str = include_str!("rest_turns_away.md");
 /// Told the talk where the rest is said behind its answer.
 const FOLLOWS: &str = "You had more to say, and they want it: it comes by itself right after your answer, word for \
 word as you had it. Your answer is only for what else they say now, and ends as a statement.";
@@ -63,6 +97,8 @@ pub struct Rest {
     pub line: String,
     /// Nothing else was said since it was cut.
     pub just_cut: bool,
+    /// They want it, and it waits for what they say to what the lamp asked them.
+    pub asked: Option<crate::held::AskedThem>,
     /// What the person had said to it.
     pub about: String,
     pub heard: String,
@@ -129,6 +165,12 @@ pub(crate) struct Asking {
     rests: Vec<Rest>,
     words: String,
     task: JoinHandle<Option<(Rest, Wants)>>,
+    /// It is asked of older answers alone: none was cut just now, and none waits for what they say to the lamp's question.
+    older_alone: bool,
+    /// When it was asked, at a pause in the line already, and whether of an answer cut just now: for the journal.
+    asked: (Instant, bool),
+    /// Told once the talk's own answer is whole, and nothing in it is done for them: whether it calls nothing at all.
+    nothing_done: Option<oneshot::Sender<bool>>,
 }
 
 impl Drop for Asking {
@@ -151,7 +193,33 @@ impl Asking {
                 wanted = &mut self.task => return wanted.ok().flatten(),
                 piece = pieces.recv(), if writes => {
                     writes = matches!(piece, Some(Piece::Text(_) | Piece::Calls(_)));
+                    let whole = matches!(piece, Some(Piece::Done));
                     came.extend(piece);
+                    let lasts = |piece: &Piece| {
+                        matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::lasts(&call.name)))
+                    };
+                    // A look on the web sets nothing: it may be the answer to a question about that older answer.
+                    let sets = |piece: &Piece| {
+                        matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::lasts(&call.name) && call.name != crate::search::NAME))
+                    };
+                    let takes_away = |piece: &Piece| {
+                        matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::takes_away(&call.name)))
+                    };
+                    // They asked for something: a deed waits for no question about an older answer, which is kept. One that takes
+                    // something away does, as it can't be undone.
+                    if self.older_alone
+                        && came.iter().any(sets)
+                        && !came.iter().any(takes_away)
+                    {
+                        eprintln!("pai-mind: the talk does something for them, whether they want an older rest isn't waited for");
+                        return None;
+                    }
+                    if whole
+                        && !came.iter().any(lasts)
+                        && let Some(nothing_done) = self.nothing_done.take()
+                    {
+                        let _ = nothing_done.send(!came.iter().any(|piece| matches!(piece, Piece::Calls(_))));
+                    }
                 }
             }
         }
@@ -166,6 +234,19 @@ fn ask(question: &str, rest: &Rest, words: &str) -> Ask {
         ("{words}", quoted(words)),
     ];
     a_word(question, &told)
+}
+
+/// Whether `words`, said to what the lamp `asked` them, turn away from `rest`.
+fn ask_turns_away(rest: &Rest, asked: &crate::held::AskedThem, words: &str) -> Ask {
+    let told = [
+        ("{about}", quoted(&rest.about)),
+        ("{heard}", quoted(&rest.heard)),
+        ("{unheard}", quoted(&rest.unheard)),
+        ("{wanted}", quoted(&asked.wanted)),
+        ("{asked}", quoted(&asked.asked)),
+        ("{words}", quoted(words)),
+    ];
+    a_word(TURNS_AWAY, &told)
 }
 
 /// Which of `rests`, the newest first, `words` want, by what was said `since` the oldest.
@@ -221,6 +302,45 @@ fn wants(wanted: Option<&str>, first: Option<&str>) -> Option<Wants> {
     })
 }
 
+/// The word behind what the model says first: the first of its next line, once that is whole, whatever it writes behind it.
+/// All in one line, and `over`, it is the last.
+fn word_behind(text: &str, over: bool) -> Option<&str> {
+    let not_of_a_word = |c: char| !c.is_alphanumeric();
+    let text = text.trim_start_matches(not_of_a_word);
+    let next = text.split_once('\n').map(|(_, next)| next);
+    match next.map(|next| next.trim_start_matches(not_of_a_word)) {
+        Some(next) if !next.is_empty() => match next.find(not_of_a_word) {
+            Some(end) => Some(&next[..end]),
+            None => over.then_some(next),
+        },
+        _ if over => (text.split(not_of_a_word)).rfind(|word| !word.is_empty()),
+        _ => None,
+    }
+}
+
+/// [`word_behind`] of an answer on its way, as soon as it is there. None where it has none, or fails.
+async fn word_behind_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
+    let mut text = String::new();
+    let word = loop {
+        match pieces.recv().await {
+            Some(Piece::Text(more)) => {
+                text.push_str(&more);
+                if let Some(word) = word_behind(&text, false) {
+                    break Some(word);
+                }
+            }
+            Some(Piece::Done) => break word_behind(&text, true),
+            _ => break None,
+        }
+    };
+    if word.is_none() {
+        eprintln!(
+            "pai-mind: whether they want the rest isn't known: no word behind what was said first"
+        );
+    }
+    word.map(str::to_owned)
+}
+
 /// The first word of the answer to `question`, which is asked at once and over there.
 fn answer(
     model: &dyn Model,
@@ -264,20 +384,115 @@ async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants>
     wants(wanted.as_deref(), before.as_deref())
 }
 
+/// `question` for the model that answers at once.
+fn saying_first(question: &str) -> Option<String> {
+    let (question, words) = question.trim_end().rsplit_once(ONE_WORD)?;
+    Some(format!("{question}{SAYS_FIRST}{words}"))
+}
+
+/// The journal's line of a word said at once, by what was asked. Of any but the words that were to be chosen from it says only that:
+/// what a model writes may be somebody's own.
+fn told_at_once(asked: &str, word: Option<&str>, began: Instant) {
+    let known = ["yes", "no", "again", "first", "nothing"];
+    let word = match word {
+        Some(word) => {
+            (known.into_iter().find(|one| word.eq_ignore_ascii_case(one))).unwrap_or("another word")
+        }
+        None => "no answer",
+    };
+    eprintln!(
+        "pai-mind: {asked}, said at once: {word}, after {} ms",
+        began.elapsed().as_millis()
+    );
+}
+
+/// What `words` want of `rest`, said at once: none of it, where the talk does nothing for them, or the rest alone, where it calls
+/// nothing at all ([`Asking::answered`]). Without all of that it never says so: the model that thinks decides.
+async fn said_at_once(
+    at_once: Option<Arc<dyn Model>>,
+    nothing_done: oneshot::Receiver<bool>,
+    rest: &Rest,
+    words: &str,
+) -> Option<Wants> {
+    let began = Instant::now();
+    let said = async {
+        let at_once = at_once?;
+        let asked = |question| {
+            let question = saying_first(question)?;
+            Some(word_behind_of(at_once.ask(ask(&question, rest, words))))
+        };
+        // Both are asked before one is waited for.
+        let (wanted, first) = (asked(WANTED)?, asked(FIRST)?);
+        let wanted = wanted.await;
+        told_at_once("whether they want the rest", wanted.as_deref(), began);
+        let wanted = wanted?;
+        // Which of the two came late, where the one that thinks was waited for all the same.
+        let talk_over = async {
+            let nothing_called = nothing_done.await.ok();
+            let how = match nothing_called {
+                Some(true) => "is whole and calls nothing",
+                Some(false) => "is whole and does nothing that lasts",
+                None => "does something for them or failed, so the model that thinks decides",
+            };
+            eprintln!(
+                "pai-mind: the talk beside that word {how}, after {} ms",
+                began.elapsed().as_millis()
+            );
+            nothing_called
+        };
+        if wanted.eq_ignore_ascii_case("no") {
+            talk_over.await?;
+            eprintln!("pai-mind: they want no rest, by the word said at once");
+            return Some(None);
+        }
+        let first = first.await;
+        told_at_once("what they want before it", first.as_deref(), began);
+        let alone = wants(Some(&wanted), Some(&first?)) == Some(Wants::Rest);
+        if !alone || !talk_over.await? {
+            return None;
+        }
+        eprintln!("pai-mind: they want the rest and nothing else, by the words said at once");
+        Some(Some(Wants::Rest))
+    };
+    match said.await {
+        Some(wants) => wants,
+        None => std::future::pending().await,
+    }
+}
+
 /// The rest `words` want, and what they want of it: of the one cut `just` now, or else of those from `before` it, the
-/// newest first, by the one question `later` of them all. Both are asked at once. Where they want to hear once more what was
+/// newest first, by the one question `later` of them all. One that waits for what they say to the lamp's own question comes in place
+/// of those, by `waiting`: that they want it is known, and only a plain "no" to whether they turn away brings it. All are asked at once. Where they want to hear once more what was
 /// cut just now, no older rest is said in its place: the talk has all the words for that. Dropped, nothing is asked any more.
 async fn wanted(
-    model: Arc<dyn Model>,
-    just: Option<Rest>,
+    (at_once, model): (Option<Arc<dyn Model>>, Arc<dyn Model>),
+    (just, nothing_done): (Option<Rest>, oneshot::Receiver<bool>),
+    waiting: Option<(Rest, Ask)>,
     (mut before, later): (Vec<Rest>, Option<Ask>),
     words: String,
 ) -> Option<(Rest, Wants)> {
-    let later = later.map(|ask| whole_of(model.ask(ask)));
-    if let Some(rest) = just
-        && let Some(wants) = wanted_of(model.as_ref(), &rest, &words).await
-    {
-        return (wants != Wants::Again).then_some((rest, wants));
+    let waiting = waiting.map(|(rest, ask)| (rest, model.ask(ask)));
+    let later = later.map(|ask| word_behind_of(at_once.as_ref().unwrap_or(&model).ask(ask)));
+    if let Some(rest) = just {
+        let wants = tokio::select! {
+            biased;
+            wants = wanted_of(model.as_ref(), &rest, &words) => {
+                eprintln!("pai-mind: of the rest cut just now they want {wants:?}, by the model that thinks");
+                wants
+            }
+            wants = said_at_once(at_once, nothing_done, &rest, &words) => wants,
+        };
+        if let Some(wants) = wants {
+            return (wants != Wants::Again).then_some((rest, wants));
+        }
+    }
+    if let Some((rest, turns_away)) = waiting {
+        let word = first_word_of(turns_away).await;
+        eprintln!(
+            "pai-mind: a rest waited for what they say to the lamp's question, do they turn away: {word:?}"
+        );
+        let stay = word.is_ok_and(|word| word.eq_ignore_ascii_case("no"));
+        return stay.then_some((rest, Wants::Both));
     }
     let answered = later?.await;
     let at = answered.map(|answered| place(&answered, before.len()));
@@ -306,26 +521,53 @@ fn place(answer: &str, many: usize) -> Option<usize> {
 }
 
 impl Mind {
+    /// The model that answers without thinking first, for a question that a person's answer waits for. With none it is the
+    /// one that thinks ([`Self::thinks_first_with`]).
+    pub fn at_once_with(&self, model: Arc<dyn Model>) {
+        let _ = self.at_once.set(model);
+    }
+
     /// Asks whether `line` leaves them wanting one of `rests`; none where nothing is kept for them, for a program's note
     /// and for a care turn. It goes out at a pause in the line already, beside the talk that is begun there.
     pub(crate) fn ask_rest(&self, line: &Line, rests: Vec<Rest>) -> Option<Asking> {
         if rests.is_empty() || line.is_note() || line.care || !line.worded() {
             return None;
         }
-        let model = Arc::clone(self.thinks_first.get()?);
+        let thinks = Arc::clone(self.thinks_first.get()?);
+        let at_once = self.at_once.get().cloned();
         let words = line.said().theirs().words();
-        let asked = rests.iter().rev();
-        let asked = asked.filter(|rest| self.untold([&rest.decision]).is_none());
-        let (just, before): (Vec<Rest>, Vec<Rest>) = asked.cloned().partition(|rest| rest.just_cut);
-        let later = before
-            .last()
+        let kept = rests.iter().rev();
+        let kept = kept.filter(|rest| self.untold([&rest.decision]).is_none());
+        let (just, before): (Vec<Rest>, Vec<Rest>) = kept.cloned().partition(|rest| rest.just_cut);
+        let waiting = before.iter().find_map(|rest| {
+            let asked = rest.asked.as_ref()?;
+            Some((rest.clone(), ask_turns_away(rest, asked, &words)))
+        });
+        let later = (before.last())
+            .filter(|_| waiting.is_none())
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
-        if just.is_empty() && later.is_none() {
+        if just.is_empty() && waiting.is_none() && later.is_none() {
             return None;
         }
         let just = just.into_iter().next();
-        let task = tokio::spawn(wanted(model, just, (before, later), words.clone()));
-        Some(Asking { rests, words, task })
+        let older_alone = just.is_none() && waiting.is_none();
+        let (nothing_done, told) = oneshot::channel();
+        let asked = (Instant::now(), just.is_some());
+        let task = tokio::spawn(wanted(
+            (at_once, thinks),
+            (just, told),
+            waiting,
+            (before, later),
+            words.clone(),
+        ));
+        Some(Asking {
+            rests,
+            words,
+            task,
+            asked,
+            older_alone,
+            nothing_done: Some(nothing_done),
+        })
     }
 
     /// What was said since `oldest` began, before `line`, without the answers to be `told` of themselves.
@@ -368,6 +610,13 @@ impl Mind {
         let mut pieces = begun
             .take()
             .unwrap_or_else(|| (self.model).ask_telling(first.first.ask.clone(), first.by.taken()));
+        // Till then it was the person who still spoke, or nobody had judged the line: what comes after that is the wait of these questions.
+        if let (asked, true) = asking.asked {
+            eprintln!(
+                "pai-mind: the line is over and waits for whether they want the rest, after {} ms",
+                asked.elapsed().as_millis()
+            );
+        }
         let (mut came, turned) = (Vec::new(), self.turned.notified());
         let wanted = if self.newest.load(Ordering::SeqCst) != turn {
             None
@@ -442,6 +691,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            asked: None,
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
             unheard: "Three {words}.".to_owned(),
@@ -457,6 +707,37 @@ mod tests {
             assert!(text.contains(told), "{text}");
             assert!(text.ends_with(&format!("one word: {one_word}")), "{text}");
         }
+        for (question, one_word) in [(WANTED, "yes or no."), (FIRST, "again, first or nothing.")] {
+            let at_once = saying_first(question).expect("asked at once it ends otherwise");
+            assert!(
+                at_once.ends_with(&format!("own, one word: {one_word}")),
+                "{at_once}"
+            );
+            assert!(!at_once.contains(ONE_WORD), "{at_once}");
+        }
+    }
+
+    /// What it says first can hold a "no" and a number, and behind the word it may write the rest itself.
+    #[test]
+    fn the_word_stands_behind_what_the_model_says_first() {
+        for (text, on_its_way, at_its_end) in [
+            (
+                "They laugh, no more.\nyes\nThen a ship came.",
+                Some("yes"),
+                Some("yes"),
+            ),
+            ("They laugh.\n\n**Yes.** Then", Some("Yes"), Some("Yes")),
+            ("Number 1, the sky.\n2", None, Some("2")),
+            ("\nThey laugh. ", None, Some("laugh")),
+            ("They laugh. **no**", None, Some("no")),
+            ("They laugh.\n**", None, Some("laugh")),
+            ("nothing", None, Some("nothing")),
+            ("", None, None),
+            ("\n**", None, None),
+        ] {
+            assert_eq!(word_behind(text, false), on_its_way, "{text:?}");
+            assert_eq!(word_behind(text, true), at_its_end, "{text:?}");
+        }
     }
 
     #[test]
@@ -465,6 +746,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: false,
+            asked: None,
             about: about.to_owned(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -514,6 +796,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            asked: None,
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
             unheard: "Then a whale came.".to_owned(),

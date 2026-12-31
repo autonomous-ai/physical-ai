@@ -79,6 +79,10 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
+    // Stop the persistent hourly timer before either worker. Retire executables
+    // only. The owner's sessions under /var/lib/pai/voice stay untouched.
+    ("pai-records.timer", &[]),
+    ("pai-records.service", &["/opt/pai/records"]),
     ("pai-voice.service", &["/opt/pai/voice"]),
     ("pai-actions.service", &["/opt/pai/actions"]),
     ("pai-peek.service", &["/opt/pai/peek"]),
@@ -170,8 +174,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // socket and the template it started are gone), enabled as a part of
     // the target. pai-eyes asks it after a camera stops opening.
     embedded!("pai-eyes-camera-helper.service"),
-    embedded!("pai-records.service"),
-    embedded!("pai-records.timer"),
     embedded!("lamp-update.service"),
     // lamp-update's fallback, from its fixed path: started by lamp-update's
     // failure and by its timer (#1680, crate::own).
@@ -271,7 +273,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-phonon.service",
     "pai-play.service",
     "pai-posture.service",
-    "pai-records.service",
     "pai-region.service",
     "pai-same-voice.service",
     "pai-schedule.service",
@@ -320,9 +321,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
     "not-feeling-well",
-    // The startle (#2822): Expression's glance at a sudden sound, its move
-    // read from this skill's file when Expression starts.
-    "startle",
     // Posture (#3694, #5208, #6543), with Sit back as the one of its kinds
     // that needs no picture: a core skill since its played check with a person
     // on lamp-9adf (4 Nov). It shares the wellbeing nudges' function, in no budget.
@@ -340,6 +338,9 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
+    // Stuffy air (#1021): back in the product's install, alone of the optional nudges
+    // (the PM, 30 Dec, #13165 c8205931251).
+    "stuffy-air",
 ];
 
 /// Prefix in older signed bundles. Keep recognizing it when preserving
@@ -368,7 +369,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "optional nudge, installed by choice (#10573)",
     ),
     ("stand-up", "optional nudge, installed by choice (#10573)"),
-    ("stuffy-air", "optional nudge, installed by choice (#10573)"),
     ("wind-down", "optional nudge, installed by choice (#10573)"),
     // An installable skill (#3504): its owner chooses it; not in the
     // product's install until it has been tried on a lamp.
@@ -477,9 +477,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
         "/etc/pai/controls/controls-pins.json",
         include_str!("../../../deploy/product/settings/controls-pins.json"),
     ),
-    // Records' bound on the voice's sessions, without which its timer runs
-    // nothing and they grow without end (Twelve on lamp-cb94, the first
-    // builder on #705, 17 Oct): 2.0 GB, as on lamp-4ace, and two weeks.
+    // Retain the old settings file for the 21233 migration and rollback.
+    // Nothing on this build runs the cleaner.
     (
         "/etc/pai/records.json",
         include_str!("../../../deploy/product/settings/records.json"),
@@ -496,8 +495,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("not-feeling-well", "skill.toml"),
     skill_file!("not-feeling-well", "SKILL.md"),
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
-    skill_file!("startle", "skill.toml"),
-    skill_file!("startle", "SKILL.md"),
     skill_file!("posture", "skill.toml"),
     skill_file!("posture", "SKILL.md"),
     skill_file!("posture", "agent.toml"),
@@ -506,6 +503,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("light-scenes", "SKILL.md"),
     skill_file!("point-light", "skill.toml"),
     skill_file!("point-light", "SKILL.md"),
+    skill_file!("point-light", "look.md"),
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),
@@ -517,6 +515,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
+    skill_file!("stuffy-air", "skill.toml"),
+    skill_file!("stuffy-air", "SKILL.md"),
+    skill_file!("stuffy-air", "agent.toml"),
+    core_brief!("stuffy-air"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with
@@ -541,6 +543,8 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "e2055bda06070408f236af100e9547d81270b3b7d97ef14c567746a41ce89ecf", // earlier language marker, daily counts and speech cache
+    "cc57585839005f2b2e7ed2cc39ab5aeda6014ef98880b2d61dcd06adf3bd9e0c", // reminder recordings from earlier releases
     "05af0197c31944941232f48c8274d19baaa0df4f0861292095d453d80c7c819d", // the chosen speech speed
     "23cda5df48d7db3128446b86919031977b6aa0570db7c08fada333b5ef4157a2", // the lamp's own few lines as sound, /var/lib/pai-speak
     "c562c7d18c8d3ac5732fa08300eb33802a7a5a74029d9fff87e0758b7d939c18", // what a new lamp has met, /var/lib/pai-setup/meeting.json
@@ -1306,11 +1310,7 @@ fn wifi_helper_whole(listed: &[&str], enabled: &[String]) -> bool {
 
 /// Services started by a timer of their own, and never enabled themselves.
 /// A template (`NAME@.service`) is started by its socket, never enabled.
-const TIMED: &[&str] = &[
-    "pai-records.service",
-    "pai-selftest.service",
-    "lamp-update-back.service",
-];
+const TIMED: &[&str] = &["pai-selftest.service", "lamp-update-back.service"];
 
 /// Services a round starts, or another unit requires (the apps' folders), and never enabled.
 const STARTED_BY_A_ROUND: &[&str] = &[crate::apply::UNIT, "pai-apps-folders.service"];
@@ -1347,7 +1347,6 @@ pub(crate) fn enabled() -> Vec<String> {
         .filter(|name| enabled_service(name))
         .chain([
             "pai.target",
-            "pai-records.timer",
             "pai-selftest.timer",
             "lamp-update-back.timer",
             "pai-setup-done.path",
@@ -4548,7 +4547,7 @@ mod tests {
     /// (#10152) and pai-npu's `npu/app` (#11189).
     #[test]
     fn the_private_calls_writers_are_the_product_units_as_their_users() {
-        let calls: [(&str, &[pai_bus::Writer]); 6] = [
+        let calls: [(&str, &[pai_bus::Writer]); 8] = [
             (
                 "camera/reauthorize callers",
                 pai_msgs::CameraReauthorize::CALLERS,
@@ -4561,6 +4560,11 @@ mod tests {
             ("npu/app server", pai_msgs::NPU_SERVER),
             ("ears/somebody server", pai_msgs::Somebody::SERVER),
             ("hearing/open callers", pai_msgs::HearingOpen::CALLERS),
+            (
+                "hearing/its_name callers",
+                pai_msgs::HearingItsName::CALLERS,
+            ),
+            ("hearing/its_name server", pai_msgs::HearingItsName::SERVER),
         ];
         for (what, writers) in calls {
             assert!(!writers.is_empty(), "{what}");

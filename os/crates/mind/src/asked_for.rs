@@ -10,9 +10,12 @@
 //!   those three.
 //! - **On a no the wish is taken back, and they are owed a question** ([`crate::owed`]): whether they meant the lamp. It is
 //!   said when it is its turn, as any news is, and their yes keeps the wish again, this time unasked. Where the
-//!   question brings no word it is the same: a question too many costs less than what holds for good and nobody asked for.
+//!   question brings neither word it is asked once more, and only then it is the same: a question too many costs less than what
+//!   holds for good and nobody asked for. An answer thought about until its room was up is no answer: "until I'm off the phone",
+//!   said to its face, was taken back for one (28 Dec), where the same question says yes in 30 of 30.
 //! - **Said again meanwhile,** a wish is in doubt no more: only the newest line's own question counts, and nothing is owed of the
 //!   one before it. Else the no to a line badly heard would take what they plainly asked for a moment later.
+//! - **Ended by themselves meanwhile,** it is in doubt no more either: what a line ends is asked of these too ([`crate::let_off`]).
 //! - **Not asked about:** one that takes another's place, as with it the older one would be gone; one between the two of them,
 //!   which isn't said aloud again; and where there was no sound to mishear, a line typed or a program's note.
 use crate::acts::{self, NOT_ANY_MORE};
@@ -93,7 +96,7 @@ impl Mind {
             kept: kept.to_owned(),
         };
         // Said again, or their yes: what was still in doubt of it isn't any more, and this line's own question counts.
-        let in_doubt = self.said_again(&wish);
+        let in_doubt = self.settled(&wish);
         let stood = result["effect"] == json!(pai_msgs::Effect::Already) && !in_doubt;
         let changes = call.name != acts::FROM_NOW_ON || !args["number"].is_null();
         if stood || changes || answer.whose_yes(call).is_some() {
@@ -117,33 +120,48 @@ impl Mind {
             args.remove(crate::whose::ASKED_IN);
         }
         tokio::spawn(async move {
-            let began = std::time::Instant::now();
-            let word = for_me::one_word(model.as_ref(), ask);
-            let word = tokio::time::timeout(let_off::WITHIN, word).await;
-            let came = match &word {
-                Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => "they asked for it",
-                Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => "nobody asked for it",
-                Ok(Ok(_)) => "another word",
-                Ok(Err(why)) => why.0.as_str(),
-                Err(_) => "no answer in time",
-            };
-            let ms = began.elapsed().as_millis();
-            eprintln!("pai-mind: line {line}: a wish it kept: {came} ({ms} ms)");
+            let forgotten = || mind.senses.forgot_us() != forgot_us;
+            let mut asked_for = false;
+            for more in ["", ", asked once more"] {
+                let began = std::time::Instant::now();
+                let word = for_me::one_word(model.as_ref(), ask.clone());
+                let word = tokio::time::timeout(let_off::WITHIN, word).await;
+                let (came, said) = match &word {
+                    Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => ("they asked for it", true),
+                    Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => {
+                        ("nobody asked for it", true)
+                    }
+                    Ok(Ok(_)) => ("another word", false),
+                    Ok(Err(why)) => (why.0.as_str(), false),
+                    Err(_) => ("no answer in time", false),
+                };
+                let ms = began.elapsed().as_millis();
+                eprintln!("pai-mind: line {line}: a wish it kept: {came} ({ms} ms){more}");
+                asked_for = came == "they asked for it";
+                // Settled by themselves meanwhile, or forgotten: nobody asks any more.
+                let open = (mind.heard.asking.lock()).is_ok_and(|asking| {
+                    asking.iter().any(|(of, by)| (of, by) == (&wish, &asked_as))
+                });
+                if said || !open || forgotten() {
+                    break;
+                }
+            }
             // Not once they have said it again.
             let counts = mind.heard.asking.lock().is_ok_and(|mut asking| {
                 let before = asking.len();
                 asking.retain(|(of, by)| (of, by) != (&wish, &asked_as));
                 asking.len() < before
             });
-            if counts && came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
+            if counts && !asked_for && !forgotten() {
                 mind.let_go_of_wish((&line, &asked_as), (wish, id), args)
                     .await;
             }
         });
     }
 
-    /// Lets go of what is still in doubt of a wish: its question and what they are owed of it. Whether there was any.
-    fn said_again(&self, wish: &Of) -> bool {
+    /// They have said it again, or ended it themselves: lets go of what is still in doubt of a wish, its question and what they are
+    /// owed of it. Whether there was any.
+    pub(crate) fn settled(&self, wish: &Of) -> bool {
         let asking = self.heard.asking.lock().is_ok_and(|mut asking| {
             let before = asking.len();
             asking.retain(|(of, _)| of != wish);
@@ -153,7 +171,7 @@ impl Mind {
     }
 
     /// Takes back the wish `of`, which nobody seems to have asked for, and owes them the question.
-    async fn let_go_of_wish(
+    pub(crate) async fn let_go_of_wish(
         &self,
         (line, asked_as): (&str, &str),
         (of, id): (Of, u64),
@@ -178,6 +196,8 @@ impl Mind {
         let mut call = shown.clone();
         call.args[acts::TAKES] = json!(wish.back);
         call.args[acts::WAS] = json!(wish.text);
+        // Owed before it is off the list: what they say of it meanwhile finds it on one of the two.
+        self.owe_whether_meant(asked_as, of.clone(), args);
         let (actors, cause, ask) = (Arc::clone(&self.actors), line.to_owned(), id.clone());
         let result = tokio::task::spawn_blocking(move || {
             acts::act(actors.as_ref(), &[], &call, &ask, &cause).1
@@ -187,7 +207,8 @@ impl Mind {
         if result["ok"] == true {
             let now_us = clock::now_us();
             (self.held).did(line, now_us, vec![(id, shown, result)]);
-            self.owe_whether_meant(asked_as, of, args);
+        } else {
+            self.owes_no_more(&of);
         }
     }
 

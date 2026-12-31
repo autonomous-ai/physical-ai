@@ -1,1 +1,27 @@
+name/asleep.rs MOST	plumbing	how much of a sleeping lamp's newest sound is kept to be given to the ear: room for a name said slowly, the 1.5 s before it and the opening; nothing is judged by it
+name/asleep.rs TAKES	plumbing	how long pai-hear has to say that it took the sound; past it the ears go on without
+name/beside.rs AGAIN	plumbing	how long after its end the pair is started again, the first time; the ear hears meanwhile
+name/beside.rs AT_MOST	plumbing	the longest wait before the pair is started again, so that one that keeps ending costs nothing
+name/beside.rs COOL_C	safety	the board this cool again: the pair hears again
+name/beside.rs HOT_C	safety	the board this warm: the pair rests and the ear hears alone (the lamp stops for heat well above it)
+name/beside.rs LONGEST	plumbing	the longest header or payload read from the pipe; a block of 20 ms has 640 bytes
+name/beside.rs LOOKS_AT_LEAST	plumbing	with no sound, how often the ear looks whether the pair still runs
+name/beside.rs MINUTE	plumbing	how often the pair writes its counts into the journal
+name/beside.rs NICER	plumbing	how much lower than the ear its pair runs, on the two cores they share
+name/beside.rs RAN	plumbing	a pair that ran this long is started again as if for the first time
+name/beside.rs READS_AT_LEAST	plumbing	with no sound, how often the pair reads what the lamp is at
+name/beside.rs REFUSED	plumbing	the exit code of a pair whose files can not be used: said once, not started again
+name/beside.rs TAIL_US	plumbing	how long after its own voice the pair still hears the sound kept for speaking over it, for a word begun in it; written down only
+name/beside.rs WAITING	plumbing	blocks of sound that may wait for the pair, two seconds; more is lost to it alone
+name/beside.rs WARMTH_LASTS_US	safety	what was said of the board counts as long as its topic says; older, nobody knows, and the pair rests
+name/engine.rs LEAD	plumbing	the silence the small model has heard before any sound; its scores begin from there
+name/engine.rs THREADS	plumbing	cores the larger model reckons on, one for each of the name's two
 name/main.rs CHECKED	plumbing	what `pai-name check` prints, a tool: the score every count of the model so far is by
+name/pair.rs AGAIN	plumbing	the models' own recipe: steps from one question to the next while a word is open
+name/pair.rs NAMED	plumbing	the models' own recipe: how long after the name an order is written down as said to it
+name/pair.rs REST	plumbing	the models' own recipe: a word heard is not told again for two seconds
+name/pair.rs SEEN	plumbing	the larger model's input, two seconds of sound
+name/pair.rs START	plumbing	the models' own recipe: steps from a word's opening to the first question
+name/pair.rs STAY	plumbing	the models' own recipe: steps a word stays open after the small model last heard it
+name/pair.rs STEP	plumbing	the small model's input, 80 ms of sound
+name/pinned.rs FILES	plumbing	the pair's three files, by name, size and SHA-256

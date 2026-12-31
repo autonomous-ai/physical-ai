@@ -63,9 +63,13 @@ import argparse
 import json
 import re
 import sys
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # before Python 3.11, where the developer kit's own tests run this too
+    import tomli as tomllib
 
 # Bus calls: method or path -> (kind, index of the name argument).
 TOPIC_CALLS = {
@@ -173,6 +177,29 @@ def strip_comments(text: str) -> str:
 TEST_ATTR = re.compile(r"#\[cfg\((test|all\(test[^\]]*\))\)\]")
 
 
+# A field of a struct, or of a value: it ends at its comma.
+FIELD = re.compile(r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?\w+\s*(?::(?!:)|,)")
+
+
+def field_end(text: str, at: int, partner: dict[int, int]) -> int:
+    """Where the field that begins at `at` ends: its comma, or the last character before what holds it closes."""
+    angles = 0
+    while at < len(text):
+        c = text[at]
+        if c in OPENS:
+            at = partner.get(at, at)
+        elif c in ")]}":
+            return at - 1
+        elif c == "<":
+            angles += 1
+        elif c == ">" and text[at - 1] not in "-=":
+            angles = max(0, angles - 1)
+        elif c == "," and not angles:
+            return at
+        at += 1
+    return at - 1
+
+
 def strip_tests(text: str) -> str:
     """The text with every `#[cfg(test)]` item blanked (kept as newlines,
     so line numbers stay right)."""
@@ -188,7 +215,9 @@ def strip_tests(text: str) -> str:
         semi = out.find(";", m.end())
         if brace < 0 and semi < 0:
             return out
-        if brace < 0 or (0 <= semi < brace):
+        if FIELD.match(out, m.end()):
+            end = field_end(out, m.end(), partner)
+        elif brace < 0 or (0 <= semi < brace):
             end = semi
         else:
             end = partner.get(brace, -1)

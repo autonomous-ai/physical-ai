@@ -19,7 +19,7 @@ fn pose(head_pitch: f64, head_roll: f64) -> BodyOffsets {
 
 /// The startle as Expression reads it: from its skill's own file (#2822).
 fn glance() -> Behaviour {
-    startle::parse(include_str!("../../../../../skills/startle/skill.toml")).unwrap()
+    startle::parse(startle::MOVE).unwrap()
 }
 
 /// The glance the catalogues carried before #2822, frame for frame.
@@ -258,7 +258,7 @@ fn with_no_body_it_still_starts_at_a_sound_once() {
 }
 
 #[test]
-fn without_the_skills_startle_nothing_glances() {
+fn without_its_start_nothing_glances() {
     let mut with = Lamp::new(false, Voice::Resting);
     with.sound(500_000, true);
     assert!(with.watch(500_000, 2_200_000).is_empty());
@@ -284,12 +284,12 @@ fn a_glance_that_moves_the_body_or_lasts_or_repeats_is_refused() {
 }
 
 #[test]
-fn the_startle_skills_file_is_the_glance_the_catalogues_had() {
+fn its_file_is_the_glance_the_catalogues_had() {
     assert_eq!(glance(), catalogues_glance_before());
 }
 
 #[test]
-fn the_product_asks_for_the_skills_glance() {
+fn the_product_asks_for_the_glance() {
     let product = include_str!("../../../../deploy/product/settings/expression.json");
     let mut lamp = Lamp::with(catalogue_from(product, true), Voice::Resting);
     lamp.step(1_000_000);
@@ -316,10 +316,7 @@ fn a_catalogues_own_sudden_clip_is_never_played() {
             .iter()
             .all(|clip| clip.trigger != Trigger::Sudden)
     );
-    assert_eq!(
-        unread,
-        [format!("behaviours[{at}] (the startle is its skill's)")]
-    );
+    assert_eq!(unread, [format!("behaviours[{at}] (the start is its own)")]);
     let mut lamp = Lamp::with(catalogue_from(&written.to_string(), false), Voice::Resting);
     lamp.sound(500_000, true);
     assert!(lamp.watch(500_000, 2_200_000).is_empty());
@@ -340,11 +337,10 @@ fn a_catalogues_own_sudden_clip_is_never_played() {
     }
 }
 
-/// A skill file without `[startle]`, or with a startle that moves the
-/// body, is no startle.
+/// A file without `[startle]`, or with one that moves the body, is no start.
 #[test]
-fn a_skill_file_without_a_bounded_startle_is_refused() {
-    let file = include_str!("../../../../../skills/startle/skill.toml");
+fn a_file_without_a_bounded_start_is_refused() {
+    let file = startle::MOVE;
     let cut = file.find("[startle]").unwrap();
     assert!(startle::parse(&file[..cut]).is_err());
     assert!(startle::parse(&file.replacen("shoulder = 0.0", "shoulder = 0.1", 2)).is_err());

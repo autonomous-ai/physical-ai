@@ -1,10 +1,30 @@
-# pai architecture
+# Lamp architecture
+
+> Historical snapshot. For the split of the old voice into sound, hearing and speech, see [Hearing and speaking](hear-and-speak.md).
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
-**The system as it runs, as of 20 Dec 2026** (`main` at `5da98f0fda`; the candidate for Monday 21 Dec's decision is build 22656). Each section below gives the date its own figures were taken.
+## Software V3
 
-This is the map: what the parts are, how they talk, and where each one's own document is. It's kept up to date (see [Keeping this document current](#keeping-this-document-current)). The October design record, from before the second voice route, skills, tasks, setup, updates and the core loop, is [architecture-2026-10.md](architecture-2026-10.md). The core loop has its own document, [core-loop.md](core-loop.md), with the terms, the target and the rules each step is judged by.
+For current voice services use the [voice path](voice-path.md) and the [program index](programs/README.md). The name `pai-voice` in an older diagram covers several different jobs today.
+
+```mermaid
+flowchart LR
+    S["pai-sound"] -->|mic2/audio| H["pai-hear"]
+    H -->|hearing/line| M["pai-mind"]
+    M -->|call/verdict| H
+    M -->|speak/say| P["pai-speak"]
+    P -->|speaker/play| S
+    S -->|speaker/played| P
+    G["pai-gate"] -->|gate/senses| S
+    G -->|gate/may_say| P
+```
+
+The diagram follows one spoken reply. [`pai-name`](programs/pai-name.md) detects a call, [`pai-stop`](programs/pai-stop.md) detects a possible interruption, and [`pai-thought`](programs/pai-thought.md) works from the shared account of the room. See [how to try Software V3](brain-v3-start.md).
+
+## Software V2 and the first Brain v3 builds
+
+The rest of this map describes the customer software at `main` revision `5da98f0fda` on 20 December 2026, with dated notes from the first Brain v3 builds. Its service lists, paths and diagrams belong to those releases. See also the [October architecture](architecture-2026-10.md) and the [core loop](core-loop.md).
 
 ## Start here
 
@@ -31,7 +51,7 @@ pai is the software of a desk lamp that moves, listens, sees and talks. The lamp
 | 14 | [Health, crash reports and the self-test](#health-crash-reports-and-the-self-test) | how the lamp tells how it is |
 | — | [Glossary](#glossary) | every word a newcomer meets |
 
-In the diagrams, a solid line or box is how the product runs on `main` today. A dashed one is merged with its switch off, or not built, and says so.
+In the diagrams below, a solid line or box shows the product at that revision. A dashed one is merged with its switch off, or not built, and says so.
 
 ## The lamp in one picture
 
@@ -121,6 +141,8 @@ The talk (`pai-mind`) and the thinking (`pai-thought`) can both speak, act and s
 | who is there, looks, comes, stirs | **the world** (`pai-world`) | |
 
 ## Brain v3, as it is built (first/brain-v3)
+
+> These are the December 20–24 designs. For the current owners of microphone input, recognition, replies and playback, see [Software V3](#software-v3).
 
 **Built on the branch `first/brain-v3`, in pull requests that merge themselves once ready, green and read at their head. As of 24 Dec 2026, 02:45, with groups 1 to 4 (#12798, #12801).** None of it is in the product, and it does not change `main`. The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.77 on the branch; numbers to 0.105 given), the 17:00 layout topic by topic, with each number and writer, is [brain-v3-layout.md](brain-v3-layout.md), and the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch and what is still in a pull request. The rest of this page is the product as it runs.
 
@@ -248,7 +270,7 @@ flowchart TB
         deciding["WORLD AND DECIDING<br/>pai-thought · pai-act<br/>pai-world"]
         acting["ACTING<br/>pai-voice · pai-phonon · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
-        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge<br/>systemd keeps them all: pai.target"]
+        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest<br/>pai-control · pai-bridge<br/>systemd keeps them all: pai.target"]
     end
     relay(["The company relay<br/>speech-to-text · chat · speech · Jev"])
     broker(["The company broker<br/>and the phone app"])
@@ -321,7 +343,6 @@ flowchart TB
 | lamp-update (+ apply, back, and region with its path unit) | over-the-air updates: signed builds from a channel, a switch that can go back, the region's servers | [updates.md](updates.md), [install.md](install.md) |
 | pai-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
 | keeper (systemd, and the keeper crate's code) | how the parts are started, watched, paused and stopped as one. A product lamp runs no keeper program: systemd does it with `pai.target` and the pai slices, and the restart units `pai-keeper-restart.*` are left out of the install (#2193). The app's restart and shutdown go to setup's change helper, which answers with the keeper crate's code | [keeper.md](keeper.md) |
-| pai-records (+ timer) | keeps the lamp's own records within a bound | [records.md](records.md) |
 | pai-selftest (+ timer) | a passive check five minutes after start and every six hours | [selftest.md](selftest.md) |
 | pai-control | the developer door: paired computers, grants and leases | [control.md](control.md), [develop.md](develop.md) |
 | pai-bridge | the developer bridge for the PhysicalAI SDK, on after setup unless the owner turns the developer setting off in the app or CLI | [control.md](control.md) |
@@ -408,6 +429,8 @@ flowchart LR
 The product runs the **second route** (`PAI_VOICE_ROUTE=second`). Speech-to-text (Deepgram `nova-3-general`), the chat (DeepSeek `deepseek-flash`, with thinking off) and speech (ElevenLabs `eleven_v4_turbo`, in the voice Piper by default for English since 23 Dec 2026, #12794) are reached through the company's relay, which holds the provider accounts; the lamp holds only its own relay key, unless the person gave their own keys ([own-keys.md](own-keys.md)).
 
 ### One voice turn
+
+> This sequence is for Software V2. [Follow a Software V3 answer](voice-path.md).
 
 ```mermaid
 sequenceDiagram
@@ -592,7 +615,7 @@ flowchart LR
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |
 | `ears/classes` (pai-ears, 2 a second) | pai-world (`heard`) | the thinking knows of a laugh and of music |
 | `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (posture), pai-expression, pai-world (`signals.desk`) | a nudge to sit back, and the mind knows how long the person has been at the desk |
-| `air/state` (pai-air) | pai-world | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
+| `air/state` (pai-air) | pai-world | the voice can say what the air is like when asked; Stuffy air is a core skill in the product's install again (the PM, 30 Dec, #13165 c8205931251); Smoky air waits for its measurement |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
 
@@ -760,7 +783,7 @@ flowchart LR
 - **The self-test** ([selftest.md](selftest.md)) runs five minutes after the lamp starts and every six hours after. It checks whether each part works and says pass, fail, not fitted or not checked, each with one plain reason, on `robot/selftest`.
 - **Crash reports:** each part's unit runs `pai-cloud exit-note` when it stops, which records systemd's result: the unit, how it ended, its run time and its restarts.
 - **Reports to the company** ([cloud.md](cloud.md)): pai-cloud sends a health report every 15 minutes, and crash reports, at most 12 an hour, over its broker connection. They hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default; the person's no, in setup or by voice, stops them.
-- **pai-records** ([records.md](records.md)) runs hourly and keeps the voice's session records under 2 GB and 14 days.
+- **pai-records** ([records.md](records.md)), which kept the old voice's session records under 2 GB and 14 days, left with that voice on 26 December 2026. Sessions already on a lamp stay where they are.
 
 ## How quality is measured
 
@@ -813,7 +836,7 @@ flowchart LR
 | **the relay** | The company's server between the lamp and its cloud models (Deepgram, DeepSeek, ElevenLabs, Jev). It holds the provider accounts; the lamp holds only its own relay key. |
 | **A/B** | Some parts of a lamp running a pull request's build and switches, to compare with the product. The core loop's A/B ran on one lamp in early December. |
 | **builder** | An agent session that builds pai, with a role file in `team/builders/`. |
-| **pai-voice** | The voice program. The signed update channel keeps the name `lamp-voice`. |
+| **pai-voice** | The Software V2 voice program, called `lamp-voice` on its signed update channel. [Software V3 service map](voice-path.md). |
 | **READ-OK** | A reader's sign-off on a pull request: a comment whose first line is `READ-OK <sha>` for the head it read. The reader is never the builder, and one such READ-OK at the head is enough. `HOLD <sha>` is the opposite. |
 | **ROW** | A lamp row: the builder's proof on a real lamp before the train, a comment `ROW #<pull request> <sha> on lamp-xxxx build N: PASS …` with the journal lines that show the behaviour. A docs, tests or switched-off change needs none, and a reader writes "no row needed". |
 | **train** | A batch of ready pull requests that the train bot rebase-merges onto `main` after one ARM64 run. |
@@ -977,5 +1000,5 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `voice/state` | voice | control, expression, mood, onboarding, policy, skills, update, update_hermes, world | kept value |
 | `voice/timing` | voice | — | kept value |
 | `voice/turn` | — | eyes_presence, world | events |
-| `voice/turn_record` | — | control | — |
+| `voice/turn_record` | — | — | retired |
 | `world/state` | lamp_world | — | kept value |

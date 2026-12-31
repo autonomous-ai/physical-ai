@@ -40,6 +40,9 @@ pub struct Knobs {
     /// So many `DELETE /api/sessions/{id}` are refused: the turn still
     /// holds its session.
     pub deletes_refused: u32,
+    /// A run's turn holds its session until the run ends (as Hermes'
+    /// turn lease does): its `DELETE` is refused while it is not ended.
+    pub turn_holds_lease: bool,
 }
 
 /// One request as the server read it.
@@ -556,8 +559,14 @@ fn serve(inner: &Inner, mut stream: TcpStream, generation: u64) {
         }
         ("DELETE", ["api", "sessions", id]) => {
             let mut st = inner.lock();
-            if st.sessions.contains_key(*id) && st.knobs.deletes_refused > 0 {
-                st.knobs.deletes_refused -= 1;
+            let leased = st.knobs.turn_holds_lease
+                && st.runs.iter().any(|r| {
+                    r.session_id == *id && !super::runs::TERMINAL.contains(&r.status.as_str())
+                });
+            if st.sessions.contains_key(*id) && (leased || st.knobs.deletes_refused > 0) {
+                if !leased {
+                    st.knobs.deletes_refused -= 1;
+                }
                 drop(st);
                 reply(
                     &mut stream,

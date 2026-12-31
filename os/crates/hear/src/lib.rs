@@ -2,6 +2,7 @@
 //! drops or changes one.
 mod address;
 pub mod again;
+pub mod asleep;
 pub mod care;
 pub mod ear;
 pub mod line;

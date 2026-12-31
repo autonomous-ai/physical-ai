@@ -103,11 +103,13 @@ mod tests {
                     at_unix_ms: NOW - 16 * 3_600_000,
                     heard: "I see the \"dentist\" tomorrow".into(),
                     said: "Good luck!".into(),
+                    left: false,
                 },
                 LastLine {
                     at_unix_ms: NOW - 2_000,
                     heard: "Hello".into(),
                     said: String::new(),
+                    left: false,
                 },
             ],
             ..MemoryOfPerson::default()
@@ -136,6 +138,35 @@ mod tests {
         let other = all(json!([person("f1", Some(ANA), 4, None)]), false).remove(0);
         assert!(other.starts_with("In view (f1): Ana, somebody you know, for 4 s.\nThe last"));
         assert!(!other.contains("likes tea"));
+    }
+
+    /// What they left there isn't brought up as they come back (contract 0.527), and the time told is that of what is.
+    #[test]
+    fn what_they_left_there_is_not_told_as_they_come_back() {
+        let zone = LocalTime::zone("UTC").unwrap();
+        let line = |hours: u64, heard: &str, left: bool| LastLine {
+            at_unix_ms: NOW - hours * 3_600_000,
+            heard: heard.into(),
+            said: "And?".into(),
+            left,
+        };
+        let told = |last: Vec<LastLine>| {
+            let of = MemoryOfPerson {
+                last,
+                ..MemoryOfPerson::default()
+            };
+            last_told(&of, 4, &zone, NOW)
+        };
+        let some = told(vec![
+            line(3, "the interview", true),
+            line(2, "the rain", false),
+        ]);
+        assert!(
+            some.contains("was 2 h ago") && some.contains("the rain"),
+            "{some}"
+        );
+        assert!(!some.contains("interview"), "{some}");
+        assert_eq!(told(vec![line(3, "the interview", true)]), "");
     }
 
     #[test]

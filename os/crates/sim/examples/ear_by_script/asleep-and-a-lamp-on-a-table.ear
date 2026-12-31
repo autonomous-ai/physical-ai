@@ -1,0 +1,12 @@
+# Others talk of a lamp, and it sounded like its name: a name read as a word in a sentence wakes nobody.
+asleep
+wait 500
+sounds 0.97
+wait 200
+line a
+grows 200 And the lamp on the table is broken again I think
+wait 400
+over And the lamp on the table is broken again I think.
+wait 2500
+expect awake no
+expect name-read no

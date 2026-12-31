@@ -87,7 +87,8 @@ pub struct Local {
     exchanges: bool,
     /// With `exchanges`, vectors made and not yet written: a find reads
     /// them and the next keep or exchange writes them in its own
-    /// transaction, so a find never commits (each commit is a full sync,
+    /// transaction, or the idle look when nobody asks ([`Semantic::idle`]),
+    /// so a find never commits (each commit is a full sync,
     /// and with exchanges a line is made every turn).
     held: Vec<Made>,
     /// A byte comes when the embedding thread has nothing left to do
@@ -124,6 +125,12 @@ impl Local {
             })
             .ok()
             .unzip();
+        // The first quiet look comes at the start, not after a find: lines a
+        // store has without a vector (an older build's held ones, lost at its
+        // stop) are made before anybody asks by meaning.
+        if let Some(mut rests) = rests.as_ref() {
+            let _ = rests.write(&[1]);
+        }
         // Ends when `Local` (the queue's only sender) is dropped.
         std::thread::spawn(move || {
             let mut next = waiting.recv().ok();
@@ -183,7 +190,8 @@ impl Local {
 
     /// Writes the vectors the embedding thread made, each only while its
     /// row still holds the words it was made from: a row forgotten
-    /// meanwhile, or its id taken again, gets none.
+    /// meanwhile, or its id taken again, gets none. Where the write fails
+    /// all of it is held for the next one, and no write is left begun.
     pub(crate) fn settle(&mut self, db: &Connection) -> Result<()> {
         let mut made = std::mem::take(&mut self.held);
         made.extend(self.made.try_iter());
@@ -193,29 +201,43 @@ impl Local {
         // One write for them all: each commit is a sync on the lamp's
         // storage. A savepoint, so it also runs inside a keep's own
         // transaction.
-        db.execute_batch("SAVEPOINT semantic_settle")?;
+        let alone = db.is_autocommit();
         let written = (|| -> Result<()> {
-            for (rid, text, vector) in made {
-                self.pending.remove(&rid);
-                // One whose embedding failed is queued again by a later find.
+            db.execute_batch("SAVEPOINT semantic_settle")?;
+            for (rid, text, vector) in &made {
                 let Some(vector) = vector else {
-                    self.failed.insert(rid);
                     continue;
                 };
-                self.failed.remove(&rid);
                 let blob: Vec<u8> = vector.iter().flat_map(|x| x.to_le_bytes()).collect();
                 db.execute(
                     "INSERT OR REPLACE INTO semantic_vectors(rid,model,vector) SELECT ?1,?2,?3 WHERE EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND (text=?4 OR (kind='exchange' AND heard=?4)))",
                     params![rid, self.model, blob, text],
                 )?;
             }
+            db.execute_batch("RELEASE semantic_settle")?;
             Ok(())
         })();
         if written.is_err() {
-            let _ = db.execute_batch("ROLLBACK TO semantic_settle");
+            // On its own the release is the commit, and one that fails leaves the write open.
+            let _ = db.execute_batch(if alone {
+                "ROLLBACK"
+            } else {
+                "ROLLBACK TO semantic_settle; RELEASE semantic_settle"
+            });
+            self.held = made;
+            self.behind = true;
+            return written;
         }
-        db.execute_batch("RELEASE semantic_settle")?;
-        written
+        for (rid, _, vector) in made {
+            self.pending.remove(&rid);
+            // One whose embedding failed is queued again by a later find.
+            if vector.is_some() {
+                self.failed.remove(&rid);
+            } else {
+                self.failed.insert(rid);
+            }
+        }
+        Ok(())
     }
 
     /// What the embedding thread made, held for the next write; one whose
@@ -419,8 +441,10 @@ impl Semantic for Local {
         self.rested.as_ref().map(AsFd::as_fd)
     }
 
-    /// While lines are missing, what was made is written and the queue filled
-    /// again. With none missing, the line of a turn stays held, as ever.
+    /// What was made is written, the line of a turn too: held, it would be
+    /// lost at a stop before the next write, and the store would find by
+    /// meaning after a restart less than it did before. While lines are
+    /// missing, the queue is filled again.
     fn idle(&mut self, db: &Connection, scopes: &[Person]) -> Result<()> {
         if let Some(mut rested) = self.rested.take() {
             let mut bytes = [0; 64];
@@ -435,10 +459,11 @@ impl Semantic for Local {
                 self.rested = Some(rested);
             }
         }
+        // Nobody waits on this write, as one would on a find's.
+        self.settle(db)?;
         if !self.behind {
             return Ok(());
         }
-        self.settle(db)?;
         // Those on their way are written at a later look, not left for the next line said.
         self.behind = !self.pending.is_empty();
         for scope in scopes {
@@ -499,7 +524,7 @@ impl Local {
             Some(within) => match self.vector_within(query, within)? {
                 Some(asked) => asked,
                 None => {
-                    self.take_made(db)?;
+                    self.take_made(db);
                     let missing = self.missing(db, person, FILL_PER_FIND, true)?;
                     self.fill(&missing);
                     return Ok(None);
@@ -510,13 +535,13 @@ impl Local {
             .map(Some)
     }
 
-    /// What was made since the last find.
-    fn take_made(&mut self, db: &Connection) -> Result<()> {
+    /// What was made since the last find. A write that fails is made again
+    /// later, and the find answers from the vectors there are.
+    fn take_made(&mut self, db: &Connection) {
         if self.exchanges {
             self.hold();
-            Ok(())
-        } else {
-            self.settle(db)
+        } else if let Err(error) = self.settle(db) {
+            eprintln!("pai-memory: lines made findable not written yet: {error}");
         }
     }
 
@@ -553,7 +578,7 @@ impl Local {
         k: usize,
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
-        self.take_made(db)?;
+        self.take_made(db);
         let asked = Question::new(asked);
         // ponytail: every vector of one scope compared, none left out: a
         // lamp's year is some ten thousand lines. An ANN index only if a

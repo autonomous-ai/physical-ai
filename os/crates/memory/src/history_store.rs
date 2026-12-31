@@ -156,6 +156,24 @@ impl Days {
     }
 }
 
+impl Days {
+    /// They left there what the lamp asked them in the exchange `number` of the time `at`. One that is gone, whose time is
+    /// another's or that isn't `speaker`'s stays as it is. Whether it has the mark now.
+    pub fn left_there(&mut self, speaker: &str, number: u64, at: u64) -> Result<bool> {
+        if !pai_msgs::known::is_person_id(speaker) {
+            return Err(crate::nightly::bad(
+                "a speaker is the id of one person the eyes know",
+            ));
+        }
+        // In one statement, so that no forget comes between the look and the mark.
+        let marked = self.db.execute(
+            "INSERT OR REPLACE INTO left_there(rid) SELECT e.rid FROM entries e WHERE e.rid=?1 AND e.at_unix_ms=?2 AND e.kind='exchange' AND e.active=1 AND (e.person=?3 OR (e.person=?4 AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?3)))",
+            params![number, at, speaker, Person::EVERYONE],
+        )?;
+        Ok(marked == 1)
+    }
+}
+
 /// The exchanges of who is `?1` after the number `?2`.
 const SAID_BY: &str = "SELECT rid,at_unix_ms,heard,said FROM entries WHERE kind='exchange' AND person=?1 AND rid>?2 UNION ALL SELECT e.rid,e.at_unix_ms,e.heard,e.said FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND s.rid>?2 AND e.kind='exchange' AND e.person!=?1";
 
@@ -340,7 +358,8 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// What was looked up for a line stands with it, is found by its own words, and goes with it.
+    /// What was looked up for a line stands with it, is found by its own words, and goes with it, or by
+    /// itself when only it names what is forgotten.
     #[test]
     fn what_was_found_stands_with_the_line_it_was_asked_in() {
         let dir = dir("found");
@@ -383,11 +402,27 @@ mod tests {
             format!("On Fridays until nine. It costs ten. {extra}")
         );
         let gone = ask(&mut store, json!({"op":"forget_about","about":[["nine"]]}));
+        assert_eq!(
+            (&gone["removed"], &gone["kept_lines"]),
+            (&json!(0), &json!(1)),
+            "{gone}"
+        );
+        let told = ask(&mut store, json!({"op":"recall","query":"nine"}));
+        assert_eq!(told["entries"], json!([]), "{told}");
+        // What was found and said back goes; the line it was asked in names none of it, and stays.
+        let told = ask(&mut store, json!({"op":"recall","query":"museum"}));
+        let entries = told["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{told}");
+        assert_eq!(entries[0]["heard"], "is the museum open?", "{told}");
+        assert_eq!(entries[0]["said"], "", "{told}");
+        assert!(entries[0]["found"].is_null(), "{told}");
+        let gone = ask(
+            &mut store,
+            json!({"op":"forget_about","about":[["museum"]]}),
+        );
         assert_eq!(gone["removed"], 1, "{gone}");
-        for words in ["museum", "nine"] {
-            let told = ask(&mut store, json!({"op":"recall","query":words}));
-            assert_eq!(told["entries"], json!([]), "{words}: {told}");
-        }
+        let told = ask(&mut store, json!({"op":"recall","query":"museum"}));
+        assert_eq!(told["entries"], json!([]), "{told}");
         drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

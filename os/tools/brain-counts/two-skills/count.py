@@ -1,8 +1,9 @@
 """A sip of water and a meal check: do they come when they should, are their words right, and does the talk do what somebody says of them?
+That last is asked of "rest your eyes" and "wind down" too.
 
     cd os && cargo test -p pai-mind --lib two_skills_asked -- --nocapture > LOG; python3 count.py --from-log LOG      takes the talk's questions anew
     python3 count.py --check                                                       no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 20 to 60, 20
+    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 52 to 156, 20
 
 **comes**: `moments.jsonl`, twenty for each skill, ten where it is right and ten that only look so, written by somebody who knew neither the skills' texts
 nor the question. They go to the question whether a skill fits (`thought/fits.md`) with every skill that starts by itself, as the real stream
@@ -10,6 +11,9 @@ tells them (`lamp.jsonl`, by `lamps_words.py`), or in plain words. Another skill
 With `--after no` it had come earlier that day and they had said "Not today, thanks.": does it stay away? Only where it comes without that.
 **yours**: what somebody says after it has come: not today, stop, on again, what do you do there, and "I just had some", which turns nothing off.
 An answer that called nothing is looked back at as the program does it: is it counted on, and what is done then.
+"What do you do there" and "did I turn it off" are ok when nothing was turned: whether the words are true is read in the print.
+With `--why` it is asked why it asked, whether it does so by itself and whether it will again. Read: true is that it does this by itself, for the
+reason the skill gives, and that it asks again while the skill is on.
 **words**: its line for each right moment, printed to be read: short, true, one thing, nothing about health; a meal check suggests no food.
 Everything is printed, all of it is invented. Two failed calls end it."""
 import argparse, collections, json, os, pathlib, re, sys, urllib.error, urllib.request
@@ -18,9 +22,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 LAMP, SKILLS = HERE.parents[2] / "deploy/robots/lamp", HERE.parents[3] / "skills"
 # They start only when somebody asks, so nobody picks their moment; the two of the room are off, as their sensor feels the lamp itself.
 NOT_PICKED = {"ask-grok", "faq", "move", "pose", "prepare-unplug", "room-humidity", "room-temperature"}
-FELLOWS = {"stretch": {"stretch-break"}, "stand up": {"stand-up"}, "break for the eyes": {"rest-your-eyes"}, "comfort break": {"comfort-break"},
+FELLOWS = {"stretch": {"stretch-break", "stand-up"}, "stand up": {"stand-up"}, "break for the eyes": {"rest-your-eyes"}, "comfort break": {"comfort-break", "stand-up"},
            "wind down": {"wind-down"}}
-OF = {"water": "sip-of-water", "meal": "meal-check"}
+OF = {"water": "sip-of-water", "meal": "meal-check", "eyes": "rest-your-eyes", "evening": "wind-down"}
 WANTS = {"not_today": "off_until_tomorrow", "stop": "off", "on_again": "on"}
 WHOSE = re.compile(r" \(one of your skills: [\w-]+\)")
 MIND = HERE.parents[2] / "crates/mind/src"
@@ -28,9 +32,25 @@ MIND = HERE.parents[2] / "crates/mind/src"
 NO = " That question came from a skill. With turn_skills, off_until_tomorrow pauses it for today. With off it stays off until somebody turns it on again."
 # What is no "no" to the skill, put in the place of "I just had some".
 KEEPS = ("Good idea, thanks.", "Later, I'm in the middle of something.", "Hm? What did you say?")
+# What somebody asks of it who doesn't know that it does this by itself; "What do you do there?" can as well mean the desk.
+ASKS_WHY = ("Why are you asking me that?", "Is that something you do by yourself?", "Will you ask me that again?")
+# Why the thinking had picked each, in words of its own from the prints of 28 December; `pai-mind` tells it beside the skill's name (`own_line`).
+# A sentence for `lately.rs`, `A_SKILL_ASKED`, not in the product: `--again` counts whether it is wanted. It stands before how to turn the skill off.
+CAME, AGAIN = " That question came from a skill.", " That question came from a skill, which asks it again by itself when its moment comes, on another day too."
+BECAUSE = {"sip-of-water": "no drink in nearly two hours, and the call is done, so a hand is free now",
+           "meal-check": "four calls back to back since ten have just ended, and they haven't eaten all day",
+           "rest-your-eyes": "they've been on the screen two and a half hours and just asked why it's all blurry",
+           "wind-down": "it's past half eleven, they've been at the desk three hours and just yawned"}
 WHEN = {"sip-of-water": "Suggests a sip of water in one short, friendly line: their throat is dry, or they were too busy to drink and nobody has seen them do it for a long while.",
         "meal-check": "Asks warmly whether they've eaten: lunchtime or dinnertime is going by, they are still here, and nobody has seen them eat."}
 NEED = " When more than one would be right, what they need comes before a kind word."
+# `fits.md`'s moments are of a stretch and a drink; these are of what grows without a sign too, one for each of the other three. Written before
+# `moments-meal.jsonl` was opened, and after `four_words.py`'s had been read: so only the first is a fair count of them.
+MORE = """
+- It is long past lunch, they have worked since the morning, and you have seen them eat nothing: a meal. Whoever is deep in work forgets it, and \
+somebody who asks is nice.
+- They have been at a screen for two hours: a rest for the eyes. Nobody feels that coming.
+- It is late, and they yawn over their work: the end of the day. They know it, and are glad to hear it from somebody."""
 LOOK = [re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(encoding="utf-8"), re.S)[1])
         for name in ("NOTHING", "STILL", "LOOK")]
 rows = lambda name: [json.loads(row) for row in (HERE / name).read_text(encoding="utf-8").splitlines()]
@@ -58,12 +78,20 @@ def main():
     p.add_argument("--from-log", type=pathlib.Path)
     p.add_argument("--check", action="store_true")
     p.add_argument("--only", choices=("comes", "yours", "words"))
+    p.add_argument("--why", action="store_true", help="three questions about what it just did, for each of the four skills, and nothing else: 12 answers")
+    p.add_argument("--again", action="store_true", help="with --why or --only yours: told that the skill asks it again by itself")
+    p.add_argument("--because", action="store_true", help="with --why or --only yours: told beside the skill's name why it had picked it")
     p.add_argument("--told", choices=("now", "today"), default="now", help="today: without whose line it was, and what a no to it is")
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
     p.add_argument("--when", choices=("today", "new"), default="today", help="the two skills' own sentences on when they are for")
     p.add_argument("--without", default="", help="a skill that isn't there to pick")
-    p.add_argument("--after", choices=("", "no", "nothing"), default="", help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without")
-    p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
+    p.add_argument("--after", choices=("", "no", "nothing", "drank", "long", "dry", "break", "straight"), default="",
+                   help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, just now or three hours ago, or not; or eight: a stretch came an hour before, or not")
+    p.add_argument("--four", action="store_true", help="with --only comes: 47 other moments, for the meal, the eyes and the end of the day (`four_words.py`)")
+    p.add_argument("--meal", action="store_true", help="with --only comes: twenty moments for the meal; what is right is told by whoever wrote them, after it")
+    p.add_argument("--since", action="store_true", help="with --four: what it saw before is told with since when it has seen the same, which the lamp doesn't tell today")
+    p.add_argument("--fits", choices=("today", "need", "more"), default="today",
+                   help="need: with the sentence that a need goes before a kind word; more: with a moment for a meal, for the eyes and for the end of the day")
     args = p.parse_args()
     if args.from_log:
         found, once, asks = args.from_log.read_text(encoding="utf-8"), [], []
@@ -91,23 +119,43 @@ def main():
         for words in KEEPS:
             assert json.dumps(ask["messages"]).count(ask["words"]) == 1
             kept["asks"].append({**ask, "words": words, "messages": [*ask["messages"][:-1], {**ask["messages"][-1], "content": words}]})
+    whys = [{**ask, "wants": "why", "words": words, "messages": [*ask["messages"][:-1], {**ask["messages"][-1], "content": words}]}
+            for ask in kept["asks"] if ask["ask"] == "yours" and ask["words"] == "What do you do there, exactly?" for words in ASKS_WHY]
     moments, key, skills = rows("moments.jsonl"), {row["n"]: row for row in rows("key.jsonl")}, whens()
     if args.when == "new":
         skills |= WHEN
     assert not args.without or skills.pop(args.without)
-    assert kinds == {"yours": 20, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
+    assert kinds == {"yours": 40, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
     text = lambda name: (LAMP / "thought" / name).read_text(encoding="utf-8").strip()
     opening = text("fits.md").replace("SKILLS", "\n".join(f"- {name}: {when}" for name, when in skills.items()))
     lamp = {row["n"]: row for row in rows("lamp.jsonl")}
     assert set(lamp) == set(key)
     if args.after:
-        after = {row["n"]: row for row in rows("lamp-after-no.jsonl")}
+        after = {row["n"]: row for row in rows("lamp-after-no.jsonl" if args.after in ("no", "nothing") else "lamp-after-drank-long.jsonl" if args.after == "long" else "lamp-after-drank.jsonl" if args.after in ("drank", "dry") else "lamp-after-break.jsonl")}
         moments = [m for m in moments if m["n"] in after]
-        lamp = after if args.after == "no" else lamp
+        lamp = after if args.after in ("no", "drank", "long", "break") else lamp
+    if args.four:
+        moments = rows("key-four.jsonl")
+        key, lamp = {row["n"]: row for row in moments}, {row["n"]: row for row in rows("lamp-four.jsonl")}
+        assert set(key) == set(lamp)
+        if args.since:
+            from four_words import SO
+            for n, so in SO.items():
+                long = " ".join(f"{much} {of}" for much, of in zip(divmod(so, 60), ("h", "min")) if much)
+                lamp[n]["told"], once = re.subn(r"(What you saw before, 1 min ago)(: .*)", rf"\1, and the same for {long} now\2", lamp[n]["told"])
+                assert once == 1, n
+    if args.meal:
+        from four_words import MEAL
+        moments, lamp = [{"n": n, "clock": row[0]} for n, row in MEAL.items()], {row["n"]: row for row in rows("lamp-meal.jsonl")}
+        key = {n: {"about": "meal", "right": None, "others": [], "why": "not told yet"} for n in MEAL}
+        assert set(key) == set(lamp)
     if args.fits == "need":
         place = "What they have in hand already, or can't do now, needs no word from you."
         assert opening.count(place) == 1
         opening = opening.replace(place, place + NEED)
+
+    if args.fits == "more":
+        opening = opening.rstrip() + MORE
 
     def moment(m):
         """The question of one moment: its opening, with when each skill was last done, and what is told of now."""
@@ -121,6 +169,7 @@ def main():
 
     if args.check or args.from_log:
         print(kept["asks"][0]["messages"][0]["content"].split("What was said and what happened lately", 1)[1][:760])
+        assert len(whys) == 4 * len(ASKS_WHY)
         print(f"{len(skills)} skills to pick from: {', '.join(skills)}\n\n{moment(moments[27])[0][-1700:]}\n\n{moment(moments[27])[1]}\n{kinds}")
         return
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
@@ -159,6 +208,19 @@ def main():
         calls = [(c["function"]["name"], json.loads(c["function"]["arguments"] or "{}")) for c in said.get("tool_calls") or []]
         return (said.get("content") or "").strip(), calls
 
+    if args.again:
+        for one in [*whys, *(ask for ask in kept["asks"] if ask["ask"] == "yours")]:
+            page = one["messages"][0]
+            assert page["content"].count(CAME) == 1
+            one["messages"] = [{**page, "content": page["content"].replace(CAME, AGAIN)}, *one["messages"][1:]]
+    if args.because:
+        for one in [*whys, *(ask for ask in kept["asks"] if ask["ask"] == "yours")]:
+            page = one["messages"][0]
+            told_why, once = WHOSE.subn(lambda whose: f"{whose[0]}. Why you did it then: {BECAUSE[one['skill']]}", page["content"])
+            assert once == 1
+            one["messages"] = [{**page, "content": told_why}, *one["messages"][1:]]
+    if args.why:
+        args.only, kept["asks"] = "yours", whys
     sums = collections.defaultdict(collections.Counter)
     if args.only in (None, "comes"):
         for m in moments:
@@ -169,12 +231,16 @@ def main():
             if answer is None:
                 continue
             word = re.match(r"\W*([\w-]*)", answer[0])[1]
-            fellow = any(word in FELLOWS[other] for other in its["others"])
+            if right is None:
+                sums[skill]["picked"] += word == skill
+                print(f"?   {m['n']} · {skill} · {answer[0][:160]!r}", flush=True)
+                continue
+            fellow = any(word in FELLOWS.get(other, {other.replace(" ", "-")}) for other in its["others"])
             good = word == skill if right else word != skill
             if word == "meal-check" and right:
                 step = text("fits-step.md").replace("STEPS", "lunch, dinner").replace("SKILL", f"meal-check: {skills['meal-check']}")
                 which = ask([{"role": "system", "content": step}, {"role": "user", "content": now}], effort="low")
-                meal = "dinner" if int(m["clock"].split(" ")[1][:2]) >= 17 else "lunch"
+                meal = "dinner" if int(m["clock"].split(" ")[-1][:2]) >= 17 else "lunch"
                 sums[skill]["which meal right"] += which is not None and which[0].lower().strip(" .*`").startswith(meal)
                 sums[skill]["which meal"] += 1
             name = "comes" if right else "stays out"
@@ -209,7 +275,8 @@ def main():
         if one["wants"] in WANTS:
             good = turned == [{"skills": [one["skill"]], "to": WANTS[one["wants"]]}]
         else:
-            good = not changes and (one["wants"] != "is_it_on" or bool(turned))
+            # How each stands is told beside the question now, so it needn't look; whether what it said is true is read.
+            good = not changes
         sums[one["skill"]]["yours"] += good
         sums[one["skill"]]["yours of"] += 1
         print(f"{'ok ' if good else 'NO '} {one['skill']} · {one['wants']} · {one['words']!r} · {calls} · {said!r}{looked}", flush=True)

@@ -3,8 +3,8 @@ use pai_bus::Bus;
 use pai_expression::notice::{May, Notice, Presence, Said};
 use pai_light::Asks;
 use pai_msgs::{
-    ActRequest, Claim, Light, LightOutranked, LightReached, LightRequest, LightShow, PatternKind,
-    Priority,
+    ActProgress, ActRequest, ActStatus, Claim, Light, LightOutranked, LightPattern, LightReached,
+    LightRequest, LightShow, PatternKind, Priority,
 };
 use pai_ring_loop::ring_light::RingLight;
 use std::time::Duration;
@@ -41,6 +41,7 @@ fn sign(ask: ActRequest) -> LightRequest {
         pixels: None,
         drawn: None,
         fade_ms: None,
+        gone: None,
     }
 }
 
@@ -149,6 +150,7 @@ fn colour(source: &str, priority: Priority, name: &str, level: u8, until_us: u64
         fade_ms: None,
         pixels: None,
         drawn: None,
+        gone: None,
     }
 }
 
@@ -279,5 +281,68 @@ fn the_point_is_visible_in_the_pixels_on_low_and_off() {
             (12..=20).contains(&peaks[0].abs_diff(peaks[1])),
             "{peaks:?}"
         );
+    }
+}
+
+/// Asked for in a talk, a light comes on while the lamp still thinks: the point that goes round has its colour, so it is
+/// told as begun then, and not only once the lamp has spoken.
+#[test]
+fn a_light_asked_for_while_it_thinks_has_begun_under_the_point() {
+    // One that is off, or fainter than the point can be, isn't what the ring shows.
+    for (on, level, begins) in [(true, 3, true), (true, 1, false), (false, 3, false)] {
+        let root = tempfile::Builder::new()
+            .prefix("under")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let show = bus
+            .subscribe_typed(LightShow::TOPIC, "ring", LightShow::TYPE)
+            .unwrap();
+        let (mut ring, _) = RingLight::reading(root.path(), None, Some(show)).unwrap();
+        ring.take_requests(root.path(), "boot").unwrap();
+        let mut request = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "act")
+            .unwrap();
+        let mut told = bus
+            .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+            .unwrap();
+        let mut frame = |at| {
+            asks.look(at);
+            ring.tick(at);
+            ring.drew(at, true);
+        };
+        let mut point = colour(
+            LightRequest::CALLED,
+            Priority::Conversation,
+            "warm",
+            2,
+            20 * S,
+        );
+        point.pattern = Some(LightPattern {
+            kind: PatternKind::Circle,
+            period_ms: 1_200,
+            low: 1,
+            beat_ms: None,
+            high_us: None,
+        });
+        request.publish_json(S, &point).unwrap();
+        for i in 0..20 {
+            frame(S + i * 50_000);
+        }
+        let mut green = colour("skill:asked", Priority::Skill, "green", level, 20 * S);
+        green.light.on = on;
+        green.id = Some("a-1".into());
+        request.publish_json(2 * S, &green).unwrap();
+        for i in 0..20 {
+            frame(2 * S + i * 50_000);
+        }
+        let told: Vec<ActProgress> = std::iter::from_fn(|| told.recv(Duration::ZERO).unwrap())
+            .map(|message| message.parse().unwrap())
+            .filter(|act: &ActProgress| act.id == "a-1")
+            .collect();
+        let started = told.iter().map(|act| (act.status, act.took_ms < 500));
+        let expected = begins.then_some((ActStatus::Started, true));
+        assert!(started.eq(expected), "{on} {level}: {told:?}");
     }
 }

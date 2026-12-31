@@ -5,9 +5,9 @@
 //! never guesses it.
 //!
 //! - `usage_reports`: `pai-cloud`'s kept `reports/state`.
-//! - `settings`: the volume (`speaker/volume`, `pai-voice`), the language and the voice
+//! - `settings`: the volume (`speaker/volume`, `pai-sound`), the language and the voice
 //!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
-//!   looking (`consent/state`, `pai-voice`), each as what it allows.
+//!   looking (`consent/state`, `pai-setup-settings`), each as what it allows.
 //! - `yourself` ([`runs_on`]): the model that answers this talk, which the mind knows itself, and the
 //!   agent its longer work goes to on the robot (`tasks/engines`, `pai-tasks`). Who asks what it is
 //!   doesn't ask for a setting: named among them, it looked for 11 of 22 (26 Dec).
@@ -24,6 +24,8 @@ use std::time::Duration;
 pub const NAME: &str = "status";
 /// What it runs on itself, which the mind alone can tell: beside [`OF`].
 pub const YOURSELF: &str = "yourself";
+/// The voices it can speak in: there are some eighty, so they are told to whoever asks and not with every line.
+pub const VOICES: &str = "voices";
 /// Read by the talk alone on a speaker's own line.
 pub const VISITS: &str = "visit_sharing";
 pub const PRIVATE: &str = "Only the person asking can hear their own permission, when you know who is speaking and they are alone.";
@@ -34,17 +36,10 @@ pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": "Read what is set up, and what you run on yourself, when someone asks about it. \"accounts\": which of their \
-            accounts are linked to you, as mail, calendar or notes; they link one in the app. \"computer\": whether \
-            Harness is signed in, the computers and agents work can go to, which are on, and where \
-            new work goes now. \
-            \"usage_reports\": whether you send health and crash reports to Autonomous. \
-            \"settings\": your volume, your language, speaking pace, which voice you speak in, whether your camera is open, and whether \
-            you may notice what people do and read their faces. \
-            \"visit_sharing\": whether the person asking lets you tell others they came by. Their own permission, read in private. \
-            \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs.",
+        "description": "Read how you are set up, when asked.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string",
-                "enum": ([&OF[..], &[YOURSELF, VISITS]].concat())}},
+                "enum": ([&OF[..], &[YOURSELF, VISITS, VOICES]].concat()),
+                "description": "accounts: mail, calendar, notes linked. computer: their computers and agents, which are on, where work goes. settings: those of set_setting, and what you may notice. voices: which there are. yourself: your language model and agent. visit_sharing: may you say they came by"}},
             "required": ["of"]},
     }})
 }
@@ -62,6 +57,27 @@ pub fn told(mut answer: Value) -> Value {
         answer["why"] = json!(NOT_KNOWN);
     }
     answer
+}
+
+/// `voices`: their names, as `set_setting` takes them.
+pub fn voices() -> Value {
+    let voice = pai_msgs::SETTINGS
+        .iter()
+        .find(|one| one.name == pai_msgs::VOICE);
+    json!({"ok": true, "voices": voice.map(|one| one.words)})
+}
+
+/// Whoever asks which voices there are is told every one that `set_setting` takes.
+#[cfg(test)]
+#[test]
+fn every_voice_it_can_be_given_is_told() {
+    let told = voices();
+    let names = told["voices"].as_array().unwrap();
+    assert!(names.len() > 1);
+    for name in names {
+        let args = json!({"name": pai_msgs::VOICE, "value": name});
+        assert!(pai_msgs::Setting::asked(&args).is_some(), "{name}");
+    }
 }
 
 /// `yourself`: the `model` that would answer now, whether it is a person's own `by_their_key`, and the

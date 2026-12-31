@@ -354,10 +354,6 @@ struct SkillFile {
     /// What the room's presence was over the last hours, for the model
     /// (#1685, "was anyone here while I was out?").
     history: Option<HistoryFile>,
-    /// The startle's move (#2822): Expression reads it from the installed
-    /// file and plays it as its reflex; here it is checked by Expression's
-    /// own check, and the skill is never run.
-    startle: Option<pai_expression::startle::Startle>,
     /// Local hours when the skill never starts itself.
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
@@ -2049,10 +2045,8 @@ pub struct Permissions {
 /// Mood's lean and look for company): the choice alone starts it, by name on
 /// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
-/// prepare_unplug = true }`), its reads and the reserved never-mind tool;
-/// and `startle`, the glance at a sudden sound (#2822): its `[startle]` is
-/// the move Expression plays as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 3] = ["own_move", "prepare_unplug", "startle"];
+/// prepare_unplug = true }`), its reads and the reserved never-mind tool.
+pub const CORE_GRANTS: [&str; 2] = ["own_move", "prepare_unplug"];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -4812,37 +4806,16 @@ fn manifest(
                 if choice.default.is_none() && {
                     let mut values = choice.one_of.clone();
                     values.sort();
-                    values == ["off", "on"]
+                    values.retain(|value| value != watch::STANDS);
+                    values == [watch::OFF, watch::ON]
                 } => {}
             _ => {
                 return Err(
-                    "a watch's tool has one [choice] of exactly \"on\" and \"off\", with no default"
+                    "a watch's tool has one [choice] of exactly \"on\" and \"off\", and \"how_it_stands\" if it can be asked, with no default"
                         .into(),
                 );
             }
         }
-    } else if file.permissions.grants("startle") {
-        // The startle (#2822) is Expression's reflex: its move is this
-        // file's `[startle]`, and pai-skills never runs it.
-        match &file.startle {
-            Some(startle) => {
-                startle.checked().map_err(|error| error.0)?;
-            }
-            None => return Err("a skill granted core = [\"startle\"] needs [startle]".into()),
-        }
-        if !triggers.is_empty()
-            || file.tool.is_some()
-            || !file.steps.is_empty()
-            || file.ask.is_some()
-            || !file.conditions.is_empty()
-        {
-            return Err(
-                "a skill granted core = [\"startle\"] is Expression's reflex: no trigger, tool, [ask], [[while]] or [[do]]"
-                    .into(),
-            );
-        }
-    } else if file.startle.is_some() {
-        return Err("[startle] belongs only to a skill granted core = [\"startle\"]".into());
     } else if file.permissions.grants("own_move") {
         // The lamp's own small move (Brain v3): the choice let it through
         // and starts it by name on `skills/run`, so nothing here may start
@@ -6944,8 +6917,8 @@ fn retired(folder: &Path) -> bool {
         "sip-of-water",
         "sit-back",
         "stand-up",
+        "startle",
         "stretch-break",
-        "stuffy-air",
         "task-news",
         "watch-you-leave",
         "welcome-back",
@@ -7086,15 +7059,48 @@ pub fn kit_refuses(skill: &Skill) -> Option<String> {
 /// Every enabled skill under `root` and, with `pushed`, the developer
 /// folder's, and why each other folder did not load ([`load_each_with`]).
 pub fn load_all_with(root: &Path, pushed: Option<Pushed>) -> (Vec<Skill>, Vec<String>) {
-    let (mut skills, mut errors) = (Vec::new(), Vec::new());
-    for (folder, loaded) in load_each_with(root, pushed) {
+    let (skills, errors, _) = load_all_told(root, pushed);
+    (skills, errors)
+}
+
+/// Why a former core skill's folder is passed over ([`retired`]).
+pub const RETIRED_WHY: &str = "a former core skill's folder an older install left (kind = \"core\"): it no longer runs; installed from the Store (kind = \"installable\") it does";
+/// Why a folder another skill names as its former self is passed over.
+pub const GAVE_WAY_WHY: &str =
+    "another skill on the lamp is its newer kind (that one's `was` names it): that one runs";
+/// Why a skill turned off in its own `skill.toml` is passed over.
+pub const OFF_WHY: &str = "enabled = false in its skill.toml";
+
+/// [`load_all_with`], and why each folder it passed over without an error
+/// does not run: turned off ([`OFF_WHY`]), a former core skill's
+/// ([`RETIRED_WHY`]), or given way to its newer kind ([`GAVE_WAY_WHY`]).
+/// Every folder under `root` is loaded, an error or passed over, so the
+/// journal can say each one (lamp-52e6, 30 Dec: 12 of 45 folders neither
+/// loaded nor said).
+pub fn load_all_told(
+    root: &Path,
+    pushed: Option<Pushed>,
+) -> (Vec<Skill>, Vec<String>, Vec<String>) {
+    let (mut skills, mut errors, mut passed) = (Vec::new(), Vec::new(), Vec::new());
+    let each = load_each_with(root, pushed);
+    for folder in folders_in(root) {
+        if !each.iter().any(|(at, _)| *at == folder) {
+            let why = if retired(&folder) {
+                RETIRED_WHY
+            } else {
+                GAVE_WAY_WHY
+            };
+            passed.push(format!("{}: {why}", folder.display()));
+        }
+    }
+    for (folder, loaded) in each {
         match loaded {
             Ok(skill) if skill.enabled => skills.push(skill),
-            Ok(_) => {}
+            Ok(_) => passed.push(format!("{}: {OFF_WHY}", folder.display())),
             Err(why) => errors.push(format!("{}: {why}", folder.display())),
         }
     }
-    (skills, errors)
+    (skills, errors, passed)
 }
 
 /// The parts `health` says this lamp has none of (#9668): each item whose
@@ -7215,15 +7221,7 @@ pub struct Pushed<'a> {
 /// load. Disabled skills are still validated and reserve their tool names
 /// in the complete inventory ([`load_each`]).
 pub fn load_all(root: &Path) -> (Vec<Skill>, Vec<String>) {
-    let (mut skills, mut errors) = (Vec::new(), Vec::new());
-    for (folder, loaded) in load_each(root) {
-        match loaded {
-            Ok(skill) if skill.enabled => skills.push(skill),
-            Ok(_) => {}
-            Err(why) => errors.push(format!("{}: {why}", folder.display())),
-        }
-    }
-    (skills, errors)
+    load_all_with(root, None)
 }
 
 /// Every skill folder under `root` but those whose name begins with a dot,
@@ -9192,6 +9190,15 @@ impl Engine {
             pai_msgs::SkillTurn::OffUntilTomorrow
         } else {
             pai_msgs::SkillTurn::On
+        }
+    }
+
+    /// How `skill` stands for one who asks for its kind `on`: that kind's own switch, where it has one, else the skill's.
+    pub fn turned_for(&self, skill: &str, on: Option<&str>, now_us: u64) -> pai_msgs::SkillTurn {
+        let its = self.skills.iter().find(|one| one.name == skill);
+        match its.zip(on).and_then(|(one, on)| one.was.get(on)) {
+            Some(switch) => self.switch_turned(switch, now_us),
+            None => self.turned(skill, now_us),
         }
     }
 
@@ -13003,8 +13010,7 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
-/// Guard mode's `keep_watch` is described by [`watch::WORDS_V2_DESCRIPTION`]
-/// and [`watch::WORDS_V2_TURN`] (#2827). `"when"` maps each tool that has
+/// `"when"` maps each tool that has
 /// one to it (#6218): a skill's tool to its `SKILL.md`'s, a `[stop]`
 /// function to the `[stop]` `when` of the skill it was taken from (the
 /// first in order, as its `about`), and `stay_plugged_in` to
@@ -13053,23 +13059,12 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
                     json!({"note": note, "walk": search.walk, "looked": search.looked, "default": default}),
                 );
             }
-            let reworded = skill.name == watch::GUARD;
-            let description = if reworded {
-                watch::WORDS_V2_DESCRIPTION
-            } else {
-                skill.description.as_str()
-            };
-            let mut tool = json!({"name": name, "description": description});
+            let mut tool = json!({"name": name, "description": skill.description});
             let mut properties = serde_json::Map::new();
             if let Some(choice) = &skill.choice {
-                let about = if reworded {
-                    watch::WORDS_V2_TURN
-                } else {
-                    choice.about.as_str()
-                };
                 properties.insert(
                     choice.name.clone(),
-                    json!({"type": "string", "enum": choice.one_of, "description": about}),
+                    json!({"type": "string", "enum": choice.one_of, "description": choice.about}),
                 );
             }
             if let Some(flag) = &skill.flag {
@@ -13667,7 +13662,10 @@ pub fn replay_watch(
         }
     };
     let mut known_now: Option<&str> = None;
+    // A recording has no line's name: a call in it answers what was heard before it, if anything was.
+    let mut aloud = false;
     for (at, _, event) in events {
+        aloud |= matches!(&event, Event::Message(message) if message.header.topic == "voice/heard");
         let outs = match event {
             // What the ring says of the mark, as the program takes it.
             Event::Message(message) => match ring_said(message) {
@@ -13695,7 +13693,7 @@ pub fn replay_watch(
                 } else {
                     serde_json::to_value(&tool.args).map_err(|error| error.to_string())?
                 };
-                match watches.tool(&tool.name, &args, at, known_now, true) {
+                match watches.tool(&tool.name, &args, aloud, at, known_now, true) {
                     Some(Ok((_, _, outs))) => outs,
                     _ => Vec::new(),
                 }
@@ -14672,7 +14670,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 28);
+        assert_eq!(all.len(), 27);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14712,7 +14710,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 28);
+        assert_eq!(skills.len(), 27);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

@@ -403,7 +403,9 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
   0.5 s, so a stopped Controls never leaves it leaning. Only awake, and only
   with the body free.
 - **A hand kept three seconds** (Hold) puts it to sleep at once, by day too,
-  as the night's own sleep does: the same bow and breath. Never while
+  as the night's own sleep does: the same bow and breath. Not the hand that has just
+  stopped its words: that one has had its answer, and whoever wants it to sleep lets
+  go and lays the hand on again. Never while
   onboarding is under way (#3747): the voice declines that hold, and its
   word that it is awake keeps Expression from folding.
   The voice says so first, with `PAI_SLEEP_LINE=on` (on in the product,

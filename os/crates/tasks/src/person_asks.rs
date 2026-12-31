@@ -20,6 +20,8 @@ struct Asked {
     say: Vec<String>,
     told: bool,
     answer: Option<Value>,
+    /// The agent has that answer.
+    has_it: bool,
 }
 
 /// The newest question of each work, by the work's number.
@@ -31,8 +33,9 @@ type Said = Result<Value, &'static str>;
 impl Asks {
     /// The agent of work `id` asks `question` at `now_us`, with what of it they have to hear as it
     /// stands. Only of work somebody asked for aloud: of any other there is nobody to ask. One question
-    /// at a time; the same asked again is the one that waits, as its asker may have started again
-    /// meanwhile.
+    /// at a time. The same asked again is that one until the agent has its answer, as the agent's tools
+    /// may have started again meanwhile: what the person said to it by then is brought, and they aren't
+    /// asked twice.
     pub fn ask(
         &mut self,
         now: &TasksProgress,
@@ -49,12 +52,13 @@ impl Asks {
         if work.ok_or("not_running")?.cause.is_none() {
             return Err("nobody_to_ask");
         }
-        let waits = |asked: &Asked| asked.answer.is_none();
-        if let Some(asked) = self.0.get(&id).filter(|asked| waits(asked)) {
-            return match (asked.question.as_str(), asked.say.as_slice()) == (question, say) {
-                true => Ok(json!({"id": id, "word": asked.word})),
-                false => Err("asked_already"),
-            };
+        if let Some(asked) = self.0.get(&id).filter(|asked| !asked.has_it) {
+            if (asked.question.as_str(), asked.say.as_slice()) == (question, say) {
+                return Ok(json!({"id": id, "word": asked.word}));
+            }
+            if asked.answer.is_none() {
+                return Err("asked_already");
+            }
         }
         let word = now_us.max(1);
         let asked = Asked {
@@ -64,6 +68,7 @@ impl Asks {
             say: say.to_vec(),
             told: false,
             answer: None,
+            has_it: false,
         };
         self.0.insert(id, asked);
         crate::direct::waiting_for_person(id, true);
@@ -77,6 +82,21 @@ impl Asks {
             Some(answer) => json!({"id": id, "word": word, "answer": answer}),
             None => json!({"id": id, "word": word, "waits": true}),
         })
+    }
+
+    /// The agent has the answer to its question `word`, or acts on it now: the same asked again is a
+    /// new one. Once alone: of two calls that waited for one yes the first may act on it.
+    pub(crate) fn has_it(&mut self, id: u64, word: u64) -> Said {
+        let asked = (self.0.get_mut(&id)).filter(|asked| asked.word == word && asked.live());
+        let asked = asked.ok_or("not_asked")?;
+        if asked.answer.is_none() {
+            return Err("not_answered");
+        }
+        if asked.has_it {
+            return Err("answered_already");
+        }
+        asked.has_it = true;
+        Ok(json!({"id": id, "word": word, "finished": true}))
     }
 
     /// What the person said to question `word`, in a line that ended at `line_us`: their words, and
@@ -280,6 +300,36 @@ mod tests {
             .unwrap();
         assert_eq!(asks.state(7, 100), Err("not_asked"));
         assert_eq!(asks.state(7, 300).unwrap()["waits"], true);
+    }
+
+    /// The robot's tools ended while the person was answering, and the agent asks once more, word for word.
+    #[test]
+    fn an_answer_is_its_questions_until_the_agent_has_it() {
+        let mut asks = Asks::default();
+        let now = now("started");
+        let question = ("Shall I send it?", &["ben@example.test".to_owned()][..]);
+        asks.ask(&now, 7, question, 100).unwrap();
+        assert_eq!(asks.read_for(7, 100, None, true), Err("not_answered"));
+        asks.answer((7, 100), ("Yes, send it.", true), 200).unwrap();
+        // Read by a call that is gone by then: nobody has it yet.
+        assert_eq!(asks.state(7, 100).unwrap()["answer"]["yes"], true);
+        assert_eq!(asks.ask(&now, 7, question, 300).unwrap()["word"], 100);
+        assert_eq!(asks.state(7, 100).unwrap()["answer"]["yes"], true);
+        let mut told = now.clone();
+        asks.tell(&mut told);
+        assert_eq!(told.tasks[0].asks, None, "they aren't asked again");
+        asks.read_for(7, 100, None, true).unwrap();
+        // The call from before the tools ended waited for the same yes, and comes second.
+        assert_eq!(asks.read_for(7, 100, None, true), Err("answered_already"));
+        // A second mail like the first needs a yes of its own.
+        assert_eq!(asks.ask(&now, 7, question, 400).unwrap()["word"], 400);
+        assert_eq!(asks.state(7, 400).unwrap()["waits"], true);
+        // To another address, or another question, the answer was none.
+        asks.answer((7, 400), ("Yes.", true), 500).unwrap();
+        let other = ("Shall I send it?", &["tom@example.test".to_owned()][..]);
+        assert_eq!(asks.ask(&now, 7, other, 600).unwrap()["word"], 600);
+        assert_eq!(asks.state(7, 600).unwrap()["waits"], true);
+        assert_eq!(asks.read_for(7, 400, None, true), Err("not_asked"));
     }
 
     /// Work nobody asked for aloud has nobody to ask, and a question ends with its work.

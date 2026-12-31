@@ -65,6 +65,13 @@ pub struct Words {
     pub not_seeing: String,
     /// No spell ended in the window.
     pub nobody_else: String,
+    /// The record begins inside the window, `{when}`. A file from before it (28 Dec) says the built-in.
+    #[serde(default = "built_in_begins")]
+    pub begins: String,
+    /// Stretches it could not tell had to go for newer ones, the last of them until `{when}`: the visits before it are
+    /// still told. As `begins` for a file from before it.
+    #[serde(default = "built_in_missed")]
+    pub missed: String,
     /// `{when}` without the local time: `{long}` ago...
     pub ago: String,
     /// ...and with it: `{time}` (`11:50`) and `{ago}`.
@@ -105,7 +112,9 @@ impl Words {
             still_heard_many: "- {who} have been heard near the lamp, not seen, for {long}, since {when}, and still is".into(),
             unseen: "- it could not see or hear the room for {long}, {when}".into(),
             not_seeing: "- it has not been able to see the room since {when}".into(),
-            nobody_else: "- nobody else was at the lamp in that time".into(),
+            nobody_else: "- it saw nobody else at the lamp in that time".into(),
+            begins: built_in_begins(),
+            missed: built_in_missed(),
             ago: "{long} ago".into(),
             at: "at {time}, {ago}".into(),
             under_a_minute: "under a minute".into(),
@@ -138,6 +147,8 @@ impl Words {
                 ("still_heard_many", &self.still_heard_many, spell),
                 ("unseen", &self.unseen, &["long", "when"]),
                 ("not_seeing", &self.not_seeing, &["when"]),
+                ("begins", &self.begins, &["when"]),
+                ("missed", &self.missed, &["when"]),
                 ("nobody_else", &self.nobody_else, &[]),
                 ("ago", &self.ago, &["long"]),
                 ("at", &self.at, &["ago", "time"]),
@@ -149,6 +160,17 @@ impl Words {
         )?;
         Ok(self)
     }
+}
+
+/// `missed` for a `[history.words]` from before it.
+fn built_in_missed() -> String {
+    "- before {when} there were moments it could not see, and it no longer knows which: somebody may have come in one of them".into()
+}
+
+/// `begins` for a `[history.words]` from before it.
+fn built_in_begins() -> String {
+    "- before {when} it knows nothing, as its record begins there: asked about an earlier time, say you can't tell"
+        .into()
 }
 
 /// A value of `room/presence` means nothing past this: a later one after a
@@ -171,6 +193,11 @@ pub struct Visits {
     unseen: VecDeque<(u64, u64)>,
     /// The newest value: when, and whether someone was there.
     last: Option<(u64, bool)>,
+    /// Since when nothing is missing here: the first value there was, or the end of the last spell that had
+    /// to go for a newer one. The program keeps this in its memory alone, so a restart begins it anew.
+    whole_since: Option<u64>,
+    /// Until when stretches it could not tell had to go for newer ones. No visit is lost by that.
+    missed_until: Option<u64>,
 }
 
 impl Visits {
@@ -211,6 +238,7 @@ impl Visits {
             }
             _ => {}
         }
+        self.whole_since.get_or_insert(at_us);
         self.last = Some((at_us, someone));
         let since = at_us.saturating_sub(KEPT_US);
         while self.spells.len() > MOST
@@ -219,12 +247,16 @@ impl Visits {
                 .front()
                 .is_some_and(|(_, until, _)| until.is_some_and(|until| until < since))
         {
-            self.spells.pop_front();
+            if let Some((_, Some(until), _)) = self.spells.pop_front() {
+                self.whole_since = self.whole_since.max(Some(until));
+            }
         }
         while self.unseen.len() > MOST
             || self.unseen.front().is_some_and(|(_, until)| *until < since)
         {
-            self.unseen.pop_front();
+            if let Some((_, until)) = self.unseen.pop_front() {
+                self.missed_until = Some(until);
+            }
         }
     }
 
@@ -241,6 +273,11 @@ impl Visits {
         let Some((last_us, someone)) = self.last else {
             return words.no_record.clone();
         };
+        // Told of no time it knows nothing of: "nobody came in the last twelve hours" was said ten minutes after a start.
+        let begins = self
+            .whole_since
+            .filter(|since| now_us.saturating_sub(*since) < within_us);
+        let within_us = begins.map_or(within_us, |since| now_us.saturating_sub(since));
         let since = now_us.saturating_sub(within_us);
         let seeing = now_us <= last_us + LASTS_US;
         let mut lines: Vec<(u64, String)> = Vec::new();
@@ -298,7 +335,18 @@ impl Visits {
             .filter(|(_, until, _)| until.is_some_and(|until| until >= since))
             .count();
         let head = &words.record;
-        let mut told = fill(head, &[("within", &length(within_us, words))]);
+        let mut told = fill(
+            head,
+            &[("within", &length(within_us.max(60_000_000), words))],
+        );
+        if let Some(since) = begins {
+            told.push('\n');
+            told.push_str(&fill(&words.begins, &[("when", &when(since))]));
+        }
+        if let Some(until) = self.missed_until.filter(|until| *until > since) {
+            told.push('\n');
+            told.push_str(&fill(&words.missed, &[("when", &when(until))]));
+        }
         for (_, line) in lines {
             told.push('\n');
             told.push_str(&line);
@@ -476,7 +524,7 @@ mod tests {
                 told.push_str(&line);
             }
             if count == 0 {
-                told.push_str("\n- nobody else was at the lamp in that time");
+                told.push_str("\n- it saw nobody else at the lamp in that time");
             }
             told
         }
@@ -542,6 +590,10 @@ mod tests {
         hold(&mut here, (0, 30), true, face);
         let mut stopped = Visits::default();
         hold(&mut stopped, (0, 100), true, face);
+        // As if they began long before: where a record begins was not said then, and has a test of its own.
+        for visits in [&mut away, &mut heard, &mut here, &mut stopped] {
+            visits.whole_since = None;
+        }
         let cases = [
             (&away, 9_210 * S),
             (&heard, 100 * S),
@@ -577,7 +629,7 @@ mod tests {
             "- someone has been heard near the lamp, not seen, for",
             "- it could not see or hear the room for 6 min, ",
             "- it has not been able to see the room since",
-            "- nobody else was at the lamp in that time",
+            "- it saw nobody else at the lamp in that time",
             "over the last 2 h 15 min",
             "over the last 12 h",
             "under a minute ago",
@@ -673,7 +725,11 @@ mod tests {
             ),
             "{told}"
         );
-        assert!(told.starts_with("The lamp's record of the room over the last 12 h"));
+        assert!(told.starts_with("The lamp's record of the room over the last 31 min"));
+        assert!(
+            told.contains("- before 31 min ago it knows nothing"),
+            "{told}"
+        );
         assert!(!told.contains("nobody else"));
     }
 
@@ -698,7 +754,7 @@ mod tests {
         said(&mut alone, &[(0, 100)], &[], 100);
         let told = alone.told(100 * S, 60 * M, ago(100 * S), &own_words());
         assert!(
-            told.ends_with("and still is\n- nobody else was at the lamp in that time"),
+            told.ends_with("and still is\n- it saw nobody else at the lamp in that time"),
             "{told}"
         );
     }
@@ -739,6 +795,69 @@ mod tests {
         let told = window.told(3 * 3_600 * S, 60 * M, ago(3 * 3_600 * S), &own_words());
         assert!(!told.contains("someone was"), "{told}");
         assert!(told.contains("nobody else"), "{told}");
+    }
+
+    /// Ten minutes after a start "did anybody come while I was at lunch?" isn't "nobody": it can't tell.
+    #[test]
+    fn a_record_that_begins_inside_the_window_says_so_and_claims_no_more() {
+        let hours = |hours: u64| hours * 3_600 * S;
+        let mut visits = Visits::default();
+        for second in (0..=600).step_by(2) {
+            visits.seen(false, second as u32, None, hours(20) + second * S);
+        }
+        let now = hours(20) + 10 * M;
+        let told = visits.told(now, hours(12), ago(now), &own_words());
+        assert!(told.contains("over the last 10 min,"), "{told}");
+        assert!(
+            told.contains("\n- before 10 min ago it knows nothing"),
+            "{told}"
+        );
+        // As old as the window, it says nothing of its beginning.
+        let told = visits.told(now, 5 * M, ago(now), &own_words());
+        assert!(!told.contains("it knows nothing"), "{told}");
+    }
+
+    /// A busy room: the oldest spells had to go, so the morning isn't told as empty.
+    #[test]
+    fn a_record_that_had_to_drop_a_spell_begins_after_it() {
+        let mut visits = Visits::default();
+        // One spell of a minute every two, for 65 of them.
+        for second in (0..65 * 120).step_by(2) {
+            let someone = second % 120 < 60;
+            visits.seen(someone, 0, None, second * S);
+        }
+        assert_eq!(visits.spells.len(), MOST);
+        let now = 65 * 120 * S;
+        let told = visits.told(now, 12 * 3_600 * S, ago(now), &own_words());
+        assert!(
+            told.contains("\n- before 2 h 9 min ago it knows nothing"),
+            "{told}"
+        );
+    }
+
+    /// Many short blind moments: the oldest of them had to go, and the visit before them is told all the same.
+    #[test]
+    fn a_dropped_blind_moment_hides_no_visit() {
+        let mut visits = Visits::default();
+        hold(&mut visits, (0, 600), false, None);
+        hold(&mut visits, (600, 900), true, Some(SeenBy::Face));
+        for turn in 0..70 {
+            hold(
+                &mut visits,
+                (900 + turn * 190, 1_080 + turn * 190),
+                false,
+                None,
+            );
+        }
+        assert_eq!((visits.spells.len(), visits.unseen.len()), (1, MOST));
+        let now = (900 + 69 * 190 + 179) * S;
+        let told = visits.told(now, 12 * 3_600 * S, ago(now), &own_words());
+        assert!(told.contains("someone was at the lamp for 5 min"), "{told}");
+        assert!(
+            told.contains("there were moments it could not see"),
+            "{told}"
+        );
+        assert!(!told.contains("nobody else"), "{told}");
     }
 
     /// #1771: a spell only a voice showed is said as heard, not seen (a

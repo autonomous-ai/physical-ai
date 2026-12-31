@@ -9,8 +9,8 @@ after setup"), the person's own folder (`/etc/pai/person/`) and the
 reset's wipe of it, the second route's note beside a line's words (as the
 staff note, `second-voice.md`), the weather's function, and the speech
 key terms. Nothing new runs; everything is off unless
-`PAI_OWNER_PLACE=on`, which the product's `pai-cloud` and `pai-voice` units
-set since 3 Nov (the lead's yes on #4333, city level only).
+`PAI_OWNER_PLACE=on` in [`pai-cloud.service`](../deploy/product/pai-cloud.service)
+(the lead's yes on #4333, city level only).
 
 ## The app's contract
 
@@ -49,8 +49,7 @@ set since 3 Nov (the lead's yes on #4333, city level only).
   turned off or a unit drops it (#4356). The app sends it only to a lamp
   whose `can` lists it, so this is for the lamp's own sake.
 - Setting and using the place need `PAI_CLOUD=on`, `PAI_SETTINGS_CHANGE=on`
-  and `PAI_OWNER_PLACE=on` in `pai-cloud`'s unit, and `PAI_OWNER_PLACE=on`
-  in `pai-voice`'s. Clearing it needs no `PAI_OWNER_PLACE`.
+  and `PAI_OWNER_PLACE=on` in `pai-cloud`'s unit. Clearing it needs no `PAI_OWNER_PLACE`.
 
 ## The rounding
 

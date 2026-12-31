@@ -10,6 +10,16 @@ const ONCE: &str = " You work on this once, now, and nothing starts you again la
 keep. If part of it is for a later time, do the part for now, and say that the later part isn't yours and \
 isn't done.";
 
+/// What the agent of a job on a person's computer is told of where it runs, by the name the person knows
+/// that computer by. Told only their words, "Find Zorbat in Kitsu on the MK1 MacBook Pro.", an agent on
+/// that MacBook looked for it through Harness, failed in its sandbox, and said it was out of reach (#13129).
+pub(crate) fn on_computer(name: &str) -> String {
+    format!(
+        "You are running on the computer {}, the one this job is for.",
+        serde_json::json!(name)
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Origin {
     Person,
@@ -81,12 +91,20 @@ impl Occasion {
         }
     }
 
-    pub(crate) fn prompt(&self, words: &str, related: &[String]) -> String {
+    /// `on`: the name of the person's computer the agent runs on ([`on_computer`]), none elsewhere.
+    pub(crate) fn prompt(&self, words: &str, related: &[String], on: Option<&str>) -> String {
         let zone = LocalTime::zone("system").ok();
-        self.at(words, related, zone.as_ref(), crate::runtime::unix_ms())
+        self.at(words, related, on, zone.as_ref(), crate::runtime::unix_ms())
     }
 
-    fn at(&self, words: &str, related: &[String], zone: Option<&LocalTime>, ms: u64) -> String {
+    fn at(
+        &self,
+        words: &str,
+        related: &[String],
+        on: Option<&str>,
+        zone: Option<&LocalTime>,
+        ms: u64,
+    ) -> String {
         let mut text = match self.origin {
             Origin::Person => "A person at the lamp asked for this.",
             Origin::Lamp => "The lamp chose this skill on its own.",
@@ -105,6 +123,9 @@ impl Occasion {
                 minute / 60,
                 minute % 60
             );
+        }
+        if let Some(name) = on {
+            let _ = write!(text, " {}", on_computer(name));
         }
         let facts = &self.context;
         let quote = |s: &str| serde_json::json!(s);
@@ -216,6 +237,7 @@ mod tests {
         let text = Occasion::new(&request, false).at(
             &request.words,
             &["job 1 under way".into()],
+            None,
             Some(&LocalTime::Offset(60)),
             0,
         );
@@ -244,7 +266,7 @@ mod tests {
             "words":"Write a short poem about a sock.","then":"verbatim"
         }))
         .unwrap();
-        let text = Occasion::new(&request, false).at(&request.words, &[], None, 0);
+        let text = Occasion::new(&request, false).at(&request.words, &[], None, None, 0);
         assert!(text.contains("word for word") && text.contains("ready to read aloud"));
         assert!(!text.contains("summarize") && !text.contains("first sentence"));
     }
@@ -257,7 +279,7 @@ mod tests {
         }))
         .unwrap();
         for (scheduled, who) in [(false, "lamp chose"), (true, "due on a schedule")] {
-            let text = Occasion::new(&request, scheduled).at(&request.words, &[], None, 0);
+            let text = Occasion::new(&request, scheduled).at(&request.words, &[], None, None, 0);
             assert!(
                 text.contains(who)
                     && text.contains("Call ended")

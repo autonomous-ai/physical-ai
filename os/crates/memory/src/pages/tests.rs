@@ -162,6 +162,95 @@ fn a_page_is_never_read_or_written_through_a_link() {
     assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "not a page\n");
 }
 
+/// In an empty room the same was noted up to twelve times a minute, and the morning was gone from what the talk is told (#13038).
+#[test]
+fn the_same_again_stays_one_line_that_says_from_when_to_when_and_how_often() {
+    let scratch = Scratch::new("again");
+    let pages = scratch.pages();
+    let file = scratch.0.join("Pages/days/2026-12-22.md");
+    let page = || fs::read_to_string(&file).unwrap();
+    let head = "# 2026-12-22\n\n- 09:05 The first coffee\n";
+    assert!(pages.note(MORNING, "The first coffee").unwrap());
+    // Six hours of it, begun anew in between, and the morning is still told.
+    for second in (2..6 * 3600).step_by(200) {
+        let at = MORNING + 1000 * second;
+        if second == 3602 {
+            assert!(scratch.pages().note(at, "Nobody is  here").unwrap());
+        } else {
+            assert!(pages.note(at, "Nobody is here").unwrap());
+        }
+    }
+    let quiet = "- 09:05 to 15:01, 108 times: Nobody is here\n";
+    assert_eq!(page(), format!("{head}{quiet}"));
+    assert_eq!(pages.answer(&Page::Today, MORNING).unwrap().text, page());
+    // Something else between them: that is another time. Twice in one minute is twice.
+    let later = MORNING + 6 * 3_600_000;
+    for what in [
+        "An egg hatched",
+        "An egg hatched",
+        "Nobody is here",
+        "An egg hatched",
+    ] {
+        assert!(pages.note(later, what).unwrap());
+    }
+    let since =
+        "- 15:05, 2 times: An egg hatched\n- 15:05 Nobody is here\n- 15:05 An egg hatched\n";
+    assert_eq!(page(), format!("{head}{quiet}{since}"));
+    // The next day begins its own page.
+    assert!(pages.note(MORNING + DAY_MS, "An egg hatched").unwrap());
+    let next = fs::read_to_string(scratch.0.join("Pages/days/2026-12-23.md")).unwrap();
+    assert_eq!(next, "# 2026-12-23\n\n- 09:05 An egg hatched\n");
+}
+
+/// Words that look like what the page itself writes are only words, and a line that isn't whole is added to.
+#[test]
+fn only_a_line_that_says_just_that_is_counted_on() {
+    let last = |page: &str, text: &str| {
+        last_says(page, text).map(|(_, since, times)| (since.to_owned(), times))
+    };
+    let once = |times| Some(("09:05".to_owned(), times));
+    assert_eq!(last("- 09:05 tea\n", "tea"), once(1));
+    assert_eq!(last("- 09:05, 3 times: tea\n", "tea"), once(3));
+    assert_eq!(last("- 09:05 to 09:06, 3 times: tea\n", "tea"), once(3));
+    for (page, text) in [
+        ("", "tea"),
+        ("tea\n", "tea"),
+        ("- 09:05 tea", "tea"),
+        ("- 09:05 green tea\n", "tea"),
+        ("- 09:05 tea\n- 09:06 milk\n", "tea"),
+        ("- 09:05 it rang 3 times: tea\n", "tea"),
+        ("- 09:05 to him, 3 times: tea\n", "tea"),
+        ("- é9:05 tea\n", "tea"),
+    ] {
+        assert_eq!(last(page, text), None, "{page:?}");
+    }
+    let itself = "09:06, 3 times: tea";
+    assert_eq!(last(&format!("- 09:05 {itself}\n"), itself), once(1));
+}
+
+/// What was forgotten isn't counted on, and nothing of it is written back.
+#[test]
+fn a_note_beside_a_forget_never_brings_it_back() {
+    let scratch = Scratch::new("again-forget");
+    let pages = scratch.pages();
+    let subject = [vec!["interview".to_owned()]];
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for second in 0..300 {
+                pages
+                    .note(MORNING + 1000 * second, "Nobody is here")
+                    .unwrap();
+            }
+        });
+        for _ in 0..60 {
+            pages.note(MORNING, "The interview is on Friday").unwrap();
+            pages.forget_about(&subject).unwrap();
+            let today = pages.answer(&Page::Today, MORNING).unwrap().text;
+            assert!(!today.contains("interview"), "{today}");
+        }
+    });
+}
+
 #[test]
 fn a_full_day_takes_no_more_notes() {
     let scratch = Scratch::new("full");

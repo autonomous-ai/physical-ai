@@ -113,7 +113,8 @@ fn the_order_is_called_then_speaking_then_facing_then_arrived() {
     // Someone else comes, and nobody speaks or looks: the newest arrival.
     look(&mut attention, T0 + S / 2, vec![old(), new()]);
     assert_eq!(focus(&mut attention, T0 + S / 2), on("new", Why::Arrived));
-    // The old face turns to the lamp: facing beats arriving.
+    // The old face turns to the lamp, as two looks have it: facing beats arriving.
+    look(&mut attention, T0 + 3 * S / 4, vec![looking(old()), new()]);
     look(&mut attention, T0 + S, vec![looking(old()), new()]);
     assert_eq!(focus(&mut attention, T0 + S), on("old", Why::Facing));
     // The new one speaks: speaking beats facing.
@@ -222,6 +223,9 @@ fn it_holds_its_face_against_an_equal_reason() {
     // a looks away; with the same first sight as b it is still the newest
     // by its id, so it keeps a reason, arriving, and b's facing beats it.
     let t = T0 + 400 * MS;
+    look(&mut attention, t, vec![a(), looking(b())]);
+    assert_eq!(focus(&mut attention, t), on("a", Why::Facing), "one look");
+    let t = T0 + 600 * MS;
     look(&mut attention, t, vec![a(), looking(b())]);
     assert_eq!(focus(&mut attention, t), on("b", Why::Facing));
 }
@@ -425,6 +429,12 @@ fn aimed(attention: &mut Attention, at: u64) -> Option<Sight> {
     attention.aim(at).face
 }
 
+/// Whether the head follows somebody.
+fn goes_after(attention: &mut Attention, at: u64) -> bool {
+    let gaze = attention.aim(at);
+    gaze.face.is_some() && !gaze.let_go
+}
+
 /// The picture's side cuts a near face's box, and the head turns by where the whole face is: past
 /// the side when more than half of it is outside. The focus still says a place in the picture.
 #[test]
@@ -606,6 +616,176 @@ fn a_call_from_behind_is_theirs_once_they_are_seen_and_not_a_far_strangers() {
         look(&mut attention, later, faces);
         assert_eq!(focus(&mut attention, later), on(who, Why::Called));
         assert!(aimed(&mut attention, later).is_some());
+    }
+}
+
+/// Two people talk with each other beside the lamp for a minute, each looking at the other, their faces told under new ids
+/// now and then. Once the room is busy with that the head stays where it is: no turn, no aim, for either of them. Who then
+/// calls is turned to at once, who turns to the lamp is attended to, and in an open talk every speaker is again.
+#[test]
+fn people_who_talk_with_each_other_are_left_alone() {
+    let turns = |busy: bool| {
+        let mut attention = Attention::new();
+        attention.here(Some(true));
+        attention.room_busy(busy);
+        let (mut turns, mut aims, mut there) = (0, 0, 0);
+        for half in 0..120_u64 {
+            let now = T0 + half * 500 * MS;
+            let (left, right) = (
+                face(&format!("a{}", half / 25), 0.2, 0.3),
+                face(&format!("b{}", half / 35), 0.8, 0.3),
+            );
+            let left_speaks = half / 6 % 2 == 0;
+            let faces = match left_speaks {
+                true => vec![speaking(left), right],
+                false => vec![left, speaking(right)],
+            };
+            look(&mut attention, now, faces);
+            attention.line_heard(&format!("l-{}", half / 6), now);
+            turns += usize::from(attention.ask(now, "boot").is_some());
+            aims += usize::from(goes_after(&mut attention, now));
+            // They are there all the same, for a look the lamp is asked for: whoever speaks.
+            let sight = aimed(&mut attention, now);
+            there += usize::from(sight.is_some_and(|sight| (sight.x < 0.0) == left_speaks));
+        }
+        (turns, aims, there, attention)
+    };
+    let (before, followed, _, _) = turns(false);
+    assert!(before >= 20 && followed >= 100, "{before} {followed}");
+    let (none, still, there, mut attention) = turns(true);
+    assert_eq!((none, still, there), (0, 0, 120));
+
+    let now = T0 + 61 * S;
+    let both = || vec![speaking(face("a9", 0.2, 0.3)), face("b9", 0.8, 0.3)];
+    look(&mut attention, now, both());
+    attention.line_called("l-99", now);
+    assert_eq!(focus(&mut attention, now), on("a9", Why::Called));
+    assert!(attention.ask(now, "boot").is_some(), "called");
+
+    let later = now + CALLED_US + 2 * S;
+    look(&mut attention, later, both());
+    assert_eq!(attention.focus(later).why, None);
+    let turned = later + S;
+    look(
+        &mut attention,
+        turned,
+        vec![
+            speaking(face("a9", 0.2, 0.3)),
+            looking(face("b9", 0.8, 0.3)),
+        ],
+    );
+    assert_eq!(focus(&mut attention, turned), on("b9", Why::Facing));
+
+    attention.conversation(true);
+    look(&mut attention, turned + S, both());
+    assert_eq!(focus(&mut attention, turned + S), on("a9", Why::Speaking));
+}
+
+/// Somebody sits down beside another while the room is busy: no turn, and none minutes later when it gets quiet.
+#[test]
+fn who_sat_down_in_a_busy_room_is_no_news_once_it_is_quiet() {
+    for busy in [false, true] {
+        let mut attention = Attention::new();
+        attention.here(Some(true));
+        let mut turns = Vec::new();
+        for s in 0..=600 {
+            let now = T0 + s * S;
+            attention.room_busy(busy && (1..540).contains(&s));
+            let mut faces = vec![face("sat", 0.2, 0.3)];
+            if s >= 10 {
+                faces.push(face("new", 0.8, 0.4));
+            }
+            let there = |id: &str, since: u64| -> WorldPerson {
+                serde_json::from_value(
+                    json!({ "track": id, "ids": [id], "known": false, "near": true,
+                    "facing": false, "speaking": false, "here_s": s - since }),
+                )
+                .unwrap()
+            };
+            let mut people = vec![there("sat", 0)];
+            people.extend((s >= 10).then(|| there("new", 10)));
+            attention.people(&people, now);
+            look(&mut attention, now, faces);
+            if attention.ask(now, "boot").is_some() {
+                turns.push(s);
+            }
+        }
+        assert_eq!(turns.iter().any(|s| *s >= 10), !busy, "{turns:?}");
+    }
+}
+
+/// Only a back is in the picture, near it. In a busy room the head isn't aimed at that either, until its owner calls.
+#[test]
+fn a_back_near_it_in_a_busy_room_is_not_followed() {
+    let mut attention = Attention::new();
+    attention.here(Some(true));
+    let back = body(&[(LEFT_SHOULDER, 0.75, 0.15), (RIGHT_SHOULDER, 0.3, 0.15)]);
+    let aims = |attention: &mut Attention, now: u64| {
+        bodies(attention, &back, now);
+        look(attention, now, vec![]);
+        {
+            assert!(aimed(attention, now).is_some(), "there for a look");
+            goes_after(attention, now)
+        }
+    };
+    assert!(aims(&mut attention, T0));
+    attention.room_busy(true);
+    assert!(!aims(&mut attention, T0 + S));
+    attention.conversation(true);
+    assert!(aims(&mut attention, T0 + 2 * S));
+
+    // Somebody was turned to it, and turns their back: for the second that the focus still holds them, it isn't followed either.
+    attention.conversation(false);
+    let later = T0 + 20 * S;
+    look(&mut attention, later, vec![looking(face("f1", 0.5, 0.3))]);
+    assert!(goes_after(&mut attention, later));
+    assert!(!aims(&mut attention, later + 200 * MS));
+}
+
+/// Somebody comes to a lamp with nobody at it, in a room that is busy: they have come, and are turned to.
+#[test]
+fn who_comes_to_it_in_a_busy_room_is_turned_to() {
+    let mut attention = Attention::new();
+    attention.here(Some(false));
+    attention.room_busy(true);
+    look(&mut attention, T0, vec![]);
+    attention.here(Some(true));
+    look(&mut attention, T0 + S, vec![face("f1", 0.5, 0.3)]);
+    assert!(attention.ask(T0 + S, "boot").is_some());
+}
+
+/// Called from behind it while somebody else sits there and looks at it: the head turns to them at the name, as it can't
+/// know better yet. Once the line is over and nobody in view had said it, they are let go of, and whoever comes into
+/// view next is the caller. So is the one who sat there, if they speak now after all.
+#[test]
+fn a_call_that_nobody_in_view_made_lets_go_of_who_was_guessed() {
+    for who in ["behind", "guest"] {
+        let mut attention = Attention::new();
+        let guest = || looking(face("guest", 0.7, 0.3));
+        look(&mut attention, T0, vec![guest()]);
+        attention.line_called("l-1", T0);
+        assert_eq!(focus(&mut attention, T0), on("guest", Why::Called));
+        let over = T0 + 2 * S;
+        look(&mut attention, over, vec![guest()]);
+        // Somebody else, out of view, said another line meanwhile: that takes nothing from who called.
+        attention.line_said("l-0", None);
+        assert_eq!(focus(&mut attention, over), on("guest", Why::Called));
+        attention.line_said("l-1", None);
+        assert_eq!(focus(&mut attention, over), on("guest", Why::Facing));
+        let later = over + 3 * S;
+        look(&mut attention, later, vec![guest()]);
+        assert_eq!(focus(&mut attention, later), on("guest", Why::Facing));
+        let faces = match who {
+            "behind" => vec![guest(), face("behind", 0.2, 0.3)],
+            _ => vec![speaking(guest())],
+        };
+        look(&mut attention, later + S, faces);
+        assert_eq!(focus(&mut attention, later + S), on(who, Why::Called));
+        // Their next call is anybody's again.
+        let next = later + 20 * S;
+        look(&mut attention, next, vec![guest()]);
+        attention.line_called("l-2", next);
+        assert_eq!(focus(&mut attention, next), on("guest", Why::Called));
     }
 }
 
@@ -1482,6 +1662,66 @@ fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
     assert_eq!(attention.aim(at + S).thing, thing(0.0, 2_000, 3));
 }
 
+/// The stream names the thing it looks at in other words, and where that is isn't known yet: the head stays where it was, and is told of
+/// one look for each place found. To nothing, to a person, or a thing named first of all, nothing is kept (#13080, 29 Dec).
+#[test]
+fn a_thing_not_found_yet_is_not_let_go_of() {
+    let said = |step: &str, to: &str, at: Option<f32>| -> ThoughtAttends {
+        let mut said = json!({ "step": step, "to": to, "since_us": 1 });
+        if let Some(x) = at {
+            said["seen_at_us"] = json!(u64::from(step.as_bytes()[2]));
+            said["at"] = json!({ "x": x, "y": 0.5 });
+        }
+        let said: ThoughtAttends = serde_json::from_value(said).unwrap();
+        said.check().unwrap();
+        said
+    };
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![]);
+    let mut looks = |step: &str, to: &str, at: Option<f32>, now_us: u64| {
+        let age = at.map(|_| S);
+        attention.attends_aged(&said(step, to, at), age, None, None, now_us);
+        let thing = attention.aim(now_us).thing;
+        thing.map(|thing| (thing.x, thing.age_ms, thing.look))
+    };
+    assert_eq!(
+        looks("s-1", "thing", None, T0),
+        None,
+        "none was found before"
+    );
+    assert_eq!(
+        looks("s-1", "thing", Some(0.75), T0 + S),
+        Some((0.5, 1_000, 1))
+    );
+    // In other words, twice, and then it is found: one look more, which a head that is on it already doesn't turn for.
+    assert_eq!(
+        looks("s-2", "thing", None, T0 + 2 * S),
+        Some((0.5, 2_000, 1))
+    );
+    assert_eq!(
+        looks("s-3", "thing", None, T0 + 3 * S),
+        Some((0.5, 3_000, 1))
+    );
+    assert_eq!(
+        looks("s-3", "thing", Some(0.5), T0 + 4 * S),
+        Some((0.0, 1_000, 2))
+    );
+    // To nothing it lets go, and what was before that is over.
+    assert_eq!(looks("s-4", "nothing", None, T0 + 5 * S), None);
+    assert_eq!(looks("s-5", "thing", None, T0 + 6 * S), None);
+    assert_eq!(
+        looks("s-5", "thing", Some(0.75), T0 + 7 * S),
+        Some((0.5, 1_000, 3))
+    );
+    assert_eq!(looks("s-6", "person", None, T0 + 8 * S), None);
+    // Said no more for longer than a word of the world's lasts: nothing is kept either.
+    assert_eq!(
+        looks("s-7", "thing", Some(0.75), T0 + 9 * S),
+        Some((0.5, 1_000, 4))
+    );
+    assert_eq!(looks("s-8", "thing", None, T0 + 60 * S), None);
+}
+
 /// Someone who comes is looked at: the stream chose the mug before it knew of
 /// them. Once it has thought again and still chooses it, the head goes back.
 #[test]
@@ -1688,4 +1928,111 @@ fn a_line_turns_nobody_while_the_lamp_speaks_nor_after_its_names_first_sign() {
     assert_eq!(asked(&mut attention, at).unwrap().0, "called");
     attention.line_heard("l2", at + 20 * MS);
     assert_eq!(asked(&mut attention, at + 20 * MS), None);
+}
+
+/// Its name, said with a mouth that is seen to move, by the smaller of two who look at it. By the time the line is judged the mouth is
+/// shut: who said it is known, and isn't guessed anew by who sits nearer (#13080, 29 Dec).
+#[test]
+fn who_was_seen_to_say_the_line_is_the_caller_when_it_is_judged() {
+    let mut attention = Attention::new();
+    let small = || looking(face("a", 0.2, 0.2));
+    let large = || looking(face("b", 0.7, 0.4));
+    look(&mut attention, 0, vec![small(), large()]);
+    assert_eq!(focus(&mut attention, 0), on("b", Why::Facing));
+    look(&mut attention, 250_000, vec![speaking(small()), large()]);
+    attention.line_heard("l-1", 250_000);
+    assert_eq!(focus(&mut attention, 250_000), on("a", Why::Heard));
+    look(&mut attention, 1_500_000, vec![small(), large()]);
+    attention.line_called("l-1", 1_500_000);
+    attention.line_settled("l-1");
+    assert_eq!(focus(&mut attention, 1_500_000), on("a", Why::Called));
+}
+
+/// A sound taken for a line, and nobody's mouth moves: it stays with whom it is with, though a larger face looks at it too. A mouth
+/// that moves still says who it is, and a call by its name still goes to the larger one.
+#[test]
+fn a_sound_is_no_reason_to_turn_to_a_larger_face() {
+    let small = || looking(face("a", 0.2, 0.2));
+    let large = || looking(face("b", 0.7, 0.4));
+    let with_a = || {
+        let mut attention = Attention::new();
+        look(&mut attention, 0, vec![small()]);
+        assert_eq!(focus(&mut attention, 0), on("a", Why::Facing));
+        look(&mut attention, 250_000, vec![small(), large()]);
+        assert_eq!(focus(&mut attention, 250_000), on("a", Why::Facing));
+        attention
+    };
+    let mut attention = with_a();
+    attention.line_heard("l-1", 300_000);
+    assert_eq!(focus(&mut attention, 300_000), on("a", Why::Heard));
+    attention.line_settled("l-1");
+    assert_eq!(focus(&mut attention, 400_000), on("a", Why::Facing));
+
+    let mut attention = with_a();
+    look(&mut attention, 500_000, vec![small(), speaking(large())]);
+    attention.line_heard("l-1", 500_000);
+    assert_eq!(focus(&mut attention, 500_000), on("b", Why::Heard));
+
+    let mut attention = with_a();
+    attention.line_called("l-1", 500_000);
+    assert_eq!(focus(&mut attention, 500_000), on("b", Why::Called));
+}
+
+/// Somebody looks at it, and one look alone says that they don't, or can't tell: it stays with them, though the one beside them looks at it
+/// too. A second look that says so is a turn. And who only just looks up is the one who calls (#13080, 29 Dec).
+#[test]
+fn one_look_alone_is_no_turn() {
+    let turned = |id: &str, x: f32, to: Value| with(face(id, x, 0.2), "looking", to);
+    let mut attention = Attention::new();
+    look(&mut attention, 0, vec![turned("a", 0.2, json!(true))]);
+    assert_eq!(focus(&mut attention, 0), on("a", Why::Facing));
+    let at_a = [
+        json!(true),
+        json!(false),
+        json!(true),
+        json!(null),
+        json!(true),
+    ];
+    for (n, to) in at_a.into_iter().enumerate() {
+        let at = 250_000 * (n as u64 + 1);
+        look(
+            &mut attention,
+            at,
+            vec![turned("a", 0.2, to), turned("b", 0.7, json!(true))],
+        );
+        assert_eq!(focus(&mut attention, at), on("a", Why::Facing), "{n}");
+    }
+    for (at, with) in [(1_750_000, "a"), (2_000_000, "b")] {
+        look(
+            &mut attention,
+            at,
+            vec![
+                turned("a", 0.2, json!(false)),
+                turned("b", 0.7, json!(true)),
+            ],
+        );
+        assert_eq!(focus(&mut attention, at), on(with, Why::Facing), "{at}");
+    }
+
+    let mut attention = Attention::new();
+    let beside = || turned("b", 0.7, json!(false));
+    look(
+        &mut attention,
+        0,
+        vec![turned("a", 0.2, json!(false)), beside()],
+    );
+    look(
+        &mut attention,
+        250_000,
+        vec![
+            turned("a", 0.2, json!(true)),
+            with(beside(), "ymax", json!(0.9)),
+        ],
+    );
+    attention.name_rising(300, 250_000);
+    assert_eq!(
+        focus(&mut attention, 250_000),
+        on("a", Why::Called),
+        "they look up as they call"
+    );
 }

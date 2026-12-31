@@ -18,7 +18,7 @@ It does not continuously supervise the parts. [Health](pai-health.md) follows th
 | `body/joint_states` | – | `pai-body` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
-| `diagnostics` | – | `pai-air`, `pai-attention`, `pai-body`, `pai-controls`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-health`, `pai-hear`, `pai-keeper`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-name`, `pai-posture`, `pai-records`, `pai-same-voice`, `pai-schedule`, `pai-seen`, `pai-settings`, `pai-sound`, `pai-speak`, `pai-stop`, `pai-surround`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `diagnostics` | – | `pai-air`, `pai-attention`, `pai-body`, `pai-controls`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-health`, `pai-hear`, `pai-keeper`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-name`, `pai-posture`, `pai-same-voice`, `pai-schedule`, `pai-seen`, `pai-settings`, `pai-sound`, `pai-speak`, `pai-stop`, `pai-surround`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `expression/body` | – | `pai-expression`, `pai-selftest` |
 | `gate/muted` | kept | `pai-gate` |
 | `humans/faces/tracked` | – | `pai-eyes` |

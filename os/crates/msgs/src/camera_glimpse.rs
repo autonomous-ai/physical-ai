@@ -47,8 +47,16 @@ pub const MOST_SIDE: u32 = 1280;
 pub const MOST_BYTES: usize = 2 << 20;
 /// A frame older than this is no picture of now.
 pub const FRESH: Duration = Duration::from_secs(2);
+
+/// How long the frame of the thinking's last picture is kept for its larger one ([`GlimpseAsk::of_us`]):
+/// as long as the thinking shows a picture at all, which counts by this too. Past it, nobody would show it.
+pub const KEPT: Duration = Duration::from_secs(3);
 /// The refusal when there is no picture to give.
 pub const NONE: &str = "no picture";
+
+/// The refusal of [`GlimpseAsk::of_us`] when the camera is fine and that frame isn't kept any more: used, or a newer
+/// picture was given since. Whoever asked still has the picture it was given.
+pub const GONE: &str = "not that frame any more";
 
 /// What an ask names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,18 +65,22 @@ pub struct GlimpseAsk {
     pub longest: u32,
     /// The same picture once more in this one answer, with this longest side: more than `longest`.
     pub larger: Option<u32>,
+    /// The picture of the frame the thinking was last given one of, taken at this `at_us`, not of the newest
+    /// (contract 0.535): made when it is sent. [`STREAM`]'s alone, and only for [`KEPT`].
+    pub of_us: Option<u64>,
     /// A person asks with their own words now for what only a picture tells: their yes to this one
     /// picture, also while they don't want to be watched (contract 0.402). [`TALK`]'s alone.
     pub they_asked: bool,
 }
 
 /// The ask in `body`: `{}` for [`LONGEST`], or `{"longest": N}` within [`LEAST_SIDE`] to
-/// [`MOST_SIDE`], either with `"larger": N`, longer than that and within [`MOST_SIDE`], and with
-/// `"they_asked": true` or `false`; anything else is refused (`None`).
+/// [`MOST_SIDE`], either with `"larger": N`, longer than that and within [`MOST_SIDE`], or with
+/// `"of_us": N`, and with `"they_asked": true` or `false`; anything else is refused (`None`).
 pub fn asked(body: &serde_json::Value) -> Option<GlimpseAsk> {
     let mut asked = GlimpseAsk {
         longest: LONGEST,
         larger: None,
+        of_us: None,
         they_asked: false,
     };
     let side = |value: &serde_json::Value| {
@@ -80,11 +92,13 @@ pub fn asked(body: &serde_json::Value) -> Option<GlimpseAsk> {
         match key.as_str() {
             "longest" => asked.longest = side(value)?,
             "larger" => asked.larger = Some(side(value)?),
+            "of_us" => asked.of_us = Some(value.as_u64().filter(|at_us| *at_us > 0)?),
             "they_asked" => asked.they_asked = value.as_bool()?,
             _ => return None,
         }
     }
-    (asked.larger.is_none_or(|larger| larger > asked.longest)).then_some(asked)
+    let one_way = asked.larger.is_none() || asked.of_us.is_none();
+    (one_way && asked.larger.is_none_or(|larger| larger > asked.longest)).then_some(asked)
 }
 
 /// The same picture larger, in the same attachment.
@@ -168,6 +182,7 @@ mod tests {
             let ask = GlimpseAsk {
                 longest,
                 larger: None,
+                of_us: None,
                 they_asked,
             };
             assert_eq!(asked(&body), Some(ask), "{body}");
@@ -182,6 +197,9 @@ mod tests {
             json!({"larger": LONGEST}),
             json!({"larger": MOST_SIDE + 1}),
             json!({"longest": 800, "larger": 320}),
+            json!({"of_us": 0}),
+            json!({"of_us": "7"}),
+            json!({"longest": 320, "larger": 800, "of_us": 7}),
             json!([]),
             json!(null),
         ] {
@@ -189,6 +207,8 @@ mod tests {
         }
         let both = asked(&json!({"larger": 800, "longest": 320})).unwrap();
         assert_eq!((both.longest, both.larger), (320, Some(800)));
+        let later = asked(&json!({"longest": 800, "of_us": 7})).unwrap();
+        assert_eq!((later.longest, later.of_us), (800, Some(7)));
     }
 
     #[test]

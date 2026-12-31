@@ -15,7 +15,7 @@ It reports a failing part. Restarting that part belongs to [keeper](pai-keeper.m
 | Topic | Kind | Written by |
 |---|---|---|
 | `board/state` | – | `pai-health` |
-| `diagnostics` | – | `pai-air`, `pai-attention`, `pai-body`, `pai-controls`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-health`, `pai-hear`, `pai-keeper`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-name`, `pai-posture`, `pai-records`, `pai-same-voice`, `pai-schedule`, `pai-seen`, `pai-settings`, `pai-sound`, `pai-speak`, `pai-stop`, `pai-surround`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `diagnostics` | – | `pai-air`, `pai-attention`, `pai-body`, `pai-controls`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-health`, `pai-hear`, `pai-keeper`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-name`, `pai-posture`, `pai-same-voice`, `pai-schedule`, `pai-seen`, `pai-settings`, `pai-sound`, `pai-speak`, `pai-stop`, `pai-surround`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `robot/health` | – | `pai-health` |
 | `robot/selftest` | – | `pai-selftest` |
 
@@ -24,10 +24,10 @@ It reports a failing part. Restarting that part belongs to [keeper](pai-keeper.m
 | Topic | Kind | Read by |
 |---|---|---|
 | `board/heat` | – | `lamp-update`, `pai-npu`, `pai-seen` |
-| `board/state` | – | `pai-cloud`, `pai-health` |
+| `board/state` | – | `pai-cloud`, `pai-health`, `pai-name` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `robot/health` | – | `lamp-update`, `pai-cloud`, `pai-health`, `pai-keeper`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `robot/online` | – | `pai-act`, `pai-cloud`, `pai-light`, `pai-thought` |
+| `robot/online` | – | `pai-act`, `pai-cloud`, `pai-light`, `pai-mind`, `pai-thought` |
 
 ## Services and actions
 

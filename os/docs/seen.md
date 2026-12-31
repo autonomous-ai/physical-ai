@@ -490,7 +490,7 @@ that one too, aborts a burst under way.
   dropped.
 - **What was seen** (`sitting.rs`). A burst's answers are read as drinking,
   eating or a break (V1's `drink`, `eat` and `break` groups), never as the
-  raw label. A false "drank" silences sip-of-water for 30 minutes, so a
+  raw label. A false "drank" keeps sip-of-water from its moment, so a
   kind counts only when one answer is at least 0.5 sure of it, or at least
   2 of the burst's last 4 answers have it at all (the server sends only
   what clears 0.3).
@@ -865,7 +865,8 @@ the owner onto someone who takes the seat:
   is its newest two samples, so it holds only the one sitting now within
   a minute. Held without a face (`PAI_SEEN_HOLDS_SITTING`), the
   sitting ends when, after the face was lost and an answer with no close
-  person, a face comes into view under another passing id than the one it
+  person, a face comes into view that isn't theirs, by the world's number or, while
+  the world says none, by another passing id than the one it
   was open on (`hold::End::OtherFace`, which wipes both and starts the
   next sitting from that wipe), and at the 10-minute re-check since the gate was last
   open on a face (`hold::MOST_US`) at the latest. A guest who never shows
@@ -900,7 +901,47 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   its answer dropped, and nothing kept is said (no `humans/posture`,
   `humans/doing` or `humans/doing_seen`).
 - **Goes on** when the gate opens again within the 120 s, and only on the
-  face it was kept for. The keep holds, in memory only and never said, the
+  face it was kept for. **Whose it is goes by the world's number for them**
+  (`people[].track` in `world/state`, read from its kept value and good for
+  its 3 s from when it was said, found by the face's passing id in
+  `ids`), where the world says one: then it goes on for them under any
+  passing id, wherever they sit and with somebody beside them, and for
+  nobody else, in the same place either. While the world has no number yet
+  for a new face, all stays kept and unsaid (`watch::Again::NotYet`). A
+  number can be a guess: whoever comes just after somebody left has that
+  one's for some seconds. When the world takes it back and gives them
+  another, their own passing id or the one they had earlier, both are wiped
+  (`watch::OnTrack::taken_back`). **Only somebody within reach takes a
+  sitting from whoever has it** (29 Dec): whoever else the world has out of
+  the lamp's reach (`people[].near` false) is passed over while a sitting is
+  under way, by the gate and the keep alike, as if not in view
+  (`watch::Readings::sitting_of`). So somebody who passes at the back of the
+  room ends nobody's sitting, and what they do is not taken for the sitter's.
+  **Each has their own** (29 Dec): when somebody else is alone at the lamp,
+  though nothing closed in between, the sitting isn't handed on to them with
+  the first one's times (`Why::HandedOn`; 23 times in the day of 28 Dec for
+  somebody who isn't the same by the eyes, or whom they can't tell). They
+  begin their own, from then on. The first one's timers are set aside in
+  memory, unsaid (`keep::Seat`), and are theirs again if they are alone there
+  within the 120 s; a stand-up or a forget clears all of them. Posture's window
+  isn't set aside: it begins anew. The picture is a moment ahead of the
+  world: until it says whose a new face is, all is kept and unsaid here too,
+  and whoever is known again only after they sat down has what was set aside
+  for them, not what began meanwhile. A world that falls silent before it has
+  said so is no answer: all stays kept. The 120 s count from when the first one
+  was last there, and the new one's sitting from when they came, not from the
+  world's word.
+  Whoever sits there may be as far off as they like, also while the world
+  still gives their face another number, and with no sitting under
+  way anybody in view begins one. Only
+  the number, `near` and the passing ids are read of the world's people, held in
+  memory, and never said. By the passing id alone the sitting began anew at
+  445 of 582 openings in a day among people; the same day replayed by the
+  number, 175 of 463 (28 Dec, `tools/brain-counts/whose-sitting`); by the
+  world of 29 Dec 142 of 472, and with only those within reach 89 of 509.
+
+  **While the world says nothing**, or had no number for them, the passing
+  id decides, as follows. The keep holds, in memory only and never said, the
   passing id and box of the one face in view the last step it was open
   (`keep::Away`). The same id goes on. A new id goes on too
   (`Step::Carried`) only when all of these hold; otherwise the gate
@@ -922,8 +963,9 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   (`watch::FACES_LAST_US`), so after any closing the same face always
   comes back under a new id. On lamp-06c1 (23 Nov) a slump gave `gate
   nobody` at 15:51:06 and then `posture's window wiped: the gate opened
-  again on another face than the one it was kept for` at 15:51:08. It is
-  not face recognition: no name or print is compared.
+  again on another face than the one it was kept for` at 15:51:08. No name
+  or print is compared here; the world's number may rest on the eyes having
+  known a face again.
 
   **Timers only** (the first builder's condition on #6543): the keep
   holds posture's window and the sitting's timers (break, drink, eating,
@@ -940,7 +982,7 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   `posture's window wiped: the gate stayed closed 120 s (nobody)`,
   `posture's window wiped: the gate opened again on another face than the
   one it was kept for (f1 to f3 after 5000 ms, over 4000 ms)` (or the
-  centres over the width, `2 faces in view`, or `no face known when it was
+  centres over the width, `2 faces in view`, `by the world it is somebody else`, or `no face known when it was
   kept`) or `posture's window wiped at once (privacy_closed)`, and the
   same for `the sitting's timers`. The ids are the eyes' passing ids, gone
   with the face, never a name; the boxes are not written.

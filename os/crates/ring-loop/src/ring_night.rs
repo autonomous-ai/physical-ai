@@ -195,7 +195,7 @@ impl RingNight {
             .asleep_since
             .map_or(0, |since| now_us.saturating_sub(since));
         if let Some(line) = self.said.step(said, allowed, share, asleep_for_us) {
-            eprintln!("pai-voice ring: {line}");
+            eprintln!("pai-light ring: {line}");
         }
         share
     }

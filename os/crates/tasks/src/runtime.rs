@@ -7314,7 +7314,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     } else if report.summary["targets"] == 0 {
                         Some(("no_computer", "No computer to hand tasks to yet: the task targets are missing or empty"))
                     } else if found.sign_in == Some(SignIn::Out) && found.here {
-                        Some(("computers_need_sign_in", "Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers"))
+                        Some(("computers_need_sign_in", "Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent"))
                     } else if found.sign_in == Some(SignIn::Out) {
                         Some(("not_signed_in", "Harness is not signed in to the person's account; hand-overs fail until it is"))
                     } else {
@@ -7346,8 +7346,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     "Tasks has bus publication failures"
                 } else if let Some(message) = newer_message.as_deref() {
                     message
-                } else if let Some((_, message)) = off {
-                    message
                 } else if targets_invalid {
                     "The task targets file changed and is not valid; the targets before it are kept"
                 } else if set_aside.is_some() {
@@ -7356,6 +7354,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     "Tasks kept stored tasks from a newer build that this build can't read; they are not followed"
                 } else if handover_failed {
                     "Tasks could not hand the last task over"
+                // Said only when nothing else is wrong: a warning keeps its own cause in view.
+                } else if let Some((_, message)) = off {
+                    message
                 } else {
                     ""
                 };

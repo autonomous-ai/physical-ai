@@ -25,6 +25,13 @@ fn face_lost() -> Inputs {
     }
 }
 
+static NOBODY: OnTrack = OnTrack {
+    unlike: Vec::new(),
+    track: None,
+    in_view: Vec::new(),
+    whose: None,
+};
+
 fn now(now_us: u64, inputs: &Inputs) -> Now<'_> {
     Now {
         now_us,
@@ -34,6 +41,7 @@ fn now(now_us: u64, inputs: &Inputs) -> Now<'_> {
         recent_answer: None,
         posture: true,
         face: None,
+        seen: &NOBODY,
     }
 }
 
@@ -43,6 +51,7 @@ fn track() -> OnTrack {
             id: "f1".into(),
             edges: [0.3, 0.3, 0.5, 0.6],
         }),
+        ..OnTrack::default()
     }
 }
 
@@ -285,6 +294,7 @@ fn stood_up_privacy_sleep_opt_in_and_forget_end_it_at_once() {
             recent_answer: None,
             posture: true,
             face: None,
+            seen: &NOBODY,
         };
         assert!(!hold.step(&step), "{end:?}");
         assert!(!hold.held(), "{end:?}");
@@ -336,6 +346,7 @@ fn held_a_second_face_or_a_guest_goes_on_and_the_keep_wipes_nothing() {
             id: "f2".into(),
             edges: [0.3, 0.3, 0.5, 0.6],
         }),
+        ..OnTrack::default()
     };
     for (at, inputs, seen) in [
         (S, open(), guest.clone()),
@@ -448,6 +459,7 @@ fn the_owner_leaving_and_a_guest_sitting_within_1_5_s_ends_at_the_10_min_re_chec
             id: "f2".into(),
             edges: [0.3, 0.3, 0.5, 0.6],
         }),
+        ..OnTrack::default()
     };
     let theirs = wire(Some(&mut hold), &[], &now(610 * S, &open()));
     let plan = keep_step(&mut keep, 610 * S, &theirs, &guest);
@@ -499,6 +511,7 @@ fn guest() -> OnTrack {
             id: "f2".into(),
             edges: [0.3, 0.3, 0.5, 0.6],
         }),
+        ..OnTrack::default()
     }
 }
 
@@ -582,6 +595,7 @@ fn held_with_a_close_person_throughout_the_owner_back_on_a_new_id_goes_on() {
             id: "f3".into(),
             edges: [0.3, 0.3, 0.5, 0.6],
         }),
+        ..OnTrack::default()
     };
     let inputs = wire(
         Some(&mut hold),
@@ -651,4 +665,90 @@ fn held_with_no_one_face_kept_any_face_after_a_far_answer_ends_it() {
         );
         assert_eq!(ended_on_other_face(&hold.notes()), ends, "{answer:?}");
     }
+}
+
+/// The chair may have emptied, and a new passing id is in it: whoever the world says it was goes on, and somebody else ends it, once
+/// the world has said who that is.
+#[test]
+fn held_whoever_is_back_goes_by_the_worlds_number() {
+    let seen = |id: &str, number: Option<&str>| OnTrack {
+        in_view: vec![Track {
+            id: id.to_owned(),
+            edges: [0.3, 0.3, 0.5, 0.6],
+        }],
+        whose: Some(
+            number
+                .map(|number| (id.to_owned(), number.to_owned()))
+                .into_iter()
+                .collect(),
+        ),
+        ..OnTrack::default()
+    };
+    let opened = open();
+    for (number, ends) in [("a", false), ("b", true)] {
+        let mut hold = Hold::default();
+        let first = seen("f1", Some("a"));
+        let now = Now {
+            seen: &first,
+            ..with_face(0, &opened, Some("f1"))
+        };
+        wire(Some(&mut hold), &[], &now);
+        hold.answer(CLOSE);
+        for (at, answer) in [(S, CLOSE), (2 * S, FAR)] {
+            wire(
+                Some(&mut hold),
+                &[answer],
+                &with_face(at, &face_lost(), None),
+            );
+        }
+        let _ = hold.notes();
+        let mut hold_step = |at: u64, number: Option<&str>| {
+            let seen = seen("f2", number);
+            let now = Now {
+                seen: &seen,
+                ..with_face(at, &opened, Some("f2"))
+            };
+            wire(Some(&mut hold), &[], &now);
+            ended_on_other_face(&hold.notes())
+        };
+        assert!(!hold_step(9 * S, None), "the world hasn't said yet");
+        assert_eq!(hold_step(10 * S, Some(number)), ends, "{number}");
+        // It was a guess: the world tells them as themselves now.
+        assert!(hold_step(16 * S, Some("f2")), "{number}");
+    }
+}
+
+/// Back with somebody beside them, whoever it is held for has another passing id: when the world takes the number back from that
+/// face, it was somebody else, though no one face was ever alone in view.
+#[test]
+fn held_beside_somebody_a_number_taken_back_ends_it() {
+    let two = |f2: &str| {
+        let face = |id: &str| Track {
+            id: id.to_owned(),
+            edges: [0.3, 0.3, 0.5, 0.6],
+        };
+        let whose = [("f1", "a"), ("f2", f2), ("f3", "b")];
+        OnTrack {
+            in_view: vec![face("f2"), face("f3")],
+            whose: Some(
+                (whose.iter())
+                    .map(|(id, number)| ((*id).to_owned(), (*number).to_owned()))
+                    .collect(),
+            ),
+            ..OnTrack::default()
+        }
+    };
+    let opened = open();
+    let mut hold = Hold::default();
+    let mut ends = |at: u64, seen: &OnTrack, face: Option<&str>| {
+        let now = Now {
+            seen,
+            ..with_face(at, &opened, face)
+        };
+        wire(Some(&mut hold), &[CLOSE], &now);
+        ended_on_other_face(&hold.notes())
+    };
+    assert!(!ends(0, &two("a"), Some("f1")));
+    assert!(!ends(5 * S, &two("a"), None));
+    assert!(ends(11 * S, &two("f2"), None));
 }

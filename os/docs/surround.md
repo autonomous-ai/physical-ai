@@ -242,7 +242,7 @@ The signed manifest (`release::ReleaseManifest`, schema 1) identifies an
 increasing `release_sequence`, exact board/architecture/protocol and a data
 schema range. Its target name is a single plain filename, such as `stable.json`
 (up to 128 ASCII letters, digits, dots, underscores or hyphens; no path).
-It contains exactly `pai-voice`, `pai-body`, `pai-eyes`, each
+The original bundle contained exactly `pai-voice`, `pai-body`, `pai-eyes`, each
 with SHA-256 and byte length. Every binary is separately a signed TUF target
 at `binaries/<sha256>/<name>`; local storage uses the same hash/name layout.
 The manifest's SHA-256 identifies the complete set. No archive, arbitrary

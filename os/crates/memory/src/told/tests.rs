@@ -413,6 +413,55 @@ fn a_persons_last_lines_are_told_and_never_somebody_elses() {
     assert!(lamp.person(PERSON).unwrap().last.is_empty());
 }
 
+/// What they left there is told with the mark (contract 0.527): that exchange alone, and only while it is theirs.
+#[test]
+fn an_exchange_they_left_there_is_told_so_and_no_other() {
+    let mut lamp = Lamp::new("left");
+    let another = "p-fedcba9876543210";
+    // Two in one moment, that begin with the same words for longer than a line is told.
+    let long = "the interview ".repeat(30);
+    let mut append = |speaker: &str, heard: String| {
+        let ask = json!({"op": "append", "person": "everyone", "at_unix_ms": NOW - 9_000,
+            "heard": heard, "said": "How did it go?", "speaker": speaker});
+        lamp.ask(ask);
+    };
+    append(PERSON, format!("{long} one"));
+    append(PERSON, format!("{long} two"));
+    append(another, "my knee".into());
+    let ask = json!({"op": "said_after", "after": 0, "person": PERSON});
+    let theirs = lamp.ask(ask)["exchanges"].clone();
+    let number = |n: usize| theirs[n]["id"].as_u64().unwrap();
+    let mark = |lamp: &mut Lamp, who: &str, number: u64, at: u64| {
+        let left = pai_msgs::memory_told::LeftThere::new(who.into(), number, at);
+        lamp.ask(serde_json::to_value(left).unwrap())["left"] == true
+    };
+    assert!(
+        !mark(&mut lamp, another, number(1), NOW - 9_000),
+        "not theirs"
+    );
+    assert!(
+        !mark(&mut lamp, PERSON, number(1), NOW - 8_999),
+        "another time"
+    );
+    assert!(!mark(&mut lamp, PERSON, 99, NOW - 9_000), "no such one");
+    assert!(mark(&mut lamp, PERSON, number(1), NOW - 9_000));
+    assert!(mark(&mut lamp, PERSON, number(1), NOW - 9_000), "once more");
+    lamp.tell(NOW);
+    let left = |lamp: &mut Lamp, who: &str| -> Vec<bool> {
+        let last = lamp.person(who).unwrap().last;
+        last.iter().map(|line| line.left).collect()
+    };
+    assert_eq!(left(&mut lamp, PERSON), [false, true]);
+    assert_eq!(left(&mut lamp, another), [false]);
+    lamp.ask(json!({"op": "forget_said", "speaker": PERSON}));
+    assert!(
+        !mark(&mut lamp, PERSON, number(0), NOW - 9_000),
+        "forgotten"
+    );
+    lamp.tell(NOW + 1);
+    assert!(lamp.person(PERSON).unwrap().last.is_empty());
+}
+
 /// Memory is up before the eyes: they weren't there to be asked for the names, and are asked again
 /// after the next ask of memory, whatever it is, until they are.
 #[test]

@@ -276,8 +276,24 @@ pub fn opening(
             }
             None => told(skill),
         })
+        .zip(skills)
+        .map(|(told, skill)| match seen_now(skill) {
+            Some(seen) => format!("{told} Now: {seen}."),
+            None => told,
+        })
         .collect();
     with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
+}
+
+/// Those of its kinds that a fact of the world tells of and that are offered, as that fact holds ([`Skill::as_it_is`]): "air.feel
+/// says stuffy (met)". None with none. Without it, a skill whose fact held was told only by its own sentence, with nothing to
+/// say that the air was stuffy just then: Kai, 30 Dec, 73 questions with stuffy air and none picked.
+fn seen_now(skill: &Skill) -> Option<String> {
+    let held: Vec<String> = (skill.seen.iter())
+        .filter(|(kind, _)| skill.steps.contains(kind))
+        .map(|(kind, path)| format!("{path} says {kind} (met)"))
+        .collect();
+    (!held.is_empty()).then(|| held.join("; "))
 }
 
 fn with_page(told: &str, page: &str) -> String {
@@ -537,6 +553,42 @@ mod tests {
             seen("posture")
                 .iter()
                 .all(|(_, path)| path == "signals.desk.posture.region")
+        );
+    }
+
+    /// A kind whose fact holds is told so beside the skill's own sentence, as a met number is, for any skill that has one: else
+    /// nothing in the line said the air was stuffy, and Kai left it unpicked 73 times (30 Dec).
+    #[test]
+    fn a_fact_that_holds_is_told_as_met() {
+        let reply = json!({"skills": [
+            {"skill": "stuffy-air", "does": "Says so.", "when": "The air is stuffy or dusty.", "turned": "on",
+             "on": ["stuffy", "dusty"], "kinds": [
+                {"kind": "stuffy", "skill": "stuffy-air", "turned": "on", "seen": "air.feel"},
+                {"kind": "dusty", "skill": "stuffy-air", "turned": "on", "seen": "air.dust"}]},
+            {"skill": "posture", "does": "Says it.", "when": "They sit badly.", "turned": "on",
+             "on": ["neck", "trunk"], "kinds": [
+                {"kind": "neck", "skill": "posture", "turned": "on", "seen": "signals.desk.posture.region"},
+                {"kind": "trunk", "skill": "posture", "turned": "on", "seen": "signals.desk.posture.region"}]},
+            {"skill": "sip-of-water", "does": "Turns to you.", "when": "A hint to drink.", "turned": "on"},
+        ]});
+        let world = json!({"air": {"feel": "very_stuffy", "dust": "not_elevated"},
+            "signals": {"desk": {"posture": {"region": "neck"}}}});
+        let offered: Vec<Skill> = (skills(&reply).iter())
+            .filter_map(|skill| skill.as_it_is(&world))
+            .collect();
+        let told = opening(&offered, |_| Some("2 h ago".into()), |_| None, "");
+        assert!(
+            told.contains("- stuffy-air: The air is stuffy or dusty. You last did it 2 h ago. Now: air.feel says stuffy (met).\n"),
+            "{told}"
+        );
+        assert!(told.contains("- posture: They sit badly. You last did it 2 h ago. Now: signals.desk.posture.region says neck (met).\n"), "{told}");
+        assert!(
+            told.contains("- sip-of-water: A hint to drink. You last did it 2 h ago.\n"),
+            "{told}"
+        );
+        assert!(
+            !told.contains("dusty (met)") && !told.contains("trunk (met)"),
+            "{told}"
         );
     }
 

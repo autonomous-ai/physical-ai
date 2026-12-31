@@ -211,7 +211,7 @@ impl Asks {
             return self.state(id, word);
         }
         if run.is_none() {
-            return Err("bad_request");
+            return self.has_it(id, word);
         }
         self.0.remove(&id);
         Ok(json!({"id":id,"word":word,"finished":true}))

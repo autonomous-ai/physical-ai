@@ -35,7 +35,7 @@ The voice keeps mic2 to itself; the two parts never share a device.
 |---|---|---|---|
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
 | `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
-| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
+| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", or "microphone closed: not permitted" when the last word of the gate says somebody shut it (slide, muted, put to sleep), or "microphone closed: the gate keeps it shut" when it is shut with nobody asking or no word of the gate is left that holds (1.5 s, `GateSenses::LASTS`, counted to when the words were last read), in neither case after an opening that failed (the self-test then does not judge the room microphone), with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
 | `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` while the person's yes holds on `consent/state` ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
@@ -68,7 +68,14 @@ numbers here were measured at (#694). A lamp left at another level hears
 another room: lamp-75c9 at capture 20 (+8 dB) read its quiet at -37.6 dBFS
 against -53.6 at 4, with the card's Auto Gain Control on in both, so a 30 dB
 rise was out of reach there. A lamp without that card starts ears all the
-same (the line may fail). `pai-ears check FILE...` runs the same listening over
+same (the line may fail).
+
+**HAT v2's room microphone** is on the board's own codec, card `sndi2s4`. The unit sets its gain, `ADCL PGA Volume` and
+`ADCR PGA Volume`, to 10 at each start, by the card's name. The board maker's start script does it by the card's number:
+where the camera's sound part comes up first that is another card, the gain stays 0 and the room is heard 30 dB too low
+(2 of 5 lamps read, #12192). HAT v1 has the codec and doesn't use it. A lamp without it starts ears all the same.
+
+`pai-ears check FILE...` runs the same listening over
 recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 
 ### On a developer's computer: `--device bus:mic1`
@@ -77,7 +84,7 @@ recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the gate's word,
 `ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
 (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
-and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop). In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 
@@ -116,6 +123,9 @@ buffers and drops the actual handle on closure, including when discard reports
 an error; it does not merely stop publishing levels. This closes software capture,
 not microphone electrical power. Device setup and driver calls still need native
 latency qualification; a late return is checked before any sound is used.
+
+That tick also says the permission again for whoever hands sound on (`PublicationGate`): while it is the same
+opening only its end moves, in one step, and it is never none in between.
 
 One separate Bus pump performs filesystem/socket I/O. Input and metadata-output
 queues each hold at most 16 items, drained at most 16 per tick. PCM never enters
@@ -192,8 +202,7 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
   in general: one half hour with people (above) separated the owner at the
   desk from people farther off, and not from someone at the desk talking to
   someone else.
-- Any reaction: Expression's startle (#2822, played from an installed
-  skill's file) and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
+- Any reaction: Expression's startle and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
   `sudden_sound` on `world/events` (0.106).
 - The thresholds: chosen, then to be set from what the lamp hears in the
   office.

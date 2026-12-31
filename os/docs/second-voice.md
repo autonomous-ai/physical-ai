@@ -1,5 +1,7 @@
 # The second voice route
 
+> **Version note.** The `pai-voice` executable, worker options and start commands here belong to earlier builds. See [Software V3 services and diagnostics](voice-path.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 `crates/voice/src/second_config.rs`, `crates/voice/src/second_provider.rs`
@@ -3366,7 +3368,8 @@ Policy is said on this route as that route says one it lets run:
 Policy` (`worker::run_after`). With the switch, the bus and the route's
 rule (`PAI_ATTENTION`), this route holds those calls as Live does, by the
 Policy's decision about the turn. Its gate then says Live's own lines with
-the real wait ([attention.md](attention.md#on-the-second-route-1712)).
+the real wait. That switch and its hold are gone since 21 December
+([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)).
 
 ## The first sound's start horizon (#2135; always on since 11 Dec)
 
@@ -6257,7 +6260,7 @@ after a take-over, but now for every turn:
   from the talk. This route enables both timers in `keeping_room`.
   See [When the room stops counting as busy](attention.md#when-the-room-stops-counting-as-busy).
 - **A remark about the lamp, held** (`PAI_REMARK_ABOUT_IT=on`, #4175;
-  [`remark_about_it`](../crates/voice/src/remark_about_it.rs)). In build
+  [`remark_about_it`](https://github.com/autonomous-ai/physical-ai/blob/dea51cace744f70e47090fa3b70e30894762a5fa/os/crates/voice/src/remark_about_it.rs)). In build
   8327's busy_day check on lamp-4ace (28 Oct), "That lamp is cute." between
   two colleagues was let out for the name heard at the line's start, and the
   lamp's answer made a conversation going on that let the next two desk
@@ -7912,7 +7915,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   fresher than 15 s; "this lamp has no air sensor" when `robot/health`'s air
   item says not fitted. Temperature and humidity are left out.
 - **How long the person at the desk has sat there (`PAI_DESK_TIME=on`,
-  #7694; [`desk_time`](../crates/voice/src/desk_time.rs)):** off
+  #7694; [`desk_time`](https://github.com/autonomous-ai/physical-ai/blob/b5bdc81a6c2165dfd4758104ca755489a296526b/os/crates/voice/src/desk_time.rs)):** off
   unless set; on in the product's `pai-voice` and `pai-skills` (#7694's
   switch-on, after row-7694s on lamp-52e6). The owner, 18 Nov: the lamp said "take a sip of water, you've been at the
   desk for a while", was asked "how long have I been at the desk?", and

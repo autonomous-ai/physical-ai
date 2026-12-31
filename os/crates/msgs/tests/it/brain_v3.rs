@@ -633,6 +633,18 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    // How they sounded as they stopped is of a pause, in hundredths (contract 0.546).
+    for (until_us, sure, right) in [
+        (Some(3), 12, true),
+        (Some(3), 101, false),
+        (None, 12, false),
+    ] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+            "called": {"open": false}, "start_us": 1, "words": "good", "until_us": until_us,
+            "sound": {"for_ms": 900, "finished": sure}}))
+        .unwrap();
+        assert_eq!(line.check().is_ok(), right, "{until_us:?} {sure}");
+    }
     // Its words so far, while it is still being said (contract 0.158).
     let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
         "called": {"open": false}, "start_us": 1, "words": "good"}))
@@ -787,6 +799,42 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
     declared("hearing/line", HearingLine::declaration());
 }
 
+/// In a home with two languages a line says in which one its words were read, and what the other reader made of it (0.540).
+#[test]
+fn a_line_read_in_two_languages_says_which_and_what_the_other_made_of_it() {
+    let open = |value: Value| serde_json::from_value::<HearingLine>(value).unwrap();
+    let line = json!({"line": "l-7", "final": true, "called": {"open": false}, "start_us": 5,
+        "words": "mấy giờ rồi", "again": "better", "language": "vi",
+        "other_reading": {"language": "en", "words": "Hey Lamp"}});
+    let read = open(line.clone());
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(serde_json::to_value(&read).unwrap(), line);
+    // At a pause, where the other reader found no word.
+    let mut alone = line.clone();
+    alone["other_reading"] = Value::Null;
+    (alone["final"], alone["until_us"]) = (json!(false), json!(9));
+    assert_eq!(open(alone).check(), Ok(()));
+    // Whatever clears the words clears both.
+    let mut cleared = line.clone();
+    (cleared["words"], cleared["again"]) = (Value::Null, json!("none"));
+    assert!(open(cleared.clone()).check().is_err());
+    cleared["language"] = Value::Null;
+    assert!(open(cleared.clone()).check().is_err());
+    cleared["other_reading"] = Value::Null;
+    assert_eq!(open(cleared).check(), Ok(()));
+    for (key, value) in [
+        ("language", json!("xx")),
+        ("language", json!("en")),
+        ("language", Value::Null),
+        ("other_reading", json!({"language": "xx", "words": "a"})),
+        ("other_reading", json!({"language": "en", "words": " "})),
+    ] {
+        let mut bad = line.clone();
+        bad[key] = value;
+        assert!(open(bad.clone()).check().is_err(), "{bad}");
+    }
+}
+
 /// At a pause an open line's words say until when they are, and the answer names that pause.
 #[test]
 fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
@@ -801,12 +849,17 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
     assert_eq!(open(short).check(), Ok(()));
     let mut sure = line.clone();
     sure["person_sure"] = json!(4);
+    sure["sound"] = json!({"for_ms": 700, "voice": 7, "sure": 99});
     assert_eq!(open(sure).check(), Ok(()));
     for (key, value) in [
         ("person_sure", json!(101)),
         ("final", json!(true)),
         ("words", Value::Null),
         ("until_us", json!(0)),
+        // How sure a voice's number is: of a number, and no more than wholly.
+        ("sound", json!({"for_ms": 700, "voice": 7, "sure": 101})),
+        ("sound", json!({"for_ms": 700, "sure": 99})),
+        ("voices", json!([{"of": "l-6", "sure": 99}])),
     ] {
         let mut bad = line.clone();
         bad[key] = value;
@@ -839,6 +892,17 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
             .check()
             .is_err()
         );
+    }
+    // For others so far, and waited for or asked about all the same (contract 0.389): it only never ends the line.
+    for (finished, right) in [
+        ("not_known", true),
+        ("no", true),
+        ("asked", true),
+        ("yes", false),
+    ] {
+        let said = json!({"line": "l-7", "until_us": 9, "finished": finished, "to_others": true, "at_us": 12});
+        let said: CallPause = serde_json::from_value(said).unwrap();
+        assert_eq!(said.check().is_ok(), right, "{finished}");
     }
     // Over, and somebody else's: the answer under way stays (contract 0.506).
     for (leaves, finished, right) in [
@@ -3184,7 +3248,7 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-control.service", ActFrom::Agent, true),
         ("pai-control.service", ActFrom::Talk, false),
         ("pai-control.service", ActFrom::App, true),
-        ("pai-voice.service", ActFrom::Talk, true),
+        ("pai-voice.service", ActFrom::Talk, false),
         ("pai-voice.service", ActFrom::App, false),
         ("pai-cloud.service", ActFrom::App, true),
         ("pai-cloud.service", ActFrom::Talk, false),

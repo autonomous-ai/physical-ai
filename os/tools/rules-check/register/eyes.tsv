@@ -1,1 +1,4 @@
 eyes/bus_out.rs WORLD_LASTS_US	plumbing	`world/state`'s own lifespan, so that a world that says nothing any more keeps nobody looked for
+eyes/gaze.rs HEAD_LEVEL_DEG	signal	how far down the mesh has a head that is straight to the camera: the middle of eight people who look into it
+eyes/gaze.rs IRIS_ACROSS	signal	an iris as a share of its eye, by anatomy
+eyes/gaze.rs SOFT_FROM	signal	from which softness on the irises are put anywhere: chosen on 14 people and held to the 15th, 0.4 to 0.6 come out alike (soft_looks.py)

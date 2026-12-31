@@ -20,6 +20,7 @@ use crate::{
     Bus, FILE_MODE, MOST_SOCKET_PATH_BYTES,
     caller::Caller,
     declare::{self, Declaration},
+    files::Stamp,
     live::{self, Source},
     name,
     wire::{self, Message},
@@ -165,6 +166,8 @@ pub struct Subscriber {
     /// The socket's own name in `subs/` and its identity, removed only while
     /// the name is still this socket.
     socket_name_id: (String, (u64, u64)),
+    /// The topic's folder.
+    directory: PathBuf,
     latest: PathBuf,
     socket: UnixDatagram,
     buffer: Vec<u8>,
@@ -177,6 +180,11 @@ pub struct Subscriber {
     heard: Vec<Heard>,
     looked: Option<Instant>,
     look_every: Duration,
+    /// The topic's folder as of a look that found nothing new in it. The value and the declaration are put
+    /// there under their names, each time anew: as long as it is still, there is nothing to read.
+    nothing_in: Option<Stamp>,
+    /// The same of a look for its declaration.
+    undeclared_in: Option<Stamp>,
     malformed: u64,
     repeated: u64,
     counts: Counts,
@@ -205,6 +213,8 @@ pub struct Subscriber {
     /// When `pubs/` was last looked at, and whether anyone was alive there.
     sought: Option<Instant>,
     found: bool,
+    /// `pubs/` as of the last time it was read, and until when what was found there holds while it is still.
+    sources_in: Option<(Stamp, Holds)>,
     notices: VecDeque<Notice>,
     /// The bus's clocks: what has expired, and the gap between two sends.
     clocks: crate::clock::Clocks,
@@ -217,6 +227,15 @@ pub struct Subscriber {
     callers: bool,
     /// Who sent the message `recv` last returned, for [`Self::recv_from`].
     last_caller: Option<Caller>,
+}
+
+/// How long what a look into `pubs/` found holds, while nobody comes or leaves.
+#[derive(Clone, Copy, Debug)]
+enum Holds {
+    /// Somebody is alive there until then at least.
+    Until(Instant),
+    /// Nobody is there.
+    WhileStill,
 }
 
 /// The subscriber's socket, for a caller that waits on several at once
@@ -467,6 +486,7 @@ impl Subscriber {
                 subs_dir: held,
                 socket_name_id: (own_name, own_id),
                 latest: directory.join("latest"),
+                directory: directory.clone(),
                 socket,
                 buffer: vec![0; wire::MOST_BYTES + 1],
                 held: None,
@@ -474,6 +494,8 @@ impl Subscriber {
                 heard: Vec::new(),
                 looked: None,
                 look_every: bus.rescan_every,
+                nothing_in: None,
+                undeclared_in: None,
                 malformed: 0,
                 repeated: 0,
                 counts: Counts::default(),
@@ -493,6 +515,7 @@ impl Subscriber {
                 late: false,
                 sought: None,
                 found: false,
+                sources_in: None,
                 notices: VecDeque::new(),
                 clocks: bus.clocks.clone(),
                 history: None,
@@ -711,10 +734,41 @@ impl Subscriber {
             .is_none_or(|at| now.saturating_duration_since(at) >= self.look_every)
         {
             self.sought = Some(now);
-            self.found =
-                live::list(&self.root, &self.pubs, self.lease).is_ok_and(|found| !found.is_empty());
+            self.seek(now);
         }
         self.found
+    }
+
+    /// Looks who is alive in `pubs/`. One that showed itself is a source for the rest of its lease, and one that
+    /// leaves takes its entry away: until either, the folder's own time says enough, for a topic that is silent
+    /// for hours as well.
+    fn seek(&mut self, now: Instant) {
+        let stamp = Stamp::of(&self.pubs).ok().flatten();
+        // Nobody has published yet.
+        let Some(stamp) = stamp else {
+            (self.found, self.sources_in) = (false, None);
+            return;
+        };
+        if let Some((then, holds)) = &self.sources_in
+            && stamp.is_still(then)
+            && match holds {
+                Holds::Until(until) => now < *until,
+                Holds::WhileStill => true,
+            }
+        {
+            return;
+        }
+        let found = live::seen(&self.root, &self.pubs, self.lease);
+        self.found = found.as_ref().is_ok_and(|seen| seen.alive_for.is_some());
+        self.sources_in = match found {
+            Ok(live::Seen {
+                alive_for: Some(left),
+                ..
+            }) => Some((stamp, Holds::Until(now + left))),
+            Ok(live::Seen { entries: 0, .. }) => Some((stamp, Holds::WhileStill)),
+            // An entry that is there and too old can be given a new time in its place.
+            _ => None,
+        };
     }
 
     /// Bring what is known of the topic up to `now`, and note what changed.
@@ -724,7 +778,13 @@ impl Subscriber {
                 .learned
                 .is_none_or(|at| now.saturating_duration_since(at) >= self.look_every)
         {
-            self.learn(now);
+            self.learned = Some(now);
+            let stamp = Stamp::of(&self.directory).ok().flatten();
+            let still = |then: &Stamp| stamp.is_some_and(|now| now.is_still(then));
+            if stamp.is_some() && !self.undeclared_in.as_ref().is_some_and(still) {
+                self.learn(now);
+                self.undeclared_in = stamp.filter(|_| self.declared.is_none());
+            }
         }
         // What has not been taken for a while may be waiting to be: then
         // it is this subscriber that is behind, and not its topic.
@@ -1192,10 +1252,22 @@ impl Subscriber {
             return None;
         }
         self.looked = Some(now);
+        let stamp = Stamp::of(&self.directory).ok().flatten();
+        // Asked before the file is read: a value put there meanwhile changes it again.
+        let still = |then: &Stamp| stamp.is_some_and(|now| now.is_still(then));
+        if self.nothing_in.as_ref().is_some_and(still) {
+            return None;
+        }
+        self.nothing_in = None;
         // A file that cannot be read is no reason to fail a wait: `latest`
         // says what is wrong with it when asked.
         match wire::kept(&self.latest, &self.topic) {
-            Ok(kept) => kept.filter(|(header, _)| self.kept_is_news(header)),
+            Ok(kept) => {
+                let news = kept.filter(|(header, _)| self.kept_is_news(header));
+                // One that is news may still give way to what waits in the socket: it is looked at again then.
+                self.nothing_in = stamp.filter(|_| news.is_none());
+                news
+            }
             Err(error) => {
                 if self.history.is_some() && error.kind() != io::ErrorKind::NotFound {
                     self.malformed += 1;
@@ -1358,6 +1430,13 @@ impl Drop for Subscriber {
     }
 }
 
+/// What [`crate::attach::recv`] gives: the length, the sender and what was attached.
+type Received = (
+    usize,
+    Option<crate::caller::Caller>,
+    Option<std::os::fd::OwnedFd>,
+);
+
 type Datagram<'a> = (
     wire::Header,
     &'a [u8],
@@ -1368,13 +1447,23 @@ type Datagram<'a> = (
 impl Subscriber {
     // A service judges duplicates by call_id itself and uses a strict deadline.
     pub(crate) fn request(&mut self, wait: Duration) -> io::Result<Option<Datagram<'_>>> {
+        self.request_from(wait, crate::attach::recv)
+    }
+
+    fn request_from(
+        &mut self,
+        wait: Duration,
+        receive: impl FnOnce(&UnixDatagram, &mut [u8]) -> io::Result<Received>,
+    ) -> io::Result<Option<Datagram<'_>>> {
         self.wait(wait)?;
-        let (n, caller, attached) = match crate::attach::recv(&self.socket, &mut self.buffer) {
+        let (n, caller, attached) = match receive(&self.socket, &mut self.buffer) {
+            // A wait that a signal ended, as after the program was stopped and goes on: nothing came yet, and the socket is whole.
             Err(e)
                 if matches!(
                     e.kind(),
                     io::ErrorKind::WouldBlock
                         | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
                         | io::ErrorKind::InvalidData
                 ) =>
             {
@@ -1468,7 +1557,7 @@ impl Subscriber {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Kind;
+    use crate::{Kind, Publisher};
 
     struct DeadlineRoot(PathBuf);
 
@@ -1492,6 +1581,156 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// Whatever happens on a topic, one that asks its folders alone says the same, at the same look, as one that opens
+    /// and reads everything each time. Each has a bus of its own, as a look clears away what the dead left.
+    #[test]
+    fn asking_the_folder_misses_nothing_that_reading_it_all_would_find() {
+        std::thread::scope(|scope| {
+            for (kind, typed) in [
+                (Kind::Latest, false),
+                (Kind::Latest, true),
+                (Kind::Event, false),
+                (Kind::Event, true),
+            ] {
+                scope.spawn(move || the_same_is_found(kind, typed));
+            }
+        });
+    }
+
+    fn the_same_is_found(kind: Kind, typed: bool) {
+        const LEASE: Duration = Duration::from_millis(60);
+        // Numbers from a fixed beginning: the same run each time.
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut one_of = |many: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % many
+        };
+        let roots = [DeadlineRoot::new(), DeadlineRoot::new()];
+        let buses = roots.each_ref().map(|root| root.bus().lease(LEASE));
+        let mut subscribers = buses
+            .each_ref()
+            .map(|bus| bus.subscribe("servos", "test").unwrap());
+        let mut publishers: Vec<[Publisher; 2]> = Vec::new();
+        let mut dead = Vec::new();
+        let (mut value, mut asked, mut gone) = (0_u64, 0, 0);
+        for step in 0..80 {
+            match one_of(10) {
+                0 | 1 if publishers.len() < 3 => {
+                    let name = ["body", "head", "arm"][publishers.len()];
+                    let declared = crate::Declaration::new("test/Value", 1, kind);
+                    publishers.push(buses.each_ref().map(|bus| match typed {
+                        true => bus.publisher_declared("servos", &declared, name).unwrap(),
+                        false => bus.publisher("servos", kind, name).unwrap(),
+                    }));
+                }
+                // It goes in order, and takes its entry along.
+                2 => drop(publishers.pop()),
+                // It dies: its entry stays as it was.
+                3 => dead.extend(publishers.pop()),
+                // Everybody is silent for longer than the lease.
+                4 | 5 => std::thread::sleep(LEASE + Duration::from_millis(20)),
+                // More than a queue holds where it is short: the last ones are in the file alone.
+                6 => {
+                    for _ in 0..one_of(14) {
+                        value += 1;
+                        for publisher in publishers.iter_mut().take(1).flatten() {
+                            publisher.publish_json(value, &value).unwrap();
+                        }
+                    }
+                }
+                7 => {
+                    for publisher in publishers.iter_mut().flatten() {
+                        publisher.publish_json(value, &value).unwrap();
+                    }
+                }
+                8 => {
+                    for publisher in publishers.iter_mut().flatten() {
+                        publisher.alive().unwrap();
+                    }
+                }
+                _ => {}
+            }
+            for _ in 0..1 + one_of(3) {
+                let reads = &mut subscribers[1];
+                (reads.nothing_in, reads.sources_in, reads.undeclared_in) = (None, None, None);
+                let had = subscribers.each_mut().map(|subscriber| {
+                    let mut had = Vec::new();
+                    while let Some(message) = subscriber.recv(Duration::ZERO).unwrap() {
+                        had.push((message.header.source, message.header.seq));
+                    }
+                    had
+                });
+                assert_eq!(had[0], had[1], "{kind:?} at step {step}");
+                let [asks, reads] = &mut subscribers;
+                let before = asks.sources_in.map(|(stamp, _)| stamp);
+                // On a slow disk one was told later than the other, and its lease ends later. While nobody says anything more
+                // both come to the same, however long that takes there; one that has missed something never does.
+                let by = Instant::now() + Duration::from_secs(5);
+                while asks.source_gone() != reads.source_gone() || asks.declared != reads.declared {
+                    assert!(Instant::now() < by, "{kind:?} at step {step}: who is there");
+                    (reads.sources_in, reads.undeclared_in) = (None, None);
+                }
+                asked += u32::from(
+                    before.is_some() && before == asks.sources_in.map(|(stamp, _)| stamp),
+                );
+                gone += u32::from(asks.gone);
+            }
+        }
+        assert!(
+            asked > 5 && gone > 5,
+            "too little happened: {asked}, {gone}"
+        );
+    }
+
+    /// One that says what it dropped keeps its entry while it is silent, and gives it a new time in its place: the folder
+    /// shows nothing of that, so such an entry is looked at each time.
+    #[test]
+    fn a_source_that_shows_itself_again_in_its_old_entry_is_back() {
+        let root = DeadlineRoot::new();
+        let lease = Duration::from_millis(40);
+        let bus = root.bus().lease(lease);
+        let mut subscriber = bus.subscribe("servos", "test").unwrap();
+        let mut publisher = bus.publisher("servos", Kind::Event, "body").unwrap();
+        publisher.alive().unwrap();
+        let entry = fs::read_dir(root.0.join("servos/pubs")).unwrap().next();
+        let entry = entry.unwrap().unwrap().path();
+        fs::write(&entry, "test.1.0 3\n").unwrap();
+        std::thread::sleep(2 * lease);
+        assert!(subscriber.source_gone() && subscriber.source_gone());
+        let file = fs::File::options().append(true).open(&entry).unwrap();
+        file.set_modified(std::time::SystemTime::now()).unwrap();
+        assert!(!subscriber.source_gone());
+    }
+
+    /// A topic nobody speaks on: a look reads nothing, whoever holds it, and the first word on it is had at once.
+    #[test]
+    fn a_silent_topic_is_not_read_again_until_something_is_put_there() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut quiet = bus.subscribe("servos", "quiet").unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(quiet.recv(Duration::ZERO).unwrap().is_none());
+        assert!(quiet.nothing_in.is_some());
+        // What a look would find if it read: it doesn't, as nothing was put there.
+        let latest = root.0.join("servos/latest");
+        let mut publisher = bus.publisher("servos", Kind::Latest, "body").unwrap();
+        publisher.publish_json(1, &1).unwrap();
+        assert_eq!(quiet.recv(Duration::ZERO).unwrap().unwrap().header.seq, 1);
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(quiet.recv(Duration::ZERO).unwrap().is_none());
+        let kept = fs::read(&latest).unwrap();
+        let again = String::from_utf8(kept)
+            .unwrap()
+            .replace("\"seq\":1", "\"seq\":2");
+        fs::write(&latest, &again).unwrap();
+        assert!(quiet.recv(Duration::ZERO).unwrap().is_none(), "it was read");
+        fs::write(latest.with_extension("new"), again).unwrap();
+        fs::rename(latest.with_extension("new"), &latest).unwrap();
+        assert_eq!(quiet.recv(Duration::ZERO).unwrap().unwrap().header.seq, 2);
     }
 
     #[test]
@@ -1627,6 +1866,19 @@ mod tests {
         assert_eq!((reads, subscriber.malformed()), (4, 3));
         assert_eq!(subscriber.statistics().received, 0);
         assert!(!subscriber.holds());
+    }
+
+    /// A service whose wait a signal ended has no request yet and goes on serving: to its program an error is the end of it
+    /// (`pai-mind` ended, and `pai-thought` gave no pages any more).
+    #[test]
+    fn a_service_whose_wait_was_interrupted_goes_on() {
+        let root = DeadlineRoot::new();
+        let mut subscriber = root.bus().subscribe("test", "service").unwrap();
+        let interrupted = |_: &UnixDatagram, _: &mut [u8]| Err(io::ErrorKind::Interrupted.into());
+        let request = subscriber.request_from(Duration::ZERO, interrupted);
+        assert!(request.unwrap().is_none());
+        let gone = |_: &UnixDatagram, _: &mut [u8]| Err(io::ErrorKind::NotConnected.into());
+        assert!(subscriber.request_from(Duration::ZERO, gone).is_err());
     }
 
     #[test]

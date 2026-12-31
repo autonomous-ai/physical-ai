@@ -465,8 +465,11 @@ microphone", name "hearing its name", controls "button and touch",
 expression "light and moods", air "air sensor", schedule "reminders",
 memory "what it remembers", actions "light commands", policy
 "when to speak", board "computer", selftest "self-test", tasks "work for
-your computer", keeper "parts keeper". A part not in
-that list keeps its own name. `--json` keeps the programs' names.
+your computer", keeper "parts keeper", sound "microphone and speaker", hear "hearing words", speak
+"speaking", stop "hearing "stop"", gate "mute and sleep", call "telling who is meant", world "knowing
+the room", thought "its own thoughts", act "carrying out acts", attention "whom it looks at", learn
+"learning about people", posture "how it stands", light "resting light", setup "setting up". Every part
+that `pai-health.service` waits for is in it. A part not in that list keeps its own name. `--json` keeps the programs' names.
 
 **Ages.** No part's age is shown: a part not heard from says for how long
 in its own message. A last line, "written … ago", says how old the picture

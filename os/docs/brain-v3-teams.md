@@ -27,7 +27,7 @@ A program that keeps to these can be added, replaced or removed without touching
 
 Nothing is built to a shape that isn't written down.
 
-- **A topic, a service or a field you need that the contract lacks:** say so on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and get a number from first-hey. Your pull request brings the page, `contract/0.NNN.md`, whose first line names who writes it and who reads it, together with the code of both ends. No rule lives only in code.
+- **A topic, a service or a field you need that the contract lacks:** say so on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080) and get a number from first-hey. Your pull request brings the page, `contract/0.NNN.md`, whose first line names who writes it and who reads it, together with the code of both ends. No rule lives only in code.
 - **Its type goes in `pai_msgs`.** It has its `TYPE`, its `TOPIC` or `SERVICE`, its declaration and a `check()`. The declaration says its kind, how often it is said and how long it lasts: kept (latest) or event. Your program checks what it reads and says against that type, and never keeps a copy of the shape.
 - **A topic that grows keeps its type's name and its kind.** The bus refuses a publisher that names another type or kind for a topic.
 - **Your program's row in [brain-v3.md](brain-v3.md)'s programs table** says what it reads and publishes. The design check ([`brain-v3-design`](../tools/brain-v3-design/README.md)) reads its links from that table and the contract. The live test compares those links with what the lamp did. A link the lamp doesn't make yet is marked "not yet" in the row.
@@ -96,7 +96,7 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
 
 [Look at a merged example](https://github.com/autonomous-ai/physical-ai/pull/13014). It added the missing `pai-bus` program to the virtual lamp image and checked that it was there.
 
-**Start at the repository root.** Claim the piece on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Substitute your name and change for `sam/posture-example`. The example uses the real package `pai-posture`. [Rustup](https://rustup.rs/) installs Cargo and reads [the pinned toolchain](../rust-toolchain.toml) inside `os/` to install rustfmt and Clippy.
+**Start at the repository root.** Claim the piece on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080). Substitute your name and change for `sam/posture-example`. The example uses the real package `pai-posture`. [Rustup](https://rustup.rs/) installs Cargo and reads [the pinned toolchain](../rust-toolchain.toml) inside `os/` to install rustfmt and Clippy.
 
 ```sh
 git fetch origin first/brain-v3
@@ -136,7 +136,7 @@ On GitHub open a pull request with base **`first/brain-v3`**. Name each affected
 | [Rules](../tools/rules-check/README.md) | New rules are accounted for and do not hard-code a judgment |
 | Names and paths | The change uses the expected names and files |
 
-The **lampOS review gate** is for `main` only. Brain v3 has a separate read. Ask another builder to check the change on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006), using your actual commit and PR link.
+The **lampOS review gate** is for `main` only. Brain v3 has a separate read. Ask another builder to check the change on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080), using your actual commit and PR link.
 
 ```text
 READ ASK <full commit>
@@ -151,7 +151,7 @@ The reader says what they checked and posts `READ-OK <full commit>` or `HOLD <fu
 - **No switches.** Never add a setting that turns behaviour on or off. Two builds are compared on one lamp instead (decision 5 in [brain-v3.md](brain-v3.md)). CI refuses a new on/off `PAI_` setting in product code ([switches.md](switches.md)). A behaviour goes in the program that owns it, in a skill, or is deleted.
 - **No monoliths.** One program does one job. Something new is a program of its own or a skill, never one more mode in a program that has another job.
 - **No private sockets.** A new exchange between programs goes on the bus, as a topic or a service, never through a socket of its own. Today's sockets only shrink: each caller moves to the bus, and the socket goes with its last caller ([bus.md](bus.md), "Moving from sockets"). Only secrets, locks, device access and read-only settings stay off the bus.
-- **Never write into another team's program.** Ask its team for what you need on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006).
+- **Never write into another team's program.** Ask its team for what you need on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080).
 - **Never read another program's files, processes or kept state behind the bus.** What it means for others, it publishes.
 - **Never put a person’s words on a new topic** or send them to an unnamed reader.
 - **Never weigh a hold yourself, and never hold what a person asked or what is owed.**

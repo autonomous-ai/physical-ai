@@ -5,7 +5,8 @@
 //!
 //! - **Written from the stream's notes,** which `pai-act` hands over one at a time on the private
 //!   service `memory/note`: each adds one line to today's page, `- HH:MM what`, at the lamp's local
-//!   time, or to the page of the person it is about. Nothing else of a step comes here.
+//!   time, or to the page of the person it is about. The same again right after it stays that one
+//!   line, `- HH:MM to HH:MM, N times: what`. Nothing else of a step comes here.
 //! - **Read for the opening** through the private service `memory/page`
 //!   (`pai_msgs::memory_page`), whose one caller is `pai-thought`: yesterday's
 //!   page, today's, the place's, its own, or one person's.
@@ -13,7 +14,10 @@
 //!   day's page is removed, once a day.
 //! - **Forgotten with the store:** a forget of everyone removes every page;
 //!   a forget of one person removes their page and every day's page, since
-//!   a day's page can't yet be told apart by person.
+//!   a day's page can't yet be told apart by person. A forget that removed
+//!   anything else removes from the day's and people's pages each line that
+//!   carries a record the store forgot ([`Pages::forget_records`]): a note holds
+//!   words, never an id, so it goes by the record's distinctive words (#13092).
 //! - **Tidied at night** by `pai-tasks`, later: it rewrites a day's page and
 //!   folds what it learnt into the person, place and self pages, through
 //!   memory, so the pages keep one writer.
@@ -65,6 +69,9 @@ pub const MOMENTS: &str = "moments";
 /// The most bytes all moments take: at that, one more is refused `full`, and
 /// none kept is dropped for it.
 pub const MOST_MOMENTS_BYTES: u64 = 512 * 1024 * 1024;
+/// A note may be written a little before memory keeps what it was of: a forgotten record's pages are
+/// looked through from this long before it ([`Pages::forget_records`]).
+const NOTE_LEAD_MS: u64 = 10 * 60 * 1000;
 /// Before this time (2025-01-01) the lamp's clock isn't set: no note is
 /// written on a day of 1970.
 pub const CLOCK_SET_UNIX_MS: u64 = 1_735_689_600_000;
@@ -103,6 +110,16 @@ pub struct Pages {
     counts: std::sync::Mutex<PageCounts>,
     /// Wakes [`tell`] when one moved.
     counted: std::sync::Condvar,
+}
+
+/// One record the store forgot, for the pages ([`Pages::forget_records`]): whose (for a room's line, who was seen
+/// saying it), when it was said, and its
+/// distinctive words ([`crate::search::content_words`]), none for a record without one ("Stop.").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gone {
+    pub person: String,
+    pub at_unix_ms: u64,
+    pub words: Vec<String>,
 }
 
 /// What people said of who set the lamp up, by memory's ids alone (contract 0.366). It is kept in the pages'
@@ -345,7 +362,11 @@ impl Pages {
 
     /// Add `text` to today's page as one line, `- HH:MM text`, at
     /// `at_unix_ms` where the lamp stands. The page starts with its day as a
-    /// heading. Empty text adds nothing. True if a line was added.
+    /// heading. What the page's last line says already is told there, with from when to when and
+    /// how often ([`timed`]): a thought that comes every other second in an empty room says the
+    /// same each time, and line by line it pushed the morning out of what the talk is told of the
+    /// day (#13038). No time is lost, so something that happened twice stands there as twice.
+    /// Empty text adds nothing. True if the page has it.
     pub fn note(&self, at_unix_ms: u64, text: &str) -> io::Result<bool> {
         let Some(text) = one_line(&self.without_name(text)) else {
             return Ok(false);
@@ -355,8 +376,14 @@ impl Pages {
             return Ok(false);
         }
         self.prune(at_unix_ms)?;
+        // Held to the end: a forget in between never has its lines written back.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let day = self.day_name(at_unix_ms);
         let minute = self.local.minute_of_day(at_unix_ms);
+        let now = format!("{:02}:{:02}", minute / 60, minute % 60);
         let file = self.day_file(&day);
         let new = match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.is_file() => {
@@ -365,8 +392,20 @@ impl Pages {
                     "a day's page is not a regular file",
                 ));
             }
-            Ok(metadata) if metadata.len() >= MOST_DAY_BYTES => return Ok(false),
-            Ok(_) => false,
+            Ok(metadata) => {
+                // One that power loss left in the middle of a letter is only added to.
+                let page = String::from_utf8(fs::read(&file)?).unwrap_or_default();
+                if let Some((before, since, times)) = last_says(&page, &text) {
+                    let line = timed(since, &now, times.saturating_add(1), &text);
+                    replace(&file, format!("{before}{line}").as_bytes())?;
+                    self.changed(|n| n.today += 1);
+                    return Ok(true);
+                }
+                if metadata.len() >= MOST_DAY_BYTES {
+                    return Ok(false);
+                }
+                false
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => true,
             Err(error) => return Err(error),
         };
@@ -380,7 +419,7 @@ impl Pages {
         if new {
             line.push_str(&format!("# {day}\n\n"));
         }
-        line.push_str(&format!("- {:02}:{:02} {text}\n", minute / 60, minute % 60));
+        line.push_str(&timed(&now, &now, 1, &text));
         // One write: a reader sees the line whole or not at all.
         out.write_all(line.as_bytes())?;
         out.sync_data()?;
@@ -1055,16 +1094,27 @@ impl Pages {
         let mut gone = 0;
         // A moment about it goes whole, its picture first: a page is never
         // left without what it tells of.
-        for at in self.moment_times()? {
-            let (picture, page) = self.moment_files(at);
-            if crate::subjects::about_any(subjects, &read_page(&page)?) {
-                remove_if_there(&picture)?;
-                remove_if_there(&page)?;
-                gone += 1;
+        let moments = self
+            .moment_times()?
+            .into_iter()
+            .map(|at| self.moment_files(at).1);
+        let mut done = every_page(moments, |page| {
+            let picture = page.with_extension("jpg");
+            match read_or_remove(page)? {
+                None => remove_if_there(&picture)?,
+                Some(text) if crate::subjects::about_any(subjects, &text) => {
+                    remove_if_there(&picture)?;
+                    remove_if_there(page)?;
+                }
+                Some(_) => return Ok(()),
             }
-        }
-        for file in files {
-            let page = read_page(&file)?;
+            gone += 1;
+            Ok(())
+        });
+        done = done.and(every_page(files, |file| {
+            let Some(page) = read_or_remove(file)? else {
+                return Ok(());
+            };
             let kept: Vec<&str> = page
                 .lines()
                 .filter(|line| {
@@ -1073,26 +1123,152 @@ impl Pages {
                 .collect();
             let went = page.lines().count() - kept.len();
             if went > 0 {
-                replace(&file, format!("{}\n", kept.join("\n")).as_bytes())?;
+                replace(file, format!("{}\n", kept.join("\n")).as_bytes())?;
                 gone += went;
             }
-        }
+            Ok(())
+        }));
         let mut lists = vec![self.root.join(LEARNED_FILE)];
         for entry in fs::read_dir(self.root.join(LEARNED_DIR))? {
             lists.push(entry?.path());
         }
         let mut learned = 0;
-        for list in lists {
-            learned += read_page(&list)?
+        done = done.and(every_page(lists, |list| {
+            learned += read_or_remove(list)?
+                .unwrap_or_default()
                 .lines()
                 .filter(|line| line.starts_with("- ") && crate::subjects::about_any(subjects, line))
                 .count();
-        }
+            Ok(())
+        }));
         if learned > 0 {
-            self.lists_without(|entry, _| crate::subjects::about_any(subjects, entry), None)?;
+            done = done.and(
+                self.lists_without(|entry, _| crate::subjects::about_any(subjects, entry), None),
+            );
         }
         gone += learned;
-        Ok(gone)
+        done.map(|()| gone)
+    }
+
+    /// Records the store forgot, each as [`Gone`]: from each page that may hold one only the lines that carry it
+    /// go. A line carries a record when it shares one of the record's distinctive words
+    /// ([`crate::search::content_words`], as [`Gone::words`] has them), on a day's page of the record's day or later,
+    /// and on its person's page (a room's line: who was seen saying it, every person's when nobody was) in a note of
+    /// that day or later or in a line with no day. A record with no distinctive word ("Stop.") can't be told by its
+    /// words: its day's page goes, and its person's notes of that day, as #8031 rules for kept things. A
+    /// routine stays unless it carries one. Without the records (the legacy store) nobody can tell, and every day's
+    /// and person's page goes. A forget about a thing takes its lines by its words instead ([`Self::forget_about`]).
+    pub fn forget_records(&self, records: Option<&[Gone]>) -> io::Result<()> {
+        let marked = self.mark_forgot();
+        let done = self.forget_records_now(records);
+        // A forget may have reached these, also when it failed part way; the lists move with
+        // [`Self::forget_list`].
+        self.changed(|n| {
+            n.person += 1;
+            n.yesterday += 1;
+            n.today += 1;
+        });
+        done.and(marked)
+    }
+
+    fn forget_records_now(&self, records: Option<&[Gone]>) -> io::Result<()> {
+        // Held to the end and counted first, as in [`Self::forget_person`].
+        let mut people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *people = people.wrapping_add(1);
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
+        let Some(records) = records else {
+            return remove_files(&self.root.join("days"))
+                .and(remove_files(&self.root.join("people")));
+        };
+        // Each record's first day (a note may come a little before memory keeps it) and its own day.
+        let days: Vec<(String, String)> = records
+            .iter()
+            .map(|gone| {
+                (
+                    self.day_name(gone.at_unix_ms.saturating_sub(NOTE_LEAD_MS)),
+                    self.day_name(gone.at_unix_ms),
+                )
+            })
+            .collect();
+        // Whether `line`, on a page of `day` (none: a line with no day) for `who` (none: a day's page), carries one.
+        let carries = |line: &str, day: Option<&str>, who: Option<&str>| {
+            let words = crate::search::content_words(line);
+            records.iter().zip(&days).any(|(gone, (from, to))| {
+                let theirs = who
+                    .is_none_or(|who| gone.person == who || gone.person == crate::Person::EVERYONE);
+                let since = day.is_none_or(|day| day >= from.as_str());
+                theirs
+                    && since
+                    && if gone.words.is_empty() {
+                        day.is_some_and(|day| day <= to.as_str())
+                    } else {
+                        gone.words.iter().any(|word| words.contains(word))
+                    }
+            })
+        };
+        let days_done = every_page(pages_in(&self.root.join("days"))?, |file| {
+            let Some(day) = file
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".md"))
+                .filter(|day| is_day_name(day))
+                .map(str::to_owned)
+            else {
+                return Ok(());
+            };
+            let wordless = records.iter().zip(&days).any(|(gone, (from, to))| {
+                gone.words.is_empty()
+                    && from.as_str() <= day.as_str()
+                    && day.as_str() <= to.as_str()
+            });
+            if wordless {
+                remove_if_there(file)
+            } else {
+                self.scrub(file, |line| carries(line, Some(&day), None))
+            }
+        });
+        let people_done = every_page(pages_in(&self.root.join("people"))?, |file| {
+            let Some(who) = file
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".md"))
+                .map(str::to_owned)
+            else {
+                return Ok(());
+            };
+            // A note is `- YYYY-MM-DD what` ([`Self::note_about`]); a routine or a line in no form has no day.
+            self.scrub(file, |line| {
+                let day = line
+                    .strip_prefix("- ")
+                    .and_then(|rest| rest.get(..10))
+                    .filter(|day| is_day_name(day));
+                carries(line, day, Some(&who))
+            })
+        });
+        days_done.and(people_done)
+    }
+
+    /// `file` without each of its lines (`- ...`) that `goes`; removed when no line is left under its heading, or
+    /// when it isn't text ([`read_or_remove`]).
+    fn scrub(&self, file: &Path, goes: impl Fn(&str) -> bool) -> io::Result<()> {
+        let Some(page) = read_or_remove(file)? else {
+            return Ok(());
+        };
+        let kept: Vec<&str> = page
+            .lines()
+            .filter(|line| !line.starts_with("- ") || !goes(line))
+            .collect();
+        if kept.len() == page.lines().count() {
+            return Ok(());
+        }
+        if kept.iter().any(|line| line.starts_with("- ")) {
+            replace(file, format!("{}\n", kept.join("\n")).as_bytes())
+        } else {
+            remove_if_there(file)
+        }
     }
 
     /// Remove every page: a forget of everything the lamp remembers.
@@ -1232,6 +1408,42 @@ fn is_mark(text: &str) -> bool {
     !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// Each of `pages` through `each`, every one tried however an earlier one failed: a forget never stops at one
+/// page. The first error is told after the last page.
+fn every_page(
+    pages: impl IntoIterator<Item = PathBuf>,
+    mut each: impl FnMut(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut done = Ok(());
+    for page in pages {
+        let this = each(&page);
+        done = done.and(this);
+    }
+    done
+}
+
+/// The paths in `dir`.
+fn pages_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    fs::read_dir(dir)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect()
+}
+
+/// [`read_page`] for a forget: a page that isn't text (half a letter a power cut left) can't be shown not to hold
+/// what went, so it is removed, and None. Any other error is an error.
+fn read_or_remove(file: &Path) -> io::Result<Option<String>> {
+    match read_page(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(error)
+            if error.kind() == io::ErrorKind::InvalidData
+                && fs::symlink_metadata(file).is_ok_and(|metadata| metadata.is_file()) =>
+        {
+            remove_if_there(file).map(|()| None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 fn remove_files(dir: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -1255,6 +1467,33 @@ fn is_day_name(name: &str) -> bool {
             4 | 7 => *b == b'-',
             _ => b.is_ascii_digit(),
         })
+}
+
+/// A line of a day's page: `text` at `since`, or `times` times from then to `until`.
+fn timed(since: &str, until: &str, times: u64, text: &str) -> String {
+    match times {
+        1 => format!("- {since} {text}\n"),
+        _ if since == until => format!("- {since}, {times} times: {text}\n"),
+        _ => format!("- {since} to {until}, {times} times: {text}\n"),
+    }
+}
+
+/// When the last line of a day's `page` says `text`, as [`timed`] writes it: the page before that
+/// line, since when it says so, and how often it did.
+fn last_says<'a>(page: &'a str, text: &str) -> Option<(&'a str, &'a str, u64)> {
+    let start = page.strip_suffix('\n')?.rfind('\n').map_or(0, |at| at + 1);
+    let (before, line) = page.split_at(start);
+    let (since, rest) = line.strip_prefix("- ")?.split_at_checked("HH:MM".len())?;
+    let times = match rest.strip_suffix(&format!(" times: {text}\n")) {
+        Some(when) => when.rsplit_once(", ")?.1.parse().ok()?,
+        None => 1,
+    };
+    let until = rest
+        .strip_prefix(" to ")
+        .and_then(|rest| rest.get(.."HH:MM".len()))
+        .filter(|_| times > 1)
+        .unwrap_or(since);
+    (timed(since, until, times, text) == line).then_some((before, since, times))
 }
 
 /// A page as written: nothing for a page not there; a page that is not a

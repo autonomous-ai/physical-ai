@@ -92,7 +92,8 @@ RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictRealtime=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID here: every folder of the bus carries its group's bit on, so with it this program could open
+# none of its own there, and no account could be read or changed (docs/bus.md). It is root with no capability.
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources

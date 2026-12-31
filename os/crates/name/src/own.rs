@@ -3,21 +3,12 @@
 //! "wait" in it, or the lamp's own name. For [`crate`]'s program and `pai-stop`,
 //! each of which gives the words it listens for ([`Words`]).
 //!
-//! The voice says its words before they sound (`voice/said`, or
-//! `voice/line` for a line said as written) and each piece of its sound
-//! with when it plays (`voice/playout`). It also says where each sentence
-//! lies in that sound (`voice/sentence`), and a word lies in its sentence
-//! where its letters do. A line said as written, and a reply no sentence was
-//! told of, have only the letters before the word, at the lamp's pace, which
-//! is learnt from each such reply played to its end. `pai-speak` says both
-//! at once, a piece's words and its place, by the samples that
-//! `speaker/played` counts (`voice/saying`). A hearing that falls in
+//! `pai-speak` places the words of each ask in its sound on `voice/saying`.
+//! `speaker/played` reports which samples actually played. A hearing that falls in
 //! a word's time is taken as the lamp's own. What a person says in that same
 //! moment is then left to its words, as with nobody listening for it.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{
-    Audio, LineSource, SaidLine, SpeakerPlayed, Speech, VoicePlayout, VoiceSaying, VoiceSentence,
-};
+use pai_msgs::{Audio, LineSource, SaidLine, SpeakerPlayed, VoiceSaying, VoiceSentence};
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -345,9 +336,6 @@ pub fn its_name(text: &str) -> Vec<(usize, usize)> {
 
 /// The voice's topics about what the lamp says, read into [`Own`].
 pub struct Voice {
-    said: Subscriber,
-    sentences: Subscriber,
-    playout: Subscriber,
     sayings: Subscriber,
     played: Subscriber,
     lines: Subscriber,
@@ -371,9 +359,6 @@ impl Voice {
     /// For the program `reader`, which listens for `words`.
     pub fn on(bus: &Bus, reader: &str, words: Words) -> std::io::Result<Self> {
         Ok(Self {
-            said: bus.subscribe_typed("voice/said", reader, Speech::TYPE)?,
-            sentences: bus.subscribe_typed(VoiceSentence::TOPIC, reader, VoiceSentence::TYPE)?,
-            playout: bus.subscribe_typed(VoicePlayout::TOPIC, reader, VoicePlayout::TYPE)?,
             sayings: bus.subscribe_typed(VoiceSaying::TOPIC, reader, VoiceSaying::TYPE)?,
             played: bus.subscribe_typed(SpeakerPlayed::TOPIC, reader, SpeakerPlayed::TYPE)?,
             lines: bus.subscribe_typed(SaidLine::TOPIC, reader, SaidLine::TYPE)?,
@@ -384,30 +369,6 @@ impl Voice {
     /// Takes in what the voice has said since.
     pub fn read(&mut self) {
         let own = &mut self.own;
-        take(&mut self.said, |message| {
-            if let Ok(Speech {
-                request: Some(request),
-                text,
-                ..
-            }) = message.parse()
-            {
-                own.said(request, &text);
-            }
-        });
-        take(&mut self.sentences, |message| {
-            if let Ok(sentence) = message.parse::<VoiceSentence>()
-                && sentence.check().is_ok()
-            {
-                own.sentence(sentence);
-            }
-        });
-        take(&mut self.playout, |message| {
-            if let Ok(piece) = message.parse::<VoicePlayout>()
-                && piece.check().is_ok()
-            {
-                own.sounds(piece.request, piece.start_us, piece.end_us);
-            }
-        });
         // The words before their sound, so none sounds that isn't known.
         take(&mut self.sayings, |message| {
             if let Ok(saying) = message.parse::<VoiceSaying>()

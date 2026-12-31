@@ -170,12 +170,12 @@ pub fn for_how_long(us: u64) -> String {
 }
 
 /// What the one in view for `here_s` said last before they came now, with what the lamp answered:
-/// the lines memory knows were theirs (contract 0.245). Told to the thinking, and to the talk that
+/// the lines memory knows were theirs (contract 0.245), but for what they left there (0.527): told of that, it asked again. Told to the thinking, and to the talk that
 /// finds the words for what the thinking wants said, or it says "you're back!" and asks nothing.
 /// What was said since they came is told elsewhere. Empty for none.
 pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64) -> String {
     let came_ms = now_ms.saturating_sub(u64::from(here_s) * 1_000);
-    let before = || of.last.iter().filter(|line| line.at_unix_ms < came_ms);
+    let before = || (of.last.iter()).filter(|line| line.at_unix_ms < came_ms && !line.left);
     let Some(newest) = before().next_back() else {
         return String::new();
     };
@@ -243,7 +243,8 @@ pub struct Asked {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
     pub lines: Vec<String>,
-    /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
+    /// The kept and said ones among them, by memory's number, which [`CORRECT`] may name, with their
+    /// words.
     pub kept: Vec<(u64, String)>,
     /// How many exchanges the days asked for have besides: more than one answer tells.
     pub not_told: u64,
@@ -264,13 +265,11 @@ pub mod why {
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": RECALL,
-        "description": "Think back, when what someone asks about isn't in what you were told here: \
-            what they said, what you answered, what you did together, how a day was. Give the words \
-            it would have been said in, the days, or both.",
+        "description": "Think back to what you weren't told here: what was said or done, how a day was.",
         "parameters": {"type": "object", "properties": {
-            "words": {"type": "string"},
-            "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
-            "to": {"type": "string", "description": "the last day, YYYY-MM-DD; the first alone when left out"}}},
+            "words": {"type": "string", "description": "said then; no time or date"},
+            "from": {"type": "string", "description": "first day, YYYY-MM-DD, also for a question about one time of it"},
+            "to": {"type": "string", "description": "last day"}}},
     }})
 }
 
@@ -314,6 +313,13 @@ const TO_TELL: &str = "Who asks what the two of you talked about hears the two t
 sentence, and is asked whether you shall go on, if there is more. Who then says yes hears the rest. Who asks for all of \
 it hears all of it at once, and who asks for one thing gets that.";
 
+/// The one thing never told two at a time, behind [`TO_TELL`] and the recall beside a line ([`crate::prompt`]): names
+/// are short. Told two at a time, "who came by today?" named three of the four visitors a day's recall held and asked
+/// whether more were expected; from a line's own recall, with the four among its 83 lines, two (Jade, 30 Dec: journal
+/// 1798622604.71, line-33, and 1798623926.22, line-89).
+pub(crate) const EVERY_NAME: &str = "Who asks which people hears every person memory holds for it here, by name: a list of \
+names is short.";
+
 /// How many things [`TO_TELL`] has told first. A day with no more than these is told whole without it: with it, 7 of 8
 /// such answers asked whether to go on, and there was nothing to go on with; without it none of 8 (Qwen, 27 Dec).
 const TOLD_FIRST: usize = 2;
@@ -339,7 +345,7 @@ pub fn told(found: Found, by_words: bool) -> Value {
         told["besides"] = besides.into();
     }
     if !by_words && found.brought > TOLD_FIRST {
-        told["to_tell"] = TO_TELL.into();
+        told["to_tell"] = format!("{TO_TELL} {EVERY_NAME}").into();
     }
     told
 }
@@ -469,7 +475,11 @@ mod tests {
             };
             told(found, by_words)["to_tell"].clone()
         };
-        assert_eq!(to_tell(TOLD_FIRST + 1, false), TO_TELL);
+        // Names are not told two at a time: a list of people is short.
+        assert_eq!(
+            to_tell(TOLD_FIRST + 1, false),
+            format!("{TO_TELL} {EVERY_NAME}")
+        );
         assert_eq!(to_tell(TOLD_FIRST, false), Value::Null);
         assert_eq!(to_tell(TOLD_FIRST + 1, true), Value::Null);
         assert_eq!(of(&[], 0, false), nothing);

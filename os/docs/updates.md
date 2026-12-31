@@ -1,5 +1,16 @@
 # Updating pai on a lamp
 
+**Software V3 (our build).** [The voice path](voice-path.md) uses
+`pai-sound`, `pai-hear`, `pai-mind` and `pai-speak`. Check those units on the
+new build. The installer retires `pai-voice.service` and `/opt/pai/voice`
+but keeps `/etc/pai/voice` and `/var/lib/pai/voice`. See
+[`install::RETIRED`](../crates/update/src/install.rs).
+
+**Software V2 (customer builds).** The old service still appears in upgrade
+and rollback examples. Match the example to the installed build. Keep
+`lamp-voice` as the signed channel name. The [activation map](../crates/update/src/unit/activation.rs)
+maps the old `lamp-voice.service` to `pai-speak.service`.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Task 45 ([#737](https://github.com/autonomous-ai/physical-ai/issues/737), the
@@ -87,16 +98,42 @@ not need, as updates.md's one-build-apart rule asks.
 
 **Units the product no longer carries** (`install::RETIRED`, Brain v3, 20 Dec
 2026: `pai-addons.service` with `/opt/pai/addons`, and `pai-policy.service`
-with `/opt/pai/policy` and its decision logs in `/var/lib/pai-policy`) are
-taken off a lamp only by `lamp-update install`: each is stopped and disabled,
-its drop-ins and folders go, and its unit file last, so an install cut short
-finishes at the next one. A round's `plan` skips an installed part whose
-binary the new build lacks, so **a lamp that only takes rounds keeps a
-retired unit running** until `install` runs once. Lamps moving from 21233 are
-not affected: the migration retires `lamp-addons.service` and
-`lamp-policy.service` itself (`catalog::RETIRED`). The development lamps on
-22896 need `lamp-update install` once after the build that removes them; a
-round doing it is a follow-up (Reviewer 4 on #11999).
+with `/opt/pai/policy` and its decision logs in `/var/lib/pai-policy`; since
+26 Dec `pai-voice.service` with `/opt/pai/voice`) are taken off a lamp by
+`lamp-update install`: each is stopped and disabled, its drop-ins and folders
+go, and its unit file last, so an install cut short finishes at the next one.
+A round retires them too (#13093), so a lamp that only takes rounds ends with
+the units a fresh install has. This holds on a lamp installed as the product
+(a managed updater, every part started through its `current` link), for a
+product build whose units do not name the retired unit. The round leaves that
+unit out of its plan, so it is never switched: a build that still ships its
+binary does not start it under the lamp's old unit. Build 30033 did that on
+Alex: its `pai-voice` ran under the 28786 unit and refused to start without
+`PAI_SECOND_AGENT_URL`.
+
+The switch records whether the unit runs, then sets its file aside with the
+factory's drop-ins (`records/aside/`): it stops the unit and takes the file
+away. A unit that will not stop is said and left as it is, as `install` leaves
+it, and the next round tries again, at the same build too: a round of the
+build the lamp runs counts a unit still to retire as work. A build put back,
+or a switch cut short, writes the file back. The unit is started again only
+if it was wanted when it was set aside: running, starting, in its `Restart=`
+backoff, or enabled and failed. An old voice that a split voice's
+`Conflicts=` had stopped (inactive, its run a success) stays stopped, or
+starting it would stop the units it conflicts with. Once the build is kept,
+the round takes away what `install` takes: the unit's enabling links and any
+alias naming it, its drop-ins, and its folders. That happens after the journal
+is cleared, so a cut just then leaves them behind for good. They are harmless:
+they name no unit file, start nothing, and `install` skips them because it
+looks for the file. A build that changes nothing else on the lamp still
+switches to retire one.
+
+A lamp moving from 21233 is retired by the migration (`catalog::RETIRED`). The
+first round from a build whose updater predates this runs that older updater,
+which retires nothing. The build's split voice units carry
+`Conflicts=pai-voice.service` for that mixed round. The new updater's first
+round after its own switch is a round of the build the lamp runs, and it
+retires the old unit.
 
 The app's photo of a person comes to the eyes in parts on the bus's
 `eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
@@ -169,7 +206,7 @@ a group it doesn't know is listed as `unknown`, not removable from the app,
 so one skill never makes the whole page unreadable. Returning to 21233
 restores the comment's old words.
 
-pai-voice asks pai-skills on the bus's private `skills/call` for its skill
+In Software V2, `pai-voice` asked `pai-skills` on the bus's private `skills/call` for its skill
 calls, made runs and stops (#10709 F4 F5), where it dialled
 `/run/pai-skills/call.sock` before; no unit line changes. The two ship in
 one build, but a put-back that fails half way, or `deploy.sh` with the voice
@@ -1233,7 +1270,7 @@ each under the quiet rule. A round
    updater from before the field refuses any manifest that carries it as
    an unknown field, also before anything changes, only less clearly.
    The manifest must be schema 1
-   of the channel followed, every name plain (for example `pai-voice` or `lamp-update`, never a path),
+   of the channel followed, every name plain (for example `pai-sound` or `lamp-update`, never a path),
    every hash 64 hex, every size within 256 MiB, and no field unknown. Its
    sequence must be greater than the one the lamp runs (equal: up to date;
    less: refused). A refusal blocks the sequence unless a retry is due.
@@ -2131,8 +2168,8 @@ then says why.
 
 ### Manual rollback within the renamed layout
 
-Use the commands below only when **both builds use the same renamed
-layout**. Check the saved units and link destinations in
+The commands below are for **Software V2 only**. Both builds must use
+the same renamed layout and the same voice service. Check the saved units and link destinations in
 `/var/lib/lampos-update/previous/` first. The example assumes that
 `pai-voice.service` and `pai-body.service` were running before the switch.
 Restart only the previously running units, using their saved names.
@@ -2289,6 +2326,10 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to /etc/lampOS/controls/controls-pins-hatv2.json, the kit's pins Controls starts from; as it was, it is kept in … (#9865)` | the same switch on a lamp with the kit's dev drop-in, before the stand-in moves: the kit's pins, which the drop-in copies over Controls' before each start, gain the section |
 | `… is put back where it was (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | a build put back, or a round cut short: the kit's pins and the stand-in's unit written back before the reload, then, once the units are back, the stand-in's start count reset and the stand-in started |
 | `/etc/systemd/system/lamp-hatv2-reset.service is put back where it was: the pins Controls reads, PATH, don't have it read BT_3 as written (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | the same switch, once the settings are written, when the pins Controls will read don't name BT_3 after all (a settings writer older than this lamp-update gives no `button_chip`): what it moved aside for HAT v2 is written back, systemd reloaded and the stand-in started, before Controls is restarted; the switch goes on |
+| `/etc/systemd/system/pai-voice.service is moved aside to …, stopped: the build no longer carries it, and install retires it (#13093)` | a switch to a product build whose units do not name a unit of `install::RETIRED` this lamp still has (a lamp installed as the product only): the unit is stopped, its file copied into the records' `aside/` folder and taken from its place; it was left out of the plan, so it is never switched |
+| `pai-voice.service is not stopped (WHY); it is left as it is, and retired by a later round` | the same switch, when systemd will not stop the unit: as in `install`, an old part never holds up the build; its file stays, and the next round tries again |
+| `/etc/systemd/system/pai-voice.service is put back where it was (#13093)`, `pai-voice.service is started again (#13093)` | a build put back, or a round cut short: the retired unit's file written back before the reload, then, once the old units are back, started again only if it ran when it was set aside |
+| `pai-voice.service retired: stopped, and removed with its links, its drop-ins and /opt/pai/voice (#13093)`, `pai-voice.service retired, but not all of it went: …` | the build kept: the retired unit's enabling links and any alias naming it, its drop-ins and its folders taken away, as `install` takes them |
 | `/etc/systemd/system/lamp-hatv2-reset.service is put back from …/aside/lamp-hatv2-reset.service: the build's Controls doesn't read button_chip, so BT_3, the reset, is the stand-in's again (#9865)`, `lamp-hatv2-reset.service is started: it reads BT_3, the reset (#9865)` | a later switch that restarts Controls on a build whose executable cannot read `button_chip` (any before #11342: a promote put back, stable 21233 again), on a lamp whose stand-in an earlier round moved aside (nothing at its path, the kit's own unit in `aside/`): after the journal (`Journal::stand_in_back`) the unit is written back before the reload, and once Controls is restarted, its start count reset, the stand-in is started, before the parts are watched |
 | `/etc/systemd/system/lamp-hatv2-reset.service is taken away again: the build put back reads BT_3 itself; kept in … (#9865)` | that switch put back, or cut short: the stand-in it wrote back is stopped and its unit taken from its place before the reload, so the Controls put back, which reads BT_3, has its line; the copy stays in `aside/` |
 | `wrote …: the exit note install writes, which its unit was without` | a switch on a managed updater, before the reload: one of Cloud's fixed services, on the lamp or written by the round, had no `UNIT.d/exit-note.conf`, so `install`'s note is written (0644); one there is kept (#7135, "A part added over the air") |
@@ -3053,7 +3094,7 @@ again.
 What the release lists today (`models-2026-10-16`, unpacked): the voice's
 57.5 MB (turn-end model 32.4, ONNX Runtime 25.1, from a 10.3 MB `.tgz`),
 the eyes' 38.9 MB (0.2 and 38.7) and the name's 3.0 MB (1.1, 1.3 and 0.6):
-99.5 MB in all. `models-2026-11-04` adds the same-voice check's CAM++
+99.5 MB in all. `models-2026-11-04` (since 29 December `models-2026-12-29`, another file) adds the same-voice check's CAM++
 beside the voice, 29.6 MB, for 129.1 MB. With two builds kept, only a model that changed costs a
 second copy. If every model changed at once, that would be 129.1 MB beside
 the old ones, plus the archive while it is unpacked, plus
@@ -3179,8 +3220,9 @@ or newer") until it is installed again. The test:
 
 ### A unit a build no longer carries
 
-No round removes a unit: a unit the lamp has that the build no longer
-carries is left as it is, enabled or not. The first such units are the eyes'
+No round removes a unit, except those of `install::RETIRED` ("Units the
+product no longer carries", above): a unit the lamp has that the build no
+longer carries is left as it is, enabled or not. The first such units are the eyes'
 camera socket and its template (#10152): their helper now answers the bus's
 `camera/reauthorize` from its own resident unit,
 `pai-eyes-camera-helper.service`, which a round adds as any new part ("A part
@@ -3201,7 +3243,8 @@ binary no longer has, and which ends refused, answering nothing and never
 touching the camera. The new eyes never connect there, and nothing in the
 leftover names, starts or hands a socket to the new helper, whose name is its
 own for that reason. A build put back finds the old pair as it left it.
-Retiring such units is an updater step not yet built.
+Retiring such units is an updater step not yet built, except for those listed
+in `install::RETIRED`.
 
 ### A part added over the air (#3689)
 
@@ -3779,6 +3822,28 @@ too, only with no unit there. A v1 lamp's slide is active-low and it has
 no kit drop-in, so its pins never gain it. A build before #11342 reads
 past the section (controls.md).
 
+**A HAT v2 lamp that reads its slide with v1's map is wired for its board**
+(`apply::follow_board`, after the merge). The round asks the board, once, and
+tells `lamp-update-apply` in its request (`hat_v2`), so what is written is
+what the round restarts Controls for. A new HAT v2 lamp set up from the app has no file of
+the kit, so before the board was asked it renamed itself with the build's v1
+pins (#12192), and nothing on it said v2: privacy ON read open. So when the
+pins' `privacy` is the build's own, exactly, and isn't v2's, the board is
+asked (`hat_board.rs`). A clear v2 gets v2's slide (`active_low: false`),
+and `button_chip` in place of the build's v1 `buttons` and `reset`. The
+buttons stay as they are when one of them is the lamp's own, or when a unit
+not the kit's own holds BT_3; the slide is put right all the same. The
+head pads go when one is on a line that is no pad on a v2 board (line 37 mutes
+the amplifier, 96 is the fan's speed, 97 the 12 V enable): v2's one pad, Touch 2
+on line 98, LOW when touched, takes the first one's name, so `controls.json`
+still names it, and a baseline measured on v1's lines goes. Every other key is
+kept. A v1 board, one that cannot be told and one that isn't there change nothing; the
+one that cannot be told is asked again at the next build. It is said as
+`wired PATH for HAT v2, which its board says it is: …`, isn't recorded, so it
+is the lamp's own from then on, and a put-back restores the old file, so the
+slide reads backwards again until a build is kept. Unmuting the amplifier is
+not part of it, but line 37 is free for what does.
+
 Tests (`crates/update/tests/round/install_settings.rs`):
 `a_round_over_an_older_installed_expression_gives_the_builds`,
 `a_lamps_own_pins_survive_a_round_and_gain_the_builds_new_keys`,
@@ -4006,7 +4071,13 @@ writes them as before.
 A lamp that already runs such a build without its parts' files, as the
 migration job leaves a 21233 lamp (the job writes no image file, #12192
 R16b on 25554), or one whose part was found only after its switch, gets them
-at its next round (`Run::parts_owed`): that round reads its parts, records
+at the first round in which the settings writer matches the running
+`lamp-update` (`Run::parts_owed`, #13205). A lamp that climbed to 21233
+before the rename may still have 21233's writer, which cannot apply the new
+paths. Until the writer matches, the files stay owed and the round leaves
+`parts-seen` alone. If the writer is missing or the running updater was
+put back as writer for good, these files stay owed until a matching writer
+is installed. Once it matches, the round reads the parts, records
 them, plans the same subset, and switches to the build it runs with those
 files alone. Once a round finds nothing owed (no part, the files already the
 build's or kept, or the build put back on this lamp), `parts-seen` in the
@@ -5083,8 +5154,8 @@ bound. Until the refreshed writer is proved:
   only way back: the round says it waits.
 - **Proved:** once a `back` by this writer has ended well since the refresh,
   the round asks the unit to remove `lamp-update-back.prev`
-  (`writer_swap::Op::Proven`). A later build of lamp-update may then refresh
-  it again.
+  (`writer_swap::Op::Proven`). If the running lamp-update is newer, the
+  same round can now refresh the writer before applying owed files.
 - **Put back after its own `back` failed:** when `lamp-update-back.service`
   has failed, the round asks the unit to rename `.prev` back over it
   (`Op::PutBack`). The build put back is kept in `writer-refresh.done`
@@ -5275,15 +5346,26 @@ try's `reason` also carries them after the step, as `;name=value`
 | Name | What it says |
 |---|---|
 | `detail` | what stopped the try ([the names](#why-a-round-was-refused)) |
+| `at` | where in lamp-update's source the refusal's text was written: `crates/update/src/<file>.rs:<line>`, with the report's build one line of one commit. Matched against every string literal of lamp-update's own source by `build.rs` (`src/site.rs`): the literal whose words are all in the text, a cause that begins the words wrapped around it before them, then the longest. A literal that only reads such words (systemd's, another program's: looked for, compared, a pattern) is never one, so words lamp-update only quotes name the line that wrapped them; every line that writes it alike is said, `+` between, so the one that wrote it is always among them. Left out when no literal matches. Never the text |
 | `unit` | the first of the product's own units the journal's reason names, if any |
 | `run` | the entry of `/run` that a `runtime_path` stop is about, if it names one |
-| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return |
+| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return. A move that fails before the new OS starts writes why into its job's record first, before anything moves back, so the return it leaves keeps it; so does a return whose putting back failed too. A return made by an updater from before this, or from a record that could not take it, keeps none: then this is left out, and `journal` may say why instead |
+| `before_at` | the line that wrote the failure `before` names, found the same way as `at`, in this build's source: a record kept by an older updater may name a line that has moved since |
+| `record` | with `detail=migration_blocked`, the record that blocks: the first there of `kept` (`migration-kept.json`), `self` (`self.json`, an updater switch pending) and `reversed` (`migration-reversed.json`), in the order the try reads them, then `held` (`migration-held.json`) |
+| `phase` | with `record=reversed`, the job's step it was put back from: `programs`, `parking` (both before the fence: tried again after 6 h), `stopping`, `graph`, `settings`, `switch`, `started`, or `unknown` for a record that can't be read |
+| `flags` | with `record=reversed`, the marks it keeps, joined by `+`: `body_only` (put back with Body queued: tried again once Body is live), `after_body_only` (a second try after such a return: never again), `chosen_return` (the person's own return: never again) |
+| `journal` | with `record=reversed` that keeps no failure and was not the person's own return: why the job put the move back, as its own last line `migration failed (…), old product restored` in the journal of `lamp-product-migration.service` since the record was written names it, by the same names as `detail`; `unknown` when no such line is there or the journal can't be read. Read once for each record, with `journalctl -o json -n 50`, within 5 s and 1 MiB; the line's text is never said |
+| `guard` | `held`: this lamp-update took the migration guard as it started, while a job ran, and holds it until it restarts, so it makes no try meanwhile. Each round that refused says so as a try stopped at `checking` by `migration_blocked`, with the records as a try would find them. Only said, once that job's record is gone: the guard itself is unchanged |
 | `updater` | the running updater's level and the first 12 hex of its hash |
 | `hat`, `body`, `sound` | the [hardware](#the-lamps-hardware), `hat` with where it was read and the sound cards joined by `+` |
 
 A name with nothing to say is left out. Only fixed names, units and entries
 the product itself lists, and the hash are said, never an app's unit or the
-reason's text. A reader takes the step up to the first `;`. 21233's update
+reason's text. A reader takes the step up to the first `;`, and a name it
+does not know is left alone: the names above `updater` came in this order,
+so a reader takes each by its name, never by its place. For example, a lamp
+whose move was put back after the fence says
+`checking;detail=migration_blocked;at=crates/update/src/migration/job/automatic.rs:203;record=reversed;phase=graph;journal=health_missing;updater=…`. 21233's update
 alert knows only the bare step names, so its alert for such a try has no
 code. A renamed lamp's `reason` stays a bare name. A lamp on the old product
 whose `reason` is still bare runs an updater from before this.

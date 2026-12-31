@@ -77,7 +77,7 @@ impl Gate {
     fn answer(&mut self, reply: Reply) -> Result<serde_json::Value, Error> {
         let work = match reply {
             Reply::Now(said) => return Ok(said),
-            Reply::Later(work) => thread::spawn(work),
+            Reply::Later(work) | Reply::Given(work, _) => thread::spawn(work),
         };
         self.until("an answer", |_| work.is_finished());
         work.join().unwrap()

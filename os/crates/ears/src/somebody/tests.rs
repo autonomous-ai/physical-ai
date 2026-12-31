@@ -15,7 +15,9 @@ fn quiet_input_is_lifted_without_changing_silence_or_clipping_a_peak() {
     for sound in [&[][..], &[0; 20], &[64, -64], &[300, -300]] {
         assert_eq!(input_gain(sound), 1.0);
     }
-    assert_eq!(input_gain(&[1, -1]), 2.0);
+    // However soft: a voice from across the room is under 32 of them.
+    assert_eq!(input_gain(&[1, -1]), 64.0);
+    assert_eq!(input_gain(&[8, -8]), 8.0);
     assert_eq!(input_gain(&[32, -32]), 2.0);
     let mut isolated = vec![0; 480_000];
     isolated[0] = i16::MIN;
@@ -38,6 +40,7 @@ fn the_same_quiet_tone_has_the_same_features_across_the_lift() {
         heard
     };
     assert_eq!(features(32), features(64));
+    assert_eq!(features(4), features(64));
     assert_ne!(features(64), features(128));
 }
 
@@ -112,6 +115,100 @@ fn a_short_sound_is_heard_at_the_end_in_the_middle_and_at_the_begin_of_a_second(
     );
 }
 
+/// Half a minute of noise, no two half seconds of it alike.
+fn noise(samples: usize, loudness: i32) -> Vec<i16> {
+    let mut state = 7_u32;
+    (0..samples)
+        .map(|i| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let swell = 1 + (i / 12_000) as i32 % 7;
+            (((state >> 16) as i32 % (2 * loudness + 1) - loudness) * swell / 7) as i16
+        })
+        .collect()
+}
+
+/// The answer and how many patches were heard for it.
+fn lately_heard(lately: &mut Lately, frontend: &Frontend, sound: &[i16]) -> (u32, f32) {
+    let mut looks = 0;
+    let sure = lately.surest(frontend, sound, |features| {
+        looks += 1;
+        loudest(features)
+    });
+    (looks, sure.unwrap())
+}
+
+#[test]
+fn a_line_that_goes_on_is_heard_only_where_it_is_new_and_answered_the_same() {
+    let frontend = Frontend::new();
+    // Loud, where nothing is lifted; soft, where each second is by its own loudness; and between.
+    for loudness in [3_000, 6, 40, 90] {
+        let line = noise(200_000, loudness);
+        let mut lately = Lately::default();
+        for end in [
+            5_000, 15_712, 15_713, 24_000, 39_712, 40_000, 40_001, 120_000, 200_000,
+        ] {
+            let sound = &line[..end];
+            let (looks, sure) = lately_heard(&mut lately, &frontend, sound);
+            let whole = surest(&frontend, sound, loudest).unwrap();
+            assert_eq!(sure.to_bits(), whole.to_bits(), "{loudness} {end}");
+            if end == 200_000 {
+                // Of 25: the ten new ones that stay, and the one at its end. A soft line's too.
+                assert_eq!(looks, 11, "{loudness}");
+            }
+        }
+    }
+}
+
+#[test]
+fn another_line_is_heard_whole() {
+    let frontend = Frontend::new();
+    let mut lately = Lately::default();
+    let line = noise(80_000, 3_000);
+    lately_heard(&mut lately, &frontend, &line);
+    let mut other = noise(96_000, 3_000);
+    other[100] = other[100].wrapping_add(500);
+    let (looks, sure) = lately_heard(&mut lately, &frontend, &other);
+    assert_eq!(
+        looks,
+        lately_heard(&mut Lately::default(), &frontend, &other).0
+    );
+    assert_eq!(sure, surest(&frontend, &other, loudest).unwrap());
+    // A shorter one too, and nothing is gone on from after a model that failed.
+    assert!(
+        lately
+            .surest(&frontend, &other, |_| Err("x".into()))
+            .is_err()
+    );
+    assert_eq!(lately_heard(&mut lately, &frontend, &other).0, looks);
+}
+
+#[test]
+fn a_kept_score_never_outlives_a_shut_microphone() {
+    let frontend = Frontend::new();
+    let line = noise(200_000, 3_000);
+    let whole = lately_heard(&mut Lately::default(), &frontend, &line).0;
+    let mut kept = Kept::default();
+    let heard = |kept: &mut Kept| {
+        lately_heard(&mut kept.lately, &frontend, &line[..160_000]);
+        lately_heard(&mut kept.lately, &frontend, &line).0
+    };
+    // The same opening: only what is new.
+    kept.opening(Some((1, 1)));
+    assert!(heard(&mut kept) < whole);
+    // Shut, seen shut: dropped at once, with no call.
+    kept.opening(None);
+    assert_eq!(kept.lately.read, 0);
+    // Shut and open again between two looks: another fence, or another epoch.
+    for next in [(2, 1), (2, 2)] {
+        kept.opening(Some((1, 1)));
+        heard(&mut kept);
+        assert_ne!(kept.lately.read, 0);
+        kept.opening(Some(next));
+        assert_eq!(kept.lately.read, 0);
+        assert_eq!(lately_heard(&mut kept.lately, &frontend, &line).0, whole);
+    }
+}
+
 #[test]
 fn a_model_that_fails_gives_no_answer() {
     let failed = surest(&Frontend::new(), &[0; 16_000], |_| Err("x".into()));
@@ -149,7 +246,9 @@ fn asked(model: Option<&Model>, open: bool, sound: Option<&[u8]>) -> Option<f32>
     let wait = Duration::from_secs(5);
     let answer = thread::scope(|threads| {
         threads.spawn(|| {
-            serve_one(&mut server, &Frontend::new(), model, || open, wait).unwrap();
+            let kept = &mut Kept::default();
+            let opening = || open.then_some((1, 1));
+            serve_one(&mut server, &Frontend::new(), model, kept, opening, wait).unwrap();
         });
         client.call_attached("1", &serde_json::json!({}), sound, 0, wait)
     });

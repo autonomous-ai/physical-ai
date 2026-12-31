@@ -46,7 +46,8 @@ fn watches_login(services: bool, key: &str) -> bool {
 
 /// `exit-note UNIT`: systemd's `$SERVICE_RESULT`, `$EXIT_CODE` and
 /// `$EXIT_STATUS` for one stop of `UNIT`, with `systemctl show`'s restarts
-/// and run time, kept in `/run/pai-exits`. Always succeeds: a note that
+/// and run time, and the unit's own stop note if its main process kept one
+/// (`pai_ipc::stop_note`), kept in `/run/pai-exits`. Always succeeds: a note that
 /// cannot be kept must never make a stop fail.
 fn exit_note(unit: &str) -> ExitCode {
     let given = |name: &str| pai_env::var(name).unwrap_or_default();
@@ -74,12 +75,25 @@ fn exit_note(unit: &str) -> ExitCode {
             "ExecMainStartTimestampMonotonic",
             "-p",
             "ExecMainExitTimestampMonotonic",
+            "-p",
+            "ExecMainPID",
         ],
     )
     .map(|text| reports::shown(&text))
     .unwrap_or_default();
-    if let Some(note) = reports::exit_note(unit, &result, &code, &status, at_us, &boot, &shown)
-        && let Err(error) = reports::write_exit_note(Path::new(reports::EXITS), &note)
+    // The unit's own word on why it stopped, from its runtime folder, if
+    // the run's main process wrote one (`pai_ipc::stop_note`).
+    let main_pid = shown
+        .get("ExecMainPID")
+        .and_then(|pid| pid.trim().parse::<u32>().ok())
+        .unwrap_or(0);
+    let stop =
+        pai_ipc::stop_note::folder().and_then(|folder| pai_ipc::stop_note::read(&folder, main_pid));
+    if let Some(mut note) = reports::exit_note(unit, &result, &code, &status, at_us, &boot, &shown)
+        && let Err(error) = {
+            note.stop = stop;
+            reports::write_exit_note(Path::new(reports::EXITS), &note)
+        }
     {
         say(&format!(
             "the exit note could not be kept ({})",

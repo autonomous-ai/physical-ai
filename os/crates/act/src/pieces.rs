@@ -113,6 +113,7 @@ mod tests {
 
     fn piece(talk: &str, n: u32, ended: bool) -> TalkPiece {
         TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: talk.into(),
             n,

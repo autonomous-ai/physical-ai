@@ -22,7 +22,7 @@ pub const ATTENTION: Writer = Writer::new("pai-attention.service", "pai");
 /// The senders `body/gaze_command` is taken from: the aim and the bridge's. A skill's look
 /// is asked of pai-act.
 pub const GAZE: &[Writer] = &[ATTENTION, BRIDGE];
-const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), BRIDGE];
+const MOOD: &[Writer] = &[BRIDGE];
 
 /// Which aim the body takes in a step, of the topic's (`body/gaze_command`:
 /// pai-attention's aim) and the gaze socket's datagram (the
@@ -362,6 +362,7 @@ mod tests {
             Writer::new(GAZE[0].unit, "root"),
             Writer::new(GAZE[1].unit, "root"),
         ];
+        const TEST_MOOD: &[Writer] = &[Writer::new(BRIDGE.unit, "root")];
         let writers = targets.input.writers().unwrap();
         let listed = if targets.input.topic() == Seen::TOPIC {
             assert_eq!(
@@ -373,14 +374,8 @@ mod tests {
             );
             TEST_GAZE
         } else {
-            assert_eq!(
-                writers,
-                &[
-                    Writer::new("pai-voice.service", "root"),
-                    Writer::new("pai-bridge.service", "pai"),
-                ]
-            );
-            MOOD
+            assert_eq!(writers, &[Writer::new("pai-bridge.service", "pai"),]);
+            TEST_MOOD
         };
         targets.input = bus
             .subscribe_from_naming(
@@ -404,6 +399,7 @@ mod tests {
     fn commands_need_the_right_unit_and_uid_even_with_a_plausible_source() {
         for (gaze_unit, mood_unit, uid) in [
             ("pai-voice.service", "pai-eyes.service", 0),
+            ("pai-voice.service", "pai-voice.service", 0),
             ("pai-attention.service", "pai-voice.service", 1),
             ("pai-other.service", "pai-other.service", 0),
         ] {
@@ -677,7 +673,7 @@ mod tests {
                 .boot_id(Some("boot"))
                 .clocks(|| 1000, || 1_000_000);
             let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-bridge.service", 0);
-            let mut mood = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-voice.service", 0);
+            let mut mood = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-bridge.service", 0);
             let earlier = Bus::new(&root.0)
                 .unwrap()
                 .boot_id(Some("boot"))
@@ -840,7 +836,7 @@ mod tests {
             toward: Some(-0.5),
         };
         voice.publish_json(1, &pose).unwrap();
-        let mut input = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-voice.service", 0);
+        let mut input = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-bridge.service", 0);
         assert_eq!(input.newest(), None);
         // Start a publisher after subscription so discovery needs no sleep.
         let mut skill = bus
@@ -891,7 +887,7 @@ mod tests {
             .unwrap();
         eyes.publish_json(1, &Seen { face: None }).unwrap();
         assert_eq!(gaze.newest(), None);
-        let mut moods = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-voice.service", 0);
+        let mut moods = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-bridge.service", 0);
         let mut raw = bus
             .publisher(MoodCommand::TOPIC, Kind::Latest, "raw")
             .unwrap();

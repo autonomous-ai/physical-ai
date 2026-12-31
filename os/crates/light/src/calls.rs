@@ -7,7 +7,7 @@
 //! `light/state` to say the ring took it, at most [`CONFIRM_WAIT`], and the
 //! program's loop goes on meanwhile. One ask at a time: the next is worked out
 //! from the light this one left.
-use crate::{SOURCE, SceneClock, asks::Outcomes, jobs, jobs::Job, requests::PREVIEW};
+use crate::{SOURCE, SceneClock, asks::Outcomes, jobs, jobs::Job, looks::Look, requests::PREVIEW};
 use pai_bus::{
     Bus, Message, Publisher, Subscriber, Writer,
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
@@ -55,6 +55,8 @@ pub struct Lit {
     pub cause: Option<String>,
     pub light: Light,
     pub pattern: Option<LightPattern>,
+    /// The scene it is, drawn over time in place of `light`'s one colour.
+    pub look: Option<Look>,
     /// None: it ends by its `until` alone.
     pub seconds: Option<u64>,
     /// It ends by who is there, sooner than its time.
@@ -331,7 +333,7 @@ impl Calls {
             }
         };
         let (id, cause) = self.names(&request, now_us);
-        let said = jobs::for_a_while_line(&light, asked.seconds, asked.until);
+        let said = jobs::for_a_while_line(&light, asked);
         let mut line = Outcome::Done(said).line_for("light");
         self.with_light(&mut line);
         let said_us = request.body["said_us"].as_u64();
@@ -354,6 +356,7 @@ impl Calls {
             cause,
             light,
             pattern,
+            look: asked.look,
             seconds: asked.seconds,
             until: asked.until,
             priority: serde_json::from_value(request.body["claim"]["priority"].clone())

@@ -15,6 +15,11 @@
 //!   pictures its tools gave it ([`PICTURES`]): nothing said or seen in one
 //!   task is there in the next, and runs go on side by side.
 //! - Done: the run's terminal event, or its status after a broken stream.
+//!   A session its turn still holds past the settle (`409
+//!   session_active_turn`) is asked for again at each later look, its
+//!   refusal logged once; when a drop ended its run here, the run is asked
+//!   to stop once (`POST /v1/runs/{id}/stop`, the only cancel Hermes' API
+//!   has).
 //! - A drop (the gateway gone mid-run) ends the run at once with
 //!   [`crate::DROPPED`]; the same turn handed over again within [`STRAYS_FOR`]
 //!   gets that ended run back, so nothing is ever run twice.
@@ -534,8 +539,10 @@ impl Session {
 
     /// Deletes the sessions left behind: every one the file names that no
     /// run's thread has. One whose hand-over was never confirmed stays in
-    /// the file: its run may still make it. One a dead gateway's turn
-    /// still holds stays too, for the next look.
+    /// the file: its run may still make it. One the gateway being gone left,
+    /// or a turn still holds, is asked for again at the next look, a turn's
+    /// refusal logged once; a run of this start a drop ended is asked to stop,
+    /// once ([`follow::stop_dropped`]).
     fn clear_left(&mut self) -> Result<(), Error> {
         for id in self.sessions.held() {
             let followed = |f: &Follower| {
@@ -553,7 +560,23 @@ impl Session {
             ) {
                 Ok(()) if self.unconfirmed.values().any(|key| *key == id) => {}
                 Ok(()) => self.sessions.gone(&id),
-                Err(Kept::Busy(why)) => self.log(&format!("session {id} not deleted yet: {why}")),
+                Err(Kept::Busy(why)) => {
+                    let first = self.sessions.refused(&id);
+                    let stop = self.sessions.run_of(&id).map_or_else(String::new, |run| {
+                        follow::stop_dropped(
+                            &self.cfg.url,
+                            &self.key,
+                            &self.shared,
+                            &self.sessions,
+                            &id,
+                            &run,
+                            self.cfg.call_timeout,
+                        )
+                    });
+                    if first || !stop.is_empty() {
+                        self.log(&format!("session {id} not deleted yet: {why}{stop}"));
+                    }
+                }
                 Err(Kept::Failed(e)) => return Err(Self::lost(e)),
             }
         }
@@ -698,6 +721,7 @@ impl AgentSession for Session {
             .lock()
             .runs
             .register(run.clone(), &turn.task_id, &turn.message, turn.kind);
+        self.sessions.ran(&key, &run);
         self.follow(run.clone(), key.clone());
         self.log(&format!(
             "task {} handed over as {} (key {key}{})",

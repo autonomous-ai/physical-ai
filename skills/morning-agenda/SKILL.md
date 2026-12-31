@@ -31,6 +31,9 @@ is invited. It keeps nothing of what it read; the journal keeps only counts.
 The lamp uses fixed words, without sending the read to a language model. Its configured speech
 provider may still receive the exact spoken text including event titles to turn it into audio.
 
+Say "not today" and it skips the read until tomorrow morning; "stop the morning calendar read"
+turns it off until you say "turn it back on". It goes by what you say, not by a setting.
+
 An installable skill: its owner puts it on from the Skills Store and takes it off. Not in the
 product.
 

@@ -45,6 +45,7 @@ pub mod skills_call;
 pub mod speak;
 pub mod stalls;
 pub mod start_asks;
+pub mod stop_note;
 pub mod volume_call;
 mod wait;
 pub mod well;

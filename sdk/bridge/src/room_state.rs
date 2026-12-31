@@ -1,6 +1,6 @@
-//! `room/state` as released programs read it: the old voice's own word while
-//! it says one, as it came, and, once it is gone, the room out of
-//! `world/state`, on a change and once a second as the voice said it. Of the
+//! `room/state` as released programs read it: the room out of `world/state`,
+//! on a change and once a second. While an old voice is still on the bus and
+//! says it, its own word is told as it came. Of the
 //! lamp's picture nothing else is told.
 
 use pai_bus::{Bus, Header, Kind, Message, Subscriber};

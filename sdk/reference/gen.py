@@ -50,6 +50,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -479,7 +480,7 @@ class Rust:
                     continue
                 # Contract 0.430. leaving_the_lamp strips these from schedule/due
                 # before the bridge sends it. Keep them out of client types and examples.
-                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleNotice", "rang"), ("ScheduleDue", "told")}:
+                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleNotice", "rang"), ("ScheduleNotice", "wake"), ("ScheduleDue", "told")}:
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
                 if any("flatten" in a for a in fattrs):
@@ -1646,8 +1647,6 @@ def plainly(text: str) -> str:
 OFF_ON_PRODUCT: dict[str, tuple[str, str | None, str]] = {
     "ears/body": ("pai-ears.service", None, "reserved without a body sound publisher"),
     "stop/heard": ("pai-name.service", None, "reserved without a stop model publisher"),
-    "mic2/sleep_audio": ("pai-sound.service", None,
-                         "reserved for compatibility, with no sleep capture publisher"),
 }
 
 # How often a topic really comes, where a lamp was measured below what its
@@ -2014,15 +2013,16 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
 SERVICES = {
     "voice/say": {
         "socket": "say",
-        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit. On a lamp whose old voice is gone the bridge asks `pai-act` to say them, for the program: always as written and only words, in the order of the lamp's own talk, and taken back when the caller leaves before they begin.",
+        "does": "Say something. `text` is said exactly as written, straight to speech with no model; the call answers when it is over. The bridge asks `pai-act` for it, in the program's name: the words come in the order of the lamp's own talk, and are taken back when the caller leaves before they begin. Only words are said: a sound, a clip or a note is refused, with why. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
         "request": [
             ("text", "string", "The words: nonblank, at most 900 UTF-8 bytes, with no control characters."),
-            ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority). Through `pai-act` they are said as written either way."),
-            ("priority", "integer 0 to 9", "5 unless given; from 8 up a say needs only 1 s of quiet. Through `pai-act` it changes nothing."),
+            ("exact", "boolean", "Changes nothing: the words are said as written either way."),
+            ("priority", "integer 0 to 9", "Changes nothing: when the words are said is the lamp's to decide."),
             ("expires_in_ms", "integer", "How long the say may wait to begin: {say_expires_ms} unless given, from 1 to 3,600,000."),
-            ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for. Through `pai-act` it changes nothing."),
+            ("quiet", "boolean", "Changes nothing, as `priority`."),
             ("skill", "string", "Who asks: `bridge` unless given."),
-            ("cue", "string", "In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why."),
+            ("cue", "string", "Refused, with why: a lamp has no hum any more."),
+            ("voice", "string", "A line cannot be asked in another of the lamp's voices: it is said in the usual one, and the answer of a line said, whole or in part, has `voice`: `usual` and `asked`: what you asked. Empty, or none, is the voice in use."),
         ],
         "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).",
         "example": ({"text": "Hello"}, {"outcome": "spoken"}),
@@ -2350,17 +2350,19 @@ def gone_names(catalog: dict) -> list[tuple[str, str]]:
     """Each topic of the bridge's `GONE` that the libraries don't name already, with what they say of
     it. A program written for it keeps running; the pages and catalogs don't show it."""
     offered = (HERE.parent / "bridge/src/offered.rs").read_text()
-    listed = re.search(r"pub const GONE:[^=]*= \[(.*?)\n\];", offered, re.S)
+    listed = re.search(r"pub const GONE:[^=]*= &\[(.*?)\n\];", offered, re.S)
     need(listed is not None, "offered.rs: no GONE list")
     found = re.findall(r'\(\s*"([^"]+)",\s*"[^"]+",\s*"((?:[^"\\]|\\.)*)",\s*\)', listed.group(1))
     need(bool(found), "offered.rs: GONE names nothing")
+    released = set(json.loads((HERE / "released.json").read_text())["topics"])
     named = {api_name(n) for n in catalog["topics"]} | {api_name(OLD_NAMES[n]) for n in catalog["topics"] if n in OLD_NAMES}
     said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
     # Not gone: the bridge makes it, and no page lists it.
     said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
     # Not gone either: what stays on the robot by its own rule, never a program's.
     said.append(("humans/seems", "Stays on the robot: no program gets it."))
-    return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
+    # Only a released name stays in the libraries.
+    return [(name, text) for name, text in sorted(said) if name in released and api_name(name) not in named]
 
 
 def render_api(catalog: dict) -> str:
@@ -2387,7 +2389,7 @@ def render_api(catalog: dict) -> str:
             if name in OLD_NAMES:
                 lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
         for name, said in gone_names(catalog) if kind == "topics" else []:
-            lines += [f"    {api_name(name)} = Topic({json.dumps(name)})", f'    """{said}"""']
+            lines += [f"    {api_name(name)} = Topic({json.dumps(name)}, {json.dumps(said, ensure_ascii=False)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
@@ -2419,7 +2421,7 @@ def render_api_js(catalog: dict) -> str:
             if name in OLD_NAMES:
                 lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
         for name, said in gone_names(catalog) if kind == "topics" else []:
-            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}),"]
+            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}, {json.dumps(said, ensure_ascii=False)}),"]
         lines.append("});")
     return "\n".join(lines) + "\n"
 
@@ -2430,6 +2432,19 @@ PROSE_TS = {
     "string": "string", "boolean": "boolean", "integer": "number", "number": "number",
     "object": "Record<string, unknown>", "string or null": "string | null", "array": "unknown[]",
 }
+
+
+# A field that a type had in a released `api.d.ts` and no message has now, with what is said of it.
+RELEASED_FIELDS: dict[tuple[str, str], tuple[str, str]] = {
+    ("ExpressionBody", "gaze"): (
+        "ExpressionGaze | null", "No value comes any more. It was the face that the robot itself was to turn to, with its "
+        "place in the picture; nothing replaces it."),
+}
+
+
+def names_in(shape: str) -> set[str]:
+    """The names a type's shape may use, never those within its values."""
+    return set(re.findall(r"\b[A-Za-z]\w*", re.sub(r'"[^"]*"', "", shape)))
 
 
 class TsTypes:
@@ -2541,8 +2556,29 @@ class TsTypes:
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
+        # A name of a released `api.d.ts` that no message uses now stays as it was released: a program that names it, or
+        # reads a topic that is gone, still compiles.
+        released = json.loads((HERE / "released.json").read_text())
+        why: dict[str, str] = {}
+
+        def stays(shape: str, said: str) -> None:
+            for used in sorted(names_in(shape) & released["types"].keys() - self.named.keys() - why.keys()):
+                why[used] = said
+                stays(released["types"][used], said)
+
         for name, said in gone_names(catalog):
-            lines += [js_doc(said), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, unknown>;"]
+            was = released["topic_types"].get(name, "unknown")
+            lines += [js_doc(f"@deprecated {said}"), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {was}>;"]
+            stays(was, said)
+        for (name, had), (shape, said) in RELEASED_FIELDS.items():
+            declared = self.named.get(name)
+            need(declared is not None and f" {had}?: " not in declared[1], f"look at gen.py's RELEASED_FIELDS: {name}.{had}")
+            self.named[name] = (f"{declared[0]} `{had}` is deprecated: {said}".strip(),
+                                declared[1].removesuffix(" };") + f"; {had}?: {shape} }};")
+            stays(shape, said)
+        stays(" ".join(released["types"]), "No robot sends this any more.")
+        for name, said in why.items():
+            self.named[name] = (f"@deprecated {said}", f"export type {name} = {released['types'][name]};")
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]
@@ -2658,27 +2694,137 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     ])
 
 
-# The pages list what a program really gets: a type's fields that the bridge doesn't send are left out here.
+# The pages list what a program really gets. A type's fields that the bridge doesn't send are left out
+# here, and so are the words on them, each topic's by pattern. The bridge's test
+# `the_pages_list_what_a_program_really_gets` compares the pages with what it sends.
 LEFT_OUT: dict[str, list[str]] = {
-    "LightShow": ["chosen"],
+    "MindDecision": ["models", "withheld", "about", "taken_up"],
+    "MindAct": ["looked_back"],
+    "HearingTurn": ["words"],
+    "VoiceState": ["remark", "holds"],
+    "VoiceNow": ["owed", "silent", "heard"],
+    "GateHold": ["told_to_wait"],
+    "ScheduleDue": ["skill", "missed_skill", "yours"],
+    "Mood": ["felt"],
+    "LightRequest": ["gone"],
+    "LightShow": ["chosen", "more_at_ms"],
     "Rules": ["no_start"],
+    "SaidLine": ["private_read"],
+}
+LEFT_OUT_WORDS: dict[str, list[tuple[str, str]]] = {
+    "mind/decision": [(r" `models` \([^)]*\),", ""), (r", and `looked_back` for one [^;)]*(?=;)", ""),
+                      (r", `withheld` \([^)]*\)", ""),
+                      (r", and of a remark of the lamp's own `about` \([^)]*\) and `taken_up` \([^)]*\)", "")],
+    "hearing/turn": [(r" `words` says whether .*? isn't known\.", "")],
+    "voice/state": [(r"^Resting, listening, thinking or speaking, `remark` .*$",
+                     "Resting, listening, thinking or speaking"),
+                    (r", with `remark` \([^)]*\): it answers nobody, so no talk comes with it", ""),
+                    (r" In a silence before its next words[^.]*, with `holds`, and never `resting`\.", "")],
+    "voice/now": [(r" `owed` while [^.]*\([^)]*\)\.", ""), (r" `silent` while .*?\(contract [0-9.]+\)\.", "")],
+    "gate/hold": [(r" `told_to_wait` \([^)]*\): [^.]*\.", "")],
+    "schedule/due": [(r"the first pending speech, the first pending skill and of all [^(]*\(`yours`[^)]*\)\.",
+                      "the first pending speech."), (r" `missed_skill` [^.]*\.", ""), (r" \(`yours`, [0-9.]+\)", "")],
+    "expression/state": [(r", felt\}", "}"), (r" `mood\.felt` never .*$", "")],
 }
 
 
-def leave_out(rust: Rust) -> None:
-    """Takes `LEFT_OUT`'s fields out of what the pages are made from."""
+# Each field within a field that a program is told, as somebody has looked at it: `topic: a.b c[].d e.*`,
+# `[]` for a list's items and `.*` for a map's or a free value's. The fields themselves are in looked_at.txt.
+LOOKED_WITHIN = HERE.parent / "bridge/tests/looked_within.txt"
+
+
+def within(rust: Rust, kind: str, module: str, at: str, seen: tuple[str, ...] = ()) -> Iterator[str]:
+    """The paths within a value of the Rust type `kind` that stands at `at`."""
+    kind = kind.replace(" ", "")
+    if m := re.fullmatch(r"(?:Option|Box|Arc|Rc)<(.+)>", kind):
+        yield from within(rust, m[1], module, at, seen)
+    elif m := re.fullmatch(r"(?:Vec|VecDeque|BTreeSet|HashSet)<(.+)>", kind) or re.fullmatch(r"\[(.+);\w+\]", kind):
+        yield from within(rust, m[1], module, at + "[]", seen)
+    elif m := re.fullmatch(r"(?:[\w:]*::)?(?:BTreeMap|HashMap|Map)<[^,]+,(.+)>", kind):
+        yield at + ".*"
+        if m[1] != "Value":
+            yield from within(rust, m[1], module, at + ".*", seen)
+    elif kind.split("::")[-1] == "Value":
+        yield at + ".*"
+    else:
+        found = rust.find(kind.split("::")[-1], module)
+        if found is None or found.name in seen:
+            return
+        if isinstance(found, Struct) and found.tuple_of is not None:
+            yield from within(rust, found.tuple_of, found.module, at, (*seen, found.name))
+            return
+        # A variant's fields stand beside the tag, or in an object by the variant's name.
+        groups = [(at, found.fields)] if isinstance(found, Struct) else [
+            (at if found.tagged else f"{at}.{name}".lstrip("."), fields) for name, fields in found.variants.items()]
+        for on, fields in groups:
+            for one in fields:
+                flat = one.name.startswith("(")
+                path = on if flat else f"{on}.{one.name}".lstrip(".")
+                if not flat and "." in path:
+                    yield path
+                yield from within(rust, one.rust, found.module, path, (*seen, found.name))
+
+
+def told_within(rust: Rust, catalog: dict) -> dict[str, list[str]]:
+    """Each topic a program is offered, with the fields within its fields. `world/state` tells more than the catalogue
+    has of it: what `WorldView` holds, without what never leaves the lamp."""
+    said = (LAMPOS / "crates/msgs/src/lib.rs").read_text()
+    stay = said.partition("pub const FIELDS_STAY_ON_THE_LAMP")[2].partition("];")[0]
+    view = (LAMPOS / "crates/msgs/src/brain_world.rs").read_text()
+    paths = []
+    for name in re.findall(r"WorldView::(?!TOPIC)(\w+)\)", stay):
+        path = re.search(rf'pub const {name}: &(?:\'static )?str = "([^"]+)";', view)
+        need(path is not None, f"brain_world.rs names no path for WorldView::{name}")
+        paths.append(path[1])
+    need(bool(paths), "lib.rs's FIELDS_STAY_ON_THE_LAMP names nothing of WorldView")
+    out = {}
+    for topic, entry in catalog["topics"].items():
+        obj = rust.find("WorldView") if topic == "world/state" else rust.type_for(entry["type"])
+        if obj is None:
+            continue
+        told = set(within(rust, obj.name, obj.module, ""))
+        if topic == "world/state":
+            told = {path for path in told
+                    if not any((path.replace("[]", "") + ".").startswith(kept + ".") for kept in paths)}
+        if told:
+            out[topic] = sorted(told)
+    return out
+
+
+def looked_within(rust: Rust, catalog: dict) -> None:
+    looked = dict(line.split(":", 1) for line in LOOKED_WITHIN.read_text().splitlines() if line and line[0] != "#")
+    new = [f"{topic} {path}" for topic, paths in told_within(rust, catalog).items()
+           for path in paths if path not in looked.get(topic, "").split()]
+    need(not new, f"new within a field a program is told: {', '.join(new[:12])}; does it tell a line of care from one "
+         f"with no words? Then write it in {rel(LOOKED_WITHIN)}")
+
+
+def leave_out(rust: Rust, meanings: dict[str, str], who: dict[str, dict]) -> None:
+    """Takes `LEFT_OUT`'s fields and the words on them out of what the pages are made from."""
     for name, fields in LEFT_OUT.items():
         struct = rust.find(name)
         need(isinstance(struct, Struct), f"{name} is no struct any more: look at gen.py's LEFT_OUT")
-        need({f.name for f in struct.fields} >= set(fields), f"{name} has lost a field of gen.py's LEFT_OUT")
         struct.fields = [f for f in struct.fields if f.name not in fields]
+    names = "|".join(sorted({field for fields in LEFT_OUT.values() for field in fields}))
+    for topic, words in LEFT_OUT_WORDS.items():
+        def plain(text: str) -> str:
+            for pattern, instead in words:
+                text = re.sub(pattern, instead, text)
+            named = re.search(rf"`(?:mood\.)?({names})`", text)
+            need(named is None, f"the sources say it otherwise of {topic}'s `{named and named[1]}`: "
+                 "look at gen.py's LEFT_OUT_WORDS")
+            return text
+        if topic in meanings:
+            meanings[topic] = plain(meanings[topic])
+        for said in (who.get(topic) or {}).values():
+            if isinstance(said, list):
+                said[:] = [plain(text) for text in said]
 
 
 def generate() -> dict[str, str]:
     rust = Rust()
     found = declarations(rust)
     lamp_only(rust, found)
-    leave_out(rust)
     examples = json.loads(EXAMPLES.read_text()) if EXAMPLES.exists() else {}
     kept = sorted(
         topic for topic, seen in examples.get("topics", {}).items()
@@ -2688,7 +2834,11 @@ def generate() -> dict[str, str]:
          f"{', '.join(kept)}; capture again with this gen.py")
     off_on_product_checked()
     PLAIN_USED.clear()
-    pages = render(rust, found, msgs_meanings(), bus_map(), bridge(), examples)
+    meanings = msgs_meanings()
+    who = bus_map()
+    leave_out(rust, meanings, who)
+    pages = render(rust, found, meanings, who, bridge(), examples)
+    looked_within(rust, json.loads(pages["../python/src/pai/catalog.json"]))
     pages = {name: plainly(text) for name, text in pages.items()}
     unused = [said for said, _ in PLAIN_WORDS if said not in PLAIN_USED]
     need(not unused, f"no source says any more: {unused[0] if unused else ''}; take it out of gen.py's PLAIN_WORDS")

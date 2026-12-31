@@ -27,7 +27,7 @@ use tokio::sync::{mpsc, oneshot};
 /// How often `robot/online` is said again.
 const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
-const LOOK_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The line `verdict` says the lamp is to answer: settled as said to it. A stop or a pause asks for
 /// no answer.
@@ -73,6 +73,7 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
         voice: heard.sound.and_then(|sound| sound.voice),
+        sure: heard.sound.and_then(|sound| sound.sure),
         face: heard.face,
         cut: None,
         earlier: Vec::new(),
@@ -94,6 +95,21 @@ fn cared(mind: &Mind, heard: HearingLine) -> HearingLine {
         harm: care.harm,
         ..heard
     }
+}
+
+/// Whether `line`, by the words that are here of it, belongs to a care turn: what its settled verdict tells the voice, for which
+/// nothing that rings goes before that answer. By the words alone, so it is known without a model, and before the answer is asked for.
+pub(crate) fn is_care(mind: &Mind, line: &str) -> bool {
+    (mind.line_heard(line)).is_some_and(|heard| cared(mind, heard).care)
+}
+
+/// The same of what a second reading made of a line.
+pub(crate) fn says_care(mind: &Mind, read: &MindHearRequest) -> bool {
+    let marked = pai_care::Heard {
+        harm: false,
+        turn: read.care,
+    };
+    mind.care_of(&read.words, marked).turn
 }
 
 /// Reads `call/verdict` until `stop`, and has `mind` answer each line said to the lamp.
@@ -217,6 +233,18 @@ pub(crate) fn leaves(mind: &Mind, heard: HearingLine) -> Option<String> {
     mind.leaves(&line, world.as_ref())
 }
 
+/// Has `asked` say whether `heard`, as it stands at a pause or at its end, is the rest of the line answered now
+/// ([`Mind::ask_if_it_is_the_rest`]). Blocking.
+pub(crate) fn ask_if_it_is_the_rest(
+    mind: &Arc<Mind>,
+    heard: HearingLine,
+    asked: (Arc<dyn crate::model::Model>, &tokio::runtime::Handle),
+) {
+    let world = mind.senses.world();
+    let line = line_with(cared(mind, heard), None, None);
+    mind.ask_if_it_is_the_rest(&line, world.as_ref(), asked);
+}
+
 /// The lines [`serve_harm`] reads, from here on. Begun before the mind shows itself (`mind/decision`):
 /// `pai-act` takes a line that comes after that for this mind's, and nobody else answers it.
 pub fn harm_lines(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
@@ -277,7 +305,7 @@ fn answer_on(runtime: &tokio::runtime::Handle, mind: Arc<Mind>, line: Line) {
     });
 }
 
-/// Takes the lamp's own notes (`mind/hear`, private, the voice's and the app's units) until `stop`: nobody said
+/// Takes the lamp's own notes (`mind/hear`, private, the app's unit) until `stop`: nobody said
 /// them, so they are on no `hearing/line`. Each is answered as a line is, by a talk under its id.
 /// The end of a line's second reading comes here too, and starts the line that waits for it.
 pub fn serve_notes(
@@ -286,12 +314,12 @@ pub fn serve_notes(
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
-    use crate::bus_door::{CLOUD, SOURCE, VOICE};
+    use crate::bus_door::{CLOUD, SOURCE};
     // Off Linux (the simulator on a developer's machine) no kernel names a caller.
     #[cfg(target_os = "linux")]
-    let callers = [VOICE, CLOUD];
+    let callers = [CLOUD];
     #[cfg(not(target_os = "linux"))]
-    let callers = [VOICE, CLOUD, pai_bus::service::Writer::same_user()];
+    let callers = [CLOUD, pai_bus::service::Writer::same_user()];
     let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
     let server = Server::bind_private(bus, name, stem, SOURCE, &callers)?;
     take_notes(server, mind, runtime, stop)
@@ -320,7 +348,7 @@ pub(crate) fn take_notes(
         }
         let Some(note) = note else { continue };
         if note.again {
-            goes_on(&mind, &runtime, note);
+            goes_on(&mind, &runtime, None, note);
             continue;
         }
         let line = Line {
@@ -337,6 +365,7 @@ pub(crate) fn take_notes(
             was: None,
             early: false,
             voice: None,
+            sure: None,
         };
         let mind = Arc::clone(&mind);
         runtime.spawn(async move { mind.hear_aloud(line).await });
@@ -366,29 +395,55 @@ pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
     })
 }
 
-/// The second reading `read` of a line is over: the line that waited for it goes on.
-pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: MindHearRequest) {
+/// The second reading `read` of a line is over: the line that waited for it goes on. Whether it is let go by that. The talk has a
+/// line from its `verdict`, so a reading that was there first waits for it: what the talk will make of the two is said now all the same.
+pub(crate) fn goes_on(
+    mind: &Arc<Mind>,
+    runtime: &tokio::runtime::Handle,
+    verdict: Option<&CallVerdict>,
+    read: MindHearRequest,
+) -> bool {
+    let first = verdict.zip(read.none_heard.then(|| read.clone()));
     let read = mind.read_again(read);
+    let let_go = match (&read, first) {
+        (Some(read), _) => matches!(read, Reread::NoLine(..)),
+        (None, Some((verdict, read))) => leaves_no_line(mind, verdict, read),
+        (None, None) => false,
+    };
     let mind = Arc::clone(mind);
     runtime.spawn(async move {
         match read {
             Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
             Some(Reread::Forgotten(line)) => mind.has_no_answer(&line.line, line.why).await,
-            Some(Reread::NoLine(line)) => {
-                mind.had_no_words(&line);
+            Some(Reread::NoLine(line, why)) => {
+                mind.is_no_line(&line, why);
                 mind.nothing_to_say(&line).await;
             }
             None => {}
         }
     });
+    let_go
+}
+
+/// Whether the talk will let the line of `verdict` go by `read`, which is here before that line ([`read_better`]).
+fn leaves_no_line(mind: &Mind, verdict: &CallVerdict, read: MindHearRequest) -> bool {
+    let senses = &mind.senses;
+    let heard = (senses.heard_sound(&read.line)).or_else(|| senses.heard_line(&read.line));
+    let Some(heard) = heard.map(|heard| cared(mind, heard)) else {
+        return false;
+    };
+    // Words of harm were answered at once, by what was heard first.
+    !heard.harm && read_better(mind, line_with(heard, verdict.called.why, None), read).is_none()
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
 /// of the first reader's, one the stream took as for the lamp too, and one of the other's with no
-/// words. Not one that speech to text failed on: `pai-hear` has given it up and tells nothing more of it.
+/// words. Not one that speech to text failed on, both readers: `pai-hear` has given it up and tells nothing more of it. Where the quick
+/// one alone did, as a sleeping lamp gives its lines to no other, the better one has it now.
 fn is_read_again(heard: &HearingLine) -> bool {
     if heard.words_unknown {
-        return false;
+        let by = heard.sound.as_ref().and_then(|sound| sound.heard_by);
+        return by == Some(HeardBy::Parakeet);
     }
     // The line says so itself, where its writer does: how it went is handed on once, also when that is
     // known already.
@@ -423,6 +478,12 @@ pub(crate) struct ToSleep {
     awake: bool,
     /// Somebody waits for the moment to do it ([`Mind::sleep_soon`]).
     watched: bool,
+    /// Whether they want it at all, while the question is still out ([`crate::unheard`]), with the mind's own call for a yes.
+    wanted: Option<(crate::unheard::Asking, crate::model::Call, u64)>,
+    /// The mind's own call ([`crate::unheard`]), or one it makes with a yes.
+    own: bool,
+    /// The same of lines said after it, each with its own question, while nobody has asked for it yet.
+    behind: Vec<ToSleep>,
 }
 
 impl ToSleep {
@@ -437,7 +498,55 @@ impl ToSleep {
             open_line: None,
             awake: false,
             watched: false,
+            wanted: None,
+            own: call == crate::unheard::call_of(line),
+            behind: Vec::new(),
         }
+    }
+
+    /// One nobody has asked for yet: `call`, under `ask`, is made with a yes to `asking`.
+    pub(crate) fn if_wanted(
+        line: &Line,
+        call: crate::model::Call,
+        ask: String,
+        asking: crate::unheard::Asking,
+    ) -> Self {
+        let sleep = Self::asked(&line.line, &call.id, ask);
+        Self {
+            wanted: Some((asking, call, line.said_us())),
+            ..sleep
+        }
+    }
+
+    /// Whether nobody wants it, as the answer to that question is no.
+    pub(crate) fn unwanted(&self) -> bool {
+        (self.wanted.as_ref()).is_some_and(|(asking, ..)| asking.over() == Some(false))
+    }
+
+    /// The mind's own for `line`, among this one and those behind it; the newest reading of it first.
+    fn own_of<'a>(&'a self, line: &'a str) -> impl Iterator<Item = &'a Self> {
+        let all = self.behind.iter().rev().chain(std::iter::once(self));
+        all.filter(move |sleep| sleep.own && sleep.line == line)
+    }
+
+    /// `line` was said since it was asked, and since each behind it but its own. A line read a second time takes its own place,
+    /// and what was said before a forget is asked about no more.
+    fn said_since(&mut self, line: &Line, forgot_us: u64) {
+        for sleep in std::iter::once(&mut self.since).chain(
+            (self.behind.iter_mut())
+                .filter(|sleep| sleep.line != line.line)
+                .map(|sleep| &mut sleep.since),
+        ) {
+            sleep.retain(|(id, _, at_us)| *id != line.line && *at_us > forgot_us);
+            sleep.push((line.line.clone(), line.words.clone(), line.start_us));
+        }
+    }
+
+    fn words_since(&self) -> String {
+        let words: Vec<_> = (self.since.iter())
+            .map(|(_, words, _)| words.as_str())
+            .collect();
+        words.join("\n")
     }
 }
 
@@ -482,8 +591,8 @@ enum Reread {
     Answered(Line),
     /// A forget came since.
     Forgotten(Line),
-    /// There were no words in it.
-    NoLine(String),
+    /// There were no words in it, or none for the lamp: by its code ([`no_line`]).
+    NoLine(String, &'static str),
 }
 
 /// Lines whose second reading is still to come, and the newest readings that came before their line.
@@ -495,7 +604,8 @@ pub(crate) struct Readings {
 
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]); one of a care turn is
+/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]). Whoever the ears heard in it
+/// spoke, but that it was to the lamp was known by those words alone. One of a care turn is
 /// answered all the same. Its better words are judged as the first ones were ([`Mind::care_of`]), so
 /// the lamp's own line heard back is nobody's call for help. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
@@ -507,7 +617,9 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
     let care = mind.care_of(&read.words, marked).turn;
     // Its better words were for somebody else, or there were none. Words in need are answered whoever they were said to.
     let in_need = line.care || care && !read.words.trim().is_empty();
-    if read.none_heard && line.why == Some(CalledWhy::ForMe) && !in_need {
+    // Words with `none_heard` are such as were asked about and are somebody else's, whatever called the lamp before.
+    let to_others = !read.words.trim().is_empty();
+    if read.none_heard && (line.why == Some(CalledWhy::ForMe) || to_others) && !in_need {
         return None;
     }
     line.care |= care;
@@ -520,6 +632,14 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
         }
     }
     Some(line)
+}
+
+/// Why the second reading `read` leaves no line for the lamp, where it does ([`read_better`]).
+fn no_line(read: &MindHearRequest) -> &'static str {
+    match read.words.trim().is_empty() {
+        true => quiet::NO_WORDS,
+        false => quiet::TO_OTHERS,
+    }
 }
 
 /// Whether `one` and `other` differ in case and marks alone. A mark parts two words ("1.5" is not
@@ -586,6 +706,18 @@ pub(crate) struct Waiting {
     at_us: u64,
     /// It was told that nobody heard an answer to it: a decision of it is out.
     decided: bool,
+}
+
+#[cfg(test)]
+impl Waiting {
+    /// `line`, whose answer nobody heard.
+    pub(crate) fn unheard(line: Line) -> Self {
+        Self {
+            line,
+            at_us: clock::now_us(),
+            decided: false,
+        }
+    }
 }
 
 /// The answer the voice has, until that is over.
@@ -719,8 +851,16 @@ impl Mind {
                 true => self.world().await,
                 false => None,
             };
-            if self.leaves(&line, world.as_ref()).is_none() {
-                self.supersede(takes_back);
+            let mut stays = self.leaves(&line, world.as_ref()).is_some();
+            if stays && self.may_be_a_rest(&id) {
+                // Judged as for the lamp's before that was known. Meanwhile it only waits behind that answer, as it would anyway.
+                while self.may_be_a_rest(&id) && self.answers_somebody() {
+                    tokio::time::sleep(LOOK_EVERY).await;
+                }
+                stays = self.leaves(&line, world.as_ref()).is_some();
+            }
+            if !stays {
+                self.supersede(start_us, takes_back);
             }
         }
         loop {
@@ -854,10 +994,10 @@ impl Mind {
             .position(|read| read.line == line.line);
         if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
             drop(readings);
-            let id = line.line.clone();
+            let (id, why) = (line.line.clone(), no_line(&read));
             let better = read_better(self, line, read);
             if better.is_none() {
-                self.had_no_words(&id);
+                self.is_no_line(&id, why);
             }
             return better;
         }
@@ -869,12 +1009,12 @@ impl Mind {
         None
     }
 
-    /// `line`, which only the stream took as for the lamp, had no words in it: the talk begun for it
-    /// is not said.
-    fn had_no_words(&self, line: &str) {
-        eprintln!("pai-mind: line {line}: no words in it when read again: not answered");
-        self.drop_begun(line, "no_words");
-        self.decides_nothing(line, quiet::NO_WORDS);
+    /// `line`, which only the stream took as for the lamp, is none of its by its second reading, as `why` says: the
+    /// talk begun for it is not said.
+    fn is_no_line(&self, line: &str, why: &'static str) {
+        eprintln!("pai-mind: line {line}: {why} when read again: not answered");
+        self.drop_begun(line, why);
+        self.decides_nothing(line, why);
     }
 
     /// How many lines wait for their second reading, and how many readings for their line.
@@ -903,8 +1043,8 @@ impl Mind {
         drop(readings);
         Some(match one.at_us > self.senses.forgot_us() {
             true => {
-                let id = read.line.clone();
-                read_better(self, one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
+                let (id, why) = (read.line.clone(), no_line(&read));
+                read_better(self, one.line, read).map_or(Reread::NoLine(id, why), Reread::Answered)
             }
             false => Reread::Forgotten(one.line),
         })
@@ -1024,7 +1164,9 @@ impl Mind {
         (self.held.answers_the_need(talk.lines) || !anothers).then_some(owed)
     }
 
-    /// Whether a line is being answered, or its answer is still being said.
+    /// Whether a line is being answered, or its answer is still being said. Asked by a line that waits its turn. The voice keeps its place for
+    /// an answer it is owed as well, and the world tells of that line as the one being answered: where it still waits here, nobody answers it,
+    /// and whoever waited for that to be over waited for itself (29 Dec: three minutes, until somebody called anew).
     async fn still_answering(&self) -> bool {
         if self.answering.load(Ordering::SeqCst) > 0 {
             return true;
@@ -1032,7 +1174,8 @@ impl Mind {
         let senses = self.senses.clone();
         let world = tokio::task::spawn_blocking(move || senses.world()).await;
         let world = world.ok().flatten();
-        world.as_ref().and_then(crate::talk_in).is_some()
+        let being = world.as_ref().and_then(crate::talk_in);
+        being.is_some_and(|talk| !self.waits(&talk.line))
     }
 
     /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor
@@ -1179,6 +1322,7 @@ impl Mind {
                 was: None,
                 early: false,
                 voice: None,
+                sure: None,
             };
             mind.hear_aloud(note).await;
         });
@@ -1193,6 +1337,10 @@ impl Mind {
         let Ok(mut to_sleep) = self.to_sleep.lock() else {
             return;
         };
+        self.is_decided(&mut to_sleep);
+        if let Some(sleep) = to_sleep.as_mut() {
+            self.is_wanted(sleep);
+        }
         let Some(sleep) =
             (to_sleep.as_mut()).filter(|sleep| sleep.line != line.line && !line.is_note())
         else {
@@ -1204,17 +1352,96 @@ impl Mind {
             return;
         }
         (self.held).not_done(&sleep.line, &sleep.call, "waits", Some(WAITS));
-        // A line read a second time takes its own place, and what was said before a forget is asked about no more.
-        let forgot_us = self.senses.forgot_us();
-        (sleep.since).retain(|(id, _, at_us)| *id != line.line && *at_us > forgot_us);
-        (sleep.since).push((line.line.clone(), line.words.clone(), line.start_us));
-        let words: Vec<_> = sleep
-            .since
-            .iter()
-            .map(|(_, words, _)| words.as_str())
-            .collect();
-        sleep.still = self.ask_still_sleep(&words.join("\n"));
+        sleep.said_since(line, self.senses.forgot_us());
+        sleep.still = self.ask_still_sleep(&sleep.words_since());
         sleep.awake = false;
+    }
+
+    /// Keeps `sleep`, which nobody has asked for yet, while its question is out. Each line's own counts: the wish behind
+    /// "What's the time?" was let go while the question of that one was open ("And stop listening for a bit."). Where a sleep
+    /// is asked for already, what the line says of it is asked as it comes ([`Self::said_before_sleep`]).
+    pub(crate) fn may_sleep(&self, sleep: ToSleep) {
+        let Ok(mut to_sleep) = self.to_sleep.lock() else {
+            return;
+        };
+        self.is_decided(&mut to_sleep);
+        match to_sleep.as_mut() {
+            None => *to_sleep = Some(sleep),
+            Some(first) if first.wanted.is_some() => first.behind.push(sleep),
+            Some(_) => {}
+        }
+    }
+
+    /// Lets go of those nobody wants, as far as it is known. While none is asked for, the newest with a yes is the one that
+    /// counts: an older question still out has nothing to add to it, and only what was said after it can take it back.
+    fn is_decided(&self, to_sleep: &mut Option<ToSleep>) {
+        let Some(mut first) = to_sleep.take_if(|sleep| sleep.wanted.is_some()) else {
+            return;
+        };
+        let (watched, open_line) = (first.watched, first.open_line.clone());
+        let behind = std::mem::take(&mut first.behind);
+        let mut all = vec![first];
+        all.extend(behind);
+        all.retain(|sleep| !sleep.unwanted());
+        let yes = |sleep: &ToSleep| {
+            (sleep.wanted.as_ref()).is_some_and(|(asking, ..)| asking.over() == Some(true))
+        };
+        if let Some(at) = all.iter().rposition(yes) {
+            all.drain(..at);
+        }
+        let mut all = all.into_iter();
+        *to_sleep = all.next().map(|mut sleep| {
+            sleep.behind = all.collect();
+            // One in an older one's place has whoever waits for the moment to do it.
+            (sleep.watched, sleep.open_line) = (watched, open_line);
+            if sleep.still.is_none() && !sleep.since.is_empty() {
+                sleep.still = self.ask_still_sleep(&sleep.words_since());
+            }
+            sleep
+        });
+    }
+
+    /// Whether the mind itself puts the lamp to sleep for `line`, by what is known now. There is nothing to look back at then:
+    /// the look turned the voice off after "Mute your microphone now", twice of 34, for when it is awake again (28 Dec).
+    pub(crate) fn sleeps_by_itself(&self, line: &str) -> bool {
+        self.to_sleep.lock().is_ok_and(|sleep| {
+            let its = sleep.as_ref().and_then(|sleep| sleep.own_of(line).next());
+            its.is_some_and(|sleep| {
+                let wanted = sleep.wanted.as_ref();
+                wanted.is_none_or(|(asking, ..)| asking.over() == Some(true))
+            })
+        })
+    }
+
+    /// The same once the question is over, where it is still out: for what is done after the words, when nobody waits.
+    pub(crate) async fn will_sleep_by_itself(&self, line: &str) -> bool {
+        let told = self.to_sleep.lock().ok().and_then(|sleep| {
+            let its = sleep.as_ref()?.own_of(line).next()?;
+            Some((its.wanted.as_ref()?).0.told())
+        });
+        if let Some(mut told) = told {
+            let _ = told.wait_for(Option::is_some).await;
+        }
+        self.sleeps_by_itself(line)
+    }
+
+    /// With a yes to whether they want it ([`ToSleep::wanted`]) it is a call like any other: what the next lines are told of
+    /// it goes by that.
+    fn is_wanted(&self, sleep: &mut ToSleep) {
+        let yes = sleep
+            .wanted
+            .take_if(|(asking, ..)| asking.over() == Some(true));
+        if let Some((_, call, said_us)) = yes {
+            let act = format!("{} {}", call.name, call.args);
+            (self.held).acted(&sleep.line, (call.id.as_str(), sleep.ask.clone()), act);
+            let result =
+                serde_json::json!({"ok": true, "state": "you sleep once that answer is over"});
+            (self.held).did(
+                &sleep.line,
+                said_us,
+                vec![(sleep.ask.clone(), call, result)],
+            );
+        }
     }
 
     /// Asks whether they still want it asleep after `since`; none where no model thinks first.
@@ -1300,9 +1527,13 @@ impl Mind {
     /// still awake.
     async fn sleeps(&self) {
         let sleep = loop {
-            let line = (self.to_sleep.lock().ok()).and_then(|sleep| {
-                let sleep = sleep.as_ref()?;
-                let asking = (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
+            let line = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
+                // Nobody asked for it after all, or a line behind it did.
+                self.is_decided(&mut sleep);
+                let sleep = sleep.as_mut()?;
+                self.is_wanted(sleep);
+                let asking = sleep.wanted.is_some()
+                    || (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
                 Some((sleep.line.clone(), asking))
             });
             let Some((line, asking)) = line else {
@@ -1442,6 +1673,7 @@ impl Mind {
             end: None,
             went_out: String::new(),
             trouble: None,
+            whole: None,
         };
         self.no_moment.store(false, Ordering::SeqCst);
         let mut part = 1;
@@ -1515,9 +1747,9 @@ impl Mind {
         let mut instead = None;
         let went = loop {
             while let Ok(more) = left.words.try_recv() {
-                left.text.push_str(&more);
+                left.took(&more);
             }
-            if left.text.is_empty() && left.open {
+            if left.text.is_empty() && left.open && left.whole.is_none() {
                 tokio::select! {
                     went = &mut over, if begun => break Ends::Went(went),
                     () = self.ended(on) => break Ends::Off,
@@ -1563,7 +1795,7 @@ impl Mind {
             if !on() {
                 break Ends::Off;
             }
-            let text = TalkPiece::next_words(&mut left.text);
+            let (text, whole_so_far) = left.next_words();
             let last = !left.open && left.text.is_empty();
             n += 1;
             given.push_str(&text);
@@ -1585,6 +1817,7 @@ impl Mind {
                 .filter(|_| last && ended == AnswerEnd::Failed);
             let new = left.take_marks(talk);
             let piece = TalkPiece {
+                whole_so_far,
                 unbroken: talk.care || self.place_told().follows,
                 talk: id.clone(),
                 n,
@@ -1633,6 +1866,7 @@ impl Mind {
                 break tokio::select! {
                     went = &mut over => Ends::Went(went),
                     () = self.ended(on) => Ends::Off,
+                    () = self.is_crossed(talk.answers) => Ends::Crossed,
                 };
             }
         };
@@ -1641,6 +1875,12 @@ impl Mind {
         }
         let went = match went {
             Ends::Went(Some(went)) => Some(went),
+            // Nobody cut it, and nothing of it is owed: it has done what it was said for.
+            Ends::Crossed => {
+                left.words.close();
+                self.take_back(&first).await;
+                return Part::Over(Said::Whole);
+            }
             Ends::Went(None) | Ends::Off => {
                 // No more of it is written here, and the voice may still have words to say.
                 left.words.close();
@@ -1660,6 +1900,7 @@ impl Mind {
             let Some(why) = ends else {
                 self.no_moment.store(true, Ordering::SeqCst);
                 left.text.insert_str(0, &given);
+                left.whole = left.whole.map(|at| at + given.len());
                 left.went_out
                     .truncate(left.went_out.len().saturating_sub(given.len()));
                 left.marks = marks;
@@ -1823,6 +2064,7 @@ impl Mind {
             marks: None,
         };
         let piece = TalkPiece {
+            whole_so_far: false,
             unbroken: talk.care || self.place_told().follows,
             talk: id.clone(),
             n: 1,
@@ -1926,6 +2168,7 @@ impl Mind {
             marks: None,
         };
         let piece = TalkPiece {
+            whole_so_far: false,
             unbroken: talk.care || self.place_told().follows,
             talk: id.clone(),
             n: 1,
@@ -1960,8 +2203,8 @@ impl Mind {
         taken
     }
 
-    /// The talk whose first piece was asked as `first` ends here: no more of it is written.
-    async fn take_back(&self, first: &str) {
+    /// The talk whose first piece was asked as `first` ends here: no more of it is written. Or a mark that waits for its phrase.
+    pub(crate) async fn take_back(&self, first: &str) {
         let (actors, first) = (self.actors.clone(), first.to_owned());
         let _ = tokio::task::spawn_blocking(move || actors.take_back(&first)).await;
     }
@@ -2086,15 +2329,36 @@ struct Left {
     /// What it says of the model that failed, once it has, whichever part it stands in: these words are
     /// whole.
     trouble: Option<Trouble>,
+    /// Up to where `text` is whole: the piece that ends there says so ([`TalkPiece::whole_so_far`]).
+    whole: Option<usize>,
 }
 
 impl Left {
     /// The next of the words, as they are written.
     async fn more(&mut self) {
         match self.words.recv().await {
-            Some(more) => self.text.push_str(&more),
+            Some(more) => self.took(&more),
             None => self.open = false,
         }
+    }
+
+    /// Words written, or that those before are whole for now ([`crate::WHOLE_SO_FAR`]).
+    fn took(&mut self, more: &str) {
+        if more == crate::WHOLE_SO_FAR {
+            self.whole = Some(self.text.len());
+        }
+        self.text.push_str(more);
+    }
+
+    /// What the next piece takes of the words, and whether they are whole with it. What was written behind whole ones
+    /// goes with the piece after: it may end in the middle of a word, and the voice would say that half by itself.
+    fn next_words(&mut self) -> (String, bool) {
+        let behind = self.whole.map(|at| self.text.split_off(at));
+        let words = TalkPiece::next_words(&mut self.text);
+        let whole = behind.is_some() && self.text.is_empty();
+        self.whole = (behind.is_some() && !whole).then_some(self.text.len());
+        self.text.push_str(&behind.unwrap_or_default());
+        (words, whole)
     }
 
     /// The marks put since the piece before, each before the words it stands in, counted over this
@@ -2131,6 +2395,8 @@ enum Ends {
     Went(Option<(Went, Option<u32>)>),
     /// A newer line, or a stop.
     Off,
+    /// What it only bridged is being told ([`Mind::is_crossed`]).
+    Crossed,
 }
 
 /// How the ask `ask` went, by the world view's `self`: its last acts, or those that never began.

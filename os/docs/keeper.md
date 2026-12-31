@@ -2,7 +2,7 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
-The lamp is a dozen processes, each its own systemd unit
+The lamp runs several processes, each with its own systemd unit
 ([brain-build.md](brain-build.md), "Components, processes and owners").
 This page says how they are started, watched, paused and stopped as one
 lamp: the units and their order, the slices, the restart limits, the
@@ -80,8 +80,16 @@ started; for a `Type=notify` part that means it has said it is ready, so
 the target's start time is the lamp's "power-up to every part ready"
 once every part notifies.
 
-Start, in this order (each line after the one above it; parts on one line
-together):
+**Software V3 (our build).** Check the [voice path](voice-path.md) one
+unit at a time. The [hearing unit](../deploy/product/pai-hear.service)
+and [speech unit](../deploy/product/pai-speak.service) both start after
+`pai-sound.service` when started together. [The mind](../deploy/product/pai-mind.service)
+has its own dependencies. The three audio units conflict with the retired
+`pai-voice.service`. Starting it is never a way to recover a missing part.
+
+**Software V2 (customer builds).** The older start and stop sequence
+below and the watchdog examples for the single voice process apply to
+builds with that process. Parts on one line start together.
 
 | Step | Parts | Why |
 |---|---|---|
@@ -123,16 +131,13 @@ What is known and what is not:
 
 | Slice | Parts | Weight | Why |
 |---|---|---|---|
-| `pai-voice.slice` | voice | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | A late word is worse than anything else late. The voice's microphone and speaker threads are also round-robin real-time at 20 (lamp-4ace, 2026-10-13: with every core busy the voice ended four times at ordinary priority) |
+| `pai-voice.slice` | `pai-sound`, `pai-hear`, `pai-speak` and `pai-phonon` when running | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | Keeps audio responsive under load |
 | `pai-parts.slice` | every other part | `CPUWeight=100` | Together no more than one ordinary service. Within it: eyes `Nice=10` (looking is never worth a late word); name, Expression, policy, health `Nice=5`; body and memory ordinary; controls `Nice=5` in these units, and in the product unit (`deploy/product/pai-controls.service`) its main loop and strip child round-robin real-time at 30, above the voice, so the switch and hand can be read while speech is busy. Each loop rests for at least its thread CPU work; reset-on-fork stays unset (#2602, [controls.md](controls.md)) |
 
-The voice's memory is kept from reclaim (#7383): `MemoryMin=256M` on
-`pai-voice.service`, `pai-voice.slice` and `pai.slice`, the voice's
-cgroup `/pai.slice/pai-voice.slice/pai-voice.service` at every level
-but the root, as systemd needs for the protection to hold. `pai.slice`
-is otherwise implicit; install writes it only for this. Under an agent's
-work the board swaps; protected, the voice's pages are reclaimed last.
-Measured: pai-voice `MemoryCurrent` 105-119 MB on lamp-c0a4 (17 Nov). The
+In Software V3 the [audio slice](../deploy/product/pai-voice.slice) and
+[its parent](../deploy/product/pai.slice) set `MemoryMin=256M`. The slice
+name survives the service. The 105–119 MB measured on lamp-c0a4 on
+17 November was the old process alone (#7383). The
 OpenClaw gateway (`pai-openclaw-gateway.service`, in `system.slice`) keeps
 only `MemoryMax=2500M` and no `MemoryHigh` (#6226).
 
@@ -490,7 +495,7 @@ lamp`, wipes and reboots, so a lamp cut off mid-reset comes back into setup.
 A lamp that still has the old software has two things in the way, both
 seen on lamp-52e6 on 2026-10-14; lamp-4ace has neither.
 
-- **Its units.** `pai-voice` refuses to start while `hal.service`,
+- **Its units.** The old `pai-voice` refused to start while `hal.service`,
   `os-server.service`, `led-boot.service` or `led-shutdown.service` is
   active (`refuse_legacy_owners`, in the voice and in its camera check).
   The updater stops `hal` and `os-server`, but `led-shutdown.service`, a

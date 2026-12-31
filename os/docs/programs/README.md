@@ -1,7 +1,7 @@
 # Lamp programs
 
 Follow a spoken exchange through [sound](pai-sound.md) → [hearing](pai-hear.md) → [mind](pai-mind.md) → [speech](pai-speak.md) → [sound](pai-sound.md).
-[Gate](pai-gate.md) controls permission to listen or speak. The former [`pai-voice`](pai-voice.md) executable is for development.
+[Gate](pai-gate.md) controls permission to listen or speak. See the [Software V3 voice path](../voice-path.md) for the services behind older `pai-voice` instructions.
 
 The [package manifest](../../deploy/package-binaries.json) lists these core and optional programs, including helpers.
 Run each check from `os/` in a checkout with the pinned models. Some commands target one module or integration test.
@@ -37,7 +37,6 @@ The body supervisor and worker share a package.
 | [`pai-phonon`](pai-phonon.md) | synthesizes speech locally for the lamp | `cargo test --locked -p pai-phonon` |
 | [`pai-play`](pai-play.md) | keeps the retired playback entry point callable | `cargo test --locked -p pai-play --test inactive` |
 | [`pai-posture`](pai-posture.md) | reports the lamp’s own posture | `cargo test --locked -p pai-posture --lib` |
-| [`pai-records`](pai-records.md) | applies retention to closed voice records | `cargo test --locked -p pai-records --lib` |
 | [`pai-same-voice`](pai-same-voice.md) | compares short voice samples | `cargo test --locked -p pai-same-voice` |
 | [`pai-schedule`](pai-schedule.md) | keeps track of what is due and announces it | `cargo test --locked -p pai-schedule --lib` |
 | [`pai-search`](pai-search.md) | answers short web searches | `cargo test --locked -p pai-search` |

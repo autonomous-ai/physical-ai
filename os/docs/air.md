@@ -19,6 +19,27 @@ as after a power cut. Every word's CRC is checked; a bad one is no value.
 sensor does not know the value yet, and it is left out. CO2 says it as
 either: for its first seconds after a start it reads 0x7FFF (lamp-4ace,
 17 Oct 18:3x), which taken as 32,767 ppm would make every start Stuffy.
+CO2 0x7FFE is no value either: on Kai (lamp-52e6) on 29 Dec a breath at
+the sensor read it three readings in a row, the sensor's top, not
+32,766 ppm.
+
+**Carbon dioxide that is not room air.** A reading whose CO2 moved
+300 ppm or more from the reading 5 s before (`watch::STEP_PPM`) is not
+room air: no room changes that fast, a breath or a puff at the sensor
+does. The loop publishes it with CO2 unknown, so `feel` is unknown, and
+keeps CO2 unknown until six readings in a row (30 s,
+`watch::CALM_READINGS`) are each within 300 ppm of the one before; a
+reading with no CO2 starts the count again. Particles, humidity and
+temperature are published as read. The journal says it once a hold:
+"carbon dioxide stepped N ppm in 5 s: not room air, held unknown". A
+room that fills slowly, in smaller steps, turns stuffy at its first
+reading of 1,200 ppm or more, with no delay. On Kai on 29 Dec a breath
+read very stuffy for 95 s, and three single jumps (one 921 to 1,354 ppm
+for one reading) read stuffy for 5 to 65 s; now the breath and the jumps
+read unknown, not stuffy (`watch::tests::a_breath_on_the_sensor_is_not_stuffy_air`,
+`one_jump_of_300_ppm_does_not_change_feel`). The breath's slow tail
+after the hold (1,627 ppm down to 1,208 over two minutes) still reads
+stuffy.
 
 **Filler, a failed name, and a cause not reproduced.** On lamp-4ace on 17
 Oct every look failed its CRC from at least 11:00 until 18:36, when the
@@ -131,11 +152,20 @@ were. Where the sensor sits in the base is the hardware team's question
 
 | Topic | Type | Kind | What |
 |---|---|---|---|
-| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), `dust` (PM2.5 alone) and `feel` (CO2 alone): fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown |
+| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), `dust` (PM2.5 alone) and `feel` (CO2 alone): fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown; a feel turns better only 150 ppm under its edge (`AirFeel::BAND_PPM`) |
 | `diagnostics` | `Diagnostic` | every second | `air`: ok, or a warning with why the sensor does not answer ("the sensor does not answer: …" in its first three looks; then, for a sensor that has never answered since `pai-air` started, an **`ok`** report, `not fitted: no air sensor has answered since start` (the sensor is optional, so a lamp without one is well; the journal keeps `no air sensor answers on I2C bus 0 (…); looked for again every 10 min`), or `the air sensor answered but gives no reading on I2C bus 0 (…)` for one that has, by name or with a reading that failed its CRC. The self-test reads these words, kept as `watch::LOOKING`, `NOT_FITTED` (and `ABSENT`) and `NO_READING`: the first is `not_checked`, the second `not_fitted`, the third a `fail` (#1324)); the feel, CO2 and PM2.5 |
 
 The `feel` bands follow carbon dioxide because that is what a person at the desk
 feels as a stuffy room; they are round figures, not a standard.
+A feel turns worse at the edge, at once, and better only 150 ppm under it
+(`AirFeel::BAND_PPM`, V1's CO2 comfort hysteresis in
+`robots/lamp/docs/environment-sensing.md`): stuffy from 1,200 ppm is fine
+again under 1,050, very stuffy from 2,000 is stuffy under 1,850. On Kai on
+29 Dec readings every 5 s around 1,200 ppm went fine, stuffy, fine, stuffy
+within a minute; now 1,190, 1,210, 1,195, 1,205 ppm are one change
+(`watch::tests::noise_at_the_stuffy_edge_is_one_change`). `AirState::check`
+takes a feel within that band as following its CO2. The state is
+`pai-air`'s, and starts again with an unknown reading.
 
 ### What the talk and the thinking know
 
@@ -193,7 +223,8 @@ and on the second route
 `the_air_now_is_told_beside_every_request_after_the_note`. The quiet droop and the light a shade dimmer,
 and since 25 Oct one short line with them, are the Stuffy air skill
 (`skills/stuffy-air`, #1021, `docs/skills.md`), available separately
-since #10603.
+since #10603 and a core skill in the product's install again since 30 Dec
+(the PM, #13165 c8205931251).
 With `PAI_SKILL_SAY_WAITS=on` beside this switch (#8773, off unless set;
 [switches.md](switches.md)), that skill's own line ("maybe open a window")
 said whole counts as the note told, for the same three hours: the voice's

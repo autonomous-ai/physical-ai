@@ -275,12 +275,16 @@ fn run(args: Args) -> Result<(), String> {
         ),
     }
     let asking = match stream {
-        Ok(model) => Some(Asking {
-            model: Arc::new(model.at_temperature(0.0)),
-            talks,
-            runtime: runtime.handle().clone(),
-            talk: Some(Arc::clone(&mind)),
-        }),
+        Ok(model) => {
+            let model: Arc<dyn Model> = Arc::new(model.at_temperature(0.0));
+            mind.at_once_with(Arc::clone(&model));
+            Some(Asking {
+                model,
+                talks,
+                runtime: runtime.handle().clone(),
+                talk: Some(Arc::clone(&mind)),
+            })
+        }
         Err(why) => {
             eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
             None
@@ -301,13 +305,20 @@ fn run(args: Args) -> Result<(), String> {
         runtime.spawn(async move {
             let behind = chat.behind().map(|next| ("the model behind it", next));
             for (which, chat) in [("its model", Arc::new(chat))].into_iter().chain(behind) {
+                let answer = chat.next_answer();
                 match chat.reach().await {
                     Ok(status) if (200..300).contains(&status) => {
                         eprintln!("pai-mind: {which} answers (HTTP {status})");
+                        continue;
                     }
                     Ok(status) => eprintln!("pai-mind: {which} can't be reached: HTTP {status}"),
                     Err(why) => eprintln!("pai-mind: {which} can't be reached: {why}"),
                 }
+                // The check reads the newest of these lines, and nobody asks again: the first line that it answers takes this one back.
+                tokio::spawn(async move {
+                    answer.await;
+                    eprintln!("pai-mind: {which} answers by now");
+                });
             }
         });
         if args.own_keys.is_some() {

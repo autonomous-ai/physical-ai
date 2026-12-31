@@ -602,6 +602,12 @@ mod directory_tests {
             .unwrap();
         super::make_directory(&shared, &shared.join("voice"), 0o770).unwrap();
         assert_eq!(mode(&shared.join("voice")), 0o750);
+        // But for one of its own that nobody else can enter: what a program leaves that made it and
+        // couldn't open it (pai-services on the lamp, until 28 Dec). The next start mends it.
+        std::fs::set_permissions(shared.join("voice"), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+        super::make_directory(&shared, &shared.join("voice/state"), 0o770).unwrap();
+        assert_eq!(mode(&shared.join("voice")), 0o2770);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

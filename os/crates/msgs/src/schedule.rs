@@ -123,7 +123,7 @@ pub struct ScheduleTold {
     pub delivery: u64,
     pub words: ScheduleWords,
     pub said_unix_ms: i64,
-    /// The sound alone finished the timer. No words were spoken.
+    /// The sound alone finished the timer, and no words were spoken: from a build before contract 0.538. Since then a timer that only rang is still due.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ring_only: bool,
 }

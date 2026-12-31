@@ -13,10 +13,7 @@ pub const NAME: &str = "say_again";
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": "Say your last words to them once more, exactly as they were, all of them. For when they didn't hear \
-            you, or want to hear it again: what you write yourself comes out in other words. It says them for you, with \
-            nothing beside it from you. One word they didn't catch, or a shorter, simpler or other telling, you say \
-            yourself.",
+        "description": "Say your last words to them once more: they didn't hear, or want it again. Written by you they come out in other words, so write nothing.",
         "parameters": {"type": "object", "properties": {}},
     }})
 }

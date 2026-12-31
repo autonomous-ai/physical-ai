@@ -20,7 +20,7 @@ The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
 private settings and key for the list's model, with `/etc/pai/voice` read-only
 and the network allowed. Without `--second-config` it doesn't start. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable` and `failing`, and it says that it stops
-on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE`, FILE
+on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE` (or `--learn scripted`, for a scene: the stream's scripted model), FILE
 being a settings file for its model (`docs/second-voice.md`, "The configuration"), beside `--brain`, `--kit` and `--full`.
 
 ## The list
@@ -44,6 +44,15 @@ A check during a conversation leaves the round due.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
   before made.
+- **Every entry that still holds is carried over in its own words**, unless the talk changes what
+  it says or it breaks a rule of the list; something new of the same kind (another trip) is an
+  entry of its own and never takes an older one's place. Memory gives each entry a number on its
+  page (`<!-- learned-through: N; entries: ... -->`, one an entry, in order): the newest exchange
+  it can have anything of, which a forget goes by. It is no list of sources: two entries can have
+  the same one, and an entry the model rewords takes the newest number given with that
+  conversation, its last line's or a later one already on the list (the M10 kit on #13165, 30 Dec:
+  a ticket bought took the place of a flight still ahead, and an entry reworded with nothing new
+  took the next line's number).
 - **Resume after a restart.** Each successful batch sends `{op: "learned", from, person, list, through}`
   to `memory/remember`. Memory saves the list and its last exchange id (`through`) together.
   The next `memory/page` read for that person returns both from the same file. The learner
@@ -61,9 +70,11 @@ A check during a conversation leaves the round due.
   is left of that conversation is too, so it holds up none of the talk after it. Both only
   once something later is answered (at most three conversations on end), so while the model
   is out of reach nothing is lost.
-- **A forget** of one thing or everything that removed any talk
-  removes every list in `pai-memory` itself, since it can't be told which entry
-  came from what was forgotten; one of a person removes theirs and the room's. Each moves
+- **A forget** of one thing or everything that removed any talk takes off each person's list, in
+  `pai-memory` itself, each entry whose number is that of the oldest exchange that went or later,
+  and a list that lost one or had read that far is read again from its first line; the room's list
+  goes whole, and without that number every list goes. One of a person removes theirs and the
+  room's. Each moves
   the lists' one mark on. `pai-learn` takes
   the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
   back with the list, so memory refuses a list made across a forget
@@ -99,6 +110,22 @@ which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and
   text goes as quoted data in the user's message.
 - **To try one:** `tools/night-pages/night_pages.py` plays a night on the virtual lamp over a made-up month and writes down every
   entry beside the lines it rests on.
+
+## What they left there
+
+Contract [0.527](contract/0.527.md), `src/left.rs`. The lamp asked somebody something, and they went on to something else or
+said that they'd rather not. Told of it as they came back, it asked again.
+
+- **When:** right behind a round of the lists, whatever came of that, so between talks and at most once in 5 minutes. Before each question
+  it looks whether a talk has opened, and leaves the rest for the next round.
+- **What is asked:** each of a person's six newest exchanges, with what they said next in the same talk (at most 5 min on), once.
+  They are read anew each round (`said_by` with `back: 6`, then `said_after`), since what they say after a round can be what
+  leaves the last line there. After a restart they are asked once more, and nothing changes.
+- **The question** is `crates/learn/src/left-there.md`, with four answers: `answered`, `later`, `left`, `none`. It goes to the thinking's
+  model by the door, which thinks before it answers (`route::thinking_first`), and not to the lists' model. Only `left` is told to
+  memory (`{op: "left_there"}`), which marks the exchange in the person's `last`.
+- **No answer** holds up no other exchange. It is asked again in the next round, and told as before until then.
+- **The journal** has how many were marked, never whose, and never a word.
 
 ## The engine off the lamp
 

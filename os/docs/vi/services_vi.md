@@ -196,7 +196,7 @@ kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch v
 
 | Phần | Chạy dưới quyền | Việc nó làm ở đây |
 |---|---|---|
-| `pai-services` (`crates/services`, package và binary `pai-services`) | root không có capability nào (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, được phép dùng mạng, hệ thống chỉ-đọc trừ hai thư mục của nó, kernel, đồng hồ, hostname và control group được bảo vệ, không namespace, realtime, set-id hay bộ nhớ vừa ghi vừa chạy, system call giới hạn ở `@system-service` trừ `@privileged` và `@resources` (trả lại `setrlimit` và `prlimit64`, cho giới hạn bộ nhớ của bộ đọc PDF) | Giữ các token; thực hiện mọi lệnh gọi đến một dịch vụ; giữ một lần ghi đã chuẩn bị chờ "send" của nó |
+| `pai-services` (`crates/services`, package và binary `pai-services`) | root không có capability nào (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, được phép dùng mạng, hệ thống chỉ-đọc trừ hai thư mục của nó, kernel, đồng hồ, hostname và control group được bảo vệ, không namespace, realtime hay bộ nhớ vừa ghi vừa chạy, system call giới hạn ở `@system-service` trừ `@privileged` và `@resources` (trả lại `setrlimit` và `prlimit64`, cho giới hạn bộ nhớ của bộ đọc PDF) | Giữ các token; thực hiện mọi lệnh gọi đến một dịch vụ; giữ một lần ghi đã chuẩn bị chờ "send" của nó |
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
 

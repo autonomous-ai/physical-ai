@@ -8149,6 +8149,15 @@ struct Claimed {
     answer: String,
 }
 
+/// There as long as a run's start is still to be said ([`launch_start`]).
+struct Launching(PathBuf);
+
+impl Drop for Launching {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 /// The launcher for run `task-1`: once it is live, claims it on pai-tasks'
 /// launcher side (a socket pair, as the launcher's connection), then says
 /// `then` (`started`, or nothing, as a fence that failed). With `claim`
@@ -8162,7 +8171,14 @@ fn launch_start(
     use std::io::{Read as _, Write as _};
     let folder = rig.root.path().join("project/skill-task-1");
     let starts = starts.clone();
+    // An agent is idle only once its script has run: the fixture's `wait` answers when this is gone.
+    let launching = then.map(|_| {
+        let launching = rig.root.path().join("launching");
+        fs::write(&launching, "").unwrap();
+        Launching(launching)
+    });
     thread::spawn(move || {
+        let _launching = launching;
         let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until {
             if starts.is_live("task-1") {

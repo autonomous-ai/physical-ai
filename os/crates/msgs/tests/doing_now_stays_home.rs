@@ -41,6 +41,10 @@ const FILES_MAY_NAME_IT: &[(&str, &str)] = &[
         "os/crates/thought/tests/senses_told.rs",
         "the test that plays it through pai-world and shows that neither model is told it",
     ),
+    (
+        "os/crates/sim/src/scene.rs",
+        "the virtual lamp's eyes: they say it of a made-up person, and it reads it of nobody",
+    ),
 ];
 
 const NAMES: &[&str] = &["humans/doing_now", "HumanDoingNow", "DoingNow"];

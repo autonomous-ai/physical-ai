@@ -4,7 +4,10 @@ On macOS and Linux, `sdk/start.sh` installs the CLI and lists nearby robots by n
 
 After setup the robot serves the public SDK on port 8765 on its own network.
 Any computer on that network can use the SDK and deploy programs without a
-pairing code, approval or an app step. Use a trusted network. Run `pai robot ls`
+pairing code, approval or an app step. Use a trusted network. While connected, such a computer can
+get what the camera sees and what the lamp hears, unless the slide is shut or
+somebody has muted the lamp. From a lamp that was sent to sleep it gets neither,
+except that a touch opens the lamp's ears for a moment, and not its eyes. Run `pai robot ls`
 and `pai robot doctor` from a computer on it. The separate TLS listener on port 7731
 also starts by default and still requires pairing and grants.
 
@@ -14,7 +17,8 @@ over physical Ethernet or Wi-Fi. A private address alone is insufficient.
 Browser origin checks still apply.
 
 The app's **Connect SDK** switch (`control.set`) closes or reopens both
-network listeners. Root's `pai-setup kit off` and `pai-setup kit on` change
+network listeners. Off also ends the connections that are open. Apps installed
+on the lamp keep the access they were given. Root's `pai-setup kit off` and `pai-setup kit on` change
 the same choice. The one-line simulator starts with the kit on.
 
 The sole stored choice is `/etc/systemd/system/pai-control.service.d/developer.conf`.
@@ -108,9 +112,9 @@ conditions Bridge holds at every look of the camera, in this order
   guard or an app.
 
 A word never heard, too old or unreadable counts as closed, so a first frame
-can wait up to a second for the gate's next mute. Bridge takes the slide only from
-`pai-voice.service` and the mute only from `pai-gate.service`, as the kernel names
-each message's sender; a simulator runs them in no service, so with `--kit-flag` it goes by the name the
+can wait up to a second for the gate's next mute. Bridge accepts both permissions from
+[`pai-gate.service`](../deploy/product/pai-bridge.service), as identified by the kernel.
+On a developer machine, a simulator runs them in no service, so with `--kit-flag` it goes by the name the
 message gives. Bridge asks all three again before a frame goes.
 
 Bridge and its apps

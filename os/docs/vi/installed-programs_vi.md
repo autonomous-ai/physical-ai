@@ -14,7 +14,9 @@ tên máy, gói đã phát hành và kết quả đo của bản cũ.
   `/run/pai-bus` trỏ tới `/run/lampos-bus`, thư mục thật mà trình cập nhật vẫn dùng.
   Chủ sở hữu và nhóm là `root:pai`, quyền `2770`. Bit setgid giúp các mục mới
   kế thừa nhóm. Dịch vụ sản phẩm dùng `ProtectSystem=strict` cần khai báo
-  `ReadWritePaths=/run/pai-bus` để gửi hoặc nhận tin.
+  `ReadWritePaths=/run/pai-bus` để gửi hoặc nhận tin, và không được có `RestrictSUIDSGID=yes`: systemd khi đó từ chối
+  mọi `chmod` có bit này. `pai-services` có dòng đó đến ngày 28/12/2026, nên thư mục của nó ở nguyên 0700 và không
+  chương trình nào gọi được nó.
 - [Thân robot Reachy Mini](../../../robots/reachy-mini/body/README.md).
   [Bản tiếng Việt](../../../robots/reachy-mini/body/README_vi.md) hướng dẫn chạy
   `/opt/pai/robots/reachy-mini/body/main.py`, cấp quyền truy cập bus cho người dùng

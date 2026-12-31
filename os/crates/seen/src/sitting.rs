@@ -489,6 +489,11 @@ impl Sitting {
         ]
     }
 
+    /// A late comparison corrected the arrival. Keep what was seen since.
+    pub(crate) fn arrived_after(&mut self, at_us: u64) {
+        self.arrived_us = self.arrived_us.max(at_us);
+    }
+
     /// The timers at `now_us`: each from its last sighting, else from the
     /// arrival.
     pub fn doing(&self, now_us: u64) -> HumanDoing {

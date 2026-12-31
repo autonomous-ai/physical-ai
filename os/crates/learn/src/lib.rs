@@ -3,6 +3,7 @@
 //! last, [`list`] what the model is told and how its answer is read. Here is what it takes from
 //! the bus: whether a conversation with the lamp is open, as `pai-world` reports it.
 pub mod learner;
+pub mod left;
 pub mod list;
 pub mod night;
 

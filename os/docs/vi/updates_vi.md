@@ -165,9 +165,10 @@ có tệp mẫu để so, phép thử ghim nội dung đã duyệt của nó b�
 (`added_digest`). `pai-eyes-camera.socket` và `pai-eyes-camera@.service` của
 21233 không còn được cài.
 
-Không vòng cập nhật nào xóa một unit, và bước chuyển sang tên mới cũng không:
-unit mà đèn có nhưng bản dựng không còn mang theo được để nguyên, dù có bật
-hay không. Vì vậy một đèn cập nhật từ bản cũ vẫn giữ `pai-eyes-camera.socket`
+Không vòng cập nhật nào xóa một unit, trừ các unit của `install::RETIRED`
+("Các unit sản phẩm không còn mang theo", ở dưới), và bước chuyển sang tên mới
+cũng không: unit mà đèn có nhưng bản dựng không còn mang theo được để nguyên,
+dù có bật hay không. Vì vậy một đèn cập nhật từ bản cũ vẫn giữ `pai-eyes-camera.socket`
 (hoặc `lamp-eyes-camera.socket` của 21233) đang lắng nghe, cùng mẫu của nó.
 Phần còn lại đó không làm gì: socket có `Accept=yes`, nên một kết nối chỉ
 khởi chạy mẫu, mà lệnh của mẫu (`pai-eyes reauthorize-camera`) không còn
@@ -175,7 +176,7 @@ trong chương trình mắt mới; nó kết thúc bị từ chối, không tr�
 bao giờ chạm vào camera. Mắt mới không bao giờ kết nối tới đó, và không gì
 trong phần còn lại nêu tên, khởi chạy hay chuyển socket cho trình hỗ trợ mới,
 vì thế tên của nó là tên riêng. Việc gỡ những unit như vậy là một bước của
-trình cập nhật chưa được làm.
+trình cập nhật chưa được làm, trừ các unit có trong `install::RETIRED`.
 
 Socket who của mắt đã bỏ (#10152): mọi bên gọi hỏi mắt trên `eyes/who` và
 `eyes/known` của bus. Bản dựng tiếp theo, chỉ được đưa lên khi mắt nhận và
@@ -292,16 +293,42 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 **Các unit sản phẩm không còn mang theo** (`install::RETIRED`, Brain v3, 20/12/2026:
 `pai-addons.service` cùng `/opt/pai/addons`, và `pai-policy.service` cùng
-`/opt/pai/policy` và nhật ký quyết định trong `/var/lib/pai-policy`) chỉ được
-gỡ khỏi đèn bằng `lamp-update install`: mỗi unit bị dừng và tắt, các drop-in
-và thư mục bị xoá, tệp unit bị xoá sau cùng, nên một lần cài bị ngắt giữa
-chừng sẽ được lần cài sau làm nốt. `plan` của một đợt cập nhật bỏ qua phần đã
-cài mà bản mới không có tệp chạy, nên **đèn chỉ nhận các đợt cập nhật vẫn
-chạy unit đã gỡ** cho đến khi `install` chạy một lần. Đèn chuyển từ 21233
-không bị ảnh hưởng: bước chuyển tự gỡ `lamp-addons.service` và
-`lamp-policy.service` (`catalog::RETIRED`). Các đèn phát triển trên 22896 cần
-chạy `lamp-update install` một lần sau bản dựng gỡ chúng; để đợt cập nhật tự
-làm việc này là việc tiếp theo (Reviewer 4 trên #11999).
+`/opt/pai/policy` và nhật ký quyết định trong `/var/lib/pai-policy`; từ 26/12
+thêm `pai-voice.service` cùng `/opt/pai/voice`) được `lamp-update install` gỡ
+khỏi đèn: mỗi unit bị dừng và tắt, các drop-in và thư mục bị xoá, tệp unit bị
+xoá sau cùng, nên một lần cài bị ngắt giữa chừng sẽ được lần cài sau làm nốt.
+Một vòng cập nhật cũng gỡ chúng (#13093), nên đèn chỉ nhận các vòng cập nhật
+cuối cùng có đúng các unit như một lần cài mới. Điều này áp dụng cho đèn được
+cài như sản phẩm (updater được quản lý, mọi phần chạy qua liên kết `current`),
+với bản dựng sản phẩm mà danh sách unit không có unit đã gỡ. Vòng cập nhật bỏ
+unit đó ra khỏi kế hoạch, nên unit không bao giờ được chuyển: bản dựng còn
+mang tệp chạy của nó cũng không chạy tệp đó dưới unit cũ của đèn. Bản 30033 đã
+làm vậy trên Alex: `pai-voice` mới chạy dưới unit của 28786 và không khởi động
+vì thiếu `PAI_SECOND_AGENT_URL`.
+
+Bước chuyển ghi lại unit có đang chạy hay không, rồi cất tệp unit sang bên
+cạnh cùng chỗ với các drop-in của nhà máy (`records/aside/`): dừng unit, rồi
+lấy tệp đi. Unit không dừng được thì được nói ra và để nguyên, như `install`
+để nguyên, và vòng sau thử lại, kể cả ở cùng bản dựng: một vòng của bản dựng
+đèn đang chạy coi unit còn phải gỡ là việc cần làm. Khi bản dựng bị trả lại,
+hoặc bước chuyển bị ngắt giữa chừng, tệp được ghi lại. Unit chỉ được khởi động
+lại nếu nó được cần lúc bị cất đi: đang chạy, đang khởi động, đang chờ khởi
+động lại theo `Restart=`, hoặc đã bật mà lỗi. Giọng nói cũ đã bị `Conflicts=`
+của giọng nói tách dừng (không hoạt động, lần chạy thành công) thì vẫn dừng,
+nếu không việc khởi động nó sẽ dừng các unit xung đột với nó. Khi bản dựng
+được giữ, vòng cập nhật gỡ những gì `install` gỡ: các liên kết kích hoạt của
+unit và mọi alias trỏ tới nó, các drop-in và các thư mục của nó. Việc này diễn
+ra sau khi nhật ký được xoá, nên nếu bị ngắt đúng lúc đó, những thứ ấy còn lại
+mãi. Chúng vô hại: không trỏ tới tệp unit nào, không khởi động gì, và
+`install` bỏ qua chúng vì nó dựa vào tệp unit.
+Bản dựng không đổi gì khác trên đèn vẫn chuyển để gỡ một unit như vậy.
+
+Đèn chuyển từ 21233 được bước chuyển gỡ (`catalog::RETIRED`). Vòng đầu tiên từ
+một bản dựng có updater cũ hơn thay đổi này chạy updater cũ đó, và updater cũ
+không gỡ gì. Các unit giọng nói tách mới của bản dựng có
+`Conflicts=pai-voice.service` cho vòng lẫn đó. Vòng đầu tiên của updater mới
+sau khi nó tự chuyển là một vòng của bản dựng đèn đang chạy, và vòng đó gỡ
+unit cũ.
 ## Giao dịch cài sản phẩm 21233 đã ký
 
 Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh
@@ -349,15 +376,26 @@ lần thử bị hoãn mang thêm các thông tin đó sau tên bước, dạng 
 | Tên | Cho biết |
 |---|---|
 | `detail` | điều gì chặn lần thử ([các tên](#vì-sao-một-lượt-cập-nhật-bị-từ-chối)) |
+| `at` | nơi trong mã nguồn của lamp-update đã viết ra văn bản lý do từ chối: `crates/update/src/<file>.rs:<line>`; cùng với `build` của báo cáo, đó là đúng một dòng của một commit. `build.rs` đối chiếu với mọi chuỗi ký tự trong mã nguồn của chính lamp-update (`src/site.rs`): chuỗi có đủ các từ trong văn bản, ưu tiên nguyên nhân mở đầu phần lời bao quanh nó, rồi chuỗi dài nhất. Chuỗi chỉ dùng để đọc lời của chương trình khác (của systemd: để tìm, so sánh, làm mẫu khớp) không bao giờ được tính, nên lời lamp-update chỉ trích lại sẽ chỉ tới dòng đã bao nó; mọi dòng viết giống nhau đều được báo, cách nhau bằng `+`, nên dòng đã viết ra nó luôn nằm trong đó. Bỏ qua khi không chuỗi nào khớp. Không bao giờ gửi văn bản |
 | `unit` | dịch vụ đầu tiên của sản phẩm mà lý do trong nhật ký nhắc tới, nếu có |
 | `run` | mục trong `/run` mà lý do `runtime_path` nói tới, nếu có |
-| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về |
+| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về. Lần chuyển thất bại trước khi OS mới khởi động sẽ ghi lý do vào bản ghi của tác vụ trước, rồi mới trả về, nên bản ghi trả về vẫn giữ lý do đó; lần trả về mà chính việc trả về cũng thất bại cũng vậy. Lần trả về do trình cập nhật trước thay đổi này thực hiện, hoặc từ bản ghi không ghi được lý do, thì không có: khi đó trường này bị bỏ qua và `journal` có thể cho biết lý do thay thế |
+| `before_at` | dòng đã viết ra lỗi mà `before` gọi tên, tìm theo cách giống `at`, trong mã nguồn của bản dựng này: bản ghi do trình cập nhật cũ hơn để lại có thể chỉ tới một dòng đã dời chỗ |
+| `record` | khi `detail=migration_blocked`, bản ghi đang chặn: bản đầu tiên có mặt trong `kept` (`migration-kept.json`), `self` (`self.json`, đang chờ chuyển trình cập nhật) và `reversed` (`migration-reversed.json`), theo thứ tự lần thử đọc chúng, sau đó là `held` (`migration-held.json`) |
+| `phase` | khi `record=reversed`, bước của tác vụ lúc bị trả về: `programs`, `parking` (cả hai trước hàng rào: thử lại sau 6 giờ), `stopping`, `graph`, `settings`, `switch`, `started`, hoặc `unknown` nếu không đọc được bản ghi |
+| `flags` | khi `record=reversed`, các dấu mà bản ghi giữ, nối bằng `+`: `body_only` (trả về với Body đang chờ: thử lại khi Body chạy), `after_body_only` (lần thử thứ hai sau lần trả về như vậy: không thử lại nữa), `chosen_return` (người dùng tự trả về: không thử lại nữa) |
+| `journal` | khi `record=reversed` không ghi lỗi và không phải do người dùng tự trả về: vì sao tác vụ trả về lần chuyển, theo dòng cuối của chính nó `migration failed (…), old product restored` trong nhật ký của `lamp-product-migration.service` kể từ khi bản ghi được ghi, dùng cùng các tên như `detail`; `unknown` khi không có dòng đó hoặc không đọc được nhật ký. Đọc một lần cho mỗi bản ghi, bằng `journalctl -o json -n 50`, trong 5 giây và tối đa 1 MiB; không bao giờ báo nội dung dòng |
+| `guard` | `held`: lamp-update này đã giữ khóa bảo vệ chuyển đổi khi khởi động, lúc một tác vụ đang chạy, và giữ đến khi khởi động lại, nên trong lúc đó không thử. Mỗi lượt bị từ chối báo điều này như một lần thử dừng ở `checking` do `migration_blocked`, kèm các bản ghi như một lần thử sẽ thấy. Chỉ báo, khi bản ghi của tác vụ đó đã không còn: bản thân khóa không thay đổi |
 | `updater` | mức của trình cập nhật đang chạy và 12 ký tự đầu của mã băm |
 | `hat`, `body`, `sound` | [phần cứng](#phần-cứng-của-đèn-hardware): `hat` kèm nơi đọc được, các card âm thanh nối bằng `+` |
 
 Tên nào không có thông tin thì được bỏ qua. Chỉ báo các tên cố định, dịch vụ
 và mục do chính sản phẩm liệt kê, và mã băm, không bao giờ báo dịch vụ của
-ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên. Cảnh
+ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên, và bỏ
+qua tên nó không biết: các tên trước `updater` được thêm theo thứ tự này, nên
+bên đọc lấy mỗi thông tin theo tên, không theo vị trí. Ví dụ, đèn có lần
+chuyển bị trả về sau hàng rào báo
+`checking;detail=migration_blocked;at=crates/update/src/migration/job/automatic.rs:203;record=reversed;phase=graph;journal=health_missing;updater=…`. Cảnh
 báo cập nhật của 21233 chỉ biết các tên bước đứng một mình, nên cảnh báo cho
 lần thử này không có mã. `reason` của đèn đã đổi tên vẫn chỉ là tên bước.
 Đèn còn chạy sản phẩm cũ mà `reason` chỉ có tên bước là đang chạy trình cập
@@ -1312,6 +1350,30 @@ trên đĩa là của bộ công cụ, theo kiểu v1, nhưng lần chuyển man
 kiểu v2 và cất trình đọc đi. Máy v1 không có những thứ này và được chuyển
 như trước.
 
+**Máy HAT v2 đang đọc công tắc trượt bằng sơ đồ chân của v1 được nối lại theo
+đúng bo mạch của nó** (`apply::follow_board`, trong mỗi lần cập nhật thường).
+Vòng cập nhật hỏi bo mạch một lần rồi báo cho `lamp-update-apply` trong yêu cầu
+(`hat_v2`), nên tệp được ghi đúng là tệp mà vòng khởi động lại Controls để đọc.
+Máy HAT v2 mới được thiết lập từ ứng dụng không có tệp nào của bộ công cụ,
+nên trước khi bo mạch được hỏi, nó đã tự đổi tên với pin v1 của bản dựng
+(#12192): bật riêng tư lại bị đọc thành mở. Vì vậy, khi mục `privacy` trong
+tệp pin giống hệt của bản dựng và không phải của v2, trình cập nhật hỏi bo
+mạch (`hat_board.rs`). Bo mạch trả lời rõ ràng là v2 thì máy nhận công tắc
+của v2 (`active_low: false`) và `button_chip` thay cho `buttons` và `reset`
+v1 của bản dựng. Các nút được giữ nguyên nếu có nút là của riêng máy, hoặc
+nếu một unit không phải của bộ công cụ đang giữ BT_3; công tắc trượt vẫn được
+sửa. Các điểm chạm trên đầu được thay khi có điểm nằm trên một đường không phải
+điểm chạm của bo v2 (đường 37 tắt tiếng ampli, 96 là tốc độ quạt, 97 là chân bật
+12 V): điểm chạm duy nhất của v2, Touch 2 trên đường 98, mức thấp khi chạm, nhận
+tên của điểm đầu tiên nên `controls.json` vẫn gọi đúng tên, còn hiệu chỉnh đo
+trên các đường của v1 thì bỏ. Mọi mục khác được giữ. Bo mạch v1, bo mạch không xác định được hoặc không có thì không đổi
+gì; bo mạch không xác định được sẽ được hỏi lại ở bản dựng sau. Nhật ký ghi
+`wired PATH for HAT v2, which its board says it is: …`. Tệp đã nối lại không được
+ghi vào bản ghi, nên từ đó nó là tệp của riêng máy và bản dựng sau để yên nó. Nếu bản cập
+nhật bị hoàn tác, tệp cũ trở lại, nên công tắc lại bị đọc ngược cho đến khi
+một bản dựng được giữ. Việc bật tiếng ampli không nằm trong thay đổi này, nhưng
+đường 37 đã được nhả cho chương trình làm việc đó.
+
 Giấy phép phát hành ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
 Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
@@ -2082,7 +2144,13 @@ công tắc ảnh hệ thống vẫn ghi như trước.
 Đèn đã chạy bản dựng như vậy mà chưa có tệp của part, như đèn 21233 sau
 migration job (job không ghi tệp nào của ảnh hệ thống, #12192 R16b trên
 25554), hay đèn mà part chỉ được nhận ra sau lần chuyển, sẽ nhận các tệp đó ở
-lượt kế tiếp (`Run::parts_owed`): lượt đó đọc part, ghi nhận part, lập kế hoạch
+lượt đầu tiên mà settings writer trùng với `lamp-update` đang chạy
+(`Run::parts_owed`, #13205). Đèn đã lên 21233 trước khi đổi tên có thể vẫn
+còn writer của 21233, và writer đó không ghi được vào các đường dẫn mới.
+Khi writer chưa trùng, kể cả khi thiếu writer hoặc bản `lamp-update` đang
+chạy đã bị loại vĩnh viễn khỏi vai trò writer, các tệp vẫn còn nợ và lượt
+đó không ghi `parts-seen`.
+Khi đã trùng, lượt đó đọc part, ghi nhận part, lập kế hoạch
 cho cùng tập tệp đó, rồi chuyển sang chính bản dựng đang chạy chỉ với các tệp
 đó. Khi một lượt thấy không còn gì phải ghi (không có part, tệp đã là của bản
 dựng hoặc được giữ lại, hoặc bản dựng đã bị trả lại trên đèn này), `parts-seen`

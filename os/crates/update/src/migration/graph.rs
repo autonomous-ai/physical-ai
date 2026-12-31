@@ -911,10 +911,8 @@ mod tests {
             let (_tmp, graph, approved, dir) = fixture();
             let graph = graph.with_exit_notes();
             let mut manager = Manager::default();
-            let original = crate::install::EXIT_NOTE
-                .replace("pai-cloud", "lamp-cloud")
-                .replace("/opt/pai/", "/opt/lampOS/")
-                .replace("pai-exits", "lampos-exits");
+            // The old product's own bytes, frozen: the ones `stage` pins.
+            let original = include_str!("../../tests/fixtures/original-exit-note.conf.fixture");
             let old = dir.join("lamp-voice.service.d/exit-note.conf");
             let new = dir.join("pai-speak.service.d/exit-note.conf");
             let fixed = dir.join("lamp-update.service.d/exit-note.conf");
@@ -924,7 +922,7 @@ mod tests {
                 &fixed,
             ] {
                 fs::create_dir_all(path.parent().unwrap()).unwrap();
-                fs::write(path, &original).unwrap();
+                fs::write(path, original).unwrap();
             }
             if edited {
                 fs::write(&old, "edited").unwrap();
