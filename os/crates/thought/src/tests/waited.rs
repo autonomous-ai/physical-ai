@@ -2303,6 +2303,112 @@ async fn what_was_gathered_keeps_its_own_minute() {
     assert!(light.unwrap().contains(": the light"), "{day}");
 }
 
+/// What somebody at the desk was seen to do begins none, and none of it is missing: two yawns and a stretch before they get up are told with the thought that this
+/// begins, each once. One that a thought was told of as a fact already isn't told again as the next one comes, nor one that is gone for a look and there again.
+#[tokio::test]
+async fn each_yawn_between_two_thoughts_is_told_once() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let at = |more: serde_json::Value| {
+        desk(
+            json!({"signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1, "seen_more": more}}}),
+        )
+    };
+    const S: u64 = 1_000_000;
+    let arrives = |id: &str| Fresh {
+        events: vec![format!("arrived ({id})")],
+        begins: true,
+        ..Fresh::default()
+    };
+    let day = |stream: &Stream| -> Vec<String> {
+        let told = stream.history().into_iter().map(|(told, _)| told);
+        let told: String = told.collect();
+        told.lines().map(str::to_owned).collect()
+    };
+    let of = |day: &[String], what: &str| day.iter().filter(|line| line.contains(what)).count();
+    for (at_s, view, fresh, thoughts, yawns, stretches) in [
+        (
+            100,
+            at(json!({"yawned_us": 95 * S})),
+            Fresh::default(),
+            0,
+            0,
+            0,
+        ),
+        (
+            160,
+            at(json!({"yawned_us": 155 * S})),
+            Fresh::default(),
+            0,
+            0,
+            0,
+        ),
+        (
+            200,
+            at(json!({"yawned_us": 155 * S, "stretched_us": 195 * S})),
+            Fresh::default(),
+            0,
+            0,
+            0,
+        ),
+        // The world says nothing of the desk for a look.
+        (210, desk(json!({})), Fresh::default(), 0, 0, 0),
+        (
+            220,
+            at(json!({"yawned_us": 155 * S, "stretched_us": 195 * S})),
+            Fresh::default(),
+            0,
+            0,
+            0,
+        ),
+        // They get up, and somebody comes.
+        (240, desk(json!({})), arrives("t-3"), 1, 2, 1),
+        (
+            260,
+            at(json!({"yawned_us": 255 * S})),
+            Fresh::default(),
+            0,
+            2,
+            1,
+        ),
+        // This thought has the third as a fact.
+        (
+            280,
+            at(json!({"yawned_us": 255 * S})),
+            arrives("t-4"),
+            1,
+            2,
+            1,
+        ),
+        (
+            300,
+            at(json!({"yawned_us": 295 * S})),
+            Fresh::default(),
+            0,
+            2,
+            1,
+        ),
+        (320, desk(json!({})), arrives("t-5"), 1, 3, 1),
+        (340, desk(json!({})), arrives("t-6"), 1, 3, 1),
+    ] {
+        let view = View {
+            wall_ms: Some(1_798_671_600_000 + at_s * 1_000),
+            ..view
+        };
+        let began = thoughts_in(&mut stream, &model, (at_s, 8), &view, false, fresh).await;
+        assert_eq!(began, thoughts, "{at_s}");
+        let day = day(&stream);
+        let told = (
+            of(&day, "at the desk yawned"),
+            of(&day, "at the desk stretched"),
+        );
+        assert_eq!(told, (yawns, stretches), "{at_s}: {day:#?}");
+    }
+    // Each says its own minute, as all that was gathered.
+    let day = day(&stream);
+    let own = |line: &&String| line.contains(": somebody at the desk yawned");
+    assert_eq!(day.iter().filter(own).count(), 3, "{day:#?}");
+}
+
 /// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
 #[tokio::test]
 async fn alone_it_looks_up_again_when_it_had_wished_to() {
