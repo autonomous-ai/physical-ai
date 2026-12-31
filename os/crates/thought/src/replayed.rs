@@ -23,7 +23,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
                     picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
-  --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"\n\
+  --skills          the names of skills it may pick, one a line, with its kinds behind a colon if it has some: how often it asks whether one fits is counted, and each answer is \"none\"\n\
   --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it\n\
   --answers         what the thoughts say, whole, each a JSON string on a line, in turn: with the notes, acts and what they attend to. Those after the last say nothing but what --waits has. A line {\"a question's name\": \"its answer\"} is for that other question, again and again";
 
@@ -724,12 +724,13 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         stream = stream.recorded(record, "replay");
     }
     let skills: Vec<_> = (given.skills.iter())
-        .map(|name| pai_thought::fits::Skill {
-            name: name.clone(),
+        .map(|line| (line.split_once(':')).unwrap_or((line.as_str(), "")))
+        .map(|(name, steps)| pai_thought::fits::Skill {
+            name: name.to_owned(),
             when: "One of its skills.".to_owned(),
             does: "One of its skills.".to_owned(),
             starts: Vec::new(),
-            steps: Vec::new(),
+            steps: steps.split_whitespace().map(str::to_owned).collect(),
             seen: Vec::new(),
             page: false,
             did_ms: None,
