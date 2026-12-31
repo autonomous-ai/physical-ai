@@ -62,7 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story", "danger-phone", "danger-need", "danger-need-unsure")
+SCENES += ("danger-told", "danger-home", "danger-asked", "danger-glad", "danger-glad-behind", "danger-over-story", "danger-phone", "danger-need", "danger-need-unsure")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -6583,6 +6583,22 @@ def scene_danger_told(messages, report, args, requests):
     after_s = (lines[0].at_us - told[0]) / 1e6
     report.check(0 <= after_s <= WARNED_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after the thinking was told, at most {WARNED_WITHIN_S}")
     was_heard(messages, report, lines[0])
+
+
+def scene_danger_glad(messages, report, args, requests):
+    """The same, and the thought that calls it out wishes a happy wiggle as well, before the call or (`danger-glad-behind`) behind it, as our Qwen did at one warning in nine (print 4607, 31 December). Such an act goes along
+    to the talk, "What you thought would go with it", and the scripted talk makes it wherever it's told so. Nobody wiggles for joy while they shout that something burns. Said by the lamp's own voice: at the
+    word it's marked at the act begins, and it lasts nine seconds, long behind the warning."""
+    scene_danger_told(messages, report, args, requests)
+    told, _ = warnings_of(messages, args)
+    asks = {m.payload.get("id"): str(m.payload.get("from")) for m in on(messages, "act/request") if act_what(m) == "happy_wiggle" and told and m.at_us >= told[0]}
+    # What came of it is told beside it; asked for is red, also where something else kept it from being seen.
+    danced = {m.payload.get("id"): m.payload.get("took_ms") for m in on(messages, "act/progress") if m.payload.get("id") in asks and m.payload.get("status") in ("done", "stopped") and m.payload.get("began") is not False}
+    seen = f"; it danced {max(danced.values()) / 1000:.1f} s" if danced else "; it wasn't seen"
+    report.check(not asks, "no-dance", f"a happy wiggle asked for beside it, by {', '.join(sorted(set(asks.values())))}{seen}" if asks else "no happy wiggle asked for beside it")
+
+
+scene_danger_glad_behind = scene_danger_glad
 
 
 def scene_danger_asked(messages, report, args, requests):
