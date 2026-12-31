@@ -11,11 +11,10 @@ use pai_msgs::{
     GateMaySay, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
     HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, JointState, Light,
     LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard,
-    Online, Pause, RelayNear, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
-    SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone, SoundClasses,
-    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceCare, VoiceMute, VoiceNow, VoiceSaying,
-    VoiceState, body_command,
+    Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupCharacter,
+    SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone, SoundClasses, SpeakerPlayed,
+    StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEnded,
+    TouchEvent, TouchState, VoiceCare, VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -106,7 +105,6 @@ pub enum Input {
     Lease,
     MaySay,
     Care,
-    RelayNear,
     Saying,
     Word,
     HeadSent,
@@ -192,7 +190,7 @@ const TASKS_HOLD: &str = "act/holds/tasks";
 const TURNS_THE_HEAD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-attention.service", "pai")];
 
 impl Input {
-    pub const ALL: [Input; 86] = [
+    pub const ALL: [Input; 85] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -241,7 +239,6 @@ impl Input {
         Input::Lease,
         Input::MaySay,
         Input::Care,
-        Input::RelayNear,
         Input::Saying,
         Input::Word,
         Input::HeadSent,
@@ -308,7 +305,6 @@ impl Input {
             Input::Lease if cfg!(target_os = "linux") => Some(BodyLease::WRITERS),
             Input::MaySay if cfg!(target_os = "linux") => Some(GateMaySay::WRITERS),
             Input::Care if cfg!(target_os = "linux") => Some(VoiceCare::WRITERS),
-            Input::RelayNear if cfg!(target_os = "linux") => Some(RelayNear::WRITERS),
             Input::Word if cfg!(target_os = "linux") => Some(HearingWord::WRITERS),
             Input::HeadSent if cfg!(target_os = "linux") => Some(TURNS_THE_HEAD),
             Input::LookedAt if cfg!(target_os = "linux") => Some(LookAt::WRITERS),
@@ -341,7 +337,6 @@ impl Input {
             Input::Lease => (BodyLease::TOPIC, BodyLease::TYPE),
             Input::MaySay => (GateMaySay::TOPIC, GateMaySay::TYPE),
             Input::Care => (VoiceCare::TOPIC, VoiceCare::TYPE),
-            Input::RelayNear => (RelayNear::TOPIC, RelayNear::TYPE),
             Input::Saying => (VoiceSaying::TOPIC, VoiceSaying::TYPE),
             Input::Word => (HearingWord::TOPIC, HearingWord::TYPE),
             Input::Joints => (JointState::TOPIC, JointState::TYPE),
@@ -691,7 +686,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.now_said.most_light_asked(v.more_at_ms);
             }
         }),
-        Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
+        Input::LightDrawn => message.parse::<Light>().map(|v| {
+            world.now_said.light_drawn(v.clone(), at);
+            world.light_drawn(v, at);
+        }),
         Input::LightSign => message.parse::<LightSign>().map(|v| {
             if v.check().is_ok() {
                 world.light_sign(v, at);
@@ -820,7 +818,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Lease => (message.parse()).map(|v| world.now_said.lease(v, at)),
         Input::MaySay => (message.parse()).map(|v| world.now_said.may_say(v, at)),
         Input::Care => (message.parse()).map(|v| world.now_said.care(v)),
-        Input::RelayNear => (message.parse()).map(|v| world.now_said.relay(v, at)),
         Input::Saying => (message.parse()).map(|v| world.now_said.saying(v)),
         Input::Word => (message.parse()).map(|v| world.now_said.word(v, at)),
         // Of where the head goes only what it is for: the rest is the body's.
