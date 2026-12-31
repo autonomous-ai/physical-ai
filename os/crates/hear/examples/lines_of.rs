@@ -55,6 +55,12 @@ fn main() -> std::io::Result<()> {
         }
         return Ok(());
     }
+    // Whether the lamp itself sounded, 20 ms to a row, where `LAMP` names a file of it.
+    let lamp = std::env::var("LAMP")
+        .ok()
+        .map(std::fs::read_to_string)
+        .transpose()?;
+    let lamp: Option<Vec<bool>> = lamp.map(|rows| rows.lines().map(|row| row == "1").collect());
     let mut turn = Turn::new(Box::new(NoJudge), speech);
     let mut began = 0;
     for (n, bytes) in bytes.chunks_exact(BLOCK * 2).enumerate() {
@@ -63,6 +69,9 @@ fn main() -> std::io::Result<()> {
             *sample = i16::from_le_bytes([pair[0], pair[1]]);
         }
         let at_us = n as u64 * BLOCK_US;
+        if let Some(lamp) = &lamp {
+            turn.lamp_audible(lamp.get(n / 2).copied().unwrap_or(false));
+        }
         match turn.hear(at_us, &block, own.get(n / 2).copied().flatten()) {
             Step::Began { spoke_us, .. } => began = spoke_us,
             Step::Ended { spoke_us } => {
