@@ -1,0 +1,53 @@
+bafff9586b, same_beginning.py --talk, 31 Dec 7:00 to 10:45, several builds
+
+3255 asks; 0 left out, as a part of theirs isn't in the record
+
+| kind | asks | letters, the middle | **the same from the first letter on, today** | any of five minutes | by order alone | the order costs |
+|---|---:|---:|---:|---:|---:|---:|
+| thought | 1137 | 28,456 | **87** | 87 | 92 | 5 |
+| skills | 885 | 7,628 | **50** | 51 | 75 | 26 **look** |
+| look | 810 | 896 | **71** | 98 | 71 | 0 |
+| talk | 250 | 22,540 | **58** | 58 | 77 | 19 **look** |
+| face | 173 | 704 | **100** | 100 | 100 | 0 |
+
+**thought**, what breaks it:
+
+| message | piece | times, of 1136 | at, of 100 of the ask | |
+|---:|---|---:|---:|---|
+| 2 | "your act" | 197 | 88 |  |
+| 2 | under "your act" | 133 | 88 |  |
+| 2 | a line without a label of ours | 95 | 90 |  |
+| 2 | under "Your time so far, oldest first" | 91 | 87 |  |
+| 2 | "Your time so far, oldest first" | 83 | 88 |  |
+| 2 | "A new moment" | 68 | 91 |  |
+| 3 | under "your act" | 42 | 89 |  |
+| 2 | "said to somebody else" | 34 | 88 |  |
+
+**skills**, what breaks it:
+
+| message | piece | times, of 884 | at, of 100 of the ask | |
+|---:|---|---:|---:|---|
+| 1 | "stuffy-air" | 162 | 23 | a number: a time or a count |
+| 2 | "The picture" | 151 | 77 | a number: a time or a count |
+| 2 | under "your act" | 81 | 69 |  |
+| 2 | under "Your day so far, oldest first" | 59 | 61 |  |
+| 2 | under "Your day so far, oldest first" | 41 | 65 | a number: a time or a count |
+| 2 | under "said to somebody else" | 40 | 65 |  |
+| 1 | "light-out" | 40 | 2 | a number: a time or a count |
+| 1 | "not-feeling-well" | 38 | 10 | a number: a time or a count |
+
+**look**, what breaks it:
+
+| message | piece | times, of 809 | at, of 100 of the ask | |
+|---:|---|---:|---:|---|
+| 1 | a line without a label of ours | 242 | 5 |  |
+| 2 | a line without a label of ours | 122 | 98 | a number: a time or a count |
+| 2 | a line without a label of ours | 51 | 97 |  |
+
+**talk**, what breaks it:
+
+| message | piece | times, of 249 | at, of 100 of the ask | |
+|---:|---|---:|---:|---|
+| 1 | under "yawn" | 209 | 61 | a number: a time or a count |
+| 1 | under "yawn" | 37 | 56 |  |
+| 1 | under "You are Lamp" | 3 | 6 |  |
