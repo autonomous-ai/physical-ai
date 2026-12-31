@@ -13,7 +13,8 @@ use pai_msgs::{LookAt, LookedLast, RoomKnown, RoomPlace, RoomThing};
 const KEEPS_MS: u64 = 24 * 60 * 60 * 1000;
 /// How far apart, in pictures, the middles of two may lie for a thing in the one to be the thing in the other: as long as the two have anything in common.
 const SAME_THING_WITHIN: f32 = 1.0;
-/// The same for a place: each one's middle lies in the other's picture.
+/// The same for a place: each one's middle lies in the other's picture. So places need no letting go: one that is new lies further than this from all
+/// there are, and with every joint through its whole turn there is room for 148 of them, some 10 kB; 53 while the aim stays within one turn up and down.
 const SAME_PLACE_WITHIN: f32 = 0.5;
 /// The room goes over the bus in one piece. Of more than this, in bytes of words, the one spoken of longest ago goes first, a gone one before one that is there.
 const MOST_BYTES: usize = 32 * 1024;
@@ -357,6 +358,36 @@ mod tests {
         };
         kept.looked(&knows, 7_000);
         assert_eq!(things(&kept), [("a cup", false, true)]);
+    }
+
+    /// A lamp that has looked everywhere its joints could ever turn it, again and again, knows no more places than fit there.
+    #[test]
+    fn places_are_as_many_as_fit_and_no_more() {
+        let mut kept = Kept::default();
+        let mut seed = 7_u64;
+        let mut any = || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            ((seed >> 33) as f64 / f64::from(1_u32 << 31) - 0.5) * std::f64::consts::TAU
+        };
+        for second in 1..=20_000 {
+            let pose = Pose {
+                base_yaw: any(),
+                shoulder: any(),
+                elbow: any(),
+                head_roll: any(),
+                head_pitch: any(),
+            };
+            let look = LookAt {
+                pose: Some(pose),
+                ..look(second, 0.0, "")
+            };
+            kept.looked(&look, second * 1_000);
+        }
+        let known = kept.room().places.len();
+        assert!((40..=148).contains(&known), "{known}");
+        let bytes = serde_json::to_vec(kept.room()).unwrap().len();
+        assert!(bytes < 148 * 80, "{known} places, {bytes} bytes");
+        eprintln!("{known} places, {bytes} bytes");
     }
 
     #[test]
