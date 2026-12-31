@@ -8,8 +8,8 @@ use pai_bus::service::Client;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::memory_told::{MEMORY_WRITERS, MemoryTold};
 use pai_msgs::{
-    MemoryOfPerson, MemoryPages, MemoryToday, MemoryWeek, SkillsBriefReply, SkillsBriefRequest,
-    SkillsChanged, WorldCan, WorldKnown, WorldToday, memory_page,
+    MemoryOfPerson, MemoryPages, MemoryToday, MemoryWeek, SkillNow, SkillsBriefReply,
+    SkillsBriefRequest, SkillsChanged, WorldCan, WorldKnown, WorldToday, memory_page,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -178,6 +178,8 @@ pub struct Remembered {
     /// The one they were asked under, whose answer is on its way.
     skills_asked: Option<Count>,
     can: Option<WorldCan>,
+    /// How each skill stands, as they were last asked.
+    stand: Option<BTreeMap<String, SkillNow>>,
     /// Asked and not answered yet, each with when.
     asked: Vec<(Ask, u64)>,
     ask: Sender<Ask>,
@@ -214,12 +216,18 @@ impl Remembered {
             skills: (None, None),
             skills_asked: None,
             can: None,
+            stand: None,
             asked: Vec::new(),
             ask,
             told,
             news: false,
             forgot_us: None,
         })
+    }
+
+    /// How the skills stand, for `signals.now`; none before they have said it.
+    pub fn skills(&self) -> Option<&BTreeMap<String, SkillNow>> {
+        self.stand.as_ref()
     }
 
     /// What wakes the loop, beside its own.
@@ -301,7 +309,8 @@ impl Remembered {
                 (Ask::Skills, Some(Told::Skills(told))) if told.check().is_ok() => {
                     // Did they change once more meanwhile, they are asked again as they say their count next.
                     self.skills.1 = self.skills_asked.take();
-                    let can = Some(WorldCan::of(told.skills));
+                    self.stand = Some(SkillNow::of(&told.skills));
+                    let can = Some(WorldCan::of(&told.skills));
                     self.news |= self.can != can;
                     self.can = can;
                 }
@@ -366,7 +375,9 @@ impl Remembered {
         }
         for (id, one) in &self.people {
             if let Some(page) = one.under(mark) {
-                let known = (!page.nothing_known()).then(|| WorldKnown::from(page.clone()));
+                // That they are the owner is something, also with no name and no word of them yet.
+                let known =
+                    (page.owner || !page.nothing_known()).then(|| WorldKnown::from(page.clone()));
                 let known = known.and_then(|known| serde_json::to_value(known).ok());
                 parts.push((WorldKnown::part(id), known));
             }
@@ -624,6 +635,13 @@ mod tests {
         parts.extend(rig.settled(24, Some(20)));
         assert_eq!(parts[&name], None);
         assert_eq!(parts[&other], Some(json!({"about": "has a boat"})));
+        let owner = MemoryOfPerson {
+            owner: true,
+            ..of("", "180")
+        };
+        rig.says(&ana, kind, 31, json!(owner));
+        let parts = rig.until(&name, 32, Some(20));
+        assert_eq!(parts[&name], Some(json!({"owner": true})));
     }
 
     /// The skills are asked for as they say that something changed, and how one stands is no news of what it can do.
@@ -646,6 +664,11 @@ mod tests {
         rig.says.lock().unwrap().skills = vec![skill(Some(1_798_000_000_000))];
         rig.says(SkillsChanged::TOPIC, kind, 7, changed(2));
         assert!(rig.settled(8, None).is_empty());
+        let stands = SkillNow {
+            did_ms: Some(1_798_000_000_000),
+            ..SkillNow::default()
+        };
+        assert_eq!(rig.it.skills().unwrap()["drink-water"], stands);
         assert_eq!(rig.says.lock().unwrap().asked, [Ask::Skills, Ask::Skills]);
     }
 
