@@ -171,6 +171,8 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
     }
     // Its two askers say it: the mind of what is due, `pai-act` of a warning.
     let warns = body.get(ActRequest::WARNS).and_then(Value::as_bool) == Some(true);
+    let beside_talk =
+        unit == MIND && body.get(ActRequest::BESIDE_TALK).and_then(Value::as_bool) == Some(true);
     let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
     let gives_way = of_an_act || sound.is_some();
     let ring = match body.get(Ring::ARG) {
@@ -203,6 +205,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
             skill => (LineBy::Skill, skill),
         };
         SaidLine {
+            withheld: None,
             private_read,
             // The speech engine gets the intact piece. The shared line only
             // tells that the skill spoke, with the id that closes its ask.
@@ -250,6 +253,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
         rings,
         ring,
         warns,
+        beside_talk,
         between: (unit == ACT && body.get("between").and_then(Value::as_bool) == Some(true))
             || (answers_nobody && whose == ActFor::Person),
         speech: sound.is_none(),
@@ -277,6 +281,17 @@ mod tests {
         assert!(!first(&body, ACT).unwrap().rings);
         body["rings"] = json!(true);
         assert!(first(&body, ACT).unwrap().rings);
+    }
+
+    /// The mind alone can have judged that a remark may be said beside the talk of others.
+    #[test]
+    fn what_may_be_said_beside_others_is_said_by_the_mind() {
+        let mut body = json!({"skill": "mind", "text": "Hi!", "exact": true, "answers": false,
+            "expires_in_ms": 9_000});
+        assert!(!first(&body, MIND).unwrap().beside_talk);
+        body[ActRequest::BESIDE_TALK] = json!(true);
+        assert!(first(&body, MIND).unwrap().beside_talk);
+        assert!(!first(&body, ACT).unwrap().beside_talk);
     }
 
     const S: u64 = 1_000_000;
