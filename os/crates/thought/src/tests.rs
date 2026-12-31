@@ -13148,6 +13148,43 @@ async fn its_wish_outlasts_a_new_start_and_ends_as_the_talk_has_told_of_it() {
     }
 }
 
+/// The talk tells them of the air while the skill's own sentence is on its way, and that finds no room, as they are talking: nothing is kept of it, and it isn't said again.
+#[tokio::test]
+async fn what_the_talk_has_told_of_is_not_kept_as_its_own_sentence_finds_no_room() {
+    for told in [true, false] {
+        let (_, mut stream) = air_found_no_room().await;
+        let begun = picked(
+            &mut stream,
+            110_000_000,
+            &stale(false, "stuffy"),
+            Fresh::default(),
+        )
+        .await;
+        let [fit] = begun.as_slice() else {
+            panic!("{begun:?}");
+        };
+        if told {
+            stream.has_told_of("stuffy-air", 111_000_000);
+        }
+        let mut fresh = no_room(&fit.act_request().unwrap().id);
+        fresh.did[0].what = "say".into();
+        assert!(
+            picked(&mut stream, 112_000_000, &stale(true, "stuffy"), fresh)
+                .await
+                .is_empty()
+        );
+        assert_eq!(stream.noticed().waits.len(), usize::from(!told));
+        let again = picked(
+            &mut stream,
+            200_000_000,
+            &stale(false, "stuffy"),
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(again.len(), usize::from(!told), "{again:?}");
+    }
+}
+
 /// Two wait, each in its own place. In one pause one of them begins, the longest waiting first, and the other once somebody has spoken since.
 #[tokio::test]
 async fn two_skills_that_wait_for_room_come_in_two_pauses() {

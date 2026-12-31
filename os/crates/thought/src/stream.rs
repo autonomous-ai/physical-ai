@@ -3482,17 +3482,22 @@ impl Stream {
         }
     }
 
-    /// The talk has told them of what `skill` wished to say: it waits no more. The thinking alone says what it still wishes.
+    /// The talk has told them of what `skill` wished to say: it waits no more. The thinking alone says what it still wishes. Neither is it kept again where
+    /// its own sentence is just on its way and finds no room (Quiet 2 on #13392).
     pub fn has_told_of(&mut self, skill: &str, now_us: u64) {
-        let Some(at) = (self.skills_wait.iter()).position(|kept| kept.fit.skill.name == skill)
-        else {
+        let waits = (self.skills_wait.iter()).position(|kept| kept.fit.skill.name == skill);
+        let out = (self.skills_out.iter()).position(|(fit, ..)| fit.skill.name == skill);
+        let waits = waits.map(|at| self.skills_wait.remove(at).fit);
+        let out = out
+            .and_then(|at| self.skills_out.remove(at))
+            .map(|(fit, ..)| fit);
+        let Some(fit) = waits.or(out) else {
             return;
         };
-        let kept = self.skills_wait.remove(at);
         let told = Did {
             at_us: now_us,
-            ask: kept.fit.ask(),
-            what: kept.fit.skill.name,
+            ask: fit.ask(),
+            what: fit.skill.name,
             went: "did, your voice told them of it as they talked with you".to_owned(),
         };
         self.keep_act(now_us, told);
