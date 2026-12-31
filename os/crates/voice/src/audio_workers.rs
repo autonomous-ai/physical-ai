@@ -3919,7 +3919,7 @@ mod speaker_chunk_tests {
         assert_eq!(ended, Ok(()));
     }
 
-    /// #13268: an amplifier is off while only silence is written. The first sound switches it on and waits behind 50 ms of
+    /// #13268: an amplifier is off while only silence is written. The first sound switches it on and waits behind 80 ms of
     /// silence, all of it is written, and two seconds behind it the amplifier is off again.
     #[cfg_attr(
         target_os = "macos",
@@ -3967,9 +3967,9 @@ mod speaker_chunk_tests {
         let [(true, 0), (false, _), (true, on), (false, off)] = changes[..] else {
             panic!("{changes:?}, sound in blocks {sound:?}");
         };
-        assert_eq!(sound, [on + 5, on + 6], "50 ms, and no block lost");
-        // Up to the last sound `on + 7` blocks were written, and then two seconds of silence.
-        assert_eq!(off, on + 7 + 200, "two seconds behind the last");
+        assert_eq!(sound, [on + 8, on + 9], "80 ms, and no block lost");
+        // Up to the last sound `on + 10` blocks were written, and then two seconds of silence.
+        assert_eq!(off, on + 10 + 200, "two seconds behind the last");
         rig.parent.control.send(Control::Stop).unwrap();
         assert_eq!(rig.worker.take().unwrap().join().unwrap(), Ok(()));
     }

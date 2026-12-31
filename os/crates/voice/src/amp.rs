@@ -16,8 +16,9 @@ const NAMED: &str = "/run/pai-amp-mute-line";
 const SETTING: &str = "PAI_AMP_MUTE_LINE=";
 /// Silence for so long, in samples, and it is off: the pauses between two sentences leave it on. As the board's own service had it.
 const QUIET: usize = 2 * RENDER_RATE as usize;
-/// How long it takes to wake, in samples: 50 ms, the TPA3138D2's turn-on time by its data sheet (SLOS993).
-const WAKES: usize = RENDER_RATE as usize / 20;
+/// How long it takes to wake, in samples: 80 ms. The data sheet of the TPA3138D2 says 50 (SLOS993); on a lamp a soft tone stood at nine
+/// tenths 77 ms after the line, 14 times alike (31 December 2026, #13268).
+const WAKES: usize = RENDER_RATE as usize * 2 / 25;
 
 /// What switches it: true, it is on.
 pub(crate) type Switch = Box<dyn FnMut(bool) -> io::Result<()> + Send>;
@@ -64,7 +65,7 @@ impl Amp {
     }
 
     /// The card took some of what plays. A silence within it is part of it: switched off there, the amplifier was woken at the
-    /// very next block, over and over, each time 50 ms late (Echo on #13274).
+    /// very next block, over and over, each time 80 ms late (Echo on #13274).
     pub(crate) fn sounds(&mut self) {
         self.quiet = 0;
     }
@@ -205,7 +206,7 @@ mod tests {
         assert_eq!(*told.lock().unwrap(), [true], "on from the start");
         (0..500).for_each(|_| _ = block(&mut amp, false));
         assert_eq!(*told.lock().unwrap(), [true, false], "nobody spoke");
-        // The first sound waits 50 ms, and nothing of it is written before.
+        // The first sound waits 80 ms, and nothing of it is written before.
         let waited = (0..100).take_while(|_| block(&mut amp, true)).count();
         assert_eq!(waited, WAKES.div_ceil(BLOCK));
         assert_eq!(*told.lock().unwrap(), [true, false, true]);

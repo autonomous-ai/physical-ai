@@ -15,3 +15,4 @@ c7765367041	/run/pai-records	own	the records program's own report folder, rename
 c7765367041	/run/pai-records/last.json	own	the records program's own last report (PM ruling #10966 c7765367041)
 c7765367041	/run/pai-schedule	own	the schedule's own folder (PM ruling #10966 c7765367041)
 c7879222928	/run/pai-skills/call.sock	move	listed moved, but pai-skills still binds it (--tools-dir /run/pai-skills) and pai-voice and pai-tasks dial it: the path guard's wrong row (the PM, 20 Dec 09:45)
+c8244202869	/run/pai-amp-mute-line	own	the board's setting, which pin mutes the loudspeaker's amplifier: Hardware V2's drop-in writes it, the speaker's program alone reads it as it starts (the PM, 31 Dec 11:29)

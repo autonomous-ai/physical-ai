@@ -9,6 +9,7 @@
 /run/pai-actions/call.sock	move	calls
 /run/pai-agent	own	a folder
 /run/pai-agent/agent.sock	move	calls
+/run/pai-amp-mute-line	own	which pin mutes the loudspeaker's amplifier, a setting of the board that the speaker's program alone reads as it starts (ruled c8244202869)
 /run/pai-app-make	own	a folder
 /run/pai-app-make/make.sock	move	voice
 /run/pai-apps	own	a folder
