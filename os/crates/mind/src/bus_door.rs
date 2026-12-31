@@ -976,6 +976,20 @@ impl BusSenses {
         me.and_then(of).or_else(|| self.kept(topic))
     }
 
+    /// A fact of now, by the world (`signals.now`); its own topic where the world hasn't said it, as a setting.
+    fn fact<T: serde::de::DeserializeOwned>(&self, name: &str, topic: &str) -> Option<T> {
+        let by_world = || {
+            let mut world = self.world()?;
+            serde_json::from_value(world["signals"]["now"][name].take()).ok()
+        };
+        by_world().or_else(|| self.kept(topic))
+    }
+
+    /// How loud the lamp is set.
+    fn volume(&self) -> Option<pai_msgs::SpeakerVolume> {
+        self.fact("volume", pai_msgs::SpeakerVolume::TOPIC)
+    }
+
     fn kept<T: serde::de::DeserializeOwned>(&self, topic: &str) -> Option<T> {
         let message = self.bus.latest(topic).ok()??;
         (!message.expired).then(|| message.parse().ok())?
@@ -1485,9 +1499,9 @@ impl Senses for BusSenses {
     }
 
     fn speech_settings(&self) -> String {
-        use pai_msgs::{SetupVoice, SpeakerVolume};
+        use pai_msgs::SetupVoice;
         let mut text = String::new();
-        if let Some(level) = self.kept::<SpeakerVolume>(SpeakerVolume::TOPIC)
+        if let Some(level) = self.volume()
             && level.check().is_ok()
         {
             let volume = level.volume;
@@ -1808,7 +1822,7 @@ impl Senses for BusSenses {
             }
             status::SETTINGS => {
                 let mut told = status::settings(
-                    self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                    self.volume().as_ref(),
                     self.set(|me| me.language, pai_msgs::SetupLanguage::TOPIC)
                         .as_ref(),
                     self.set(|me| me.voice, pai_msgs::SetupVoice::TOPIC)
@@ -1866,7 +1880,7 @@ impl Senses for BusSenses {
     }
 
     fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
-        self.kept::<pai_msgs::TaskStatus>(pai_msgs::TaskStatus::TOPIC)
+        self.fact::<pai_msgs::TaskStatus>("agents", pai_msgs::TaskStatus::TOPIC)
             .filter(|status| status.check().is_ok())
     }
 
