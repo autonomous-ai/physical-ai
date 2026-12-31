@@ -394,9 +394,11 @@ fn found(ended: &Ended) -> Option<usize> {
     }
 }
 
-/// Whether it found that a thing is gone or stands elsewhere. One that only reads otherwise, a screen with another page, is none: a friend beside them doesn't look up at each page.
+/// Whether it found that a thing is gone or stands elsewhere, also behind another find in the same line ("changed, the screen; moved, the cup"). One that only reads otherwise, a screen with
+/// another page, is none: a friend beside them doesn't look up at each page.
 fn has_moved(ended: &Ended) -> bool {
-    matches!(ended, Ended::Written { new: Some(new), .. } if new.thing && ["gone", "moved"].contains(&first_word(&new.what).as_str()))
+    let is = |part: &str| ["gone", "moved"].contains(&first_word(part).as_str());
+    matches!(ended, Ended::Written { new: Some(new), .. } if new.thing && new.what.split(';').any(is))
 }
 
 fn first_word(what: &str) -> String {
@@ -674,6 +676,7 @@ mod tests {
         for (what, then, both) in [
             ("gone, the cup", &empty, 1),
             ("moved, the cup", &empty, 1),
+            ("changed, the screen; moved, the cup", &empty, 1),
             ("changed, the screen", &empty, 0),
             ("moved, the cup", &cup, 0),
         ] {
