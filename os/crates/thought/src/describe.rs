@@ -10,7 +10,7 @@
 //! it finds begins a thought (the product owner and the PM on #13196, 30 December).
 use crate::another::{Grey, Pictures};
 use crate::record::labelled;
-use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
+use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::head_settle::Pose;
 use serde_json::{Value, json};
@@ -541,7 +541,7 @@ struct Held {
     somebody: bool,
 }
 
-/// Before what it saw, as its end may be cut off.
+/// Before what it saw, and beside its room: it took a fourth of that, just where nobody was there.
 const NOBODY_THERE: &str =
     "(nobody was there by your eyes and ears, so you may be wrong about a person) ";
 
@@ -1337,8 +1337,9 @@ impl Describer {
     /// What a look at `at_us` saw where it had no older picture, as the stream is told it: with nobody there by its senses a person in it may be none. Of 25 pictures of an empty office at
     /// night 18 had one, in white, in orange and in dark within a minute (the PM on #13270, 31 December).
     pub fn saw_there(&self, at_us: u64, text: &str) -> String {
+        let text: String = text.chars().take(SAID_CHARS).collect();
         match self.anybody_since(at_us) {
-            true => text.to_owned(),
+            true => text,
             false => format!("{NOBODY_THERE}{text}"),
         }
     }
@@ -1950,7 +1951,7 @@ mod tests {
     fn a_first_look_is_asked_for_what_fits() {
         let words = PROMPT.split("in at most ").nth(1).unwrap();
         let words: usize = words.split(' ').next().unwrap().parse().unwrap();
-        assert!(words * 6 <= crate::stream::SAID_CHARS, "{words} words");
+        assert!(words * 6 <= SAID_CHARS, "{words} words");
     }
 
     /// A place it has no older picture of, with nobody there: what it saw is told with that. Not with somebody there, nor where the world wasn't known in between.
@@ -1985,6 +1986,11 @@ mod tests {
         describer.turns(&view(0), 20 * S);
         assert_eq!(describer.saw_there(12 * S, "x"), "x");
         assert!(describer.saw_there(20 * S, "x").starts_with("(nobody"));
+        let (long, told) = ("x".repeat(SAID_CHARS + 9), "x".repeat(SAID_CHARS));
+        assert_eq!(
+            describer.saw_there(20 * S, &long),
+            format!("{NOBODY_THERE}{told}")
+        );
     }
 
     /// Who came and who left, by what the eyes have seen since the older picture. That somebody has gone is so at once, not only when the world says so a minute later.
