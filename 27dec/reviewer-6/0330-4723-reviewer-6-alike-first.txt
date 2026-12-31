@@ -1,0 +1,51 @@
+1274 thoughts, 10 not built as we know. Letters before the first word of this home's own, in the middle: today 23351, then 23351; 1575 of its own behind them.
+What the lamp did in them: a remark 180, a move 519, a light 313, a skill 2, a note 50. Openings of their own: 5
+1274 thoughts, 60 asked anew, 16 of them with a wish: 636 calls, four at once
+60 of 636
+120 of 636
+180 of 636
+240 of 636
+300 of 636
+360 of 636
+420 of 636
+480 of 636
+540 of 636
+600 of 636
+
+### `alike` against `was`
+
+| | was | alike |
+|---|---:|---:|
+| whole records | 180 | 178 |
+| a remark | 36 | 34 |
+| a move | 45 | 48 |
+| a light | 31 | 39 |
+| a skill | 0 | 0 |
+| a note | 7 | 6 |
+| never, where the other did it each time | a light 1 | 0 |
+| a remark all the same, asked to speak only when asked, of 32 | 1 | 3 |
+
+Two answers to one moment differ in what they do, of 100: two of `was` 22, two of `alike` 31, **one of each 27**
+
+1. HELD · 2. MISSED · 3. HELD · 4. HELD · 5. MISSED
+
+**`alike`: MISSED**, 0 without an answer
+
+### `once` against `was`
+
+| | was | once |
+|---|---:|---:|
+| whole records | 180 | 176 |
+| a remark | 36 | 35 |
+| a move | 45 | 50 |
+| a light | 31 | 39 |
+| a skill | 0 | 0 |
+| a note | 7 | 7 |
+| never, where the other did it each time | a light 1 | 0 |
+| a remark all the same, asked to speak only when asked, of 32 | 1 | 2 |
+
+Two answers to one moment differ in what they do, of 100: two of `was` 22, two of `once` 35, **one of each 31**
+
+1. MISSED · 2. MISSED · 3. HELD · 4. HELD · 5. HELD
+
+**`once`: MISSED**, 0 without an answer
