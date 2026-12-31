@@ -197,7 +197,7 @@ class StopWhileLookingUp(unittest.TestCase):
         self.assertEqual((len(lamp.played), lamp.stopped), (2, 1))
 
 
-    def sing_unanswered(self, hears_done, owed_s=app.LINE_OWED_S):
+    def sing_unanswered(self, hears_done):
         """A song sung whole whose lines get no `done`; then a stop. Returns (what the stop said, the lamp)."""
         lamp = StandInLamp()
         out = []
@@ -205,24 +205,23 @@ class StopWhileLookingUp(unittest.TestCase):
         async def case():
             singer = app.Singer(lamp)
             singer.hears_done = hears_done
-            with mock.patch.object(app, "LINE_OWED_S", owed_s):
-                singer.start(singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
-                while not singer.task.done():
-                    await asyncio.sleep(0.01)
-                await asyncio.sleep(0.6)  # the last line's own length
-                out.append(singer.stop("asked"))
-                await asyncio.sleep(0.05)
+            singer.start(singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
+            while not singer.task.done():
+                await asyncio.sleep(0.01)
+            out.append(singer.stop("asked"))
+            out.append(singer.stop("asked again"))
+            await asyncio.sleep(0.05)
 
         asyncio.run(case())
-        return out[0], lamp
+        return out, lamp
 
     def test_with_no_done_subscription_a_later_stop_sends_nothing(self):
         stopped, lamp = self.sing_unanswered(hears_done=False)
-        self.assertEqual((stopped, lamp.stopped), (False, 0))
+        self.assertEqual((stopped, lamp.stopped), ([False, False], 0))
 
-    def test_a_done_that_never_comes_is_let_go(self):
-        stopped, lamp = self.sing_unanswered(hears_done=True, owed_s=0.0)
-        self.assertEqual((stopped, lamp.stopped), (False, 0))
+    def test_a_done_that_never_comes_costs_one_stop_at_most(self):
+        stopped, lamp = self.sing_unanswered(hears_done=True)
+        self.assertEqual((stopped, lamp.stopped), ([True, False], 1))
 
     def test_a_new_song_clears_the_last_ones_lines(self):
         lamp = StandInLamp()
@@ -267,13 +266,13 @@ class FreeOrNot(unittest.TestCase):
 
     def test_old_song_categories_are_signs_of_age(self):
         for category in ("Child Ballads", "Traditional children's songs", "Sea shanties", "African-American spirituals",
-                         "Volkslied", "Volkslieder", "Kinderlied", "Kinderlieder", "Songs in the public domain",
+                         "Scottish folk songs", "Volkslied", "Volkslieder", "Kinderlied", "Kinderlieder", "Songs in the public domain",
                          "Public domain music"):
             self.assertTrue(wiki.free("", [category]), category)
 
     def test_housekeeping_and_modern_folk_categories_are_not(self):
         for category in ("Articles incorporating text from public domain works", "Contemporary folk songs",
-                         "Modern folk songs"):
+                         "Modern folk songs", "Protest folk songs", "Contemporary sea shanties"):
             self.assertFalse(wiki.free("", [category]), category)
 
     def test_the_latest_of_the_writers_years_decides(self):

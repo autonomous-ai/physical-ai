@@ -17,17 +17,20 @@ import urllib.request
 API = "https://en.wikipedia.org/w/api.php"
 AGENT = "lamp-sing/0.1 (Autonomous lamp; singing a public-domain song; +https://github.com/autonomous-ai/physical-ai)"
 # Categories that are a sign of a song's age, matched against the whole category name: traditional songs, ballads
-# or children's songs, folk songs (not contemporary or modern ones), nursery rhymes, the Child Ballads, sea shanties,
+# or children's songs, folk songs of a people (`PEOPLES`), nursery rhymes, the Child Ballads, sea shanties,
 # spirituals, German Volkslieder and Kinderlieder (read from a Wikibooks page's `Kategorie:` links), and the two
 # public-domain song categories. A genre that merely carries such a word ("Traditional pop songs", "Folk rock
 # songs"), a housekeeping category ("Articles incorporating text from public domain works") and what a song is
 # about or who it is for ("Songs about loneliness", children's songs, hymns, carols, lullabies, anthems) are no
 # sign: such songs are still written.
+# A people or a nation before "folk songs", "sea shanties" or "spirituals" ("Scottish folk songs"); any other first
+# word ("Protest folk songs", "Contemporary sea shanties") tells no age.
+PEOPLES = (r"traditional|english|scottish|irish|welsh|british|american|african-american|german|french|dutch|russian|"
+           r"spanish|italian|australian|canadian|jewish|yiddish")
 FREE_CATEGORIES = re.compile(
     r"(?:[\w'-]+ )?traditional (?:songs|ballads|folk songs|children's songs)"
-    r"|(?:(?!contemporary |modern )[\w'-]+ )?folk songs|(?:[\w'-]+ )?nursery rhymes|child ballads"
-    r"|(?:[\w'-]+ )?sea shanties|(?:[\w'-]+ )?spirituals|(?:[\w'-]+ )?(?:volkslied|kinderlied)(?:er)?"
-    r"|songs in the public domain|public domain music", re.I)
+    rf"|(?:(?:{PEOPLES}) )?(?:folk songs|sea shanties|spirituals)|(?:[\w'-]+ )?nursery rhymes|child ballads"
+    r"|(?:[\w'-]+ )?(?:volkslied|kinderlied)(?:er)?|songs in the public domain|public domain music", re.I)
 # A category that dates the song ("1893 songs", "1985 singles"), and one of a century before the 20th.
 YEAR_CATEGORY = re.compile(r"^(1[0-9]{3}|20[0-9]{2}) (?:songs|singles|compositions|hymns|poems)\b", re.I)
 OLD_CENTURY = re.compile(r"^1[0-9]th-century\b", re.I)

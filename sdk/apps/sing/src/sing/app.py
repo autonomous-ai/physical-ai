@@ -448,11 +448,6 @@ def cancel(song_id: str) -> None:
         log(f"cancel: {type(error).__name__}")
 
 
-# How long after its own length a line's `done` may still come: the voice plays a `sound` once its own words are
-# said (a lead-in, a line of its own), so a line may begin well after it was sent. Past it the line is let go.
-LINE_OWED_S = 20.0
-
-
 class Singer:
     """One song at a time, and all of it one task: looking the song up, queueing it at the server and singing it. A
     stop (`stop_singing`, a hand on the head, a line of it the lamp cut) ends that task whole from the moment it
@@ -463,10 +458,10 @@ class Singer:
         self.lamp = lamp
         self.task: asyncio.Task | None = None
         self.stops = 0  # each stop counts, so a call that queued a song meanwhile knows it was stopped
-        # The request ids of this song's `sound`s still owed their `done`, each with the time by which it is surely
-        # over (its length and LINE_OWED_S): a `done` lost on the way never leaves a line owed for ever. Kept only
-        # while `hears_done` (the app's `done` subscription took): without it no line is known to be owed.
-        self.lines: dict[int, float] = {}
+        # The request ids of this song's `sound`s still owed their `done`, kept only while `hears_done` (the app's
+        # `done` subscription took): without it no line is known to be owed. A stop or a new song clears them, so a
+        # `done` lost on the way costs at most one more `lamp.stop()`, which ends nothing that isn't there.
+        self.lines: set[int] = set()
         self.hears_done = False
         self.queuing = 0  # songs being queued at the server by a call, not yet started
 
@@ -474,7 +469,7 @@ class Singer:
         """End the song, whatever stage it is at: looked up, queued, singing, or its last lines still waiting or
         playing on the lamp after `sing` has sent them all. True when there was something to stop."""
         self.stops += 1
-        playing, self.lines = bool(self.owed()), {}
+        playing, self.lines = bool(self.lines), set()
         task, self.task = self.task, None
         running = task is not None and not task.done()
         if running:
@@ -510,21 +505,15 @@ class Singer:
         next line beginning."""
         if event.get("re") not in self.lines:
             return
-        self.lines.pop(event.get("re"), None)
+        self.lines.discard(event.get("re"))
         if event.get("how") != "finished":
             self.stop(f"a line {event.get('how')}: {event.get('why')}")
 
-    def owed(self) -> dict[int, float]:
-        """The lines still owed their `done`, those surely over by now let go."""
-        now = time.monotonic()
-        self.lines = {id_: until for id_, until in self.lines.items() if until > now}
-        return self.lines
-
-    async def play(self, name: str, ms: int) -> None:
-        """Play a clip of `ms`, its request id kept so its `done` is matched (`on_id` comes before it is sent)."""
+    async def play(self, name: str) -> None:
+        """Play a clip, its request id kept so its `done` is matched (`on_id` comes before it is sent)."""
         def owe(id_: int) -> None:
             if self.hears_done:
-                self.lines[id_] = time.monotonic() + ms / 1000 + LINE_OWED_S
+                self.lines.add(id_)
         await self.lamp.request("sound", name=name, on_id=owe)
 
     async def sing(self, score: dict, song: dict) -> None:
@@ -575,7 +564,7 @@ class Singer:
                 # `sound` is played by the voice once its own words are said: no wait of ours
                 if n == 1:
                     log(f"first sound at {time.monotonic() - t0:.2f} s")
-                await self.play(name, ms)
+                await self.play(name)
                 next_at = time.monotonic() + ms / 1000 - 0.05
                 sung += ms / 1000
             whole = sung >= seconds - 0.1
