@@ -11,7 +11,10 @@ player of the night's lists. What each case has to hold, set before the first pl
 | **a feeling in the voice** | whoever hears it alone names the one in `want` out of four: glad, gentle, amused, calm | two listeners, without the words of the question: `feeling_listen.py`, over the same sound |
 | **with a dance** | the dance and the words were both there at once, and neither ended the other | `act/progress` of both, `dance_and_words.py`: at least a second of its sound while the dance goes on, and both to their own end. A dance is one called dance or wiggle, or `music_…`, which the library calls dances too |
 
-A kind is right in as many of ten as hold all three rows. `dance10` is for the day: nobody wants a dancing lamp at night.
+**A feeling is measured since 31 December, not listened to** (the PM on #13270: no people are asked). Two ways, each blind to the other, and only what both say counts: `felt_or_plain.py`, which tells up from down against the same words
+said plainly, and a reader of emotions. The ten had been played by then, and none of them measured. So a yes says that the voice goes the way it should, and no longer that somebody would name the feeling. `feeling_listen.py` stays for two who wish to listen.
+
+A kind is right in as many of ten as hold all three rows. `dance10` is for the day: nobody wants a dancing lamp at night. Before each question but the first it waits 45 s: `dance_long` takes 35, and the next question would end it: a `?` and no number. About eleven minutes in all.
 
 **The sound was changed on 30 December, before anything had been judged by it.** It was to be the lamp's own microphone. But from microphone 2 its own voice is cleaned away, and microphone 1 is on in no
 product. What its speaker is given is on the bus whenever it speaks, whole and with nobody of the room in it. So these two kinds say how it speaks, and not how that comes across a loud room.
