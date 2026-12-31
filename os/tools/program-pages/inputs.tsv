@@ -51,11 +51,11 @@ pai-cloud	setup/meeting	open	a fact the app shows; `world/state` says less than 
 pai-cloud	speaker/played	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
 pai-cloud	update/status	kept	the app's update page has to work while `pai-world` itself is being replaced (Welcome)
 pai-cloud	voice/state	open	a fact, out of `signals.steps`: held beside it (Builder 3)
-pai-control	act/now	open	a fact, out of `signals.now`: its owner has still to say
+pai-control	act/now	kept	the answer to its own ask: that `pai-act` is there, and still has the act a computer waits for (Touch, Welcome)
 pai-control	act/progress	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	air/state	open	a fact that is shown (Welcome)
 pai-control	body/hand	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
-pai-control	body/joint_states	open	a fact, out of `signals.now`: its owner has still to say
+pai-control	body/joint_states	kept	a measure the world hasn't: each joint in degrees, a promise to developers (Touch, Welcome)
 pai-control	call/verdict	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
 pai-control	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-control	controls/gesture	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
@@ -70,7 +70,7 @@ pai-control	light/drawn	open	a fact that is shown (Welcome)
 pai-control	light/state	open	a fact that is shown (Welcome)
 pai-control	mind/decision	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
-pai-control	robot/pause	open	a fact, out of `signals.now`: its owner has still to say
+pai-control	robot/pause	kept	a stop: it takes the body from a computer at once (Touch, Welcome)
 pai-control	room/stood_up	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
 pai-control	setup/language	open	who the lamp is, out of `me`
 pai-control	setup/voice	open	who the lamp is, out of `me`

@@ -8,10 +8,10 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
 |---|---|---|---|---|---|
-| `pai-control` | 41 | yes | 10 | 0 | 18 |
 | `pai-skills` | 38 | yes | 10 | 0 | 13 |
 | `pai-thought` | 22 | yes | 10 | 0 | 7 |
 | `pai-cloud` | 24 | yes | 8 | 0 | 8 |
+| `pai-control` | 41 | yes | 7 | 0 | 21 |
 | `pai-act` | 34 | yes | 6 | 0 | 15 |
 | `pai-mind` | 56 | yes | 5 | 15 | 21 |
 | `pai-light` | 25 | yes | 3 | 0 | 10 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-attention` | 1 | yes | 0 | 0 | 0 |
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
-| **all** |  |  | **58** | **15** | **198** |
+| **all** |  |  | **55** | **15** | **201** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -62,7 +62,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
 | a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `gate/muted` `light/state` `setup/meeting` |
 | a fact, out of `signals.steps`: held beside it (Builder 3) | `pai-cloud` | `voice/state` |
-| a fact, out of `signals.now`: its owner has still to say | `pai-control` | `act/now` `body/joint_states` `robot/pause` |
 | a fact that is shown (Welcome) | `pai-control` | `air/state` `light/drawn` `light/state` `voice/state` |
 | who the lamp is, out of `me` | `pai-control` | `setup/language` `setup/voice` |
 |  | `pai-hear` | `setup/language` |
@@ -143,9 +142,12 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | for the reports of a trouble alone, which have to work when `pai-world` is the part that isn't well (Builder 3) | `pai-cloud` | `robot/online` |
 | the answer to its own change: the app reads back at once what it has just set (Welcome, Light) | `pai-cloud` | `setup/language` |
 | the app's update page has to work while `pai-world` itself is being replaced (Welcome) | `pai-cloud` | `update/status` |
+| the answer to its own ask: that `pai-act` is there, and still has the act a computer waits for (Touch, Welcome) | `pai-control` | `act/now` |
 | the answer to its own question: a computer's turn and act, and what it may be told (Welcome) | `pai-control` | `act/progress` `hearing/line` `mind/decision` `tasks/status` `voice/line` |
 | a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say) | `pai-control` | `body/hand` `call/verdict` `controls/gesture` `controls/pet` `ears/classes` `room/stood_up` |
+| a measure the world hasn't: each joint in degrees, a promise to developers (Touch, Welcome) | `pai-control` | `body/joint_states` |
 | a lock: it shuts a computer's microphone as a second person comes, or nobody looks (Welcome) | `pai-control` | `humans/faces/tracked` |
+| a stop: it takes the body from a computer at once (Touch, Welcome) | `pai-control` | `robot/pause` |
 | a permission: whether a computer's agent may still act, and for whom (Welcome) | `pai-control` | `tasks/progress` |
 | the world gets its facts from it: round the world it would be a circle | `pai-controls` | `body/hand` |
 |  | `pai-gate` | `act/now` `call/open` `call/verdict` `controls/state` `hearing/heard` `hearing/turn` `voice/state` |
