@@ -16,6 +16,12 @@ hears() {
 # What the lamp has by itself is told by what RUNS, never by a folder's name or a note of the update: a build laid by hand stands in neither.
 # Ours is the last of the unit's files, so that it counts whatever else lies there.
 ours=zzz-pair.conf
+# Where a build laid by hand puts its own files: systemd reads it before all others, and a restart empties it. So both go together.
+U=/run/systemd/system.control/$unit.service.d
+# Beside /opt/pai, as such a build shows its programs another folder in that place.
+Z=/opt/pai-pair-night
+# Where it lay in earlier nights.
+EARLIER="/opt/pai/name/models/pair /opt/pai/name/trial /run/systemd/system/$unit.service.d/zzz-pair.conf /run/systemd/system/$unit.service.d/pair.conf /etc/systemd/system/$unit.service.d/pair.conf"
 starts() { systemctl cat "$unit" | sed -n 's/^ExecStart=\(..*\)/\1/p' | tail -n 1; }
 runs() { sha256sum < "/proc/$(systemctl show -p MainPID --value "$unit")/exe" | cut -c1-64; }
 builds_own() { runs; for f in $(systemctl show -p FragmentPath -p DropInPaths --value "$unit"); do case "$f" in */"$ours") ;; *) echo "$f"; cat "$f";; esac; done | sha256sum; }
