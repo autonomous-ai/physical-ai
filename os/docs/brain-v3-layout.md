@@ -209,6 +209,7 @@ Given by then, and not in the branch yet:
 | 0.609 | the parts `known/<id>`, `today` and `can`: whom the lamp knows, its days, and what it can do | Stage |
 | 0.610 | `boot` in `world/missed`: a line that ended while `pai-world` was gone is a step for whoever judges it | Sounds |
 | 0.612 | `waits` in `mind/state`, `tells` in `mind/decision`: what the lamp would like to tell them, and that the talk has told it | Brain Loop |
+| 0.613 | `air.dusty_since_us` in `world/state`: since when it is dusty | Stage |
 
 ## The action list
 

@@ -316,6 +316,8 @@ pub(crate) struct Grown {
     air_felt: Option<(u64, AirFeel, Option<u64>)>,
     /// Since when it has been stuffy at all, by that same reading, once that was heard to begin.
     stuffy_since: Option<u64>,
+    /// When a reading of the dust last came, whether it was dusty, and since when that is.
+    dust_said: Option<(u64, bool, Option<u64>)>,
     /// Since when readings have come with no gap longer than `AIR_US` between them, known or not.
     air_unbroken_since: Option<u64>,
     /// The newest turn, and when it was said.
@@ -1826,10 +1828,21 @@ impl World {
         }
         let stuffy = |feel: AirFeel| matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
         let unbroken = self.grown.air_unbroken_since;
-        let knew = (self.grown.air_felt).filter(|(at, ..)| {
-            let old = at_us.saturating_sub(*at);
-            old <= AIR_US || (old <= AIR_HELD_US && unbroken.is_some_and(|since| since <= *at))
-        });
+        let holds = |at: u64| {
+            let old = at_us.saturating_sub(at);
+            old <= AIR_US || (old <= AIR_HELD_US && unbroken.is_some_and(|since| since <= at))
+        };
+        let knew = (self.grown.air_felt).filter(|(at, ..)| holds(*at));
+        if let Some(dust) = air.dust {
+            let dusty = dust == pai_msgs::AirDust::Dusty;
+            let since = match self.grown.dust_said.filter(|(at, ..)| holds(*at)) {
+                _ if !dusty => None,
+                Some((_, true, since)) => since,
+                Some(_) => Some(at_us),
+                None => None,
+            };
+            self.grown.dust_said = Some((at_us, dusty, since));
+        }
         let mut air = *air;
         if let Some((_, felt, _)) = knew {
             air.feel = still_feels(felt, &air);
@@ -2634,6 +2647,12 @@ impl World {
         self.grown.looks_since = left
             .watching_s
             .map(|s| left_us.saturating_sub(s * 1_000_000));
+        if let Some(air) = &left.air
+            && let Some(dust) = air.dust
+        {
+            let dusty = dust == pai_msgs::AirDust::Dusty;
+            self.grown.dust_said = Some((left_us, dusty, air.dusty_since_us));
+        }
         if let Some(air) = left.air.filter(|air| air.feel != AirFeel::Unknown) {
             self.grown.air_felt = Some((left_us, air.feel, air.since_us));
             self.grown.stuffy_since = air.stuffy_since_us;
@@ -2872,6 +2891,9 @@ impl World {
                 since_us: (grown.air_felt.filter(|(_, feel, _)| *feel == air.feel))
                     .and_then(|(.., since)| since),
                 stuffy_since_us: grown.stuffy_since.filter(|_| air.feel != AirFeel::Unknown),
+                dusty_since_us: (grown.dust_said)
+                    .filter(|_| air.dust == Some(pai_msgs::AirDust::Dusty))
+                    .and_then(|(.., since)| since),
             });
         let turn = grown
             .turn
