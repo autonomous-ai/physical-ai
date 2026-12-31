@@ -2202,7 +2202,8 @@ ký, mỗi mục gồm `variant`, `path`, `text`, `sha256` và `shipped`.
   tệp của từng part đè lên tệp của cấu hình, theo thứ tự `PARTS`; tại đường
   dẫn đó, danh sách SHA-256 đã phát hành là hợp của cả hai. Hiện `hat-v2` mang
   `lamp-amp-auto.service.d/zz-hatv2.conf` (đường dẫn gpiod thay thế của kit
-  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`). `lamp-update manifest
+  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`), cùng chân tắt tiếng bộ
+  khuếch đại cho `pai-sound` (#13268). `lamp-update manifest
   --image` thêm tệp riêng của từng part sau tệp của các cấu hình, và bản dựng
   mang chúng yêu cầu `min_updater` ít nhất 20 (`manifest::PARTS_UPDATER`).
   `--parts-image robots/lamp` chỉ mang tệp riêng của từng part, không mang gì
