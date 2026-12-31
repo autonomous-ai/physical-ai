@@ -3,9 +3,7 @@
 use pai_bus::Bus;
 use pai_ipc::world_parts::Reader;
 use pai_msgs::memory_page::One;
-use pai_msgs::{
-    MemoryOfPerson, SkillListed, SkillNow, WorldCan, WorldKnown, WorldState, WorldToday,
-};
+use pai_msgs::{MemoryOfPerson, WorldCan, WorldKnown, WorldState, WorldToday};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -77,6 +75,17 @@ impl Parts {
         }
     }
 
+    /// Whether the world names `part` otherwise than `was`, which has it then. One it doesn't name just now stays as it was.
+    pub fn newer(&self, part: &str, was: &mut Option<Value>) -> bool {
+        let shared = lock(&self.shared);
+        let is = shared.told.get(part);
+        let newer = is.is_some() && is != was.as_ref();
+        if newer {
+            *was = is.cloned();
+        }
+        newer
+    }
+
     pub fn told(&self, part: &str) -> Option<Value> {
         lock(&self.shared).told.get(part).cloned()
     }
@@ -123,31 +132,6 @@ pub fn people(
             (*fact, each(&topic), each(&world))
         })
         .collect()
-}
-
-/// What it can do and how each of that stands now: by the skills' own list and by the world's `can` and `signals.now.skills`. None before the skills have answered.
-pub fn skills(
-    listed: &[SkillListed],
-    can: Option<Value>,
-    world: &Value,
-) -> Vec<(&'static str, Value, Value)> {
-    if listed.is_empty() {
-        return Vec::new();
-    }
-    let of = |it: serde_json::Result<Value>| it.unwrap_or_default();
-    let stand = world["signals"]["now"]["skills"].clone();
-    vec![
-        (
-            "skills: what it can do",
-            of(serde_json::to_value(WorldCan::of(listed))),
-            can.unwrap_or_default(),
-        ),
-        (
-            "skills: how they stand",
-            of(serde_json::to_value(SkillNow::of(listed))),
-            stand,
-        ),
-    ]
 }
 
 /// All that anybody asked of the lamp and that stands: by memory's two lists, and by `today` and everybody's `known`. Each with whose it is, as one person's is told to nobody
@@ -282,25 +266,6 @@ mod tests {
                     .all(|(_, own, world)| own.is_null() && world.is_null())
             );
         }
-    }
-
-    /// The skills' list and the world's two halves of it are the same, until one stands otherwise.
-    #[test]
-    fn its_skills_are_held_by_what_they_are_and_by_how_they_stand() {
-        let listed: Vec<SkillListed> = serde_json::from_value(json!([{"skill": "water", "does": "Says to drink.", "when": "Nobody drank.", "did_ms": 5}])).unwrap();
-        let can = serde_json::to_value(WorldCan::of(&listed)).unwrap();
-        let world =
-            |did_ms: u64| json!({"signals": {"now": {"skills": {"water": {"did_ms": did_ms}}}}});
-        for (did_ms, differs) in [(5, vec![]), (6, vec!["skills: how they stand"])] {
-            let held = skills(&listed, Some(can.clone()), &world(did_ms));
-            let parted: Vec<_> = held
-                .iter()
-                .filter(|(_, own, by_world)| own != by_world)
-                .map(|(fact, ..)| *fact)
-                .collect();
-            assert_eq!(parted, differs);
-        }
-        assert!(skills(&[], None, &Value::Null).is_empty());
     }
 
     #[test]

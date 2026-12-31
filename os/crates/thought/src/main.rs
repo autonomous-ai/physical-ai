@@ -194,8 +194,6 @@ fn with_character(opening: &str, told: Option<&str>) -> String {
 
 /// How long memory has to tell the list without what was taken back, before it is asked again.
 const TAKEN_BACK_WAIT: Duration = Duration::from_secs(1);
-/// How long the stream waits at its start for `pai-skills` to give the skills' list.
-const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
 /// The opening with the skills' list closing it, after the record: none adds nothing.
 fn with_skills(opening: &str, skills: Option<&str>) -> String {
@@ -217,52 +215,25 @@ fn with_acts(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
     }
 }
 
-/// The skills on the lamp, for the opening: asked of `pai-skills` (`skills/brief` with `all`,
-/// contract 0.33) on the host's clock, until it answers or `wait` passes (one ask for none).
-/// None in it: it answered with no skill. `Err`: it gave no answer, and the opening goes without
-/// for now, saying nothing it doesn't know.
-fn skills_listed(bus: &Bus, wait: Duration) -> Result<Listed, String> {
-    let body = serde_json::json!({"skill": "", "all": true});
-    let until = std::time::Instant::now() + wait;
-    let reply = loop {
-        let asked = pai_bus::service::Client::new_private(
-            bus,
-            pai_msgs::SkillsBriefRequest::SERVICE,
-            pai_msgs::SkillsBriefRequest::STEM,
-            SOURCE,
-        )
-        .and_then(|mut client| {
-            client.call(
-                // Its own each time: a server answers an id it knows with what it answered then.
-                &format!("skills-list-{}", pai_bus::monotonic_us()),
-                &body,
-                Duration::from_secs(1),
-            )
-        });
-        match asked {
-            Ok(reply) => break reply,
-            Err(why) if std::time::Instant::now() >= until => return Err(why.to_string()),
-            Err(_) => std::thread::sleep(Duration::from_millis(200)),
-        }
-    };
-    let listed = Listed::from_reply(&reply);
-    if listed.on.is_empty() {
-        eprintln!("pai-thought: the skills' list is empty");
-    }
-    Ok(listed)
-}
-
 /// The skills on the lamp: what the opening tells of them, and those that may fit a moment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Listed {
     told: Option<String>,
     pages: Option<Vec<String>>,
     on: Vec<pai_thought::fits::Skill>,
-    /// Each as the reply had it, to be held against the world (`parts_beside.rs`).
-    rows: Vec<pai_msgs::SkillListed>,
 }
 
 impl Listed {
+    /// By the world: what the lamp can do (its part `can`) and how each of it stands now (`signals.now.skills`, contract 0.609). None while the world doesn't know
+    /// one of the two.
+    fn by_the_world(can: &Value, now: &Value) -> Option<Self> {
+        let can: pai_msgs::WorldCan = serde_json::from_value(can.clone()).ok()?;
+        let now = serde_json::from_value(now.clone()).ok()?;
+        Some(Self::from_reply(
+            &serde_json::json!({"skills": can.listed(&now)}),
+        ))
+    }
+
     /// Use the same pages for what the step sees and what it may start.
     /// A page does not need a "when" to be started by name.
     fn from_reply(reply: &Value) -> Self {
@@ -273,8 +244,6 @@ impl Listed {
                 ..Self::default()
             };
         };
-        let all = (rows.iter()).filter_map(|row| serde_json::from_value(row.clone()).ok());
-        let all: Vec<pai_msgs::SkillListed> = all.collect();
         let (pages, lines): (Vec<_>, Vec<_>) = rows
             .iter()
             .filter(|row| row["page"] == true)
@@ -297,7 +266,6 @@ impl Listed {
             on,
             pages: Some(pages),
             told: Some(told),
-            rows: all,
         }
     }
 }
@@ -1075,15 +1043,6 @@ fn run(args: Args) -> Result<(), String> {
     // Asks stay on the host's clock, on a scene's clock too (the contract's "On a scene's clock"):
     // `memory/page` is asked on this bus, never on `bus`, which may follow the scene.
     let asks = bus.clone();
-    // The skills' list (piece 12), asked on the host's clock as every ask is, before a scene's
-    // clock is taken: it closes the opening, after the record, and a forget keeps it.
-    let skills = skills_listed(&bus, SKILLS_WAIT);
-    if let Err(why) = &skills {
-        eprintln!(
-            "pai-thought: the skills' list not given yet: {why}; asked once pai-skills is up"
-        );
-    }
-    let skills = skills.unwrap_or_default();
     if let Some((file, boot)) = &args.clock {
         let reading =
             pai_mind::clock::Reading::attach(file).map_err(|error| format!("clock: {error}"))?;
@@ -1110,11 +1069,12 @@ fn run(args: Args) -> Result<(), String> {
         pai_thought::parts_beside::Parts::read(&bus, "thought_parts", SOURCE, |line| {
             eprintln!("pai-thought: {line}")
         })
-        .map_err(|error| eprintln!("pai-thought: the world's parts: {error}"))
-        .ok();
+        .map_err(|error| format!("the world's parts: {error}"))?;
     // The day's parts (piece 13): the person's page and the latest earlier page, from memory, between the
     // manners and the record. None is an opening without them.
-    let mut skills_told = skills;
+    // The skills' list (piece 12) closes the opening, after the record, and a forget keeps it. None until the world has said it: the opening takes it then.
+    let mut skills_told = Listed::default();
+    let (mut can, mut skills_now, mut skills_owed) = (None, Value::Null, false);
     // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
     let library = pai_mind::library::Library::read(&bus, SOURCE);
     let mut acts_told = library.now();
@@ -1137,10 +1097,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut routines = first_day.routines.clone();
     // The newest that memory answered with: what was asked for a time, and what is told alone.
     let mut newest_day = first_day.clone();
-    let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
     let mut linked = pai_thought::linked::Linked::default();
-    type Skills = Result<Listed, String>;
-    let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
     // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
@@ -1604,34 +1561,11 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
+            // That `pai-skills` began anew, and nothing else of it: what it had under way gets no end then, and the world doesn't say so.
             let heard = take(&mut skills_said).into_iter().rev();
             let heard = heard.filter_map(|said| said.parse::<SkillsChanged>().ok()).next();
             if let Some(said) = &heard {
                 stream.skills_run(&said.run);
-            }
-            if let Some(mark) = heard.map(|said| (said.run, said.n))
-                && skills_asking.is_none()
-                && skills_had.moved(&mark)
-            {
-                let on = asks.clone();
-                let ask = tokio::task::spawn_blocking(move || skills_listed(&on, Duration::ZERO));
-                skills_asking = Some((mark, ask));
-            }
-            if skills_asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
-                let (mark, finished) = skills_asking.take().expect("an ask was under way");
-                let given = finished.await;
-                if matches!(given, Ok(Ok(_))) {
-                    skills_had.has(mark);
-                }
-                if let Ok(Ok(skills)) = given
-                    && skills != skills_told
-                {
-                    eprintln!(
-                        "pai-thought: the opening takes the skills' newer list: {} skills",
-                        skills.on.len()
-                    );
-                    skills_told = skills;
-                }
             }
             if let now = library.now()
                 && now != acts_told
@@ -1665,6 +1599,20 @@ fn run(args: Args) -> Result<(), String> {
             }
             let was_made = made.clone();
             let mut view = view(&bus, &mut known, &mut made);
+            // What it can do, and how that stands. While nobody says the one or the other, what was known goes on.
+            let stand = &view.world["signals"]["now"]["skills"];
+            skills_owed |= world_parts.newer(pai_msgs::WorldCan::PART, &mut can);
+            skills_owed |= !stand.is_null() && *stand != skills_now;
+            if skills_owed
+                && let Some(skills) = can.as_ref().and_then(|can| Listed::by_the_world(can, stand))
+            {
+                skills_owed = false;
+                skills_now.clone_from(stand);
+                if skills != skills_told {
+                    eprintln!("pai-thought: the opening takes the skills' newer list: {} skills", skills.on.len());
+                    skills_told = skills;
+                }
+            }
             // A `pai-world` that has begun anew is told what it can't have heard of its looks' finds (contract 0.606).
             if let Some((boot, made_us)) = made.as_ref().filter(|_| made != was_made) {
                 let forgot_us = || view.world["happened"]["forgot_us"].as_u64();
@@ -1926,7 +1874,8 @@ fn run(args: Args) -> Result<(), String> {
             learned.follow(&view.world, memory_pages);
             people.follow(&in_view, memory_pages.is_some()).await;
             // While memory's pages are being asked for anew neither side has the newest: nothing is held then.
-            if let Some(parts) = world_parts.as_ref().filter(|_| !pages_out && !view.world.is_null() && now.saturating_sub(parts_at_us) >= 1_000_000) {
+            if !pages_out && !view.world.is_null() && now.saturating_sub(parts_at_us) >= 1_000_000 {
+                let parts = &world_parts;
                 // Once a second: the lists are long, and the journal waits longer than that anyway.
                 parts_at_us = now;
                 use pai_thought::parts_beside::{earlier_day, people as each_of};
@@ -1940,8 +1889,7 @@ fn run(args: Args) -> Result<(), String> {
                     .map(|id| (people.of(id), parts.told(&pai_msgs::WorldKnown::part(id))))
                     .collect();
                 let (page, by_world) = earlier_day(newest_day.yesterday.as_ref(), today.as_ref());
-                let skills = pai_thought::parts_beside::skills(&skills_told.rows, parts.told(pai_msgs::WorldCan::PART), &view.world);
-                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world), ("wishes", wishes, wishes_by_world)]).chain(skills) {
+                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world), ("wishes", wishes, wishes_by_world)]) {
                     if let Some(other) = parts_held.holds(now, fact, &topic, &by_world) {
                         eprintln!("pai-thought: parts: {other}");
                     }
@@ -3139,6 +3087,32 @@ mod tests {
             assert_eq!(ready.on.len(), 3);
             assert_eq!(ready.pages.unwrap(), ["poem", "notes"]);
         }
+    }
+
+    /// By the world's two halves the opening, the pages and the choice for a moment are what the skills' own list makes of them: with one that is off, one that waits
+    /// for the camera, one that rests, and one with a kind turned off by itself. With one half unknown nothing is said of them.
+    #[test]
+    fn its_skills_by_the_world_are_those_of_their_own_list() {
+        use pai_msgs::{SkillListed, SkillNow, WorldCan};
+        let rows = serde_json::json!([
+            {"skill": "air", "does": "Tells of the air.", "when": "The air is bad.", "by_itself": "The air is bad.", "turned": "on",
+             "steps": ["stuffy", "dusty"], "on": ["stuffy"], "did_ms": 5, "did_parts": [["spoke", "did"]],
+             "kinds": [{"kind": "dusty", "skill": "dusty-air", "turned": "off", "seen": "signals.air.dust"}, {"kind": "stuffy", "skill": "stuffy-air", "turned": "on"}]},
+            {"skill": "poem", "does": "Reads a poem.", "turned": "off_until_tomorrow", "page": true, "when": "At night."},
+            {"skill": "looks", "does": "Looks about.", "turned": "on", "when": "At noon.", "camera_waits": true},
+            {"skill": "water", "does": "Offers water.", "turned": "on", "when": "At the desk.", "rest": {"reason": "snoozed", "until_us": 9}},
+            {"skill": "notes", "does": "Reads notes.", "turned": "on", "page": true, "when": "At breakfast."},
+            {"skill": "warns", "does": "Warns.", "when": "It burns."},
+        ]);
+        let listed: Vec<SkillListed> = serde_json::from_value(rows.clone()).unwrap();
+        let can = serde_json::to_value(WorldCan::of(&listed)).unwrap();
+        let now = serde_json::to_value(SkillNow::of(&listed)).unwrap();
+        let own = Listed::from_reply(&serde_json::json!({"skills": rows}));
+        assert_eq!(own.on.len(), 3);
+        assert_eq!(own.on[0].steps, ["stuffy"]);
+        assert_eq!(Listed::by_the_world(&can, &now), Some(own));
+        assert_eq!(Listed::by_the_world(&can, &Value::Null), None);
+        assert_eq!(Listed::by_the_world(&Value::Null, &now), None);
     }
 
     #[test]
