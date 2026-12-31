@@ -11,7 +11,7 @@ use pai_msgs::{
     GateMaySay, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
     HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, JointState, Light,
     LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MemoryPages, MindState,
-    NameHeard, Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
+    Missed, NameHeard, Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
     SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone, SoundClasses,
     SpeakerPlayed, SpeakerVolume, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn,
     TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceCare, VoiceMute, VoiceNow,
@@ -101,6 +101,8 @@ pub enum Input {
     /// What a look of the lamp's own found.
     Found,
     Volume,
+    /// What was said while this program was gone.
+    Missed,
     /// The twelve of `signals.now` (contract 0.590).
     Online,
     Paused,
@@ -194,7 +196,7 @@ const TASKS_HOLD: &str = "act/holds/tasks";
 const TURNS_THE_HEAD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-attention.service", "pai")];
 
 impl Input {
-    pub const ALL: [Input; 87] = [
+    pub const ALL: [Input; 88] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -238,6 +240,7 @@ impl Input {
         // Behind the forgets: one that it doesn't know of is let go.
         Input::Found,
         Input::Volume,
+        Input::Missed,
         Input::Online,
         Input::Paused,
         Input::ActNow,
@@ -308,6 +311,7 @@ impl Input {
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::ForgetMark if cfg!(target_os = "linux") => Some(MemoryPages::WRITERS),
             Input::Found if cfg!(target_os = "linux") => Some(LookFound::WRITERS),
+            Input::Missed if cfg!(target_os = "linux") => Some(Missed::WRITERS),
             Input::ActNow if cfg!(target_os = "linux") => Some(ActNow::WRITERS),
             Input::Lease if cfg!(target_os = "linux") => Some(BodyLease::WRITERS),
             Input::MaySay if cfg!(target_os = "linux") => Some(GateMaySay::WRITERS),
@@ -340,6 +344,7 @@ impl Input {
             Input::ForgetMark => (MemoryPages::TOPIC, MemoryPages::TYPE),
             Input::Found => (LookFound::TOPIC, LookFound::TYPE),
             Input::Volume => (SpeakerVolume::TOPIC, SpeakerVolume::TYPE),
+            Input::Missed => (Missed::TOPIC, Missed::TYPE),
             Input::Online => (Online::TOPIC, Online::TYPE),
             Input::Paused => (Pause::TOPIC, Pause::TYPE),
             Input::ActNow => (ActNow::TOPIC, ActNow::TYPE),
@@ -850,6 +855,12 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.found(v);
             }
         }),
+        Input::Missed => message.parse::<Missed>().and_then(|missed| {
+            if missed.check().is_ok() {
+                self::missed(world, missed)?;
+            }
+            Ok(())
+        }),
         Input::LookedAt => message.parse::<LookAt>().map(|v| {
             if v.check().is_ok() {
                 let ago_ms = clock.now_us.saturating_sub(v.at_us) / 1_000;
@@ -866,6 +877,43 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Ok(()) => counts.received += 1,
         Err(_) => counts.unreadable += 1,
     }
+}
+
+/// What was said while this program was gone, taken as if it had come then. What stands in the list already is passed over: it may have been read by the
+/// one before this, and taken over from it.
+fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
+    let (at, body) = (missed.at_us, missed.body);
+    let named = |field: &str| body[field].as_str().map(str::to_owned);
+    match missed.topic.as_str() {
+        HearingLine::TOPIC => {
+            let kind = pai_msgs::WorldEventKind::Heard;
+            if named("line").is_some_and(|line| world.tells(kind, &line)) {
+                return Ok(());
+            }
+            let mut seen: LineSeen = serde_json::from_value(body.clone())?;
+            let mut line: HearingLine = serde_json::from_value(body)?;
+            if line.check().is_ok() {
+                world.seen_said(&mut line, at);
+                seen.faced = line.faced;
+                world.hearing_line(&seen, at);
+                world.line_over(&line, at);
+            }
+        }
+        SaidLine::TOPIC => {
+            let kind = pai_msgs::WorldEventKind::Said;
+            if !named("ask").is_some_and(|ask| world.tells(kind, &ask)) {
+                world.line(&serde_json::from_value(body)?, at);
+            }
+        }
+        _ => {
+            let kind = pai_msgs::WorldEventKind::Outcome;
+            let act: ActProgress = serde_json::from_value(body)?;
+            if act.check().is_ok() && !world.tells(kind, &act.id) {
+                world.act_goes(&act);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The gate's word on the senses, taken only while it lasts: one read later is of a slide that may have
