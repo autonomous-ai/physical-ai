@@ -1,0 +1,39 @@
+c162df9a21, empty_stretches.py, 30 Dec 18:55 to 31 Dec 6:05
+
+stretches with nobody by the room: 0, 0.0 hours; each in minutes: –
+
+What broke them (tests-9674's own reckoning over the same record, by the script's own signs):
+30 min: stretches with nobody by the room: 3, 1.8 hours; each in minutes: 36 · 33 · 38 | broken by: a voice 2 · the record ends 1
+15 min: stretches with nobody by the room: 5, 2.6 hours; each in minutes: 36 · 28 · 33 · 22 · 38 | broken by: a voice 4 · the record ends 1
+5 min: stretches with nobody by the room: 16, 3.9 hours; each in minutes: 6 · 7 · 6 · 7 · 9 · 8 · 6 · 6 · 7 · 11 · 36 · 28 · 6 · 33 · 22 · 38 | broken by: a voice 15 · the record ends 1
+18 {'None': 546, 'a voice': 80, 'a face': 111} | ears silent over 5 s: 0 | {'scored/unknown': 462, 'scored/present': 131}
+19 {'None': 6956, 'a voice': 728, 'a face': 107} | ears silent over 5 s: 0 | {'scored/unknown': 6806, 'scored/present': 382, 'unavailable/None': 10}
+20 {'None': 6385, 'a voice': 1323} | ears silent over 5 s: 0 | {'scored/unknown': 5901, 'scored/present': 1299}
+21 {'None': 6109, 'a voice': 1928} | ears silent over 5 s: 0 | {'scored/unknown': 6564, 'scored/present': 629, 'unavailable/None': 4}
+22 {'None': 6244, 'a voice': 1426} | ears silent over 5 s: 0 | {'scored/unknown': 5670, 'scored/present': 1445, 'unavailable/None': 383}
+23 {'None': 6547, 'a voice': 1064} | ears silent over 5 s: 0 | {'scored/unknown': 4459, 'scored/present': 2739, 'unavailable/None': 2}
+00 {'None': 6963, 'a voice': 427} | ears silent over 5 s: 0 | {'scored/unknown': 5829, 'scored/present': 1371}
+01 {'None': 6840, 'a voice': 575} | ears silent over 5 s: 0 | {'scored/unknown': 6219, 'scored/present': 953, 'unavailable/None': 102}
+02 {'None': 7005, 'a voice': 344} | ears silent over 5 s: 0 | {'scored/unknown': 5803, 'scored/present': 1397}
+03 {'None': 6774, 'a voice': 628} | ears silent over 5 s: 0 | {'scored/unknown': 5790, 'scored/present': 1410}
+04 {'None': 6529, 'a voice': 16} | ears silent over 5 s: 0 | {'scored/unknown': 6347, 'unavailable/None': 3302, 'scored/present': 188}
+05 {'None': 7200, 'a voice': 6} | ears silent over 5 s: 0 | {'scored/unknown': 7200}
+06 {'None': 605} | ears silent over 5 s: 0 | {'scored/unknown': 605}
+
+signs from 4:00 on: 22
+1 before 5:00 by {'hearing/line': 3, 'ears/classes': 1} lasting 0.6 s highest {'speech': 0.71, 'laughter': 0.0, 'footsteps': 0.0, 'door': 0.0}
+2 before 5:00 by {'ears/classes': 4, 'hearing/line': 3} lasting 2.5 s highest {'speech': 0.99, 'laughter': 0.0, 'footsteps': 0.0, 'door': 0.0}
+3 before 5:00 by {'hearing/line': 4, 'ears/classes': 1} lasting 1.7 s highest {'speech': 0.77, 'laughter': 0.0, 'footsteps': 0.0, 'door': 0.0}
+4 after 5:00 by {'hearing/line': 2} lasting 0.5 s highest 
+5 after 5:00 by {'hearing/line': 2} lasting 0.7 s highest 
+6 after 5:00 by {'hearing/line': 2} lasting 0.7 s highest 
+a voice, a step or a door needs 1 within 3 s: stretches with nobody by the room: 0, 0.0 hours; each in minutes: –
+a voice, a step or a door needs 2 within 3 s: stretches with nobody by the room: 0, 0.0 hours; each in minutes: –
+a voice, a step or a door needs 3 within 3 s: stretches with nobody by the room: 1, 1.6 hours; each in minutes: 97 | broken by: the record ends 1
+
+rows of a line with words: 3649 · without speech by the sound model within 3 s: 636
+a line counts only with speech heard beside it: stretches with nobody by the room: 1, 1.6 hours; each in minutes: 97
+broken by: the record ends 1
+first "came" inside such a stretch: False · minutes since its beginning []
+second "came" inside such a stretch: True · minutes since its beginning [31]
+
