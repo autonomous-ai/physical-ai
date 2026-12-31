@@ -5,7 +5,7 @@
     an_end_that_got_lost.py --test
 
 `pai-world` shows an end for as long as no newer turn comes, so of each end the record says one of these, within AFTER of it:
-got there · another line's turn came first, so it can't be told · **lost: the world was told on, and never had it** · the world said nothing at all in that time.
+got there · the next line's turn stood there within the 500 ms, so it can't have run out, that one took its place · the next line's came later than that, and what was between can't be told · **lost: the world was told on, and never had it** · the world said nothing at all in that time.
 And how long after it was said it stood in the world, against the 500 ms. Numbers alone, no ids, no words, no clock times: prints are public.
 """
 import base64, collections, json, sys
@@ -13,7 +13,7 @@ import base64, collections, json, sys
 import a_loudspeakers_line as bus
 from looked_there import middle
 
-AFTER = 3_000_000  # us
+AFTER, LASTS = 3_000_000, 500_000  # us; `HearingTurn::LASTS`
 
 
 def count(paths):
@@ -37,9 +37,10 @@ def count(paths):
             late.append((first[0] - at) / 1000)
             sums["got there"] += 1
         else:
-            sums["another came first" if any(view[1] not in (None, line) for view in views) else "**lost**" if views else "the world said nothing then"] += 1
+            other = next((view[0] - at for view in views if view[1] not in (None, line)), None)
+            sums["**lost**" if views and other is None else "the world said nothing then" if other is None else "the next line took its place in time" if other <= LASTS else "the next line came later, can't be told"] += 1
     late.sort()
-    return "\n".join(["| \"they've finished speaking\" | |", "|---|---:|", f"| said by the hearing | {len(ends)} |", *(f"| {kind} | {sums[kind]} |" for kind in ("got there", "another came first", "**lost**", "the world said nothing then")),
+    return "\n".join(["| \"they've finished speaking\" | |", "|---|---:|", f"| said by the hearing | {len(ends)} |", *(f"| {kind} | {sums[kind]} |" for kind in ("got there", "the next line took its place in time", "the next line came later, can't be told", "**lost**", "the world said nothing then")),
                       f"| stood in the world after, ms, the middle · 99 in 100 · the latest | {f'{middle(late):.0f} · {late[int(len(late) * 0.99)]:.0f} · {late[-1]:.0f}' if late else '–'} |",
                       f"| later than 400 ms, so nearly lost | {sum(one > 400 for one in late)} |"])
 
@@ -61,6 +62,7 @@ def test():
     turn(10_000, "b", "ended"), world(10_450, "b", "ended")
     turn(20_000, "c", "ended"), world(20_100, "c", "speaking"), world(20_700), world(21_500)  # Lost.
     turn(30_000, "d", "ended"), world(30_100, "e", "speaking")
+    turn(35_000, "g", "ended"), world(35_100), world(35_900, "h", "speaking")
     turn(40_000, "f", "ended"), world(44_000, "f", "ended")
     world(10_460), world(10_460, "b", "ended")  # Two pictures in one moment, one with no turn.
     with tempfile.TemporaryDirectory() as folder:
@@ -68,7 +70,7 @@ def test():
         with open(path, "w") as file:
             file.write("\n".join(out))
         told = count([path])
-    for row in ("| said by the hearing | 5 |", "| got there | 2 |", "| another came first | 1 |", "| **lost** | 1 |", "| the world said nothing then | 1 |", "| 450 · 450 · 450 |", "nearly lost | 1 |"):
+    for row in ("| said by the hearing | 6 |", "| got there | 2 |", "| the next line took its place in time | 1 |", "| the next line came later, can't be told | 1 |", "| **lost** | 1 |", "| the world said nothing then | 1 |", "| 450 · 450 · 450 |", "nearly lost | 1 |"):
         assert row in told, (row, told)
     print("ok")
 
