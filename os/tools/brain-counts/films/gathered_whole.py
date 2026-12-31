@@ -66,9 +66,14 @@ def read(played):
     thoughts = [one for one in asked if STEP in one[1][0]]
     with open(played / "made.thought.json", encoding="utf-8") as file:
         turns = json.load(file)["turns"]
-    # Which of its answers a question was given stands beside it.
-    given = [(at + turns[n]["first_ms"] / 1000, found[1]) for at, _, n in asked if n < len(turns) and turns[n].get("whole") and (found := THING.search(turns[n]["say"]))]
+    # Which of its answers a question was given stands beside it. A thought begins with a find within some ms of its answer, by another clock's rounding.
+    given = [(at + turns[n]["first_ms"] / 1000 - 0.3, found[1]) for at, _, n in asked if n < len(turns) and turns[n].get("whole") and (found := THING.search(turns[n]["say"]))]
     # A find may be asked of twice, the second time beside a still picture, and is then one find all the same.
+    # Looked at a second time much later, it's still the find of the first time.
+    first = {}
+    for at, name in given:
+        first.setdefault(name, at)
+    given = [(at, name) for name, at in first.items()]
     written = len({found[1] for turn in turns if turn.get("whole") and (found := THING.search(turn["say"]))})
     heard = lines(played)
     called = [(at, words) for at, words in heard if re.match(r"(hey )?lamp\b", words, re.I)]
