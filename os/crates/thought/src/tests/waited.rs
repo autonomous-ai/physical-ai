@@ -2176,7 +2176,12 @@ async fn what_was_no_danger_is_not_called_out() {
         anew: true,
     };
     let (wok, stove) = (hurt("the wok burns"), hurt("the stove burns"));
-    for (safe, cut) in [(wok.told(), true), (stove.told(), false)] {
+    // The last: only less, and that lets no thought go.
+    for (safe, is_none, cut) in [
+        (wok.told(), true, true),
+        (stove.told(), true, false),
+        (wok.told(), false, false),
+    ] {
         let warns = "listening: nobody spoke\nthought: x\nactions:\n- talk: Fire! The wok!\n";
         let turns = vec![
             Turn::says(&[warns]).every(Duration::from_millis(60)),
@@ -2189,6 +2194,11 @@ async fn what_was_no_danger_is_not_called_out() {
         fresh.hurts(&wok);
         let mut out = stream.poll(1_000_000, &awake(), fresh);
         let safe = Fresh {
+            none: if is_none {
+                vec![safe.clone()]
+            } else {
+                Vec::new()
+            },
             safe: vec![safe],
             ..Fresh::default()
         };
@@ -2206,7 +2216,7 @@ async fn what_was_no_danger_is_not_called_out() {
         assert_eq!(warned, !cut);
         let told = json!(model.asked().pop().unwrap().messages).to_string();
         assert_eq!(
-            told.contains("You looked there once more: nobody would be hurt."),
+            told.contains("You looked there once more, and nobody would be hurt now."),
             cut,
             "{told}"
         );

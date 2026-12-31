@@ -192,7 +192,8 @@ pub struct Cost {
     pub turned: u32,
     /// Of those asked, looks before their time as much had changed ([`SOONEST`]).
     pub at_once: u32,
-    /// Of those asked, dangers looked at once more ([`Describer::looks_once_more`]).
+    /// Dangers told of, and those looked at once more ([`Describer::looks_once_more`]): not where the head had gone on.
+    pub dangers: u32,
     pub doubted: u32,
     /// Of those asked, a thing asked of again beside a still picture ([`Describer::once_more`]).
     pub once_more: u32,
@@ -445,8 +446,8 @@ struct Doubt {
     told: String,
     at_us: u64,
     pose: Option<Pose>,
-    /// The picture it was held against.
-    older: Option<Frame>,
+    /// The picture it was held against, and who was in it.
+    older: Option<(Frame, Who)>,
 }
 
 #[derive(Clone, Copy)]
@@ -661,6 +662,7 @@ pub struct Describer {
     /// What was called a danger, each with how the lamp stood, until a look at that place no longer finds one; and those of which one no longer has ([`Self::sees_no_more`]).
     dangers: Vec<(Option<Pose>, String)>,
     safe: Vec<String>,
+    none: Vec<String>,
     doubt: Option<Doubt>,
     /// Places that were met and aren't written down yet, and who was there: a look that fails keeps no picture, and the next one would meet them anew.
     unwritten: Vec<(Option<Pose>, Who, bool)>,
@@ -696,6 +698,7 @@ impl Describer {
             hurt: None,
             dangers: Vec::new(),
             safe: Vec::new(),
+            none: Vec::new(),
             doubt: None,
             shines: Shines::default(),
             unwritten: Vec::new(),
@@ -734,6 +737,14 @@ impl Describer {
             (place.still).take_if(|still| {
                 gone || still.who.gave_way_by_name_to(&who)
                     || still.who.gave_way_plainly_to(&who, &view.world)
+            });
+        }
+        // The same of the one a danger is looked at beside once more.
+        if let Some(doubt) = &mut self.doubt {
+            doubt.older.take_if(|(_, was)| {
+                view.nobody_here && !somebody
+                    || was.gave_way_by_name_to(&who)
+                    || was.gave_way_plainly_to(&who, &view.world)
             });
         }
         (self.unwritten).retain(|(_, who, somebody)| !who.has_gone(*somebody, view));
@@ -1058,13 +1069,13 @@ impl Describer {
     /// "not at all", ten seconds later (the PM on #13331, 31 December). Only that is taken of the answer.
     fn looks_once_more(&mut self, doubt: Doubt, frame: &Frame, now_us: u64, at_ms: u64) {
         let ask = match &doubt.older {
-            Some(older) => asks_beside("The older one", older, frame, now_us),
+            Some((older, _)) => asks_beside("The older one", older, frame, now_us),
             None => asks(
                 PROMPT,
                 with_pictures("What you see now:", &[&frame.data_url()]),
             ),
         };
-        let pictures = (doubt.older.iter().map(|older| older.at_us))
+        let pictures = (doubt.older.iter().map(|(older, _)| older.at_us))
             .chain([frame.at_us])
             .collect();
         self.asked = Some((ask.clone(), pictures, false));
@@ -1125,7 +1136,10 @@ impl Describer {
                 let mut places = self.places.iter_mut().rev();
                 if let Some(place) = places.find(|place| same_place(place.frame.pose, pose)) {
                     place.hurts = false;
+                    // And looked at in its time though nothing changes there: was that no wrong, whoever lies there still would never be asked of again (Mirror PM on #13331).
+                    place.answered = None;
                 }
+                self.none.push(told.clone());
                 self.safe.push(told);
             }
             return None;
@@ -1166,9 +1180,10 @@ impl Describer {
             let mut places = self.places.iter();
             places.find(|place| place.frame.at_us == beside.of_us)
         });
-        let older = older.map(|place| place.frame.clone());
+        let older = older.map(|place| (place.frame.clone(), place.who.clone()));
         let at_us = frame.at_us;
         let harmless = answer.as_ref().is_ok_and(|said| said.harmless);
+        let not_at_all = answer.as_ref().is_ok_and(|said| said.not_at_all);
         let ended = match (answer, beside) {
             (Err(why), _) => Ended::Failed(why),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
@@ -1286,6 +1301,7 @@ impl Describer {
         };
         if let Some(hurt) = self.hurt.as_ref().filter(|hurt| hurt.anew) {
             self.dangers.push((pose, hurt.told()));
+            self.cost.dangers += 1;
             self.doubt = Some(Doubt {
                 told: hurt.told(),
                 at_us,
@@ -1300,7 +1316,11 @@ impl Describer {
         if harmless && matches!(ended, Ended::Written { .. }) {
             let gone = |(at, _): &mut (Option<Pose>, String)| same_place(*at, pose);
             let gone = self.dangers.extract_if(.., gone);
-            self.safe.extend(gone.map(|(_, told)| told));
+            let gone: Vec<_> = gone.map(|(_, told)| told).collect();
+            if not_at_all {
+                self.none.extend(gone.iter().cloned());
+            }
+            self.safe.extend(gone);
         }
         match ended {
             Ended::Written { .. } => self.cost.written += 1,
@@ -1330,6 +1350,11 @@ impl Describer {
     /// The dangers that a look at their place no longer found, each as it had been told ([`Hurt::told`]), once.
     pub fn sees_no_more(&mut self) -> Vec<String> {
         std::mem::take(&mut self.safe)
+    }
+
+    /// Those of them by which nobody would be hurt at all, by its word, once: a little is less, and not nothing.
+    pub fn sees_none(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.none)
     }
 
     /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
@@ -1387,6 +1412,7 @@ impl Describer {
         self.hurt = None;
         self.dangers.clear();
         self.safe.clear();
+        self.none.clear();
         self.doubt = None;
         self.unwritten.clear();
     }
@@ -2394,26 +2420,33 @@ mod tests {
     #[tokio::test]
     async fn a_danger_is_over_once_its_place_shows_none() {
         let burns = "next: the curtain burns\nhurt: badly, who sits there\nseen: A candle.";
-        let out = "changed: yes\nthing: gone, the candle\nwho: no\nnext: nothing\nhurt: not at all\nseen: A curtain.";
-        let (_model, mut describer) = describer(&[
-            burns,
-            "no answer",
-            "changed: no",
-            "seen: A candle.",
-            out,
-            out,
-        ]);
-        let mut over = Vec::new();
-        for n in 0..6 {
-            assert!(describer.show(&frame(n * 60 * S, n as u8), n * 60 * S, n));
-            ended(&mut describer).await;
-            over.push(describer.sees_no_more());
+        // By a little it is less, and nobody is told that there was none.
+        for (hurt, is_none) in [("not at all", true), ("a little, his hand", false)] {
+            let out: &'static str = format!(
+                "changed: yes\nthing: gone, the candle\nwho: no\nnext: nothing\nhurt: {hurt}\nseen: A curtain."
+            ).leak();
+            let (_model, mut describer) = describer(&[
+                burns,
+                "no answer",
+                "changed: no",
+                "seen: A candle.",
+                out,
+                out,
+            ]);
+            let mut over = Vec::new();
+            for n in 0..6 {
+                assert!(describer.show(&frame(n * 60 * S, n as u8), n * 60 * S, n));
+                ended(&mut describer).await;
+                over.push((describer.sees_no_more(), describer.sees_none()));
+            }
+            let told = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits there.";
+            let mut expected = vec![(Vec::new(), Vec::new()); 6];
+            expected[4].0 = vec![told.to_owned()];
+            if is_none {
+                expected[4].1 = vec![told.to_owned()];
+            }
+            assert_eq!(over, expected, "{hurt}");
         }
-        let told = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits there.";
-        let none = Vec::<String>::new();
-        let mut expected = vec![none; 6];
-        expected[4] = vec![told.to_owned()];
-        assert_eq!(over, expected);
     }
 
     /// A danger it has just told of is looked at once more with the next picture, beside the older one it was held against, and not in ten seconds. "Not at all" takes it back, and a third look may find it anew;
@@ -2469,6 +2502,81 @@ mod tests {
                 asked[2].contains(&frame(0, 0).data_url())
                     && asked[2].contains(&frame(11 * S, 11).data_url())
             );
+        }
+    }
+
+    /// Somebody lies there and nothing moves. The second look says "not at all", and is wrong: that place is looked at again in its time though it shows nothing else, and the danger is told anew.
+    #[tokio::test]
+    async fn a_danger_taken_back_is_looked_for_again_where_nothing_moves() {
+        for (again, looks) in [
+            ("not at all", vec![0, 10, 11, 20]),
+            ("badly, she", vec![0, 10, 11]),
+        ] {
+            let lies = "changed: yes\nthing: no\nwho: no\nnext: she lies there\nhurt: badly, she\nseen: A floor.";
+            let again: &'static str =
+                format!("changed: no\nnext: she sleeps\nhurt: {again}").leak();
+            let (_model, mut describer) = describer(&[
+                "seen: A floor.",
+                lies,
+                again,
+                "changed: no\nnext: she lies there\nhurt: badly, she",
+            ]);
+            let (mut looked, mut told) = (Vec::new(), 0);
+            for at_s in 0..30 {
+                if describer.show(&desk(at_s * S, 0, at_s >= 10, None), at_s * S, at_s) {
+                    looked.push(at_s);
+                }
+                while describer.running.is_some() {
+                    describer.taken();
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                describer.taken();
+                told += describer.sees_hurt().filter(|hurt| hurt.anew).iter().len();
+            }
+            assert_eq!(looked[..looks.len()], looks, "{again}");
+            assert_eq!(
+                (looked.len(), told),
+                if looks.len() == 4 { (5, 2) } else { (3, 1) },
+                "{again}"
+            );
+        }
+    }
+
+    /// Ana sat in the older picture. Has she given way to Ben by the second look at the danger, or is the room empty, it is asked of the new picture alone.
+    #[tokio::test]
+    async fn a_second_look_shows_nobody_beside_another() {
+        let one = |n: u8, person: &str| View {
+            people: 1,
+            world: json!({"people": [{"face": {"n": n}, "person": person}]}),
+            ..View::default()
+        };
+        let empty = View {
+            nobody_here: true,
+            ..View::default()
+        };
+        for (then, beside) in [
+            (one(5, "ana"), true),
+            (one(6, "ben"), false),
+            (empty, false),
+        ] {
+            let burns = "changed: yes\nthing: no\nwho: no\nnext: the wok burns\nhurt: badly, the cook\nseen: A wok.";
+            let (model, mut describer) = describer(&["seen: A kitchen.", burns, "I can't tell."]);
+            describer.in_view(&one(4, "ana"));
+            for at_s in [0, 10] {
+                assert!(describer.show(&frame(at_s * S, at_s as u8), at_s * S, at_s));
+                while describer.taken().is_none() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+            describer.in_view(&then);
+            assert!(describer.show(&frame(11 * S, 11), 11 * S, 11));
+            while describer.running.is_some() {
+                describer.taken();
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let asked = model.asked.lock().unwrap();
+            assert!(asked[2].contains(&frame(11 * S, 11).data_url()));
+            assert_eq!(asked[2].contains(&frame(0, 0).data_url()), beside);
         }
     }
 
