@@ -135,7 +135,9 @@ impl Kept {
             });
         let Some(at) = same else {
             let n = self.room.things.last().map_or(1, |thing| thing.n + 1);
-            self.stands_us.insert(n, look.at_us);
+            // One first spoken of as moved had stood there all along (Quiet on #13331).
+            let since = if how == How::New { look.at_us } else { 0 };
+            self.stands_us.insert(n, since);
             self.room.things.push(RoomThing {
                 n,
                 what: what.to_owned(),
@@ -397,6 +399,21 @@ mod tests {
         // From here on the older picture shows the first, so the next is another.
         looks.push((5, 0.8, "new, a cup, at the right"));
         assert_eq!(things(&after(&looks)).len(), 2);
+    }
+
+    /// A box nobody had spoken of is moved. It stood in every older picture, so one called new from beside is another.
+    #[test]
+    fn what_was_first_spoken_of_as_moved_had_stood_there() {
+        let looks = [
+            (1, 0.0, ""),
+            (2, 0.8, ""),
+            (3, 0.0, "moved, the box, to the middle"),
+            (4, 0.8, "new, a box, at the left"),
+        ];
+        assert_eq!(
+            things(&after(&looks)),
+            [("the box", false, false), ("a box", false, true)]
+        );
     }
 
     /// What was there before anybody spoke of it isn't new because it is spoken of.
