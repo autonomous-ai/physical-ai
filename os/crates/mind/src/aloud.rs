@@ -2168,7 +2168,7 @@ impl Mind {
         .unwrap_or_else(|_| (Err("failed".to_owned()), None));
         // An answer greets as well, and it is by its first piece that its line is looked up.
         if let Some(first) = first {
-            self.before_whom.said(&first, world.as_ref());
+            self.said_before(&first, Some(talk.answers), world.as_ref());
         }
         if let Err(why) = &taken {
             eprintln!("pai-mind: {}: no more of it is taken: {why}", talk.id);

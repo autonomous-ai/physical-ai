@@ -69,7 +69,7 @@ fn all_others(then: &[Sayer], world: &Value) -> bool {
 
 impl BeforeWhom {
     /// The voice took the words of `ask`, with `world` as it was.
-    pub(crate) fn said(&self, ask: &str, world: Option<&Value>) {
+    fn said(&self, ask: &str, world: Option<&Value>) {
         let Some(world) = world else { return };
         let then = people(world).iter().map(Sayer::in_view).collect();
         if let Ok(mut kept) = self.0.lock() {
@@ -82,6 +82,20 @@ impl BeforeWhom {
 }
 
 impl Mind {
+    /// The voice took the words of `ask`, with `world` as it was: in answer to `line`, if they are one. Whoever an answer was
+    /// for has heard it, seen or not. So where the one who said the line isn't surely among those in view, nobody can tell
+    /// later that who stands there then hasn't, and none is kept.
+    pub(crate) fn said_before(&self, ask: &str, line: Option<&str>, world: Option<&Value>) {
+        let seen = line.is_none_or(|line| {
+            let (Some(by), Some(world)) = (self.sayer_of(line), world) else {
+                return false;
+            };
+            let mut now = people(world).iter().map(Sayer::in_view);
+            now.any(|one| one.is(&by, Some(world)) == Some(true))
+        });
+        self.before_whom.said(ask, world.filter(|_| seen));
+    }
+
     /// Of a line of the lamp's own, by what it was said for ([`crate::Own::of`]): whether nobody who is in view in `world`
     /// was so as it was said, as far as the eyes are sure.
     pub(crate) fn said_to_others(&self, of: &[String], world: Option<&Value>) -> bool {
