@@ -4133,6 +4133,13 @@ impl Stream {
         true
     }
 
+    /// Whatever they asked is answered first.
+    fn is_answered(view: &View) -> bool {
+        view.talk.is_none()
+            && !view.world["signals"]["line"].is_object()
+            && !line_under_way(&view.world)
+    }
+
     /// What it keeps as others were talking, once that is settled. Nobody speaks, and for longer than it was held to be no room in:
     /// its voice is asked again, which weighs it as any talk of the stream's, by what is so now, and finds the words then. Or it is
     /// let go, as what waits for a turn is ([`Self::kept_until_turned`]).
@@ -4149,10 +4156,7 @@ impl Stream {
         // back within five seconds (Builder 3, 28 Dec).
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
         let (gave_way, there) = (kept.gave_way, kept.there);
-        // Whatever they asked is answered first.
-        let answered = view.talk.is_none()
-            && !view.world["signals"]["line"].is_object()
-            && !line_under_way(&view.world);
+        let answered = Self::is_answered(view);
         // What waits for room waits for no thought: one would tell it nothing it needs (Builder 4, 30 December). A skill that has just gone out goes first.
         let room = (stepped || self.only_waited && self.skills_out.is_empty())
             && self.saying.is_empty()
@@ -4236,9 +4240,12 @@ impl Stream {
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
         let room = (kept.stepped || self.only_waited)
             && self.saying.is_empty()
+            && Self::is_answered(view)
             && self.is_there_room(false, view, now_us);
-        let why = self
-            .over_since(kept.chosen_us)
+        // The air is no better for somebody having asked the time, nor for what the lamp has said meanwhile: only a stop, a mute or a "wait" ends it. Any word did, and
+        // of 114 let go on 31 December 54 were so, each picked anew (tests-9674 on #13392).
+        let hushed = self.hushed.filter(|over| kept.chosen_us < over.at_us);
+        let why = (hushed.map(|over| over.why))
             .or((view.nobody_here && kept.there)
                 .then_some("they went before there was room for it"))
             .or((!self.fits_still(&kept.fit, view, now_us)).then_some("it is no longer so"))
