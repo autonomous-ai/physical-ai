@@ -1355,14 +1355,14 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     );
 }
 
-/// Nine pieces of the ten minutes: the oldest six are drawn together into one, once, and the other three stay word for word.
+/// Seven pieces: the oldest six are drawn together into one, once, and the newest stays word for word.
 #[tokio::test]
 async fn the_oldest_pieces_of_the_page_are_drawn_together_and_the_others_stay_as_they_are() {
     let mut conversation = Conversation::new("opening".into());
     let mut turns = vec![Turn::says(&["Six in one."])];
     turns.extend((0..3).map(|_| Turn::says(&[RECORD])));
     let model = Scripted::new(turns);
-    for n in 0..9 {
+    for n in 0..7 {
         let when = format!("10:{n}0 on Monday");
         conversation.keep(Entry::new(n, &when, format!("answer {n}")), true);
         conversation.swap(format!("piece {n}"), 1);
@@ -1370,7 +1370,7 @@ async fn the_oldest_pieces_of_the_page_are_drawn_together_and_the_others_stay_as
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.with_conversation(conversation);
     let began = Instant::now();
-    let drawn = |stream: &Stream| stream.conversation().summary().unwrap().lines().count() == 4;
+    let drawn = |stream: &Stream| stream.conversation().summary().unwrap().lines().count() == 2;
     while !drawn(&stream) && began.elapsed() < Duration::from_secs(3) {
         stream.poll(2, &awake(), Fresh::default());
         tokio::time::sleep(Duration::from_millis(2)).await;
@@ -1378,7 +1378,7 @@ async fn the_oldest_pieces_of_the_page_are_drawn_together_and_the_others_stay_as
     let system = stream.conversation().ask(&[], "now").messages[0]["content"].clone();
     assert_eq!(
         system,
-        "opening\n\nYour page of what was, oldest first:\n- 10:00 to 10:50 on Monday: Six in one.\n- 10:60 to 10:60: piece 6\n- 10:70 to 10:70: piece 7\n- 10:80 to 10:80: piece 8"
+        "opening\n\nYour page of what was, oldest first:\n- 10:00 to 10:50 on Monday: Six in one.\n- 10:60 to 10:60: piece 6"
     );
     let asked = model.asked();
     let ask = asked
@@ -1396,13 +1396,13 @@ async fn the_oldest_pieces_of_the_page_are_drawn_together_and_the_others_stay_as
     );
 }
 
-/// Nine of those drawn together: the next is drawn from the first lines of all six, and not from what was made of them.
+/// Seven of those drawn together: the next is drawn from the first lines of all six, and not from what was made of them.
 #[tokio::test]
 async fn a_piece_drawn_a_second_time_is_drawn_from_the_first_lines() {
     // Its steps and the page's writer answer the same, so it's no matter whose turn is whose.
     let model = Scripted::new(vec![Turn::says(&["thought: y\nactions: none"]); 60]);
     let mut conversation = Conversation::new("opening".into());
-    for n in 0..57 {
+    for n in 0..43 {
         conversation.keep(Entry::new(n, "10:00 on Monday", "answer".into()), true);
         conversation.swap(format!("first {n};"), 1);
     }
@@ -1417,12 +1417,12 @@ async fn a_piece_drawn_a_second_time_is_drawn_from_the_first_lines() {
             .count()
     };
     let began = Instant::now();
-    // The morning, three drawn together once, and the newest three.
-    while pieces(&stream) != 7 && began.elapsed() < Duration::from_secs(5) {
+    // The morning, one drawn together once, and the newest.
+    while pieces(&stream) != 3 && began.elapsed() < Duration::from_secs(5) {
         stream.poll(2, &awake(), Fresh::default());
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
-    assert_eq!(pieces(&stream), 7);
+    assert_eq!(pieces(&stream), 3);
     let asked = model.asked();
     let mut pages = asked
         .iter()
@@ -1452,10 +1452,51 @@ async fn long_records_put_nothing_on_the_page() {
     assert!(stream.conversation().exchanges() >= 9);
 }
 
+/// Few thoughts tell of much each. What stays goes by its length, or each new one would have a page written: here at most every third.
+#[tokio::test]
+async fn long_entries_have_a_page_written_for_several_at_once() {
+    let mut stream = Stream::new(
+        Scripted::new(vec![Turn::says(&[RECORD]); 60]),
+        "opening".into(),
+    );
+    let mut said = Vec::new();
+    let steps = |said: &[Out]| {
+        said.iter()
+            .filter(|out| matches!(out, Out::Step(..)))
+            .count()
+    };
+    let began = Instant::now();
+    let mut knocks = 0;
+    while steps(&said) < 12 && began.elapsed() < Duration::from_secs(5) {
+        let fresh = if knocks > steps(&said) {
+            Fresh::default()
+        } else {
+            knocks += 1;
+            Fresh {
+                events: vec![format!("{knocks}{}", "x".repeat(2_300))],
+                new: true,
+                ..Fresh::default()
+            }
+        };
+        said.extend(stream.poll(1_000 + knocks as u64, &awake(), fresh));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let took: Vec<usize> = (said.iter())
+        .filter_map(|out| match out {
+            Out::Summarised(older) => Some(*older),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !took.is_empty() && took.iter().all(|older| *older >= 3),
+        "{took:?}"
+    );
+}
+
 /// What the page of the day took is told by the page alone, and what came since by its entry.
 #[tokio::test]
 async fn what_the_page_of_the_day_took_isnt_told_again() {
-    let mut turns: Vec<Turn> = (0..5).map(|_| Turn::says(&[RECORD])).collect();
+    let mut turns: Vec<Turn> = (0..2).map(|_| Turn::says(&[RECORD])).collect();
     turns.push(Turn::says(&["He worked all morning."]));
     turns.extend((0..4).map(|_| Turn::says(&[RECORD])));
     let mut stream = Stream::new(Scripted::new(turns), "opening".into());
@@ -1490,7 +1531,7 @@ async fn what_the_page_of_the_day_took_isnt_told_again() {
 #[tokio::test]
 async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() {
     let long = |n: usize| format!("thought: y\nactions:\n- talk: ask {n}\n");
-    let mut turns: Vec<Turn> = (0..5).map(|n| Turn::says(&[&long(n)])).collect();
+    let mut turns: Vec<Turn> = (0..2).map(|n| Turn::says(&[&long(n)])).collect();
     turns.push(Turn::says(&["He worked all morning."]));
     turns.extend((0..4).map(|_| Turn::says(&[RECORD])));
     let model = Scripted::new(turns);
@@ -1556,7 +1597,7 @@ fn summarised(said: &[Out]) -> bool {
 #[tokio::test]
 async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     let long = |n: usize| format!("thought: y\nactions:\n- talk: ask {n}\n");
-    let steps = 5;
+    let steps = 2;
     let mut turns: Vec<Turn> = (0..steps).map(|n| Turn::says(&[&long(n)])).collect();
     turns.push(Turn::says(&["He worked all morning."]));
     turns.push(Turn::says(&[RECORD]));
@@ -1564,21 +1605,20 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), much());
     let said = polled_until(&mut stream, summarised).await;
-    // The first is past the size by itself, and with the fifth there is one beside the newest four: the summary was asked beside the
-    // sixth step, and swapped in once it ended.
+    // The first is past the size by itself, and goes once there is one behind it: the summary was asked beside the
+    // third step, and swapped in once it ended.
     let stepped = said
         .iter()
         .filter(|out| matches!(out, Out::Step(..)))
         .count();
     assert_eq!(stepped, steps + 1, "{said:?}");
-    assert_eq!(said.last(), Some(&Out::Summarised(steps - KEEP_EXCHANGES)));
+    assert_eq!(said.last(), Some(&Out::Summarised(steps - 1)));
     assert_eq!(
         stream.conversation().summary(),
         Some("He worked all morning.".to_owned())
     );
-    assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
-    // The next step is asked with the day so far and the entries after it. (Five long ones are still
-    // past the size, so a second summary is asked beside it.)
+    assert_eq!(stream.conversation().exchanges(), 2);
+    // The next step is asked with the day so far and the entries after it.
     let_pass(20).await;
     let asked = model.asked();
     let last = asked
@@ -1589,7 +1629,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         "Your page of what was, oldest first:\n- 09:32 to 09:32 on Tuesday: He worked all morning."
     ));
     let past = last.messages[1]["content"].as_str().unwrap();
-    assert_eq!(past.matches("At 09:32").count(), KEEP_EXCHANGES, "{past}");
+    assert_eq!(past.matches("At 09:32").count(), 1, "{past}");
 }
 
 /// What lies more than ten minutes back goes on the page, ten minutes of it at once and never fewer entries than stay. The last ten minutes are told as they were.
@@ -2456,22 +2496,19 @@ async fn a_step_running_long_is_not_cut_and_an_event_steps_next() {
 #[tokio::test]
 async fn a_failed_summary_is_not_asked_again_until_the_history_grows() {
     let long = |n: usize| format!("thought: y\nactions:\n- talk: ask {n}\n");
-    let steps = 5;
+    let steps = 2;
     let mut turns: Vec<Turn> = (0..steps).map(|n| Turn::says(&[&long(n)])).collect();
-    // The summary, asked beside the sixth step, fails at once, before that step ends.
+    // The summary, asked beside the third step, fails at once, before that step ends.
     turns.push(Turn::says(&[]).ending(End::Failed));
     turns.push(Turn::says(&[&long(steps)]).every(Duration::from_millis(60)));
-    // Asked again once the sixth exchange is in, beside the seventh step, which has no turn left
+    // Asked again once the third exchange is in, beside the fourth step, which has no turn left
     // and fails, so the stream waits there.
     turns.push(Turn::says(&["He worked all morning."]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), much());
     let said = polled_until(&mut stream, summarised).await;
-    assert_eq!(
-        said.last(),
-        Some(&Out::Summarised(steps + 1 - KEEP_EXCHANGES))
-    );
+    assert_eq!(said.last(), Some(&Out::Summarised(1)));
     // Polling on asks nothing more: the summary twice in all, never each poll.
     polled_until(&mut stream, |_| false).await;
     let asked = model.asked();

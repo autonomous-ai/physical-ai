@@ -866,7 +866,7 @@ first answer for each case.
 A thought is told the last ten minutes whole, or as many of them as fit in 9,000 characters, and what was before them by its page (`WHOLE_US`). Once the
 oldest entry lies twenty minutes back, a second call writes the page's next piece from those more than ten back, at least
 4 at once, and the newest 4 always stay. The same when the entries as they are sent pass 9,000 characters (`SENT_CHARS`, the thoughts' own records not among them): then it takes all but the
-newest 4 entries, what happened in them included. Entries in which nothing happened
+newest 4 entries, or as many of these as fit in half of that, what happened in them included. Entries in which nothing happened
 leave without a question and without a line. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
@@ -874,7 +874,7 @@ the page and the entries since.
 
 **What happened belongs on it, and how things are doesn't** (`deploy/robots/lamp/thought/page.md`): whether its body works, its light and who is there now, each moment tells anew. Nothing takes such a thing off again: "the body still does not work" was so for two minutes at a switch, and stood on 51 of a day's 186 pages. What the lamp promised or was asked for stands there as something that was said then, never as still owed: a piece stays, and a promise kept at eleven would be owed by it for ever. What it owes now each moment says.
 
-**It grows by a piece and is never written anew.** A piece is two or three sentences on the stretch that left the history, written from its moments alone with the piece before it to understand them by. Once nine pieces of one kind stand there, the oldest six are drawn together into one (`PIECES_STAND`, `DRAWN`), and nine of those the same way, from the first lines of all six: nothing of a day is told a third time over, where a page written from itself six times an hour would have been through sixty writings.
+**It grows by a piece and is never written anew.** A piece is two or three sentences on the stretch that left the history, written from its moments alone with the piece before it to understand them by. Once seven pieces of one kind stand there, the oldest six are drawn together into one (`PIECES_STAND`, `DRAWN`), and seven of those the same way, from the first lines of all six: nothing of a day is told a third time over, where a page written from itself six times an hour would have been through sixty writings.
 
 **Each piece says from when to when it is** ("- 09:10 to 09:20 on Monday 21 December 2026: …", the day where it is another than the piece before's), and in it
 each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next

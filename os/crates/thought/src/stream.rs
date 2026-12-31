@@ -1678,7 +1678,7 @@ impl Fit {
 }
 
 /// So many pieces of one kind stand on the page before the oldest [`DRAWN`] of them are drawn together into one.
-const PIECES_STAND: usize = 9;
+const PIECES_STAND: usize = 7;
 const DRAWN: usize = 6;
 
 /// What was before the history, in the model's own words: a piece for each stretch that left it, and none written anew as time goes on. Written each time from itself, six times an hour, the morning
@@ -8877,13 +8877,14 @@ impl Stream {
         told
     }
 
-    /// How many of the oldest exchanges go on the page now: all but the newest [`KEEP_EXCHANGES`] of a history that is too long, or those from before the last [`WHOLE_US`]. Where thoughts are rare
-    /// they wait until there are as many as stay, or each new one would have a page written.
+    /// How many of the oldest exchanges go on the page now: of a history that is too long all but those that stay ([`Self::stay`]), or those from before the last [`WHOLE_US`]. Where thoughts are rare
+    /// they wait until there are as many as [`KEEP_EXCHANGES`], or each new one would have a page written.
     fn go_on_the_page(&self, now_us: u64) -> usize {
-        let most = (self.conversation.exchanges()).saturating_sub(KEEP_EXCHANGES);
+        let exchanges = self.conversation.exchanges();
         if self.chars() > SENT_CHARS {
-            return most;
+            return exchanges - self.stay();
         }
+        let most = exchanges.saturating_sub(KEEP_EXCHANGES);
         let back = |us: u64| {
             let gone = |entry: &&Entry| entry.until_us.saturating_add(us) <= now_us;
             self.conversation.history.iter().take_while(gone).count()
@@ -8894,6 +8895,20 @@ impl Stream {
                 .filter(|older| *older >= KEEP_EXCHANGES)
                 .unwrap_or_default(),
         }
+    }
+
+    /// How many of the newest exchanges stay when the history is too long: the newest [`KEEP_EXCHANGES`], but no more than fit in half the room, and the newest always. Where thoughts are few each tells
+    /// of much: four of them filled the room by themselves, and each new one had a page written (Reviewer 6 on #13392, 1 January).
+    fn stay(&self) -> usize {
+        let mut room = SENT_CHARS / 2;
+        let fits = |(line, _): &&(String, String)| {
+            let fits = line.len() <= room;
+            room = room.saturating_sub(line.len());
+            fits
+        };
+        let history = self.history();
+        let newest = history.iter().rev().take(KEEP_EXCHANGES);
+        newest.take_while(fits).count().max(1).min(history.len())
     }
 
     fn summarise(&mut self, changed: bool, now_us: u64, out: &mut Vec<Out>) {
