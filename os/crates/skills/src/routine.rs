@@ -632,18 +632,23 @@ impl Manager {
             });
         let rests = self.sources.values().any(|source| source.active.is_some());
         let world = rests.then(|| crate::facts::world(&self.bus)).flatten();
-        let world =
-            world.map(
-                |world| match crate::facts::faces(&world, now, crate::FACE_LIFESPAN_MS) {
+        let world = world.as_ref();
+        if rests {
+            let told = world.map(|world| {
+                let step = crate::facts::voice(world)?;
+                (now.saturating_sub(step.at_us) < VOICE_FRESH_US)
+                    .then(|| step.it.with_what_it_holds())
+            });
+            crate::facts::beside_always("the voice in a rest", voice, told);
+            let told = world.map(|world| {
+                match crate::facts::faces(world, now, crate::FACE_LIFESPAN_MS * 1_000) {
                     None => Desk::Unknown,
                     Some(0) => Desk::Empty,
                     Some(_) => Desk::Face,
-                },
-            );
-        let desk = match rests {
-            true => crate::facts::beside_always("the desk", desk, world),
-            false => desk,
-        };
+                }
+            });
+            crate::facts::beside_always("the desk", desk, told);
+        }
         for (name, source) in &mut self.sources {
             let Some(active) = &mut source.active else {
                 continue;

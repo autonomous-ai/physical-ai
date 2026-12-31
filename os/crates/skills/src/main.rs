@@ -7290,8 +7290,19 @@ fn body_stopped(bus: &Bus) -> Option<Stopped> {
 
 /// Whether the voice is listening to someone now: a person speaks.
 fn voice_listening(bus: &Bus) -> bool {
-    said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds())
-        == Some(Voice::Listening)
+    voice_now(bus) == Some(Voice::Listening)
+}
+
+/// What the voice is at, said within 3 s: speaking also while it holds the rest of its line.
+fn voice_now(bus: &Bus) -> Option<Voice> {
+    let said = said_lately::<VoiceState>(bus, VoiceState::TOPIC);
+    let said = said.map(|now| now.with_what_it_holds());
+    let world = pai_skills::facts::world(bus);
+    let world = world.map(|world| {
+        let step = pai_skills::facts::voice(&world);
+        step.map(|step| step.it.with_what_it_holds())
+    });
+    pai_skills::facts::beside_always("the voice's state", said, world)
 }
 
 /// Waits for the end of the move `sent`, for the run's next. Why the next is not asked: that one
@@ -7330,8 +7341,7 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
     // Only its words are read here ([`SearchStop::words`]).
     let mut heard = SearchStop::new(bus, Stops::for_run("", said_us));
-    let state =
-        || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds());
+    let state = || voice_now(bus);
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
     loop {
@@ -9244,7 +9254,7 @@ impl pai_skills::service_read::Room for LampRoom {
         let world = pai_skills::facts::world(&self.bus);
         let in_view = world
             .as_ref()
-            .map(|world| pai_skills::facts::faces(world, clock::now_us(), 3_000));
+            .map(|world| pai_skills::facts::faces(world, clock::now_us(), 3_001_000));
         let faces = pai_skills::facts::beside("faces in view", faces, in_view);
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
