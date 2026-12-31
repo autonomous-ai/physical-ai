@@ -1,0 +1,97 @@
+2026-12-31T20:25:06.779863+0700 heard its name: score=0.847 began_ms_ago=559 by=ear told=no
+2026-12-31T20:25:06.779863+0700 told of today's ear as half sure, the pair didn't hear it: score=0.847 began_ms_ago=559 by=ear
+2026-12-31T20:25:09.292452+0700 heard its name: score=0.548 began_ms_ago=582 by=ear told=no
+2026-12-31T20:25:09.297211+0700 told of today's ear as half sure, the pair didn't hear it: score=0.548 began_ms_ago=582 by=ear
+2026-12-31T20:25:10.646231+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:25:23.094988+0700 heard its name: score=0.757 began_ms_ago=961 by=ear told=yes
+2026-12-31T20:25:35.673338+0700 the board is cool: the pair hears
+2026-12-31T20:25:35.689174+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:25:35.963923+0700 pair, last minute: blocks=1509 small_ms=14535 small_longest_ms=408 answers=2 larger_ms=2608 longest_ms=1327 behind_ms=528 asked_in_all=88 not_free_in_all=345 passed_over_in_all=19 name_opened_in_all=58 name_refused_in_all=39 rests=false
+2026-12-31T20:25:51.827862+0700 heard its name: score=0.520 began_ms_ago=401 by=ear told=no
+2026-12-31T20:25:53.196851+0700 heard its name: score=0.982 began_ms_ago=901 by=pair
+2026-12-31T20:26:00.811890+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:26:05.682205+0700 the board is cool: the pair hears
+2026-12-31T20:26:05.701994+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:26:15.705543+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:26:30.732858+0700 the board is cool: the pair hears
+2026-12-31T20:26:30.748224+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:26:30.757312+0700 heard its name: score=0.521 began_ms_ago=285 by=ear told=yes
+2026-12-31T20:26:35.967742+0700 pair, last minute: blocks=2003 small_ms=19137 small_longest_ms=364 answers=2 larger_ms=3868 longest_ms=2364 behind_ms=575 asked_in_all=90 not_free_in_all=359 passed_over_in_all=19 name_opened_in_all=60 name_refused_in_all=40 rests=false
+2026-12-31T20:26:50.710587+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:27:05.752828+0700 the board is cool: the pair hears
+2026-12-31T20:27:05.769644+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:27:30.787524+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:27:35.786391+0700 the board is cool: the pair hears
+2026-12-31T20:27:35.805205+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:27:36.132985+0700 pair, last minute: blocks=1997 small_ms=16603 small_longest_ms=372 answers=1 larger_ms=1248 longest_ms=1248 behind_ms=830 asked_in_all=92 not_free_in_all=364 passed_over_in_all=19 name_opened_in_all=62 name_refused_in_all=42 rests=false
+2026-12-31T20:27:42.127893+0700 heard its name: score=0.902 began_ms_ago=766 by=pair
+2026-12-31T20:28:06.016363+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:28:10.820212+0700 the board is cool: the pair hears
+2026-12-31T20:28:11.066874+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:28:18.895554+0700 heard its name: score=0.983 began_ms_ago=903 by=pair
+2026-12-31T20:28:20.884006+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:28:36.141448+0700 pair, last minute: blocks=1994 small_ms=17222 small_longest_ms=333 answers=2 larger_ms=2466 longest_ms=1293 behind_ms=505 asked_in_all=94 not_free_in_all=379 passed_over_in_all=20 name_opened_in_all=64 name_refused_in_all=42 rests=true
+2026-12-31T20:28:56.658745+0700 heard its name: score=0.998 began_ms_ago=1201 by=ear told=yes
+2026-12-31T20:29:00.918223+0700 the board is cool: the pair hears
+2026-12-31T20:29:00.940475+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:29:10.900763+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:29:20.885464+0700 the board is cool: the pair hears
+2026-12-31T20:29:20.900912+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:29:36.143838+0700 pair, last minute: blocks=1262 small_ms=7755 small_longest_ms=236 answers=1 larger_ms=1157 longest_ms=1157 behind_ms=240 asked_in_all=95 not_free_in_all=381 passed_over_in_all=20 name_opened_in_all=65 name_refused_in_all=43 rests=false
+2026-12-31T20:29:38.188298+0700 heard its name: score=0.753 began_ms_ago=722 by=ear told=no
+2026-12-31T20:29:38.203726+0700 told of today's ear as half sure, the pair didn't hear it: score=0.753 began_ms_ago=722 by=ear
+2026-12-31T20:29:38.516172+0700 heard its name: score=0.510 began_ms_ago=322 by=ear told=no
+2026-12-31T20:29:39.624395+0700 heard its name: score=0.985 began_ms_ago=921 by=pair
+2026-12-31T20:29:39.710683+0700 heard its name: score=0.831 began_ms_ago=722 by=ear told=no
+2026-12-31T20:29:52.402614+0700 heard its name: score=0.519 began_ms_ago=351 by=ear told=no
+2026-12-31T20:29:54.146283+0700 told of today's ear as half sure, the pair didn't hear it: score=0.519 began_ms_ago=2111 by=ear
+2026-12-31T20:29:55.946331+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:30:10.897205+0700 the board is cool: the pair hears
+2026-12-31T20:30:10.914210+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:30:25.322080+0700 heard its name: score=0.923 began_ms_ago=1122 by=ear told=no
+2026-12-31T20:30:25.337702+0700 told of today's ear as half sure, the pair didn't hear it: score=0.900 began_ms_ago=1122 by=ear
+2026-12-31T20:30:36.159619+0700 pair, last minute: blocks=2251 small_ms=13522 small_longest_ms=318 answers=8 larger_ms=9113 longest_ms=1920 behind_ms=380 asked_in_all=103 not_free_in_all=400 passed_over_in_all=21 name_opened_in_all=70 name_refused_in_all=47 rests=false
+2026-12-31T20:31:11.988423+0700 heard its name: score=0.913 began_ms_ago=743 by=pair
+2026-12-31T20:31:36.174645+0700 pair, last minute: blocks=3000 small_ms=18981 small_longest_ms=540 answers=9 larger_ms=10757 longest_ms=2606 behind_ms=862 asked_in_all=112 not_free_in_all=433 passed_over_in_all=22 name_opened_in_all=76 name_refused_in_all=52 rests=false
+2026-12-31T20:31:39.752924+0700 heard its name: score=0.947 began_ms_ago=1282 by=ear told=no
+2026-12-31T20:31:39.867095+0700 heard its name: score=0.956 began_ms_ago=1008 by=pair
+2026-12-31T20:31:41.026982+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:31:51.046266+0700 the board is cool: the pair hears
+2026-12-31T20:31:51.059786+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:31:56.081347+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:32:01.044472+0700 the board is cool: the pair hears
+2026-12-31T20:32:01.059203+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:32:36.186087+0700 pair, last minute: blocks=2250 small_ms=14619 small_longest_ms=357 answers=6 larger_ms=6730 longest_ms=1296 behind_ms=640 asked_in_all=119 not_free_in_all=464 passed_over_in_all=23 name_opened_in_all=80 name_refused_in_all=55 rests=false
+2026-12-31T20:33:15.897905+0700 heard its name: score=0.982 began_ms_ago=846 by=pair
+2026-12-31T20:33:26.142930+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:33:31.122805+0700 the board is cool: the pair hears
+2026-12-31T20:33:31.137834+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:33:36.192969+0700 pair, last minute: blocks=2748 small_ms=20590 small_longest_ms=451 answers=4 larger_ms=4598 longest_ms=1434 behind_ms=506 asked_in_all=123 not_free_in_all=478 passed_over_in_all=24 name_opened_in_all=83 name_refused_in_all=57 rests=false
+2026-12-31T20:33:41.597347+0700 heard its name: score=0.974 began_ms_ago=921 by=pair
+2026-12-31T20:33:51.120590+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:33:56.136159+0700 the board is cool: the pair hears
+2026-12-31T20:33:56.146042+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:34:12.412379+0700 heard its name: score=0.511 began_ms_ago=325 by=ear told=no
+2026-12-31T20:34:12.782670+0700 heard its name: score=0.953 began_ms_ago=901 by=pair
+2026-12-31T20:34:26.175091+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:34:31.171320+0700 the board is cool: the pair hears
+2026-12-31T20:34:31.188268+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:34:36.198092+0700 pair, last minute: blocks=2501 small_ms=18113 small_longest_ms=300 answers=7 larger_ms=7795 longest_ms=1586 behind_ms=314 asked_in_all=131 not_free_in_all=508 passed_over_in_all=26 name_opened_in_all=87 name_refused_in_all=59 rests=false
+2026-12-31T20:34:41.621682+0700 heard its name: score=0.836 began_ms_ago=323 by=ear told=no
+2026-12-31T20:34:42.508014+0700 heard its name: score=0.812 began_ms_ago=574 by=ear told=no
+2026-12-31T20:34:42.774920+0700 heard its name: score=0.976 began_ms_ago=906 by=pair
+2026-12-31T20:34:46.145045+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:34:56.174739+0700 the board is cool: the pair hears
+2026-12-31T20:34:56.192108+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:35:04.022470+0700 heard its name: score=0.861 began_ms_ago=1206 by=ear told=no
+2026-12-31T20:35:04.324824+0700 heard its name: score=0.973 began_ms_ago=969 by=pair
+2026-12-31T20:35:06.197133+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:35:16.196783+0700 the board is cool: the pair hears
+2026-12-31T20:35:16.217528+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:35:31.223362+0700 the pair rests, the ear hears alone: the board is hot
+2026-12-31T20:35:35.148795+0700 heard its name: score=0.685 began_ms_ago=640 by=ear told=yes
+2026-12-31T20:35:36.199132+0700 pair, last minute: blocks=1748 small_ms=12231 small_longest_ms=366 answers=2 larger_ms=2480 longest_ms=1252 behind_ms=377 asked_in_all=133 not_free_in_all=523 passed_over_in_all=28 name_opened_in_all=89 name_refused_in_all=59 rests=true
+2026-12-31T20:35:41.240851+0700 the board is cool: the pair hears
+2026-12-31T20:35:41.260528+0700 the pair hears the name from here on, the ear goes on beside it
+2026-12-31T20:35:46.263811+0700 heard its name: score=0.693 began_ms_ago=560 by=ear told=no
+2026-12-31T20:35:46.284245+0700 told of today's ear as half sure, the pair didn't hear it: score=0.693 began_ms_ago=560 by=ear
