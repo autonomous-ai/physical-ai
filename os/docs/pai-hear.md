@@ -159,6 +159,9 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. Words that come while it is asked are asked about with its answer, though nothing comes after them. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+   The reader reports about once a second, a new word or none. **That nobody there called the lamp is asked once of the same words,** with the voices known as they were
+   (`call/beside_others.rs`): in an hour among people 90 of 133 such questions were that one again, and none had another answer (31 December, #13331). A new word, a voice
+   known better or a lost answer is asked about anew, and so is whoever called and may go on, each time: they may have finished meanwhile.
    **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
    and somebody has spoken behind them for longer than the longest word of the line, with Nova listening and no word heard.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
