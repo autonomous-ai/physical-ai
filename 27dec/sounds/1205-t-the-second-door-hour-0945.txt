@@ -1,0 +1,10 @@
+08fe8ecc5d, the_second_door.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+slim.jsonl.gz: held in 1207 seconds; within 3 s it begins today in 452 of 1207 (37 %), unsaid 755
+  the fact: of the unsaid it lets in 430 of 755 (57 %); begun into a line that is still open or not settled 718: for the lamp 0 of 718 (0 %), nobody settled 3, for others 715
+  no call: of the unsaid it lets in 530 of 755 (70 %); begun into a line that is still open or not settled 969: for the lamp 16 of 969 (2 %), nobody settled 5, for others 948
+all: held in 1207 seconds; within 3 s it begins today in 452 of 1207 (37 %), unsaid 755
+  the fact: of the unsaid it lets in 430 of 755 (57 %); begun into a line that is still open or not settled 718: for the lamp 0 of 718 (0 %), nobody settled 3, for others 715
+  no call: of the unsaid it lets in 530 of 755 (70 %); begun into a line that is still open or not settled 969: for the lamp 16 of 969 (2 %), nobody settled 5, for others 948
+the fact: half of the unsaid: held · at most 1 in 20 into a line for the lamp: held
+no call: half of the unsaid: held · at most 1 in 20 into a line for the lamp: held
