@@ -88,7 +88,7 @@ def of_record(folder, since, until, remembers):
         if isinstance(content, dict):
             return parts[content["part"]] if "part" in content else content.get("text") or ""
         return content or "" if isinstance(content, str) or not content else "\n".join(map(text, content))
-    lately, found, first, missing = collections.deque(), [], collections.defaultdict(set), 0
+    lately, found, first, fronts, missing = collections.deque(), [], collections.defaultdict(set), {}, 0
     for at, name, facts, messages in sorted(asked, key=lambda one: one[0]):
         try:
             texts = [text(one.get("content")) for one in messages]
@@ -98,9 +98,13 @@ def of_record(folder, since, until, remembers):
         page, kind = "\0".join(texts), kind_of(name)
         while lately and at - lately[0][0] > remembers:
             lately.popleft()
+        # A second question goes on from the first of its name, and only that one says where its text came from.
+        front = alike(facts)
+        front = fronts.get(name) if front is None and facts.get("round") == 2 else front
+        fronts[name] = front
         if at >= since:
             first[kind].add(texts[0] if len(texts) > 1 else None)
-            found.append((R(at, kind, len(page), len(page) - max((shared(page, one) for _, one in lately), default=0), None, tokens_of_pictures(kind, len(facts.get("pictures") or [])), facts.get("new")), alike(facts), len(texts[0]) if texts else 0))
+            found.append((R(at, kind, len(page), len(page) - max((shared(page, one) for _, one in lately), default=0), None, tokens_of_pictures(kind, len(facts.get("pictures") or [])), facts.get("new")), front, len(texts[0]) if texts else 0))
         lately.append((at, page))
     out, unsaid = [], collections.Counter()
     for one, front, opening in found:
@@ -323,7 +327,7 @@ def test():
         with open(folder + "/day.1.jsonl", "w") as file:
             file.write(json.dumps({"what": "part", "is": "p1", "text": "a" * 300}) + "\n")
             file.write(row(1010_000, "boot-1-1", [{"content": {"part": "p1"}}, {"content": "b" * 60}], new=A_PLACE, **{"from": [{"from": "ours", "letters": 200}, {"from": "memory", "letters": 160}, {"from": "ours", "letters": 9}]}))
-            file.write(row(1020_000, "boot-1-1-fits", [{"content": {"part": "p1"}}, {"content": "c" * 439}]) + row(1020_500, "boot-1-1-fits", [{"content": {"part": "p1"}}, {"content": "c" * 439}, {"content": "d" * 10}], round=2))
+            file.write(row(1020_000, "boot-1-1-fits", [{"content": {"part": "p1"}}, {"content": "c" * 439}], **{"from": [{"from": "ours", "letters": 100}, {"from": "memory", "letters": 640}]}) + row(1020_500, "boot-1-1-fits", [{"content": {"part": "p1"}}, {"content": "c" * 439}, {"content": "d" * 10}], round=2))
             file.write(row(1030_000, "boot-1-2", [{"content": {"part": "p1"}}, {"content": "b" * 439}], new="line") + row(1030_100, "boot-1-3", [{"content": {"part": "lost"}}]) + "half a li")
         with open(folder + "/bus.jsonl", "w") as file:
             for second in range(1000, 1060):
@@ -331,8 +335,8 @@ def test():
                 file.write(json.dumps({"t": "world/state", "at": second * 1000, "b": world}) + "\n" if second % 2 else json.dumps({"header": {"topic": "world/state", "at_unix_ms": second * 1000}, "payload_b64": base64.b64encode(json.dumps(world).encode()).decode()}) + "\n")
         record, missing, unsaid = of_record(folder, 1000, 1060, 120)
         # The thought's second one shares the part and as much of what stands behind it; the skill's second question goes on from its first.
-        assert missing == 1 and unsaid == {"a thought": 1, "whether a skill fits": 2} and [one[1:] for one in record] == [
-            ("a thought", 361, 361, 161, 475, A_PLACE), ("whether a skill fits", 740, 439, 740, 0, None), ("whether a skill fits", 751, 11, 751, 0, None), ("a thought", 740, 379, 740, 0, "line")], (record, unsaid)
+        assert missing == 1 and unsaid == {"a thought": 1} and [one[1:] for one in record] == [
+            ("a thought", 361, 361, 161, 475, A_PLACE), ("whether a skill fits", 740, 439, 640, 0, None), ("whether a skill fits", 751, 11, 651, 0, None), ("a thought", 740, 379, 740, 0, "line")], (record, unsaid)
         assert of_record(folder, 1000, 1060, 5)[0][3].anew == 740
         assert won(record) == [("looks at a place \"never seen\"", 0, 0), ("thoughts begun by such a place", 1, 2), ("skill questions behind these", 2, 2)] and won(record, folder, 1000, 1060)[4][1:] == (3, 3), won(record, folder, 1000, 1060)
         assert alike({"from": [{"from": "not said", "letters": 5}]}) is None and alike({"from": [{"from": "memory", "letters": 5}]}) == 0
