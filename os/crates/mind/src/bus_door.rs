@@ -1374,15 +1374,11 @@ impl BusSenses {
         (by_world().filter(in_date)).or_else(|| itself().filter(in_date))
     }
 
-    /// What has the voice's turn, and what waits for it (`act/now`).
-    fn at_voice(&self) -> Vec<pai_msgs::ActHeld> {
-        use pai_msgs::ActNow;
-        let said = self.bus.latest(ActNow::TOPIC).ok().flatten();
-        let now = said.filter(|message| !message.expired);
-        let now = now.and_then(|message| message.parse::<ActNow>().ok());
+    /// What has the voice's turn, and what waits for it, by `now`.
+    fn at_voice(now: Option<pai_msgs::ActNow>) -> impl Iterator<Item = pai_msgs::ActHeld> {
         let voice = now.filter(|now| now.check().is_ok()).map(|now| now.voice);
         let asks = voice.map(|voice| voice.now.into_iter().chain(voice.waiting));
-        asks.into_iter().flatten().collect()
+        asks.into_iter().flatten()
     }
 }
 
@@ -1454,14 +1450,16 @@ impl Senses for BusSenses {
         now.is_some_and(|now| !now.owed && now.answers.as_deref() == Some(line))
     }
     fn voice_asks(&self) -> Vec<String> {
-        self.at_voice().into_iter().map(|ask| ask.id).collect()
+        // Whether its own asks are there is `pai-act`'s to answer: the world may not have one just sent.
+        let now = self.kept(pai_msgs::ActNow::TOPIC);
+        Self::at_voice(now).map(|ask| ask.id).collect()
     }
     fn asked_beside(&self, line: &str) -> bool {
         // The line the voice answers, or owes an answer, is shown there too, and is the mind's to answer.
         let answers = self.answering_now();
         let mine = |by: &String| by == line || answers.as_ref() == Some(by);
-        let mut asks = self.at_voice().into_iter();
-        asks.any(|ask| {
+        let now = self.fact("acts", pai_msgs::ActNow::TOPIC);
+        Self::at_voice(now).any(|ask| {
             ask.from == pai_msgs::ActFrom::Part || ask.asked_by.is_some_and(|by| !mine(&by))
         })
     }
@@ -1496,7 +1494,7 @@ impl Senses for BusSenses {
     }
 
     fn online(&self) -> Option<bool> {
-        self.kept::<pai_msgs::Online>(pai_msgs::Online::TOPIC)?
+        self.fact::<pai_msgs::Online>("online", pai_msgs::Online::TOPIC)?
             .online
     }
 
