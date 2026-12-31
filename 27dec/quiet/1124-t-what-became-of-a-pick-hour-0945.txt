@@ -1,0 +1,18 @@
+a2908893de, what_became_of_a_pick.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+| the skill | what the thinking was told of it | times |
+|---|---|---:|
+| light-out | dropped | 1 |
+| light-out | did | 1 |
+| stuffy-air | not said: they are talking with each other | 16 |
+| stuffy-air | let go, they went before there was room for it | 14 |
+| stuffy-air | under way | 7 |
+| stuffy-air | let go | 2 |
+
+| a run it had picked | ended | why | it had begun | times |
+|---|---|---|---|---:|
+| say | stopped | others_are_talking | no | 19 |
+| say | stopped | their_turn | no | 1 |
+| run | done | - | no | 1 |
+
+held as others were talking or on the phone: 19, of these begun 0, let go afterwards 16. KEPT AND LET GO: let go, they went before there was room for it
