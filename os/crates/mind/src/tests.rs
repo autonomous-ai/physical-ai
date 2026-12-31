@@ -29716,6 +29716,55 @@ async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
     }
 }
 
+/// Its eyes saw that somebody will be hurt, the wish says so, and the model that words it refuses, or doubts it: that isn't what is heard, and
+/// nobody is told that the warning was said.
+#[tokio::test]
+async fn a_refusal_is_not_said_in_place_of_a_warning() {
+    const FIRE: &str = "The pan is on fire!";
+    /// Writes these words, and tells a danger by the fire.
+    struct Words(&'static str);
+    impl model::Model for Words {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let told = ask.messages.last().unwrap()["content"].as_str();
+            let answer = match told.unwrap_or_default().contains(FIRE) {
+                _ if ask.what == "a moment's words" => self.0,
+                true => "yes",
+                false => "no",
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    for words in [
+        "I cannot fulfill this request.",
+        "There's no candle I can see.",
+        FIRE,
+    ] {
+        let room = Arc::new(Room::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(Arc::new(Words(words)), room.clone(), kept, stage.clone());
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": []}}));
+        let hurts =
+            "What may well happen there next: the pan burns. Somebody would be hurt by it badly.";
+        let talk =
+            json!({"id": "s-7-1", "what": FIRE, "args": {(pai_msgs::MindTalk::HURTS): hurts}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        let said = stage.said.lock().unwrap();
+        let said: Vec<&str> = said.iter().map(|(_, said)| said.as_str()).collect();
+        assert!(said.iter().all(|said| *said == FIRE), "{said:?}");
+        assert_eq!(decision.said, !said.is_empty(), "{words}");
+    }
+}
+
 /// Nothing keeps what its eyes saw, and nobody can tell in time whether it is a danger: it goes out as a warning, so that nobody's first
 /// word ends it, also into others' talk. By a clear no, or as a small worry, it is a remark like any other.
 #[tokio::test]
