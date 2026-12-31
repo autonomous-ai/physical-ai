@@ -30,8 +30,9 @@ import struct
 import sys
 import zlib
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")]
 import act_ends  # noqa: E402
+import come_and_go  # noqa: E402
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled",
           "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-waits", "task-waits-stopped", "task-waits-next", "task-both",
@@ -60,7 +61,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -5978,6 +5979,25 @@ def scene_seam_one_giver(messages, report, args, requests):
                  else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)} ({asks_of(free)})")
 
 
+def scene_seam_mind_anew(messages, report, args, requests):
+    """`pai-mind` begins anew three times: what it offered, started and lit before is offered, started and lit once. Their yes to what it had offered before it began
+    anew starts that work, as in `seam-offer-yes`. The lamp's own light at its name or at a knock is no answer and doesn't count."""
+    decisions, lines = on(messages, "mind/decision"), heard_lines(messages)
+    blue = next((m for m in lines if "light blue" in m.payload["text"].lower()), None)
+    yes = next((m for m in lines if "yes please" in m.payload["text"].lower()), None)
+    if not (need(report, [m for m in (yes,) if m], "the-yes", "their yes") and need(report, [m for m in (blue,) if m], "asked-for-blue", "their other line")):
+        return
+    offers = [m for m in lines_of_its_own(messages) if "shall i look up" in m.payload["text"].lower()]
+    report.check(len(offers) == 1 and offers[0].at_us < yes.at_us, "offered-once", f"the work offered {len(offers)} time(s)")
+    ran = {m.payload["id"]: m for m in reversed(decisions) if ("run", "accepted") in task_acts(m)}
+    report.check(len(ran) == 1 and all(m.at_us > yes.at_us for m in ran.values()), "run-on-the-yes", f"{len(ran)} run(s) accepted, {sum(m.at_us < yes.at_us for m in ran.values())} of them before the yes")
+    lit = {m.payload["id"] for m in decisions for a in m.payload.get("acts") or [] if a.get("actor") == "light" and a.get("setting") == "blue"}
+    report.check(len(lit) == 1, "blue-once", f"{len(lit)} answer(s) turned the light blue")
+    for name, words in (("yes-answered-once", "i'm on it"), ("blue-answered-once", "blue it is")):
+        said = [m for m in lines_of_its_own(messages) if words in m.payload["text"].lower()]
+        report.check(len(said) == 1, name, f"said {len(said)} time(s)")
+
+
 def scene_seam_offer_yes(messages, report, args, requests):
     """Contract 0.109: work the stream offers is asked about, said whole, and starts on his yes and not before, once."""
     lines = [m for m in heard_lines(messages) if "yes please" in m.payload["text"].lower()]
@@ -6328,6 +6348,19 @@ def scene_mind_arrives(messages, report, args, requests):
     report.check(bool(told), "told-at-once", f"the thinking half was told {(request_us(told[0]) - came[0].at_us) / 1e6:.1f} s after they came in, during the answer"
                  if told else "the thinking half wasn't told who came in until the answer was over")
     then_says_so(messages, report, answer, asked, came[0], "hello")
+
+
+def scene_come_and_go(messages, report, args, requests):
+    """People come and go, one after the other (`come_and_go.py`): the world has each coming and going once, each is told to a thought as new once, and as many are there
+    in a thought's picture as in the world. Somebody known by nothing but a number comes and goes at least four times here, or the scene has shown nothing."""
+    events, worlds, thoughts = come_and_go.parts(sys.modules[__name__], messages, args.thought_requests or [])
+    if not report.check(sum(kind == "face_came" for _, kind, _ in events) >= 4 and sum(kind == "face_gone" for _, kind, _ in events) >= 4, "came-and-went",
+                        f"{len(events)} comings and goings, {len(thoughts)} thought(s)"):
+        return
+    _, wrong = come_and_go.judge(events, worlds, thoughts)
+    for name, what in (("in-the-world-once", "stands in the world"), ("told-as-new-once", "told as new"), ("nothing-made-up", "never said it"), ("as-many-there", "in view, the world had")):
+        found = [w for w in wrong if what in w]
+        report.check(not found, name, "; ".join(found[:4]) if found else f"so for all {len(events)}")
 
 
 def scene_come_back(messages, report, args, requests):
