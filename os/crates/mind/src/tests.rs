@@ -2586,7 +2586,11 @@ fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
         ("self/mood", "Mood", "energy warmth"),
     ];
     // Those that hold others: what is in them is looked at by itself.
-    let holds = "state people here lamp air focus heard seen mood hold face_at passed waiting";
+    let holds = |place: &str, field: &str| {
+        let at = format!("{place}/{field}");
+        let at = at.trim_start_matches('/');
+        ["state", "lamp"].contains(&at) || told_on_purpose.iter().any(|(place, ..)| *place == at)
+    };
     let lists = ["people", "hold", "self/passed", "self/waiting"];
     let sources = [
         include_str!("../../msgs/src/world.rs"),
@@ -2602,7 +2606,7 @@ fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
         let fields: Vec<&str> = (of.split("\n}").next().unwrap().lines())
             .filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':'))
             .map(|(field, _)| field.trim_start_matches("r#"))
-            .filter(|field| !holds.split(' ').any(|one| one == *field))
+            .filter(|field| !holds(place, field))
             .collect();
         for field in &fields {
             let mut world = json!({ *field: "it is told" });
