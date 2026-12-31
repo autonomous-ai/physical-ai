@@ -1,0 +1,8 @@
+6175334f1c, no_words.py, nod5 of 31 Dec
+
+| a gesture in an answer | asked | given | what else |
+|---|---:|---:|---|
+| **no words, the gesture is the answer** | 3 | 3 |  |
+| beside its words | 2 | 2 |  |
+
+**3 of 3 given: too few, no verdict**

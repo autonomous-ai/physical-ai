@@ -1,0 +1,8 @@
+6175334f1c, no_words.py, the night, 30 Dec 18:55 to 31 Dec 6:05
+
+| a gesture in an answer | asked | given | what else |
+|---|---:|---:|---|
+| **no words, the gesture is the answer** | 12 | 12 |  |
+| beside its words | 492 | 339 | speech_over 66, follows 53, busy 20, held 11, withdrawn 2, before_ended 1 |
+
+**12 of 12 given: held**

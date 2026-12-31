@@ -1,0 +1,8 @@
+6175334f1c, no_words.py, 30 Dec, the whole day's act/request and act/turns
+
+| a gesture in an answer | asked | given | what else |
+|---|---:|---:|---|
+| **no words, the gesture is the answer** | 0 | 0 |  |
+| beside its words | 479 | 284 | speech_over 141, follows 33, busy 11, held 8, withdrawn 2 |
+
+**0 of 0 given: too few, no verdict**
