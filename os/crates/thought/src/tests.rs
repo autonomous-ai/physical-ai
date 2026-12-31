@@ -6118,8 +6118,8 @@ async fn a_head_that_turns_offers_no_skill_a_second_time() {
             }
         }
         let asked = model.asked();
-        let offers = |ask: &&String| ask.contains("sip-of-water: ");
-        let offered = asked.iter().skip(1).filter(offers).count();
+        let offered = |ask: &&String| offers(ask, "sip-of-water");
+        let offered = asked.iter().skip(1).filter(offered).count();
         assert_eq!(offered, again, "{at_s}: {asked:#?}");
         assert!(asked.len() > 1, "it is asked of the other: {asked:#?}");
     }
