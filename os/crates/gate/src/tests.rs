@@ -511,6 +511,68 @@ fn a_wait_ends_what_runs_and_is_known_until_somebody_speaks_to_the_lamp() {
     assert_eq!(told(&gate), None);
 }
 
+/// The lamp was told to wait, and then one colleague says "wait" to another. That counts at once, as nobody knows yet whom it was for; once it is known, the first one stands again.
+/// Only for as long as nobody has spoken to the lamp, touched it or stopped it meanwhile.
+#[test]
+fn an_earlier_wait_stands_again_once_the_newer_was_for_somebody_else() {
+    let wait = Some(CallKind::Pause);
+    let told = |gate: &Gate| gate.hold(90 * S).told_to_wait.map(|told| told.since_us / S);
+    let said = |gate: &mut Gate, line: &str, at: u64| {
+        let asked = gate.verdict(&judged(line, wait, at * S), at * S);
+        assert_eq!(asked.map(|asked| asked.by), Some(StopBy::Wait), "{line}");
+    };
+    let settled = |gate: &mut Gate, line: &str, kind, open: bool, at: u64| {
+        let verdict = CallVerdict {
+            called: Called { open, why: None },
+            settled: true,
+            ..judged(line, kind, at * S)
+        };
+        assert_eq!(gate.verdict(&verdict, at * S), None, "{line}");
+    };
+    let two = || {
+        let mut gate = read_unmuted();
+        said(&mut gate, "line-1", 9);
+        settled(&mut gate, "line-1", wait, false, 10);
+        said(&mut gate, "line-2", 20);
+        assert_eq!(told(&gate), Some(20), "at once");
+        gate
+    };
+    let mut gate = two();
+    settled(&mut gate, "line-2", None, false, 21);
+    assert_eq!(told(&gate), Some(9), "that one was for somebody else");
+    settled(&mut gate, "line-3", None, true, 30);
+    assert_eq!(told(&gate), None, "somebody spoke to it");
+
+    // For the lamp, the newer takes the place of the first, also for whoever is judged later.
+    let mut gate = two();
+    settled(&mut gate, "line-2", wait, false, 21);
+    assert_eq!(told(&gate), Some(20));
+    settled(&mut gate, "line-2", None, false, 22);
+    assert_eq!(told(&gate), None);
+
+    // Neither was for it, whichever is known first.
+    for (first, then, between) in [
+        ("line-1", "line-2", Some(20)),
+        ("line-2", "line-1", Some(9)),
+    ] {
+        let mut gate = two();
+        settled(&mut gate, first, None, false, 21);
+        assert_eq!(told(&gate), between, "{first}");
+        settled(&mut gate, then, None, false, 22);
+        assert_eq!(told(&gate), None, "{first}, {then}");
+    }
+
+    // Let go meanwhile, the first doesn't come back.
+    let mut gate = two();
+    settled(&mut gate, "line-3", None, true, 21);
+    settled(&mut gate, "line-2", None, false, 22);
+    assert_eq!(told(&gate), None, "spoken to behind both");
+    let mut gate = two();
+    gate.verdict(&judged("line-4", Some(CallKind::Stop), 21 * S), 21 * S);
+    settled(&mut gate, "line-2", None, false, 22);
+    assert_eq!(told(&gate), None, "stopped");
+}
+
 /// What `pai-stop` hears at `word_us`, over `words` and a `move`.
 fn word(word_us: u64, words: bool, r#move: bool) -> StopHeard {
     StopHeard {
