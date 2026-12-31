@@ -261,6 +261,10 @@ fn whom_the_world_does_not_name_is_asked_of_memory() {
     assert_eq!(of(None), (Some("by the world".to_owned()), false));
     stop.store(true, Ordering::SeqCst);
     served.join().unwrap();
+    // Memory is away: who they are nobody can say, but the day the world has is told.
+    says();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(of(Some(ANA)), (Some("by the world".to_owned()), false));
 }
 
 /// Senses whose world view changes as it is read: each read takes the next, and the last stays.
@@ -36023,7 +36027,7 @@ async fn a_note_corrects_nothing() {
     assert!(!tools.iter().any(|name| theirs.contains(&name.as_str())));
 }
 
-/// Over the real bus: what it remembers is memory's own answer, asked once, of a person by their
+/// Over the real bus, with a world that can't say: what it remembers is memory's own answer, of a person by their
 /// id; while memory is away nothing is told.
 #[test]
 fn what_it_remembers_is_memorys_own_answer() {
@@ -36068,13 +36072,8 @@ fn what_it_remembers_is_memorys_own_answer() {
         told.contains("08:00 rain") && !told.contains("likes tea"),
         "{told}"
     );
-    // Nobody serves it now: it is held.
-    assert_eq!(senses.remembered(Some(ANA)).told(), told);
-    let nobody = senses.remembered(None).told();
-    assert!(
-        nobody.contains("08:00 rain") && !nobody.contains("tea"),
-        "{nobody}"
-    );
+    // Neither the world nor memory is there now, and nothing is held of what it once said.
+    assert_eq!(senses.remembered(Some(ANA)).told(), "");
 }
 
 #[tokio::test]
