@@ -1,0 +1,41 @@
+3374 questions, 0 not built as we know
+
+| told in "Now:" | questions, of 100 |
+|---|---:|
+| a part has failed | 100 |
+| a part works badly | 46 |
+| somebody is here | 71 |
+| no face in view | 48 |
+| its light is told | 100 |
+| its light is off | 11 |
+| no account | 0 |
+| leaned in or sits badly | 2 |
+
+| way, lamp | questions with something on offer today | left | of 100 | picks | their facts weren't so |
+|---|---:|---:|---:|---:|---|
+| `least`, all | 3374 | 3374 | 100 | 92 | none |
+| `wider`, all | 3374 | 3374 | 100 | 92 | none |
+| `least`, core | 3374 | 3374 | 100 | 76 | none |
+| `wider`, core | 3374 | 3369 | 100 | 76 | none |
+
+| still on offer at so many questions | `least`, all | `wider`, all | `least`, core | `wider`, core |
+|---|---:|---:|---:|---:|
+| blue-pebble | 19 | 19 | 0 | 0 |
+| light-out | 595 | 595 | 595 | 595 |
+| meal-check | 2379 | 2379 | 0 | 0 |
+| morning-agenda | 2387 | 2387 | 0 | 0 |
+| morning-mail | 2387 | 2387 | 0 | 0 |
+| not-feeling-well | 3369 | 3369 | 3369 | 3369 |
+| posture | 2395 | 77 | 2395 | 77 |
+| quiet-focus | 2371 | 2371 | 0 | 0 |
+| rest-your-eyes | 2368 | 2368 | 0 | 0 |
+| sip-of-water | 2372 | 2372 | 0 | 0 |
+| stand-up | 2342 | 2342 | 0 | 0 |
+| stuffy-air | 1189 | 1189 | 1189 | 1189 |
+| tomorrows-plan | 2387 | 2387 | 0 | 0 |
+| wind-down | 2387 | 2387 | 0 | 0 |
+
+- `least`, all: no pick lost **HELD** · at most half left **MISSED**
+- `wider`, all: no pick lost **HELD** · at most half left **MISSED**
+- `least`, core: no pick lost **HELD** · at most half left **MISSED**
+- `wider`, core: no pick lost **HELD** · at most half left **MISSED**
