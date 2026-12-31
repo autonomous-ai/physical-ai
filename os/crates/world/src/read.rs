@@ -579,6 +579,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             let age_ms = clock.now_unix_ms.saturating_sub(message.header.at_unix_ms);
             if let Some(sent) = clock.now_us.checked_sub(age_ms.saturating_mul(1_000)) {
                 world.air(&v, sent);
+                world.now_said.air(v, sent);
             }
         }),
         // The body alone says where a hand is, as pai-controls reads it
@@ -647,6 +648,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<MemoryForgotOne>()
             .map(|_| world.forget(clock.now_us, message.header.at_us)),
         Input::Mood => message.parse::<ExpressionState>().map(|v| {
+            world.now_said.asleep(v.asleep);
             if let Some(mood) = v.mood {
                 world.mood(mood, at);
             }
@@ -662,6 +664,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::LightShow => message.parse::<LightShow>().map(|v| {
             if v.check().is_ok() {
                 world.light_show(&v, at, clock.now_us, clock.now_unix_ms);
+                world.now_said.most_light_asked(v.more_at_ms);
             }
         }),
         Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
@@ -670,7 +673,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.light_sign(v, at);
             }
         }),
-        Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
+        Input::LightState => message.parse::<Light>().map(|v| {
+            world.now_said.light_kept(v.clone(), at);
+            world.light_kept(v, at);
+        }),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::DoingNow => message
             .parse::<HumanDoingNow>()
@@ -718,6 +724,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }
         Input::Meeting => message.parse::<SetupMeeting>().map(|v| {
             if v.check().is_ok() {
+                world.now_said.meeting(v);
                 world.meeting(v);
             }
         }),

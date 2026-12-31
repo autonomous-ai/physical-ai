@@ -12302,6 +12302,33 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
     assert!(after.words.is_empty() && after.saying.is_empty());
 }
 
+/// What the app shows and `self` and `air` only tell a part of stands there whole (contract 0.590): the person's own light also while another has the
+/// ring, a first start that is all met, the whole reading of the air, and whether the lamp sleeps.
+#[test]
+fn what_is_shown_of_the_lamp_stands_there_whole() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let met =
+        json!({"sound_unix_ms": 1, "picture_unix_ms": 1, "name_unix_ms": 1, "call_unix_ms": 1});
+    let light = json!({"on": true, "colour": "warm", "level": 4});
+    run.feed(Input::LightState, "light", T0, light.clone())
+        .feed(Input::Meeting, "setup", T0, met)
+        .feed(Input::Air, "air", T0, json!({"pm1_0": 1.5, "pm2_5": 3.0, "pm4_0": 4.0, "pm10": 5.0, "humidity": 41.0, "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"}))
+        .feed(Input::Mood, "expression", T0, json!({"stamp": {"clock_id": "c", "at_us": T0, "sequence": 1}, "enabled": true, "behaviours": [], "missing": [], "warnings": [], "body": true, "light": true, "asleep": true}));
+    assert_eq!(run.counts.unreadable, 0);
+    let view = run.world.view(T0, false);
+    view.check().unwrap();
+    let now = view.signals.unwrap().now;
+    assert_eq!(
+        serde_json::to_value(now.light_kept.unwrap()).unwrap()["level"],
+        light["level"]
+    );
+    assert!(now.meeting.is_some() && now.asleep == Some(true));
+    assert_eq!(now.air.unwrap().it.pm10, Some(5.0));
+    let later = run.world.view(T0 + 60 * S, false).signals.unwrap().now;
+    assert!(later.air.is_none() && later.light_kept.is_none() && later.meeting.is_some());
+}
+
 /// That a part says the same again, as most do each second, has the world said no oftener: it is 20,000 letters. What it says new is a change.
 #[test]
 fn the_same_said_again_is_no_change_of_now() {

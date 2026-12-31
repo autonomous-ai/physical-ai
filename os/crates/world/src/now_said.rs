@@ -3,8 +3,9 @@
 use pai_bus::Notice;
 use pai_msgs::head_settle::{ASKED_RADIANS, Head, head_by};
 use pai_msgs::{
-    ActHolds, ActNow, BodyLease, GateMaySay, HeadSent, HearingWord, JointState, Moving, Online,
-    Pause, RelayNear, SaidAt, VoiceCare, VoiceSaying, WorldNow,
+    ActHolds, ActNow, AirState, BodyLease, ExpressionState, GateMaySay, HeadSent, HearingWord,
+    JointState, Light, LightShow, Moving, Online, Pause, RelayNear, SaidAt, SetupMeeting,
+    VoiceCare, VoiceSaying, WorldNow,
 };
 use std::collections::{BTreeSet, VecDeque};
 
@@ -16,6 +17,7 @@ pub(crate) struct NowSaid {
     late: BTreeSet<&'static str>,
     may_say_at: u64,
     relay_at: u64,
+    light_at: u64,
     /// Where the joints stood within the last second.
     second: VecDeque<(u64, Vec<f64>)>,
 }
@@ -77,6 +79,26 @@ impl NowSaid {
         if said.check().is_ok() {
             (self.now.relay, self.relay_at) = (Some(said), at_us);
         }
+    }
+
+    pub(crate) fn light_kept(&mut self, light: Light, at_us: u64) {
+        (self.now.light_kept, self.light_at) = (Some(light), at_us);
+    }
+
+    pub(crate) fn most_light_asked(&mut self, at_ms: Option<u64>) {
+        self.now.most_light_asked_ms = at_ms;
+    }
+
+    pub(crate) fn meeting(&mut self, said: SetupMeeting) {
+        self.now.meeting = Some(said);
+    }
+
+    pub(crate) fn air(&mut self, it: AirState, at_us: u64) {
+        self.now.air = Some(SaidAt { at_us, it });
+    }
+
+    pub(crate) fn asleep(&mut self, said: Option<bool>) {
+        self.now.asleep = said;
     }
 
     /// One comes twice, the second time with where its sound ended.
@@ -155,6 +177,8 @@ impl NowSaid {
             VoiceCare::TOPIC => self.now.care = None,
             RelayNear::TOPIC => self.now.relay = None,
             VoiceSaying::TOPIC => self.now.saying.clear(),
+            ExpressionState::TOPIC => self.now.asleep = None,
+            LightShow::TOPIC => self.now.most_light_asked_ms = None,
             JointState::TOPIC => {
                 (self.now.head, self.now.arm) = (None, None);
                 self.second.clear();
@@ -179,6 +203,11 @@ impl NowSaid {
         now.may_say.take_if(|_| !gate);
         let relay = holds(self.relay_at, RelayNear::GOOD_FOR);
         now.relay.take_if(|_| !relay);
+        let within = std::time::Duration::from_micros;
+        let light = holds(self.light_at, within(crate::view::LIGHT_US));
+        now.light_kept.take_if(|_| !light);
+        now.air
+            .take_if(|one| !holds(one.at_us, within(crate::view::AIR_US)));
         now
     }
 }

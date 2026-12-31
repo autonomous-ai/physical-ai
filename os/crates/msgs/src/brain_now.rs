@@ -1,7 +1,7 @@
 //! `world/state`'s `signals.now` (contract 0.590): what parts of the lamp say of how things stand now that the world had not, each as its part said it, and
 //! which parts have fallen silent. For programs alone: no model is told it and no skill is given it, as nothing of `signals` is.
 use crate::{ActHolds, ActNow, BodyLease, GateMaySay, HearingWord, Invalid, Online, RelayNear};
-use crate::{SaidAt, VoiceCare, VoiceSaying, invalid};
+use crate::{AirState, Light, SaidAt, SetupMeeting, VoiceCare, VoiceSaying, invalid};
 use serde::{Deserialize, Serialize};
 
 /// Each is absent until it was said, and once nobody says it any more: then its topic is in `silent`, and that it is absent is no "no".
@@ -44,6 +44,23 @@ pub struct WorldNow {
     /// Where the head was last sent, and when, by whoever turns it to what the lamp attends to (`body/gaze_command`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_sent: Option<HeadSent>,
+    /// The light a person set last, as the ring keeps it (`light/state`), also while a feeling, a skill or the lamp itself has the ring: `self.light` is
+    /// what has it now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_kept: Option<Light>,
+    /// When somebody last asked for the most light, on the wall clock (`light/show`'s `more_at_ms`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub most_light_asked_ms: Option<u64>,
+    /// What the lamp has met of its first start, also once that is all of it (`setup/meeting`); `self.meeting` has it only until then. Absent on a lamp
+    /// from before there was such a thing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting: Option<SetupMeeting>,
+    /// The newest reading of the air, whole (`air/state`): `air` is what is told of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air: Option<SaidAt<AirState>>,
+    /// Whether the lamp sleeps, by who moves its face (`expression/state`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asleep: Option<bool>,
     /// Which part of the room ([`crate::RoomKnown`]) it looked at last, and when: with a look that found nothing the room itself stays as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<crate::LookedLast>,
@@ -84,6 +101,7 @@ impl WorldNow {
             now.acts.as_mut().map(|one| &mut one.at_us),
             now.lease.as_mut().map(|one| &mut one.at_us),
             now.care.as_mut().map(|one| &mut one.at_us),
+            now.air.as_mut().map(|one| &mut one.at_us),
             now.room.as_mut().map(|one| &mut one.looked_us),
         ] {
             at_us.map(|at_us| std::mem::take(at_us));

@@ -234,6 +234,8 @@ pub const ACTIONS: &[&str] = &["tasks/run", "voice/say"];
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
 pub const NOT_OFFERED: &[&str] = &[
+    // Which asks the lamp's own work has, for the part that takes them up again: a program has the ends of its own.
+    "act/holds/tasks",
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
     // Declared for a part that isn't made yet: nothing on the lamp says it, and no released program knows it.
