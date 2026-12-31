@@ -111,7 +111,14 @@ pub fn people(
         .collect();
     (FIELDS.iter())
         .map(|(fact, field)| {
-            let each = |all: &[Value]| all.iter().map(|one| one[*field].clone()).collect::<Value>();
+            // Of nobody in view, or of those whom nobody knows, nothing is said: that isn't "the same by both".
+            let each = |all: &[Value]| {
+                let each: Vec<Value> = all.iter().map(|one| one[*field].clone()).collect();
+                match each.iter().all(Value::is_null) {
+                    true => Value::Null,
+                    false => Value::Array(each),
+                }
+            };
             (*fact, each(&topic), each(&world))
         })
         .collect()
@@ -176,6 +183,18 @@ mod tests {
                 .map(|(fact, ..)| *fact)
                 .collect();
             assert_eq!(parted, differs);
+        }
+    }
+
+    /// In an empty room, and with somebody neither knows, nothing is held: the count stays at 0.
+    #[test]
+    fn of_nobody_nothing_is_held() {
+        for all in [vec![], vec![(None, None)]] {
+            let held = people(&all);
+            assert!(
+                held.iter()
+                    .all(|(_, own, world)| own.is_null() && world.is_null())
+            );
         }
     }
 
