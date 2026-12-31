@@ -73,9 +73,16 @@ impl CannotListen {
     }
 }
 
+fn is_nothing(now: &crate::WorldNow) -> bool {
+    *now == crate::WorldNow::default()
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
+    /// What else parts of the lamp say of how things stand now, and who has fallen silent (contract 0.590).
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub now: crate::WorldNow,
     /// Whether it can make out sounds in the room now. Absent while nobody says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listening: Option<Listening>,
@@ -424,6 +431,7 @@ pub struct PatNow {
 
 impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
+        self.now.check()?;
         if self
             .arm_seat
             .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)

@@ -1,0 +1,184 @@
+//! What parts of the lamp say of how things stand now, as they said it, and who has fallen silent (`signals.now`, contract 0.590). Judged nowhere here: a
+//! word holds as long as its own topic promises, and who is silent the bus says.
+use pai_bus::Notice;
+use pai_msgs::head_settle::{ASKED_RADIANS, Head, head_by};
+use pai_msgs::{
+    ActHolds, ActNow, BodyLease, GateMaySay, HeadSent, HearingWord, JointState, Moving, Online,
+    Pause, RelayNear, SaidAt, VoiceCare, VoiceSaying, WorldNow,
+};
+use std::collections::{BTreeSet, VecDeque};
+
+#[derive(Debug, Default)]
+pub(crate) struct NowSaid {
+    now: WorldNow,
+    /// The topics with no program there that writes them, and those with nothing for longer than was promised.
+    gone: BTreeSet<&'static str>,
+    late: BTreeSet<&'static str>,
+    may_say_at: u64,
+    relay_at: u64,
+    /// Where the joints stood within the last second.
+    second: VecDeque<(u64, Vec<f64>)>,
+}
+
+/// One newer goes on what was so, from when it was.
+fn so(was: Option<Moving>, moves: bool, at_us: u64) -> Option<Moving> {
+    let goes_on = was.filter(|was| was.moves == moves);
+    goes_on.or(Some(Moving {
+        moves,
+        since_us: at_us,
+    }))
+}
+
+fn keeps<T>(list: &mut Vec<T>, one: T) {
+    list.push(one);
+    if list.len() > WorldNow::PIECES_KEPT {
+        list.remove(0);
+    }
+}
+
+impl NowSaid {
+    pub(crate) fn online(&mut self, it: Online, at_us: u64) {
+        self.now.online = it.check().is_ok().then_some(SaidAt { at_us, it });
+    }
+
+    pub(crate) fn paused(&mut self, said: Pause) {
+        self.now.paused = Some(said.paused);
+    }
+
+    pub(crate) fn acts(&mut self, it: ActNow, at_us: u64) {
+        if it.check().is_ok() {
+            self.now.acts = Some(SaidAt { at_us, it });
+        }
+    }
+
+    pub(crate) fn tasks_hold(&mut self, said: ActHolds) {
+        self.now.tasks_hold = Some(said);
+    }
+
+    pub(crate) fn lease(&mut self, it: BodyLease, at_us: u64) {
+        if it.check().is_ok() {
+            self.now.lease = Some(SaidAt { at_us, it });
+        }
+    }
+
+    pub(crate) fn may_say(&mut self, said: GateMaySay, at_us: u64) {
+        if said.check().is_ok() {
+            (self.now.may_say, self.may_say_at) = (Some(said), at_us);
+        }
+    }
+
+    pub(crate) fn care(&mut self, said: VoiceCare) {
+        if said.check().is_ok() {
+            self.now.care = Some(said);
+        }
+    }
+
+    pub(crate) fn relay(&mut self, said: RelayNear, at_us: u64) {
+        if said.check().is_ok() {
+            (self.now.relay, self.relay_at) = (Some(said), at_us);
+        }
+    }
+
+    /// One comes twice, the second time with where its sound ended.
+    pub(crate) fn saying(&mut self, mut piece: VoiceSaying) {
+        if piece.check().is_err() {
+            return;
+        }
+        if piece.private_read {
+            piece.words.clear();
+        }
+        let known =
+            (self.now.saying.iter_mut()).find(|known| known.of == piece.of && known.at == piece.at);
+        match known {
+            Some(known) => *known = piece,
+            None => keeps(&mut self.now.saying, piece),
+        }
+    }
+
+    pub(crate) fn word(&mut self, it: HearingWord, at_us: u64) {
+        if it.check().is_ok() {
+            keeps(&mut self.now.words, SaidAt { at_us, it });
+        }
+    }
+
+    pub(crate) fn head_sent(&mut self, at_us: u64, look: Option<u32>) {
+        self.now.head_sent = Some(HeadSent { at_us, look });
+    }
+
+    pub(crate) fn joints(&mut self, said: &JointState, at_us: u64) {
+        const SECOND_US: u64 = 1_000_000;
+        if said.check().is_err() {
+            return;
+        }
+        self.now.head = match head_by(said, true) {
+            Head::Moving => so(self.now.head, true, at_us),
+            Head::Stopped(_) => so(self.now.head, false, at_us),
+            Head::Still(_) | Head::Absent => None,
+        };
+        self.second.retain(|(was_us, was)| {
+            at_us.saturating_sub(*was_us) <= SECOND_US && was.len() == said.position.len()
+        });
+        let elsewhere = |(_, was): &(u64, Vec<f64>)| {
+            let mut each = was.iter().zip(&said.position);
+            each.any(|(was, is)| (is - was).abs() >= ASKED_RADIANS)
+        };
+        self.now.arm = so(self.now.arm, self.second.iter().any(elsewhere), at_us);
+        self.second.push_back((at_us, said.position.clone()));
+    }
+
+    /// What anybody said goes with a forget: the pieces of its answers and what was read of a sound.
+    pub(crate) fn forget(&mut self) {
+        self.now.saying.clear();
+        self.now.words.clear();
+    }
+
+    /// Whether anybody says `topic` still, by the bus's word alone.
+    pub(crate) fn the_bus_says(&mut self, topic: &'static str, notice: Notice) {
+        match notice {
+            Notice::SourceGone => self.gone.insert(topic),
+            Notice::Late => self.late.insert(topic),
+            Notice::SourceBack => self.gone.remove(topic),
+            Notice::OnTime => self.late.remove(topic),
+            _ => return,
+        };
+        if matches!(notice, Notice::SourceGone | Notice::Late) {
+            self.falls_silent(topic);
+        }
+    }
+
+    fn falls_silent(&mut self, topic: &str) {
+        match topic {
+            Online::TOPIC => self.now.online = None,
+            ActNow::TOPIC => self.now.acts = None,
+            BodyLease::TOPIC => self.now.lease = None,
+            GateMaySay::TOPIC => self.now.may_say = None,
+            VoiceCare::TOPIC => self.now.care = None,
+            RelayNear::TOPIC => self.now.relay = None,
+            VoiceSaying::TOPIC => self.now.saying.clear(),
+            JointState::TOPIC => {
+                (self.now.head, self.now.arm) = (None, None);
+                self.second.clear();
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn at(&self, now_us: u64) -> WorldNow {
+        let holds = |at: u64, within: std::time::Duration| {
+            now_us.saturating_sub(at) <= within.as_micros() as u64
+        };
+        let mut now = self.now.clone();
+        now.silent = self
+            .gone
+            .union(&self.late)
+            .map(|topic| (*topic).to_owned())
+            .collect();
+        now.acts.take_if(|one| !holds(one.at_us, ActNow::LASTS));
+        now.lease.take_if(|one| !holds(one.at_us, BodyLease::LASTS));
+        let gate = holds(self.may_say_at, pai_msgs::GateSenses::LASTS);
+        now.may_say.take_if(|_| !gate);
+        let relay = holds(self.relay_at, RelayNear::GOOD_FOR);
+        now.relay.take_if(|_| !relay);
+        now
+    }
+}

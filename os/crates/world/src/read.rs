@@ -5,14 +5,16 @@ use crate::World;
 use crate::contract::{BodyPosture, FocusSeen, GateHold, HearingTurn, LineSeen, MindDecision};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    AccountState, ActProgress, ActRequest, ActTurn, AirState, Bodies, BodyGesture, BodyMotors,
-    BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState,
-    EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
-    HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
-    LightShow, LightSign, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard,
-    RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
-    SoundClasses, SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn,
-    TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
+    AccountState, ActHolds, ActNow, ActProgress, ActRequest, ActTurn, AirState, Bodies,
+    BodyGesture, BodyLease, BodyMotors, BodyNow, CallOpen, CallVerdict, ConsentState,
+    ControlGesture, ControlsState, ExpressionState, EyesLight, Faces, FacesAged, GateMaySay,
+    GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
+    HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, JointState, Light,
+    LightShow, LightSign, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard, Online,
+    Pause, RelayNear, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
+    SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp, StopHeard, SuddenSound,
+    TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState,
+    VoiceCare, VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -95,6 +97,19 @@ pub enum Input {
     Decision,
     /// What a look of the lamp's own found.
     Found,
+    /// The twelve of `signals.now` (contract 0.590).
+    Online,
+    Paused,
+    ActNow,
+    TasksHold,
+    Lease,
+    MaySay,
+    Care,
+    RelayNear,
+    Saying,
+    Word,
+    HeadSent,
+    Joints,
     /// Brain v3: `expression/state`, for what the lamp feels.
     Mood,
     /// Brain v3: `robot/health`.
@@ -161,8 +176,13 @@ pub enum Input {
     LightState,
 }
 
+/// What the work of the lamp has (`ActHolds::topic`).
+const TASKS_HOLD: &str = "act/holds/tasks";
+/// Who sends the head to what the lamp attends to. The bridge writes the same topic, for a computer's aims.
+const TURNS_THE_HEAD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-attention.service", "pai")];
+
 impl Input {
-    pub const ALL: [Input; 68] = [
+    pub const ALL: [Input; 80] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -204,6 +224,18 @@ impl Input {
         Input::Decision,
         // Behind the forgets: one that it doesn't know of is let go.
         Input::Found,
+        Input::Online,
+        Input::Paused,
+        Input::ActNow,
+        Input::TasksHold,
+        Input::Lease,
+        Input::MaySay,
+        Input::Care,
+        Input::RelayNear,
+        Input::Saying,
+        Input::Word,
+        Input::HeadSent,
+        Input::Joints,
         Input::Mood,
         Input::Health,
         Input::GateHold,
@@ -256,6 +288,13 @@ impl Input {
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Found if cfg!(target_os = "linux") => Some(LookFound::WRITERS),
+            Input::ActNow if cfg!(target_os = "linux") => Some(ActNow::WRITERS),
+            Input::Lease if cfg!(target_os = "linux") => Some(BodyLease::WRITERS),
+            Input::MaySay if cfg!(target_os = "linux") => Some(GateMaySay::WRITERS),
+            Input::Care if cfg!(target_os = "linux") => Some(VoiceCare::WRITERS),
+            Input::RelayNear if cfg!(target_os = "linux") => Some(RelayNear::WRITERS),
+            Input::Word if cfg!(target_os = "linux") => Some(HearingWord::WRITERS),
+            Input::HeadSent if cfg!(target_os = "linux") => Some(TURNS_THE_HEAD),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
             Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
@@ -279,6 +318,18 @@ impl Input {
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
             Input::Found => (LookFound::TOPIC, LookFound::TYPE),
+            Input::Online => (Online::TOPIC, Online::TYPE),
+            Input::Paused => (Pause::TOPIC, Pause::TYPE),
+            Input::ActNow => (ActNow::TOPIC, ActNow::TYPE),
+            Input::Lease => (BodyLease::TOPIC, BodyLease::TYPE),
+            Input::MaySay => (GateMaySay::TOPIC, GateMaySay::TYPE),
+            Input::Care => (VoiceCare::TOPIC, VoiceCare::TYPE),
+            Input::RelayNear => (RelayNear::TOPIC, RelayNear::TYPE),
+            Input::Saying => (VoiceSaying::TOPIC, VoiceSaying::TYPE),
+            Input::Word => (HearingWord::TOPIC, HearingWord::TYPE),
+            Input::Joints => (JointState::TOPIC, JointState::TYPE),
+            Input::TasksHold => (TASKS_HOLD, ActHolds::TYPE),
+            Input::HeadSent => (body_command::GAZE_TOPIC, body_command::GAZE_TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
@@ -394,7 +445,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
     // So is the mute, which the gate says each second by the host's clock, on
     // a scene's desk too.
     let at = match input {
-        Input::Gesture | Input::Hand | Input::Motors | Input::Mute => clock.now_us,
+        Input::Gesture | Input::Hand | Input::Motors | Input::Mute | Input::Joints => clock.now_us,
         _ => message.header.at_us,
     };
     // The first state of a voice begun again: the one before it is gone,
@@ -527,7 +578,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         // The body alone says where a hand is, as pai-controls reads it
         // (`touch_runtime::pushed_now`): anyone else's is passed over.
-        Input::Hand | Input::Motors if message.header.source != BODY => {
+        Input::Hand | Input::Motors | Input::Joints if message.header.source != BODY => {
             counts.unreadable += 1;
             return;
         }
@@ -708,6 +759,23 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 return;
             }
         },
+        Input::Online => (message.parse()).map(|v| world.now_said.online(v, at)),
+        Input::Paused => (message.parse()).map(|v| world.now_said.paused(v)),
+        Input::ActNow => (message.parse()).map(|v| world.now_said.acts(v, at)),
+        Input::TasksHold => (message.parse()).map(|v| world.now_said.tasks_hold(v)),
+        Input::Lease => (message.parse()).map(|v| world.now_said.lease(v, at)),
+        Input::MaySay => (message.parse()).map(|v| world.now_said.may_say(v, at)),
+        Input::Care => (message.parse()).map(|v| world.now_said.care(v)),
+        Input::RelayNear => (message.parse()).map(|v| world.now_said.relay(v, at)),
+        Input::Saying => (message.parse()).map(|v| world.now_said.saying(v)),
+        Input::Word => (message.parse()).map(|v| world.now_said.word(v, at)),
+        // Of where the head goes only what it is for: the rest is the body's.
+        Input::HeadSent => message.json().map(|aim| {
+            let look = aim["thing"]["look"].as_u64();
+            let look = look.and_then(|look| u32::try_from(look).ok());
+            world.now_said.head_sent(at, look);
+        }),
+        Input::Joints => (message.parse()).map(|v| world.now_said.joints(&v, at)),
         Input::Found => message.parse::<LookFound>().map(|v| {
             if v.check().is_ok() {
                 world.found(v);
@@ -754,6 +822,9 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
         Input::HearingTurn => world.hearing_gone(),
         Input::Verdict | Input::Talk => world.mind_gone(),
         Input::Work => world.tasks_gone(),
+        // One under way that nobody goes on with is none.
+        Input::SignIn => world.sign_in_gone(),
+        Input::Gesture => world.body_gone(now_us),
         _ => {}
     }
 }
@@ -815,8 +886,12 @@ pub fn look_on(
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new
         // messages were just taken.
-        let gone_now = subscriber
-            .notices()
+        let notices = subscriber.notices();
+        let (topic, _) = input.topic_and_type();
+        for notice in &notices {
+            world.now_said.the_bus_says(topic, *notice);
+        }
+        let gone_now = notices
             .into_iter()
             .rev()
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))

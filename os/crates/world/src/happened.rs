@@ -907,7 +907,7 @@ impl List {
                 self.taken_back.push_back(n);
             }
         }
-        while self.taken_back.len() > WorldHappened::ENTRIES_MOST {
+        while self.taken_back.len() > WorldHappened::ENTRIES_MOST + WorldHappened::FOUND_KEPT {
             self.taken_back.pop_front();
         }
         let mut new = std::mem::take(&mut self.new);

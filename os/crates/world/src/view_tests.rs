@@ -12018,7 +12018,7 @@ fn what_is_taken_back_is_named_and_what_gave_way_is_not() {
     }
     assert_eq!(
         run.world.happened().taken_back.len(),
-        WorldHappened::ENTRIES_MOST
+        WorldHappened::ENTRIES_MOST + WorldHappened::FOUND_KEPT
     );
 }
 
@@ -12201,4 +12201,199 @@ fn what_the_hearing_says_of_a_line_stands_in_its_entry() {
     );
     run.feed(Input::Forgot, "memory", T0 + 3 * S, json!({}));
     assert!(run.world.happened().entries.is_empty());
+}
+
+/// What parts say of how things stand now is in `signals.now` as they said it, for as long as its topic promises (contract 0.590).
+#[test]
+fn what_parts_say_of_now_stands_there_as_they_said_it() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let now = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        view.check().unwrap();
+        view.signals.unwrap().now
+    };
+    assert_eq!(now(&mut run, T0), Default::default());
+    run.feed(Input::Online, "health", T0, json!({"online": false, "from": "voice", "down_for_s": 4}))
+        .feed(Input::Paused, "keeper", T0, json!({"paused": true}))
+        .feed(Input::ActNow, "act", T0, json!({"head": {"now": null, "waiting": []}, "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}}))
+        .feed(Input::TasksHold, "tasks", T0, json!({"asks": [{"id": "a-1", "who": "tasks", "what": "task.poem", "at_us": T0}]}))
+        .feed(Input::Lease, "body", T0, json!({"state": "free", "since_us": T0}))
+        .feed(Input::MaySay, "gate", T0, json!({"may": "all"}))
+        .feed(Input::Care, "voice", T0, json!({"line": "You can call somebody.", "still": true, "at_us": T0}))
+        .feed(Input::RelayNear, "cloud", T0, json!({"read_us": T0}))
+        .feed(Input::HeadSent, "attention", T0, json!({"yaw": 0.1, "thing": {"look": 7}}))
+        .feed(Input::Word, "hear", T0, json!({"word_us": T0, "from_us": T0 - S, "until_us": T0, "words": "stop"}));
+    assert_eq!(run.counts.unreadable, 0);
+    let said = now(&mut run, T0);
+    assert_eq!(said.online.unwrap().it.online, Some(false));
+    assert_eq!(
+        (said.paused, said.tasks_hold.unwrap().asks.len()),
+        (Some(true), 1)
+    );
+    assert!(said.acts.is_some() && said.lease.is_some() && said.relay.is_some());
+    assert!(said.may_say.unwrap().lets(false) && said.care.unwrap().still);
+    assert_eq!(
+        (
+            said.head_sent.unwrap().look,
+            said.words[0].it.words.as_deref()
+        ),
+        (Some(7), Some("stop"))
+    );
+    // The gate's word is good for a moment, and what has the body and the head for three seconds. Nothing said "nothing may be said".
+    let later = now(&mut run, T0 + 2 * S);
+    assert!(later.may_say.is_none() && later.acts.is_some() && later.lease.is_some());
+    let later = now(&mut run, T0 + 4 * S);
+    assert!(later.acts.is_none() && later.lease.is_none());
+    assert!(later.relay.is_some() && later.paused == Some(true) && later.tasks_hold.is_some());
+    // Words go with a forget.
+    run.feed(Input::Forgot, "memory", T0 + 5 * S, json!({}));
+    let after = now(&mut run, T0 + 5 * S);
+    assert!(after.words.is_empty() && after.saying.is_empty());
+}
+
+/// Each piece of what the voice says once, with its end as that is known; none of a private read has its words; and no more than are asked for.
+#[test]
+fn the_pieces_of_what_it_says_stand_there_and_no_private_word() {
+    use pai_msgs::WorldNow;
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let piece =
+        |at: u32, words: &str| json!({"of": "say-1", "at": at, "words": words, "from": at * 100});
+    let saying = |run: &mut Replay| run.world.view(T0, false).signals.unwrap().now.saying;
+    run.feed(Input::Saying, "speak", T0, piece(0, "Good morning."));
+    let mut ended = piece(0, "Good morning.");
+    ended["to"] = json!(90);
+    run.feed(Input::Saying, "speak", T0, ended);
+    let said = saying(&mut run);
+    assert_eq!((said.len(), said[0].to), (1, Some(90)));
+    let mut private = piece(13, "from your bank");
+    private["private_read"] = json!(true);
+    run.feed(Input::Saying, "speak", T0, private);
+    let said = saying(&mut run);
+    assert!(said.len() == 2 && said[1].private_read && said[1].words.is_empty());
+    for n in 0..40u32 {
+        run.feed(Input::Saying, "speak", T0, piece(100 + n, "and"));
+    }
+    let said = saying(&mut run);
+    assert_eq!(
+        (said.len(), said.last().unwrap().at),
+        (WorldNow::PIECES_KEPT, 139)
+    );
+}
+
+/// Whether the head turns and whether the arm moves, each since when, by the body's own word of its joints. A breath is no move, and with no word of
+/// the body's nobody knows.
+#[test]
+fn the_head_and_the_arm_move_or_stand_since() {
+    use pai_bus::Notice;
+    use pai_msgs::{JointState, Moving};
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let joints = |at: f64, speed: f64| json!({"name": ["base_yaw", "head_pitch", "head_roll"], "position": [at, 0.0, 0.0], "velocity": [speed, 0.0, 0.0], "effort": [], "commanded": []});
+    let mut say = |n: u64, at: f64, speed: f64| {
+        run.feed(Input::Joints, "body", T0 + n * 100 * MS, joints(at, speed));
+        let now = run
+            .world
+            .view(T0 + n * 100 * MS, false)
+            .signals
+            .unwrap()
+            .now;
+        (now.head, now.arm)
+    };
+    let stands = |since: u64| {
+        Some(Moving {
+            moves: false,
+            since_us: T0 + since * 100 * MS,
+        })
+    };
+    let moves = |since: u64| {
+        Some(Moving {
+            moves: true,
+            since_us: T0 + since * 100 * MS,
+        })
+    };
+    assert_eq!(say(0, 0.0, 0.0), (stands(0), stands(0)));
+    assert_eq!(say(1, 0.01, 0.0), (stands(0), stands(0)), "it breathes");
+    assert_eq!(say(2, 0.3, 1.0), (moves(2), moves(2)));
+    assert_eq!(say(3, 0.6, 1.0), (moves(2), moves(2)));
+    // The camera stands at once, and the arm once it has stood for a second.
+    assert_eq!(say(4, 0.6, 0.0), (stands(4), moves(2)));
+    assert_eq!(say(14, 0.6, 0.0), (stands(4), stands(14)));
+    run.world
+        .now_said
+        .the_bus_says(JointState::TOPIC, Notice::Late);
+    let now = run.world.view(T0 + 2 * S, false).signals.unwrap().now;
+    assert_eq!(
+        (now.head, now.arm, now.silent),
+        (None, None, vec![JointState::TOPIC.to_owned()])
+    );
+    // Somebody else's joints are none of the lamp's.
+    run.feed(Input::Joints, "bridge", T0 + 3 * S, joints(0.0, 0.0));
+    assert!(
+        run.world
+            .view(T0 + 3 * S, false)
+            .signals
+            .unwrap()
+            .now
+            .head
+            .is_none()
+    );
+}
+
+/// Who is silent the bus says: no program there, or nothing for longer than was promised. Each ends by itself, and one that is both is silent until both
+/// are over. That a source is gone is no "no": its field is missing and its name stands there.
+#[test]
+fn who_has_fallen_silent_is_named() {
+    use pai_bus::Notice;
+    use pai_msgs::{GateMaySay, Online};
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.feed(
+        Input::Online,
+        "health",
+        T0,
+        json!({"online": true, "from": "voice"}),
+    );
+    let now = |run: &mut Replay| run.world.view(T0, false).signals.unwrap().now;
+    assert!(now(&mut run).silent.is_empty());
+    let says = |run: &mut Replay, topic, notice| run.world.now_said.the_bus_says(topic, notice);
+    says(&mut run, Online::TOPIC, Notice::Late);
+    says(&mut run, Online::TOPIC, Notice::SourceGone);
+    says(&mut run, GateMaySay::TOPIC, Notice::SourceGone);
+    let silent = now(&mut run);
+    assert_eq!(silent.silent, [GateMaySay::TOPIC, Online::TOPIC]);
+    assert!(silent.online.is_none());
+    says(&mut run, Online::TOPIC, Notice::SourceBack);
+    assert_eq!(
+        now(&mut run).silent.len(),
+        2,
+        "back, and it has said nothing yet"
+    );
+    says(&mut run, Online::TOPIC, Notice::OnTime);
+    assert_eq!(now(&mut run).silent, [GateMaySay::TOPIC]);
+}
+
+/// A sign-in and a move that were under way as their program went are over: nobody goes on with them (contract 0.590).
+#[test]
+fn a_sign_in_and_a_move_go_with_who_had_them() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.feed(
+        Input::Gesture,
+        "body",
+        T0,
+        json!({"name": "nod", "state": "began", "asked_by": "a-1"}),
+    );
+    let lamp = |run: &mut Replay| run.world.view(T0, false).lamp.unwrap();
+    assert_eq!(lamp(&mut run).doing.len(), 1);
+    crate::read::gone(&mut run.world, Input::Gesture, T0 + S);
+    assert!(lamp(&mut run).doing.is_empty());
+    run.world.sign_in(pai_msgs::TaskSignIn {
+        id: Some(1),
+        ..Default::default()
+    });
+    assert!(lamp(&mut run).sign_in.is_some());
+    crate::read::gone(&mut run.world, Input::SignIn, T0 + S);
+    assert!(lamp(&mut run).sign_in.is_none());
 }

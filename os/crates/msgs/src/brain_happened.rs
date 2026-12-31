@@ -31,7 +31,7 @@ pub struct WorldHappened {
     /// lamp started again and so did the count.
     pub n: u64,
     pub entries: Vec<Happened>,
-    /// The numbers of entries that were told and aren't so any more, the oldest first, the newest [`Self::ENTRIES_MOST`] of them (contract 0.586): what
+    /// The numbers of entries that were told and aren't so any more, the oldest first, the newest of them, as many as the list has places (contract 0.586): what
     /// was forgotten, words that were cut before a sound of them, what stood for a talk until its words came. One that is missing and isn't named here
     /// gave way to newer ones, and is as true as it was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -559,8 +559,8 @@ impl WorldHappened {
         if self.entries.last().is_some_and(|last| last.n > self.n) {
             return invalid("n is the last number given".into());
         }
-        if self.taken_back.len() > Self::ENTRIES_MOST {
-            return invalid(format!("at most {} taken back", Self::ENTRIES_MOST));
+        if self.taken_back.len() > Self::ENTRIES_MOST + Self::FOUND_KEPT {
+            return invalid("at most as many taken back as the list has places".into());
         }
         if (self.taken_back.iter())
             .any(|n| *n > self.n || self.entries.iter().any(|one| one.n == *n))

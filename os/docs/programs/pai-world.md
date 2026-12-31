@@ -26,13 +26,18 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | Topic | Kind | Written by |
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
+| `act/holds/tasks` | – | `pai-tasks` |
+| `act/now` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `act/turns` | event | `pai-act` |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |
+| `body/gaze_command` | kept | `pai-attention` |
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
+| `body/joint_states` | – | `pai-body` |
+| `body/lease` | kept | `pai-body` |
 | `body/motors` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
@@ -50,11 +55,13 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `expression/state` | kept | `pai-expression` |
 | `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
+| `gate/may_say` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `hearing/turn` | kept | `pai-hear` |
+| `hearing/word` | event | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
@@ -74,7 +81,10 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `mind/decision` | event | `pai-mind` |
 | `mind/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
+| `relay/near` | kept | `pai-cloud` |
 | `robot/health` | – | `pai-health` |
+| `robot/online` | – | `pai-health` |
+| `robot/pause` | – | `pai-keeper` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
@@ -89,8 +99,10 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `update/status` | – | `lamp-update` |
+| `voice/care` | – | – |
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
+| `voice/saying` | event | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 

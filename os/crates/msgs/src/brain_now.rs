@@ -1,0 +1,93 @@
+//! `world/state`'s `signals.now` (contract 0.590): what parts of the lamp say of how things stand now that the world had not, each as its part said it, and
+//! which parts have fallen silent. For programs alone: no model is told it and no skill is given it, as nothing of `signals` is.
+use crate::{ActHolds, ActNow, BodyLease, GateMaySay, HearingWord, Invalid, Online, RelayNear};
+use crate::{SaidAt, VoiceCare, VoiceSaying, invalid};
+use serde::{Deserialize, Serialize};
+
+/// Each is absent until it was said, and once nobody says it any more: then its topic is in `silent`, and that it is absent is no "no".
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct WorldNow {
+    /// The topics the world listens to that nobody says any more, by the bus's own word, in the order of the alphabet: no program there that writes it,
+    /// or nothing for twice as long as was promised. Also of one that nobody has said yet. What the world has from such a topic is as old as it is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub silent: Vec<String>,
+    /// Whether the lamp reaches the internet (`robot/online`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online: Option<SaidAt<Online>>,
+    /// Whether it is paused (`robot/pause`): so until it is resumed, whoever is silent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    /// What has the head, the voice and the skills, and what waits for them (`act/now`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acts: Option<SaidAt<ActNow>>,
+    /// The asks that the lamp's work has (`act/holds/tasks`): kept while that part is gone, as the bus keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks_hold: Option<ActHolds>,
+    /// Who has the body (`body/lease`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease: Option<SaidAt<BodyLease>>,
+    /// What the lamp may say (`gate/may_say`). Absent is nothing at all, and never everything. Whoever speaks takes it from the gate itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub may_say: Option<GateMaySay>,
+    /// The voice's care line and its hold (`voice/care`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub care: Option<VoiceCare>,
+    /// The relay's nearer addresses (`relay/near`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<RelayNear>,
+    /// The newest pieces of what the voice says (`voice/saying`), the oldest first, [`Self::PIECES_KEPT`] at most. One of a private read has no words here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saying: Vec<VoiceSaying>,
+    /// The newest readings of a sound that may have been a stop (`hearing/word`), the oldest first, as many at most.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<SaidAt<HearingWord>>,
+    /// Where the head was last sent, and when, by whoever turns it to what the lamp attends to (`body/gaze_command`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_sent: Option<HeadSent>,
+    /// Whether the camera's aim turns, and since when it is so (`body/joint_states`, [`crate::head_settle`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<Moving>,
+    /// Whether the arm moves so that somebody in the room sees it: a joint stands elsewhere than within the last second, by as much as makes a move of the
+    /// head. How it breathes is under that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm: Option<Moving>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadSent {
+    pub at_us: u64,
+    /// The number of the thinking's look it was sent for, where it was for a thing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moving {
+    pub moves: bool,
+    /// Since when it moves, or stands.
+    pub since_us: u64,
+}
+
+impl WorldNow {
+    /// Many more than come between two words of the world: whoever follows `world/state` misses none.
+    pub const PIECES_KEPT: usize = 16;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.silent.windows(2).any(|two| two[0] >= two[1]) {
+            return invalid("now.silent names each topic once, in order".into());
+        }
+        if self.saying.len() > Self::PIECES_KEPT || self.words.len() > Self::PIECES_KEPT {
+            return invalid(format!("now: at most {} pieces", Self::PIECES_KEPT));
+        }
+        if (self.saying.iter()).any(|piece| piece.private_read && !piece.words.is_empty()) {
+            return invalid("now.saying has no word of a private read".into());
+        }
+        (self.online.as_ref()).map_or(Ok(()), |one| one.it.check())?;
+        (self.acts.as_ref()).map_or(Ok(()), |one| one.it.check())?;
+        (self.lease.as_ref()).map_or(Ok(()), |one| one.it.check())?;
+        (self.may_say.as_ref()).map_or(Ok(()), GateMaySay::check)?;
+        (self.care.as_ref()).map_or(Ok(()), VoiceCare::check)?;
+        (self.relay.as_ref()).map_or(Ok(()), RelayNear::check)?;
+        (self.words.iter()).try_for_each(|word| word.it.check())
+    }
+}

@@ -10,6 +10,7 @@ mod happened;
 mod here;
 pub mod known;
 mod listening;
+mod now_said;
 mod open_line;
 pub mod read;
 pub mod replay;
@@ -158,6 +159,8 @@ pub struct World {
     open_lines: open_line::OpenLines,
     /// The mouths the eyes saw, and who said each of the newest lines by them.
     mouths: speaker::Mouths,
+    /// What parts of the lamp say of how things stand now, and who is silent (contract 0.590).
+    pub(crate) now_said: now_said::NowSaid,
     /// Which start of the hearing said the newest turn.
     hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.

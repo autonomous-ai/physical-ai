@@ -1980,6 +1980,11 @@ impl World {
         self.grown.sign_in = Some(said).filter(|said| said.id.is_some());
     }
 
+    /// Who had a sign-in under way is gone.
+    pub fn sign_in_gone(&mut self) {
+        self.grown.sign_in = None;
+    }
+
     /// `schedule/next`, from `pai-schedule`: every second.
     pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
         self.grown.timers = Some((at_us, said));
@@ -2304,6 +2309,7 @@ impl World {
     /// The moment for the programs that act, its open line with who the eyes see saying it.
     fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
+        signals.now = self.now_said.at(now_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.listening = self.grown.ears.at(now_us);
@@ -2470,6 +2476,7 @@ impl World {
         self.signals.forget(told_us);
         self.grown.happened.knows(told_us);
         self.grown.happened.finds_forgotten(told_us);
+        self.now_said.forget();
     }
 
     /// A look of the lamp's own found something.
@@ -2559,6 +2566,11 @@ impl World {
     /// `pai-act` began again.
     pub fn acts_gone(&mut self) {
         self.grown.under_way.acts_gone();
+    }
+
+    /// The body is gone, in the middle of a move or not.
+    pub fn body_gone(&mut self, at_us: u64) {
+        self.grown.under_way.body_gone(at_us);
     }
 
     /// `mind/decision`: what the talk made of a line.

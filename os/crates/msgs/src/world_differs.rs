@@ -213,7 +213,7 @@ const LEFT_OUT: [(&str, &str); 7] = [
         "something that happens: it comes as an event, or as a line, and begins a thought itself",
     ),
     (
-        "doing last passed waiting sign lamp_last_spoke_kind talk looking keeps mind focus tasks_running",
+        "doing last passed waiting sign lamp_last_spoke_kind talk looking keeps mind focus tasks_running now",
         "the lamp's own doing: its end is told as an outcome, and work stands under `tasks`",
     ),
     (
