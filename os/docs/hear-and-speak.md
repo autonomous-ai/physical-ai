@@ -270,7 +270,7 @@ what is heard (the [list](programs/pai-sound.md)).
 
 - **The amplifier is off while only silence is written** (#13268), on a board that can switch it, which is Hardware V2: it hisses
   while it is on, and the card's clock never stops. After two seconds of silence with no sound in hand it is off, so also while the lamp sleeps or the
-  slide is closed. The first sound switches it on and waits 50 ms, the amplifier's turn-on time; nothing of it is lost, and
+  slide is closed. The first sound switches it on and waits 80 ms, the amplifier's turn-on time as measured on a lamp; nothing of it is lost, and
   `speaker/played` tells the time it really sounds. It begins switched on: after a power-on its first switch-on takes the USB sound
   board away for a second, and so not at the first word. `lamp-amp-auto.service` holds the line until `pai-sound` starts and again
   once it stops, and names it in `/run/pai-amp-mute-line` (`PAI_AMP_MUTE_LINE`). Without that file no line is touched
