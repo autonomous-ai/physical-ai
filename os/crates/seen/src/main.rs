@@ -864,13 +864,17 @@ fn main() {
 }
 
 #[cfg(test)]
+mod test_root;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_root::test_root;
 
     /// The world's number for a face comes from `world/state`, as the world says it, and nothing of it is needed but that.
     #[test]
     fn whose_a_face_is_is_read_from_the_world() {
-        let root = std::env::temp_dir().join(format!("seen-w-{}", std::process::id()));
+        let root = test_root().join(format!("seen-w-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let mut inputs = Inputs::subscribe(&bus).unwrap();
@@ -890,7 +894,7 @@ mod tests {
 
     /// Whose `f1` is by a world that says so `age_us` ago, read now and asked `later_us` after.
     fn whose_f1(name: &str, age_us: u64, later_us: u64) -> Option<String> {
-        let root = std::env::temp_dir().join(format!("seen-{name}-{}", std::process::id()));
+        let root = test_root().join(format!("seen-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let mut inputs = Inputs::subscribe(&bus).unwrap();
@@ -924,7 +928,7 @@ mod tests {
     /// Two hundred large ones while this program is at something else: the newest is read, and the world has none to drop.
     #[test]
     fn many_large_words_of_the_world_at_once_leave_the_newest() {
-        let root = std::env::temp_dir().join(format!("seen-many-{}", std::process::id()));
+        let root = test_root().join(format!("seen-many-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let mut inputs = Inputs::subscribe(&bus).unwrap();
@@ -991,7 +995,7 @@ mod tests {
     #[test]
     fn the_opt_in_is_said_on_the_bus_as_it_is_given_and_taken_back() {
         use pai_msgs::{Consent, ConsentFollow, ConsentState, SeenOptIn};
-        let root = std::env::temp_dir().join(format!("seen-serve-opt-{}", std::process::id()));
+        let root = test_root().join(format!("seen-serve-opt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (bus_root, state) = (root.join("bus"), root.join("state"));
         std::fs::create_dir_all(&state).unwrap();
