@@ -20,6 +20,7 @@
     return from.split(" + ").map(one => {
       const also = one[0] === "~", name = also ? one.slice(1) : one;
       if (/^(ours|our (own )?(words|pages?)|pages?(\/.*)?|.*\.md|pai-\w+, its page|the (lamp's )?clock)$/.test(name)) return { is: "ours", text: name === "ours" ? "our own words" : name };
+      if (name === "ours, or a page not found in it") return { is: "unknown", text: name };
       if (/^(world\/)?state(\.|$)/.test(name)) return { is: "world", text: name.replace(/^(world\/)?state/, "world/state") };
       return { is: "not", text: name, also };
     });
@@ -30,6 +31,7 @@
   // all the messages, or of the newest alone where it has no more letters than that: then the table tells of those before it.
   function told(from, messages) {
     if (!Array.isArray(from) || !from.length) return null;
+    if (from.some(one => one.from === "not said")) return null;     // a question that isn't put together piece by piece yet (0.603): the table tells
     const all = messages.reduce((n, m) => n + m.letters, 0), newest = messages.length ? messages[messages.length - 1].letters : 0;
     const sum = from.reduce((n, one) => n + (one.letters || 0), 0), start = sum > newest + messages.length ? 0 : all - newest, spans = [];
     let at = start;
