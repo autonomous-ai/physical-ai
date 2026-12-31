@@ -886,13 +886,10 @@ fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
     let named = |field: &str| body[field].as_str().map(str::to_owned);
     match missed.topic.as_str() {
         HearingLine::TOPIC => {
-            let kind = pai_msgs::WorldEventKind::Heard;
-            if named("line").is_some_and(|line| world.tells(kind, &line)) {
-                return Ok(());
-            }
             let mut seen: LineSeen = serde_json::from_value(body.clone())?;
             let mut line: HearingLine = serde_json::from_value(body)?;
-            if line.check().is_ok() {
+            // Its better words come under the same name: only what says nothing else is known.
+            if line.check().is_ok() && !world.tells_line(&line.line, line.words.as_deref()) {
                 world.seen_said(&mut line, at);
                 seen.faced = line.faced;
                 world.hearing_line(&seen, at);
@@ -903,6 +900,18 @@ fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
             let kind = pai_msgs::WorldEventKind::Said;
             if !named("ask").is_some_and(|ask| world.tells(kind, &ask)) {
                 world.line(&serde_json::from_value(body)?, at);
+            }
+        }
+        CallVerdict::TOPIC => {
+            let verdict: CallVerdict = serde_json::from_value(body)?;
+            if verdict.check().is_ok() {
+                world.verdict(&verdict, at);
+            }
+        }
+        MindDecision::TOPIC => {
+            let decision: MindDecision = serde_json::from_value(body)?;
+            if decision.check().is_ok() {
+                world.decision(&decision);
             }
         }
         _ => {
