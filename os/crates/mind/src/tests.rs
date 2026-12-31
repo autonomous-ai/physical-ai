@@ -2553,7 +2553,8 @@ fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
             "people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago \
              lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq",
         ),
-        ("", "WorldView", "air_unavailable hold watching_s"),
+        ("", "WorldView", "air_unavailable watching_s"),
+        ("hold", "WorldHold", "scope why"),
         (
             "people",
             "WorldPerson",
@@ -2565,11 +2566,8 @@ fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
             "WorldHeard",
             "laughed_ms_ago music_playing_s music_stopped_ms_ago music_style_guess_best_first spoke_ms_ago called_ms_ago",
         ),
-        (
-            "seen",
-            "WorldSeen",
-            "raised_hand_ms_ago face_ms_ago face_at",
-        ),
+        ("seen", "WorldSeen", "raised_hand_ms_ago face_ms_ago"),
+        ("seen/face_at", "WorldPlace", "x y"),
         ("focus", "WorldFocus", "track why"),
         // How the dust stands to its mark is told in words of its own ([`now::air_for_model`]).
         (
@@ -2577,11 +2575,18 @@ fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
             "WorldAir",
             "feel co2_ppm pm2_5_ug_m3 dust inside_warm_lamp_base_celsius inside_warm_lamp_base_humidity_percent",
         ),
-        ("self", "WorldSelf", "passed waiting"),
+        ("self", "WorldSelf", ""),
+        (
+            "self/passed",
+            "LastAct",
+            "ask cause act outcome why by by_ask heard",
+        ),
+        ("self/waiting", "Waiting", "kind since_us"),
         ("self/mood", "Mood", "energy warmth"),
     ];
     // Those that hold others: what is in them is looked at by itself.
-    let holds = "state people here lamp air focus heard seen mood";
+    let holds = "state people here lamp air focus heard seen mood hold face_at passed waiting";
+    let lists = ["people", "hold", "self/passed", "self/waiting"];
     let sources = [
         include_str!("../../msgs/src/world.rs"),
         include_str!("../../msgs/src/brain_world.rs"),
@@ -2600,20 +2605,21 @@ fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
             .collect();
         for field in &fields {
             let mut world = json!({ *field: "it is told" });
-            if place == "people" {
+            if lists.contains(&place) {
                 world = json!([world]);
             }
             for above in place.rsplit('/').filter(|above| !above.is_empty()) {
                 world = json!({ above: world });
             }
             let reaches = told_world(&world).to_string().contains("it is told");
-            if reaches != told.split(' ').any(|one| one == *field) {
+            if reaches != told.split_whitespace().any(|one| one == *field) {
                 wrong.push(format!("{name}.{field}"));
             }
         }
         let gone = |one: &&str| !fields.contains(one);
         wrong.extend(
-            (told.split(' ').filter(gone)).map(|one| format!("{name}.{one}, which is no more")),
+            (told.split_whitespace().filter(gone))
+                .map(|one| format!("{name}.{one}, which is no more")),
         );
     }
     assert_eq!(
