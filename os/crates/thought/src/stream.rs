@@ -4243,7 +4243,7 @@ impl Stream {
     ///
     /// It stands until it is said or what it was picked for is over, and is asked about no more till then. Whether it is over a fact says, or its maker's
     /// numbers ([`Fit::is_told_by_the_world`]): the air is as stale for whoever comes next, and with somebody gone nobody has sat for an hour. It was let go as they
-    /// went and picked anew a minute later: 60 times of 114 on 31 December (#13392). One told in words alone nothing says that of, so it is over as they go.
+    /// went and picked anew a minute later: 60 times of 114 on 31 December (#13392). One told in words alone nothing says that of, so it is over as they go, and with any word to the lamp or of the lamp's (Quiet 2).
     fn skill_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
         let quiet = self.saying.is_empty()
             && Self::is_answered(view)
@@ -4256,10 +4256,14 @@ impl Stream {
             let theirs = Self::is_theirs(&kept.to, view);
             let went = view.nobody_here && kept.there;
             let room = quiet && (kept.stepped || self.only_waited);
-            // The air is no better for somebody having asked the time, nor for what the lamp has said meanwhile: only a stop, a mute or a "wait" ends it. Any word did,
+            // The air is no better for somebody having asked the time, nor for what the lamp has said meanwhile: only a stop, a mute or a "wait" ends it, but one told in words alone, whose moment may be over. Any word did,
             // and of 114 let go on 31 December 54 were so, each picked anew (tests-9674 on #13392).
             let hushed = self.hushed.filter(|over| kept.chosen_us < over.at_us);
-            let why = (hushed.map(|over| over.why))
+            let words = match stands {
+                true => hushed.map(|over| over.why),
+                false => self.over_since(kept.chosen_us),
+            };
+            let why = words
                 .or((went && !stands).then_some("they went before there was room for it"))
                 .or((!self.fits_still(&kept.fit, view, now_us)).then_some("it is no longer so"))
                 .or((room && !stands && theirs == Some(false)).then_some("somebody else is there"));
