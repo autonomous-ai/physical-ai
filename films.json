@@ -1,0 +1,20 @@
+{
+ "films": [
+  {
+   "film": "gathers-alone",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ],
+   "somebody": false
+  }
+ ]
+}
