@@ -7,7 +7,7 @@
     KEY=… python3 -B what_never_changes_first.py RECORD --day … --from … --to … --kept                   each question once in its order, a single token as the answer: what the server says it had kept, and the time
     python3 -B what_never_changes_first.py --test
 
-RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the thinking's own model, as they did that day, and nowhere else: this prints numbers and the names of skills.**
+RECORD: the folder with `day.*.jsonl`, of a build that asked in the old order: the other questions are left out, and it says how many. **They are people's words. They go to the thinking's own model, as they did that day, and nowhere else: this prints numbers and the names of skills.**
 
 **The ways**
 - `whole`: word for word as the lamp asked.
@@ -248,6 +248,9 @@ def test():
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, row_)))
         found, strange = asked(folder, 0, float("inf"))
     assert len(found) == 2 and strange == 1
+    # One that was asked in the new order already is told as left out, and not put in order twice.
+    found[0]["skills"] = "- stand-up: a break"
+    assert shorter.cut([one["content"] for one in ask(found[0], "order")]) is None
     everyone = all_of(found)
     assert everyone == "- stand-up: a break\n- sip-of-water: a sip\n- light-out: the lights", everyone
     for one in found:
