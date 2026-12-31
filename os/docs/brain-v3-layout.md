@@ -202,6 +202,7 @@ Given by then, and not in the branch yet:
 | 0.590 | `signals.now` in `world/state`: twelve facts of now it hadn't, and who has fallen silent | Stage |
 | 0.600 | `world/part/<name>`, `parts` in `world/state` and `world/ask`: what the lamp knows in parts, each said when it changes, and all of one moment for whoever reads them | Bus, Stage |
 | 0.601 | `room`: what the lamp knows of the place it stands in, and `look/at` | Look-up |
+| 0.606 | `world/missed`: what was said while `pai-world` was gone, said to it once more | Sounds |
 | 0.608 | `forgot_mark` in `happened`: a `pai-world` begun anew goes on with the world, unless something was forgotten | Stage |
 
 ## The action list

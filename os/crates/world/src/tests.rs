@@ -1374,3 +1374,65 @@ fn a_second_reading_alone_is_no_line() {
     world.line_over(&again(ReadAgain::Better), T0 + 3 * S);
     assert_eq!(words(&mut world), [Some("what is the time".to_owned())]);
 }
+
+/// What was said while this program was gone comes later, and stands in the list as if it had come then: a line of theirs, the lamp's own words and the end of an
+/// act. Told again to the next one, or read by the one before and taken over from it, it stands there once.
+#[test]
+fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
+    use pai_msgs::{ActProgress, Missed, RobotOutcome, WorldEventKind as Kind};
+    let end: RobotOutcome = serde_json::from_value(
+        serde_json::json!({"ask": "s-1", "who": "body", "what": "bob",
+        "outcome": "did", "at_us": T0 + 3 * S, "took_ms": 900}),
+    )
+    .unwrap();
+    let mut words = reply("It is noon.", 1);
+    (words.request, words.ask) = (None, Some("a-1".to_owned()));
+    let said = [
+        (
+            HearingLine::TOPIC,
+            T0 + S,
+            serde_json::to_value(heard("what time is it", true, 7)),
+        ),
+        (SaidLine::TOPIC, T0 + 2 * S, serde_json::to_value(words)),
+        (
+            ActProgress::TOPIC,
+            T0 + 3 * S,
+            serde_json::to_value(ActProgress::of(&end).unwrap()),
+        ),
+    ];
+    let mut world = World::new();
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    for again in [false, true] {
+        for (topic, at_us, body) in &said {
+            let missed = Missed {
+                topic: (*topic).to_owned(),
+                at_us: *at_us,
+                body: body.as_ref().unwrap().clone(),
+            };
+            let missed = serde_json::to_value(missed).unwrap();
+            let missed = message(Missed::TOPIC, Missed::TYPE, T0 + 9 * S, missed);
+            let mut counts = Counts::default();
+            feed(&mut world, Input::Missed, &missed, clock, &mut counts);
+            assert_eq!(counts.received, 1, "{topic}");
+        }
+        let list = world.happened();
+        let told: Vec<_> = (list.entries.iter())
+            .map(|told| {
+                (
+                    told.kind,
+                    told.r#ref.as_deref().unwrap_or_default(),
+                    told.at_us,
+                )
+            })
+            .collect();
+        let wanted = [
+            (Kind::Heard, "l-7", T0 + S),
+            (Kind::Said, "a-1", T0 + 2 * S),
+            (Kind::Outcome, "s-1", T0 + 3 * S),
+        ];
+        assert_eq!(told, wanted, "told again: {again}");
+    }
+}
