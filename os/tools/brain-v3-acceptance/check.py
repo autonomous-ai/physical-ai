@@ -4792,7 +4792,8 @@ def talk_over(messages, report, gone):
         report.check(behind is not None and still is not None, "goes-on", "and the story went on behind it" if behind and still else "the story never went on")
     end = story[-1]["end_us"] if story else 0
     late = end - stops[0].at_us
-    report.check(bool(story) and late <= STOP_WITHIN_US, "stop-holds", f"quiet {late / 1000:.0f} ms behind the stop" if story else "there was no story to stop")
+    report.check(bool(story) and 0 < late <= STOP_WITHIN_US, "stop-holds", "there was no story to stop" if not story else
+                 f"quiet {late / 1000:.0f} ms behind the stop" if late > 0 else f"the story was over {-late / 1000:.0f} ms before the stop: nothing is shown")
 
 
 NO_ROOM = "green umbrella"   # the remark of thought-no-room
