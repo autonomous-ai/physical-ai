@@ -29,8 +29,15 @@ def folder(path,keep):
     yield from heapq.merge(*map(one,keep),key=lambda m:m[0])
 def messages(path,keep=KEEP):
     """A verdict can come without a line (two in an hour of 30 Dec, core-loop-m2, 8205345849): it belongs to none, and is passed over."""
+    seen=set()
     for m in (folder if os.path.isdir(path) else every)(path,keep):
+        seen.add(m[1])
         if m[1] not in ('call/verdict','hearing/line') or m[2].get('line'): yield m
+    # a list's own bus file leaves some topics out that the lamp's files beside it have: then a count of them is no nought
+    beside=os.path.join(os.path.dirname(path),'lamp')
+    if not os.path.isdir(path) and keep is not KEEP and os.path.isdir(beside):
+        for t in keep:
+            if t not in seen and any(os.path.exists(os.path.join(beside,t.replace('/','_')+'.jsonl'+e)) for e in ('','.gz','.xz')): print('NOT IN THIS FILE, so not counted:',t,'(it lies in the lamp folder beside it)',file=sys.stderr)
 def every(path,keep):
     if not os.path.exists(path): path=next((path+e for e in ('.gz','.xz') if os.path.exists(path+e)),path)
     f=unpacked(path); want=tuple('"topic":"%s"'%k for k in keep); D=json.JSONDecoder()
