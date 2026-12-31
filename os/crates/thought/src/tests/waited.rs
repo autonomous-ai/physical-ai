@@ -2397,6 +2397,161 @@ async fn a_warning_that_waits_for_room_gives_way_to_no_remark() {
     }
 }
 
+/// A pan burns and a child climbs on the sill, both within one story of the lamp's: the newer is asked for first and the other behind it, not beside it. Whichever a look no longer finds isn't said, and of one
+/// danger, cut short in one of the two, only one is kept. Muted, none is.
+#[tokio::test]
+async fn a_warning_of_another_danger_waits_its_turn() {
+    let ask = |id: &str, at_s: u64, hurts: &str| pai_msgs::ActRequest {
+        id: id.into(),
+        at_us: at_s * 1_000_000,
+        action: crate::record::Action {
+            kind: Kind::Talk,
+            what: format!("say {id}"),
+            answers: None,
+            args: (!hurts.is_empty())
+                .then(|| (pai_msgs::MindTalk::HURTS.to_owned(), json!(hurts)))
+                .into_iter()
+                .collect(),
+        },
+        ..skill_act()
+    };
+    let (pan, sill) = ("a pan burns.", "a child falls.");
+    let safe = |of: &str| Fresh {
+        safe: vec![of.to_owned()],
+        ..Fresh::default()
+    };
+    let muted = || {
+        let mut fresh = Fresh::default();
+        fresh.is_hushed(75_000_000, crate::stream::MUTED);
+        fresh
+    };
+    for (what, kept, then, said) in [
+        (
+            "two dangers",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "the older comes back last",
+            vec![("2-0", 64, sill), ("1-0", 63, pan)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "a remark behind both",
+            vec![("1-0", 63, pan), ("2-0", 64, sill), ("3-0", 65, "")],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "one danger twice",
+            vec![("1-0", 63, pan), ("2-0", 64, "a pan bu")],
+            Fresh::default(),
+            vec!["2-0"],
+        ),
+        (
+            "and once more",
+            vec![("1-0", 63, pan), ("2-0", 64, sill), ("3-0", 65, pan)],
+            Fresh::default(),
+            vec!["3-0", "2-0"],
+        ),
+        (
+            "the older is over",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            safe(pan),
+            vec!["2-0"],
+        ),
+        (
+            "the newer is over",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            safe(sill),
+            vec!["1-0"],
+        ),
+        (
+            "the newer comes back each time",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "its voice is gone, and no end ever comes",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "muted",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            muted(),
+            vec![],
+        ),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        for (id, at_s, hurts) in kept {
+            stream.keeps_for_room(ask(id, at_s, hurts));
+        }
+        let _ = picked(
+            &mut stream,
+            70_000_000,
+            &stale(true, "stuffy"),
+            Fresh::default(),
+        )
+        .await;
+        // The next thought is told of each that waits, in their order, or it would wish the second once more.
+        if what == "two dangers" {
+            let told = json!(model.asked().pop().unwrap().messages).to_string();
+            let at = |id: &str| told.find(&format!("say {id}")).expect(id);
+            assert!(at("2-0") < at("1-0"), "{told}");
+        }
+        let (mut asked, mut then) = (Vec::<String>::new(), Some(then));
+        for at_s in 0..40_u64 {
+            let mut fresh = then.take().unwrap_or_default();
+            let now = |at_s: u64| (90 + at_s) * 1_000_000;
+            // Its voice has each for some seconds, and until then nothing else is asked for.
+            let ends = at_s % 8 == 7;
+            if let Some(id) = asked
+                .last()
+                .filter(|_| ends && what != "its voice is gone, and no end ever comes")
+            {
+                let comes_back = what == "the newer comes back each time" && id.starts_with("2-0");
+                fresh.unsaid.extend(comes_back.then(|| id.clone()));
+                fresh.did.push(Did {
+                    at_us: now(at_s),
+                    ask: id.clone(),
+                    what: "talk".into(),
+                    went: if comes_back { "dropped, held" } else { "did" }.into(),
+                });
+            }
+            let view = View {
+                voice: Some((
+                    now(at_s),
+                    asked
+                        .last()
+                        .filter(|_| !ends)
+                        .cloned()
+                        .into_iter()
+                        .collect(),
+                )),
+                ..stale(false, "stuffy")
+            };
+            let before = asked.len();
+            for out in stream.poll(now(at_s), &view, fresh) {
+                if let Out::Say(say) = out {
+                    asked.push(say.id.clone());
+                }
+            }
+            assert!(asked.len() - before <= 1, "{what}: {asked:?}");
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+        let of: Vec<_> = (asked.iter())
+            .filter_map(|id| Some(id.split_once("-again")?.0))
+            .collect();
+        assert_eq!(of, said, "{what}: {asked:?}");
+    }
+}
+
 /// A look sees that somebody is about to be hurt: a thought begins by that before anything else, writes its actions first and is told it word for word. Seen once more at the same place it begins none.
 #[tokio::test]
 async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {
@@ -2427,4 +2582,71 @@ async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {
     again.hurts(&hurt(40_000_000, false));
     let began = thoughts_in(&mut stream, &model, (40, 5), &empty, false, again).await;
     assert_eq!(began, 0);
+}
+
+/// Glass lies on the floor, and a shelf comes down before a thought has been told of the glass. What that thought says brings both along, the newer first, as it may be about either. Does a look no longer find
+/// one of them, the warning goes on with the other; with none of them left it is over. Are they too long for a talk, the older goes as a whole.
+#[tokio::test]
+async fn a_warning_brings_along_each_danger_its_thought_was_told_of() {
+    let hurt = |at_us: u64, next: &str| crate::describe::Hurt {
+        at_us,
+        next: next.into(),
+        who: "whoever stands there".into(),
+        anew: true,
+    };
+    let (glass, shelf) = (hurt(800_000, "a bare foot"), hurt(900_000, "it falls"));
+    // As long as a look may say it, in both of its halves: it fits a talk by itself, and not beside another.
+    let words = "Ổ ấm đổ ở kệ. ".repeat(30);
+    let long = crate::describe::Hurt {
+        who: words.clone(),
+        ..hurt(700_000, &words)
+    };
+    let both = format!("{}\n{}", shelf.told(), glass.told());
+    for (what, dangers, gone, left) in [
+        ("both", vec![&glass, &shelf], vec![], Some(both.clone())),
+        (
+            "the shelf holds",
+            vec![&glass, &shelf],
+            vec![&shelf],
+            Some(glass.told()),
+        ),
+        (
+            "the glass is swept up",
+            vec![&glass, &shelf],
+            vec![&glass],
+            Some(shelf.told()),
+        ),
+        (
+            "both are over",
+            vec![&glass, &shelf],
+            vec![&glass, &shelf],
+            None,
+        ),
+        ("too long", vec![&long, &shelf], vec![], Some(shelf.told())),
+    ] {
+        let mut turns = vec![Turn::says(&[WONDERS])];
+        turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+        let mut stream = Stream::new(Scripted::new(turns), "opening".into());
+        let mut fresh = Fresh::default();
+        for danger in &dangers {
+            fresh.hurts(danger);
+        }
+        stream.poll(1_000_000, &among(true), fresh);
+        until_said(&mut stream, 2_000_000, &among(true)).await;
+        let mut unsaid = no_room("1-0");
+        unsaid.unsaid = std::mem::take(&mut unsaid.no_room);
+        stream.poll(3_000_000, &among(true), unsaid);
+        let safe = Fresh {
+            safe: gone.iter().map(|danger| danger.told()).collect(),
+            ..Fresh::default()
+        };
+        stream.poll(6_000_000, &among(false), safe);
+        let mut asked = Vec::new();
+        for at_s in [8, 20, 30, 50] {
+            asked.extend(goes_on(&mut stream, at_s, &among(false)).await);
+        }
+        let again = asked.iter().find(|ask| ask.id.starts_with("1-0-again"));
+        let brings = again.map(|ask| ask.action.args[pai_msgs::MindTalk::HURTS].as_str().unwrap());
+        assert_eq!(brings, left.as_deref(), "{what}: {asked:?}");
+    }
 }

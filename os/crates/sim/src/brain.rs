@@ -615,6 +615,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 30] = [
         "no",
     ),
     (
+        include_str!("../../mind/src/that_danger.md"),
+        "Is the lamp telling somebody of that same danger",
+        "no",
+    ),
+    (
         include_str!("../../mind/src/answers.md"),
         "Decide whether that is their answer to you",
         "no",
