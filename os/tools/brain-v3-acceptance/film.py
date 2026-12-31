@@ -221,8 +221,8 @@ def test():
     turns = script(answers)
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 31.0, 1200), (FIRST, None, 1000), (STEP, 31.0, 1000)], turns[:3]
     assert script([{**answers[1], "asked": True}])[0]["from_s"] == 30.1
-    told = script([{"by": "look", "at": 5, "text": "changed: yes\nhurt: badly"}, {"by": "look", "at": 6, "when": "The older one was taken", "text": "changed: yes\nhurt: not at all"}])
-    assert [turn.get("when") for turn in told[:2]] == ["The older one was taken", None] and told[0]["from_s"] == 26, told[:2]
+    twice = script([{"by": "look", "at": 5, "text": "changed: yes\nhurt: badly"}, {"by": "look", "at": 6, "when": "The older one was taken", "text": "changed: yes\nhurt: not at all"}])
+    assert [turn.get("when") for turn in twice[:2]] == ["The older one was taken", None] and twice[0]["from_s"] == 26, twice[:2]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
     assert [(one["from"], one["until"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, 7.0, "came"), (7.0, 15.0, "left"), (15.0, 21.0, "came"), (21.0, None, "left")] and moments_of("not written yet") == []
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
