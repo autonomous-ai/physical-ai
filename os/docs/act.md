@@ -27,7 +27,7 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     Their files stay in place. The lamp leaves those names out of `act/library` and declines a direct request
     with `unknown_act`, even for a local copy. To return a cleared dance, remove its entry and rebuild.
   - **The dances.** When someone asks for a dance, the talk chooses from the available `dance_` and `music_`
-    acts. These include `dance_529`, `dance_long` (three dances in a row) and all eight music dances.
+    acts. These include `dance_529`, `dance_long` (three dances in one, drawn with their light) and all eight music dances.
     A dance played to its end completes the app's Try page ([cloud.md](cloud.md)). The dance acts replaced
     the separate dance skill.
   - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
