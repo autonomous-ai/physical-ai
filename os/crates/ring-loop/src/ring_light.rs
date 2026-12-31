@@ -432,6 +432,12 @@ impl RingLight {
         ))
     }
 
+    /// With `voice/level` read from `voice`: for a test, as `show` is in [`RingLight::reading`].
+    pub fn with_voice(mut self, voice: Subscriber) -> Self {
+        self.voice = Some(voice);
+        self
+    }
+
     /// Write the person's light where it is kept, when it is not what was
     /// last written there and a second has gone since the last write: the
     /// last change of a burst is written a second after the one before.
@@ -978,10 +984,9 @@ pub(crate) mod rig {
     pub fn ring(root: &Path, keep: Option<&Path>) -> io::Result<(RingLight, Lit)> {
         let bus = Bus::new(root)?;
         let show = bus.subscribe_typed(LightShow::TOPIC, SOURCE, LightShow::TYPE)?;
-        let (mut ring, begins) = RingLight::reading(root, keep, Some(show))?;
+        let (ring, begins) = RingLight::reading(root, keep, Some(show))?;
         let voice = bus.subscribe_typed(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE)?;
-        ring.voice = Some(voice);
-        Ok((ring, begins))
+        Ok((ring.with_voice(voice), begins))
     }
 
     impl Deref for Rig {
