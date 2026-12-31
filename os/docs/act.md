@@ -27,12 +27,20 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     Their files stay in place. The lamp leaves those names out of `act/library` and declines a direct request
     with `unknown_act`, even for a local copy. To return a cleared dance, remove its entry and rebuild.
   - **The dances.** When someone asks for a dance, the talk chooses from the available `dance_` and `music_`
-    acts. These include `dance_529`, `dance_long` (three dances in a row) and all eight music dances.
+    acts. These include `dance_529`, `dance_long` (three dances in one, drawn with their light) and all eight music dances.
     A dance played to its end completes the app's Try page ([cloud.md](cloud.md)). The dance acts replaced
     the separate dance skill.
   - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
     corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
     the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
+    `Flow.play(robot, face="smile")` makes the ring an eye over those paints: it looks where the head is about to go, blinks as
+    the head turns quickly, and its lids follow the head up and down. The faces are `open`, `smile`, `tease`, `puzzled`, `shy`
+    and `heavy`; without one the ring shows the paints alone. `weave` makes a slow body of each joint's own long curves, one on
+    its way while another turns.
+  - **At rest:** `small_stretch`, `look_lazily`, `look_over_desk` and `follow_something` are slow, gentle acts of 16 to 17 s,
+    each to one side or the other by chance. They bring no light: nobody asked for them,
+    so the ring stays as somebody set it. Their lines say what they show, a lamp busy by itself, and the mind picks
+    them by those lines as it does any act. `scanning`'s says that it searches the room for something.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
@@ -661,13 +669,14 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
 
 - **The mind can't think:** `world/state`'s `signals.mind` says so, with why (contract 0.152); `pai-world` says `gone`
   there once the mind has said nothing for 3 s. With no `mind` there it isn't known yet, and nothing is asked.
+  Its last ask left unanswered (`unanswered`) isn't that: the stream goes on asking and chooses with the next answer. With a
+  model that stays away while the network is there, the lamp stands until the stream is `asleep`, or the body folds it.
 - **Nobody is there:** `world/state`'s own word: `here.someone` is false, and nobody is heard talking
   (`opening::from_world` reads `Away`). With the camera shut there is no `here`: nobody knows, and the lamp stays as it is, in
   front of whoever shut it. Its `here` is sight and hearing together (contract 0.324). While no fresh one is
   there nobody knows, and nothing is asked: the eyes alone would miss somebody who only speaks. `pai-world`
   is started again every 2 s for as long as it takes; should it never stay up, the lamp stands until the body
-  folds it for a warm arm ([body.md](body.md)). With someone there the lamp stays as it is, so one failed step never folds it
-  in front of them.
+  folds it for a warm arm ([body.md](body.md)). With someone there the lamp stays as it is.
 - **The lamp stands**, by `body/posture`'s own word, nothing plays or waits on the head, and nothing holds it.
 
 - **No person had it stand:** if the last `stand`, still why it stands, has an `asked_by`,
@@ -684,3 +693,11 @@ it in, if one did. One that ends on `act/progress` under an ask that isn't `pai-
 asked in the line that is its `cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
 little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
 lost when `pai-act` starts again.
+
+While that is a `fold` a person asked for, a move of the lamp's own doesn't stand it up again, drawn or by name: a
+nod marked in its words, an act or a look it thinks of itself, a feeling's move, an agent's in work nobody asked for.
+The body isn't asked. The move ends `dropped`, why `person_asked_lower`, and an act ends with it, so whoever asked
+knows. What a person asks for goes, in a line, a touch, the app, their skill or their computer, and stands the lamp as
+before. So does a `stand` its minds choose, who are told whose the fold was. Attention's look at whoever speaks stays
+down too: it comes at the first sound, before anybody knows for whom the words are. A call that is settled as one lifts
+the lamp all the same, by the body itself (contract 0.376). Nothing here goes by a time: it is over when the lamp is up.

@@ -12305,7 +12305,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // is the stand's own head pitch, under the usual floor: never
         // `limits.pitch_floor`, which the app's reach lowers on a lamp
         // whose servo reaches further (the reviewer-lead's P2-1 on #11334).
-        let low_stand = standing.is_some_and(|up| up.pose[0] < Limits::FOLDED.pitch_floor);
+        // Nor has a lamp that stands lower than its whole stand, as a person asks
+        // it to: a move is drawn for a whole one, and at 30 of 100 the team's lamp
+        // sat down twice, its elbow at load 600 (31 Dec, #13331).
+        let low_stand =
+            standing.is_some_and(|up| up.pose[0] < Limits::FOLDED.pitch_floor || stand < 1.0);
         if let Some(up) = standing.filter(|_| low_stand && !arm_rests && (gesturing || lean > 0.0))
         {
             for (index, goal) in arm_goals.iter_mut().enumerate() {

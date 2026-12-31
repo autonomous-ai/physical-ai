@@ -19,18 +19,36 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: pai-speak --config FILE [--key FILE] [--model NAME] [--speed 1.0] [--language FILE] [--voice FILE] [--recordings DIR]... [--kept DIR] [--bus-root DIR] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-speak --config FILE [--key FILE] [--model NAME] [--speed 1.0] [--language FILE] [--voice FILE] [--recordings DIR]... [--notices DIR]... [--kept DIR] [--bus-root DIR] [--clock-file FILE --boot-id ID]\n\
   --config     the voice's configuration: its service, its key's file, its voice\n\
   --key        the service's key, over the file the configuration names\n\
   --model      the model it speaks with, over the configuration's\n\
   --speed      how fast it speaks: 1.0 is the voice's own pace\n\
   --language   the lamp's language, one code (default /etc/pai/setup/language)\n\
   --voice      the voice the owner chose, by name (default where setup keeps it)\n\
+  --recordings where other programs' clips lie: as loud as they are for a person who asked, else no louder than its own sounds\n\
+  --notices    where its own recorded words lie, as loud as it speaks\n\
   --kept       where it keeps the sound of the lamp's own lines for a time with no voice (none without)\n\
   --bus-root   the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --clock-file with --boot-id: run on another clock, as the virtual lamp's scenes do (\"MONOTONIC_US WALL_MS\")";
 /// How often it says how it is on `diagnostics`.
 const REPORT: Duration = Duration::from_millis(950);
+
+/// HAT v2's ReSpeaker Lite, as the USB names it, as `pai-sound` finds it.
+const RESPEAKER_LITE: (&str, &str) = ("2886", "0019");
+
+/// Whether the lamp hears by the ReSpeaker Lite, which takes the lamp's own voice out on its chip (#13224).
+fn respeaker_lite_here() -> bool {
+    let Ok(devices) = std::fs::read_dir("/sys/bus/usb/devices") else {
+        return false;
+    };
+    devices.flatten().any(|device| {
+        let is = |name: &str, id: &str| {
+            std::fs::read_to_string(device.path().join(name)).is_ok_and(|text| text.trim() == id)
+        };
+        is("idVendor", RESPEAKER_LITE.0) && is("idProduct", RESPEAKER_LITE.1)
+    })
+}
 
 /// `(monotonic_us, wall_ms)` from a scene's clock file: two numbers.
 fn read_clock(file: &Path) -> Option<(u64, u64)> {
@@ -60,7 +78,7 @@ fn on_clock(bus: Bus, file: PathBuf, boot: &str) -> io::Result<Bus> {
 fn run(
     root: PathBuf,
     files: Files,
-    recordings: Vec<PathBuf>,
+    (recordings, notices): (Vec<PathBuf>, Vec<PathBuf>),
     kept: Option<PathBuf>,
     clock: Option<(PathBuf, String)>,
 ) -> io::Result<()> {
@@ -85,7 +103,12 @@ fn run(
     };
     let mut serve = Serve::on(&bus, Doors::on(&bus, &asks)?, voices)?
         .playing(recordings)
+        .with_notices(notices)
         .nearer(Near::follow(&bus, NAME, Service::Speech));
+    if !on_a_scene && respeaker_lite_here() {
+        eprintln!("pai-speak: it hears by the ReSpeaker Lite (#13224)");
+        serve = serve.on_a_lite();
+    }
     if on_a_scene {
         serve = serve.on_a_scene();
         health.stamp_monotonic_clock();
@@ -113,7 +136,7 @@ fn run(
 type Arguments = (
     PathBuf,
     Files,
-    Vec<PathBuf>,
+    (Vec<PathBuf>, Vec<PathBuf>),
     Option<PathBuf>,
     Option<(PathBuf, String)>,
 );
@@ -121,7 +144,7 @@ type Arguments = (
 fn arguments() -> Option<Arguments> {
     let (mut clock_file, mut boot) = (None, None);
     let mut kept = None;
-    let mut recordings = Vec::new();
+    let (mut recordings, mut notices) = (Vec::new(), Vec::new());
     let mut root = pai_env::var_os("PAI_BUS_ROOT").map_or("/run/pai-bus".into(), PathBuf::from);
     let mut files = Files {
         config: PathBuf::new(),
@@ -143,6 +166,7 @@ fn arguments() -> Option<Arguments> {
             "--language" => files.language = value.into(),
             "--voice" => files.voice = value.into(),
             "--recordings" => recordings.push(value.into()),
+            "--notices" => notices.push(value.into()),
             "--kept" => kept = Some(value.into()),
             "--bus-root" => root = value.into(),
             "--clock-file" => clock_file = Some(PathBuf::from(value)),
@@ -158,7 +182,7 @@ fn arguments() -> Option<Arguments> {
     files
         .config
         .is_absolute()
-        .then_some((root, files, recordings, kept, clock))
+        .then_some((root, files, (recordings, notices), kept, clock))
 }
 
 fn main() -> ExitCode {

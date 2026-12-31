@@ -1266,7 +1266,10 @@ the shoulder (servo 2) and the elbow (servo 3):
   shoulder or the elbow under its fold, where it lies on its stops, since it
   leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
   the elbow under its stop, it pushed to load 600 and the lamp sat down for a
-  strain.
+  strain. The same holds for a lamp of the usual stand while it stands lower than
+  its whole one, as somebody asked it to (`body/stand_asked`): a move is drawn for a
+  whole stand, and at 30 of 100 the team's lamp sat down twice (31 Dec 2026). Test:
+  `a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold`.
 - The goals of all five joints go out in one sync write.
 - An overload flag (`0x20`) latched on the shoulder or the elbow before the
   run leaves that servo holding with a fraction of its torque. Such a joint

@@ -13,7 +13,7 @@ struct Place {
 
 impl Place {
     fn new(name: &str) -> Self {
-        let base = PathBuf::from(format!("/tmp/sit-{name}-{}", std::process::id()));
+        let base = crate::test_root::test_root().join(format!("sit-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let folder = base.join("image");
         fs::create_dir_all(&folder).unwrap();

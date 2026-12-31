@@ -2072,7 +2072,9 @@ lines and 2 KiB, and a night changes at most a quarter of it. What differs
 is the commit unit. Tiers applied a night whole or not at all, so one bad
 item lost the night (34 times; Tiers scored 0.35). Here each item is
 checked alone: a bad one is dropped and counted by reason, and the good
-ones commit. This section is the contract `memory/night` is built on.
+ones commit. The quarter differs too: here a night may change at least
+one profile line when it began with any, where Tiers' quarter is strict.
+This section is the contract `memory/night` is built on.
 
 **Requests.** Unknown request fields are refused, as for every new
 operation; the model's `proposal` inside `nightly_apply` is lenient.
@@ -2327,9 +2329,11 @@ for that. Kept things are never nightly items and never touched. With
 
 **Profile.** At most 60 current lines and 2 KiB of their text. A night (one
 `day`, all its batches) may supersede at most a quarter of the lines it
-began with, rounded down, and add at most 15; adding never raises the
-allowance. The lines are observations the session note reads as
-preferences, so P3's band (#5043, `profile`) takes them first. Episodes,
+began with, rounded down but at least one while it has any (else a
+profile of one to three lines could never be corrected: a renamed person
+kept their old name line, Jerry M9 31 Dec), and add at most 15; adding
+never raises the allowance. The lines are observations the session note
+reads as preferences, so P3's band (#5043, `profile`) takes them first. Episodes,
 facts, patterns, ahead items and feelings are never in a session note;
 they are found by `search` and `recall` with `nightly:true`.
 Lamp-voice's `recall` tool tells a nightly item that a plain search
@@ -2358,8 +2362,8 @@ its id takes the lines that said so, as it does with a person's own.
 
 Tests: `nightly::tests` (each kind accepted, every drop reason, the
 privacy rule in English and Vietnamese, a known person's own records only,
-forget cascades, a forget during a pass, the quarter cap, plan and event
-expiry, fading and giving way at the cap (a kept thing's never), supersession history and search/recall, patterns needing two days
+forget cascades, a forget during a pass, the quarter cap and its floor of
+one line, plan and event expiry, fading and giving way at the cap (a kept thing's never), supersession history and search/recall, patterns needing two days
 and the off switches, the input bounds, answers without `nightly`
 unchanged, and forget marks: El's scene, a line after the forget, another
 person and a day of weeks before, a mark during a pass, every forget's

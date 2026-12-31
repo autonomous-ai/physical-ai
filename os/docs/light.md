@@ -41,7 +41,7 @@ What it draws (`crates/light/src/ring.rs`):
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
 | speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
-| was put to sleep | the person's light, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state` |
+| was put to sleep | the person's light, at most one level down while the body is folded, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state`; `world/state`'s `self.posture` |
 | has started and isn't ready: it doesn't hear, understand or speak yet | the waking face, which `pai-light` leaves on the ring until it has had the ring once; a light that somebody asks for since the start (`light/command`) takes the ring all the same; a closed slide, a mute and sleep show at once, dark too: the waking face is asked to go | `world/state`'s `self.ready`, `gate/senses` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
@@ -141,6 +141,7 @@ and each one holds 3 s:
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
 | `more_at_ms` | when somebody last asked for the most light there is: a limit on the light whose window that word fell in lets it go until the window is over (contract 0.510) |
+| `under` | while `request` is a sign (it hears, thinks or notices someone), the request it is shown over, without pixels or a drawing: the lamp's light, also one asked for while the sign is up (#13320). Absent with only the person's light under it. `world/state`'s `self.light` is this one |
 
 **Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
 decides between names. So what one asks never takes the place of another's:

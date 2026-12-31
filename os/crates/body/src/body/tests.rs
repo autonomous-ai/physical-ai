@@ -30396,6 +30396,63 @@ fn a_gesture_never_asks_the_arm_under_its_fold() {
     }
 }
 
+/// A lamp of the usual stand that a person asked down to 30 of 100 stands as close to its fold as a low stand does: a gesture stops
+/// at the fold there too. The team's lamp sat down twice at 30, its elbow at load 600, by moves drawn for a whole stand (31 Dec, #13331).
+#[test]
+fn a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold() {
+    let up = standing(100, 5);
+    assert!(up.pose[0] >= Limits::FOLDED.pitch_floor, "no low stand");
+    // A bow as an act sends one, whole and at once: its elbow as deep as the one that sat the team's lamp down.
+    const BOW: [[i16; 5]; 5] = [
+        [0; 5],
+        [0, 0, 0, -60, -200],
+        [60, 0, 0, -120, -340],
+        [60, 0, 0, -120, -340],
+        [0; 5],
+    ];
+    let bow: &'static Clip = Box::leak(Box::new(Clip {
+        name: "bows-as-drawn",
+        step_ms: 800,
+        frames: &BOW,
+    }));
+    crate::moves::kept_for_test(bow);
+    let mut under = Vec::new();
+    let own = crate::clips::ALL.iter().copied().map(|clip| (0.3, clip));
+    for (share, clip) in own.chain([(0.3, bow), (0.15, bow)]) {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let (mut asked, mut seen) = (false, Vec::new());
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(up),
+            None,
+            move || Some((playing_mood(clip), 60)),
+            move || {
+                let due = !asked && time.get() >= Duration::from_secs(12);
+                asked |= due;
+                Asked {
+                    gesture: Some(clip).filter(|_| due),
+                    stand_share: Some(share),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push(glimpse.arm_goals),
+        );
+        assert_eq!(report.gestures, 1, "{} at {share}: {report:?}", clip.name);
+        let least = [0, 1].map(|index| seen.iter().map(|goals| goals[index]).min().unwrap());
+        let by = [0, 1].map(|index| up.folded[index].saturating_sub(least[index]));
+        if by != [0, 0] {
+            under.push((share, clip.name, by));
+        }
+    }
+    assert!(under.is_empty(), "counts under the fold: {under:?}");
+}
+
 /// A stand of usual pitch keeps its arm as before on a lamp whose pitch floor
 /// the app's reach lowers (its servo reaches further, as body.md's 1,471):
 /// only a stand's own low pitch limits a gesture's arm to its fold (the

@@ -3,7 +3,7 @@ That last is asked of "rest your eyes" and "wind down" too.
 
     cd os && cargo test -p pai-mind --lib two_skills_asked -- --nocapture > LOG; python3 count.py --from-log LOG      takes the talk's questions anew
     python3 count.py --check                                                       no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 52 to 156, 20
+    PAI_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 52 to 156, 20
 
 **comes**: `moments.jsonl`, twenty for each skill, ten where it is right and ten that only look so, written by somebody who knew neither the skills' texts
 nor the question. They go to the question whether a skill fits (`thought/fits.md`) with every skill that starts by itself, as the real stream
@@ -174,7 +174,7 @@ def main():
         return
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", model), os.environ.get("URL", base)
-    secret, failed = os.environ.get("KEY") or os.environ.get("LAMP_SENSOR_RELAY_KEY"), []
+    secret, failed = os.environ.get("KEY") or os.environ.get("PAI_SENSOR_RELAY_KEY"), []
 
     def end(why):
         """Where whoever keeps the print sees it."""
@@ -182,7 +182,7 @@ def main():
         sys.exit(1)
 
     if not secret:
-        end("ended before the first call: neither KEY nor LAMP_SENSOR_RELAY_KEY is set")
+        end("ended before the first call: neither KEY nor PAI_SENSOR_RELAY_KEY is set")
 
     def ask(messages, tools=(), effort="none"):
         """What it said and the functions it called; None where nothing came."""

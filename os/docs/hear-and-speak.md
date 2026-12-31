@@ -76,6 +76,13 @@ end names which. **What only silences them:** a noise, or a word to somebody els
 that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. **What already stands still for a line stays still for it**, where that line is read with no word while the gate holds for such a sound: offline, a "stop" is a line with no word read. It waits for the mind's verdict on that line; a stop or a wait ends those words there, so none of them is heard after it, and any other verdict, or the hold lifting without one, lets them go on as before (E25, Kai 29 Dec). An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. For the lines of a voice that isn't the caller's (`hearing/turn`'s `goes_on`, [0.331](contract/0.331.md)) it doesn't wait, also
 where that is known only in the middle of a line, and for none of them, however many it says before the first is judged. With no hearing or no mind there to say what a line was, it goes on.
+**On the ReSpeaker Lite a line begun over its voice silences it only from its first word** (#13224, as #12941 does on the
+second route). The Lite takes the lamp's own voice out on its chip, so what is left of that voice opens lines that hear no word: on lamp-9e5f
+(Jerry, 31 Dec 14:34) one answer stood still 10.2 s in such lines, each settled with no word after 0.9 to 3.6 s. There such a line, open, over
+and not yet judged, or one that may have called the lamp, lets the answer play on until `hearing/turn` says `words: true`; from that word
+it stands still, is spoken over and is ended or goes on as above. A sound that may be a stop (`maybe_stop`) stands it still as ever, and a
+stop ends it at once. `pai-speak` knows the Lite as `pai-sound` does, by its USB ids (2886:0019) at its start; on any other lamp, and on
+the virtual lamp, nothing changes.
 **What it can't write down doesn't silence it:** where `/run` is full, no list, state or report of its own can be kept. It takes each line and says it all the same, also when
 it begins anew then, tells its end to whoever listens, and writes its list as soon as there is room. A part that asks the list meanwhile finds an old one.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
@@ -268,6 +275,12 @@ what is heard (the [list](programs/pai-sound.md)).
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
+- **The amplifier is off while only silence is written** (#13268), on a board that can switch it, which is Hardware V2: it hisses
+  while it is on, and the card's clock never stops. After half a second of silence with no sound in hand (two seconds the first time after a start) it is off, so also while the lamp sleeps or the
+  slide is closed. The first sound switches it on and waits 80 ms, the amplifier's turn-on time as measured on a lamp; nothing of it is lost, and
+  `speaker/played` tells the time it really sounds. It begins switched on: after a power-on its first switch-on takes the USB sound
+  board away for a second, and so not at the first word. `lamp-amp-auto.service` holds the line until `pai-sound` starts and again
+  once it stops, and names it in `/run/pai-amp-mute-line` (`PAI_AMP_MUTE_LINE`). Without that file no line is touched
 - **Silence inside an ask is told in the journal too** (#13224), once it ends, in one line:
   `pai-sound: <ask> ended with silence in it: N ms never came, in K stretch(es), the first M ms in; N ms paused with
   nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
@@ -294,7 +307,7 @@ what is heard (the [list](programs/pai-sound.md)).
 - **Its own sounds with no words**, "hm?", "mmm?" out of a sleep and the breath it falls asleep with, are acts of the library (0.304):
   `pai-expression` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
   make its sound (`sound`). They are no speech, and any words end them.
-- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
+- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone. A clip that a person asked for or set for a time, or a warning's, is as loud as its file; one a skill or a computer plays by itself is turned down to a sound of the lamp's own (`OwnSound::DBFS`), if it is louder. The lamp's recorded words (`--notices`) stay as they are.
   A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
 
 ## What else the old voice does

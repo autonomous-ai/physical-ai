@@ -65,8 +65,11 @@ impl Skill {
 /// Both ways the lamp can choose work use the engine's current list.
 /// A switch can stay on during a rest after unnoticed suggestions.
 /// The engine removes the rest at its deadline and publishes skills/changed.
+/// A page that reaches the owner's account (`account`, contract 0.578) is the talk's: its work reaches
+/// the account only with a person's line, which the lamp's own start doesn't have.
 pub fn available(listed: &pai_msgs::SkillListed) -> bool {
     !listed.camera_waits
+        && (!listed.page || !listed.account)
         && listed.rest.is_none()
         && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
 }
@@ -282,7 +285,10 @@ pub fn opening(
             None => told,
         })
         .collect();
-    with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
+    with_page(
+        &pai_mind::robot::asked(PROMPT.trim()).replace("SKILLS", &list.join("\n")),
+        page,
+    )
 }
 
 /// Those of its kinds that a fact of the world tells of and that are offered, as that fact holds ([`Skill::as_it_is`]): "air.feel
@@ -447,7 +453,7 @@ impl Fitting {
             job: serde_json::Value::Null,
         });
         if skill.steps.len() > 1 {
-            let told = (STEP.trim())
+            let told = pai_mind::robot::asked(STEP.trim())
                 .replace("STEPS", &skill.steps.join(", "))
                 .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
             let ask = asked(&with_page(&told, &self.page), &self.moment);
@@ -658,6 +664,7 @@ mod tests {
             {"skill": "smoky-air", "does": "Warns of smoke.", "turned": "on"},
             {"skill": "find-it", "does": "Looks for it.", "when": "It is lost.", "turned": "on", "camera_waits": true},
             {"skill": "morning-mail", "does": "The mail.", "when": "Once a morning.", "turned": "on", "page": true},
+            {"skill": "inbox-at-noon", "does": "Reads mail.", "when": "At noon.", "turned": "on", "page": true, "account": true},
             {"skill": "music-sway", "does": "It sways."},
         ]});
         let skills = skills(&reply);

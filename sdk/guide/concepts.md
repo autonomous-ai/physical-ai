@@ -61,6 +61,7 @@ Which kind each topic is: the [reference](../reference/topics.md).
 Latest means the newest kept, not recent: a part that stops says nothing, and its last value
 stays. Python gives payloads with no age, and a listener's `.dropped` counts only its own losses.
 Treat no fresh presence as unknown, never as nobody.
+[`pai.world`](world.md) does that for you: what has gone silent is `"unknown"`.
 In `world/state`, `here.unwatched` says the eyes weren't looking for a part of this stay: a sitting
 timer can't take all the time since `here.since_us` as sat.
 

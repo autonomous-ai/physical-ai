@@ -38,7 +38,8 @@ door.
   With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
   into the binary, so a lamp needs no path for it. `character.md` is who the lamp is, and
-  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
+  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from. **A robot that isn't the lamp**
+  begins with its own `ROBOT.md`, its name and its parts in place of `character.md`, and the small questions that begin "You are a lamp on somebody's desk" name it ([robot-file.md](robot-file.md)).
 - `--seen-dir`: where the day's descriptions of what it saw are kept ("What it saw today", below);
   the unit gives `/var/lib/pai-thought`. With none, nothing is described or kept.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
@@ -131,7 +132,11 @@ is read again wait for the next step.
 `skills/brief` with `all` (contract 0.36), waiting up to 5 s. The ordinary step
 lists available agent pages, one line each. It can start one with
 `- task: sort my notes {"skill":"sort-notes"}` (0.217). It leaves out pages
-that are off or waiting for camera permission. Talk has the tools for spoken
+that are off or waiting for camera permission, and those that reach the owner's
+account (`account`, 0.578): such a page is the talk's, started with the person's
+line. Started by the thinking it has no line, so `pai-control` refuses its read
+and its agent said it couldn't tell who asked (calendar and mail, 31 Dec, on a
+lamp). Talk has the tools for spoken
 requests. The separate moment picker uses `when` (0.326), and the schedule
 starts work at its set time (0.358). A forget keeps it. At a switch every
 program starts at once, so a list may not be given in those 5 s. `pai-skills` says on

@@ -582,11 +582,28 @@ dozes off doesn't switch off someone's reading light (rule 8).
   the ring stopped saying it at the mute; `ring_asleep::persons_light`). If
   it was on, the sleep draws that light back at once, from the black, as the
   person's ring drew it at rest (`ring_face::Face`, the same colour, level
-  and slow breath), with one slow dip of a step as it settles: up to a level
-  lower over 0.6 s, held to 2 s, back up to their light by 4 s
-  (`ring_asleep::LIGHT_DIP`, `dip_share`; one level's glow down, or half the
-  lowest, `Lit::step_down_share`). Then it is their light, and nothing
-  more: the fold and the breath say asleep.
+  and slow breath), from one level down to their own in 0.6 s
+  (`ring_asleep::LIGHT_COMES`, `light_share`).
+- **It goes along with the body** (`ring_way::Way`). When the world says that
+  the body begins to fold, the light goes down one level
+  (`Lit::step_down_share`: the glow of the level below, or half the lowest) and
+  stays there while the lamp sleeps folded. It is never lower, at any level.
+  - **As it wakes** it goes up again from the first frame on. When the world
+    says that the body rises, it blinks once, halfway up, within that one
+    level.
+  - **The world says only when a way begins** (`world/state`'s
+    `self.posture.stand`). The light draws the way itself, over the time the
+    body has for it (`pai_body::energy::TABLE`, `stand_seconds` of its first
+    level, 6 s), so a late or missing message is not seen. A body that folds
+    quicker, at a higher energy level, is down before its light is.
+  - **Broken off** halfway, it turns back from where it is. A lamp that lay
+    folded already has its light one level down from the first frame.
+  - **With no word of the body** the light stays as they set it.
+  - **What a person does wins at once:** another light they set, a mute or the
+    slide ends the way. Any other light asked for is drawn whole over it.
+  - Their setting (`light/state`, and the one kept on disk) never changes.
+  - Something like its name opens a sleeping lamp's ears for a moment. The
+    sleep goes on, and so does its light.
 - **With the light off,** never said, or said by another part, the sleep
   shows the asleep face as above.
 - **The rest is the same:** the writer is the asleep face's

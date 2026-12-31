@@ -2350,8 +2350,8 @@ Example values (made up from the type, not from a lamp):
 
 Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true` when it has, absent when nothing tracks it. The voice's reply scope needs it present and `false`
 
-- **Published by:** Voice, later the situation; the voice's provider worker, on each change and once a second
-- **Listened to by:** the policy, and Expression
+- **Published by:** `pai-bridge`, for apps. No program of the lamp says or reads it since the old voice went; nobody on the lamp since the old voice went
+- **Listened to by:** nobody
 
 Fields of `RoomState` (`crates/msgs/src/lib.rs`):
 
@@ -2694,7 +2694,7 @@ Example values (made up from the type, not from a lamp):
 
 **Said by nobody in Brain v3:** `pai-mind` says that line itself, from its own copy (`crates/care`). It was the old voice's line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, it is said by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
 
-- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
+- **Published by:** nobody since the old voice went: the line with a place to turn is `pai-mind`'s own (`pai-care`), and that the lamp keeps still goes by `world/state`'s `signals.in_need_us`. It was the voice's own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
 - **Listened to by:** pai-mind; pai-body, for `still`
 
 Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
@@ -3244,7 +3244,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LightShow` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken. Past its 3 s a request in it is shown no longer (contract 0.28)
+What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken, and while that is a sign, `under`, the request it is shown over (#13320). Past its 3 s a request in it is shown no longer (contract 0.28)
 
 - **Published by:** `pai-light`; `pai-light` (light.md)
 - **Listened to by:** the voice's ring worker, from `pai-light.service` alone; `pai-world`, from `pai-light.service` alone, for `world/state`'s `self.light` (world.md); `pai-thought`, to tell each moment what the light shows now (thought.md); `pai-act`, for the lamp's own record alone, as it reads `voice/line` too (contract 0.124, act.md)
@@ -3257,6 +3257,7 @@ Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 | `person_at_ms` | integer (may be absent) | ms | When they asked for it, as the bus stamped that `light/command` (wall clock): another time is the person asking again. |
 | `request` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | The request shown over the person's light while its `claim` holds. |
 | `taken_at_us` | integer (may be absent) | µs | When `request` was last taken, on its claim's clock: another time is a renewal. |
+| `under` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | While `request` is a sign (`crate::LightOwner::is_a_sign`), the request it is shown over: the light anybody means by the lamp's, also one asked for while the sign was up (#13320). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -3281,7 +3282,20 @@ Example values (made up from the type, not from a lamp):
       "level": 2
     }
   },
-  "taken_at_us": 1
+  "taken_at_us": 1,
+  "under": {
+    "claim": {
+      "source": "example",
+      "priority": "idle",
+      "clock_id": "example",
+      "until_us": 1
+    },
+    "light": {
+      "on": true,
+      "colour": "blue",
+      "level": 2
+    }
+  }
 }
 ```
 
@@ -4464,6 +4478,7 @@ Example values (made up from the type, not from a lamp):
         "time": "example"
       },
       "camera_waits": true,
+      "account": true,
       "turned": "on",
       "rest": {
         "until_us": 1,
@@ -8829,6 +8844,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `did_parts` | list of list [one of `spoke`, `moved`, `lit`, `started_task`, one of `did`, `dropped`, `failed`, `cut`] (may be absent) | — | Outward parts of that run and how each went. |
 | `schedule` | object, see [`SkillTime`](#type-skilltime) (may be absent) | — | Its own time, while it is on. |
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
+| `account` | boolean (may be absent) | — | It reads or writes one of the owner's linked accounts (contract 0.578): its `[permissions]` name a service. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
 | `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |

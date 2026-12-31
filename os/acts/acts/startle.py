@@ -1,46 +1,66 @@
-# The freeze is learned from: Louis Lumière, Le Jardinier, 1895 (public domain), 17.75–20.25 s.
-# https://commons.wikimedia.org/wiki/File:Le_Jardinier_%28l%27Arroseur_arros%C3%A9%29_%281895%29.webm
-# The head flies up and tilts away at once. Then nothing moves until he believes it. The duck and the two peeks are drawn
-# by eye: with the jump alone, viewers of a real lamp saw it perk up.
+# Drawn by eye: a bang in front of it. Its head flies up and back, its light falls to a thin rim in one go, and it stares.
+# It comes halfway, flinches once more, only with the head, and then sees that it's nothing. Never low: that reads as sad.
+import math
 import random
 
-from pai_act.flow import Flow, burst, glow
+from pai_act.flow import Flow
+
+ICE = (0.75, 0.9, 1)
+WARM = (1.0, 0.55, 0.0)
+
+
+def between(keys, beat):
+    """The value at a beat, going softly from one (beat, value) to the next."""
+    for (a, p), (b, q) in zip(keys, keys[1:]):
+        if beat < b:
+            k = max(0.0, (beat - a) / (b - a))
+            return p + (q - p) * k * k * (3 - 2 * k)
+    return keys[-1][1]
 
 
 async def startle(robot, size=1.0, speed=1.0):
-    """Jumps with a white flash, ducks at once and freezes there, then peeks to both sides for what that was: startled."""
+    """Jerks back from a bang, its light gone to a thin rim, stares, dares halfway, flinches, then breathes out: startled."""
     side = random.choice((-1, 1))
-    jump = {"shoulder": -4, "elbow": 13, "nod": 13, "turn": 8 * side, "tilt": -12 * side}
-    duck = {"shoulder": -18, "elbow": -16, "nod": -14, "turn": 9 * side, "tilt": -12 * side}
-    # A shiver in the freeze. It stays on one side: a swing to the other would be a wave.
-    shiver = [
-        (1.47 + 0.17 * i, duck | {"turn": (9 + way) * side, "tilt": (way - 12) * side})
-        for i, way in enumerate((3, -3) * 4)
-    ]
-    peek = {"shoulder": -14, "elbow": -4, "nod": 6, "tilt": 0}
-    here, there = peek | {"turn": -13 * side}, peek | {"turn": 13 * side}
+    w = random.uniform(-0.08, 0.12)
+    jump = {"elbow": 8, "nod": 17, "turn": -15 * side, "tilt": 0}
+    half = {"elbow": 1, "nod": 3, "turn": 3 * side}
+    a = 0.5  # bang
+    b = a + 1.95 + w  # it dares
+    c = b + 1.3  # was that it again?
+    d = c + 1.15 - w  # no, nothing
+
+    # How much of the ring shows, from its top down; how bright; how warm.
+    shows = [(0, 1), (a, 1), (a + 0.12, 0.16), (b, 0.16), (b + 0.8, 0.5), (c, 0.5), (c + 0.12, 0.2), (d, 0.2), (d + 1.1, 1)]
+    level = [(0, 0.8), (a, 0.8), (a + 0.12, 0.7), (d, 0.7), (d + 1.1, 0.8), (d + 2.1, 0.3), (d + 3.1, 0.45)]
+    warmth = [(0, 1), (a, 1), (a + 0.1, 0), (d + 0.2, 0), (d + 1.0, 1)]
+    fright = [(0, 0), (a, 0), (a + 0.3, 0.15), (b, 0.15), (b + 0.6, 0.05), (c, 0.05), (c + 0.3, 0.1), (d + 0.4, 0)]
+
+    def ring(beat, i):
+        depth = (1 - math.cos(math.tau * i / 32)) / 2  # 0 at the top of the ring, 1 at its foot
+        lit = between(level, beat) + between(fright, beat) * math.cos(math.tau * (beat - a) / 0.47)
+        share = lit * (0.04 + 0.96 * min(1.0, max(0.0, (between(shows, beat) * 1.12 - depth) / 0.12)))
+        k = between(warmth, beat)
+        return tuple(share * (cold + (warm - cold) * k) for cold, warm in zip(ICE, WARM))
 
     await Flow(
         body=[
-            (0.4, jump),
-            (0.5, jump),
-            (1.3, duck),
-            *shiver,
-            (3.0, duck),
-            (3.7, here),
-            (4.2, here),
-            (4.95, there),
-            (5.4, there),
-            (6.2, {"shoulder": -5, "elbow": 5, "nod": 5, "turn": 0}),
-            (7.4, {}),
+            # Busy with something, but not low, or it is a bow.
+            (0.35, {"shoulder": 0, "elbow": -4, "nod": -3, "turn": 5 * side}),
+            (a, {"elbow": -4, "nod": -3, "turn": 5 * side}),
+            (a + 0.42, jump),
+            (b - 0.4, jump), (b, jump | {"nod": 15}),
+            (b + 0.8, half), (c, half | {"nod": 4}),
+            (c + 0.32, {"elbow": 1, "nod": 14, "turn": -9 * side}),
+            (d, {"elbow": 0, "nod": 13, "turn": -9 * side}),
+            # It looks at you, and the breath goes out of it.
+            (d + 0.8, {"elbow": -1, "nod": 9, "turn": 0}),
+            (d + 1.2, {"elbow": -1, "nod": 10, "turn": 0}),
+            (d + 2.1, {"elbow": -8, "nod": 0, "turn": 2 * side}),
+            (d + 2.4, {"elbow": -8, "nod": 0, "turn": 2 * side}),
+            (d + 3.3, {}),
         ],
-        light=[
-            (0, glow("warm", 0.4)),
-            (0.05, burst("white", 0.7, low=0.8, start=16), 0.1),
-            (0.9, glow((0.8, 0.92, 1), 0.4), 0.3),
-            (5.6, glow("warm", 0.4), 1.5),
-        ],
-        beat=1 / speed,
-        size=size,
+        light=[(0, ring)],
+        beat=random.uniform(0.98, 1.03) / min(speed, 1.15),
+        size=min(size, 1.04),
         follow=0.0,
-    ).play(robot, "white")
+    ).play(robot, "white", face="open")
