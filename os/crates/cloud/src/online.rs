@@ -278,6 +278,7 @@ pub fn reply(
                     || crate::settings::VOICE_KINDS.contains(&kind.as_str())
                     || kind == crate::settings::PREVIEW_KIND
                     || kind == crate::settings::WIFI_KIND
+                    || kind == crate::arm_calibrate::START_KIND
                     || crate::services::connector_kind(&kind).is_some()
                     || kind == crate::apps::INSTALL_KIND
                     || crate::upload::id_of(&kind).is_some()
@@ -285,8 +286,9 @@ pub fn reply(
             {
                 let mut starting = identity.starting(now, &kind);
                 // The keys' kinds say the app's id back at once too (#2094),
-                // the agents' model's too (#10758).
-                if crate::settings::is_keys_kind(&kind)
+                // the agents' model's too (#10758), the arm's too (#13226).
+                if (crate::settings::is_keys_kind(&kind)
+                    || kind == crate::arm_calibrate::START_KIND)
                     && let Some(id) = data
                         .get("request_id")
                         .and_then(serde_json::Value::as_str)

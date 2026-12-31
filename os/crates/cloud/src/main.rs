@@ -322,6 +322,8 @@ fn main() -> ExitCode {
             )
             .taking_the_place(pai_cloud::settings::place_on_from_environment())
             .taking_the_voice(pai_cloud::settings::voice_on_from_environment())
+            // The arm calibrated from the app only with PAI_ARM_CALIBRATE=on (#13226).
+            .calibrating_the_arm(pai_cloud::arm_calibrate::from_environment())
             .previewing_on(say_bus)
         }),
         // A face from the app's photo (#1968): only with PAI_PHOTO_FACES=on.

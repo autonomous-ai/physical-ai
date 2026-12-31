@@ -7,6 +7,7 @@ pub mod account;
 pub mod air;
 pub mod answer;
 pub mod apps;
+pub mod arm_calibrate;
 pub mod attach;
 pub mod beat;
 pub mod chat;

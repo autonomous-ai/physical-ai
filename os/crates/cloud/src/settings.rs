@@ -1248,10 +1248,17 @@ impl Outcome {
     /// What the journal says of it: its kind, its status and the app's
     /// `request_id`, never its data (a network's name) or its error.
     pub fn journal(&self) -> String {
-        let status = if self.result.is_ok() {
-            "success"
-        } else {
-            "failure"
+        // The arm's calibration says many lines on its one kind: which this is.
+        let event = self
+            .result
+            .as_ref()
+            .ok()
+            .filter(|_| self.kind == crate::arm_calibrate::START_KIND)
+            .and_then(|data| data.as_ref()?.get("event")?.as_str());
+        let status = match (event, &self.result) {
+            (Some(event), _) => event,
+            (None, Ok(_)) => "success",
+            (None, Err(_)) => "failure",
         };
         let id = self.request_id.as_deref().map_or_else(
             || "no request_id".to_owned(),
@@ -1276,6 +1283,9 @@ impl Outcome {
             if let Some(Value::Object(data)) = data {
                 data.insert(field.into(), json!(value));
             }
+        }
+        if self.kind == crate::arm_calibrate::START_KIND {
+            crate::arm_calibrate::status(&mut reply);
         }
         reply
     }
@@ -1308,6 +1318,8 @@ pub struct Changes {
     say_bus: Option<pai_bus::Bus>,
     /// A preview is under way: a second fails `busy`.
     preview_busy: Arc<AtomicBool>,
+    /// The arm calibrated from the app, with `PAI_ARM_CALIBRATE=on` (#13226).
+    arm: Option<crate::arm_calibrate::Arm>,
     done: Arc<Mutex<Vec<Outcome>>>,
     /// How long a failure with no join waits for the broker's ack before
     /// the link is made again: [`WIFI_RESULT_ACK_WAIT`], shorter only in
@@ -1349,6 +1361,7 @@ impl Changes {
             voice: false,
             say_bus: None,
             preview_busy: Arc::default(),
+            arm: None,
             done: Arc::default(),
             result_ack_wait: WIFI_RESULT_ACK_WAIT,
         })
@@ -1415,6 +1428,38 @@ impl Changes {
             changes.say_bus = bus;
         }
         self
+    }
+
+    /// The same, taking [`crate::arm_calibrate::KINDS`] too, its helper's
+    /// socket given, as [`Changes::taking_the_place`].
+    pub fn calibrating_the_arm(mut self: Arc<Self>, socket: Option<PathBuf>) -> Arc<Self> {
+        if let Some(changes) = Arc::get_mut(&mut self) {
+            changes.arm = socket.map(crate::arm_calibrate::Arm::at);
+        }
+        self
+    }
+
+    /// Whether the arm can be calibrated from the app now: the switch, and
+    /// root's helper there to ask.
+    pub fn arm_on(&self) -> bool {
+        self.arm.as_ref().is_some_and(|arm| arm.here())
+    }
+
+    /// The app's `arm.calibrate.start`: its lines are kept for [`Self::take`].
+    pub fn start_arm(&self, data: &Value) -> Result<(), String> {
+        let kind = crate::arm_calibrate::START_KIND;
+        self.arm
+            .as_ref()
+            .ok_or_else(|| crate::wire::not_here(kind))?
+            .start(data, &self.done)
+    }
+
+    /// The app's `arm.calibrate.finish` or `.cancel`, for the one under way.
+    pub fn tell_arm(&self, kind: &str, data: &Value) -> Result<(), String> {
+        self.arm
+            .as_ref()
+            .ok_or_else(|| crate::wire::not_here(kind))?
+            .tell(kind, data)
     }
 
     /// The app's voice preview (#7485): checked here, then said by the

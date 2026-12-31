@@ -433,7 +433,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 97] = [
+pub const KINDS: [(&str, Switch); 100] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -480,6 +480,10 @@ pub const KINDS: [(&str, Switch); 97] = [
     }),
     (crate::settings::WIFI_KIND, WIFI),
     (crate::settings::WIFI_CONFIRM_KIND, WIFI),
+    // The arm calibrated from the app (#13226).
+    (crate::arm_calibrate::KINDS[0], ARM),
+    (crate::arm_calibrate::KINDS[1], ARM),
+    (crate::arm_calibrate::KINDS[2], ARM),
     (crate::settings::KEYS_KINDS[0], KEYS),
     (crate::settings::KEYS_KINDS[1], KEYS),
     (crate::settings::KEYS_KINDS[2], KEYS),
@@ -575,6 +579,8 @@ const DESK: Switch = |lamp| lamp.desk_noticing().is_some();
 const HARNESS_SIGN_IN: Switch = |lamp| lamp.harness_sign_in().is_some();
 
 const WIFI: Switch = |lamp| lamp.changes().is_some_and(|c| c.wifi_on());
+/// The switch, and root's helper there to ask.
+const ARM: Switch = |lamp| lamp.changes().is_some_and(|c| c.arm_on());
 /// The switch, and a computer to make the skill on (fourteen-P15).
 const MAKE_SKILL: Switch = |lamp| lamp.make_skill().is_some() && lamp.make_skill_ready();
 /// The skills page and the Store's upload (fourteen-P13).
@@ -867,6 +873,18 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.confirm_wifi(data)?;
             Ok(None)
+        }
+        // The arm calibrated from the app (#13226), with PAI_ARM_CALIBRATE=on
+        // too: root's helper runs it, and each line it says follows.
+        crate::arm_calibrate::START_KIND if on(lamp, kind) => {
+            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
+            changes.start_arm(data)?;
+            Ok(None)
+        }
+        kind if crate::arm_calibrate::KINDS.contains(&kind) && on(lamp, kind) => {
+            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
+            changes.tell_arm(kind, data)?;
+            some(json!({}))
         }
         // A person's own keys (#2094), with PAI_OWN_KEYS=on too: to root's
         // keys helper, which checks each once before it keeps it.
