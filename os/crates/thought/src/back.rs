@@ -12,6 +12,8 @@ pub struct Noticed {
     pub people: Option<MindNotice>,
     pub chose: Vec<MindReason>,
     pub withheld: Option<MindWithheld>,
+    /// Whether somebody is at its own desk by what it saw there ([`crate::describe::Describer::near`]).
+    pub near: Option<pai_msgs::NearBy>,
 }
 
 /// What `mind/state` last said.
@@ -45,7 +47,7 @@ impl Back {
             && said.attends.as_ref() == attends
             && (&said.aware, &said.saw) == (&noticed.aware, &noticed.saw)
             && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
-            && said.withheld == noticed.withheld
+            && (said.withheld, said.near) == (noticed.withheld, noticed.near)
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
             return None;
@@ -61,6 +63,7 @@ impl Back {
             people: noticed.people,
             chose: noticed.chose,
             withheld: noticed.withheld,
+            near: noticed.near,
         };
         self.said = Some(state.clone());
         Some(state)

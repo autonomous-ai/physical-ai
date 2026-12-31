@@ -113,10 +113,14 @@ mod brain_v3;
 pub use brain_v3::*;
 mod brain_happened;
 mod brain_lamps;
+mod brain_now;
+mod brain_parts;
 mod brain_signals;
 mod brain_world;
 pub use brain_happened::*;
 pub use brain_lamps::*;
+pub use brain_now::*;
+pub use brain_parts::*;
 pub use brain_signals::*;
 pub use brain_world::*;
 mod faced;
@@ -131,6 +135,8 @@ mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
 pub use robot_tools::*;
+mod room;
+pub use room::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
@@ -197,6 +203,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupPlace::TOPIC,
     SetupCharacter::TOPIC,
     MindState::TOPIC,
+    LookFound::TOPIC,
+    LookAt::TOPIC,
     TalkState::TOPIC,
     SkillsWaiting::TOPIC,
 ];
@@ -219,6 +227,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
+    (WorldView::TOPIC, WorldView::PARTS),
     (Faces::TOPIC, FacesAged::UNLIKE),
     (MindDecision::TOPIC, MindDecision::ABOUT),
     (MindDecision::TOPIC, MindDecision::TAKEN_UP),
@@ -231,6 +240,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
+    (WorldView::TOPIC, WorldView::TASKS_FROM),
     (WorldView::TOPIC, WorldView::SIGN_IN),
     (WorldView::TOPIC, WorldView::UNWELL),
     (WorldView::TOPIC, WorldView::SIGN),
@@ -384,8 +394,10 @@ mod setup_character;
 pub use setup_character::*;
 mod setup_place;
 mod setup_zone;
+mod world_me;
 pub use setup_place::*;
 pub use setup_zone::*;
+pub use world_me::*;
 mod eyes_near;
 pub use eyes_near::*;
 mod eyes_light;
@@ -4210,6 +4222,8 @@ mod tests {
                 super::SetupPlace::TOPIC,
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
+                super::LookFound::TOPIC,
+                super::LookAt::TOPIC,
                 super::TalkState::TOPIC,
                 super::SkillsWaiting::TOPIC,
             ]
@@ -4260,6 +4274,7 @@ mod tests {
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
+                ("world/state", "parts"),
                 ("humans/faces/tracked", "unlike"),
                 ("mind/decision", "about"),
                 ("mind/decision", "taken_up"),
@@ -4272,6 +4287,7 @@ mod tests {
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
+                ("world/state", "self.tasks_from"),
                 ("world/state", "self.sign_in"),
                 ("world/state", "self.unwell"),
                 ("world/state", "self.sign"),

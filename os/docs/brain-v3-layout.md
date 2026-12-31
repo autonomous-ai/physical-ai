@@ -174,7 +174,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.541 | none: a new face on a body that never left is the one who was there | who had only turned aside was greeted as back, twelve times in an hour (#13038) | World | built, not yet tested on a lamp | no |
 | 0.543 | `hearing/its_name`: what a sleeping lamp heard before something like its name opened its ears; `like_its_name` in `gate/senses` | its name's sound alone woke it for nothing, and missed 20 of 75 calls (#13038) | Hearing; Touch the gate's half | built, not yet tested on a lamp | no |
 
-From 0.544 on a number has no row here: its page in [`contract/`](contract/README.md) says what it covers. The next free number on 31 December 2026 is 0.578. The parts are whole numbers, so 0.100 comes after 0.99. **First-hey gives the numbers out on [#13270](https://github.com/autonomous-ai/physical-ai/issues/13270); one read off this page may already be taken.** 0.138 and 0.575 were withdrawn, and they and 0.145 stay unused; 0.557 and 0.559 are free again, the second became 0.565.
+From 0.544 on a number has no row here: its page in [`contract/`](contract/README.md) says what it covers. The next free number on 31 December 2026 is 0.581. The parts are whole numbers, so 0.100 comes after 0.99. **First-hey gives the numbers out on [#13270](https://github.com/autonomous-ai/physical-ai/issues/13270); one read off this page may already be taken.** 0.138 and 0.575 were withdrawn, and they and 0.145 stay unused; 0.557 and 0.559 are free again, the second became 0.565.
 
 Given by then, and not in the branch yet:
 
@@ -191,6 +191,18 @@ Given by then, and not in the branch yet:
 | 0.574 | whether a face's head is turned to the lamp itself | Light |
 | 0.576 | `they_answered`, one more word for `quiet` in `mind/decision` | Reviewer 6 |
 | 0.577 | `first_words` on `hearing/line`: what the first reader had, where the better one found no word | Hearing |
+| 0.580 | `near` in `mind/state`: whether somebody is at the lamp's own desk, if only by an arm | Brain Loop, Stage |
+| 0.581 | `beside_talk` on the mind's ask of the voice: a remark that may be said beside people who talk to each other | Sounds, Builder 4 |
+| 0.584 | `found` in `happened`: what a look of the lamp's own found | Stage |
+| 0.585 | that a line's words were read better, in `happened` | Stage |
+| 0.586 | `taken_back` in `happened`: the entries that aren't so any more | Stage |
+| 0.587 | `early` on a line in `happened`: taken for the lamp before that is settled | Stage |
+| 0.588 | `call` in `happened`: which kind of call a line was, its name confirmed, when it ended | Stage |
+| 0.589 | a line in `happened` as the hearing said it, whole; the voice's word, the schedule's and whose store the work is from | Builder 4 |
+| 0.590 | `signals.now` in `world/state`: twelve facts of now it hadn't, and who has fallen silent | Stage |
+| 0.600 | `world/part/<name>`, `parts` in `world/state` and `world/ask`: what the lamp knows in parts, each said when it changes, and all of one moment for whoever reads them | Bus, Stage |
+| 0.601 | `room`: what the lamp knows of the place it stands in, and `look/at` | Look-up |
+| 0.608 | `forgot_mark` in `happened`: a `pai-world` begun anew goes on with the world, unless something was forgotten | Stage |
 
 ## The action list
 

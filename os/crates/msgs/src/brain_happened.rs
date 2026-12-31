@@ -31,12 +31,26 @@ pub struct WorldHappened {
     /// lamp started again and so did the count.
     pub n: u64,
     pub entries: Vec<Happened>,
+    /// The numbers of entries that were told and aren't so any more, the oldest first, the newest of them, as many as the list has places (contract 0.586): what
+    /// was forgotten, words that were cut before a sound of them, what stood for a talk until its words came. One that is missing and isn't named here
+    /// gave way to newer ones, and is as true as it was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken_back: Vec<u64>,
+    /// What the lamp was to say and nobody heard to its end, as it was written, the newest [`Self::UNHEARD_KEPT`] (contract
+    /// 0.589): each the entry it was before the cut, with `ended`. Its own entry has the words that were heard, or is gone where none
+    /// were. For the talk, which goes on where it was cut: nobody heard these, so they are no part of what happened.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unheard: Vec<Happened>,
     /// Which forget of memory's this knows of (contract 0.238), by when memory told it: the header
     /// time of its `memory/forgot` or `memory/forgot_one`, the newest `pai-world` was told of. A
     /// `pai-world` begun after it says when it began. Nothing said by then is in the list, or in
     /// `signals.line`. A program that keeps what was made of this keeps the time beside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forgot_us: Option<u64>,
+    /// Memory's own mark of the newest forget this is without ([`crate::MemoryPages`], contract 0.608). A `pai-world` that begins anew finds the same one at
+    /// memory if nothing was forgotten in between, and goes on with the words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_mark: Option<String>,
 }
 
 /// A picture by its time, never its bytes.
@@ -97,6 +111,9 @@ pub struct Happened {
     /// A reader asks [`WorldHappened::to_the_lamp`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_the_lamp: Option<bool>,
+    /// Beside the same two, from the same verdict: what else it said of the line (contract 0.588). Absent when it said none of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<HappenedCall>,
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
@@ -116,6 +133,104 @@ pub struct Happened {
     /// `pai-world`'s, which told of a contact as it began and again as it became a stroke or a hold.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touched: Option<HappenedTouch>,
+    /// Given exactly with `found` (contract 0.584): it happened between `since_us`, when the lamp had last looked there, and `at_us`, when the
+    /// picture was taken that shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<HappenedFind>,
+}
+
+/// What a look of the lamp's own found to be another in a place it had looked at before. A model wrote it by two pictures, and it may be wrong: what
+/// the senses say of it stands beside it as facts, and whoever tells it on tells those too.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedFind {
+    /// The look's own words.
+    pub what: String,
+    /// A thing came, is gone, lies somewhere else, or is open, lit or done now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thing: bool,
+    /// Somebody came into the picture or went out of it. Neither: what somebody there does now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub who: bool,
+    /// By the eyes and ears nobody was there in between.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nobody_between: bool,
+    /// Of `who`: the eyes saw nobody come or go.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
+    /// Of `who`: a second picture showed them too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub twice: bool,
+}
+
+impl HappenedFind {
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.what.trim().is_empty() || self.what.len() > crate::ThoughtStep::TEXT_MOST {
+            return invalid("found.what: some words, and no more than a step's answer".into());
+        }
+        if !self.who && (self.unseen || self.twice) {
+            return invalid("unseen and twice are of somebody who came or left".into());
+        }
+        Ok(())
+    }
+}
+
+/// One find of a look, once, as it is made (`look/found`, contract 0.584). `pai-world` alone reads it and makes it an entry of `happened`; every
+/// other program reads it there. It has the look's words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookFound {
+    /// When the picture was taken that shows it.
+    pub at_us: u64,
+    /// When the lamp had last looked there.
+    pub since_us: u64,
+    #[serde(flatten)]
+    pub find: HappenedFind,
+    /// The newest forget known as the look was asked ([`crate::ThoughtStep::forgot_us`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
+}
+
+impl LookFound {
+    pub const TYPE: &str = "pai_msgs/LookFound";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "look/found";
+    /// The program that thinks.
+    pub const WRITERS: &[pai_bus::Writer] = crate::ThoughtStep::WRITERS;
+
+    pub fn declaration() -> pai_bus::Declaration {
+        pai_bus::Declaration::new(Self::TYPE, Self::VERSION, pai_bus::Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.at_us == 0 || self.since_us > self.at_us {
+            return invalid("at_us is 0 or before since_us".into());
+        }
+        self.find.check()
+    }
+}
+
+/// What the settled verdict on a line says beside whether it opened a talk, as `call/verdict` has it (contract 0.588).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedCall {
+    /// A stop and a "wait" are for the lamp and open nothing: by this one tells them apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<crate::CallKind>,
+    /// The judge confirmed the lamp's name in its words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_confirmed: bool,
+    /// When the line ended: the time of a stop asked in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_us: Option<u64>,
+}
+
+impl HappenedCall {
+    pub fn of(verdict: &crate::CallVerdict) -> Option<Self> {
+        let said = Self {
+            kind: verdict.kind,
+            name_confirmed: verdict.name_confirmed,
+            ended_us: verdict.ended_us,
+        };
+        (said != Self::default()).then_some(said)
+    }
 }
 
 /// A hand on the lamp that is off again, or a button that was let go.
@@ -155,6 +270,8 @@ pub enum PutRightWhat {
     WhoSaidIt,
     /// Who said the line was told otherwise.
     NotWhoSaidIt,
+    /// The line was read a second time, and better: the entry has its new words, or none (contract 0.585).
+    ItsWords,
 }
 
 impl PutRightWhat {
@@ -168,7 +285,7 @@ impl PutRightWhat {
 
     /// Of a line, and not of a face.
     pub fn is_of_a_line(self) -> bool {
-        matches!(self, Self::WhoSaidIt | Self::NotWhoSaidIt)
+        matches!(self, Self::WhoSaidIt | Self::NotWhoSaidIt | Self::ItsWords)
     }
 }
 
@@ -261,6 +378,10 @@ pub struct HappenedLine {
     /// as `judged`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called: Option<Called>,
+    /// By what the ears themselves took it for a call, whatever the mind has made of it since ([`HearingLine::called`], contract
+    /// 0.589). Absent where they heard none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called_by: Option<crate::CalledWhy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<OpenedBy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -271,6 +392,38 @@ pub struct HappenedLine {
     /// What was said is not known (contract 0.165).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// Before anybody had settled whom it was for, it was taken as a call, a stop or a "wait" (contract 0.587): who waits for the lamp waits from
+    /// then on. The settled word may be another, and counts from when it is there. It may come after the entry was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub early: Option<crate::CallKind>,
+    /// From here on as `hearing/line` said it, so that whoever takes the line from here needs no second source
+    /// (contract 0.589): [`HearingLine::person_sure`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_sure: Option<u8>,
+    /// [`HearingLine::harm`]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harm: bool,
+    /// [`HearingLine::cut_answer`]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut_answer: bool,
+    /// [`HearingLine::voices`]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voices: Vec<crate::VoiceOf>,
+    /// [`HearingLine::words_before_name`]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_before_name: bool,
+    /// How its second reading stands, changed here as that ends, also where it brought no other words ([`HearingLine::again`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<crate::ReadAgain>,
+    /// [`HearingLine::language`]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// [`HearingLine::other_reading`]: it goes as `words` go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_reading: Option<crate::OtherReading>,
+    /// [`HearingLine::first_words`]: they go as `words` go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_words: Option<String>,
 }
 
 /// What the lamp said, as `voice/line` said it.
@@ -405,10 +558,19 @@ impl From<&RobotOutcome> for HappenedAct {
 }
 
 impl WorldHappened {
-    /// The most entries kept: a reader that starts again catches up from them.
+    /// The most entries kept beside the finds ([`Self::FOUND_KEPT`]): a reader that starts again catches up from them.
     pub const ENTRIES_MOST: usize = 64;
     /// The most bytes of words kept, the newest entry's always.
     pub const WORDS_MOST: usize = 32 * 1024;
+    /// The newest finds stay whatever else comes, as many as one thought is told: what is gone from the desk is asked about minutes later.
+    pub const FOUND_KEPT: usize = 12;
+    pub const UNHEARD_KEPT: usize = 8;
+
+    /// How far back the list tells what happened, by its oldest entry: what isn't there and is older had its time. A find stays longer than the
+    /// others ([`Self::FOUND_KEPT`]), so one in front says nothing of what left behind it.
+    pub fn reaches_back_to(&self) -> Option<&Happened> {
+        self.entries.iter().find(|entry| entry.found.is_none())
+    }
 
     /// Whether the line of `entry` was for the lamp, by the last word on it, which may stand in an entry of its own.
     /// None while nobody has said. A line that opened nothing, from a `pai-world` that didn't say more, may have been a
@@ -426,14 +588,35 @@ impl WorldHappened {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        if self.entries.len() > Self::ENTRIES_MOST {
-            return invalid(format!("at most {} entries", Self::ENTRIES_MOST));
+        if self.entries.len() > Self::ENTRIES_MOST + Self::FOUND_KEPT {
+            return invalid(format!(
+                "at most {} entries, and the finds",
+                Self::ENTRIES_MOST
+            ));
         }
         if self.entries.windows(2).any(|two| two[0].n >= two[1].n) {
             return invalid("the numbers don't grow".into());
         }
         if self.entries.last().is_some_and(|last| last.n > self.n) {
             return invalid("n is the last number given".into());
+        }
+        if self.taken_back.len() > Self::ENTRIES_MOST + Self::FOUND_KEPT {
+            return invalid("at most as many taken back as the list has places".into());
+        }
+        if (self.taken_back.iter())
+            .any(|n| *n > self.n || self.entries.iter().any(|one| one.n == *n))
+        {
+            return invalid("taken_back has an entry's number that is none any more".into());
+        }
+        if self.unheard.len() > Self::UNHEARD_KEPT {
+            return invalid(format!("at most {} unheard", Self::UNHEARD_KEPT));
+        }
+        if self
+            .unheard
+            .iter()
+            .any(|one| one.said.as_ref().is_none_or(|said| said.ended.is_none()))
+        {
+            return invalid("unheard is of words that were cut".into());
         }
         self.entries.iter().try_for_each(Happened::check)
     }
@@ -472,6 +655,87 @@ impl<'a> SaidBy<'a> {
 }
 
 impl HappenedLine {
+    /// What `hearing/line` says of a line that is over, and nothing the world adds. A field somebody adds to the line doesn't
+    /// build here until it has a place in the list, or a reason to have none.
+    pub fn of(line: &HearingLine) -> Self {
+        let HearingLine {
+            // The entry's own: `ref`, `since_us`.
+            line: _,
+            r#final: _,
+            start_us: _,
+            called: heard_as,
+            seen_by,
+            not_by,
+            who,
+            face,
+            faced,
+            words,
+            // Of a line still open alone ([`HearingLine::check`]).
+            until_us: _,
+            name_in_line: _,
+            since_name: _,
+            another_voice: _,
+            words_before_name,
+            sound,
+            voices,
+            person_sure,
+            opened,
+            care,
+            harm,
+            cut_answer,
+            words_unknown,
+            again,
+            language,
+            other_reading,
+            first_words,
+        } = line.clone();
+        Self {
+            words,
+            who,
+            face,
+            person: None,
+            unseen: false,
+            seen_by,
+            not_by,
+            faced,
+            called: None,
+            called_by: heard_as.why,
+            opened,
+            sound,
+            care,
+            words_unknown,
+            // The judge's, and so the world's.
+            early: None,
+            person_sure,
+            harm,
+            cut_answer,
+            voices,
+            words_before_name,
+            again,
+            language,
+            other_reading,
+            first_words,
+        }
+    }
+
+    /// The line was read a second time: these are the words that count, and all that goes with them. Who said it, when, and
+    /// how it sounded stay.
+    pub fn read_again(&mut self, line: &HearingLine) {
+        let new = Self::of(line);
+        self.words = new.words;
+        self.words_unknown = new.words_unknown;
+        self.words_before_name = new.words_before_name;
+        self.language = new.language;
+        self.other_reading = new.other_reading;
+        self.first_words = new.first_words;
+        self.again = new.again;
+        self.sound = new.sound.or(self.sound);
+        self.person_sure = new.person_sure.or(self.person_sure);
+        self.care |= new.care;
+        self.harm |= new.harm;
+        self.cut_answer |= new.cut_answer;
+    }
+
     /// Who said it, as far as the eyes saw. `unseen` is the word of an older `pai-world`.
     pub fn said_by(&self) -> SaidBy<'_> {
         let older = self.unseen.then_some(crate::SpeakerSeen::NobodyInView);
@@ -484,10 +748,63 @@ impl HappenedLine {
 }
 
 impl Happened {
+    /// The line of this entry as `hearing/line` said it, with what the world knows of who said it. `called` is the ears' word, never
+    /// the mind's verdict on it.
+    pub fn line(&self) -> Option<HearingLine> {
+        let heard = self.heard.clone()?;
+        Some(HearingLine {
+            line: self.r#ref.clone()?,
+            r#final: true,
+            called: Called {
+                open: heard.called_by.is_some(),
+                why: heard.called_by,
+            },
+            who: heard.who,
+            face: heard.face,
+            seen_by: heard.seen_by,
+            not_by: heard.not_by,
+            faced: heard.faced,
+            start_us: self.since_us,
+            words: heard.words,
+            until_us: None,
+            words_before_name: heard.words_before_name,
+            name_in_line: None,
+            since_name: false,
+            another_voice: false,
+            sound: heard.sound,
+            voices: heard.voices,
+            person_sure: heard.person_sure,
+            opened: heard.opened,
+            care: heard.care,
+            harm: heard.harm,
+            cut_answer: heard.cut_answer,
+            words_unknown: heard.words_unknown,
+            again: heard.again,
+            language: heard.language,
+            other_reading: heard.other_reading,
+            first_words: heard.first_words,
+        })
+    }
+
+    /// What somebody at the desk was seen at, which goes with their yes to see it: also a find that is of no thing and of nobody who came or left.
+    pub fn is_of_doing(&self) -> bool {
+        self.turned.is_some_and(|turned| turned.fact.is_seen_at())
+            || (self.found.as_ref()).is_some_and(|found| !found.thing && !found.who)
+    }
+
     /// The bytes of words in it.
     pub fn words(&self) -> usize {
-        let heard = self.heard.as_ref().and_then(|line| line.words.as_ref());
-        heard.map_or(0, String::len) + self.said.as_ref().map_or(0, |said| said.text.len())
+        let heard = self.heard.as_ref().map_or(0, |line| {
+            let other = line.other_reading.as_ref().map(|other| &other.words);
+            [line.words.as_ref(), line.first_words.as_ref(), other]
+                .into_iter()
+                .flatten()
+                .map(String::len)
+                .sum()
+        });
+        heard
+            + self.said.as_ref().map_or(0, |said| said.text.len())
+            + self.found.as_ref().map_or(0, |found| found.what.len())
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -516,6 +833,7 @@ impl Happened {
             (K::Sign, self.sign.is_some()),
             (K::PutRight, self.rights.is_some()),
             (K::Turned, self.turned.is_some()),
+            (K::Found, self.found.is_some()),
         ] {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
@@ -523,6 +841,9 @@ impl Happened {
         }
         if self.touched.is_some() && self.kind != K::Touch {
             return invalid("touched is what a touch was".into());
+        }
+        if let Some(found) = &self.found {
+            found.check()?;
         }
         if let Some(rights) = &self.rights
             && (rights.n == 0 || rights.n >= self.n || self.r#ref.is_some())
@@ -567,9 +888,12 @@ impl Happened {
             if !line.not_by.is_empty() && line.said_by() != SaidBy::NobodyInView {
                 return invalid("heard.not_by is a line's that no face in view said".into());
             }
-            if line.words.as_ref().is_some_and(|words| {
-                words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST
-            }) {
+            let words = [&line.words, &line.first_words];
+            if words
+                .into_iter()
+                .flatten()
+                .any(|words| words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST)
+            {
                 return invalid("words: some, and no more than a line's".into());
             }
         }
@@ -591,6 +915,13 @@ impl Happened {
         }
         if let Some(called) = &self.judged {
             called.check()?;
+        }
+        if self.call.is_some()
+            && (self.judged)
+                .or_else(|| self.heard.as_ref()?.called)
+                .is_none()
+        {
+            return invalid("call goes with a judgment".into());
         }
         if let Some(said) = &self.said {
             if said.ended.is_some() && !said.cut {

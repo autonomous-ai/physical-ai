@@ -25,10 +25,17 @@ msgs/brain_asks.rs SkillListed::WHEN_MOST	plumbing	The bound of one line on the 
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs OWN_KEEPS	plumbing	The minds' existing ten-minute retention for their own words and deeds, moved from mind/lib.rs so Schedule keeps the changeable delivery for the same interval instead of a separate two minutes.
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
+msgs/brain_happened.rs WorldHappened::FOUND_KEPT	plumbing	How many of a look's finds a full list keeps beside what else happened: a share of its 64 places, as many as one thought is told. It says what is kept, and never what the lamp does.
+msgs/brain_happened.rs WorldHappened::UNHEARD_KEPT	plumbing	how many answers cut short stand in the message as they were written, for the talk that goes on from there; past it the oldest goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
 msgs/brain_lamps.rs LAMPS_MOST	plumbing	the link's bound on lamps known, so that lamps/near has a size
 msgs/brain_lamps.rs LAMPS_NAME_MOST	safety	the link's bound on a name, checked again where it is read
 msgs/brain_lamps.rs LAMPS_TEXT_MOST	safety	the link's bound on a text, checked again where it is read
+msgs/brain_now.rs WorldNow::PIECES_KEPT	plumbing	How many pieces of what it says, and readings of a sound, the message has: many more than come between two words of the world, so that whoever follows it misses none
+msgs/brain_parts.rs WorldPart::BYTES_MOST	plumbing	What a message of the bus takes, less its header: a longer part is not sent at all, and a test holds one of just this length to the bus.
+msgs/brain_parts.rs WorldPart::NAMES	plumbing	The parts there are of what the lamp knows, each a topic. They say where something stands, never what the lamp does.
+msgs/brain_signals.rs WorldSteps::HELD	plumbing	How long a step stays in world/state: as long as one world/state is good for, so that a reader who misses one has it from the next
+msgs/brain_signals.rs WorldSteps::MOST	plumbing	The most steps of a topic in one world/state: twice the most that came between two of them in a played night
 msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
 msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said

@@ -191,7 +191,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 28] = [
+pub const NEVER_READ: [&str; 30] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -218,14 +218,18 @@ pub const NEVER_READ: [&str; 28] = [
     pai_msgs::SetupPlace::TOPIC,
     pai_msgs::SetupCharacter::TOPIC,
     pai_msgs::MindState::TOPIC,
+    pai_msgs::LookFound::TOPIC,
+    pai_msgs::LookAt::TOPIC,
     pai_msgs::TalkState::TOPIC,
     pai_msgs::RelayNear::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
-/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name.
+/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name, or a part of what it knows (contract 0.600).
 pub fn never_read(topic: &str) -> bool {
-    NEVER_READ.contains(&topic) || pai_msgs::of_a_person(topic)
+    NEVER_READ.contains(&topic)
+        || pai_msgs::of_a_person(topic)
+        || pai_msgs::WorldPart::is_topic(topic)
 }
 
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by

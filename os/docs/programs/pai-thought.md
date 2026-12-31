@@ -58,6 +58,8 @@ The stream: one conversation with a model that goes on all day. A step begins on
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
+| `look/at` | event | `pai-world` |
+| `look/found` | event | `pai-world` |
 | `mind/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 | `thought/step` | event | – |

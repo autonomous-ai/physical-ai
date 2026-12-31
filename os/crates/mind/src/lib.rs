@@ -19,6 +19,7 @@ pub mod app_tools;
 mod asked_before;
 pub mod asked_first;
 mod asked_for;
+mod before_whom;
 mod begun;
 mod behind;
 pub mod bus_door;
@@ -31,6 +32,8 @@ mod differs;
 pub mod door;
 pub mod for_me;
 pub mod forget_me;
+mod found;
+pub mod from_world;
 mod guest;
 pub mod held;
 pub mod http;
@@ -72,6 +75,7 @@ pub mod tasks;
 mod their_turn;
 pub mod time;
 pub mod timers;
+mod turn_door;
 pub mod typed;
 pub mod undone;
 mod unheard;
@@ -1355,6 +1359,8 @@ pub struct Mind {
     held: held::Held,
     /// The talks a moment said, newest last ([`moment::SAID_KEPT`]): one is said once.
     said_talks: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// Whom it had in view as it said each of its lines ([`before_whom`]).
+    before_whom: before_whom::BeforeWhom,
     /// The lines written down for a face nobody knew, until the eyes know it ([`Unnamed`]).
     unnamed: Arc<std::sync::Mutex<Vec<Unnamed>>>,
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
@@ -1588,7 +1594,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 38] = [
+const NOT_TOLD: [&str; 39] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1619,6 +1625,7 @@ const NOT_TOLD: [&str; 38] = [
     "/here/unwatched",
     "/here/heard_us",
     "/here/felt_us",
+    "/here/looked_us",
     "/here/unseen_since_us",
     "/here/last_sign_us",
     "/here/last_heard_us",
@@ -1819,23 +1826,31 @@ pub const SEES_NOTHING: &str =
 /// So are its words for how the people there looked: "I'm fine" from somebody who has been crying (0.353).
 /// The held feeling comes separately from the world. Each part with how long before `now_us` it was so, never "now": a picture 40 s old was told
 /// as what it sees now (seam 4, 24 Dec). None before it noticed anything, and nothing from before
-/// `forgot_us`, when memory last forgot.
-pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Option<String> {
+/// `forgot_us`, when memory last forgot. Below them stands what its looks have `found` ([`found::note`]), never cut:
+/// "did somebody take my cup?" was asked of a talk that didn't know until a thought had been told it.
+pub fn awareness(
+    mind: Option<&pai_msgs::MindState>,
+    found: &str,
+    now_us: u64,
+    forgot_us: u64,
+) -> Option<String> {
     let since = |at_us: u64| ago(Duration::from_micros(now_us.saturating_sub(at_us)));
     let kept = |notice: &&pai_msgs::MindNotice| notice.forgot_us.unwrap_or(0) >= forgot_us;
-    let aware = mind.aware.as_ref().filter(kept);
-    let saw = mind.saw.as_ref().filter(kept);
-    let people = mind.people.as_ref().filter(kept);
-    if aware.is_none() && saw.is_none() && people.is_none() {
+    let aware = mind.and_then(|mind| mind.aware.as_ref()).filter(kept);
+    let saw = mind.and_then(|mind| mind.saw.as_ref()).filter(kept);
+    let people = mind.and_then(|mind| mind.people.as_ref()).filter(kept);
+    if aware.is_none() && saw.is_none() && people.is_none() && found.is_empty() {
         return None;
     }
-    let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
+    let sees = saw.map(|saw| {
         format!(
             "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),
             saw.what.trim()
         )
     });
+    // With a find below it isn't so that its eyes have noticed nothing.
+    let sees = sees.or_else(|| found.is_empty().then(|| SEES_NOTHING.to_owned()));
     let aware = aware.map(|aware| format!("{}: {}", since(aware.at_us), aware.what.trim()));
     let people = people.map(|people| {
         let how = people.what.trim();
@@ -1844,8 +1859,17 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
             since(people.at_us)
         )
     });
-    let told: Vec<String> = aware.into_iter().chain(people).chain([sees]).collect();
-    Some(told.join("\n"))
+    let told: Vec<String> = aware.into_iter().chain(people).chain(sees).collect();
+    let mut told = told.join("\n");
+    if let Some((end, _)) = told.char_indices().nth(MOST_AWARE_CHARS) {
+        told.truncate(end);
+        told.push_str(" (cut)");
+    }
+    if !told.is_empty() && !found.is_empty() {
+        told.push('\n');
+    }
+    told.push_str(found);
+    Some(told)
 }
 
 /// What the thinking last said of itself, in the world view; none before `pai-world` has it.
@@ -1927,21 +1951,13 @@ it replaced is gone.\n- {}",
     )
 }
 
-/// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
-/// the lamp's own stream of thought holds it, so the talker answers from what the lamp has noticed.
+/// The stream's [`awareness`] as the talker is told it: the moment as the lamp's own stream of
+/// thought holds it, so the talker answers from what the lamp has noticed.
 pub fn aware_note(aware: &str) -> String {
-    let mut text = String::from(
-        "\n\nWhat you are aware of, from your own stream of thought (yours, not the person's):\n",
-    );
-    let aware = aware.trim();
-    match aware.char_indices().nth(MOST_AWARE_CHARS) {
-        Some((end, _)) => {
-            text.push_str(&aware[..end]);
-            text.push_str(" (cut)");
-        }
-        None => text.push_str(aware),
-    }
-    text
+    format!(
+        "\n\nWhat you are aware of, from your own stream of thought (yours, not the person's):\n{}",
+        aware.trim()
+    )
 }
 
 impl Mind {
@@ -1993,7 +2009,7 @@ impl Mind {
             });
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
-            model,
+            model: Arc::new(turn_door::Door(model)),
             place: {
                 let senses = Arc::clone(&senses);
                 pai_care::Care::reading(pai_care::CareLines::installed(), move || senses.place())
@@ -2029,6 +2045,7 @@ impl Mind {
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
             said_talks: std::sync::Mutex::default(),
+            before_whom: before_whom::BeforeWhom::default(),
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             named: std::sync::Mutex::default(),
@@ -5983,10 +6000,11 @@ impl Mind {
             .flatten()
     }
 
-    /// What the thinking is aware of, in the world view this answer is told from.
+    /// What the thinking is aware of and what its looks have found, in the world view this answer is told from.
     fn aware(&self, world: Option<&Value>) -> Option<String> {
-        let mind = world.and_then(mind_in)?;
-        awareness(&mind, clock::now_us(), self.senses.forgot_us())
+        let (now_us, forgot_us) = (clock::now_us(), self.senses.forgot_us());
+        let found = found::note(world, now_us, forgot_us, self.senses.private_room());
+        awareness(world.and_then(mind_in).as_ref(), &found, now_us, forgot_us)
     }
 
     /// A `web_search` the model called: begun, and told when it is there ([`looked`]). A read, not an

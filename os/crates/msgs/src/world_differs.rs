@@ -197,9 +197,9 @@ impl ToldWorld {
 
 /// The fields that are no change by themselves, and why.
 #[cfg(test)]
-const LEFT_OUT: [(&str, &str); 7] = [
+const LEFT_OUT: [(&str, &str); 9] = [
     (
-        "at_ms seq news watching_s window_left_ms lamp_last_spoke_ms_ago since_us nobody_since_us heard_us felt_us unseen_since_us last_sign_us \
+        "at_ms seq news watching_s window_left_ms lamp_last_spoke_ms_ago since_us nobody_since_us heard_us felt_us looked_us unseen_since_us last_sign_us \
          last_heard_us laughed_ms_ago music_stopped_ms_ago spoke_ms_ago called_ms_ago raised_hand_ms_ago face_ms_ago here_s away_s again_us \
          sits_since_us stirred_us ready_us",
         "an age or a clock: it goes on by itself",
@@ -209,11 +209,11 @@ const LEFT_OUT: [(&str, &str); 7] = [
         "what this one look holds: that somebody comes, goes, turns or is known is an event, told once it has held",
     ),
     (
-        "turn someone_talking speaking talking_to voices_recent line name verdict open stop stop_heard sudden touch press pat told rang happened",
+        "turn someone_talking speaking talking_to voices_recent line steps name verdict open stop stop_heard sudden touch press pat told rang happened",
         "something that happens: it comes as an event, or as a line, and begins a thought itself",
     ),
     (
-        "doing last passed waiting sign lamp_last_spoke_kind talk looking keeps mind focus tasks_running",
+        "doing last passed waiting sign lamp_last_spoke_kind talk looking keeps mind focus tasks_running now",
         "the lamp's own doing: its end is told as an outcome, and work stands under `tasks`",
     ),
     (
@@ -227,6 +227,14 @@ const LEFT_OUT: [(&str, &str); 7] = [
     (
         "music_style_guess_best_first",
         "a guess that is made anew all the while",
+    ),
+    (
+        "voice schedule tasks_from",
+        "the talk's to know: what a thought is told of it stands under `talk`, `timers` and `tasks`",
+    ),
+    (
+        "parts",
+        "the numbers of its parts: what is new in one is an event, or an entry of the list",
     ),
 ];
 
