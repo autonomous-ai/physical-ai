@@ -29067,10 +29067,29 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             _ => None,
         };
         let then = then.map(|(here, in_view)| {
-            let world = json!({"at_ms": 101_000, "here": here, "people_in_view": in_view});
+            let one = json!({"track": "f1", "face": {"n": 1, "ids": ["f1"]}});
+            let people = vec![one; in_view];
+            let world = json!({"at_ms": 101_000, "here": here, "people_in_view": in_view, "people": people});
             (room.clone(), world)
         });
         let comes = what.starts_with("comes back");
+        // The one who comes back had said something before they went.
+        let spoke = what == "comes back, and a no";
+        if spoke {
+            room.told.lock().unwrap().push(Own {
+                ago: Duration::from_secs(12),
+                theirs: true,
+                by: Sayer {
+                    face_n: Some(1),
+                    ..Sayer::default()
+                },
+                text: "Where is the cat?".into(),
+                cut: false,
+                as_is: false,
+                of: Vec::new(),
+                unheard: String::new(),
+            });
+        }
         let model = Arc::new(ByQuestion {
             then,
             is_for,
@@ -29138,6 +29157,12 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
                 .iter()
                 .any(|one| one.to_string().contains("You see no face now"));
             assert!(!(comes && empty), "{what}: worded for an empty room");
+            let told: Vec<&str> = (ask.messages.iter())
+                .filter_map(|one| one["content"].as_str())
+                .collect();
+            let (told, line) = (told.join("\n"), "said: \"Where is the cat?\"");
+            assert_eq!(told.contains(&format!("they {line}")), spoke, "{told}");
+            assert!(!told.contains(&format!("someone {line}")), "{told}");
         }
         assert_eq!(
             stage.said.lock().unwrap().is_empty(),
@@ -29154,6 +29179,13 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         }
         if let Some(ask) = of("Is there somebody here it is for?") {
             let told = ask.messages[1]["content"].as_str().unwrap();
+            if spoke {
+                assert!(
+                    told.contains("someone said: \"Where is the cat?\""),
+                    "{told}"
+                );
+                continue;
+            }
             assert_eq!(
                 told,
                 "Who is with it:\nYou see no face now. The last one you saw was 1 min ago. Someone last spoke here 9 s ago.\n\
