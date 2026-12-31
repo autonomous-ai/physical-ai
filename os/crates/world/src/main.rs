@@ -4,11 +4,12 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
+use pai_msgs::{Diagnostic, Level, WorldDoing, WorldMe, WorldState};
 use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
+use pai_world::parts::{Parts, Says, asked_at};
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
+use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, happened_same, wire};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +28,10 @@ const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|Z
        pai-world replay FILE [--check]\n\
   a recording of the bus (pai-bus record-all) taken through the world view again:\n\
   one line for each world/state pai-world said in it, with what the replay gives\n\
-  then; with --check, only those that differ, and status 1 if any does";
+  then; with --check, only those that differ, and status 1 if any does\n\
+       pai-world replay FILE --whole\n\
+  the recording's world/state lines as this pai-world would have said them, each whole and with its\n\
+  own header: the other lines aren't written, and nothing is compared";
 /// The longest wait on the desk's clock (`--clock-file`), which can run many times
 /// faster than real time, and moves with no message to wake on: at 30 times, 50 ms is 1.5 s of
 /// the desk's time, and the voice's slide reading (a 50 ms lease) would be over before each look.
@@ -157,6 +161,13 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         "pai-world: started, {} topics read, world/state said on change and once a second; world/events as they come",
         ears.len()
     );
+    // What it knows in parts, and whoever missed one is answered on the host's clock.
+    let (parts, mut says) = (Parts::new(now().0), Says::default());
+    let mut told: Option<pai_msgs::WorldHappened> = None;
+    let door = Bus::new(asked.clone()).and_then(|bus| asked_at(&bus, PUBLISHER));
+    if let Err(error) = door.and_then(|server| parts.answers(server)) {
+        eprintln!("pai-world: nobody can ask for a part: {error}");
+    }
     // Whose a face is, by memory's id: asked of the eyes, never on a topic.
     let mut eyes = Eyes::ask(asked, bus.looks_every())?;
     // Who has a message waiting, by the last wait. All are looked at as often as the bus asks of a
@@ -176,7 +187,34 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         // The moment, then the news in it: a
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.
-        let view = world.view(now, quiet);
+        let mut view = world.view(now, quiet);
+        // The parts first, and then the state that names them.
+        let forgot_us = view.happened.as_ref().and_then(|list| list.forgot_us);
+        parts.knows(forgot_us);
+        if let Ok(me) = serde_json::to_value(world.me.now()) {
+            parts.is(WorldMe::PART, me, forgot_us);
+        }
+        if let Ok(room) = serde_json::to_value(world.room()) {
+            parts.is("room", room, forgot_us);
+        }
+        if let Some(list) = &view.happened {
+            // Compared before it is written out: most looks bring nothing new to it.
+            if !happened_same(told.as_ref(), Some(list)) {
+                parts.happened(list.clone());
+                told = Some(list.clone());
+            }
+        }
+        for part in parts.unsaid() {
+            let said = says.say(&bus, PUBLISHER, now, &part, |publisher| {
+                if on_desk {
+                    publisher.stamp_monotonic_clock();
+                }
+            });
+            if let Err(error) = said {
+                eprintln!("pai-world: the part {} isn't said: {error}", part.name);
+            }
+        }
+        view.parts = parts.named();
         if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
             && doing.check().is_ok()
         {
@@ -234,10 +272,39 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     Ok(())
 }
 
+/// `pai-world replay FILE --whole`: each `world/state` of the recording as this program would have said it, one line of a recording each, for whoever
+/// plays that hour to a reader of the world (#13331). One before the recording's first line was made of what no line says, and is left out.
+fn replay_whole(file: &str) -> ExitCode {
+    use std::io::Write;
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    let said = std::fs::File::open(file).and_then(|opened| {
+        pai_world::replay::replay_each(std::io::BufReader::new(opened), |one| {
+            if one.before {
+                return Ok(());
+            }
+            writeln!(out, "{}", one.line()?)
+        })
+    });
+    match said.and_then(|done| out.flush().map(|()| done)) {
+        Ok(done) => {
+            eprintln!(
+                "pai-world: replay: {} messages taken, {} unreadable, {} passed over",
+                done.counts.received, done.counts.unreadable, done.passed_over
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("pai-world: replay: {file}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// `pai-world replay FILE [--check]` (Brain v3's test rig): each moment
 /// pai-world said in the recording, beside what the replay gives for it.
 fn replay(args: &[String]) -> ExitCode {
     let (file, check) = match args {
+        [file, flag] if flag == "--whole" => return replay_whole(file),
         [file] => (file, false),
         [file, flag] if flag == "--check" => (file, true),
         _ => {

@@ -568,7 +568,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("hat-v2", AMP)]
         );
-        assert_eq!(own[0].text, kit_amp_drop_in("basic", true));
+        // The kit's, and what tells pai-sound the line (#13268).
+        assert!(own[0].text.starts_with(&kit_amp_drop_in("basic", true)));
+        assert!(own[0].text.contains("PAI_AMP_MUTE_LINE=/dev/gpiochip0:37 "));
         for audio in ["basic", "respeaker"] {
             for stand_in in [true, false] {
                 let sha = manifest::sha256_hex(kit_amp_drop_in(audio, stand_in).as_bytes());

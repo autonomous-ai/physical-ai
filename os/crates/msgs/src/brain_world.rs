@@ -341,6 +341,9 @@ pub struct WorldSelf {
     /// (contract 0.184): absent until `pai-tasks` has said it, and empty when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<Vec<crate::TaskWork>>,
+    /// Whose numbers those are (`tasks/progress`, contract 0.589). Absent as `tasks` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks_from: Option<TasksFrom>,
     /// What a new lamp has not met yet (`setup/meeting`, contract 0.212): absent once all of it has
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -449,6 +452,19 @@ impl LightOwner {
             _ => Self::Part,
         }
     }
+}
+
+/// Which store the numbers of `self.tasks` belong to, and since when that tasks part runs: an ask from before it that no work
+/// names was lost as the part before it ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasksFrom {
+    pub store_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// Which run of that part said it, as the bus names its publisher: whoever waits for one of its ends asks the bus whether it is
+    /// still there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<String>,
 }
 
 impl WorldSelf {
@@ -658,11 +674,16 @@ pub struct WorldHere {
     /// that whoever it was may still be there. Absent when there was none since someone came.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt_us: Option<u64>,
+    /// With someone here of whom nothing but the lamp's own look has told since they came, no face near it, no voice and no hand on it: when
+    /// the picture was taken in which it last saw them ([`crate::NearBy`], contract 0.580), an arm at the keyboard or a back. Stands as long as
+    /// that stay, so that a look never takes for a proof of what it sees what another look has said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked_us: Option<u64>,
     /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
     /// their first word of it on: a look away is told so too, and is no leaving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unseen_since_us: Option<u64>,
-    /// With nobody in view, and nobody heard or felt who may still be there (`heard_us`, `felt_us`):
+    /// With nobody in view, and nobody heard, felt or seen by a look who may still be there (`heard_us`, `felt_us`, `looked_us`):
     /// the last sign of anybody. `someone` goes on for as long as a stay is held, so whoever has to know of
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -699,7 +720,7 @@ pub struct WorldTurn {
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. The words are in `happened` and `signals.line` alone, which
+/// type and declaration as [`WorldState`]. The words are in `happened`, `signals.line` and `signals.steps` alone, which
 /// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
@@ -750,6 +771,9 @@ pub struct WorldView {
     /// What just happened, with the words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub happened: Option<crate::WorldHappened>,
+    /// Which of its parts are so now (contract 0.600), once it has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<crate::WorldParts>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -861,6 +885,8 @@ impl WorldView {
     pub const FELT: &str = "self.mood.felt";
     /// The parts that stay on the lamp whole: the words, and what the senses said.
     pub const HAPPENED: &str = "happened";
+    /// Which parts there are: a person's is named by memory's id for them.
+    pub const PARTS: &str = "parts";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
     /// Whose very face each one's is (contract 0.270).
@@ -879,6 +905,8 @@ impl WorldView {
     pub const TIMERS: &str = "self.timers";
     /// The work under way and ended, and who asked for it (contract 0.184).
     pub const TASKS: &str = "self.tasks";
+    /// Whose numbers those are goes with them.
+    pub const TASKS_FROM: &str = "self.tasks_from";
     /// How far signing a person's computer in has come (contract 0.235).
     pub const SIGN_IN: &str = "self.sign_in";
     /// What is the matter with which of its parts, in words.
@@ -897,6 +925,7 @@ impl WorldView {
         }
         let private = [
             Self::HAPPENED,
+            Self::PARTS,
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
@@ -905,6 +934,7 @@ impl WorldView {
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
+            Self::TASKS_FROM,
             Self::SIGN_IN,
             Self::UNWELL,
             Self::SIGN,
@@ -936,6 +966,7 @@ impl WorldView {
             zone: None,
             signals: None,
             happened: None,
+            parts: None,
         }
     }
 
@@ -945,6 +976,9 @@ impl WorldView {
 
     pub fn check(&self) -> Result<(), Invalid> {
         self.state.check()?;
+        if let Some(parts) = &self.parts {
+            parts.check()?;
+        }
         if let Some(news) = &self.news
             && (news.is_empty() || news.len() > Self::NEWS_MOST || news.contains('\n'))
         {
@@ -1099,6 +1133,8 @@ pub enum WorldEventKind {
     /// `pai-world` began anew (contract 0.571), in `happened` alone: nobody knows what was between `since_us`, when it last said
     /// how things stood, and `at_us`. The entries before it are from then, without a word and without whoever was there.
     Anew,
+    /// A look of the lamp's own found something else in a place than it had last seen there (contract 0.584), in `happened` alone, with what.
+    Found,
 }
 
 impl WorldEventKind {
@@ -1148,6 +1184,7 @@ impl WorldEventKind {
             | Self::PutRight
             | Self::Turned
             | Self::Anew
+            | Self::Found
             | Self::Health => return None,
         })
     }
@@ -1171,6 +1208,7 @@ impl WorldEventKind {
                 | Self::PutRight
                 | Self::Turned
                 | Self::Anew
+                | Self::Found
         )
     }
 

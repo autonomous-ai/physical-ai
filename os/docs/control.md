@@ -254,6 +254,8 @@ draw them dimmer under its own channel ceiling; `body.state`'s light carries
 it too),
 mood
 (`energy` and `warmth` of `world/state`'s `self.mood`), and `lamp_state`.
+Whether the lamp talks comes from `voice/state`, the light from `light/state` and the air from `air/state`; for one build the door holds what
+`world/state` says of the three beside that (`self.doing`, `signals.now`), and the journal says once whether the two agree. How many are in view stays with the eyes: it also shuts a computer's microphone.
 
 **Never through this door:** transcripts, face prints or names. The
 camera's pictures go only with the `camera` grant ("The camera"), and the

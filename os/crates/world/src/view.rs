@@ -20,7 +20,7 @@ use pai_msgs::{
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
     LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, PutRightWhat, SeenLight, SelfUnwell,
     SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
-    WorldSignals, WorldState, consent,
+    WorldSignals, WorldState, WorldSteps, consent,
 };
 use std::collections::VecDeque;
 
@@ -267,12 +267,15 @@ pub(crate) struct Grown {
     /// Whether it can make out sounds in the room.
     pub(crate) ears: crate::listening::Ears,
     pub(crate) under_way: UnderWay,
+    pub(crate) room: crate::room::Kept,
     last: VecDeque<LastAct>,
     /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
     acts: VecDeque<String>,
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
     posture: Option<(u64, BodyPosture)>,
+    /// How the base was turned, in radians to the right, at each word of it since a picture that still counts.
+    turns: VecDeque<(u64, f64)>,
     /// The time zone a person gave the lamp.
     zone: Option<String>,
     /// What the lamp has met since it was set up.
@@ -290,6 +293,7 @@ pub(crate) struct Grown {
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
     work: Option<Vec<pai_msgs::TaskWork>>,
+    work_from: Option<pai_msgs::TasksFrom>,
     /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
     sign_in: Option<pai_msgs::TaskSignIn>,
     /// When the lamp's account was last said to be signed out, and since when it is.
@@ -386,7 +390,7 @@ pub(crate) struct Grown {
     /// The same without what was only heard: a radio talks and laughs too.
     seen_to_stir: Option<u64>,
     /// When the camera was last shut, by the gate's word.
-    camera_shut_us: u64,
+    pub(crate) camera_shut_us: u64,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -703,6 +707,17 @@ impl Grown {
             .is_some_and(|now| self.places.iter().any(|place| !place.in_picture(now)))
     }
 
+    /// The lamp's own look had somebody near before it in the picture taken at `at_us`: their place is what it looked at then. It may have
+    /// turned away since.
+    pub(crate) fn looked_at(&mut self, at_us: u64) {
+        let then = self.turns.iter().rev().find(|(at, _)| *at <= at_us);
+        let place = |(_, turned): &(u64, f64)| Place {
+            across: 0.5,
+            turned: *turned,
+        };
+        self.places = then.map(place).into_iter().collect();
+    }
+
     /// They look at `at_us`.
     pub(crate) fn looks(&mut self, at_us: u64) {
         self.looks_since.get_or_insert(at_us);
@@ -753,6 +768,7 @@ impl Grown {
             unwatched: false,
             heard_us: None,
             felt_us: None,
+            looked_us: None,
             unseen_since_us: None,
             last_sign_us: None,
             last_heard_us: None,
@@ -1470,6 +1486,12 @@ impl World {
                 .collect();
         }
         self.grown.posture = Some((at_us, *posture));
+        let turns = &mut self.grown.turns;
+        turns.push_back((at_us, posture.aim.yaw_rad));
+        // As far back as a picture counts for anybody, with the one before that.
+        while (turns.get(1)).is_some_and(|(at, _)| crate::here::HELD_US + at < at_us) {
+            turns.pop_front();
+        }
     }
 
     /// `body/motors`, from the body: how its motors are.
@@ -1937,12 +1959,25 @@ impl World {
             Some((line.clone(), known.or_else(|| happened.voice_of(line))?))
         });
         self.grown.happened.task_voices = voices.collect();
+        self.grown.work_from = Some(pai_msgs::TasksFrom {
+            store_id: said.store_id,
+            since_us: said.since_us,
+            boot: None,
+        });
         self.grown.work = Some(said.tasks);
+    }
+
+    /// Which run of `pai-tasks` said it.
+    pub(crate) fn work_by(&mut self, boot: &str) {
+        if let Some(from) = &mut self.grown.work_from {
+            from.boot = Some(boot.to_owned());
+        }
     }
 
     /// `pai-tasks` is gone: how its work stands nobody knows until it says so again.
     pub fn tasks_gone(&mut self) {
         self.grown.work = None;
+        self.grown.work_from = None;
     }
 
     /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
@@ -1958,6 +1993,11 @@ impl World {
     /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn sign_in(&mut self, said: pai_msgs::TaskSignIn) {
         self.grown.sign_in = Some(said).filter(|said| said.id.is_some());
+    }
+
+    /// Who had a sign-in under way is gone.
+    pub fn sign_in_gone(&mut self) {
+        self.grown.sign_in = None;
     }
 
     /// `schedule/next`, from `pai-schedule`: every second.
@@ -2284,10 +2324,13 @@ impl World {
     /// The moment for the programs that act, its open line with who the eyes see saying it.
     fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
+        signals.now = self.now_said.at(now_us);
+        signals.now.room = self.looked_last();
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.listening = self.grown.ears.at(now_us);
         signals.stirred_us = self.grown.seen_to_stir;
+        signals.steps = self.steps.at(now_us);
         signals.gone = self.grown.gone(self.same_body.now(), now_us);
         let last = self.grown.stirred_at.max(self.grown.said.last_us());
         signals.rang = signals
@@ -2442,6 +2485,7 @@ impl World {
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
+        self.steps.forget(at_us);
         self.signals.doing_gone();
         self.grown.facts.doing_gone();
         // Never later than what was let go of.
@@ -2449,6 +2493,29 @@ impl World {
         // What others wrote says which forget it knows of by memory's own time too.
         self.signals.forget(told_us);
         self.grown.happened.knows(told_us);
+        self.grown.happened.finds_forgotten(told_us);
+        self.now_said.forget(at_us);
+        self.grown.room.forgets(told_us);
+    }
+
+    /// A look of the lamp's own found something.
+    pub fn found(&mut self, found: pai_msgs::LookFound) {
+        self.grown.happened.found(found);
+    }
+
+    /// Where a look of the lamp's own looked, and what thing it found another there; its picture was taken at `wall_ms`.
+    pub fn looked(&mut self, look: &pai_msgs::LookAt, wall_ms: u64) {
+        self.grown.room.looked(look, wall_ms);
+    }
+
+    /// What the lamp knows of the place it stands in, a part of the world with a number of its own.
+    pub fn room(&self) -> &pai_msgs::RoomKnown {
+        self.grown.room.room()
+    }
+
+    /// Where it looks now, and when it last did: this goes with the picture of now, as it changes with each look.
+    pub fn looked_last(&self) -> Option<pai_msgs::LookedLast> {
+        self.grown.room.last()
     }
 
     /// It listens to every topic from `at_us` on: a forget from before is one its list knows of, as
@@ -2483,9 +2550,10 @@ impl World {
         }
     }
 
-    /// The numbers of `happened` go on from `n`.
+    /// The numbers of `happened` and of the steps go on from `n`.
     pub fn happened_after(&mut self, n: u64) {
         self.grown.happened.after(n);
+        self.steps.after(n);
     }
 
     /// `body/gesture`: what the body plays now.
@@ -2533,6 +2601,11 @@ impl World {
     /// `pai-act` began again.
     pub fn acts_gone(&mut self) {
         self.grown.under_way.acts_gone();
+    }
+
+    /// The body is gone, in the middle of a move or not.
+    pub fn body_gone(&mut self, at_us: u64) {
+        self.grown.under_way.body_gone(at_us);
     }
 
     /// `mind/decision`: what the talk made of a line.
@@ -2678,6 +2751,7 @@ impl World {
             felt_us: (still.filter(|_| here.someone))
                 .and_then(|still| still.felt_us())
                 .filter(|felt| *felt >= here.since_us),
+            looked_us: self.by_look_us.filter(|_| here.someone),
             unseen_since_us: self.unseen_since,
             last_sign_us,
             // From when they are no longer taken to be there: the stay goes on for a minute more, and in that minute "people
@@ -2813,6 +2887,7 @@ impl World {
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
+                tasks_from: grown.work_from.clone(),
                 ready: Some(ready),
                 ready_us,
                 meeting,
@@ -2859,6 +2934,8 @@ impl World {
                 .map(|since| now_us.saturating_sub(since) / 1_000_000),
             zone: self.grown.zone.clone(),
             signals: Some(signals),
+            // Said by the program, once each part is out (contract 0.600).
+            parts: None,
             happened: None,
         };
         let called = self
@@ -2904,6 +2981,17 @@ impl World {
                 .turned(turned, since_us.min(now_us), now_us);
         }
         view.happened = Some(self.grown.happened.told());
+        let picture = view.happened.as_ref().and_then(|list| list.picture);
+        if let Some(signals) = &mut view.signals {
+            // Of eyes that are shut there is none to be had.
+            signals.now.picture =
+                picture
+                    .filter(|_| signals.camera)
+                    .map(|one| pai_msgs::PictureAt {
+                        at_us: one.at_us,
+                        call: pai_msgs::camera_glimpse::SERVICE.to_owned(),
+                    });
+        }
         view
     }
 
@@ -3020,18 +3108,34 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
         && signals_same(a.signals.as_ref(), b.signals.as_ref())
         && happened_same(a.happened.as_ref(), b.happened.as_ref())
+        && a.parts == b.parts
 }
 
-/// The same signals: the mind that says the same again is no change.
+/// The same signals: whoever says the same again, as most do each second, is no change, nor is a step told before.
 fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
     let without = |signals: Option<&WorldSignals>| {
         let mut signals = signals.cloned();
+        if let Some(signals) = &mut signals {
+            signals.now = signals.now.without_when_said();
+            // The voice says each second that it is still at it.
+            if let Some(voice) = &mut signals.voice {
+                voice.at_us = 0;
+            }
+        }
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
         }
+        if let Some(signals) = signals.as_mut() {
+            signals.steps = WorldSteps::default();
+        }
         signals
     };
-    a == b || without(a) == without(b)
+    let steps = |a: &WorldSignals, b: &WorldSignals| {
+        let word_us = b.stop_heard.as_ref().map(|heard| heard.it.word_us);
+        crate::steps::same(&a.steps, &b.steps, word_us)
+    };
+    let steps_same = a.zip(b).is_none_or(|(a, b)| steps(a, b));
+    a == b || steps_same && without(a) == without(b)
 }
 
 /// `view` as it is sent, whole or without the oldest of what happened: a message over the bus's
@@ -3049,9 +3153,11 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
 
 /// A second reading or a cut can change the words without changing the entry's number.
 /// A forget matters even when it took no entries. The camera clock alone is no news.
-fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
+pub fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => a.entries == b.entries && a.forgot_us == b.forgot_us,
+        (Some(a), Some(b)) => {
+            a.entries == b.entries && a.unheard == b.unheard && a.forgot_us == b.forgot_us
+        }
         (None, None) => true,
         _ => false,
     }

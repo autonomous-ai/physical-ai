@@ -41,6 +41,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `memory/people/<person>` | – | `pai-memory` |
 | `memory/week` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
+| `mind/state` | kept | `pai-thought` |
 | `robot/online` | – | `pai-health` |
 | `setup/character` | – | `pai-setup` |
 | `setup/language` | – | `pai-setup` |
@@ -58,7 +59,9 @@ The stream: one conversation with a model that goes on all day. A step begins on
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `mind/state` | kept | `pai-world` |
+| `look/at` | event | `pai-world` |
+| `look/found` | event | `pai-world` |
+| `mind/state` | kept | `pai-thought`, `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 | `thought/step` | event | – |
 

@@ -272,7 +272,7 @@ impl Heard {
         let list = world.happened.as_ref();
         Room {
             oldest: list
-                .and_then(|list| list.entries.first())
+                .and_then(|list| list.reaches_back_to())
                 .map(|entry| entry.n),
             forgot_us: list.and_then(|list| list.forgot_us),
             who: self.who.clone(),
@@ -1298,6 +1298,8 @@ pub async fn caller_words(
     let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
         .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
     if !answer.finished && answer.theirs.trim().is_empty() {
+        // The hearing waits either way. Which it was, only this line says.
+        eprintln!("pai-call: whose words they are: nobody's who called, by the model");
         return Ok(None);
     }
     let (from, to) = where_they_stand(&answer.theirs, words, at)?;
@@ -1972,7 +1974,9 @@ mod tests {
     fn only_the_link_between_voice_and_face_fell_out_of_view() {
         let previous = world(
             look(1),
+            // A look's find stays in front while the line leaves.
             serde_json::json!([
+                {"kind":"found", "at_us":40*S, "since_us":30*S, "found":{"what":"gone, the cup", "thing":true}},
                 {"kind":"heard", "at_us":80*S, "ref":"l-1",
                  "heard":{"faced":true, "face":"f1", "words":"When?", "sound":{"for_ms":900,"voice":3}}},
                 {"kind":"sudden_sound", "at_us":82*S}
@@ -1986,7 +1990,8 @@ mod tests {
         };
         let first = room(3, &previous);
         let mut now = previous;
-        now.happened.as_mut().unwrap().entries.remove(0);
+        let left = now.happened.as_mut().unwrap().entries.remove(1);
+        assert!(left.heard.is_some());
         assert!(first.still_applies(&room(3, &now), true));
         assert!(!first.still_applies(&room(4, &now), false));
     }

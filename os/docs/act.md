@@ -254,7 +254,8 @@ before that.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
   thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
-  way may be long, and the gesture would come after its words.
+  way may be long, and the gesture would come after its words. And so, behind a look alone too, does a gesture that is
+  the whole answer ("Hey Lamp, just nod"): it is marked in no words, as there are none.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
@@ -667,6 +668,9 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
   folds it for a warm arm ([body.md](body.md)). With someone there the lamp stays as it is, so one failed step never folds it
   in front of them.
 - **The lamp stands**, by `body/posture`'s own word, nothing plays or waits on the head, and nothing holds it.
+  For one build `world/state`'s `self.posture` is read beside it (`beside.rs`) and decides nothing: the journal says
+  `body/posture and world/state differ: stand` (or `since_us`, or that the world doesn't say it) once that has stood
+  for a second, and once more when they say the same again.
 
 - **No person had it stand:** if the last `stand`, still why it stands, has an `asked_by`,
   it stays up until the stream is back or a person asks it down.
