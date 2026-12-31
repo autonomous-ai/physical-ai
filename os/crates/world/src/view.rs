@@ -2746,8 +2746,8 @@ impl World {
     }
 
     /// `mind/decision`: what the talk made of a line.
-    pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
-        self.grown.happened.decision(decision);
+    pub fn decision(&mut self, decision: &crate::contract::MindDecision, at_us: u64) {
+        self.grown.happened.decision(decision, at_us);
     }
 
     /// What an act came to, a skill's run or work among them.

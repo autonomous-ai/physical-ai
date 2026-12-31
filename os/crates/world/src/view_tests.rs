@@ -12956,7 +12956,7 @@ fn an_entry_gives_back_what_its_source_said() {
     let before = list.entries.len();
     let decision = json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "also": ["l-0"], "acts": [],
         "models": ["m"], "said": true, "says": ["a-1"], "at_us": T0 + 4 * S});
-    run.feed(Input::Decision, "mind", T0 + 4 * S, decision);
+    run.feed(Input::Decision, "mind", T0 + 4 * S, decision.clone());
     let list = run.world.happened();
     assert_eq!(list.entries.len(), before);
     let became = list.entries[0]
@@ -12968,6 +12968,26 @@ fn an_entry_gives_back_what_its_source_said() {
         .unwrap();
     assert!(became.answered && became.by_model);
     assert_eq!(became.together, ["l-0", "l-1"]);
+
+    // The slide shuts before a word of the answer is out: nobody answered it after all, and whoever has taken number 1 learns of it by a number of its own.
+    // Told a second time it is no news.
+    let mut cut = decision;
+    (cut["said"], cut["says"]) = (json!(false), json!([]));
+    for again in 0..2 {
+        run.feed(Input::Decision, "mind", T0 + 4 * S + 200_000, cut.clone());
+        let list = run.world.happened();
+        list.check().unwrap();
+        assert_eq!(list.entries.len(), before + 1, "{again}");
+        let told = list.entries[0].heard.as_ref().unwrap().became.clone();
+        assert!(!told.unwrap().answered);
+        let new = list.entries.last().unwrap();
+        let rights = pai_msgs::PutsRight {
+            n: list.entries[0].n,
+            what: pai_msgs::PutRightWhat::WhatBecame,
+        };
+        assert_eq!(new.rights, Some(rights));
+        assert!(new.n > rights.n && rights.what.is_of_a_line());
+    }
 
     let nod = act("a-2", "move.nod", "did", T0 + 5 * S);
     run.ended("body", T0 + 5 * S, nod.clone());

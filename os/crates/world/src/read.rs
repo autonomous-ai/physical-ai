@@ -869,7 +869,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         Input::Decision => message.parse::<MindDecision>().map(|v| {
             if v.check().is_ok() {
-                world.decision(&v);
+                world.decision(&v, at);
             }
         }),
     };
