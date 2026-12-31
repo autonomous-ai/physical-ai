@@ -26,6 +26,7 @@ Colour = tuple[float, float, float]
 Paint = Callable[[float, int], Colour]  # beats since it began, and the pixel: 0 at the top, clockwise from in front
 
 STEP_S = 0.06
+WEAVE_BEATS = 0.125  # between two shapes of a woven body
 PIXELS = 32
 BRIGHTEST = 120  # the ring's own ceiling
 MOST_PICTURES = 101  # of one light
@@ -162,6 +163,36 @@ class Flow:
                 for i, before in enumerate(shown)
             ]
         return [tuple(round(BRIGHTEST * min(1.0, max(0.0, share))) for share in pixel) for pixel in shown]
+
+
+def weave(
+    end: float, *, ramps: dict[str, float] | None = None, **ways: Sequence[tuple[float, float, float]]
+) -> list[tuple[float, dict[str, float]]]:
+    """A ``body`` for a slow move, to play with ``follow=0``: each joint's own long curves, (from, until, degrees), laid
+    over one another, so that one is on its way while another turns. It stands again at beat ``end``.
+
+    A joint eases all its way. One in ``ramps`` goes at one even pace between a start and an end that each take that
+    share of its way, up to 0.5: short ones for a motor that sticks when it starts slowly."""
+    ramps = ramps or {}
+
+    def eased(k: float, ramp: float | None) -> float:
+        if ramp is None:
+            return _ease(k)
+        if k > 0.5:
+            return 1 - eased(1 - k, ramp)
+        return (k * k / (2 * ramp) if k < ramp else k - ramp / 2) / (1 - ramp)
+
+    def at(joint: str, beat: float) -> float:
+        now = 0.0
+        for start, until, to in ways[joint]:
+            if beat < until:
+                return now + (to - now) * eased(max(0.0, (beat - start) / (until - start)), ramps.get(joint))
+            now = to
+        return now
+
+    steps = round(end / WEAVE_BEATS)
+    beats = [end * i / steps for i in range(1, steps)]
+    return [(beat, {joint: at(joint, beat) for joint in ways}) for beat in beats] + [(end, {})]
 
 
 # ---- paints: what the ring shows, by beats since it began and pixel
