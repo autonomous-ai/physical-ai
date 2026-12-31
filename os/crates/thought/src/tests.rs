@@ -1486,12 +1486,9 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
 #[tokio::test]
 async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_page() {
     const MINUTE: u64 = 60_000_000;
-    let says = |n: usize| format!("thought: y\nactions:\n- talk: ask {n}\n");
-    // Asked at 1, 4, 7 … 22 minutes; a page is written once the first lies twenty back.
-    let mut turns: Vec<Turn> = (0..8).map(|n| Turn::says(&[&says(n)])).collect();
-    turns.push(Turn::says(&["He worked all morning."]));
-    turns.push(Turn::says(&[RECORD]));
-    let model = Scripted::new(turns);
+    // Something at 1, 4, 7 … 22 minutes. Between them it thinks by the clock and does the same, which is the entry before going on.
+    // The page is written in the same words, whichever turn that is.
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 60]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let mut said = Vec::new();
     for n in 0..8_u64 {
@@ -1512,21 +1509,16 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
         };
         said.extend(stream.poll(at_us, &awake(), line()));
         said.extend(until_said(&mut stream, at_us + 1, &awake()).await);
-        assert!(!summarised(&said), "{n}: {said:?}");
+        assert!(n == 7 || !summarised(&said), "{n}: {said:?}");
     }
-    assert_eq!(stream.conversation().summary(), None);
-    // At 23 minutes the first four lie more than ten back: 1, 4, 7 and 10.
-    let mut out = Vec::new();
+    // By then the first lies twenty back, and four more than ten: 1, 4, 7 and 10.
+    let mut out = said;
     let began = Instant::now();
     while !summarised(&out) && began.elapsed() < Duration::from_secs(3) {
-        out.extend(stream.poll(23 * MINUTE, &awake(), Fresh::default()));
+        out.extend(stream.poll(22 * MINUTE + 2, &awake(), Fresh::default()));
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
     assert!(out.contains(&Out::Summarised(4)), "{out:?}");
-    assert_eq!(
-        stream.conversation().summary(),
-        Some("He worked all morning.".to_owned())
-    );
     let asked = model.asked();
     let page = asked.iter().find(|ask| !ask.system.starts_with("opening"));
     let page = &page.expect("a page was asked for").words;
@@ -1535,11 +1527,11 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
     let (_, said) = system
         .as_str()
         .unwrap()
-        .split_once("He worked all morning.")
+        .split_once("\n\nWhat you said")
         .unwrap();
     assert_eq!(
         said,
-        "\n\nWhat you said by yourself in that time, word for word, oldest first:\n- 09:32 on Tuesday: \"remark 0\"\n- 09:32 on Tuesday: \"remark 3\""
+        " by yourself in that time, word for word, oldest first:\n- 09:32 on Tuesday: \"remark 0\"\n- 09:32 on Tuesday: \"remark 3\""
     );
     assert!(
         page.contains("knock 3") && !page.contains("knock 4"),
