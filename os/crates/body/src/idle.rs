@@ -49,7 +49,7 @@ pub fn is_move(clip: &Clip) -> bool {
 
 /// Whether a move of this name is one of the shifts at rest.
 pub fn is_move_name(name: &str) -> bool {
-    MOVES.iter().any(|shift| shift.name == name)
+    name == crate::sway::CLIP.name || MOVES.iter().any(|shift| shift.name == name)
 }
 
 /// Draws the waits and the moves, from a seed.

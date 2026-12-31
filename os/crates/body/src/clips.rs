@@ -69,6 +69,9 @@ impl Clip {
     /// The offsets this long after the clip began, between its frames, or
     /// none once it is over.
     pub fn at(&self, elapsed_us: u64) -> Option<[f32; 5]> {
+        if crate::sway::is(self) {
+            return Some(crate::sway::at(elapsed_us));
+        }
         if elapsed_us >= self.duration_us() {
             return None;
         }
@@ -208,7 +211,7 @@ impl Clip {
     /// [`Self::at`] with each step stretched to `ceiling`
     /// (the energy level); `None` is the clip as recorded.
     pub fn at_within(&self, elapsed_us: u64, ceiling: Option<f32>) -> Option<[f32; 5]> {
-        let Some(ceiling) = ceiling else {
+        let Some(ceiling) = ceiling.filter(|_| !crate::sway::is(self)) else {
             return self.at(elapsed_us);
         };
         let path = self.path();
