@@ -132,17 +132,27 @@ mod tests {
     /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
     const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
 
+    /// The names whose files hold the lamp's own move made to fit: the same shape, smaller where it went past a joint's
+    /// reach or tipped a lamp that begins from its low resting seat, and longer where a servo was too slow for it
+    /// (28 Dec). `body/move` still plays them by name as before.
+    const FITTED: [&str; 8] = [
+        "curious", "fear", "goodbye", "sad", "scanning", "shock", "shy", "sleepy",
+    ];
+
+    /// The names whose files aren't what the lamp plays by them.
+    fn otherwise(name: &str) -> bool {
+        AS_DRAWN.contains(&name) || FITTED.contains(&name)
+    }
+
     /// Drawn harder on the shoulder's motor than it may give for long, each in a jerk of a step or two (28 Dec, #13006):
     /// whether they are drawn anew is the product owner's to say.
-    const HARD: [&str; 8] = [
+    const HARD: [&str; 6] = [
         "music_hiphop",
         "music_groove",
         "music_hype",
         "excited",
         "laugh",
         "greeting",
-        "sad",
-        "scanning",
     ];
 
     /// The stand, by servo: base, shoulder, elbow, roll, pitch.
@@ -164,7 +174,7 @@ mod tests {
     #[test]
     #[ignore = "writes os/acts/recordings"]
     fn write_the_recordings() {
-        for name in kept().into_iter().filter(|name| !AS_DRAWN.contains(name)) {
+        for name in kept().into_iter().filter(|name| !otherwise(name)) {
             let clip = played(name, None).unwrap();
             let rows: Vec<_> = clip
                 .frames
@@ -180,7 +190,7 @@ mod tests {
         }
     }
 
-    /// Each file holds, frame by frame, what the lamp plays by its name (but [`AS_DRAWN`]), and none is of
+    /// Each file holds, frame by frame, what the lamp plays by its name (but [`otherwise`]), and none is of
     /// another name.
     /// Each has an act that plays it and says in one line of its own what it shows.
     #[test]
@@ -191,7 +201,7 @@ mod tests {
             let clip = played(name, None).unwrap();
             assert_eq!(file.name, name);
             let as_played = file.step_ms == clip.step_ms && file.frames == clip.frames;
-            assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
+            assert_ne!(as_played, otherwise(name), "{name}");
             // The act has the name of what it shows, which need not be its recording's (`sway`).
             let plays = format!("robot.play({name:?}");
             let (called, act) = std::fs::read_dir(recordings().join("../acts"))
@@ -248,7 +258,7 @@ mod tests {
     }
 
     /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
-    /// the mood socket's stricter check takes five of them.
+    /// the mood socket's stricter check takes four of them.
     #[test]
     fn the_body_takes_every_recording_sent_to_it_as_positions() {
         let as_sent = |name: &str| {
@@ -270,7 +280,7 @@ mod tests {
             assert_eq!(clip.frames, recording(name).unwrap().frames, "{name}");
             strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
         }
-        assert_eq!(strict, 5);
+        assert_eq!(strict, 4);
         // Too far is still refused, and so is one the servos could not play in 20 s.
         let mut far = as_sent("nod");
         far.frames[10][3] = 361;
