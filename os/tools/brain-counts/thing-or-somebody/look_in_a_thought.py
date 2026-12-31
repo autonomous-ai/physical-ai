@@ -2,18 +2,17 @@
 """Two questions made one: does a thought that is shown the room anyway write the look's lines as rightly as the look, and does it think as before? Of 204 looks in an hour among people 59 at the most saw what a thought had been shown
 less than ten seconds before (print 4672; the PM, 8246929503 on #13331, 31 December). A thought gets the same two pictures of a place as the look, the one last written down and the newest.
 
-    URL=… KEY=… python3 -B look_in_a_thought.py     some 700 calls, four at once, some nine minutes; needs ffmpeg as `about_to_hurt.py` does
+    URL=… KEY=… python3 -B look_in_a_thought.py     some 535 calls, four at once, some seven minutes; needs ffmpeg as `about_to_hurt.py` does
     python3 -B look_in_a_thought.py --from PRINT
     python3 -B look_in_a_thought.py --dry           the thought with the lines in it, as it's sent, without the pictures; asks nobody
     python3 -B look_in_a_thought.py --test
 
-**Its own last answers are in view,** as on the lamp: it copies their form (Brain Loop, 8247455291: a place named again beside its own old numbers was the old one 12 times of 13). So before each pair stand four moments of the same place in
-which nothing happened, with what our Qwen itself answered to them, one behind the other, the look's lines among it. Then comes the pair.
+**What it did before stands before it, as on the lamp:** the program sends none of its old answers back, as it copied them (`Conversation::ask`; Builder 2b, 8247619906), but what happened and what it did, and its last note. So before each pair stand four moments
+of the same place in which nothing happened, asked one behind the other, with what our Qwen really wished and noted in them.
 
 The 145 pairs of `in_fields.py`, each asked
 - **`look`:** by `describe-again.md` without its lines on danger, as the lamp asks from tonight on
-- **`both`:** as a thought by this checkout's own pages (`qwen/acts_first.py`), and behind its actions the look's five lines, word for word from that page; its old answers have those lines too, "changed: no" four times
-- **`taken out`:** the same, but its old answers are shown without those lines
+- **`both`:** as a thought by this checkout's own pages (`qwen/acts_first.py`), and behind its actions the look's five lines, word for word from that page
 - **`look again`:** the 87 in which something is different once more as the look asks, so that what it finds only now and then is told from what it knows
 and every pair whose number leaves `n % 3 == 0` twice more, **`thought`** and **`thought again`**: the same thought without the lines.
 
@@ -27,7 +26,7 @@ and every pair whose number leaves `n % 3 == 0` twice more, **`thought`** and **
 | **`both` against `thought`** | |
 | the same kinds of action | in 9 of 10, or as often as `thought again` agrees with `thought`, if that's less |
 | its first action is written | at most 0.2 s later, in the middle |
-`taken out` is held against the same bars. A way that misses any one of them is dropped. *It can't show* how our Qwen does behind more than four old answers, nor what the lines cost whoever waits behind a thought: that stands in the print as seconds more to the end, without a bar."""
+Missed is any one of them, and the idea is dropped. *It can't show* how our Qwen does behind more than four moments, nor what the lines cost whoever waits behind a thought: that stands in the print as seconds more to the end, without a bar."""
 import argparse
 import collections
 import concurrent.futures
@@ -48,11 +47,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "qwen"))
 import acts_first  # noqa: E402
 import waits_for  # noqa: E402
 
-WAYS, AT_ONCE, STEPS = ("look", "both", "taken out", "thought", "thought again", "look again"), 4, 4
-WITH_LINES = ("both", "taken out")
+WAYS, AT_ONCE, STEPS = ("look", "both", "thought", "thought again", "look again"), 4, 4
 ROOM = ("14:20 on Thursday 7 January 2026", "The morning was quiet.", "Whether anybody is here your senses can't tell just now.", "a new picture", "a room")
 PICTURES = "Two pictures from your camera are attached: the one of 12 s ago that you last wrote down, then the newest (now).\n"
-LINE = re.compile(r"^(look|look again|both|taken out|thought|thought again) · (\d+) · ([a-z ]+) · (YES|no|\?|-) · (\S+) · ([\d.]+) · ([\d.]+) · ")
+LINE = re.compile(r"^(look|look again|both|thought|thought again) · (\d+) · ([a-z ]+) · (YES|no|\?|-) · (\S+) · ([\d.]+) · ([\d.]+) · ")
 
 
 def page_of_the_look():
@@ -86,13 +84,20 @@ def seeing(words, shown):
 
 
 def messages(way, shown, before=()):
-    """`before`: what it answered to the steps before, the oldest first; the newest step's words come behind them. Old moments have their words alone, no picture, as in the program."""
+    """`before`: what it answered to the steps before, the oldest first. Of them the program sends what it did, the last one in a message of its own with its notes; none of its lines (`Conversation::ask`, `Entry::words`)."""
     if way.startswith("look"):
         return [{"role": "system", "content": page_of_the_look()}, seeing(hurt.WORDS + "\n/no_think", shown)]
     system, words = moment(0)
-    out = [{"role": "system", "content": system + ("\n\n" + lines_of_the_look() if way in WITH_LINES else "")}]
+    out = [{"role": "system", "content": system + ("\n\n" + lines_of_the_look() if way == "both" else "")}]
+    did = []
     for n, answer in enumerate(before):
-        out += [{"role": "user", "content": moment(len(before) - n)[1]}, {"role": "assistant", "content": answer if way == "both" else parts(answer)[0].rstrip()}]
+        its = [one for one in acts_first.acts(parts(answer)[0]) if one.lower() != "none"]
+        did.append(f"14:{20 - len(before) + n:02}:" + ("\n  - a new picture" + "".join(f"\n  - your {one} (did)" for one in its)))
+    if did[:-1]:
+        out.append({"role": "user", "content": "Your time so far, oldest first:\n" + "\n".join(did[:-1])})
+    if did:
+        notes = (waits_for.field(parts(before[-1])[0], "my notes") or "").strip().replace('"', "'")
+        out.append({"role": "user", "content": did[-1] + (f"\nYour notes from your last step: \"{notes}\"" if notes and notes.lower().rstrip(".") != "nothing" else "")})
     return out + [seeing(words, shown)]
 
 
@@ -129,7 +134,7 @@ def row(way, n, case, pieces):
 
 
 def run(pairs, ask):
-    jobs = [(way, n, case, shown) for n, (_, case, _, shown) in enumerate(pairs) for way in ((WAYS[:5] if n % 3 == 0 else WAYS[:3]) + WAYS[5:] * (case not in hurt.CALM))[:: 1 if n % 2 else -1]]
+    jobs = [(way, n, case, shown) for n, (_, case, _, shown) in enumerate(pairs) for way in ((WAYS[:4] if n % 3 == 0 else WAYS[:2]) + WAYS[4:] * (case not in hurt.CALM))[:: 1 if n % 2 else -1]]
     places = list(dict.fromkeys(shown[0] for *_, shown in pairs))
     print(f"{STEPS * len(places)} calls for its old answers at {len(places)} places, then {len(jobs)}, {AT_ONCE} at once", flush=True)
     ended, out = [], []
@@ -194,7 +199,7 @@ def verdict(lines):
     itself, out = same(d, c, two), {}
     print(f"\n| | named, of 87 | named by both looks, {len(twice)}, and lost here | a find where none was, of 58 | missing or unread, of 145 | the kinds of action of `thought` | first action, s | its end, s |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     print(f"| look | {hits(a, False)}, again {hits(e, False)} | | {hits(a, True)} | {unread(a)} | | | |\n| thought again | | | | | {itself:.0f} of 100 | | |")
-    for way in WITH_LINES:
+    for way in ("both",):
         b = got[way]
         three, gone = sorted(set(b) & set(c)), sorted(n for n in twice if n not in b or b[n][1] != "YES")
         agree, late, more = same(b, c, three), *(statistics.median([b[n][k] - c[n][k] for n in three] or [0]) for k in (3, 4))
@@ -203,7 +208,7 @@ def verdict(lines):
         out[way] = [what for what, bad in ((f"{len(gone)} lost that both looks name: " + ", ".join(f"{n} {a[n][0]}" for n in gone), bool(gone)), (f"names {least - hits(b, False)} fewer", hits(b, False) < least),
                                            (f"finds {hits(b, True) - hits(a, True)} more that aren't there", hits(b, True) > hits(a, True) + 1), (f"{unread(b) - unread(a)} more unread", unread(b) > unread(a) + 2),
                                            (f"other actions, {agree:.0f} against {itself:.0f} of 100", agree < min(90, itself)), (f"its first action comes {late:.2f} s later", late > .2)) if bad]
-    if unread(a) > 7 or len(two) < 45 or len(e) < 83 or min(len(got[way]) for way in WITH_LINES) < 138:
+    if unread(a) > 7 or len(two) < 45 or len(e) < 83 or len(got["both"]) < 138:
         print("\n**no verdict: too much is missing**")
         return None
     for way, misses in out.items():
@@ -218,18 +223,19 @@ def test():
     look, calm = "changed: yes\nthing: gone, a red cup at the left\nwho: no\ndoing: they type\nseen: A desk.", "changed: no\nthing:\nwho:\ndoing:\nseen:"
     assert parts(record + look) == (record, look) and parts(record) == (record, "") and kinds(record) == "act+talk" and kinds("actions: none") == "none"
     assert [first_word(one) for one in (record + look, record + calm, record)] == ["yes", "no", None]
-    # The three thoughts differ by the lines alone: in the page, and in what it answered before.
-    old = [record + calm] * STEPS
-    both, out, plain = (messages(way, ("a", "b"), old) for way in ("both", "taken out", "thought"))
-    assert both[0]["content"] == out[0]["content"] == plain[0]["content"] + "\n\n" + page and out[1:] == plain[1:] and len(both) == 2 * STEPS + 2
-    assert [one["content"] for one in both if one["role"] == "assistant"] == old and [one["content"] for one in out if one["role"] == "assistant"] == [record.rstrip()] * STEPS
-    assert both[-1] == plain[-1] and len(both[-1]["content"]) == 3 and "14:16 on" in both[1]["content"] and "14:19 on" in both[7]["content"] and "14:20 on" in both[-1]["content"][0]["text"]
+    # The two thoughts differ by the lines alone. Of its old answers only what it did goes out, and the last note.
+    old = [record.replace("my notes: x", f"my notes: note{n}") + calm for n in range(STEPS)]
+    both, plain = (messages(way, ("a", "b"), old) for way in ("both", "thought"))
+    assert both[0]["content"] == plain[0]["content"] + "\n\n" + page and both[1:] == plain[1:] and [one["role"] for one in both] == ["system", "user", "user", "user"] and len(both[-1]["content"]) == 3
+    assert both[1]["content"].startswith("Your time so far, oldest first:\n14:16:\n  - a new picture\n  - your act: lean (did)") and both[1]["content"].count("14:1") == 3 and both[2]["content"].startswith("14:19:"), both[1]
+    assert both[2]["content"].endswith('Your notes from your last step: "note3"') and "note2" not in str(both) and not any("changed: no" in str(one) or "seeing: x" in str(one) for one in both[1:])
+    assert len(messages("both", ("a", "b"), old[:1])) == 3 and len(messages("both", ("a", "b"))) == 2
     assert len(messages("look", ("a", "b"))) == 2 and messages("look again", ("a", "b"))[0]["content"] == page_of_the_look()
     steps = lambda text: [(at / 100, text[:at * 8]) for at in range(1, len(text) // 8 + 2)]  # noqa: E731
     assert first_action(steps(record + look)) == first_action(steps(record)) < steps(record + look)[-1][0]
     pairs = [(f"r{n}", "gone" if n < 87 else "moved", "", (f"old{n % 15}", str(n))) for n in range(145)]
 
-    def play(names, finds, acts=record, late=0, copies=False):
+    def play(names, finds, acts=record, late=0):
         def ask(sent):
             is_look, has_lines = sent[0]["content"] == page_of_the_look(), page in sent[0]["content"]
             newest = sent[-1]["content"][2]["image_url"]["url"].rpartition(",")[2]
@@ -239,15 +245,11 @@ def test():
                 return [(1.0, record)]
             n = int(newest)
             good = n < (80 if is_look else names) if n < 87 else n - 87 < (3 if is_look else finds)
-            # One that copies its last answer.
-            good = good and not (copies and any(one["role"] == "assistant" and "changed: no" in one["content"] for one in sent))
             return [(1 + late * has_lines, (acts if has_lines else "") + (look if good else calm))]
         return verdict(run(pairs, ask))
-    alike = lambda *misses: {way: list(misses) for way in WITH_LINES}  # noqa: E731
+    alike = lambda *misses: {"both": list(misses)}  # noqa: E731
     assert play(80, 4) == alike() and play(79, 4) == alike("1 lost that both looks name: 79 gone", "names 1 fewer") and play(80, 5) == alike("finds 2 more that aren't there")
     assert play(80, 3, record.replace("- talk: ask\n", ""))["both"][0].startswith("other actions") and play(80, 3, late=.3) == alike("its first action comes 0.30 s later")
-    copied = play(80, 3, copies=True)
-    assert copied["taken out"] == [] and copied["both"][0].startswith("80 lost"), copied
 
     def refused(sent):
         raise urllib.error.HTTPError("", 401, "", {}, None)
@@ -264,7 +266,7 @@ def main():
     if given.test:
         return test()
     if given.dry:
-        return print("\n\n".join(f"## {one['role']}\n{one['content'] if isinstance(one['content'], str) else one['content'][0]['text']}" for one in messages("both", (), ["(its own answer)"] * STEPS)))
+        return print("\n\n".join(f"## {one['role']}\n{one['content'] if isinstance(one['content'], str) else one['content'][0]['text']}" for one in messages("both", (), ["my notes: (its last note)\nactions:\n- act: lean"] * STEPS)))
     if given.printed:
         return verdict(given.printed.read_text(encoding="utf-8").splitlines())
     if not os.environ.get("KEY"):
