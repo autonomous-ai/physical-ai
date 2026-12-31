@@ -63,7 +63,7 @@ def moments(sheet):
 
 def people(told):
     """The scene's words for who comes and goes, and how many moments of it had one too many."""
-    here, words, left_out = 0, [], 0
+    here, words, left_out, seen = 0, [], 0, set()
     for one in sorted((one for one in told if one["kind"] in ("came", "left")), key=lambda one: one["from"]):
         at = FILM_S + one["from"]
         if one["kind"] == "came":
@@ -73,6 +73,10 @@ def people(told):
             word = {1: "leave", 2: "another leaves"}.get(here)
             here = max(0, here - 1)
         if word:
+            # Whoever comes next is somebody else: the same face again within the minute has only looked away, and is no news.
+            if word in seen and one["kind"] == "came":
+                words.append((at, "face new" if word == "arrive" else "another new"))
+            seen.add(word)
             words.append((at, word))
         else:
             left_out += 1
@@ -116,7 +120,8 @@ def fetch(films, name, answers, folder):
         sys.exit(f"{name} isn't in {films}")
     with tempfile.TemporaryDirectory() as there:
         film = os.path.join(there, name + (os.path.splitext(its["address"])[1] or ".mp4"))
-        with urllib.request.urlopen(its["address"], timeout=120) as page, open(film, "wb") as out:
+        # Some refuse whoever names no client.
+        with urllib.request.urlopen(urllib.request.Request(its["address"], headers={"User-Agent": "film-fetch/1.0"}), timeout=120) as page, open(film, "wb") as out:
             out.write(page.read())
         with open(film, "rb") as file:
             if hashlib.sha256(file.read()).hexdigest() != its["sha256"]:
@@ -172,6 +177,8 @@ def test():
             {"from": 4.0, "until": None, "kind": "came", "act": "yes", "what": "three", "words": []}, {"from": 9.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []},
             {"from": 10.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []}, {"from": 11.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []}]
     assert people(told) == ([(3.0, "arrive"), (4.0, "another arrives"), (11.0, "another leaves"), (12.0, "leave")], 2), people(told)
+    again = [{**told[0], "from": 1.0}, {**told[3], "from": 2.0}, {**told[0], "from": 3.0}]
+    assert people(again)[0] == [(2.0, "arrive"), (3.0, "leave"), (4.0, "face new"), (4.0, "arrive")], people(again)
     new = "changed: yes\nthing: no\nwho: came, somebody\ndoing: no\nseen: a table"
     answers = [{"film": "a", "at": 0.0, "came": 1.0, "by": "look", "text": "seen: a table"}, {"film": "a", "at": 11.0, "came": 12.2, "by": "look", "text": new},
                {"film": "a", "at": 22.0, "came": 23.0, "by": "look", "text": "changed: no"}, {"film": "a", "at": 11.0, "came": 12.0, "by": "thought", "text": "actions: none"}]
