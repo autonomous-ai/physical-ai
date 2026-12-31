@@ -1230,6 +1230,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             unwatched: false,
             heard_us: None,
             felt_us: None,
+            looked_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
             last_heard_us: None,
@@ -11541,4 +11542,174 @@ fn nobody_has_left_a_place_the_lamp_does_not_look_at() {
     assert_eq!(left(0.06, 20.0, &|s| s >= 120), Some(179));
     // Looking to and fro it sees nobody there for half of the time, and that adds up.
     assert_eq!(left(0.06, 20.0, &|s| s % 20 < 10), Some(140));
+}
+
+/// What the thinking says back to the world, with whom its look has near.
+fn mind_near(at: u64, near: Value) -> Value {
+    json!({"at_us": at, "thinking": true, "since_us": T0 - 300 * S, "near": near})
+}
+
+/// Somebody sat down at the lamp's own desk; it saw an arm, a sleeve and a hand on the keyboard, and as there was no face nobody was there (the PM on #13331, 31 December).
+/// What its own look says is a sign of them like a hand on it: they have come, stay while looks show them, and leave as anybody does (contract 0.580).
+#[test]
+fn whom_its_own_look_sees_near_it_is_here_without_a_face() {
+    // For each second: whether a look shows them, since when the model hasn't been asked again, and whose face is in view, by its height. How often somebody came and left, and when.
+    type Second = (bool, u64, Option<f32>);
+    let play = |seconds: u64, now: &dyn Fn(u64) -> Second| {
+        let mut run = Replay::new();
+        run.presence(T0 - 200 * S, false, 100);
+        run.world.view(T0 - 200 * S, false);
+        for s in 0..60 {
+            run.presence(T0 - (60 - s) * S, false, 240 + u32::try_from(s).unwrap());
+            run.world.view(T0 - (60 - s) * S, false);
+        }
+        let (mut told, mut looked) = (Vec::new(), Vec::new());
+        let mut nobody_s = 300;
+        for s in 0..seconds {
+            let at = T0 + s * S;
+            let (sees, asked, face) = now(s);
+            let faces = face.map(|height| face_json("f1", height, false, None));
+            run.feed(
+                Input::Faces,
+                "eyes",
+                at,
+                json!({"faces": Vec::from_iter(faces)}),
+            );
+            nobody_s = if face.is_some() { 0 } else { nobody_s + 1 };
+            run.presence(at, nobody_s < 20, if nobody_s < 20 { 0 } else { nobody_s });
+            if sees {
+                let near =
+                    json!({"at_us": at - S, "asked_us": T0 + asked * S - S, "somebody": true});
+                run.feed(Input::Mind, "thought", at, mind_near(at, near));
+            }
+            assert_eq!(run.counts.unreadable, 0);
+            let here = run.world.view(at, false).here.unwrap();
+            looked.push(here.looked_us.is_some());
+            assert!(here.someone || here.looked_us.is_none());
+            told.extend(
+                run.world
+                    .take_events()
+                    .iter()
+                    .filter_map(|event| match event.kind {
+                        WorldEventKind::Arrived => Some(('+', s)),
+                        WorldEventKind::Left => Some(('-', s)),
+                        _ => None,
+                    }),
+            );
+        }
+        (told, looked)
+    };
+    let gone = 20 + 60 - 1;
+    // Two looks ten seconds apart, and no more.
+    let (told, looked) = play(200, &|s| (s == 5 || s == 15, s, None));
+    assert_eq!(told, [('+', 5), ('-', 15 + gone)]);
+    // For the whole stay it is known that no sense has told of them.
+    assert!(!looked[4] && looked[5] && looked[30] && looked[93] && !looked[94]);
+    // None at all: nobody.
+    assert_eq!(play(200, &|_| (false, 0, None)).0, []);
+    // In a full office somebody is always in view across the room. They don't hold whoever sat here.
+    let far = Some(0.05);
+    let (told, _) = play(200, &|s| ((5..=15).contains(&s), s, far));
+    assert_eq!(told, [('+', 5), ('-', 15 + gone)]);
+    // They turn, and the eyes see them near: they had come already, and are the eyes' from then on.
+    let (told, looked) = play(100, &|s| {
+        ((5..=60).contains(&s), s, (s >= 30).then_some(0.3))
+    });
+    assert_eq!(told, [('+', 5)]);
+    assert!(looked[29] && !looked[31] && !looked[60]);
+    // Somebody near by the eyes is there anyway.
+    let (told, looked) = play(100, &|s| (s > 10, s, Some(0.3)));
+    assert_eq!(told, [('+', 0)]);
+    assert!(!looked.contains(&true));
+    // A coat on the chair: the picture never changes, and the model isn't asked again. Ten minutes, and what a stay is held after.
+    let (told, _) = play(900, &|s| (s >= 5, 5, None));
+    assert_eq!(told, [('+', 5), ('-', 5 + 599 + gone)]);
+    // Asked again and again, whoever is there is there.
+    assert_eq!(play(900, &|s| (s >= 5, s, None)).0, [('+', 5)]);
+}
+
+/// The lamp turns away from whom its look saw: nobody has left a place it doesn't look at, as with a face. Ten minutes at most.
+#[test]
+fn whom_a_look_saw_has_not_left_as_the_lamp_turns_away() {
+    let left = |degrees: f64| {
+        let mut run = Replay::new();
+        run.presence(T0 - S, false, 300);
+        for s in 0..=900 {
+            let at = T0 + s * S;
+            let yaw = if s < 5 { 0.0 } else { degrees };
+            let aim = json!({ "yaw_rad": yaw.to_radians(), "pitch_rad": 0.0 });
+            run.feed(Input::Posture, "posture", at, json!({ "stand": "standing", "share": 100, "aim": aim, "moving": false, "at_us": at, "since_us": T0 }));
+            run.presence(at, false, 300 + u32::try_from(s).unwrap());
+            if s == 0 {
+                let near = json!({"at_us": at, "somebody": true});
+                run.feed(Input::Mind, "thought", at, mind_near(at, near));
+            }
+            run.world.view(at, false);
+            if run.kinds().contains(&WorldEventKind::Left) {
+                return Some(s);
+            }
+        }
+        None
+    };
+    let there = left(0.0).expect("gone while the lamp looked there");
+    assert_eq!(there, 80);
+    assert_eq!(left(20.0), Some(there), "still in the picture");
+    let at_most = pai_msgs::RoomPresence::BODY_HOLDS_AT_MOST.as_secs();
+    assert_eq!(left(90.0), Some(there + at_most));
+}
+
+/// What the look says of whom it sees near: a "nobody" ends nothing, as it may look at the window by then; the same picture told again is no newer sign, though the head has turned since; and none
+/// counts from before the camera shut (Mirror PM and Bench M2 on #13331, 31 December).
+#[test]
+fn a_look_that_shows_nobody_takes_nobody_away() {
+    let gone = |near: &dyn Fn(u64) -> Option<Value>, turned: &dyn Fn(u64) -> f64| {
+        let mut run = Replay::new();
+        run.presence(T0 - S, false, 300);
+        let mut came = 0;
+        for s in 0..=900 {
+            let at = T0 + s * S;
+            let aim = json!({ "yaw_rad": turned(s).to_radians(), "pitch_rad": 0.0 });
+            run.feed(Input::Posture, "posture", at, json!({ "stand": "standing", "share": 100, "aim": aim, "moving": false, "at_us": at, "since_us": T0 }));
+            run.presence(at, false, 300 + u32::try_from(s).unwrap());
+            if let Some(near) = near(s) {
+                run.feed(Input::Mind, "thought", at, mind_near(at, near));
+            }
+            assert_eq!(run.counts.unreadable, 0);
+            run.world.view(at, false);
+            let kinds = run.kinds();
+            came += usize::from(kinds.contains(&WorldEventKind::Arrived));
+            if kinds.contains(&WorldEventKind::Left) {
+                return (came, Some(s));
+            }
+        }
+        (came, None)
+    };
+    let seen =
+        |at_s: u64, somebody: bool| Some(json!({"at_us": T0 + at_s * S, "somebody": somebody}));
+    let still = |_| 0.0;
+    // It says so each second, as of the one picture.
+    assert_eq!(gone(&|_| seen(0, true), &still), (1, Some(80)));
+    assert_eq!(gone(&|s| seen(s.min(10), s < 10), &still), (1, Some(89)));
+    // Told each second, and the head has turned away since: they sit where that picture was taken.
+    let away = |s| if s < 5 { 0.0 } else { 90.0 };
+    let at_most = 80 + pai_msgs::RoomPresence::BODY_HOLDS_AT_MOST.as_secs();
+    assert_eq!(gone(&|_| seen(0, true), &away), (1, Some(at_most)));
+    // It looks away for two minutes, sees nobody there, and them again: they never went.
+    let to_and_fro = |s: u64| if (20..140).contains(&s) { 90.0 } else { 0.0 };
+    let looks = |s: u64| seen(s, !(20..140).contains(&s));
+    assert_eq!(gone(&looks, &to_and_fro), (1, None));
+    // Nobody is there: nobody comes by it.
+    assert_eq!(gone(&|s| seen(s, false), &still), (0, None));
+    // The camera shut after the picture was taken.
+    let mut run = Replay::new();
+    run.presence(T0 - S, false, 300);
+    run.feed(Input::Camera, "gate", T0 + 2 * S, json!({"open": false}));
+    run.feed(
+        Input::Mind,
+        "thought",
+        T0 + 3 * S,
+        mind_near(T0 + 3 * S, seen(1, true).unwrap()),
+    );
+    run.presence(T0 + 3 * S, false, 304);
+    assert!(!run.world.view(T0 + 3 * S, false).here.unwrap().someone);
 }

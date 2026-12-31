@@ -19,6 +19,9 @@ use std::time::{Duration, Instant};
 /// two (tests-9674's, 26 Dec).
 const GOES_ON: &str = include_str!("guest.md");
 const CANT_WAIT: &str = include_str!("guest-wait.md");
+/// Asked beside the two where somebody has come to whom the lamp has said nothing. "Can it wait?" is yes for any hello, whoever stands there: 24 of
+/// 24 were held by it, twice (our Qwen, 31 December).
+const HELLO: &str = include_str!("guest-hello.md");
 
 /// Beside somebody in need (contract 0.339): whether its words are of a danger in the room, and whether they
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
@@ -45,18 +48,47 @@ pub(crate) type Answer = tokio::sync::mpsc::Receiver<Piece>;
 
 /// Compare the time of the sound, not its changing age in the question.
 #[derive(PartialEq)]
-struct Talk(Vec<(u64, &'static str, String)>);
+struct Talk(Vec<Said>);
+
+/// One line of it.
+#[derive(PartialEq)]
+struct Said {
+    at_us: u64,
+    whom: &'static str,
+    /// Whether one of those said it to whom the lamp has said nothing yet ([`newcomers`]), as far as the eyes know.
+    by_them: Option<bool>,
+    words: String,
+}
 
 impl Talk {
     fn question(&self, now_us: u64) -> String {
-        self.0
-            .iter()
-            .map(|(at, whom, words)| {
-                let since = Duration::from_micros(now_us.saturating_sub(*at));
-                format!("- {}, {whom}: {}", ago(since), quoted(words))
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.told(now_us, false)
+    }
+
+    /// The same for whether somebody is to be greeted: with those before it to whom the lamp has said nothing yet, and who said each line as far as it
+    /// is known. None with nobody new.
+    fn with_newcomers(&self, world: &Value, now_us: u64) -> Option<String> {
+        let new = newcomers(world);
+        (!new.is_empty()).then(|| format!("Who is here:\n{new}Said:\n{}", self.told(now_us, true)))
+    }
+
+    /// `with_who`: also who of those in view said a line, as far as it is known.
+    fn told(&self, now_us: u64, with_who: bool) -> String {
+        let line = |said: &Said| {
+            let since = Duration::from_micros(now_us.saturating_sub(said.at_us));
+            let by = match said.by_them.filter(|_| with_who) {
+                Some(true) => ", by the one who came",
+                Some(false) => ", by nobody in view",
+                None => "",
+            };
+            format!(
+                "- {}, {}{by}: {}",
+                ago(since),
+                said.whom,
+                quoted(&said.words)
+            )
+        };
+        self.0.iter().map(line).collect::<Vec<_>>().join("\n")
     }
 }
 
@@ -73,8 +105,18 @@ pub(crate) struct Guest {
     nobody_talks: bool,
     /// What others said, as the questions were told it.
     said: String,
+    /// What the thought behind them saw.
+    saw: Option<Seen>,
     /// Asked of the wish alone: the finished words can still change the answer.
     of_wish: bool,
+}
+
+/// What the thought behind a wish saw in its picture ([`pai_msgs::MindTalk::SEEING`]): who sat there, and what they held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub(crate) what: String,
+    /// The newest forget its step knew of.
+    pub(crate) knew_us: u64,
 }
 
 /// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
@@ -82,6 +124,33 @@ pub(crate) struct Checking {
     talk: Talk,
     goes_on: Answer,
     urgent: Option<Answer>,
+    /// Whether the wish greets somebody who has just come. None with nobody new, and with no wish yet.
+    hello: Option<Answer>,
+}
+
+/// Those in view to whom the lamp has said nothing since they came, a line each. A hello has its moment, and in an office, where somebody always
+/// talks, all of 13 were held (three films before a real lamp, 31 December).
+/// Empty where there is none, and where the world can't say.
+fn newcomers(world: &Value) -> String {
+    let people = world["people"].as_array().into_iter().flatten();
+    people
+        .filter(|one| one["visit"]["id"].is_string() && one["visit"]["spoken"] != true)
+        .filter_map(|one| {
+            let here_s = one["here_s"].as_u64()?;
+            let near = match one["near"].as_bool()? {
+                true => "close to the lamp",
+                false => "across the room",
+            };
+            let turned = match one["facing"].as_bool() {
+                Some(true) => " and turned to it",
+                _ => "",
+            };
+            let since = crate::now::for_how_long(here_s.saturating_mul(1_000_000));
+            Some(format!(
+                "- somebody who came {since} ago, {near}{turned}; the lamp has said nothing to them yet\n"
+            ))
+        })
+        .collect()
 }
 
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
@@ -89,6 +158,10 @@ pub(crate) struct Checking {
 fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Option<Talk> {
     let list = WorldHappened::deserialize(world.get("happened")?).ok()?;
     let mut lines = Vec::new();
+    let new: Vec<u64> = (world["people"].as_array().into_iter().flatten())
+        .filter(|one| one["visit"]["spoken"] != true)
+        .filter_map(|one| one["face"]["n"].as_u64())
+        .collect();
     for entry in list.entries.iter().rev() {
         let Some(heard) = &entry.heard else { continue };
         let said_to = entry.r#ref.as_deref().and_then(&to);
@@ -103,7 +176,13 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         // though it is seen first whether they answer it.
         let judged = said_to.is_some_and(To::for_others) || list.to_the_lamp(entry).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
-            lines.push((entry.at_us, whom, words.to_owned()));
+            let by_new = (entry.face.as_ref()).is_some_and(|face| new.contains(&face.n));
+            lines.push(Said {
+                at_us: entry.at_us,
+                whom,
+                by_them: by_new.then_some(true).or(heard.unseen.then_some(false)),
+                words: words.to_owned(),
+            });
         }
     }
     lines.reverse();
@@ -171,19 +250,48 @@ impl Mind {
         world.is_some_and(|world| self.their_talk(world).is_some())
     }
 
-    fn urgency(&self, said: &str, wish: &str) -> Answer {
-        let means = format!("Said:\n{said}\nThe lamp means to say: {}", quoted(wish));
+    /// What a thought `saw`, as a question that may hold its wish back is told it: the one place that puts it into words. From before a
+    /// forget it is told to nobody, also where the wish goes on and when the forget came as the words were found.
+    fn told_it_saw(&self, saw: &Seen) -> Option<String> {
+        let what = &saw.what;
+        (saw.knew_us >= self.senses.forgot_us())
+            .then(|| format!("\nWhat the lamp saw, for which it wishes to: {what}"))
+    }
+
+    /// Whether the `wish` can wait. What its thought `saw` goes with it: "ask if he is okay" of a man on a kitchen floor could wait, by the
+    /// words alone, 12 of 12, and with the floor told none could; everyday remarks could all the same (our Qwen, 31 December).
+    fn urgency(&self, said: &str, wish: &str, saw: Option<&Seen>) -> Answer {
+        let saw = saw.and_then(|saw| self.told_it_saw(saw));
+        let means = format!(
+            "Said:\n{said}\nThe lamp means to say: {}{}",
+            quoted(wish),
+            saw.unwrap_or_default()
+        );
         self.guest_ask(CANT_WAIT, means)
     }
 
+    /// Whether it would be strange not to say `wish` now to somebody who has just come. None with nobody new.
+    fn hello(&self, talk: &Talk, world: &Value, wish: &str) -> Option<Answer> {
+        let beside = talk.with_newcomers(world, clock::now_us())?;
+        let means = format!("{beside}\nThe lamp means to say: {}", quoted(wish));
+        Some(self.guest_ask(HELLO, means))
+    }
+
     /// Ask about their talk and the thinking's choice while finding the words.
-    pub(crate) fn check_talk(&self, world: Option<&Value>, wish: Option<&str>) -> Option<Checking> {
-        let talk = self.their_talk(world?)?;
+    pub(crate) fn check_talk(
+        &self,
+        world: Option<&Value>,
+        wish: Option<&str>,
+        saw: Option<&Seen>,
+    ) -> Option<Checking> {
+        let world = world?;
+        let talk = self.their_talk(world)?;
         let said = talk.question(clock::now_us());
         Some(Checking {
-            talk,
             goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
-            urgent: wish.map(|wish| self.urgency(&said, wish)),
+            urgent: wish.map(|wish| self.urgency(&said, wish, saw)),
+            hello: wish.and_then(|wish| self.hello(&talk, world, wish)),
+            talk,
         })
     }
 
@@ -193,16 +301,18 @@ impl Mind {
         words: &str,
         until: Instant,
         checking: Option<Checking>,
+        saw: Option<&Seen>,
     ) -> Option<&'static str> {
-        self.guest(words, until, checking).await.quiet
+        self.guest(words, until, checking, saw).await.quiet
     }
 
-    /// The same, with why its words may be said.
+    /// The same, with why its words may be said. What their thought `saw` comes by itself: others may begin to talk only as the words are found.
     pub(crate) async fn guest(
         &self,
         words: &str,
         until: Instant,
         checking: Option<Checking>,
+        saw: Option<&Seen>,
     ) -> Guest {
         let Some(world) = self.world().await else {
             let quiet = checking.map(|_| quiet::NO_VERDICT);
@@ -221,20 +331,41 @@ impl Mind {
         let told = talk.question(clock::now_us());
         // Somebody may have spoken, or the judge settled whom a line was for.
         // Never use an answer about the earlier talk in that case.
-        let (answer, urgent) = match checking {
-            Some(check) if check.talk == talk => (check.goes_on, check.urgent),
-            _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
+        let (answer, urgent, hello) = match checking {
+            Some(check) if check.talk == talk => (check.goes_on, check.urgent, check.hello),
+            _ => (
+                self.guest_ask(GOES_ON, format!("Said:\n{told}")),
+                None,
+                None,
+            ),
+        };
+        // Whoever has come may have got a word by now, or be gone.
+        let hello = match newcomers(&world).is_empty() {
+            true => None,
+            false => hello.or_else(|| self.hello(&talk, &world, words)),
+        };
+        let greets = async {
+            match hello {
+                Some(hello) => Self::guest_word(hello, until).await.as_deref() == Some("yes"),
+                None => false,
+            }
         };
         let asked_of_wish = urgent.is_some();
-        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words));
+        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words, saw));
         let (goes_on, cant_wait) = tokio::join!(
             Self::guest_word(answer, until),
             Self::guest_word(urgent, until)
         );
+        // Asked beside them, and waited for only where they alone would hold it: a warning doesn't wait for it.
+        let held = goes_on.as_deref() != Some("no") && cant_wait.as_deref() != Some("yes");
+        let greets = held && greets.await;
         // Only an end to their talk or a warning that cannot wait lets the
         // lamp break in. A missing verdict tells us neither.
         let why = match (goes_on.as_deref(), cant_wait.as_deref()) {
             (Some("no"), _) | (_, Some("yes")) => None,
+            // A soft hello to whoever has just come stops nobody, and a minute later it is odd. It is no warning, and whom the lamp waits for keeps
+            // their turn: `cant_wait` stays as it is.
+            _ if greets => None,
             (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
             _ => Some(quiet::NO_VERDICT),
         };
@@ -242,7 +373,7 @@ impl Mind {
         let said = told;
         let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
-            "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
+            "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}, it greets whoever came: {greets}: they are {} (asked, {} ms)",
             told(&goes_on),
             told(&cant_wait),
             if why.is_none() {
@@ -259,6 +390,7 @@ impl Mind {
             cant_wait: cant_wait.as_deref() == Some("yes"),
             can_wait,
             said,
+            saw: saw.cloned(),
             of_wish: asked_of_wish,
             ..Guest::default()
         }
@@ -268,7 +400,8 @@ impl Mind {
     /// The draft may name a danger that the wish left out.
     pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
         if std::mem::take(&mut guest.of_wish) && guest.can_wait && Instant::now() < until {
-            let answer = Self::guest_word(self.urgency(&guest.said, words), until).await;
+            let answer =
+                Self::guest_word(self.urgency(&guest.said, words, guest.saw.as_ref()), until).await;
             match answer.as_deref() {
                 Some("yes") => {
                     (guest.cant_wait, guest.can_wait) = (true, false);
@@ -485,6 +618,54 @@ mod tests {
             said.iter().find(|(id, _)| *id == line).map(|(_, to)| *to)
         };
         told(&world, to, forgot_s * S).map(|talk| talk.question(100 * S))
+    }
+
+    /// The words of `os/tools/brain-counts/who-came/would_it_be_strange.py`: told is who has come and got no word yet, and of a line who said it only where
+    /// the eyes know.
+    #[test]
+    fn whether_to_greet_is_told_who_has_just_come() {
+        let mut lines = vec![
+            heard(90, "l-1", "Is the window open?", Some(false)),
+            heard(94, "l-2", "I think so.", Some(false)),
+            heard(98, "l-4", "Then close it.", Some(false)),
+        ];
+        lines[0]["heard"]["unseen"] = json!(true);
+        lines[1]["face"] = json!({"n": 7});
+        let one = |n: u64, here_s: u64, near: bool, spoken: bool| {
+            json!({"near": near, "facing": near, "here_s": here_s,
+            "face": {"n": n, "ids": []}, "visit": {"id": format!("v-{n}"), "spoken": spoken}})
+        };
+        let of = |people: Value| {
+            let world = json!({"people": people, "happened": {"n": 99, "entries": lines.clone()}});
+            let talk = told(&world, |_| Some(To::Person), 0).expect("others talk");
+            (talk.with_newcomers(&world, 100 * S), talk.question(100 * S))
+        };
+        let plain = "- 10 s ago, to another person: \"Is the window open?\"\n\
+            - 6 s ago, to another person: \"I think so.\"\n\
+            - 2 s ago, to another person: \"Then close it.\"";
+        let (with, without) = of(json!([one(7, 3, true, false), one(8, 480, false, false)]));
+        assert_eq!(
+            with.unwrap(),
+            "Who is here:\n\
+             - somebody who came 3 s ago, close to the lamp and turned to it; the lamp has said nothing to them yet\n\
+             - somebody who came 8 min ago, across the room; the lamp has said nothing to them yet\n\
+             Said:\n\
+             - 10 s ago, to another person, by nobody in view: \"Is the window open?\"\n\
+             - 6 s ago, to another person, by the one who came: \"I think so.\"\n\
+             - 2 s ago, to another person: \"Then close it.\""
+        );
+        assert_eq!(
+            without, plain,
+            "whether their talk goes on is asked as ever"
+        );
+        // Of whom it has spoken to, of nobody, and by a world that can't say, it isn't asked.
+        for nobody_new in [
+            json!([one(7, 3, true, true)]),
+            json!([]),
+            json!([{"near": true, "here_s": 3}]),
+        ] {
+            assert_eq!(of(nobody_new).0, None);
+        }
     }
 
     #[test]
