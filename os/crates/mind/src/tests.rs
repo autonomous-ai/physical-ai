@@ -29579,6 +29579,180 @@ impl model::Model for AtTheDoor {
     }
 }
 
+/// Words a warning, or doesn't, and answers both looks at a danger of the wish and of its words. `None` never comes.
+struct Unwilling {
+    /// Of the wish: whether it is of a danger, and whether somebody may be hurt.
+    wish: (Option<&'static str>, Option<&'static str>),
+    /// Both of the words it wrote.
+    words: &'static str,
+    writes: Option<Turn>,
+}
+
+impl model::Model for Unwilling {
+    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+        let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+        let of_the_wish = part(1).contains(A_WISH);
+        let answer = if part(0) == include_str!("need-danger.md").trim_end() {
+            if of_the_wish {
+                self.wish.0
+            } else {
+                Some(self.words)
+            }
+        } else if part(0) == include_str!("may_be_hurt.md").trim_end() {
+            if of_the_wish {
+                self.wish.1
+            } else {
+                Some(self.words)
+            }
+        } else if part(0) == include_str!("guest-wait.md").trim_end() {
+            Some(self.words)
+        } else if part(0).contains("Answer with one word") {
+            Some("no")
+        } else {
+            let turn = self.writes.clone();
+            return Scripted::new(turn.into_iter().collect()).ask(ask);
+        };
+        let (tx, rx) = mpsc::channel(2);
+        tokio::spawn(async move {
+            let Some(answer) = answer else {
+                return tokio::time::sleep(Duration::from_secs(60)).await;
+            };
+            let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
+            let _ = tx.send(model::Piece::Done).await;
+        });
+        rx
+    }
+}
+
+/// Whoever words a warning refuses, thinks better of it, fails, or writes too late: it is said as it was thought, in time, and as a warning. Not where it is worded as one, nor
+/// where either look at the wish says no or nothing, and never a wish that no danger stands behind.
+#[tokio::test]
+async fn a_warning_that_nobody_words_is_said_as_it_was_thought() {
+    let (yes, no) = (Some("yes"), Some("no"));
+    let refuses = || Some(Turn::says(&["I can't help with that."]));
+    let late = || Some(Turn::says(&["The ", "curtain!"]).every(Duration::from_secs(5)));
+    for (what, saw, wish, words, writes, its_own) in [
+        ("it refuses", true, (yes, yes), "no", refuses(), true),
+        (
+            "it thinks better of it",
+            true,
+            (yes, yes),
+            "no",
+            Some(Turn::says(&["[quiet]"])),
+            true,
+        ),
+        (
+            "only a move",
+            true,
+            (yes, yes),
+            "no",
+            Some(Turn::says(&["[curious]"])),
+            true,
+        ),
+        (
+            "nothing at all",
+            true,
+            (yes, yes),
+            "no",
+            Some(Turn::says(&[""])),
+            true,
+        ),
+        ("too late", true, (yes, yes), "yes", late(), true),
+        (
+            "a warning",
+            true,
+            (yes, yes),
+            "yes",
+            Some(Turn::says(&["The curtain!"])),
+            false,
+        ),
+        (
+            "it refuses a small worry",
+            true,
+            (no, yes),
+            "no",
+            refuses(),
+            false,
+        ),
+        (
+            "it refuses, and nobody is hurt",
+            true,
+            (yes, no),
+            "no",
+            refuses(),
+            false,
+        ),
+        (
+            "it refuses, and nobody can tell",
+            true,
+            (yes, None),
+            "no",
+            refuses(),
+            false,
+        ),
+        (
+            "too late, and no danger",
+            true,
+            (no, no),
+            "no",
+            late(),
+            false,
+        ),
+        (
+            "its eyes saw none",
+            false,
+            (yes, yes),
+            "no",
+            Some(Turn::says(&["[quiet]"])),
+            false,
+        ),
+    ] {
+        let model = Arc::new(Unwilling {
+            wish,
+            words,
+            writes,
+        });
+        let room = Arc::new(Room::default());
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(model, room, Arc::new(Kept::default()), stage.clone());
+        let hurts = if saw {
+            "What may well happen there next: the curtain burns."
+        } else {
+            ""
+        };
+        let talk =
+            json!({"id": "s-7-1", "what": A_WISH, "args": {(pai_msgs::MindTalk::HURTS): hurts}});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let began = std::time::Instant::now();
+        let within = Duration::from_millis(2_500);
+        let decision = mind
+            .talk_by(mind.talk_of(&talk), began + within, |_| {})
+            .await;
+        assert!(began.elapsed() < within, "{what}: {:?}", began.elapsed());
+        let said: Vec<_> = (stage.said.lock().unwrap().iter())
+            .map(|said| said.1.clone())
+            .collect();
+        assert_eq!(
+            said == [A_WISH],
+            its_own,
+            "{what}: {said:?} {:?}",
+            decision.quiet
+        );
+        assert!(
+            its_own || !said.contains(&A_WISH.to_owned()),
+            "{what}: {said:?}"
+        );
+        if its_own {
+            assert!(decision.said, "{what}");
+            assert_eq!(*stage.said_warns.lock().unwrap(), [true], "{what}");
+        }
+    }
+}
+
 /// They are on the phone, or the lamp is saying an answer, a long one or a story. A danger is said into it, as a warning: the voice ends
 /// its own words for one, but it has to be asked first. All else waits for the end of that, also when nobody can tell, and isn't worded.
 /// Are the words of no danger then, or of a small worry, they wait too: with no answer to that the first yes stands. What its eyes said
