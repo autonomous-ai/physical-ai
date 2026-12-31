@@ -6,7 +6,7 @@ that fact, and whether the fact was wrong, somebody else's or old.
     what_called.py --marks N [...] RECORD                  # N steps drawn evenly with their words, to mark by hand: for the lamp's own Mac alone
     what_called.py --marks N --answers [...] RECORD        # the same with its own sorting behind each
     ... --only against ...                                   # of one verdict alone
-    what_called.py --alone [--from HH:MM] [--at HH:MM] RECORD # how the steps began, and what the wishes of each kind go by, for a before and an after
+    what_called.py --alone [--from HH:MM] [--at HH:MM] RECORD # how the steps began, and what the wishes of each kind go by, for a before and an after; and of an hour with nobody there
     what_called.py --test
 
 One step that wishes anything counts once, by its own `thought:` line and what it wished: that is where it says why. A skill's pick counts by the
@@ -25,12 +25,15 @@ they were mended by once, **31 of 40 of one they had never met**. So a kind's nu
 """
 import collections
 import datetime
-import glob
+import gzip
 import json
 import os
 import re
 import sys
-import zlib
+import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "with-me"))
+from with_me import rows  # noqa: E402
 
 MINUTE = 60_000
 AIR = r"\b(air|dust\w*|stuffy|heavy|breath\w*|smell\w*|open (a|the) window)\b"
@@ -50,31 +53,6 @@ WRITES = {"the air": "pai-air", "a line": "pai-hear, the judge (pai-mind)", "som
           "a change it was told": "pai-thought (describe.rs)", "a thing in the picture": "pai-eyes' picture", "only time has passed": "pai-thought (its eyes), pai-body",
           "its own light": "pai-light", "none of these": "-"}
 VERDICTS = ("against", "others'", "old", "now")
-
-
-def lines(path):
-    with open(path, "rb") as file:
-        data = file.read()
-    if data[:2] != b"\x1f\x8b":
-        yield from data.splitlines()
-        return
-    while data:
-        unpack = zlib.decompressobj(31)
-        try:
-            text = unpack.decompress(data)
-        except zlib.error:
-            return
-        yield from text.splitlines()
-        data = unpack.unused_data
-
-
-def rows(folder):
-    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl")), key=os.path.getmtime):
-        for line in lines(path):
-            try:
-                yield json.loads(line)
-            except ValueError:
-                continue
 
 
 def told(content, parts):
@@ -256,6 +234,22 @@ def alone(day):
         print(f"{name:<34}{len(some):>7}{len(why):>8}{time:>9}{asks:>6}{new:>6}   {of[0]:>21.1f}{of[1]:>9.1f}{of[2]:>6.1f}{of[3]:>6.1f}")
 
 
+def an_hour(day):
+    """With nobody there, whatever began a step: (hours, steps, wished, by time, for another reason, asks) of an hour each but the first. "Of 100 steps"
+    says nothing between two builds that think unequally often. The time to the next step counts as the room was at the one before it, ten minutes at most."""
+    begun = [step for step in day if step[1] != "skills"]
+    ms, some = 0, []
+    for step, then in zip(begun, [*begun[1:], None]):
+        if '"someone":false' in step[2]:
+            ms += min(then[0] - step[0], 10 * MINUTE) if then else 0
+            some.append(wished(step[1], step[3]))
+    why = [wish[1].split(" | ")[0].lower() for wish in some if wish]
+    time = sum(bool(re.search(TIME, one)) for one in why)
+    asks = sum(bool(re.search(ASKS, one)) and not re.search(TIME, one) for one in why)
+    hours = ms / 60 / MINUTE
+    return (hours, *(n / hours if hours else 0 for n in (len(some), len(why), time, len(why) - time, asks)))
+
+
 def still(day):
     """The longest time with nobody there in which it wished nothing, in minutes, and when it began. A gap of over a minute between two steps ends it."""
     longest, since, last = (0, 0), None, None
@@ -274,6 +268,14 @@ def clock(at_ms):
 
 
 def test():
+    with tempfile.TemporaryDirectory() as folder:
+        for name, pack in (("day.1.jsonl", True), ("day.2.jsonl", True), ("day.2.jsonl", False), ("day.3.jsonl", False)):
+            text = ('{"n": %s}\n' % name[4]).encode()
+            path = os.path.join(folder, name + (".gz" if pack else ""))
+            with open(path, "wb") as file:
+                file.write(gzip.compress(text) if pack else text)
+            os.utime(path, (int(name[4]), int(name[4])))
+        assert [row["n"] for row in rows(folder)] == [1, 2, 3]
     day = Day()
     question = '- 2 s ago, you looked where you had looked 40 s before, and this is different there now: "the white bowl on the desk is gone"\n"here":{"someone":false}'
     day.hears(100_000, question)
@@ -295,6 +297,9 @@ def test():
     alone_there = '"someone":false'
     kept = [(n * 30_000, "clock", alone_there, act if n == 1 else quiet) for n in range(6)]
     assert still(kept) == (2.0, 30_000) and still([*kept, (400_000, "clock", alone_there, quiet)]) == (2.0, 30_000)
+    twice = [*kept, (6 * 30_000, "clock", '"someone":true', act), (7 * 30_000, "change", alone_there, "thought: I have been looking at the bowl for a while\nactions:\n- look: up")]
+    hours, *each = an_hour(twice)
+    assert abs(hours - 0.05) < 1e-9 and [round(n) for n in each] == [140, 40, 20, 20, 0], (hours, each)
     print("ok")
 
 
@@ -324,6 +329,8 @@ def main(args):
     day = [step for step in everything if at.get("--from", 0) <= step[0] < at.get("--at", 1 << 62)]
     if by_beginning:
         alone(day)
+        hours, *each = an_hour(day)
+        print(f"an hour with nobody there, of {hours:.2f}: " + " · ".join(f"{name} {n:.0f}" for name, n in zip(("steps", "wished", "by time", "for another reason", "ask"), each)))
         minutes, since = still(day)
         if since:
             print(f"the longest with nobody there and nothing wished: {minutes:.1f} min, from {clock(since)}")

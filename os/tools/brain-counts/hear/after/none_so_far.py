@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Could "listened up to here, and no word" be told while a sound goes on? From `pai-hear`'s journal, its line `nothing read so far`.
 
-    none_so_far.py JOURNAL...    text or .gz, of a build that writes the line
+    none_so_far.py JOURNAL...    plain, gzip or xz, of a build that writes the line
     none_so_far.py --test
 
 For each live reading (at the pauses, in one piece): in how many lines a result with no word came by itself before the first word, how long
@@ -13,12 +13,22 @@ The bars, set before it ran (30 Dec 2026): of lines whose sound lasts longer tha
 such a result within 1.5 s in 8 of 10; of those with one at most 1 of 20 has any that went past where its first word begins. Shorter ones are left out.
 Only what came while the sound went on counts for either: in a pause (`p`) the voice is told today already.
 """
-import gzip, re, sys
+import gzip, lzma, re, sys
 
 LINE = re.compile(r"line (\S+): nothing read so far: at the pauses (.*); in one piece (.*); of ([\d.]+) s$")
 END = re.compile(r"line (\S+): .* by \w+, (\d+) words, how sure ")
 ONE = re.compile(r"not there$|(\d+)((?: [\d.]+/[\d.]+p?)*), (?:first word ([\d.]+) from ([\d.]+|-)|no word)$")
 WITHIN = 1.5
+
+
+def opened(path):
+    """Told by its first bytes, not by its name; packed another way it ends the count."""
+    with open(path, "rb") as file:
+        first = file.read(6)
+    packed = gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\0" else None
+    if not packed and (b"\0" in first or first[:3] == b"BZh" or first[:4] == b"\x28\xb5\x2f\xfd"):
+        sys.exit(f"{path}: packed in a way this doesn't know: NOT COUNTED")
+    return (packed or open)(path, "rt", errors="replace")
 
 
 def read(rows):
@@ -83,6 +93,6 @@ if __name__ == "__main__":
     else:
         lines = []
         for path in sys.argv[1:]:
-            with (gzip.open if path.endswith(".gz") else open)(path, "rt", errors="replace") as journal:
+            with opened(path) as journal:
                 lines += read(journal)
         print(table(lines) if lines else "no such line in it: this build doesn't write it, or the lamp slept")
