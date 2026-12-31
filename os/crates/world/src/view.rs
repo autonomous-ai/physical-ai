@@ -795,6 +795,28 @@ impl Grown {
         self.here = Some(here);
     }
 
+    /// The passing ids and the tracks of the faces in view: of those near the lamp, by the eyes' own bar, or of all.
+    pub(crate) fn in_view(&self, near: bool) -> Vec<String> {
+        let seen = self.faces.iter().flat_map(|(_, seen)| seen);
+        seen.filter(|face| !near || face.height >= pai_msgs::SOMEONE_TALL)
+            .flat_map(|face| [face.id.clone(), face.track.clone()])
+            .collect()
+    }
+
+    /// Whether a face is still kept by this id or track.
+    pub(crate) fn keeps(&self, one: &str) -> bool {
+        (self.tracks.iter()).any(|kept| kept.id == one || kept.track == one)
+    }
+
+    /// Whether one of `theirs` was last seen on this body, and lately enough for a body to hold them.
+    pub(crate) fn on_body(&self, theirs: &[String], body: u64, at_us: u64) -> bool {
+        self.tracks.iter().any(|kept| {
+            kept.body == Some(body)
+                && theirs.contains(&kept.track)
+                && crate::here::holds(kept.seen, at_us)
+        })
+    }
+
     /// The faces in view, nearest first, each with how its lips fit the sound.
     pub(crate) fn mouths(&self) -> Vec<Mouth> {
         let faces = self.faces.iter().flat_map(|(_, faces)| faces);

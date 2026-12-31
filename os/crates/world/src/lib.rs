@@ -116,6 +116,10 @@ pub struct World {
     /// Somebody the eyes see has come to the lamp since nobody was there: near it, or they said something to it or
     /// laid a hand on it. A face across the room alone hasn't (contract 0.539).
     came_to_it: bool,
+    /// Whose that is: the passing ids and the tracks of those who came to it, for as long as `came_to_it` stands.
+    with_it: Vec<String>,
+    /// Since when the eyes have seen others alone, and none of those: somebody across the room holds nobody at the lamp.
+    others_since: Option<u64>,
     /// The one body in view, while it is seen without a break.
     same_body: same_body::SameBody,
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
@@ -217,12 +221,14 @@ impl World {
                 *here = None;
             }
             if !self.came_to_it {
+                self.nobody_with_it();
                 self.came_to_it = true;
                 self.who_is_here(at_us);
             }
         }
         (self.same_body).looked(at_us, self.signals.moved_us(at_us));
         self.grown.faces(faces, at_us, &self.same_body);
+        self.who_is_with_it(at_us);
         self.grown.named(&self.known_faces);
         self.mouths.look(faces, self.grown.mouths(), at_us);
         self.who_speaks(at_us);
@@ -269,9 +275,13 @@ impl World {
         });
         if presence.someone {
             // A hand that lies on it is taken for theirs.
-            self.came_to_it |= (self.unseen_here)
-                .is_some_and(|unseen| unseen.here(at_us) && unseen.felt_us().is_some());
-            self.unseen_here = (self.unseen_here).and_then(|unseen| unseen.seen(self.came_to_it));
+            if (self.unseen_here)
+                .is_some_and(|unseen| unseen.here(at_us) && unseen.felt_us().is_some())
+            {
+                self.one_of_them_came();
+            }
+            let theirs = self.came_to_it && self.others_since.is_none();
+            self.unseen_here = (self.unseen_here).and_then(|unseen| unseen.seen(theirs));
         }
         self.seen_empty = presence.seen_empty;
         let presence = self.presence_held.read(*presence, at_us);
@@ -287,7 +297,7 @@ impl World {
         self.who_is_here(at_us);
         // A near face the eyes themselves took for nobody: whoever is seen next has yet to come to it.
         if self.unseen_since.is_some() && !self.grown.someone_here() {
-            self.came_to_it = false;
+            self.nobody_with_it();
         }
     }
 
@@ -331,7 +341,9 @@ impl World {
             self.unseen_here = unseen;
             // Nobody was at the lamp before it: who is in view across the room hasn't come to it by that line.
             let nobody_before = here.filter(|here| !here.someone);
-            self.came_to_it &= nobody_before.is_none();
+            if nobody_before.is_some() {
+                self.nobody_with_it();
+            }
             self.who_is_here(at_us);
             let nobody = (self.presence).is_some_and(|(_, nobody_since)| nobody_since.is_some());
             if let Some(here) = nobody_before.filter(|_| nobody) {
@@ -364,9 +376,62 @@ impl World {
         if self.unseen_since.is_some() {
             self.unseen_here = Some(here::Unseen::felt(self.unseen_here, at_us));
         } else {
-            self.came_to_it = true;
+            self.one_of_them_came();
         }
         self.who_is_here(at_us);
+    }
+
+    /// Somebody in view has come to the lamp, and which of them isn't known: whoever is seen now may be it.
+    fn one_of_them_came(&mut self) {
+        if !self.came_to_it {
+            self.nobody_with_it();
+        }
+        self.came_to_it = true;
+        self.others_since = None;
+        let seen = self.grown.in_view(false);
+        self.are_with_it(seen);
+    }
+
+    fn are_with_it(&mut self, seen: Vec<String>) {
+        for one in seen {
+            if !self.with_it.contains(&one) {
+                self.with_it.push(one);
+            }
+        }
+    }
+
+    fn nobody_with_it(&mut self) {
+        self.came_to_it = false;
+        self.with_it.clear();
+        self.others_since = None;
+    }
+
+    /// The eyes have looked: whoever is near is with it from now on, and is told from others in view by their track, or by the body
+    /// their face was last seen on. A look with no face in it says nothing of others.
+    fn who_is_with_it(&mut self, at_us: u64) {
+        if !self.came_to_it {
+            return;
+        }
+        let near = self.grown.in_view(true);
+        self.are_with_it(near);
+        // No more of them than faces are kept at all.
+        self.with_it.retain(|one| self.grown.keeps(one));
+        let seen = self.grown.in_view(false);
+        let theirs = seen.iter().any(|one| self.with_it.contains(one))
+            || (self.same_body.now())
+                .is_some_and(|body| self.grown.on_body(&self.with_it, body, at_us));
+        if theirs {
+            self.others_since = None;
+        } else if !seen.is_empty() && !self.with_it.is_empty() {
+            self.others_since.get_or_insert(at_us);
+        }
+    }
+
+    /// Whether somebody in view is with the lamp, a look away included: whom the eyes have seen beside others alone for as long as
+    /// any sign holds isn't in view any more.
+    fn theirs_in_view(&self, at_us: u64) -> bool {
+        let gone = |since: u64| at_us.saturating_sub(since) >= here::HELD_US;
+        self.came_to_it && !self.others_since.is_some_and(gone)
     }
 
     /// The lamp's own look shows somebody near of whom the eyes may have no face there (contract 0.580): an arm at the keyboard, a back. It is a
@@ -381,7 +446,9 @@ impl World {
             return;
         }
         self.looked_near_us = Some(near.at_us);
-        let by_the_eyes = self.unseen_since.is_none() && self.came_to_it;
+        // Beside others alone they are out of the eyes' sight, and a look is a sign of them from the first moment on.
+        let by_the_eyes =
+            self.unseen_since.is_none() && self.came_to_it && self.others_since.is_none();
         let asked_us = near.asked_us.unwrap_or(near.at_us);
         if by_the_eyes || !here::holds(asked_us, near.at_us) {
             return;
@@ -439,8 +506,11 @@ impl World {
         }
         let unseen = self.unseen_here;
         // Whoever is only seen across the room isn't at the lamp. Before the first look nobody knows how far they are.
-        let far = unseen_since.is_none() && !self.came_to_it && self.faces.is_some();
-        let nobody_yet = || self.presence.and_then(|(_, since)| since).unwrap_or(at_us);
+        let far = unseen_since.is_none() && !self.theirs_in_view(at_us) && self.faces.is_some();
+        let nobody_yet = || {
+            let since = self.presence.and_then(|(_, since)| since);
+            since.or(self.others_since).unwrap_or(at_us)
+        };
         let nobody_since = unseen_since
             .or_else(|| far.then(nobody_yet))
             .filter(|_| !unseen.is_some_and(|unseen| unseen.here(at_us)))
@@ -451,7 +521,7 @@ impl World {
             .presence(nobody_since.is_none(), nobody_since, at_us);
         // Whoever is seen next has yet to come to it.
         if was_here && !self.grown.someone_here() {
-            self.came_to_it = false;
+            self.nobody_with_it();
         }
         if !self.grown.someone_here() || self.sensed() {
             self.by_look_us = None;
@@ -662,10 +732,10 @@ impl World {
         }
         if to_it && unseen {
             self.somebody_heard(&verdict.line, at_us, at_us);
-        } else if to_it && !self.came_to_it {
+        } else if to_it && !self.theirs_in_view(at_us) {
             // Nor were they at the lamp until now, if they were across the room. Who has turned away since is there, and was seen.
             self.sign_by(&verdict.line);
-            self.came_to_it = true;
+            self.one_of_them_came();
             if self.unseen_since.is_some() {
                 self.unseen_here = Some(here::Unseen::sign(self.unseen_here, at_us));
             }

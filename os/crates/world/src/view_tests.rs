@@ -11713,3 +11713,147 @@ fn a_look_that_shows_nobody_takes_nobody_away() {
     run.presence(T0 + 3 * S, false, 304);
     assert!(!run.world.view(T0 + 3 * S, false).here.unwrap().someone);
 }
+
+/// Whoever came to the lamp is with it for as long as the eyes see *them* (contract 0.539). Somebody across the room is in view all day in an office, and on the
+/// sofa at home: they held the stay of one who had long gone, and the next to sit down there, an arm at the keyboard, hadn't come (#13331, 31 December).
+#[test]
+fn somebody_across_the_room_holds_nobody_elses_stay() {
+    // For each second: the faces in view, each by its id and its height, whether a look shows somebody at the desk, and whether a hand is on the lamp.
+    type Second = (Vec<(&'static str, f32)>, bool, bool);
+    let play = |seconds: u64, now: &dyn Fn(u64) -> Second| {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0 - S, 300, &[]);
+        run.world.view(T0 - S, false);
+        let mut told = Vec::new();
+        for s in 0..seconds {
+            let at = T0 + s * S;
+            let (faces, sees, hand) = now(s);
+            // Each stands at a place of its own.
+            let faces: Vec<Value> = (faces.iter())
+                .map(|(id, height)| {
+                    let mut face = face_json(id, *height, false, None);
+                    let x = f64::from(id.as_bytes()[0] - b'a') * 0.2;
+                    (face["xmin"], face["xmax"]) = (json!(x), json!(x + 0.1));
+                    face
+                })
+                .collect();
+            run.presence(at, !faces.is_empty(), 0);
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+            if hand {
+                run.world.somebody_felt(at);
+            }
+            if sees {
+                let near = json!({"at_us": at, "somebody": true});
+                run.feed(Input::Mind, "thought", at, mind_near(at, near));
+            }
+            assert_eq!(run.counts.unreadable, 0);
+            run.world.view(at, false);
+            for kind in run.kinds() {
+                match kind {
+                    WorldEventKind::Arrived => told.push(('+', s)),
+                    WorldEventKind::Left => told.push(('-', s)),
+                    _ => (),
+                }
+            }
+        }
+        told
+    };
+    let far = ("c", 0.05);
+    let (near, stepped_back) = (("a", 0.3), ("a", 0.05));
+    // One turns round once and goes. Another sits down as an arm: they have come.
+    let two = play(400, &|s| {
+        let sees = (5..=40).contains(&s) || (200..=210).contains(&s);
+        let turned = (20..=30).contains(&s);
+        (
+            if turned { vec![near, far] } else { vec![far] },
+            sees,
+            false,
+        )
+    });
+    // Their last sign is the look of the 40th second, and the last look of the other's is the 210th's.
+    assert_eq!(two, [('+', 5), ('-', 40 + 80), ('+', 200), ('-', 210 + 80)]);
+    // Gone from view beside others is gone as from an empty desk, 20 s and the minute a stay is held.
+    let one = play(200, &|s| {
+        (
+            if s <= 30 { vec![near, far] } else { vec![far] },
+            false,
+            false,
+        )
+    });
+    assert_eq!(one, [('+', 0), ('-', 31 + 80)]);
+    // They step back and stay in view: they are still with it, for however long.
+    let back = play(900, &|s| {
+        (
+            vec![if s <= 30 { near } else { stepped_back }, far],
+            false,
+            false,
+        )
+    });
+    assert_eq!(back, [('+', 0)]);
+    // Their face is lost for a minute, and is there again: nobody left.
+    let again = play(200, &|s| {
+        (
+            if (30..90).contains(&s) {
+                vec![far]
+            } else {
+                vec![near, far]
+            },
+            false,
+            false,
+        )
+    });
+    assert_eq!(again, [('+', 0)]);
+    // They look down at their keyboard for ten minutes, and the lamp's own look sees them there.
+    let down = play(630, &|s| {
+        (
+            if s < 30 { vec![near, far] } else { vec![far] },
+            s >= 30 && s % 15 == 0,
+            false,
+        )
+    });
+    assert_eq!(down, [('+', 0)]);
+    // A hand on it, and only others in view: whose it is nobody knows, so each of them may be with it.
+    assert_eq!(play(300, &|s| (vec![far], false, s == 5)), [('+', 5)]);
+}
+
+/// They turn away beside others in view, and their body is still there: it holds them, ten minutes at most, as it does where nobody else is.
+#[test]
+fn a_body_holds_who_came_beside_others_in_view() {
+    let left = |bodies: bool| {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0 - S, 300, &[]);
+        // Nose, eyes and ears, the shoulders on both sides of them, and the rest.
+        let points: Vec<Value> = (0..17)
+            .map(|at| match at {
+                0..=4 => json!([0.4, 0.2, 0.9]),
+                5 => json!([0.6, 0.5, 0.9]),
+                6 => json!([0.2, 0.5, 0.9]),
+                _ => json!([0.4, 0.9, 0.9]),
+            })
+            .collect();
+        for s in 0..=900 {
+            let at = T0 + s * S;
+            run.presence(at, true, 0);
+            if bodies {
+                let body = json!({"stamp": 1.0, "model": "m", "bodies": [{"score": 0.9, "keypoints": points}]});
+                run.feed(Input::Bodies, "eyes", at, body);
+            }
+            let mut far = face_json("c", 0.05, false, None);
+            (far["xmin"], far["xmax"]) = (json!(0.8), json!(0.85));
+            let mut faces = vec![far];
+            if s < 30 {
+                faces.push(face_json("a", 0.3, false, None));
+            }
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+            assert_eq!(run.counts.unreadable, 0);
+            run.world.view(at, false);
+            if run.kinds().contains(&WorldEventKind::Left) {
+                return Some(s);
+            }
+        }
+        None
+    };
+    assert_eq!(left(false), Some(30 + 80));
+    let at_most = pai_msgs::RoomPresence::BODY_HOLDS_AT_MOST.as_secs();
+    assert_eq!(left(true), Some(29 + at_most + 80));
+}
