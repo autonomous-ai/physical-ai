@@ -453,6 +453,8 @@ struct Place {
     /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
     /// couldn't be read, and then each is asked of.
     answered: Option<Grey>,
+    /// How the lamp stood at that one.
+    stood: Option<Pose>,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -861,13 +863,21 @@ impl Describer {
     }
 
     /// Whether the newest picture shows so much else than the one last asked of at that place that it's looked at now ([`AT_ONCE`]).
+    /// Not where its own head may be what makes the difference.
     fn is_much_else(&self, frame: &Frame) -> bool {
+        // Of a place it comes back to the daylight alone may have made another. And two pictures are laid on each other across and down, but not turned: a roll of its own head by three degrees
+        // is ten cells with nothing moving in the room (Touch on #13270, 31 December).
+        let holds = |place: &&Place| {
+            let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
+            fresh && !crate::both::has_rolled(place.stood, frame.pose)
+        };
         let mut places = self.places.iter().rev();
         let place = places.find(|place| same_place(place.frame.pose, frame.pose));
-        (place
-            .and_then(|place| place.answered.as_ref())
-            .zip(self.views.newest()))
-        .is_some_and(|(answered, newest)| newest.differs(answered) >= AT_ONCE)
+        let answered = place
+            .filter(holds)
+            .and_then(|place| place.answered.as_ref());
+        (answered.zip(self.views.newest()))
+            .is_some_and(|(answered, newest)| newest.differs(answered) >= AT_ONCE)
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
@@ -1061,6 +1071,7 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    place.stood = frame.pose;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1118,6 +1129,7 @@ impl Describer {
                     still.told |= said.names_new();
                     Some(still)
                 });
+                let stands = frame.pose;
                 self.places.push(Place {
                     frame: Frame {
                         large: None,
@@ -1127,6 +1139,7 @@ impl Describer {
                     still,
                     at_ms,
                     answered: grey,
+                    stood: stands,
                     who,
                     somebody,
                     left: false,
@@ -2923,6 +2936,31 @@ mod tests {
             let mut looked = Vec::new();
             for (at_s, cup, who) in [(0, false, None)].into_iter().chain(pictures) {
                 if describer.show(&picture(at_s, cup, who), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
+        }
+        // Where its own head has rolled it waits for its time.
+        for (what, roll, looks) in [
+            ("it stands", 0.0, vec![0, 4]),
+            ("its head has rolled", 0.05, vec![0, 10]),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for at_s in [0, 4, 7, 10] {
+                let picture = Frame {
+                    pose: Some(Pose {
+                        base_yaw: 0.0,
+                        shoulder: 0.0,
+                        elbow: 0.0,
+                        head_roll: if at_s > 0 { roll } else { 0.0 },
+                        head_pitch: 0.2,
+                    }),
+                    ..picture(at_s, false, person.filter(|_| at_s > 0))
+                };
+                if describer.show(&picture, at_s * S, at_s) {
                     ended(&mut describer).await;
                     looked.push(at_s);
                 }
