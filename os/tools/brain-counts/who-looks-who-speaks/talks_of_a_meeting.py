@@ -8,6 +8,8 @@
 WORDS are the meeting's `words/MEETING.X.words.xml`, one of each person, all of them: whoever isn't named is out of view and counts as `away`. **Who sits left and right in the picture is for somebody to look up in that very camera,** the notes don't say.
 A turn is one person's words with less than 0.7 s between them. Two who talk at once stay two turns over each other; `right_face_film.py` gives such a line to nobody. The sheet's seconds are of the cut, 0 is its first picture.
 **Worth a film** are the stretches with the most turns that can be judged: a second and a half at least, and nobody else in more than a fifth of it. Shown are how many of them are the left one's, the right one's and somebody's out of view.
+A stretch in which one of the two in view never talks is left out, and below stands what all shown come to: ten of those in view and ten out of view are the least for a word. **Look at each stretch before it's cut:** the notes don't say who has left
+their chair, and the first one of a real meeting had an empty one (Learn, 8238627214).
 It prints seconds and letters, never a word. **The turns are true of the sound; whether the picture is in step with it, they don't say.**"""
 import argparse
 import csv
@@ -61,18 +63,20 @@ def clean(turns):
     return good
 
 
-def best(turns, long, most=5):
-    """[(from, {who: how many})] of the stretches with the most turns to judge, none over another. Both must talk: one alone is right by guessing."""
+def best(turns, long, most=10):
+    """[(from, {who: how many})] of the stretches with the most turns to judge, none over another. Both in view must talk: one alone is right by guessing."""
     good, last = clean(turns), max((until for _, until, _ in turns), default=0)
     ranked = []
     for n in range(int(max(0, last - long) // STEP) + 1):
         since = n * STEP
         inside = [who for begin, end, who in good if since <= begin and end <= since + long]
         of = {who: inside.count(who) for who in (LEFT, RIGHT, AWAY)}
+        if not of[LEFT] or not of[RIGHT]:
+            continue
         ranked.append((2 * min(of[LEFT], of[RIGHT]) + min(of[AWAY], 5), -since, of))
     chosen = []
-    for worth, minus, of in sorted(ranked, key=lambda one: one[:2], reverse=True):
-        if worth and all(abs(-minus - since) >= long for since, _ in chosen) and len(chosen) < most:
+    for _, minus, of in sorted(ranked, key=lambda one: one[:2], reverse=True):
+        if all(abs(-minus - since) >= long for since, _ in chosen) and len(chosen) < most:
             chosen.append((-minus, of))
     return chosen
 
@@ -105,6 +109,10 @@ def test():
     assert best(whole, 12)[0] == (0.0, {LEFT: 1, RIGHT: 1, AWAY: 1})
     # A monologue is worth no film, however many turns it has.
     assert best(sheet({"A": [(n * 5, n * 5 + 3) for n in range(20)], "B": []}, side), 60) == []
+    # Nor is one in which somebody in view only listens (Learn's case, and its mirror).
+    assert best([(0, 2, AWAY), (3, 5, LEFT)], 120) == best([(0, 2, AWAY), (3, 5, RIGHT)], 120) == [] and len(best([(0, 2, AWAY), (3, 5, LEFT), (6, 8, RIGHT)], 120)) == 1
+    many = sheet({"A": [(n * 60 + 1, n * 60 + 4) for n in range(9)], "B": [(n * 60 + 11, n * 60 + 14) for n in range(9)]}, side)
+    assert len(best(many, 60, 3)) == 3 and len({since // 60 for since, _ in best(many, 60)}) == len(best(many, 60)) >= 8
     # What it writes is what `right_face_film.py` reads.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import right_face_film
@@ -119,7 +127,8 @@ def main():
     ask.add_argument("--right")
     ask.add_argument("--from", dest="since", type=float)
     ask.add_argument("--until", type=float)
-    ask.add_argument("--long", type=float, default=120.0, help="how long a stretch to look for, in seconds")
+    ask.add_argument("--long", type=float, default=60.0, help="how long a stretch to look for, in seconds")
+    ask.add_argument("--most", type=int, default=10, help="how many stretches to show")
     ask.add_argument("words", nargs="*")
     asked = ask.parse_args()
     if asked.test:
@@ -142,8 +151,11 @@ def main():
         sys.stdout.write(as_csv(sheet(people, side, asked.since, asked.until)))
         return None
     print("| from | until | left | right | out of view |\n|---:|---:|---:|---:|---:|")
-    for since, of in best(sheet(people, side), asked.long):
+    chosen = best(sheet(people, side), asked.long, asked.most)
+    for since, of in chosen:
         print(f"| {since:.0f} | {since + asked.long:.0f} | {of[LEFT]} | {of[RIGHT]} | {of[AWAY]} |")
+    seen, away = (sum(of[who] for _, of in chosen for who in whose) for whose in ((LEFT, RIGHT), (AWAY,)))
+    print(f"\nall of them together: {seen} turns of those in view, {away} of somebody out of view" + ("" if min(seen, away) >= 10 else ". **Fewer than ten of a kind: another meeting is needed as well**"))
     return None
 
 
