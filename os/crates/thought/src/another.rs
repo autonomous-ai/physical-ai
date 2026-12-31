@@ -59,11 +59,6 @@ impl Grey {
         )
     }
 
-    /// Whether so much of it is another that something large has happened ([`MUCH`]).
-    pub fn is_much_another(&self, had: &Self) -> bool {
-        self.differs(had) >= MUCH
-    }
-
     /// How many of 100 cells show something else in the two; any at all is 1 at least.
     pub fn differs(&self, other: &Self) -> usize {
         let shift = self.lies_on(other);

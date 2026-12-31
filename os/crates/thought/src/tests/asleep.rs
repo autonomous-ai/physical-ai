@@ -145,7 +145,7 @@ async fn asleep_it_asks_nothing_and_wakes_in_the_look_somebody_comes_in() {
     assert_eq!(model.asked().len(), asked + 1, "it wakes");
     let words = model.asked()[asked].words.clone();
     assert!(
-        words.contains("you were asleep for 59 min, as nobody was around"),
+        words.contains("you were asleep for 1 h, as nobody was around"),
         "{words}"
     );
     assert!(words.contains("the air has turned stuffy"), "{words}");
@@ -199,5 +199,107 @@ async fn what_they_asked_of_it_is_asked_about_once() {
         }
         assert!(stream.sleeps(LONG_US + 40, &alone, Some("- Ana: Call me Captain."), false));
         assert_eq!(model.asked().len(), 2);
+    }
+}
+
+/// Forgotten, the list it was answered for is nowhere any more, and the next one is asked about anew.
+#[tokio::test]
+async fn a_forget_lets_go_of_what_they_asked() {
+    let (model, mut stream) = stream(vec![Turn::says(&["no"]), Turn::says(&["yes"])]);
+    let (alone, asked) = (nobody(json!({})), "- Ana: Call me Doctor.");
+    for sleeps in [true, false] {
+        for look in 0..20 {
+            stream.sleeps(LONG_US + look, &alone, Some(asked), false);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            stream.sleeps(LONG_US + 20, &alone, Some(asked), false),
+            sleeps
+        );
+        stream.afresh("opening".into());
+    }
+    assert_eq!(model.asked().len(), 2);
+}
+
+/// Its small look goes on asleep: a danger it finds wakes it for a thought.
+#[tokio::test]
+async fn a_danger_wakes_it() {
+    let rests = Turn::says(&["actions: none\n"]);
+    let (model, mut stream) = stream(vec![rests.clone(), rests.clone(), rests]);
+    let alone = nobody(json!({}));
+    assert!(stream.sleeps(LONG_US, &alone, Some(""), false));
+    let asleep = View {
+        asleep: true,
+        awake: false,
+        ..alone.clone()
+    };
+    let fresh = Fresh {
+        danger: true,
+        ..Fresh::default()
+    };
+    stream.poll(LONG_US, &asleep, fresh);
+    assert!(!stream.sleeps(LONG_US + 2_000, &alone, Some(""), false));
+    stream.poll(LONG_US + 2_000, &alone, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(model.asked().len(), 1);
+}
+
+/// With no answer it isn't asked again in the same absence, though the world tells how long ago somebody spoke in whole milliseconds, and so
+/// another moment at each look (Rooms 16 on #13331, 31 December: 20 asks in 20 looks). Once somebody has been around, it is.
+#[tokio::test]
+async fn one_that_failed_is_not_asked_again_until_somebody_was_around() {
+    let fails = Turn {
+        end: End::Failed,
+        ..Turn::says(&[])
+    };
+    let (model, mut stream) = stream(vec![fails.clone(), fails.clone(), fails]);
+    let spoke_us = LONG_US;
+    let looks = |stream: &mut Stream, from_us: u64, look: u64| {
+        let now_us = from_us + look * 100_003;
+        let view = nobody(json!({"heard": {"spoke_ms_ago": (now_us - spoke_us) / 1_000}}));
+        assert!(!stream.sleeps(now_us, &view, Some("- Ana: Call me Doctor."), false));
+    };
+    for look in 0..20 {
+        looks(&mut stream, spoke_us + 16 * MINUTE, look);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.asked().len(), 1);
+    let there = nobody(json!({"here": {"someone": true}, "people_in_view": 1}));
+    stream.sleeps(
+        spoke_us + 17 * MINUTE,
+        &there,
+        Some("- Ana: Call me Doctor."),
+        false,
+    );
+    for look in 0..20 {
+        looks(&mut stream, spoke_us + 40 * MINUTE, look);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.asked().len(), 2);
+}
+
+/// It called somebody and nobody has stirred: it stays awake for the second call. The view knows of the call only once the clock has been read
+/// ([`View::scheduled_call`]), so `main` asks whether it sleeps behind that.
+#[tokio::test]
+async fn it_stays_awake_for_a_wake_up_call_nobody_has_answered() {
+    for rang in [true, false] {
+        let (_, mut stream) = stream(vec![Turn::says(&["actions: none\n"]); 40]);
+        let (mut view, fresh) = wake::sleeps_on();
+        view.world["here"] = json!({"someone": false, "since_us": 1});
+        if !rang {
+            view.rang = None;
+        }
+        let now_us = wake::RANG + 16 * MINUTE;
+        stream.poll(now_us, &view, fresh);
+        // It sleeps between two thoughts, once the one under way has ended.
+        let mut slept = false;
+        for look in 1..20 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let mut now = view.clone();
+            slept |= stream.sleeps(now_us + look, &view, Some(""), false);
+            (now.asleep, now.awake) = (slept, !slept);
+            stream.poll(now_us + look, &now, Fresh::default());
+        }
+        assert_eq!(slept, !rang);
     }
 }

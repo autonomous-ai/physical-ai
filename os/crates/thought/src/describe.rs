@@ -586,8 +586,6 @@ pub struct Describer {
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
-    /// How it is while the lamp sleeps ([`Self::show_asleep`]).
-    asleep: Option<(Option<Pose>, Grey)>,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
 }
@@ -613,7 +611,6 @@ impl Describer {
             meets: None,
             met: None,
             hurt: None,
-            asleep: None,
             dangers: Vec::new(),
             safe: Vec::new(),
             unwritten: Vec::new(),
@@ -807,32 +804,6 @@ impl Describer {
         }
         self.began_us = Some(now_us);
         true
-    }
-
-    /// The same while the lamp sleeps ([`crate::sleep`]): only where much of the picture is another than the first one asleep of that place, or than the one
-    /// last asked of. A night that grows light or dark asks once or twice, a still one never.
-    pub fn show_asleep(&mut self, frame: &Frame, now_us: u64, at_ms: u64) -> bool {
-        let Some(grey) = Grey::of(&frame.jpeg) else {
-            return false;
-        };
-        match &self.asleep {
-            Some((pose, had)) if same_place(*pose, frame.pose) => {
-                if !grey.is_much_another(had) || !self.show(frame, now_us, at_ms) {
-                    return false;
-                }
-                self.asleep = Some((frame.pose, grey));
-                true
-            }
-            _ => {
-                self.asleep = Some((frame.pose, grey));
-                false
-            }
-        }
-    }
-
-    /// The lamp is awake again: asleep the next time, the first picture of a place is a new one.
-    pub fn wakes(&mut self) {
-        self.asleep = None;
     }
 
     /// Whether something that was called a danger stands still, by its looks.
@@ -1221,7 +1192,6 @@ impl Describer {
         self.newest = None;
         (self.meets, self.met) = (None, None);
         self.hurt = None;
-        self.asleep = None;
         self.dangers.clear();
         self.safe.clear();
         self.unwritten.clear();
@@ -1381,34 +1351,6 @@ mod tests {
             ));
             assert_eq!(said.different().as_deref(), told, "{who}");
         }
-    }
-
-    /// Asleep it asks of no new place, of nobody's cup and of no light that grows a little, but where half of the picture is another than the first asleep of that
-    /// place: once, and then only as that changes by as much. Awake and asleep again it begins anew.
-    #[tokio::test]
-    async fn asleep_only_a_picture_that_is_much_another_is_asked_of() {
-        let fire = |at_us| {
-            drawn(at_us, 0, |x, y| {
-                Some(if (x / 10 + y / 10) % 2 == 0 { 250 } else { 10 })
-            })
-        };
-        let (model, mut describer) = describer(&["seen: The room burns.", "seen: A desk."]);
-        let mut asked = Vec::new();
-        for at_s in 0..120 {
-            let picture = match at_s {
-                0..30 => desk(at_s * S, (at_s % 3) as usize, false, None),
-                30..60 => desk(at_s * S, 0, true, None),
-                _ => fire(at_s * S),
-            };
-            if describer.show_asleep(&picture, at_s * S, at_s * 1_000) {
-                asked.push(at_s);
-                ended(&mut describer).await;
-            }
-        }
-        assert_eq!(asked, [60]);
-        describer.wakes();
-        assert!(!describer.show_asleep(&desk(120 * S, 0, false, None), 120 * S, 120_000));
-        assert_eq!(model.asked.lock().unwrap().len(), 1);
     }
 
     /// Of a desk where nothing changes the model is asked once, and the day still hears that it is so. A cup is asked of
