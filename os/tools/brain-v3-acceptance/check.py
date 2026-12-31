@@ -828,6 +828,20 @@ def clock_jumps(messages):
     return [(at, then) for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
 
 
+def told_once_more(messages):
+    """The verdicts given while `pai-world` was gone that a new one was told of (`world/missed`, contract 0.606) and has on its list, as (line, when). `signals` holds
+    the newest of now, so one of then stands on the list alone: with its line, called or not and what for as it was said."""
+    views = [m for m in on(messages, "world/state") if m.payload.get("happened")]
+    entries = views[-1].payload["happened"].get("entries") or [] if views else []
+    judged = {}
+    for e in entries:
+        called = e.get("judged") or (e.get("heard") or {}).get("called")
+        if called is not None:
+            judged[e.get("ref")] = (called.get("open"), (e.get("call") or {}).get("kind"))
+    again = [(m.payload.get("body") or {}, m.payload.get("at_us")) for m in on(messages, "world/missed") if m.payload.get("topic") == "call/verdict"]
+    return {(b.get("line"), at) for b, at in again if judged.get(b.get("line")) == ((b.get("called") or {}).get("open"), b.get("kind"))}
+
+
 EXPIRY_GRACE_MS = 50   # `pai_bus::EXPIRY_GRACE_MS`: for so long past its time the bus still gives a message to whoever comes to read it
 
 
@@ -844,6 +858,7 @@ def signals_as_said(messages, report, speed=1):
     # A scene may let hours pass at once: where the whole recording's clock jumps, what was said just before it has no time left to come in.
     jumps = [at for at, _ in clock_jumps(messages)]
     lost, took, soon, jumped, ran_out = [], [], 0, 0, []
+    once_more, late = told_once_more(messages), 0
     forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
@@ -879,11 +894,14 @@ def signals_as_said(messages, report, speed=1):
                 # Said once, good for a moment, and `pai-world` told nothing at all in that moment: the bus no longer gave it (3 of 40 in repeat-long,
                 # 31 Dec: an ended turn's 500 ms, a computer too full). On a real lamp 0 of 6,273 ends were lost so (8242942775 on #13331).
                 ran_out.append(topic)
+            elif name == "verdict" and (m.payload.get("line"), m.at_us) in once_more:
+                late += 1
             else:
                 lost.append(topic)
     report.check(not lost, "signals-as-said", f"{len(took)} message(s) of the senses are in the world as they were said"
                  + (f"; {soon} had a newer one of their kind at once" if soon else "")
-                 + (f"; {jumped} said just before the clock jumped on" if jumped else "") if not lost
+                 + (f"; {jumped} said just before the clock jumped on" if jumped else "")
+                 + (f"; {late} verdict(s) given while `pai-world` was gone are on its list" if late else "") if not lost
                  else "; ".join(f"{lost.count(t)} of `{t}` never came into the world as said" for t in sorted(set(lost))))
     if ran_out:
         report.say("WARN", "signals-ran-out", "; ".join(f"{ran_out.count(t)} of `{t}` ran out before `pai-world` looked again" for t in sorted(set(ran_out))))

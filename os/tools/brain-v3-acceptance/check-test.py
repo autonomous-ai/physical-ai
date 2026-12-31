@@ -5343,6 +5343,24 @@ def signals_test():
     expect("signals-as-said: the bus still gave it, 30 ms past its time, and the world left it out, fails", run(unread=(500, (0.53, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: one that never runs out can't be too old, fails", run(unread=(None, (0.6, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
+    def gone(on_the_list, told=True):
+        """A verdict given while `pai-world` is gone, from 11 to 14 s; the next one is told of it, or not, and has it on its list as `on_the_list`."""
+        r = Recording()
+        verdict = {"line": "l1", "settled": True, "called": {"open": True}, "kind": "start"}
+        nothing = {"signals": {"turn": {"line": "l0", "state": "ended"}}, "happened": {"n": 0, "entries": []}}
+        for at in (10.0, 11.0):
+            r.add(at, "world/state", nothing, source="lamp_world")
+        r.add(12.0, "call/verdict", verdict)
+        if told:
+            r.add(14.1, "world/missed", {"topic": "call/verdict", "at_us": int(12.0 * S), "body": verdict}, source="act")
+        entry = {"n": 1, "kind": "heard", "at_us": int(11.5 * S), "ref": "l1", "heard": {"words": "hello", "called": {"open": on_the_list}}, "call": {"kind": "start"}}
+        for at in (14.0, 14.2, 20.0):
+            r.add(at, "world/state", {**nothing, "happened": {"n": 1, "entries": [entry]} if at > 14.1 else nothing["happened"]}, source="lamp_world")
+        printed = r.run("thought-step")[1]
+        return int("FAIL signals-" in printed), printed
+    expect("signals-as-said: a verdict given while the world was gone is on its list, passes", gone(True), 0, "1 verdict(s) given while `pai-world` was gone are on its list")
+    expect("signals-as-said: it is there otherwise than it was given, fails", gone(False), 1, "1 of `call/verdict` never came")
+    expect("signals-as-said: the next world was never told of it, fails", gone(True, told=False), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
     expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
