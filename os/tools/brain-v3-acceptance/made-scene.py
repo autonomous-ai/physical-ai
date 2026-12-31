@@ -1455,7 +1455,14 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "timers-pairs": timers_pairs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def film(folder):
+    """A film before the camera (`film.py`): the number is its folder."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import film
+    return film.scene(folder)
+
+
+KINDS = {"film": film, "airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "timers-pairs": timers_pairs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1463,7 +1470,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind in ("timers-whole", "timers-prompt", "timers-pairs", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = seed if kind == "film" else int(seed) if kind in ("timers-whole", "timers-prompt", "timers-pairs", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]

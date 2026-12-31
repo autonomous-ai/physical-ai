@@ -112,6 +112,29 @@ fn main() {
         }
         return;
     }
+    // `film-faces FOLDER`: who is in each picture of a film, by the eyes' own code, for a scene to play (`camera film`).
+    if let [_, word, folder, rest @ ..] = args.as_slice()
+        && word == "film-faces"
+    {
+        let models = match rest {
+            [] => Path::new(folder).join("models"),
+            [option, models] if option == "--faces-models" => models.into(),
+            _ => {
+                eprintln!("pai-sim: film-faces FOLDER [--faces-models DIR]");
+                std::process::exit(2);
+            }
+        };
+        match pai_sim::faces::of_a_film(Path::new(folder), &models) {
+            Ok((pictures, with)) => {
+                println!("pai-sim: {pictures} pictures read, somebody in {with} of them");
+                return;
+            }
+            Err(error) => {
+                eprintln!("pai-sim: film-faces: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
     // `scene FILE DIR`: a scripted person played fast as the detectors' topics, on a clock the scene moves (scene.rs).
     if args.get(1).map(String::as_str) == Some("scene") && args.len() >= 4 {
         let mut speed = None;
