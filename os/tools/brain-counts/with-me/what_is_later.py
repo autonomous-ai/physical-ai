@@ -8,6 +8,8 @@ HOUR: the recording as it was played, one JSON a line, {"t": topic, "at": ms, "b
 where a friend would act at once. **Prints kinds, counts and seconds: no words of anybody.**
 
 **What counts.** Each event of the world that began a thought today: that thought names it, and it came since the thought before. For each: how long until the thought that began first after it, today and in the new head.
+So does each thought today that began by a fact that is no event: somebody turned to it, another in one's place, somebody in need, a line, somebody there again, one who joined. Its moment is when that thought began,
+and a thought of the new head by the same word up to 3 s before is that one.
 An event that today was only told along with some other thought has no bar, as nobody made it soon on purpose; it stands in a table of its own. Each mark has today's wait as its bar, whatever began that thought.
 A find of a look (`--found` in the replay) may be gathered, but has to be told: in how many a thought came behind it at all.
 
@@ -19,6 +21,8 @@ An hour with fewer than ten such moments: no verdict on the first. Both replays 
 import argparse, bisect, collections, contextlib, io, json, pathlib, sys, tempfile  # noqa: E401
 
 MORE = 3_000
+# The words of a thought that began by a person and by no event (`cause` in `stream.rs`).
+PEOPLE = {"turned", "another", "need", "line", "no longer alone"}
 
 
 def read(path):
@@ -49,6 +53,22 @@ def wait(thoughts, at):
 def began_one(thoughts, at, kind):
     n = bisect.bisect_left(thoughts, at, key=lambda one: one[0])
     return n < len(thoughts) and kind in thoughts[n][2]
+
+
+def by_a_person(thoughts, kinds):
+    """[(the word, when)] of the thoughts that no event of the recording stands for."""
+    out = []
+    for at, by, its in thoughts:
+        if by in PEOPLE:
+            out.append((by, at))
+        elif by == "event" and its and not set(its) & kinds:
+            out.append((its[0], at))
+    return out
+
+
+def wait_by(thoughts, at, word):
+    same = any(at - MORE <= then < at and (by == word or word in its) for then, by, its in thoughts)
+    return 0 if same else wait(thoughts, at)
 
 
 def later(today, new):
@@ -91,8 +111,10 @@ def compare(hour, today_file, new_file, marks=None):
         if says and min(says.values()) < 50:
             print(f"**{name}: at fewer than half of the looks the world said {', '.join(what for what, much in says.items() if much < 50)}: was the hour taken through that train's own `pai-world` first?**")
     by_it, along = [], []
-    for at, kind in events(hour):
+    happened = events(hour)
+    for at, kind in happened:
         (by_it if began_one(today, at, kind) else along).append((kind, wait(today, at), wait(new, at)))
+    by_it += [(word, 0, wait_by(new, at, word)) for word, at in by_a_person(today, {kind for _, kind in happened})]
     print("\n**What began a thought today**\n")
     late = table(by_it)
     print("\n**What was told along with another, no bar**\n")
@@ -129,6 +151,9 @@ def test():
             assert "| air | 1 | 59.1 | 1.9 | 0 | – |" in shown.getvalue(), shown.getvalue()
             assert compare(hour, today, print_("one", lambda n: 9_000 if n == 2 else 100, told=None), marks) == (False, False, False)
             assert compare(hour, today, today) == (True, None, True)
+        turned = [(10_000, "turned", []), (50_000, "event", ["joined"]), (70_000, "clock", []), (90_000, "event", ["arrived"])]
+        assert by_a_person(turned, {"arrived"}) == [("turned", 10_000), ("joined", 50_000)]
+        assert wait_by([(8_000, "turned", []), (20_000, "clock", [])], 10_000, "turned") == 0 and wait_by([(8_000, "clock", []), (20_000, "clock", [])], 10_000, "turned") == 10_000
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 compare(hour, today, print_("other", lambda n: 100, minutes=20))
