@@ -1016,8 +1016,6 @@ impl Describer {
     /// What makes the newest picture another than the one last asked of at that place, for the day's record alone, so that a "changed: no" can be laid to its cause: how many of 100 cells and which, by row
     /// and column, whether the lamp's own light was another, or moves, and whether its head has rolled. Numbers of the picture, and nothing of what is in it.
     fn what_differs(&self, frame: &Frame) -> Vec<String> {
-        /// So many say where it is; of a picture that is another all over the number is enough.
-        const CELLS: usize = 8;
         let mut places = self.places.iter().rev();
         let place = places.find(|place| same_place(place.frame.pose, frame.pose));
         let both =
@@ -1025,10 +1023,14 @@ impl Describer {
         let Some((place, newest, answered)) = both else {
             return Vec::new();
         };
-        let cells = newest.others(answered);
-        let which = cells.iter().take(CELLS);
-        let mut told = vec![format!("differs {}", newest.differs(answered))];
-        told.extend(which.map(|(row, column)| format!("cell {row},{column}")));
+        let others = newest.others(answered);
+        let others: Vec<_> = (others.iter())
+            .map(|(row, column)| format!("{row},{column}"))
+            .collect();
+        let mut told = vec![
+            format!("differs {}", newest.differs(answered)),
+            format!("cells {}", others.join(" ")),
+        ];
         let lit = !self.shines.is_as(&place.lit);
         let stood = place.stood.and(frame.pose).is_some();
         let rolled = stood && crate::both::has_rolled(place.stood, frame.pose);
@@ -3702,13 +3704,7 @@ mod tests {
             .filter_map(Value::as_str)
             .collect();
         // The cup, and nothing beside it.
-        let cup = [
-            "differs 3",
-            "cell 9,2",
-            "cell 9,3",
-            "cell 10,2",
-            "cell 10,3",
-        ];
+        let cup = ["differs 3", "cells 9,2 9,3 10,2 10,3"];
         assert_eq!(events, cup);
         assert_eq!(
             (&asked[0].facts["cause"], &asked[0].facts["new"]),
