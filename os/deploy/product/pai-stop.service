@@ -20,7 +20,9 @@ StartLimitBurst=5
 Type=simple
 User=pai
 Group=pai
-Slice=pai-parts.slice
+# The voice's slice: a "stop" heard late is as bad as a late word (keeper.md, "Slices and
+# priorities").
+Slice=pai-voice.slice
 CPUAffinity=6 7
 Nice=5
 # camera/image's folder: only the units that read the camera see it (#10152).

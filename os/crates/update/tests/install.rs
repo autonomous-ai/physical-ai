@@ -571,7 +571,12 @@ fn the_voice_and_its_slices_keep_its_memory_from_reclaim() {
             "{unit} lacks MemoryMin=256M"
         );
     }
-    for name in ["pai-sound.service", "pai-hear.service", "pai-speak.service"] {
+    for name in [
+        "pai-sound.service",
+        "pai-hear.service",
+        "pai-speak.service",
+        "pai-stop.service",
+    ] {
         let unit = install::PRODUCT.iter().find(|(unit, _)| *unit == name);
         assert!(section(unit.unwrap().1, "Service").contains(&"Slice=pai-voice.slice"));
     }

@@ -419,7 +419,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("ccfd1d5388db0a04f53ba67360394d7e5e35a7dbf58a3cde46a368ef681bb9fc")
         }
         "product/pai-stop.service" => {
-            Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
+            Some("97486a747942b7be8612ce5d6abe3973e9c92ef0f9572558e0366705cb7aea33")
         }
         // Whose voice said a line, a child of the old voice's until now.
         "product/pai-same-voice.service" => {
