@@ -405,7 +405,7 @@ SCENES = {
     # The world gone for a while between what they say and a question about it (made-scene.py, WORLD_GONE).
     "made-world-gap": dict(made="world-gap", at="10:00", speed=1, run=LOOP),
     "made-one-gone": dict(made="one-gone", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings")),
-    "made-moments": dict(made="moments", at="10:00", speed=1, run=LOOP + ("--settings",)),
+    "made-moments": dict(made="moments", at="10:00", speed=1, off=("head-pat", "head-pat-wiggle", "music-sway", "watch-you-leave", "welcome-back"), run=LOOP + ("--settings",)),
     "made-room": dict(made="room", at="10:00", speed=1, run=LOOP),
     "made-room-night": dict(made="room", at="02:10", speed=1, run=LOOP),
     # Stuffy, dusty and smoky air, each by the sensor's word alone.
