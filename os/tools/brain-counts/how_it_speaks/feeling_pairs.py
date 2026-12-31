@@ -18,7 +18,13 @@ from pathlib import Path
 
 import numpy as np
 
-STYLES = ("happy", "excited", "amused", "playful", "sad")
+# Keep distinct acoustic centers. Only the held-out control groups directions.
+CONTROL_GROUP = {
+    "happy": "glad", "excited": "glad",
+    "amused": "amused", "playful": "amused",
+    "sad": "sad",
+}
+STYLES = tuple(CONTROL_GROUP)
 RATE = 24_000
 FRAME, STEP = 1200, 240       # 50 ms and 10 ms at the speaker
 MIN_LAG, MAX_LAG = RATE // 450, RATE // 65
@@ -113,7 +119,9 @@ def control(refs, repeats):
     right = plain = 0
     for i, row in enumerate(refs):
         training = np.delete(refs, i, axis=0)
-        right += sum(label(value, training) == expected for value, expected in zip(row, STYLES))
+        for value, expected in zip(row, STYLES):
+            predicted = label(value, training)
+            right += CONTROL_GROUP.get(predicted) == CONTROL_GROUP[expected]
         plain += label(repeats[i], training) == "plain"
     return right, plain
 

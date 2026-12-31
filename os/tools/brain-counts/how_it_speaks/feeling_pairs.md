@@ -50,10 +50,15 @@ python3 -B -I feeling_pairs.py read REFERENCES CLIPS PLAIN
 
 The control leaves out one sentence at a time. Each held-out rendition
 must be classified from the other two sentences alone. Require at least
-14 of 15 directed takes to match their direction and all three independent
-plain takes to return `plain`. The second plain takes never train the reader. This
-checks whether the directions can be distinguished on other words.
-The control cannot show whether they sound convincing.
+14 of 15 directed takes to match their group. Count `happy` and `excited`
+together, and `amused` and `playful` together. Only `sad` matches `sad`.
+An uncertain result never counts. All three independent plain takes must
+return `plain`. The second plain takes never train the reader.
+
+The grouping applies only to the control count. The reader still compares
+each answer with five distinct directions and plain delivery. A tie still
+returns `?`. If the control misses, leave the answers unjudged and do not
+repeat the run. The control cannot show whether the voice sounds convincing.
 
 CLIPS holds the ten original answers cut by `own_sound.py RUN CLIPS feeling`.
 PLAIN holds the same replies said with no expressive direction, with the

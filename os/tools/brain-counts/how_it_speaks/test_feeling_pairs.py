@@ -76,6 +76,29 @@ class Acoustic(unittest.TestCase):
         refs[0] = np.roll(refs[0], 1, axis=0)
         self.assertLess(P.control(refs, plain)[0], 14)
 
+    def test_control_counts_only_within_the_two_pairs(self):
+        plain = np.zeros((3, 4))
+        for a, b in (("happy", "excited"), ("amused", "playful"),
+                     ("happy", "amused"), ("sad", "playful")):
+            with self.subTest(a=a, b=b):
+                refs = np.stack([np.vstack([np.eye(4), -np.ones(4)])]*3)
+                i, j = (P.STYLES.index(name) for name in (a, b))
+                refs[0, [i, j]] = .95 * refs[0, [j, i]]
+                self.assertEqual(P.label(refs[0, i], refs[1:]), b)
+                right, neutral = P.control(refs, plain)
+                self.assertEqual(neutral, 3)
+                if (a,b) in (("happy", "excited"), ("amused", "playful")):
+                    self.assertEqual(right, 15)
+                else:
+                    self.assertLess(right, 14)
+
+    def test_control_never_credits_plain_or_uncertainty_as_sad(self):
+        refs = np.stack([np.vstack([np.eye(4), -np.ones(4)])]*3)
+        for change, result in ((np.zeros(4), "plain"), (np.ones(4), "?")):
+            refs[0, P.STYLES.index("sad")] = change
+            self.assertEqual(P.label(change, refs[1:]), result)
+            self.assertLess(P.control(refs, np.zeros((3, 4)))[0], 15)
+
     def references(self, root):
         for n in range(1,4):
             group = root/str(n)
