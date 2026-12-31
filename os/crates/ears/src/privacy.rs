@@ -420,9 +420,11 @@ impl<D: Capture> CaptureOwner<D> {
             || self.handle.is_some() && self.handle_epoch != self.gate.epoch
             || self.partial_permit.is_some_and(|held| now >= held.until_us);
         if reset {
+            // The gate's cause only where the gate shut: a block half read can also outlive the word it was begun under.
+            let gate_shut = permit.is_none() || self.handle_epoch != self.gate.epoch;
             let why = match self.gate.why() {
-                "" => "the gate's word ran out",
-                why => why,
+                why if gate_shut && !why.is_empty() => why,
+                _ => "the gate's word ran out",
             }
             .to_owned();
             self.close_handle(&why)?;
