@@ -2608,6 +2608,8 @@ pub struct Stream {
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
     last_whole_us: Option<u64>,
+    /// How far it has come in the world's list ([`crate::list`]).
+    list: crate::list::Taken,
     /// What the last whole step that was shown a picture said it saw (its `seeing` answer): told
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
@@ -3070,6 +3072,7 @@ impl Stream {
             cut: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
+            list: crate::list::Taken::default(),
             last_seeing: None,
             last_look: None,
             described: None,
@@ -3591,6 +3594,22 @@ impl Stream {
         cut
     }
 
+    /// Goes on in the world's list where the thinking before this one had been told.
+    pub fn goes_on_from(mut self, told: Option<u64>) -> Self {
+        self.list = crate::list::Taken::from(told);
+        self
+    }
+
+    /// What has come into the world's list since it last looked, of what is taken from there.
+    pub fn takes_from_the_list(&mut self, world: &Value) -> Vec<pai_msgs::Happened> {
+        let news = self.list.takes(world);
+        // What was found stands in no moment and in no line of the past any more.
+        self.past.retain(|past| {
+            !matches!(past.what, What::Looked(_)) || !news.taken_back.contains(&past.at_us)
+        });
+        news.new
+    }
+
     /// What it attends to (`mind/state`'s `attends`): the last one a step named.
     pub fn attends(&self) -> Option<&pai_msgs::ThoughtAttends> {
         self.attends.as_ref().map(|(attends, _)| attends)
@@ -3604,6 +3623,7 @@ impl Stream {
             people: self.last_people.clone(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
+            told: self.list.told(),
             near: None,
         }
     }
@@ -7758,6 +7778,7 @@ impl Stream {
                                 actions,
                             };
                             self.last_whole_us = Some(now_us);
+                            self.list.is_told(&running.world);
                             // Told is what stood in a thought that came whole: only now is anything waited for no more.
                             let (came, n) = &running.came;
                             self.came_since.drain(..(*n).min(self.came_since.len()));

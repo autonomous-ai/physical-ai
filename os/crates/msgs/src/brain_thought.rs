@@ -559,6 +559,10 @@ pub struct MindState {
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<MindWithheld>,
+    /// The number of the last entry of `world/state`'s `happened` that a whole thought was told ([`crate::Happened::n`], 0.592): what is above it is
+    /// new to the thinking, also to one that begins anew. Absent before the first thought and since the lamp began to count from the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<u64>,
     /// Whether somebody is at its own desk, by its newest look that could tell (0.580). Absent before anybody was seen there, while its
     /// eyes are shut and asleep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -615,6 +619,7 @@ impl MindState {
             people: None,
             chose: Vec::new(),
             withheld: None,
+            told: None,
             near: None,
         }
     }
