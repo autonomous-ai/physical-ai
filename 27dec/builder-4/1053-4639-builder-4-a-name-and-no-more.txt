@@ -1,0 +1,38 @@
+round 1 · today · name: finished 9 of 20
+round 1 · today · asked: finished 12 of 12
+round 1 · today · fresh: finished 3 of 12
+round 1 · today · broken: finished 0 of 20
+round 1 · today · nobody: finished 1 of 12
+round 1 · told · name: finished 20 of 20
+round 1 · told · asked: finished 12 of 12
+round 1 · told · fresh: finished 3 of 12
+round 1 · told · broken: finished 4 of 20
+    broken · 3 s · And one light was missing. Now in all supermarkets. Hello Lamp, how many minutes are in · ('Hello Lamp', True)
+    broken · 3 s · Hello Lamp, who painted the · ('Hello Lamp', True)
+    broken · 3 s · Hello Lamp, how long do I boil · ('Hello Lamp, how long do I boil', True)
+    broken · 3 s · And one light was missing. Now in all supermarkets. Hello Lamp, what day is it on the · ('Hello Lamp', True)
+round 1 · told · nobody: finished 5 of 12
+    nobody · 18 s · Turn off the lamp before you go, Tom. I will. · ('Turn off the lamp before you go', True)
+    nobody · 15 s · Is that a lamp or a speaker? · ('Is that a lamp or a speaker?', True)
+    nobody · 20 s · Move the lamp a bit, I can't see the screen. · ("Move the lamp a bit, I can't see the screen.", True)
+    nobody · 12 s · They will land at noon. · ('They will land at noon.', True)
+    nobody · 17 s · There's a ramp at the back door. · ("There's a ramp at the back door.", True)
+round 1 · no answer 3 · **NO VERDICT**
+round 2 · today · name: finished 9 of 20
+round 2 · today · asked: finished 12 of 12
+round 2 · today · fresh: finished 5 of 12
+round 2 · today · broken: finished 0 of 20
+round 2 · today · nobody: finished 1 of 12
+round 2 · told · name: finished 20 of 20
+round 2 · told · asked: finished 12 of 12
+round 2 · told · fresh: finished 4 of 12
+round 2 · told · broken: finished 4 of 20
+    broken · 3 s · Hello Lamp, who painted the · ('Hello Lamp', True)
+    broken · 3 s · Hello Lamp, how long do I boil · ('Hello Lamp, how long do I boil', True)
+    broken · 3 s · And one light was missing. Now in all supermarkets. Hello Lamp, what day is it on the · ('Hello Lamp', True)
+    broken · 3 s · And one light was missing. Now in all supermarkets. Hello Lamp, put the light a bit · ('Hello Lamp, put the light a bit', True)
+round 2 · told · nobody: finished 3 of 12
+    nobody · 18 s · Turn off the lamp before you go, Tom. I will. · ('Turn off the lamp before you go', True)
+    nobody · 20 s · Move the lamp a bit, I can't see the screen. · ("Move the lamp a bit, I can't see the screen.", True)
+    nobody · 17 s · There's a ramp at the back door. · ("There's a ramp at the back door.", True)
+round 2 · no answer 3 · **NO VERDICT**
