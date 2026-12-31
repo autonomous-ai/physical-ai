@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A skill's own moves, played beside a scene as an agent's script would play them (`skill-dance`, `skill-dance-stop`, `skill-look`):
 
-    skill-moves.py FOLDER PAI_BUS MOVE...
+    skill-moves.py LAMP_FOLDER PAI_BUS MOVE...
 
 It begins when `tasks/status` says that work is under way, and asks `pai-act` for one move at a time (`act/ask`), each once the one before
 it is over (`act/progress`), as the agent of that work (`from: agent`, `task`): `pai-act` knows whose words started it, so a move waits

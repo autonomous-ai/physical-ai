@@ -32,6 +32,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -116,6 +117,8 @@ ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
 THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
 THOUGHT_FEELING_ACTS = os.path.join(SCENE_FILES, "thought-feeling-acts.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
+WARNING_TALKED_INTO = ("--brain", "--lamp-speaks", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
+                       "--mind-script", os.path.join(SCENE_FILES, "warning-talked-into.model.json"))
 THOUGHT_GAVE_WAY = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
                     "--mind-script", os.path.join(SCENE_FILES, "thought-gave-way.model.json"))
 THOUGHT_WAITED = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-waited.thought.json"),
@@ -154,9 +157,8 @@ ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "act.bob", "act.tilt", "act.music_groove", "act.bob")
-# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts. They are the scenes' own:
-# with the library's `bob` the lines fell beside the sounds as soon as `bob` was drawn anew and took longer (#13163).
-ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.before_the_sounds",) * 4, *("act.four_sounds",) * 10)
+# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts.
+ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.bob",) * 4, *("act.four_sounds",) * 10)
 ACT_SOUNDS = (*SKILL_DANCE[:2], "--tasks-for", "150", *SKILL_DANCE[4:])
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
@@ -168,8 +170,15 @@ THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
              "--thought-script", os.path.join(SCENE_FILES, "come-back.thought.json"))
+COME_AND_GO = LOOP + ("--thought-script", os.path.join(SCENE_FILES, "come-and-go.thought.json"))
 COME_BACK_TOLD = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back-told.model.json"),
                          "--thought-script", os.path.join(SCENE_FILES, "come-back-told.thought.json"))
+ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.model.json"),
+                     "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
+ONCE_AWAY = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-away.model.json"),
+                    "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
+ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.model.json"),
+                     "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
                   "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
@@ -221,6 +230,7 @@ ASKED_MIND = os.path.join(SCENE_FILES, "asked-from-then-on.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
+SEAM_ANEW_MIND = os.path.join(SCENE_FILES, "seam-mind-anew.model.json")
 SEAM_OFFER_MIND = os.path.join(SCENE_FILES, "seam-offer-yes.model.json")
 SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
 SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
@@ -326,8 +336,13 @@ SCENES = {
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "come-and-go": dict(file="come-and-go.scene", at="10:00", speed=1, run=COME_AND_GO),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
+    "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
+    "once-music": dict(file="once-music.scene", at="10:00", speed=1, owner="Ana", run=ONCE_MUSIC),
+    "once-away": dict(file="once-away.scene", at="10:00", speed=1, owner="Ana", run=ONCE_AWAY),
+    "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
     # #13088 row 4: a name told one day, known the next morning, and another visitor's kept apart.
@@ -460,6 +475,8 @@ SCENES = {
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
+    "seam-mind-anew": dict(file="seam-mind-anew.scene", at="10:00", speed=1,
+                           run=("--brain", "--tasks", "--mind-script", SEAM_ANEW_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-offer-yes": dict(file="seam-offer-yes.scene", at="10:00", speed=1,
                            run=("--brain", "--tasks", "--mind-script", SEAM_OFFER_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
@@ -475,9 +492,6 @@ SCENES = {
     "act-two-marks": dict(file="act-two-marks.scene", at="10:00", speed=1, run=ACT_TWO_MARKS),
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
-    # A hand on the base stops what moves it: an asked dance, and a peek of its own.
-    "hand-dance": dict(file="hand-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
-    "hand-own-move": dict(file="hand-own-move.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
     "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
     "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT,
                                                                                          "--asked-script", os.path.join(SCENE_FILES, "go-on-after-wait.asked.json"))),
@@ -565,7 +579,7 @@ SCENES = {
     "slide-look": dict(file="slide-look.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_LOOK)),
     "slide-job": dict(file="slide-job.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "15", "--mind-script", SLIDE_JOB)),
-    "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain",)),
+    "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain", "--thought-script", os.path.join(SCENE_FILES, "alone-awake.thought.json"))),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
     "first-hold-silent": dict(file="first-hold-silent.scene", at="10:00", speed=1,
@@ -598,13 +612,29 @@ SCENES = {
     "thought-no-room": dict(file="thought-no-room.scene", at="10:00", speed=1,
                             run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
                                  "--thought-script", os.path.join(SCENE_FILES, "thought-no-room.thought.json"))),
+    # When the thinking asks its model (#13196, 30 December, the page's version 3).
+    **{name: dict(file=f"{of}.scene", at="10:00", speed=1, run=("--brain", "--thought-script", os.path.join(SCENE_FILES, f"{script}.thought.json")))
+       for name, of, script in (("door-hand", "door-hand", "door"), ("door-pat", "door-pat", "door"), ("door-still", "door-still", "door"),
+                                ("door-said", "door-said", "door-said"), ("door-hour", "door-hour", "door-hour"),
+                                ("door-anew", "door-anew", "door-hour"), ("door-cut", "door-cut", "door-cut"))},
+    "door-nod": dict(file="door-nod.scene", at="10:00", speed=1,
+                     run=("--brain", "--mind-script", os.path.join(SCENE_FILES, "door-nod.model.json"),
+                          "--thought-script", os.path.join(SCENE_FILES, "door-hour.thought.json"))),
+    # The umbrella of `thought-no-room`: here it's counted whether the remark cost a thought to go out.
+    "door-kept": dict(file="door-kept.scene", at="10:00", speed=1,
+                      run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
+                           "--thought-script", os.path.join(SCENE_FILES, "door-kept.thought.json"))),
+    "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
+                       run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
+                            "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
+    "warning-talked-into": dict(file="warning-talked-into.scene", at="10:00", speed=1, run=WARNING_TALKED_INTO),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "door-", "first-", "seam-", "repeat-", "mind-", "come-", "once-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -860,6 +890,9 @@ def run(arguments):
         if os.path.isfile(os.path.join(folder, "made.asked.json")):
             script += ["--asked-script", os.path.join(folder, "made.asked.json")]
         say(f"{scene}: number {arguments.seed}")
+    if arguments.without:
+        scene_file = without(scene_file, arguments.without, folder)
+        say(f"{scene}: {arguments.without} is gone from {GONE_FROM_S} s on")
     if spec.get("installs"):
         install_skills(folder)
     if spec.get("pages"):
@@ -877,7 +910,7 @@ def run(arguments):
                         ignore=shutil.ignore_patterns("tests"))
     environment = child_environment(release_dir) | spec.get("env", {})
     recording = os.path.join(folder, "rec.jsonl")
-    pids = Pids(folder)
+    pids, hanging = Pids(folder), None
     loads = [os.getloadavg()[0]]
     say(f"{scene}: folder {folder}, at {spec['at']}, speed {speed:g}, load average {loads[0]:.1f}")
     try:
@@ -918,6 +951,9 @@ def run(arguments):
                                     env=environment, capture_output=True, text=True)
             if listed.returncode != 0:
                 raise Failed("the script beside the scene is not on the table of parts: " + listed.stderr.strip())
+        if arguments.hangs:
+            hanging = hang(lamp, arguments.hangs, GONE_FROM_S / speed)
+            hanging.start()
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
@@ -925,15 +961,66 @@ def run(arguments):
         write_drops(os.path.join(release_dir, "pai-bus"), folder, environment)
         pids.stop("beside")
         pids.stop("recorder")
+        if hanging and not hanging.hung:
+            raise Failed(f"{arguments.hangs} was not there to hang")
+        go_on(hanging)
         pids.stop("lamp")
         if played.returncode != 0:
             raise Failed("the scene did not play: " + read(folder, "scene.log").strip().splitlines()[-1])
     except subprocess.TimeoutExpired:
         raise Failed(f"the scene did not end in {arguments.timeout:g} s")
     finally:
+        go_on(hanging)
         pids.stop_all()
     loads.append(os.getloadavg()[0])
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
+
+
+# Somebody sits there and the lamp has settled; as long as a scene can say it, and longer than the scenes this is for.
+GONE_FROM_S, GONE_S = 10, 250
+
+
+def without(scene_file, program, folder):
+    """The scene with one program gone, for what must go on without it: a slide, a stop, a hand, a mute. The same checks judge it."""
+    with open(scene_file) as its:
+        lines = its.read().splitlines()
+    seconds = lambda line: sum(float(part) * 60 ** at for at, part in enumerate(reversed(line.split()[0].split(":"))))
+    after = next((at for at, line in enumerate(lines) if line.strip() and not line.startswith("#") and seconds(line) > GONE_FROM_S), len(lines))
+    last = max((seconds(line) for line in lines if line.strip() and not line.startswith("#")), default=0)
+    if last > GONE_FROM_S + GONE_S:
+        raise Failed(f"the scene lasts {last:g} s, and {program} would be back at {GONE_FROM_S + GONE_S}")
+    lines.insert(after, f"0:{GONE_FROM_S} restart {program} {GONE_S}")
+    path = os.path.join(folder, "without.scene")
+    with open(path, "w") as out:
+        out.write("\n".join(lines) + "\n")
+    return path
+
+
+def go_on(hanging):
+    """What hung hears its end again."""
+    if hanging:
+        hanging.cancel()
+        while hanging.hung:
+            try:
+                os.kill(hanging.hung.pop(), signal.SIGCONT)
+            except ProcessLookupError:
+                pass
+
+
+def hang(lamp, program, seconds):
+    """After so long the program stands still, as one that hangs: it is there, its connections are open, and it says and answers nothing.
+    Returns the timer, whose `hung` has the processes it stopped."""
+    def stop():
+        listed = subprocess.run(["ps", "-A", "-o", "pid=,comm="], capture_output=True, text=True).stdout.split("\n")
+        names = {int(pid): os.path.basename(name.strip()) for pid, _, name in (line.strip().partition(" ") for line in listed) if pid}
+        for pid in in_session(lamp.pid):
+            if names.get(pid) == program:
+                os.kill(pid, signal.SIGSTOP)
+                timer.hung.append(pid)
+    timer = threading.Timer(seconds, stop)
+    timer.hung = []
+    timer.daemon = True
+    return timer
 
 
 def play_and_cut(arguments, before, command, pids, environment, folder):
@@ -1101,6 +1188,8 @@ def main(argv):
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
+    parser.add_argument("--without", metavar="PROGRAM", help="this program gone from the tenth second on, as pai-world")
+    parser.add_argument("--hangs", metavar="PROGRAM", help="this program hangs from the tenth second on: it is there and does nothing")
     parser.add_argument("--lamp-speaks", action="store_true",
                         help="pai-speak itself says the lamp's lines, not the stand-in voice (crates/sim/src/lamp_speaks.rs); at real time")
     parser.add_argument("--film", action="store_true",
