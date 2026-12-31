@@ -1105,15 +1105,16 @@ def aims_the_focus(messages, report, speed=1.0):
     by_time = sorted(aims, key=lambda a: (a.at_us, a.n or 0))
     aim_times = [a.at_us for a in by_time]
 
-    # A look at nobody after a look at nobody, and nobody's body in view either: its aim says what the last one said, and
-    # comes with the world's next word. The first look at nobody and each with somebody have the bound above.
+    # A look at nobody after a look at nobody, nobody's body in view either and no thing the thinking attends to: its aim
+    # says what the last one said, and comes with the world's next word. The first look at nobody and each with somebody have the bound above.
     words = on(messages, "world/state")
     told_at = [m.at_us for m in words]
 
     def nobodys(look):
         i = bisect.bisect_right(told_at, look.at_us) - 1
         signals = (words[i].payload.get("signals") or {}) if i >= 0 else {}
-        return not look.payload.get("faces") and not signals.get("body")
+        thing = ((signals.get("mind") or {}).get("attends") or {}).get("at")
+        return not look.payload.get("faces") and not signals.get("body") and not thing
     again = {id(look) for before, look in zip(looks, looks[1:]) if nobodys(before) and nobodys(look)}
 
     def bound_us(look):

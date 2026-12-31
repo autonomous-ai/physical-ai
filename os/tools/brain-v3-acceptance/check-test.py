@@ -169,9 +169,10 @@ def stood_still_test():
     expect("stood still: aims that have stopped for good aren't excused by it", held(250_000, aims=2, count=12), 1, "FAIL aim-each-look: 10 of 12")
     expect("stood still: nor aims that never came", held(250_000, aims=0, count=12), 1, "FAIL aim-each-look: 12 of 12")
 
-    def nobody(since, body=False, count=12, aims_every=4):
+    def nobody(since, body=False, count=12, aims_every=4, thing=False):
         """Nobody in view from look `since` on, and from then on only each `aims_every`th look has an aim: the world says a
-        look at nobody after another only with its next word, a second later at most. `body`: a back is in view all the while."""
+        look at nobody after another only with its next word, a second later at most. `body`: a back is in view all the while.
+        `thing`: the thinking attends to a thing in the picture."""
         r = aimed_scene(count=count)
         looks = [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"]
         aims = [row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"]
@@ -181,16 +182,19 @@ def stood_still_test():
                 aim["payload_b64"] = base64.b64encode(b'{"face": null}').decode()
                 if (k - since) % aims_every:
                     r.rows.remove(aim)
-        if body:
+        if body or thing:
+            also = {"body": {"at_us": 1, "it": {}}} if body else {"mind": {"attends": {"to": "thing", "at": {"x": 0.2, "y": 0.5}}}}
             for row in r.rows:
                 if row.get("header", {}).get("topic") == "world/state":
                     told = json.loads(base64.b64decode(row["payload_b64"]))
-                    told["signals"] = {**(told.get("signals") or {}), "body": {"at_us": 1, "it": {}}}
+                    told["signals"] = {**(told.get("signals") or {}), **also}
                     row["payload_b64"] = base64.b64encode(json.dumps(told).encode()).decode()
         return r.run("line")
     expect("nobody again: its aim comes with the world's next word", nobody(4), 0, "at nobody again, up to a second later")
     expect("nobody again: a second and more without an aim fails", nobody(4, aims_every=8), 1, "FAIL aim-each-look")
     expect("nobody again: with a back in view each look has its aim", nobody(4, body=True), 1, "FAIL aim-each-look")
+
+    expect("nobody again: while it attends to a thing each look has its aim", nobody(4, thing=True), 1, "FAIL aim-each-look")
 
     def left(count=8):
         """Somebody leaves, and the first look without them has no aim."""
