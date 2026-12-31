@@ -351,19 +351,6 @@ impl Said {
     }
 }
 
-/// `tasks/progress`' reader, by its one writer.
-#[cfg(target_os = "linux")]
-fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    let (topic, kind) = (TasksProgress::TOPIC, TasksProgress::TYPE);
-    bus.subscribe_from(topic, SUBSCRIBER, kind, TasksProgress::WRITERS)
-}
-
-/// Off Linux no sender is named, so a writer list would take nothing.
-#[cfg(not(target_os = "linux"))]
-fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(TasksProgress::TOPIC, SUBSCRIBER, TasksProgress::TYPE)
-}
-
 /// `act/progress`' reader.
 pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)
@@ -376,16 +363,18 @@ pub fn read(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
     keep_from(subscriber, kept)
 }
 
-/// As [`read`], the work there is (`tasks/progress`), from `pai-tasks` alone.
+/// As [`read`], the work there is, as the world has it (`self.tasks`).
 pub fn read_works(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
-    let subscriber = subscribe_works(bus)?;
-    each(
-        subscriber,
-        "mind-works",
-        move |works: TasksProgress, boot| {
-            kept.works_from(works, Some(boot));
-        },
-    )
+    use crate::from_world::{Part, Standing};
+    let subscriber = crate::from_world::subscribe(bus, "mind_works")?;
+    let stands = Mutex::new(Standing::new());
+    each(subscriber, "mind-works", move |world: Part, _| {
+        let now = (world.works()).map(|works| (works, world.works_by().map(str::to_owned)));
+        let news = stands.lock().ok().and_then(|mut stands| stands.news(now));
+        if let Some((works, by)) = news {
+            kept.works_from(works, by);
+        }
+    })
 }
 
 /// The reading thread, on a subscription already made (a test names its senders).
