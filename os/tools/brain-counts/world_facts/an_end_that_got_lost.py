@@ -31,7 +31,7 @@ def count(paths):
             told[at // 1_000_000].append((at, turn.get("line"), turn.get("state")))
     sums, late = collections.Counter(), []
     for line, at in ends.items():
-        views = sorted(view for second in range(at // 1_000_000, (at + AFTER) // 1_000_000 + 1) for view in told[second] if at <= view[0] <= at + AFTER)
+        views = sorted((view for second in range(at // 1_000_000, (at + AFTER) // 1_000_000 + 1) for view in told[second] if at <= view[0] <= at + AFTER), key=lambda view: view[0])
         first = next((view for view in views if view[1] == line and view[2] == "ended"), None)
         if first:
             late.append((first[0] - at) / 1000)
@@ -62,6 +62,7 @@ def test():
     turn(20_000, "c", "ended"), world(20_100, "c", "speaking"), world(20_700), world(21_500)  # Lost.
     turn(30_000, "d", "ended"), world(30_100, "e", "speaking")
     turn(40_000, "f", "ended"), world(44_000, "f", "ended")
+    world(10_460), world(10_460, "b", "ended")  # Two pictures in one moment, one with no turn.
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "bus.jsonl")
         with open(path, "w") as file:
