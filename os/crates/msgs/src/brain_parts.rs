@@ -112,6 +112,13 @@ impl WorldAsk {
     pub const NAME: &str = "world/ask";
     pub const STEM: &str = "pai_msgs/WorldAsk";
     pub const SERVER: &[Writer] = WorldPart::WRITERS;
+    /// Who may ask: each program that reads a part, and nobody else.
+    pub const CALLERS: &[Writer] = &[
+        Writer::new("pai-thought.service", "root"),
+        Writer::new("pai-mind.service", "pai"),
+        Writer::new("pai-hear.service", "pai"),
+        Writer::new("pai-skills.service", "pai"),
+    ];
 }
 
 /// A part that is wanted, and what one holds of it, if anything.

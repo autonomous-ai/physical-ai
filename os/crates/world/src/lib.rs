@@ -10,8 +10,10 @@ mod happened;
 mod here;
 pub mod known;
 mod listening;
+mod me;
 mod now_said;
 mod open_line;
+pub mod parts;
 pub mod read;
 pub mod replay;
 mod room;
@@ -98,6 +100,8 @@ struct Playback {
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    /// Who the lamp is and where it lives, as the settings say it.
+    pub me: me::Me,
     /// When it gave its first view.
     begun_at: Option<u64>,
     faces: Option<(u64, u8, u8)>,

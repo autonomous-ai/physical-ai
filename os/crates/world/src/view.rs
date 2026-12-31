@@ -2934,7 +2934,7 @@ impl World {
                 .map(|since| now_us.saturating_sub(since) / 1_000_000),
             zone: self.grown.zone.clone(),
             signals: Some(signals),
-            // None are said yet (contract 0.600).
+            // Said by the program, once each part is out (contract 0.600).
             parts: None,
             happened: None,
         };
@@ -3097,6 +3097,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
         && signals_same(a.signals.as_ref(), b.signals.as_ref())
         && happened_same(a.happened.as_ref(), b.happened.as_ref())
+        && a.parts == b.parts
 }
 
 /// The same signals: whoever says the same again, as most do each second, is no change, nor is a step told before.

@@ -43,7 +43,7 @@ The broker connection stays off until enabled. Each requested device action goes
 | `account/state` | – | `pai-world` |
 | `agent/step` | – | `pai-bridge`, `pai-control` |
 | `attachments/arrived` | – | – |
-| `character/energy` | – | `pai-body` |
+| `character/energy` | – | `pai-body`, `pai-world` |
 | `chat/in` | – | – |
 | `devices/answer` | – | – |
 | `relay/near` | kept | `pai-hear`, `pai-mind`, `pai-speak`, `pai-world` |

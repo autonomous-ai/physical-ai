@@ -43,6 +43,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `body/posture` | kept | `pai-posture` |
 | `call/open` | kept | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |
+| `character/energy` | – | `pai-cloud` |
 | `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
@@ -91,7 +92,11 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `schedule/next` | – | `pai-schedule` |
+| `setup/character` | – | `pai-setup` |
+| `setup/language` | – | `pai-setup` |
 | `setup/meeting` | – | `pai-setup` |
+| `setup/place` | – | `pai-setup` |
+| `setup/voice` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
 | `speaker/played` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
@@ -118,7 +123,9 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 
 ## Services and actions
 
-No fixed bus service or action provided.
+| It answers | Asked by |
+|---|---|
+| `world/ask` | – |
 
 | It asks | Answered by |
 |---|---|
