@@ -7,7 +7,7 @@ FILE as for `nobody.py`, with `body/joint_states`, `body/posture`, `body/now`, `
 `call/verdict` and `thought/step` for what came before. No model is asked, nothing is started or written. It prints times, degrees, the lamp's own words for
 its acts and nobody's: no word, no id, no name.
 
-- **A move:** one of the five joints turns by 2 degrees a second or more (its breath alone is at 0.7), breaks shorter than 0.6 s in it, and it goes 3 degrees or more
+- **A move:** one of the five joints turns by 2 degrees a second or more, breaks shorter than 0.6 s in it, and it goes 3 degrees or more
   in all. How big it looks in centimetres is `restless/how_big.py`'s to say, and who asked for an act `restless.py`'s; here it's the body's half.
 - **What it was,** the first of these that's true of it:
   1. **getting up, lying down:** the stand went up or down by 5 percent or more. Beside it what the bus had last before it, up to 10 s: that's when, no proof of why
@@ -17,6 +17,9 @@ its acts and nobody's: no word, no id, no name.
   5. **moved with its goal still:** that joint's goal stayed within a degree. It sank, or something moved it; a hand if `body/hand` says so
   6. **the way home from a look:** its own goal turned, and the last thing it followed was less than 15 s before: 6 s until it lets go, up to 8 for the way
      (Moves). Nobody asked, and still it's the glance's and not the body's
+  - **its breath,** before all but 2 to 5: up, down, up, down, four or more in a row in one joint, each beginning within 4 s of the end of the one before, none more than twice as big as the next,
+    and its goal went along. In the hour alone of 31 December that was 1,370 times "getting up" and "lying down" (tests-9674): the shoulder went by 4 degrees every 5.2 s, at 3 a second.
+    *How many, how far and how often stands below the table: an arm that trembles by its own goals would be found there, and is not judged*
   7. **its own goal turned:** a pose, a shift at rest, a mood. The body's or the feelings', and the bus doesn't say which
 - **Somebody there** by `world/state`'s `here`, at its beginning. **`--empty`: the room is known to have been empty,** and all of it counts as nobody there: in the
   hour that this was written for the lamp believed that it had company for 56 of 60 minutes (Light, 30 Dec).
@@ -36,8 +39,27 @@ JOINTS, POSTURE, NOW, PROGRESS, GAZE, WORLD = "body/joint_states", "body/posture
 BEFORE = {"act/request": "an ask", "hearing/line": "a line", "call/verdict": "a verdict on a line", "thought/step": "a thought"}
 nobody.WANTED += (JOINTS, POSTURE, NOW, PROGRESS, GAZE, WORLD, *BEFORE)
 SPEED, OVER_S, BREAK_S, SIZE, SHARE, AHEAD, BACK, COUNT = 2.0, 0.4, 0.6, 3.0, 5, 15 * 360 / 4096, 10 * 360 / 4096, 360 / 4096
+BREATH = "its breath"
+BREATHES = ("getting up", "lying down", "the way home from a look", "its own goal turned")
 KINDS = ("getting up", "lying down", "an act", "it follows", "told to stop, and slipped", "moved with its goal still", "the way home from a look", "its own goal turned")
 OWN, HALF_HOUR, HOME_S, STEP_S = (KINDS[4], KINDS[5], KINDS[7]), 1800, 15.0, 0.25
+IN_A_ROW, NEXT_S = 4, 4.0
+
+
+def breathes(moves):
+    """Those that go to and fro in a row are its breath: `moves` with their kind put right."""
+    row = []
+    for move in [*moves, None]:
+        last = row[-1] if row else None
+        follows = move and move["kind"] in BREATHES and (last is None or move["joint"] == last["joint"] and move["to"] * last["to"] < 0 and move["at"] - last["at"] - last["s"] <= NEXT_S
+                                                        and max(abs(move["to"]), abs(last["to"])) <= 2 * min(abs(move["to"]), abs(last["to"])))
+        if not follows:
+            for one in row if len(row) >= IN_A_ROW else ():
+                one["kind"], one["why"] = BREATH, ""
+            row = []
+        if move and move["kind"] in BREATHES:
+            row.append(move)
+    return moves
 
 
 class Body:
@@ -147,8 +169,8 @@ class Body:
                 kind, why = KINDS[6], ""
             else:
                 kind, why = KINDS[7], ""
-            out.append({"at": move["at"], "s": move["till"] - move["at"], "joint": most, "deg": went[most], "kind": kind, "why": why, "alone": move["alone"]})
-        return out
+            out.append({"at": move["at"], "s": move["till"] - move["at"], "joint": most, "deg": went[most], "to": pairs[-1][1] - pairs[0][1], "kind": kind, "why": why, "alone": move["alone"]})
+        return breathes(out)
 
 
 def show(body, every=False):
@@ -159,13 +181,19 @@ def show(body, every=False):
     print("\n| what it was | nobody there | an hour | somebody there |\n|---|---:|---:|---:|")
     for kind in KINDS:
         print(f"| {kind} | {table[kind, True]} | {3600 * table[kind, True] / max(body.alone_s, 1):.1f} | {table[kind, False]} |")
+    breath = [move for move in moves if move["kind"] == BREATH]
+    if breath:
+        middle = lambda row: sorted(row)[len(row) // 2]  # noqa: E731
+        every_s = [b["at"] - a["at"] for a, b in zip(breath, breath[2:]) if b["at"] - a["at"] <= 4 * NEXT_S]
+        print(f"| *{BREATH}: {', '.join(f'{joint} {n}' for joint, n in collections.Counter(one['joint'] for one in breath).most_common())}; {middle([one['deg'] for one in breath]):.1f} degrees, once in "
+              f"{middle(every_s):.1f} s* | {table[BREATH, True]} | {3600 * table[BREATH, True] / max(body.alone_s, 1):.1f} | {table[BREATH, False]} |")
     alone = [one for one in body.tries if one[2]]
     print(f"| *tries at a stop, nobody sees them* | {len(alone)} | {3600 * len(alone) / max(body.alone_s, 1):.1f} | {len(body.tries) - len(alone)} |")
     whys = collections.Counter((move["kind"], move["why"]) for move in moves if move["alone"] and move["why"])
     print("\nnobody there, by what stood beside it: " + ("; ".join(f"{kind}, {why}: {n}" for (kind, why), n in whys.most_common(20)) or "nothing"))
     print("\n| at | s | joint | degrees | what it was | beside it |\n|---|---:|---|---:|---|---|")
     for move in moves:
-        if every or move["alone"]:
+        if (every or move["alone"]) and move["kind"] != BREATH:
             print(f"| {nobody.clock(move['at'])} | {move['s']:.1f} | {move['joint']} | {move['deg']:.0f} | {move['kind']} | {move['why']} |")
     if body.alone_s < HALF_HOUR:
         print("\nunder half an hour with nobody there: no verdict")
@@ -236,7 +264,40 @@ def test():
         for at, topic, what in sorted(company, key=lambda row: row[0]):
             body.take(1_798_474_000 + at, topic, what)
         assert sum(move["alone"] for move in body.done()) == alone and (body.alone_s > 3000) == empty
+    test_breath()
     print("ok")
+
+
+def test_breath():
+    """The hour of 31 December: the shoulder breathes by 4 degrees in 5.2 s. In it it gets up once, and once it nods to and fro by an act; two turns of its own are no breath."""
+    rad, t0 = math.radians, 1_798_474_000
+
+    def seen(course, acts=()):
+        body = Body(True)
+        for n in range(12 * 400):
+            t = n / 12
+            goal, is_ = course(t)
+            if n % 12 == 0:
+                body.take(t0 + t, NOW, {"ask": "a" if any(a <= t < z for a, z in acts) else None})
+                body.take(t0 + t, POSTURE, {"share": round(50 + 2 * is_), "stand": "standing"})
+            body.take(t0 + t, JOINTS, {"name": ["shoulder"], "commanded": [rad(goal)], "position": [rad(is_)]})
+        return body
+    breath = lambda t: 2.1 * math.sin(2 * math.pi * t / 5.2)  # noqa: E731
+    up = lambda t: min(max((t - 200) * 10, 0), 25)  # noqa: E731
+    kinds = lambda body: collections.Counter(move["kind"] for move in body.done())  # noqa: E731
+    calm = seen(lambda t: (1.6 * breath(t), breath(t)))
+    assert set(kinds(calm)) == {BREATH} and 145 <= kinds(calm)[BREATH] <= 156, kinds(calm)
+    show(calm)
+    risen = kinds(seen(lambda t: (breath(t) + up(t), breath(t) + up(t))))
+    assert risen["getting up"] == 1 and set(risen) == {BREATH, "getting up"} and risen[BREATH] >= 140, risen
+    # Of its own, once there and back; and an act that goes to and fro.
+    turned = kinds(seen(lambda t: (5 * (100 <= t < 130),) * 2))
+    assert BREATH not in turned and sum(turned.values()) == 2, turned
+    nods = kinds(seen(lambda t: (4 * math.sin(2 * math.pi * t / 4) * (100 <= t < 120),) * 2, acts=[(99, 121)]))
+    assert BREATH not in nods, nods
+    # Its goal stands still and the arm swings: that's no breath.
+    shaken = kinds(seen(lambda t: (0.0, breath(t))))
+    assert BREATH not in shaken, shaken
 
 
 if __name__ == "__main__":
