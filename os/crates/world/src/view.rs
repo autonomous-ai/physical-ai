@@ -2307,6 +2307,10 @@ impl World {
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.listening = self.grown.ears.at(now_us);
+        // The ring's own word goes before what was asked of it: it knows the light from before a start too, and one that was set by another way.
+        let fresh = |at: u64| now_us.saturating_sub(at) <= LIGHT_US;
+        let kept = self.grown.kept.as_ref().filter(|(at, _)| fresh(*at));
+        signals.own_light = kept.map(|(_, light)| light.clone()).or(signals.own_light);
         signals.stirred_us = self.grown.seen_to_stir;
         signals.gone = self.grown.gone(self.same_body.now(), now_us);
         let last = self.grown.stirred_at.max(self.grown.said.last_us());

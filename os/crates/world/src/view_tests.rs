@@ -11713,3 +11713,30 @@ fn a_look_that_shows_nobody_takes_nobody_away() {
     run.presence(T0 + 3 * S, false, 304);
     assert!(!run.world.view(T0 + 3 * S, false).here.unwrap().someone);
 }
+
+/// The lamp begins anew with the light on that somebody had set yesterday: nobody asks for it again, and the ring says that it keeps it. Then they turn it off, by
+/// whatever way. While the ring says nothing, what was asked for last stands.
+#[test]
+fn their_light_is_the_one_the_ring_keeps() {
+    let light = |on: bool, level: u8| json!({"on": on, "colour": "warm", "level": level});
+    let mut run = Replay::new();
+    let mut told = |at: u64, input: Option<(Input, &'static str, Value)>| {
+        if let Some((input, source, said)) = input {
+            run.feed(input, source, at, said);
+        }
+        let signals = run.world.view(at, false).signals.unwrap();
+        signals.own_light.map(|light| (light.on, light.level))
+    };
+    assert_eq!(told(T0, None), None);
+    assert_eq!(
+        told(T0, Some((Input::LightState, "ring", light(true, 4)))),
+        Some((true, 4))
+    );
+    assert_eq!(
+        told(T0 + S, Some((Input::LightState, "ring", light(false, 4)))),
+        Some((false, 4))
+    );
+    let asked = Some((Input::OwnLight, "actions", light(true, 2)));
+    assert_eq!(told(T0 + 2 * S, asked), Some((false, 4)));
+    assert_eq!(told(T0 + S + LIGHT_US + 1, None), Some((true, 2)));
+}
