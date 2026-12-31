@@ -29,6 +29,9 @@ KINDS = ("open", "kept", "beside")
 PAGE, LIST = "os/docs/inputs.md", "os/tools/program-pages/inputs.tsv"
 
 
+TESTS = re.compile(r"#\[cfg\(test\)\]\n(?:pub(?:\([^)]*\))? )?mod \w+(?:;\n?| \{\n.*?^\}\n?)", re.S | re.M)
+
+
 def pages():
     spec = importlib.util.spec_from_file_location("pages", HERE / "pages.py")
     module = importlib.util.module_from_spec(spec)
@@ -93,7 +96,25 @@ def helpers_at(code, line):
 def by_helpers(code, helpers):
     """The topics a program listens to by a type or a function of another crate, `helpers` being {(crate, module, name): topics}."""
     used = set(re.findall(r"\bpai_(\w+)::(\w+)::(\w+)", code))
-    return set().union(*(helpers[one] for one in used if one in helpers))
+    # A type may be named without its module, where its crate hands it on: `pai_msgs::ConsentFollow`.
+    short = set(re.findall(r"\bpai_(\w+)::([A-Z]\w+)", code))
+    short |= {(crate, name) for crate, names in re.findall(r"\buse pai_(\w+)::\{([^;]*)\};", code) for name in re.findall(r"\b[A-Z]\w+", names)}
+    return set().union(*(topics for (crate, module, name), topics in helpers.items()
+                         if (crate, module, name) in used or name[0].isupper() and (crate, name) in short))
+
+
+def by_own_functions(files, topic_of):
+    """The topics a program names to a function of its own that reads the one it is given."""
+    found = set()
+    for code in files:
+        for name, arg, body in re.findall(r"\bfn (\w+)(?:<[^>]*>)?\([^)]*?\b(\w+): &(?:'static )?str[^)]*\)[^{;]*\{(.*?)\n {0,4}\}", code, re.S):
+            if re.search(r"\.(?:latest|subscribe\w*)\(\s*&?%s\b" % arg, body):
+                for call in re.findall(r"\b%s(?:::<.*?>)?\(([^;{]*?)\)" % name, code):
+                    found |= {topic_of[one] for one in re.findall(r"\b(\w+)::TOPIC\b", call) if one in topic_of}
+        # And those it puts into the list it makes at run time of what it listens to.
+        for more in re.findall(r"\btopics\.(?:push|extend)\((.*?)\);", code, re.S):
+            found |= {topic_of[one] for one in re.findall(r"\b(\w+)::TOPIC\.to_owned\(\)", more) if one in topic_of}
+    return found
 
 
 def alone_says(said):
@@ -113,8 +134,9 @@ def ends(repo, saved):
     topics = by.product_scan(scan, programs)
     links = by.Ends(repo, by.design(repo), topics, homes, programs)
     at = lambda program, kind: {t for t in links.of(program, kind) if program in links.at(t, kind)[0]}
-    whole = lambda folder: "\n".join(path.read_text().split("#[cfg(test)]\nmod ")[0] for path in sorted(folder.rglob("*.rs"))
-                                    if "test" not in str(path.relative_to(folder)))
+    files = lambda folder: [TESTS.sub("", path.read_text()) for path in sorted(folder.rglob("*.rs"))
+                            if "test" not in str(path.relative_to(folder))]
+    whole = lambda folder: "\n".join(files(folder))
     topic_of = of_types(whole(repo / "os/crates/msgs/src"))
     helpers = {}
     for topic, uses in scan.items():
@@ -124,8 +146,9 @@ def ends(repo, saved):
                 helpers.setdefault((found[2].replace("-", "_"), found[3], name), set()).add(topic)
     read = {}
     for program in programs:
-        code = whole(homes[program] / "src")
-        read[program] = at(program, "read") | by_lists(code, topic_of) & set(topics) | by_helpers(code, helpers)
+        parts = files(homes[program] / "src")
+        code = "\n".join(parts)
+        read[program] = at(program, "read") | (by_lists(code, topic_of) | by_own_functions(parts, topic_of)) & set(topics) | by_helpers(code, helpers)
     alone = alone_says({program: at(program, "publish") for program in programs})
     own = {program: read[program] & alone[program] for program in programs}
     return read, own, [name for name in names if name not in homes]

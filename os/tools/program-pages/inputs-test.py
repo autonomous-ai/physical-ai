@@ -118,6 +118,35 @@ impl Other { fn x(self) { self.said() } }
         helpers = {("body", "energy_in", "Energy"): {"a/energy"}, ("body", "energy_in", "Other"): {"a/other"}}
         self.assertEqual(inputs.by_helpers("let e = pai_body::energy_in::Energy::on(bus); pai_body::energy_in::MOST", helpers), {"a/energy"})
 
+    def test_a_helper_named_without_its_module_counts_too(self):
+        helpers = {("msgs", "consent_state", "Follow"): {"a/yes"}, ("msgs", "consent_state", "follow"): {"a/no"}}
+        for code in ("pai_msgs::Follow::start(bus)", "use pai_msgs::{\n    Air, Follow,\n};", "pai_msgs::consent_state::Follow::start(bus)"):
+            self.assertEqual(inputs.by_helpers(code, helpers), {"a/yes"})
+        self.assertEqual(inputs.by_helpers("pai_msgs::Follows; pai_ipc::Follow; pai_msgs::follow()", helpers), set())
+
+    def test_a_topic_given_to_a_function_of_its_own_that_reads_it_is_read(self):
+        of = {"Voice": "a/voice", "Air": "a/air", "Light": "a/light", "Room": "a/room"}
+        code = '''impl Own {
+    fn kept<T>(&self, topic: &str) -> Option<T> {
+        self.bus.latest(topic).ok()?
+    }
+    fn told(&self, topic: &str) {
+        log(topic);
+    }
+    fn all(&self) {
+        self.kept::<Voice>(Voice::TOPIC);
+        self.told(Air::TOPIC);
+        topics.push(Room::TOPIC.to_owned());
+        said.push(Light::TOPIC.to_owned());
+    }
+}
+'''
+        self.assertEqual(inputs.by_own_functions([code], of), {"a/voice", "a/room"})
+
+    def test_code_behind_a_module_of_tests_is_looked_at(self):
+        code = "#[cfg(test)]\nmod x;\nfn a() {}\n#[cfg(test)]\nmod tests {\n    fn b() {\n    }\n}\nfn c() {}\n"
+        self.assertEqual(inputs.TESTS.sub("", code), "fn a() {}\nfn c() {}\n")
+
     def test_a_topic_two_programs_say_is_nobodys_own(self):
         self.assertEqual(inputs.alone_says({"one": {"a/line", "a/mine"}, "two": {"a/line"}}), {"one": {"a/mine"}, "two": set()})
 
