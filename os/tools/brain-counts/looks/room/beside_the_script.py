@@ -5,7 +5,7 @@
     uv run --no-project --with numpy --with opencv-python-headless python -B beside_the_script.py PROGRAM FILMS [HIGHxWIDE]
 
 FILMS: a folder of desk-*.mp4 and thing-*.mp4. The same: the same picture, the same kind, and the middle of the spot at most three points off. One that says it a picture sooner or later than the other is counted by itself."""
-import pathlib, subprocess, sys, tempfile, time  # noqa: E401
+import collections, pathlib, subprocess, sys, tempfile, time  # noqa: E401
 from concurrent.futures import ProcessPoolExecutor
 
 import cv2
@@ -35,7 +35,8 @@ def one(job):
     alike = lambda a, b: a[0] == b[0] and abs(a[2] - b[2]) <= 3 and abs(a[3] - b[3]) <= 3  # noqa: E731
     same = {n for n in script if n in said and alike(script[n], said[n])}
     beside = {n for n in script if n not in same and any(n + by in said and n + by not in same and alike(script[n], said[n + by]) for by in (-1, 1))}
-    return path.stem, seed, len(pictures), len(script), len(said), len(same), len(beside), took / len(pictures) * 1000, done.stderr.strip()
+    before = collections.Counter((seed, row[1], row[6]) for row in map(str.split, done.stdout.splitlines()))
+    return path.stem, seed, len(pictures), len(script), len(said), len(same), len(beside), took / len(pictures) * 1000, done.stderr.strip(), before
 
 
 def main():
@@ -44,12 +45,15 @@ def main():
     jobs = [(program, path, seed, high, wide) for path in sorted(films.glob("*.mp4")) for seed in (0, 1)]
     with ProcessPoolExecutor(6) as pool:
         rows = list(pool.map(one, jobs))
-    for name, seed, *many, took, err in rows:
+    for name, seed, *many, took, err, _ in rows:
         if many[1] != many[3] or many[2] != many[3]:
             print(f"{name}, {'turning' if seed else 'still'}: the script {many[1]}, the program {many[2]}, the same {many[3]}, a picture beside {many[4]}")
     all_ = [sum(row[at] for row in rows) for at in range(2, 7)]
     print(f"\n{len(rows)} films, {all_[0]} pictures: the script says {all_[1]}, the program {all_[2]}, the same {all_[3]}, a picture beside {all_[4]}")
-    print("the slowest film of the program: " + max((row[-1] for row in rows), key=lambda err: int(err.split(" us each")[0].split()[-1])))
+    print("the slowest film of the program: " + max((row[-2] for row in rows), key=lambda err: int(err.split(" us each")[0].split()[-1])))
+    before = sum((row[-1] for row in rows), collections.Counter())
+    for seed, how in ((0, "still"), (1, "turning")):
+        print(f"its head {how}, the program can say how the spot was before (was), can't (unsaid), or nothing was known there (past): " + ", ".join(f"{kind} {word} {n}" for (of, kind, word), n in sorted(before.items()) if of == seed))
 
 
 if __name__ == "__main__":
