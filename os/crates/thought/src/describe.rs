@@ -330,7 +330,8 @@ fn came(who: &str) -> bool {
     each.any(|(n, one)| (n == 0 || is_label(one)) && label(one))
 }
 
-fn is_new(thing: &str) -> bool {
+/// Whether the look's own line for a thing says that it wasn't there before.
+pub fn is_new(thing: &str) -> bool {
     first_word(thing).is_some_and(|word| word.eq_ignore_ascii_case("new"))
 }
 
