@@ -1,0 +1,12 @@
+51d0f3e65b, return_box.py, 30 Dec 10:21 to 12:30, both topics merged by the bus's time
+
+351 visits, 338 begun anew, 67 joined.
+Unique carry 8. Remaining swaps with multiple returns 7, one return 52.
+
+single return | all | paired boxes | ever together | first IoU ≥ 0.2 | median IoU ≥ 0.2 | never touch
+---|---:|---:|---:|---:|---:|---:
+same last id | 32 | 32 | 17 | 2 | 2 | 27
+another previous id | 2 | 0 | 0 | 0 | 0 | 0
+different id | 18 | 17 | 5 | 0 | 0 | 16
+unresolved | 0 | 0 | 0 | 0 | 0 | 0
+all | 52 | 49 | 22 | 2 | 2 | 43
