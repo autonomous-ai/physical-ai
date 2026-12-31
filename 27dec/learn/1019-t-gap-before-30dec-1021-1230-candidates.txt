@@ -1,0 +1,43 @@
+6aa4ea2c4a, gap_before.py, 30 Dec 10:21 to 12:30, the same two files as 1010-t-gap-before
+
+351 visits, 338 begun anew, 67 joined.
+measure | n | middle | nine in ten
+---|---:|---:|---:
+last picture to first picture (ms) | 6 | 720 | 2040
+last old to first new world view (ms) | 67 | 198 | 532
+first new visit to joined (ms) | 67 | 703 | 5309
+
+- gap unknown, id already on previous visit = 2
+- gap unknown, no unique transfer = 59
+
+first look
+gap vs 1500 ms | all | readable | again | follows | both | neither | again to old | follows to old | either to old
+---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+below | 4 | 4 | 0 | 1 | 0 | 3 | 0 | 1 | 1
+equal | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+above | 2 | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0
+unknown | 61 | 61 | 5 | 8 | 2 | 50 | 0 | 1 | 1
+all | 67 | 67 | 6 | 9 | 2 | 54 | 0 | 2 | 2
+
+through +2 s
+gap vs 1500 ms | all | readable | again | follows | both | neither | again to old | follows to old | either to old
+---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+below | 4 | 4 | 2 | 1 | 0 | 1 | 2 | 1 | 3
+equal | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+above | 2 | 2 | 1 | 0 | 0 | 1 | 0 | 0 | 0
+unknown | 61 | 61 | 5 | 8 | 2 | 50 | 0 | 1 | 1
+all | 67 | 67 | 8 | 9 | 2 | 52 | 2 | 2 | 4
+
+67 distinct passing ids across 67 joins. 0 used on more than one join.
+Only swaps without a unique transfer. If one of those returning was the predecessor:
+all candidates vs 1500 ms | swaps | single candidate | first read | neither | through +2 s read | neither | linked to any candidate by +2 s
+---|---:|---:|---:|---:|---:|---:|---:|
+below | 34 | 27 | 34 | 31 | 34 | 31 | 2
+equal | 0 | 0 | 0 | 0 | 0 | 0 | 0
+above | 4 | 4 | 4 | 2 | 4 | 2 | 0
+straddles | 0 | 0 | 0 | 0 | 0 | 0 | 0
+unmeasurable | 21 | 21 | 21 | 16 | 21 | 16 | 1
+
+- at least one candidate, both in one look = 18
+- at least one candidate, id already on previous visit = 1
+- at least one candidate, previous picture missing = 2
