@@ -1667,7 +1667,7 @@ now." không thay "Favourite colour is blue."). Một điều được giữ (se
 không có loại, nên chỉ một chữ chung là đủ để nối (đó là lời của chính người
 đó, không phải nhãn của mô hình); một điều `similar` tìm ra qua bản ghi khác
 hay qua chữ ngắn thì không chung chữ nào, nên mục được thêm mới và điều
-được giữ vẫn nguyên. Nhờ vậy chuyển nhà hay đổi việc, bằng chữ hay ngôn
+được giữ vẫn còn nguyên. Nhờ vậy chuyển nhà hay đổi việc, bằng chữ hay ngôn
 ngữ nào cũng vậy, và đổi sở thích chung hai chữ hay có dấu hiệu sửa vẫn thay
 dòng cũ. Nếu không, id đó là một lần nhầm: mục được kiểm tra như một mục
 thêm (cả `restates`) rồi được thêm mới, dòng cũ giữ nguyên (Jerry M10 31/12:
