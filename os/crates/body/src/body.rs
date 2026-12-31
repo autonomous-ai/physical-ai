@@ -246,6 +246,9 @@ const STANDING_PUSH: [f32; 3] = [0.0, 4.5, 0.0];
 /// Never more of it than this: with the bound of 150 what the roll was seen to break loose at, 256. What holds it
 /// harder than that is a hand at once.
 const STANDING_PUSH_MOST: f32 = 105.0;
+/// A joint rests once its goal hasn't changed for this many steps, half a second: a goal that creeps, down to 2 counts a
+/// second, is a move, and what stops the joint there is no start.
+const STOOD_GOAL_STEPS: u16 = 25;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -895,6 +898,55 @@ fn standing_push(is: (u16, u16), goal: u16, stood: Stood, each: f32) -> u16 {
     push.min(load.saturating_sub(stood.load))
 }
 
+/// A joint's start from rest.
+#[derive(Clone, Copy, Default)]
+struct Start {
+    goal: Option<u16>,
+    /// For how many steps that goal hasn't changed.
+    unchanged: u16,
+    /// As it rested, until it moves or is in a hand.
+    stood: Option<Stood>,
+}
+
+impl Start {
+    /// One step: the part of its load that is its own push ([`standing_push`]). Only from rest, as a joint that a finger
+    /// stops on its way was following its goal; and only while that goal goes on: once it has ended, what the joint still
+    /// pushes against is judged whole. `in_hand`: it is held, or the head feels a hand.
+    fn own_push(
+        &mut self,
+        is: (u16, u16),
+        goal: u16,
+        reads: &Reads,
+        in_hand: bool,
+        each: f32,
+    ) -> u16 {
+        let (at, load) = is;
+        self.unchanged = if self.goal == Some(goal) {
+            self.unchanged.saturating_add(1)
+        } else {
+            0
+        };
+        self.goal = Some(goal);
+        let rests = self.unchanged >= STOOD_GOAL_STEPS
+            && reads
+                .iter()
+                .all(|(_, was)| was.abs_diff(at) <= STOOD_JITTER)
+            && goal.abs_diff(at) <= lease::REST_SLACK;
+        self.stood = if in_hand {
+            None
+        } else if rests {
+            Some(Stood { at, goal, load })
+        } else {
+            self.stood
+                .filter(|stood| stood.at.abs_diff(at) <= STOOD_JITTER)
+        };
+        let goes_on = usize::from(self.unchanged) < reads.len() - 1;
+        self.stood
+            .filter(|_| goes_on)
+            .map_or(0, |stood| standing_push(is, goal, stood, each))
+    }
+}
+
 /// The window a head or base goal must be inside for a joint whose servo
 /// stores `range` (registers 9 and 11): the range less `OWN_RANGE_MARGIN`
 /// either side. A servo storing the whole turn, 0..=4095, was never
@@ -1212,6 +1264,10 @@ pub struct Asked {
     /// fails where a read with no reply fails, and nothing else changes.
     /// 0 asks nothing; an ask while some are still to miss keeps the larger.
     pub missed_by_test: u8,
+    /// Whether a hand is on the head or the button, by `controls/touch_state`
+    /// (`crate::touch_in`); `None` when not known. While it is, no load is
+    /// taken for a joint's own push at its start ([`Start::own_push`]).
+    pub touched: Option<bool>,
     /// Held by `pai-control`'s lease (`pai-body --lease-socket`, #3504):
     /// a standing lamp stays up while it lasts, as with someone in front of
     /// it. It never stands a folded lamp up by itself.
@@ -1377,6 +1433,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        touched: None,
         breath: None,
         held: false,
         aim: None,
@@ -1423,6 +1480,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        touched: None,
         breath: None,
         held: false,
         aim: None,
@@ -6859,6 +6917,7 @@ pub(crate) fn run_looking(
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        touched: None,
         breath: None,
         held: false,
         aim: None,
@@ -8976,10 +9035,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut stuck = [0u8; 3];
     // When and where the base was read one and two steps ago ([`left_over`]).
     let mut turned_from: [Option<Reads>; 3] = [None; 3];
-    // Each joint as it rested at its goal, until it moves, and its goals of the last steps, the newest first
-    // ([`standing_push`]).
-    let mut stood_at: [Option<Stood>; 3] = [None; 3];
-    let mut goals_from: [Option<[u16; 5]>; 3] = [None; 3];
+    // Each joint's start from rest ([`Start::own_push`]).
+    let mut starts = [Start::default(); 3];
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -14156,31 +14213,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 (false, (weighs, _)) => weighs,
             };
             is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], helps);
-            let goal = written[index];
-            let [one, two, three, four, _] = goals_from[index].unwrap_or([goal; 5]);
-            let goals = [goal, one, two, three, four];
-            goals_from[index] = Some(goals);
-            // Only a start from rest: a joint that a finger stops on its way was following a goal that went on.
-            let rests = goals.iter().all(|was| was.abs_diff(goal) <= STOOD_JITTER)
-                && reads
-                    .iter()
-                    .all(|(_, at)| at.abs_diff(is.position) <= STOOD_JITTER)
-                && goal.abs_diff(is.position) <= lease::REST_SLACK;
-            stood_at[index] = if held[index] {
-                None
-            } else if rests {
-                Some(Stood {
-                    at: is.position,
-                    goal,
-                    load: is.load,
-                })
-            } else {
-                stood_at[index].filter(|stood| stood.at.abs_diff(is.position) <= STOOD_JITTER)
-            };
-            // And only while its goal goes on: once that has ended, what it still pushes against is judged whole.
-            if let Some(stood) = stood_at[index].filter(|_| four != goal) {
-                is.load -= standing_push((is.position, is.load), goal, stood, STANDING_PUSH[index]);
-            }
+            // A hand the head feels is judged whole, from its first count on. Not known is no hand.
+            let a_hand = held[index] || asked_now.touched == Some(true);
+            is.load -= starts[index].own_push(
+                (is.position, is.load),
+                written[index],
+                &reads,
+                a_hand,
+                STANDING_PUSH[index],
+            );
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
