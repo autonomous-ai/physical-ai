@@ -432,7 +432,7 @@ impl Alone {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Found {
     at_ms: u64,
-    /// `new`, a thing that wasn't here before; `thing`, any other; `who` and `them`.
+    /// `new`, a thing that wasn't here before; `thing`, any other; `who`, somebody at the lamp's own desk; `passes`, elsewhere; and `them`.
     kind: &'static str,
     looked_ms: Option<u64>,
     thought_ms: Option<u64>,
@@ -1126,7 +1126,8 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
             at_ms: *at_ms,
             kind: match (what.starts_with("them"), new.who, new.first) {
                 (true, ..) => "them",
-                (_, true, _) => "who",
+                (_, true, _) if new.near => "who",
+                (_, true, _) => "passes",
                 (.., true) => "new",
                 _ => "thing",
             },
