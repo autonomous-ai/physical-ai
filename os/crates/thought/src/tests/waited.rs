@@ -2213,6 +2213,60 @@ async fn what_was_no_danger_is_not_called_out() {
     }
 }
 
+/// One thought was told of two dangers, and one of them was none, the newer or the older: it may be calling out that one, so it is let go. The next begins at once, and warns of the other alone.
+#[tokio::test]
+async fn of_two_dangers_only_the_one_that_still_stands_is_called_out() {
+    let hurt = |at_us: u64, next: &str| crate::describe::Hurt {
+        at_us,
+        next: next.into(),
+        who: String::new(),
+        anew: true,
+    };
+    let (older, newer) = (
+        hurt(800_000, "the wok burns"),
+        hurt(900_000, "the shelf falls"),
+    );
+    for (none, stands) in [(&older, &newer), (&newer, &older)] {
+        let warns = "listening: nobody spoke\nthought: x\nactions:\n- talk: Look out, both!\n";
+        let again = "listening: nobody spoke\nthought: x\nactions:\n- talk: Look out!\n";
+        let turns = vec![
+            Turn::says(&[warns]).every(Duration::from_millis(60)),
+            Turn::says(&[again]),
+            Turn::says(&[RECORD]),
+            Turn::says(&[RECORD]),
+        ];
+        let mut stream = Stream::new(Scripted::new(turns), "opening".into()).marked("run");
+        let mut fresh = Fresh::default();
+        fresh.hurts(&older);
+        fresh.hurts(&newer);
+        let mut out = stream.poll(1_000_000, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let safe = Fresh {
+            safe: vec![none.told()],
+            ..Fresh::default()
+        };
+        out.extend(stream.poll(1_010_000, &awake(), safe));
+        for later in 0..20 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            out.extend(stream.poll(1_020_000 + later, &awake(), Fresh::default()));
+        }
+        let steps = out.iter().filter_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let warned: Vec<_> = (steps.flat_map(|step| &step.actions))
+            .filter(|action| action.what.contains("Look out"))
+            .map(|action| {
+                (
+                    action.what.clone(),
+                    action.args[pai_msgs::MindTalk::HURTS].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(warned, [("Look out!".to_owned(), json!(stands.told()))]);
+    }
+}
+
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
 /// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
 #[tokio::test]

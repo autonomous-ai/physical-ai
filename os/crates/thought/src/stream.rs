@@ -3800,7 +3800,9 @@ impl Stream {
             || (self.past.iter())
                 .any(|past| is_new(past) && matches!(past.what, What::Looked(_, Some(_))));
         let running = self.running.as_ref()?;
-        let gone = (running.hurts.as_ref()).is_some_and(|told| safe.contains(told));
+        // Told of several, it may be calling out this one: it is let go too, and the next begins at once with those that still stand.
+        let mut told = running.hurts.iter().flat_map(|hurts| hurts.lines());
+        let gone = told.any(|told| safe.iter().any(|safe| safe == told));
         gone.then(|| self.let_go_of_step("no_danger"))?
     }
 
