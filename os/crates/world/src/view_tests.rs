@@ -3513,6 +3513,40 @@ fn a_reader_of_todays_world_state_reads_the_grown_one_as_before() {
     assert_eq!(back, view);
 }
 
+/// Nobody there, look after look, is one thing to tell. Each look with somebody in it is told at once, and so is the first without.
+#[test]
+fn a_look_at_nobody_after_another_comes_with_the_next_word() {
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut said = |at: u64, somebody: bool| -> Option<u64> {
+        let face = face_json("f1", 0.3, true, None);
+        let faces = if somebody { json!([face]) } else { json!([]) };
+        let look = json!({ "faces": faces, "age_ms": 90 + at / MS % 7 });
+        run.feed(Input::Faces, "eyes", at, look);
+        let view = cadence.take(run.world.view(at, false), at, false)?;
+        Some(view.signals?.faces?.at_us)
+    };
+    assert_eq!(said(T0, false), Some(T0));
+    assert_eq!(said(T0 + 300 * MS, false), None);
+    assert_eq!(said(T0 + 600 * MS, false), None);
+    // The newest look comes with the second's word.
+    assert_eq!(said(T0 + S, false), Some(T0 + S));
+    for at in [1_200, 1_400, 1_600] {
+        assert_eq!(said(T0 + at * MS, true), Some(T0 + at * MS));
+    }
+    assert_eq!(said(T0 + 1_800 * MS, false), Some(T0 + 1_800 * MS));
+    // Somebody's back: no face, and each look is told, as the head follows them by it.
+    let points = vec![json!({"x": 0.5, "y": 0.25, "score": 0.5}); 17];
+    let back = json!({"stamp": 1.0, "model": "m", "bodies": [{"score": 0.5, "keypoints": points}]});
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    run.feed(Input::Bodies, "eyes", T0, back);
+    for at in [T0, T0 + 200 * MS, T0 + 400 * MS] {
+        run.feed(Input::Faces, "eyes", at, json!({"faces": []}));
+        assert!(cadence.take(run.world.view(at, false), at, false).is_some());
+    }
+}
+
 /// How far up it is moves with each gesture, and nobody waits for it: it comes with the next word. That it folds comes at once.
 #[test]
 fn how_far_up_it_is_comes_with_the_next_word_and_that_it_folds_at_once() {
@@ -6610,8 +6644,8 @@ fn the_room_is_in_the_list_and_the_list_is_bounded() {
     list.check().unwrap();
 }
 
-/// The view carries the list. An entry has it said at once, and so has each look of the eyes, one
-/// with nobody in it too; the same message again waits for the next second.
+/// The view carries the list. An entry has it said at once; a second look at nobody waits for the next
+/// second, or for whatever is news before that.
 #[test]
 fn the_view_carries_what_happened_and_says_an_entry_at_once() {
     let mut run = Replay::new();
@@ -6624,7 +6658,7 @@ fn the_view_carries_what_happened_and_says_an_entry_at_once() {
     assert!(cadence.take(view, T0 + 40 * MS, false).is_none());
     run.feed(Input::Faces, "eyes", T0 + 50 * MS, look);
     let view = run.world.view(T0 + 50 * MS, false);
-    assert!(cadence.take(view, T0 + 50 * MS, false).is_some());
+    assert!(cadence.take(view, T0 + 50 * MS, false).is_none());
     run.feed(
         Input::HearingLine,
         "voice",

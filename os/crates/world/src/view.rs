@@ -3271,6 +3271,14 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
             if let Some(voice) = &mut signals.voice {
                 voice.at_us = 0;
             }
+            // The eyes looked again, and again at nobody: 19 of 100 words in the night of 30 Dec. The first such look comes at once.
+            // Somebody with their back to the lamp has a body and no face, and the head is aimed at them by it at each look.
+            if let Some(look) = &mut signals.faces
+                && look.it.faces.faces.is_empty()
+                && signals.body.is_none()
+            {
+                (look.at_us, look.it.age_ms) = (0, None);
+            }
         }
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
