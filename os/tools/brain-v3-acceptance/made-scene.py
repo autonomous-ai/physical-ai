@@ -1415,7 +1415,7 @@ def world_gap(number):
 
 # When `pai-world` ends and begins anew, by the number: never, and at the worst moments for what it has just taken in. On a lamp it is back after
 # two seconds (`RestartSec`).
-WORLD_ANEW = ("never", "behind a line", "in a line", "a line meanwhile", "behind a knock", "behind a forget", "a forget meanwhile")
+WORLD_ANEW = ("never", "behind a line", "in a line", "a line meanwhile", "behind a knock", "behind a forget", "a forget meanwhile", "never, and a forget")
 
 
 def world_anew(number):
@@ -1428,7 +1428,7 @@ def world_anew(number):
     begins = {"behind a line": 42.3, "in a line": 44, "a line meanwhile": 41, "behind a knock": 34.3, "behind a forget": 51, "a forget meanwhile": 48.2}.get(how)
     if begins:
         events.append((begins, f"restart pai-world {4 if how == 'a forget meanwhile' else 2}"))
-    if how.endswith(("a forget", "a forget meanwhile")):
+    if "forget" in how:
         events.append((48, "say Hey Lamp, forget about the bicycle."))
     turns = [{"role": "user", "when": "what did I tell you about Friday", "first_ms": 400, "say": "That it is Ana's birthday."},
              {"role": "user", "when": "birthday on Friday", "first_ms": 400, "say": "How lovely, a party!"},
