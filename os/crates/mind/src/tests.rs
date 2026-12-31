@@ -5091,14 +5091,20 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
 }
 
 /// What the lamp wished to tell them and found no room for stands before the talk with its mark, and the decision names it once
-/// those words were heard: not when they were cut, and not one that nobody told the talk of (contract 0.612).
+/// those words were heard: not when they were cut or the model broke off, not a mark with no words behind it, and not one that
+/// nobody told the talk of (contract 0.612).
 #[tokio::test]
 async fn a_wish_it_has_told_them_of_is_named_and_one_that_was_cut_waits_on() {
-    let words = "It's half past ten. [told stuffy-air] And it's dusty in here.";
-    for (waits, went, tells) in [
-        (true, Went::Did, vec!["stuffy-air"]),
-        (true, Went::Cut, vec![]),
-        (false, Went::Did, vec![]),
+    let whole = "It's half past ten. [told stuffy-air] And it's dusty in here.";
+    let behind = "It's half past ten. [told stuffy-air]";
+    for (waits, words, end, went, tells) in [
+        (true, whole, End::Done, Went::Did, vec!["stuffy-air"]),
+        (true, whole, End::Done, Went::Cut, vec![]),
+        (true, behind, End::Done, Went::Did, vec![]),
+        (true, behind, End::Failed, Went::Did, vec![]),
+        (true, "[told stuffy-air]", End::Failed, Went::Did, vec![]),
+        (true, "[told stuffy-air]", End::Done, Went::Did, vec![]),
+        (false, whole, End::Done, Went::Did, vec![]),
     ] {
         let mut world = standing();
         if waits {
@@ -5110,16 +5116,20 @@ async fn a_wish_it_has_told_them_of_is_named_and_one_that_was_cut_waits_on() {
             world: Mutex::new(Some(world)),
             ..Room::default()
         };
-        let turns = vec![Turn::says(&[words]), Turn::says(&[])];
+        let case = format!("{waits} {words:?} {end:?} {went:?}");
+        // Twice, as one that failed before its first word may be asked again.
+        let turn = Turn::says(&[words]).ending(end);
+        let turns = vec![turn.clone(), turn];
         let (mind, model, _, stage, kept) = in_a_room(room, Some(went), turns);
         mind.hear_aloud(said_ago("h-1.2-3", "what time is it?", 1))
             .await;
         let system = &model.asked()[0].system;
         assert_eq!(system.contains("[told stuffy-air]"), waits, "{system}");
         let said = format!("{:?}", stage.said.lock().unwrap());
-        assert!(!said.contains("told stuffy"), "{said}");
-        let last = kept.all().pop().unwrap();
-        assert_eq!(last.tells, tells, "{went:?}");
+        assert!(!said.contains("told stuffy"), "{case}: {said}");
+        // `Kept` holds each decision against the contract as well.
+        let last = kept.all().pop().expect(&case);
+        assert_eq!(last.tells, tells, "{case}");
     }
 }
 
