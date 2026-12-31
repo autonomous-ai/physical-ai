@@ -68,15 +68,16 @@ def lines_of(run):
         within = lambda some: sum(max(0, min(one["to"], call["from"] + LONG_MS) - max(one["from"], call["from"])) for one in some)
         theirs = within(others)
         first = "others are in it" if theirs > 200 else "clean" if within([one for one in said if one["voice"] == call["voice"]]) >= 1_400 else "the caller too short"
-        kinds, went = [], []
+        kinds, went, ends = [], [], []
         for at, until, another in its:
             went.append(answered.get((line, until)))
             until += off
+            ends.append(until - last)
             behind = sum(max(0, min(one["to"], until) - max(one["from"], last)) for one in others)
             since = sum(max(0, min(one["to"], until) - max(one["from"], call["from"])) for one in others)
             kind = "others, long" if behind >= LONG_MS else "others, short" if behind > 200 else "the caller alone" if since <= 200 else "in turns"
             kinds.append((kind, another, at - last))
-        yield {"first": first, "kinds": kinds, "went": went, "over": over[line] - last if line in over else None}
+        yield {"first": first, "kinds": kinds, "went": went, "ends": ends, "others": min((one["from"] - last for one in others if one["to"] > last), default=None), "over": over[line] - last if line in over else None}
 
 
 def report(lines, out=print):
@@ -128,6 +129,7 @@ def test():
         ask = lambda at, until, another: {"t": "hearing/line", "at": start + at, "b": {"line": "x", "since_name": True, "until_us": until * 1_000 + 5_000, "name_in_line": {"word": 1, **({} if another is None else {"after_other": another})}}}
         put("bus.jsonl", [{"t": "call/pause", "at": start + 100, "b": {"at_us": 105_000}}, ask(5_500, 5_000, None), ask(7_500, 7_000, False), ask(9_500, 9_000, True), {"t": "call/pause", "at": start + 9_900, "b": {"line": "x", "until_us": 9_005_000, "finished": "no", "at_us": 9_905_000}}, {"t": "hearing/turn", "at": start + 13_000, "b": {"line": "x", "state": "ended"}}])
         got = list(lines_of(run))
+    assert [(one.pop("ends"), one.pop("others")) for one in got] == [([-1_000, 1_000, 3_000], 500)]
     assert got == [{"first": "clean", "kinds": [("the caller alone", None, -500), ("others, short", False, 1_500), ("others, long", True, 3_500)], "went": [None, None, "no"], "over": 7_000}], got
     with tempfile.TemporaryDirectory() as run:
         put("cases.jsonl", [{"said": [say(0, 3_000, "A", "Hey Lamp, one"), say(3_500, 8_000, "B", "well")]}, {"said": [say(12_000, 15_000, "C", "Hey Lamp, two"), say(15_500, 16_500, "B", "so"), say(17_000, 18_000, "C", "yes")]}])
