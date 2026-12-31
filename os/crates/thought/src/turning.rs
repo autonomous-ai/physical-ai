@@ -65,8 +65,7 @@ impl ArmMoves {
             (_, true) => vec![(made_us, Moved::GoesOn)],
             // It ended as it came to stand.
             (Some(true), false) => vec![(arm.since_us, Moved::GoesOn)],
-            // It moved and stood again between two looks.
-            (Some(false), false) if another => vec![(arm.since_us, Moved::Begins)],
+            // Standing with another "since when" is no move that was missed: the world has it move for a second at least (Reviewer 5 on #13392).
             (_, false) => vec![(made_us, Moved::Stands)],
         }
     }
