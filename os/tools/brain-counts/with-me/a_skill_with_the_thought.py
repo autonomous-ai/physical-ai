@@ -11,6 +11,7 @@ No model is asked, no word is printed but the names of skills, nothing is writte
 - **not at a rest with nobody here:** a question that no thought stood behind waits, where the lamp itself held nobody to be there (`here.someone` false; Radio, 8248806949: in an empty room each line of others begins one);
 - **not at a rest, whoever is here:** each such question waits, but one behind something said to themselves;
 - **and the finds gathered:** one behind a thought that a look's find or a new place began (`new` in the record) waits as well, for the next thought begun by anything else, or till twelve such have waited: the room a moment has.
+- **as `887b0ae9be` has it:** the first of these and the third alone, without the second.
 **A new skill** is one not picked in the ten minutes before. For each that a way doesn't ask at its moment: how much later the next question is that has the skill on offer, and whether that one, as it was answered then, named it too. No such question before the stretch ends, or the skill off the list by then: lost.
 **What it can't say:** whether the later question would answer as the earlier. *That is what "named it there too" is beside it for; by the dice of 30 December (print 4676) few will.*
 **Bar, before any run: 0 lost.** How late is for the PM to weigh: there's no bar for that yet."""
@@ -23,7 +24,7 @@ from a_skill_by_its_own import asked
 from with_me import ZONE, of, rows
 
 ROOM, GATHERED = 12, ("looked", "a place")
-WAYS = ("as today", "one behind it", "none behind it", "not at a rest with nobody here", "not at a rest, whoever is here", "and the finds gathered")
+WAYS = ("as today", "one behind it", "none behind it", "not at a rest with nobody here", "not at a rest, whoever is here", "and the finds gathered", "as `887b0ae9be`: one behind it, none at a rest with nobody here")
 
 
 def came_of(folder, since):
@@ -67,13 +68,13 @@ def play(found, by, way, alone, selves=frozenset(), new=None):
     for each in chains:
         first, what = each[0][0], by[each[0][0]][0]
         gathered += what in GATHERED
-        rests = what is None and (way >= 4 and first not in selves or way == 3 and alone.get(first))
-        if not (rests or way >= 5 and what in GATHERED and gathered < ROOM):
-            asks, gathered = asks + (2 if way == 1 and len(each) > 1 else 1), 0
+        rests = what is None and (4 <= way <= 5 and first not in selves or way in (3, 6) and alone.get(first))
+        if not (rests or way == 5 and what in GATHERED and gathered < ROOM):
+            asks, gathered = asks + (2 if way in (1, 6) and len(each) > 1 else 1), 0
             _, state, how, skill = each[0]
             late += [(name, first - then, how == again.PICK and skill == name) for then, name in waits if name in state[0]]
             waits = [one for one in waits if one[1] not in state[0]]
-            answered = each if way < 2 else each[:1]
+            answered = each if way in (0, 1, 6) else each[:1]
         else:
             answered = []
         late += [(one[3], 0, True) for one in answered if one[0] in new]
@@ -111,12 +112,13 @@ def test():
     assert play(found, by, 2, {}) == (6, [("sip", 18_000, False), ("air", 0, True), ("sip", 0, True)]) == play(found, by, 3, {}), play(found, by, 2, {})
     assert play(found, by, 3, {20_000: True}) == (5, [("sip", 28_000, False), ("air", 10_000, False), ("sip", 0, True)]), play(found, by, 3, {20_000: True})
     assert play(found, by, 4, {}) == (4, [("sip", 28_000, False), ("air", 10_000, False), ("sip", None, False)]), play(found, by, 4, {})
+    assert play(found, by, 6, {}) == play(found, by, 1, {}) and play(found, by, 6, {20_000: True}) == (6, [("sip", 0, True), ("air", 10_000, False), ("sip", 0, True)]), play(found, by, 6, {20_000: True})
     assert play(found, by, 4, {}, {20_000, 900_000}) == play(found, by, 2, {})
     assert play(found, by, 5, {}) == (3, [("sip", 38_000, False), ("air", 20_000, True), ("sip", None, False)]), play(found, by, 5, {})
     # Twelve finds are a full moment, asked with the twelfth.
     many = [(at * 10_000, both, N, None) for at in range(1, 26)]
     assert play(many, {one[0]: ("looked", False) for one in many}, 5, {})[0] == 2
-    assert show(found, by, 1, {}) == [True, True, True, True, False, False]
+    assert show(found, by, 1, {}) == [True, True, True, True, False, False, True]
     says = lambda who, at: (both[0], *again.read(f'Now:\nJust now, oldest first:\n  - 1 s ago, {who}: "x"\n', at))
     assert to_themselves([(0, says("said to somebody else", 0), N, None), (5_000, says("they spoke to themselves", 5_000), N, None), (9_000, says("said to somebody else", 9_000), N, None)]) == {5_000}
     day = [{"what": "asked", "id": "r-1", "at_ms": 10, "facts": {"cause": "change", "new": "looked", "round": 1}}, {"what": "answered", "id": "r-1", "at_ms": 90, "facts": {"ended": "whole"}},
