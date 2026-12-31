@@ -194,7 +194,7 @@ no stop: the person may want the rest.
   that found no room, as others were talking, waits in `signals.mind.waits`. The talk is told of it behind what it is aware of, with
   what the lamp does there by itself; one for somebody is told to them alone, and none beside words said in need or to a question that
   waits for its answer. `[told stuffy-air]`, taught in that note alone, stands before the words that tell them of it. Once those were said to
-  their end, `mind/decision` names the skill in `tells`, and the thinking lets the wish go. Cut short, it waits on.
+  their end, `mind/decision` names the skill in `tells`, and the thinking lets the wish go. Cut short, broken off by the model, or with no words behind the mark, it waits on.
 - **A dance goes on by a mark.** With no words cut, the next lines are told of the act the "wait" ended: the one whose end
   names the gate's ask in `by_ask` (`happened` in `world/state`). `[go_on]`, taught in that note alone, asks that act again, from its start.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
