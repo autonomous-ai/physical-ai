@@ -1,0 +1,9 @@
+{"film": "desk-sits", "at": -30.0, "came": -28.8, "by": "look", "text": "seen: a desk in an office\nnear: no"}
+{"film": "desk-sits", "at": -29.0, "came": -28.0, "by": "look", "again": true, "text": "changed: no\nthing: no\nwho: no\ndoing: no\nseen:\nnear: no"}
+{"film": "desk-sits", "at": 0.0, "came": 0.5, "by": "mind", "first": "yes or no", "text": "no"}
+{"film": "desk-empty", "at": -30.0, "came": -28.8, "by": "look", "text": "seen: a desk in an office\nnear: no"}
+{"film": "desk-empty", "at": -29.0, "came": -28.0, "by": "look", "again": true, "text": "changed: no\nthing: no\nwho: no\ndoing: no\nseen:\nnear: no"}
+{"film": "desk-empty", "at": 0.0, "came": 0.5, "by": "mind", "first": "yes or no", "text": "no"}
+{"film": "desk-behind", "at": -30.0, "came": -28.8, "by": "look", "text": "seen: a desk in an office\nnear: no"}
+{"film": "desk-behind", "at": -29.0, "came": -28.0, "by": "look", "again": true, "text": "changed: no\nthing: no\nwho: no\ndoing: no\nseen:\nnear: no"}
+{"film": "desk-behind", "at": 0.0, "came": 0.5, "by": "mind", "first": "yes or no", "text": "no"}
