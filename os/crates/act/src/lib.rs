@@ -1607,7 +1607,7 @@ impl Act {
     }
 
     fn tell_the_world(&mut self, missed: &Missed) {
-        let now_us = pai_bus::monotonic_us();
+        let now_us = self.bus.now().monotonic_us;
         if let Err(error) = self.missed.publish_json(now_us, missed) {
             (self.note)(format!("{} not said: {error}", Missed::TOPIC));
         }
@@ -5523,6 +5523,56 @@ mod tests {
             looks(&mut act);
         }
         assert!(told().is_empty(), "once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// On a scene's clock it is told by that one: the computer's runs ahead of it in a scene, and the bus gives nobody a message that is still to come.
+    #[test]
+    fn a_world_begun_anew_is_told_on_the_scenes_clock() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-sc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let scene_us = || pai_bus::monotonic_us() - 25_000_000;
+        let bus = Bus::new(&root).unwrap();
+        let bus = bus
+            .clocks(|| 1_800_000_000_000, scene_us)
+            .boot_id(Some("a-scene"));
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        assert!(act.stamp_on_scene_clock());
+        let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+        let says = |topic: &str, declared, by: &str, body: Value| {
+            let mut says = bus.publisher_declared(topic, &declared, by).unwrap();
+            assert!(says.stamp_monotonic_clock());
+            says.publish_json(scene_us(), &body).unwrap();
+            says
+        };
+        let world = || {
+            let state = json!({"happened": {"forgot_us": 5, "entries": []}});
+            says(
+                "world/state",
+                pai_msgs::WorldState::declaration(),
+                "lamp_world",
+                state,
+            )
+        };
+        let gone = world();
+        act.poll(scene_us());
+        drop(gone);
+        let end = json!({"id": "s-1", "kind": "move", "what": "bob", "status": "done", "at_us": 1, "took_ms": 9});
+        let _body = says(ActProgress::TOPIC, ActProgress::declaration(), "body", end);
+        act.poll(scene_us());
+        let from_us = scene_us();
+        let _world = world();
+        act.poll(scene_us());
+        let told = missed
+            .recv(Duration::from_millis(200))
+            .unwrap()
+            .expect("told");
+        assert!(
+            !told.expired && told.header.at_us >= from_us,
+            "{:?}",
+            told.header
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
