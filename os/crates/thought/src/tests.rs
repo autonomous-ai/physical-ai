@@ -3923,6 +3923,42 @@ async fn a_question_that_failed_is_asked_again_without_another_thought() {
     assert_eq!((asks.last(), began), (Some(&3), Some(75)));
 }
 
+/// All that's on offer waits for a fact of the world: while none of these is so, nothing is asked, thought or no thought. Somebody leans in: it's asked at once, with a thought still under way, and once.
+#[tokio::test]
+async fn a_fact_a_skill_waits_for_asks_by_itself_and_without_one_nothing_is_asked() {
+    const S: u64 = 1_000_000;
+    let (picks, may, mut stream) = Slow::stream(&[]);
+    let mut posture = skill("posture", "Says how to sit easier.", &["leaning_in"], false);
+    posture.seen = vec![("leaning_in".into(), "signals.desk.state".into())];
+    stream.may_pick(&[posture], None);
+    let sits = |state: &str, minutes: u64| {
+        let world = json!({"signals": {"desk": {"state": state, "since_us": 60 * S,
+            "sitting_since_us": 60 * S}}, "here": {"someone": true, "since_us": minutes * 60 * S}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    may.add_permits(3);
+    for n in 0..8 {
+        let view = sits(["at_desk", "head_down"][n as usize % 2], n);
+        let _ = picked(&mut stream, (3_600 + 60 * n) * S, &view, Fresh::default()).await;
+    }
+    assert_eq!(may.available_permits(), 0, "thoughts came whole");
+    assert_eq!(picks.asked(), Vec::<String>::new());
+    for at_s in [4_081, 4_082, 4_083] {
+        let _ = picked(
+            &mut stream,
+            at_s * S,
+            &sits("leaning_in", 8),
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(picks.asked().len(), 1, "{at_s}");
+    }
+}
+
 /// Whether a skill fits is asked when what it is told has changed, and never again while it hasn't: no
 /// clock is behind it. It hears each skill's own sentence and the person's page.
 #[tokio::test]

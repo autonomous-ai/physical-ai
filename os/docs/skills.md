@@ -230,7 +230,7 @@ a second question.
   before, without the others, is `stand-up-alone` there.
 - **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by
   `signals.desk.posture.region` in `world/state`,
-  which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about. Stuffy air's
+  which says the kind's name, and leaning in by `signals.desk.state`, which the eyes tell from the face alone. Without that reading only leaning in is left, and while nobody leans in Posture isn't asked about. Stuffy air's
   two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place. A skill of one kind has its fact in the same way: Not feeling well by
   `self.condition`, Light out by `self.light_for`. A kind offered so is
   told so in the skill question, as a met number is: `Now: air.feel says stuffy (met).` (`fits::seen_now`).
