@@ -1,0 +1,10 @@
+47d4ee1c53, ring_moves.py, 30 Dec 9:00 to 19:00; world/state cut to the states and the parts it reads
+
+555 min with the ring's and the eyes' word · 41 min without one of them · 0 lines not read
+| the ring | by daylight | in the dark |
+|---|---:|---:|
+| stands still | 74 % | 0 % |
+| moves: a sign over it | 23 % | 0 % |
+| moves: the lamp's own, with a feeling | 2 % | 0 % |
+| moves: the mood's, or a pattern | 1 % | 0 % |
+moves by daylight: 26 % · **the condition should hold only where it's dark**
