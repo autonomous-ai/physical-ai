@@ -408,14 +408,11 @@ pub(crate) fn waits(
     use pai_msgs::SaidTo;
     // As `aloud::same_words` has them: each language writes its own.
     let is_question = |words: &str| words.trim_end().ends_with(['?', '？', '؟']);
-    if let Some(own) = so_far {
-        return is_question(own).then(|| Waits {
-            said: own.to_owned(),
-            ago_s: None,
-            to: None,
-        });
-    }
-    let list = &world.happened.as_ref()?.entries;
+    let list = world
+        .happened
+        .as_ref()
+        .map(|happened| &happened.entries[..]);
+    let list = list.unwrap_or_default();
     // The last word on a line may stand in an entry of its own.
     let nobodys = |of: &Option<String>| {
         let said_to = list.iter().rev().filter(|one| one.r#ref == *of);
@@ -424,6 +421,34 @@ pub(crate) fn waits(
             .next()
             .is_some_and(|to| matches!(to, SaidTo::Own | SaidTo::Nobody))
     };
+    if let Some(own) = so_far {
+        if is_question(own) {
+            return Some(Waits {
+                said: own.to_owned(),
+                ago_s: None,
+                to: None,
+            });
+        }
+        // In an open talk its words just said are an answer too, a long one of a story as well: the line behind them goes on
+        // with it as often as not (the second line into its own story: 9 of 20 taken, #13321). What it answers is the newest
+        // words of somebody in the list.
+        if !world.state.conversation_open {
+            return None;
+        }
+        let heard = (list.iter().rev())
+            .filter(|entry| entry.r#ref.as_ref() != Some(&line.line) && !nobodys(&entry.r#ref))
+            .find_map(|entry| entry.heard.as_ref().filter(|heard| heard.words.is_some()))?;
+        let voice = heard.sound.and_then(|sound| sound.voice);
+        return Some(Waits {
+            said: own.to_owned(),
+            ago_s: None,
+            to: Some((
+                who_said(heard.said_by(), voice, world),
+                heard.words.clone()?,
+            )),
+        });
+    }
+    world.happened.as_ref()?;
     let before = || list.iter().rev().filter(|entry| entry.at_us <= over_us);
     let (asked_us, said) = before().find_map(|entry| Some((entry.at_us, entry.said.as_ref()?)))?;
     // Somebody's words that are neither the lamp's own nor this very line.
@@ -1882,6 +1907,52 @@ mod tests {
                 let told = is_open && open.is_some();
                 assert_eq!(to, told.then(|| (Who::Somebody, "My cat died.".into())));
             }
+        }
+    }
+
+    /// Its words only just said, before the list has them: in an open talk a story it tells is waited on as an answer to the newest
+    /// words of somebody, so the line behind it is asked about as going on with the talk (#13321). Once the talk is over, or with
+    /// nobody's words in the list, only a question is.
+    #[test]
+    fn its_story_just_told_is_gone_on_with_while_the_talk_is_open() {
+        let heard = |at: u64, id: &str, words: &str| {
+            serde_json::json!({"kind":"heard", "at_us":at*S, "since_us":(at-1)*S, "ref":id,
+                "heard":{"faced":false, "words":words, "called":{"open":true, "why":"name"}}})
+        };
+        let story = "Owls can turn their heads almost all the way round. They hunt at night.";
+        for (entries, open, to) in [
+            (
+                serde_json::json!([heard(80, "l-0", "Tell me about owls.")]),
+                true,
+                Some("Tell me about owls."),
+            ),
+            (
+                serde_json::json!([
+                    heard(70, "l-0", "Hi."),
+                    heard(80, "l-2", "Tell me about owls.")
+                ]),
+                true,
+                Some("Tell me about owls."),
+            ),
+            (
+                serde_json::json!([heard(80, "l-0", "Tell me about owls.")]),
+                false,
+                None,
+            ),
+            (serde_json::json!([]), true, None),
+        ] {
+            let mut world = world(look(1), entries);
+            world.state.conversation_open = open;
+            let waits = waits(&line(None), 102 * S, &world, Some(story));
+            assert_eq!(
+                waits.as_ref().map(|waits| waits.said.as_str()),
+                to.map(|_| story),
+                "{world:?}"
+            );
+            assert_eq!(
+                waits.and_then(|waits| waits.to),
+                to.map(|words| (Who::Somebody, words.into()))
+            );
         }
     }
 
