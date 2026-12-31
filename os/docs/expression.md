@@ -296,7 +296,7 @@ under it, as deep as ever.
 - Each light it asks of the ring (`glow.rs`) is said in the journal once, never for its renewals and at most once in
   2 s: `pai-expression: the feeling's light: happy, warm at 4, warmth 1.00: shown`, or `held under the lamp's light
   (light-theirs or its own)` (or another's) where the world last said that light is on the ring. A new ask within the
-  2 s is counted in the next line (`glow::tests::each_glow_ask_is_said_once_shown_or_held_under_anothers_light`).
+  2 s is counted in the next line, and a skipped ask may be printed again when it renews (`glow::tests::each_glow_ask_is_said_once_shown_or_held_under_anothers_light`).
 - The sizes stay inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet
   looked at on a lamp: that is the lamp check for this piece.
 
