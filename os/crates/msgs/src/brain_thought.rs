@@ -563,9 +563,15 @@ pub struct MindState {
     /// eyes are shut and asleep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near: Option<NearBy>,
+    /// What its looks have found that no thought has taken yet, the oldest first, at most [`MindState::FOUND_MOST`] (0.583): what is gathered for the next
+    /// thought the talk knows already. It goes as `saw` does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found: Vec<MindNotice>,
 }
 
 impl MindState {
+    /// As many finds as a thought is told of at once.
+    pub const FOUND_MOST: usize = 12;
     pub const TYPE: &str = "pai_msgs/MindState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/state";
@@ -616,6 +622,7 @@ impl MindState {
             chose: Vec::new(),
             withheld: None,
             near: None,
+            found: Vec::new(),
         }
     }
 
@@ -633,6 +640,9 @@ impl MindState {
         for reason in &self.chose {
             check_id("chose.step", &reason.step)?;
         }
+        if self.found.len() > Self::FOUND_MOST {
+            return invalid("found has more than a thought is told of at once".into());
+        }
         let one = [
             ("aware", &self.aware),
             ("saw", &self.saw),
@@ -640,7 +650,8 @@ impl MindState {
         ];
         let one = one.map(|(what, notice)| (what, notice.as_ref()));
         let reasons = self.chose.iter().map(|why| ("chose", Some(&why.notice)));
-        for (what, notice) in one.into_iter().chain(reasons) {
+        let found = self.found.iter().map(|find| ("found", Some(find)));
+        for (what, notice) in one.into_iter().chain(reasons).chain(found) {
             if let Some(notice) = notice {
                 if notice.at_us == 0 || notice.at_us > self.at_us {
                     return invalid(format!("{what} is at 0 or after at_us"));

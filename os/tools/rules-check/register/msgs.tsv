@@ -32,6 +32,7 @@ msgs/brain_lamps.rs LAMPS_TEXT_MOST	safety	the link's bound on a text, checked a
 msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
 msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
+msgs/brain_thought.rs MindState::FOUND_MOST	plumbing	the most entries of a list in a message, as many as a thought is told at once; the newest are kept
 msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_thought.rs MindState::WHYS	plumbing	the contract's codes for what keeps the mind from thinking
 msgs/brain_thought.rs TalkState::EVERY	plumbing	how often the topic is said

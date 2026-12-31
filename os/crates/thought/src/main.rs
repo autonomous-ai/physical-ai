@@ -1942,6 +1942,7 @@ fn run(args: Args) -> Result<(), String> {
                 () => {
                     let noticed = pai_thought::back::Noticed {
                         near: describer.near(),
+                        found: stream.finds_waiting(&view),
                         ..stream.noticed()
                     };
                     if let Some(state) =

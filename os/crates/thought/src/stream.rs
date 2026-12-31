@@ -3612,7 +3612,30 @@ impl Stream {
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
             near: None,
+            found: Vec::new(),
         }
+    }
+
+    /// What its looks have found that no thought has taken yet, the newest of it, the oldest first: the talk is told of a cup that is gone though the thinking takes it in with the next thought (the PM on #13331, 31 December).
+    /// None by a picture from before a forget that the world knows of, whether that has reached this list yet or not (Stage there).
+    pub fn finds_waiting(&self, view: &View) -> Vec<pai_msgs::MindNotice> {
+        let forgot_us = view.forgot_us();
+        let mut found: Vec<_> = (self.untold())
+            .filter(|past| past.at_us > forgot_us)
+            .filter_map(|past| match &past.what {
+                What::Looked(what) => Some((past.at_us, quoted(what))),
+                _ => None,
+            })
+            .filter(|(_, what)| !what.trim().is_empty())
+            .map(|(at_us, what)| pai_msgs::MindNotice {
+                at_us,
+                // Of one too long `pai-world` would take none of what the mind says.
+                what: pai_msgs::cut_whole_chars(&what, pai_msgs::ThoughtStep::TEXT_MOST).to_owned(),
+                forgot_us: Some(forgot_us),
+            })
+            .collect();
+        keep_newest(&mut found, pai_msgs::MindState::FOUND_MOST);
+        found
     }
 
     /// What has happened that no whole thought was told.

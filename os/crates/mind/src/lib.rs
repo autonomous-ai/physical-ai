@@ -1831,16 +1831,22 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
     let aware = mind.aware.as_ref().filter(kept);
     let saw = mind.saw.as_ref().filter(kept);
     let people = mind.people.as_ref().filter(kept);
-    if aware.is_none() && saw.is_none() && people.is_none() {
+    let found: Vec<_> = (mind.found.iter().filter(kept))
+        .map(|find| format!("\n- {}, {}", since(find.at_us), find.what.trim()))
+        .collect();
+    if aware.is_none() && saw.is_none() && people.is_none() && found.is_empty() {
         return None;
     }
-    let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
+    // With finds told below it is no longer so that its eyes had nothing.
+    let nothing = found.is_empty().then(|| SEES_NOTHING.to_owned());
+    let sees = saw.map(|saw| {
         format!(
             "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),
             saw.what.trim()
         )
     });
+    let sees = sees.or(nothing);
     let aware = aware.map(|aware| format!("{}: {}", since(aware.at_us), aware.what.trim()));
     let people = people.map(|people| {
         let how = people.what.trim();
@@ -1849,9 +1855,17 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
             since(people.at_us)
         )
     });
-    let told: Vec<String> = aware.into_iter().chain(people).chain([sees]).collect();
-    Some(told.join("\n"))
+    let told: Vec<String> = aware.into_iter().chain(people).chain(sees).collect();
+    let mut told = told.join("\n");
+    if !found.is_empty() {
+        told.push_str(FOUND);
+        told.extend(found);
+    }
+    Some(told)
 }
+
+/// Before what its looks have found and no thought has taken in yet, in [`awareness`]: twelve short lines at most, and never cut.
+const FOUND: &str = "\nWhat your quick looks have found since, the newest last:";
 
 /// What the thinking last said of itself, in the world view; none before `pai-world` has it.
 fn mind_in(world: &Value) -> Option<pai_msgs::MindState> {
@@ -1939,6 +1953,7 @@ pub fn aware_note(aware: &str) -> String {
         "\n\nWhat you are aware of, from your own stream of thought (yours, not the person's):\n",
     );
     let aware = aware.trim();
+    let (aware, found) = aware.split_at(aware.find(FOUND).unwrap_or(aware.len()));
     match aware.char_indices().nth(MOST_AWARE_CHARS) {
         Some((end, _)) => {
             text.push_str(&aware[..end]);
@@ -1946,6 +1961,7 @@ pub fn aware_note(aware: &str) -> String {
         }
         None => text.push_str(aware),
     }
+    text.push_str(found);
     text
 }
 

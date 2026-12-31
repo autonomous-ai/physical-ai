@@ -5876,6 +5876,31 @@ flowers on the desk.";
     assert!(aware_note("short").ends_with(":\nshort"));
 }
 
+/// What its quick looks have found since, no thought has taken in yet: the talk is told each with its time, the newest last, whatever else is cut, and nothing of before a forget. With them it isn't told that its eyes had nothing.
+#[test]
+fn what_its_quick_looks_have_found_is_told_before_a_thought_has_it() {
+    let find =
+        |at_s: u64, what: &str| json!({"at_us": at_s * 1_000_000, "what": what, "forgot_us": 7});
+    let told = |saw: Option<Value>, forgot_us: u64| {
+        let mut mind = json!({"at_us": 100_000_000, "thinking": true, "since_us": 1,
+            "found": [find(40, "gone, the red cup"), find(90, "new, a grey box")]});
+        if let Some(saw) = saw {
+            mind["saw"] = saw;
+        }
+        let mind: pai_msgs::MindState = serde_json::from_value(mind).unwrap();
+        mind.check().unwrap();
+        awareness(&mind, 100_000_000, forgot_us)
+    };
+    let found = "What your quick looks have found since, the newest last:\n- 1 min ago, gone, the red cup\n- 10 s ago, new, a grey box";
+    assert_eq!(told(None, 7).as_deref().map(str::trim), Some(found));
+    assert_eq!(told(None, 8), None);
+    let desk = find(30, &"A desk. ".repeat(60).trim());
+    let mut note = told(Some(desk), 7).unwrap();
+    note.insert_str(0, &"It is quiet. ".repeat(30));
+    let note = aware_note(&note);
+    assert!(note.ends_with(&format!(" (cut)\n{found}")), "{note}");
+}
+
 /// An act goes to `pai-act` by the name the model called, whatever it is: which acts there are is
 /// `pai-act`'s to say (contract 0.197).
 #[tokio::test]

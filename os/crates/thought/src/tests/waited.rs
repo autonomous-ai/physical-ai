@@ -2103,6 +2103,72 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
     assert_eq!(stream.take_news().get("event"), Some(&1));
 }
 
+/// What a look has found waits for the next thought, and the talk is told of it meanwhile, by `mind/state`: the newest twelve, each with its time. Once a thought was told, they are in what it saw.
+#[tokio::test]
+async fn what_waits_for_the_next_thought_the_talk_knows_already() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let after = |forgot_s: u64| {
+        let mut view = plain();
+        view.knows_us = forgot_s * 1_000_000;
+        view.world["happened"] = json!({"forgot_us": view.knows_us});
+        view
+    };
+    let waiting = |stream: &Stream| {
+        let found = stream.finds_waiting(&after(5));
+        assert!(found.iter().all(|find| find.forgot_us == Some(5_000_000)));
+        let found = found.into_iter();
+        found
+            .map(|find| (find.at_us / 1_000_000, find.what))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(waiting(&stream), []);
+    for (n, what) in ["gone, the red cup", "new, a grey \"box\""]
+        .iter()
+        .enumerate()
+    {
+        let at_s = 60 + 10 * n as u64;
+        let fresh = finds(what, at_s);
+        let began = thoughts_in(&mut stream, &model, (at_s, 5), &plain(), false, fresh).await;
+        assert_eq!(began, 0);
+    }
+    let found = waiting(&stream);
+    assert_eq!(
+        found.iter().map(|(at_s, _)| *at_s).collect::<Vec<_>>(),
+        [60, 70]
+    );
+    assert!(found[0].1.contains("gone, the red cup") && found[1].1.contains("a grey 'box'"));
+    // Of before a forget it tells none, though its own list hasn't heard of that yet.
+    let left = stream.finds_waiting(&after(65));
+    assert!(left.len() == 1 && left[0].what.contains("a grey 'box'"));
+    let began = thoughts_in(&mut stream, &model, (90, 5), &plain(), false, a_bang()).await;
+    assert!(began == 1 && model.asked().pop().unwrap().words.contains("the red cup"));
+    assert_eq!(waiting(&stream), []);
+    // A long one in a language of many bytes, and more than it may tell: the state stays one that the world takes.
+    for n in 0..11_u64 {
+        let what = format!(
+            "mới, {n} {}",
+            "một chiếc hộp màu đỏ ở cạnh bàn phím ".repeat(20)
+        );
+        let fresh = finds(&what, 200 + 10 * n);
+        thoughts_in(
+            &mut stream,
+            &model,
+            (200 + 10 * n, 2),
+            &plain(),
+            false,
+            fresh,
+        )
+        .await;
+    }
+    let found = stream.finds_waiting(&plain());
+    assert_eq!(found.len(), 11);
+    let mut state = pai_msgs::MindState::gone(900_000_000);
+    (state.thinking, state.why, state.found) = (true, None, found);
+    state.check().unwrap();
+    state.found = vec![state.found[0].clone(); pai_msgs::MindState::FOUND_MOST + 1];
+    assert!(state.check().is_err());
+}
+
 /// What others say to each other while nobody is at the lamp, and what happens in the room: as much as one thought is told whole begins one, and none of it is let go.
 #[tokio::test]
 async fn alone_it_takes_in_what_has_gathered_before_any_of_it_is_let_go() {
