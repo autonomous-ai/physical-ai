@@ -1,0 +1,138 @@
+around the turns, 17:00
+
+
+**around 2220.5 s**
+
+- -41.5 today: looked
+- -13.1 today: looked
+- -8.5 in view: p21
+- -8.0 event face_came
+- -8.0 event near
+- -5.1 event face_gone
+- -4.1 today: a place
+- -3.8 in view: nobody
+- -2.2 in view: p21 turned
+- -2.2 new: turned
+- -2.0 in view: nobody
+- -1.9 in view: p21
+- -0.1 in view: p22 turned p21
+- -0.1 today: turned
+- +0.2 in view: p21
+- +5.4 in view: nobody
+- +6.0 today: a place
+- +16.1 today: a place
+- +28.9 new: their call
+- +29.8 event room_quiet
+- +29.9 today: their talk
+- +31.9 new: looked
+- +32.9 today: looked
+- +35.6 event room_busy
+- +35.8 in view: p21 turned
+- +35.9 today: looked
+- +36.2 in view: p21
+- +37.5 in view: nobody
+- +38.6 event hand_on
+- +38.6 new: own
+- +38.9 today: a place
+- +39.1 event hand_off
+- +46.8 today: a place
+- +58.2 today: looked
+- +68.0 today: looked
+- +79.0 today: looked
+- +87.9 today: a place
+- +97.5 event face_gone
+- +99.8 today: looked
+
+**around 3104 s**
+
+- -32.8 event sudden_sound
+- -26.0 in view: p27 turned
+- -26.0 event arrived
+- -26.0 event face_came
+- -26.0 event facing
+- -25.9 today: event sudden_sound arrived
+- -25.9 new: event sudden_sound arrived
+- -25.7 event near
+- -25.6 in view: p27
+- -25.1 event facing_away
+- -23.7 in view: nobody
+- -23.5 in view: p27 turned
+- -23.0 event facing
+- -22.6 in view: nobody
+- -22.4 in view: p27 turned
+- -21.8 event faced_line
+- -21.8 in view: nobody
+- -21.7 in view: p27
+- -21.2 event facing_away
+- -18.9 in view: p28 p27
+- -18.4 event face_came
+- -18.4 event near
+- -18.4 today: event joined
+- -18.4 new: event joined
+- -18.2 in view: p27
+- -18.1 event conversation
+- -15.1 today: a place
+- -13.9 in view: p27 turned
+- -13.3 event facing
+- -12.6 in view: p27
+- -12.1 event facing_away
+- -11.0 event faced_line
+- -10.7 in view: p27 turned
+- -10.3 in view: p27
+- -4.8 today: a place
+- -4.3 in view: p28 turned p27
+- -4.3 new: turned
+- -3.8 event facing
+- -3.6 in view: p27
+- -0.6 event faced_line
+- -0.1 today: turned
+- -0.1 in view: p28 turned p27
+- +0.2 in view: p27
+- +5.3 today: a place
+- +7.8 event faced_line
+- +8.4 event conversation_over
+- +15.6 today: a place
+- +17.4 in view: p27 turned
+- +17.9 event facing
+- +18.1 in view: p27
+- +18.4 in view: p27 turned
+- +18.9 in view: nobody
+- +19.2 in view: p27 turned
+- +19.8 in view: p27
+- +20.3 event facing_away
+- +21.9 in view: p27 turned
+- +21.9 in view: nobody
+- +22.1 in view: p28
+- +22.4 in view: p27
+- +23.1 in view: p27 turned
+- +23.4 in view: p27
+- +23.6 in view: p27 turned
+- +23.9 in view: p27
+- +24.7 event faced_line
+- +29.4 today: a place
+- +30.1 in view: p27 turned
+- +30.5 in view: p27
+- +33.7 in view: nobody
+- +35.3 in view: p27 turned
+- +35.8 event facing
+- +37.1 in view: p27
+- +37.6 event facing_away
+- +37.8 in view: nobody
+- +39.0 in view: p27
+- +39.3 in view: nobody
+- +39.4 in view: p27
+- +40.2 in view: p28 p27
+- +40.4 in view: p27
+- +40.6 in view: p28 p27
+- +40.7 in view: p27
+- +47.0 today: a place
+- +48.1 in view: nobody
+- +58.6 today: a place
+- +82.8 event laughed
+- +82.8 today: event laughed
+- +82.8 new: event conversation_over laughed
+- +85.8 today: looked
+- +85.8 new: looked
+- +89.1 new: looked
+- +92.8 today: looked
+- +95.8 today: looked

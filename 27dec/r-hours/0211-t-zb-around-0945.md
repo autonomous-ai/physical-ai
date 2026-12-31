@@ -1,0 +1,204 @@
+around the turn, 9:45
+
+
+**around 3095.4 s**
+
+- -42.1 new: looked
+- -41.7 today: looked
+- -40.5 in view: p4
+- -40.0 in view: p4 turned
+- -40.0 event arrived
+- -40.0 event face_came
+- -40.0 event facing
+- -39.1 new: event arrived
+- -38.7 today: event arrived
+- -38.2 in view: nobody
+- -37.9 in view: p5 p4 p6
+- -37.7 in view: p5 p6 p4
+- -37.6 in view: p5 p4 p6
+- -37.4 in view: p5 p6 p4
+- -37.3 event face_came
+- -37.3 event face_came
+- -37.3 event facing_away
+- -37.3 event near
+- -36.5 in view: p5 p6
+- -36.1 new: event joined
+- -36.0 in view: p5 p4 p6
+- -35.7 today: event joined
+- -35.4 in view: p5 turned p6
+- -34.8 event facing
+- -34.8 event moved_back
+- -34.6 in view: p5 turned p4 turned p6
+- -34.4 in view: p5 turned p6
+- -34.1 in view: nobody
+- -33.2 in view: p7 turned p4
+- -33.1 new: turned
+- -33.0 in view: nobody
+- -32.7 in view: p5 turned p4 turned
+- -32.7 today: looked
+- -32.5 in view: p5 turned p4
+- -32.2 event near
+- -32.2 in view: p5 p4
+- -31.8 in view: p5 p4 p7
+- -31.7 event facing_away
+- -31.5 in view: p4 p7
+- -31.4 in view: p5 turned p4
+- -30.9 in view: p5 p4
+- -30.4 in view: p5
+- -30.1 in view: p5 p4 turned
+- -29.7 in view: p5 turned p4 turned
+- -29.6 event facing
+- -29.2 event facing
+- -29.2 event near
+- -28.2 in view: nobody
+- -27.9 in view: p7 turned p8 turned
+- -27.6 in view: p4 turned
+- -27.4 in view: p7 turned
+- -26.9 event face_came
+- -26.9 event facing
+- -26.9 event near
+- -26.7 in view: p7 turned p4
+- -26.3 in view: p7 p4 p5
+- -26.2 event facing_away
+- -26.2 event moved_back
+- -25.8 event facing_away
+- -25.8 event facing_away
+- -25.8 event moved_back
+- -25.2 event moved_back
+- -24.9 in view: p7 p5
+- -24.5 in view: p7 p4 p5 turned
+- -24.5 new: turned again
+- -24.0 event facing
+- -24.0 in view: p7 p5 turned
+- -23.7 in view: p7 p5 turned p4
+- -23.4 in view: p7 p5 p4
+- -22.9 event facing_away
+- -22.1 in view: p7 p5 turned p4
+- -21.6 event facing
+- -20.7 in view: p7 p4
+- -20.2 event near
+- -19.6 in view: nobody
+- -19.5 in view: p7 p4
+- -18.9 in view: nobody
+- -18.1 in view: p9 turned p10
+- -17.8 in view: p7 turned p4
+- -17.5 in view: p7 p4
+- -14.9 in view: p7 turned p4
+- -14.4 event facing
+- -14.3 in view: p7 turned
+- -13.1 today: a place
+- -12.8 event faced_line
+- -12.5 in view: nobody
+- -12.1 in view: p7
+- -11.9 in view: nobody
+- -11.6 in view: p7 turned
+- -11.5 today: let go before
+- -11.4 in view: p4 turned
+- -11.3 event room_busy
+- -10.9 event facing
+- -9.5 in view: p11 p4 turned
+- -9.1 in view: p4
+- -8.8 in view: p7 turned p4
+- -8.6 event facing_away
+- -8.2 in view: nobody
+- -8.0 in view: p7 turned p4
+- -7.7 in view: p7 p4
+- -7.4 in view: p7 turned p4
+- -7.0 in view: nobody
+- -6.7 in view: p7
+- -6.3 in view: p7 p4
+- -6.2 event facing_away
+- -6.1 in view: p7 p11 p4
+- -5.9 in view: p7 turned p11 p4
+- -5.8 event moved_back
+- -5.6 event face_came
+- -5.3 in view: p7 p11 p4
+- -3.4 in view: p7 turned p12 p4
+- -3.3 in view: p5 p7 p4
+- -2.8 event facing_away
+- -0.8 in view: p5 turned p7 p4
+- -0.4 in view: nobody
+- -0.0 in view: p13 turned p14 p5
+- +0.0 today: turned
+- +0.5 event face_came
+- +0.5 event face_came
+- +0.5 event facing
+- +0.6 in view: p4 p5
+- +0.8 in view: p7 turned p4 p5
+- +1.0 in view: p7 p4
+- +1.3 event near
+- +2.1 in view: p7 turned p4
+- +2.6 event facing
+- +3.4 event faced_line
+- +4.2 in view: p7 p4 turned
+- +4.6 in view: nobody
+- +5.1 in view: p7 turned p4 turned
+- +5.6 in view: p7 turned p4
+- +5.9 in view: nobody
+- +6.3 in view: p7 turned
+- +6.6 in view: p7 turned p15 p5 turned
+- +6.9 in view: p7 turned p4 p5 turned
+- +7.0 event hand_on
+- +7.1 event facing
+- +7.4 in view: p7 p4 p5 turned
+- +7.9 event facing_away
+- +8.1 in view: p7 p4 p5
+- +8.4 in view: p7 p5 p4
+- +8.6 event facing_away
+- +9.0 event hand_off
+- +9.5 in view: p7 p4
+- +9.8 in view: nobody
+- +10.0 in view: p7 turned
+- +10.3 in view: p7
+- +10.5 in view: nobody
+- +13.1 event faced_line
+- +13.3 today: looked
+- +15.1 in view: p7 turned
+- +15.6 event facing
+- +15.6 event moved_back
+- +15.6 in view: p4 turned
+- +16.1 event facing
+- +16.3 in view: nobody
+- +16.7 in view: p7 turned
+- +17.2 event near
+- +17.3 in view: p7 turned p4 p16
+- +17.6 in view: p7 turned p4 p16 turned
+- +17.8 event face_came
+- +17.8 event facing_away
+- +17.8 in view: p7 p4 p16
+- +18.3 event facing_away
+- +19.2 in view: nobody
+- +25.9 event face_gone
+- +28.8 event faced_line
+- +30.4 today: a place
+- +32.8 in view: p7 turned
+- +33.3 event facing
+- +33.3 in view: nobody
+- +33.8 in view: p17 p18
+- +34.0 in view: p17
+- +34.3 in view: p17 p18 p7
+- +34.3 event face_came
+- +34.3 event near
+- +34.8 event face_came
+- +34.8 event facing_away
+- +34.8 event moved_back
+- +35.3 in view: p17 p18 p7 turned
+- +35.7 in view: p17 p18 p7
+- +36.0 in view: p17 p18 p19
+- +36.5 event face_came
+- +36.9 in view: p17 p5 p18
+- +37.2 in view: nobody
+- +38.0 event faced_line
+- +38.5 in view: p7
+- +38.9 in view: nobody
+- +40.5 today: a place
+- +50.6 today: a place
+- +56.6 event face_gone
+- +60.6 event face_gone
+- +79.2 event face_gone
+- +79.2 event face_gone
+- +97.2 event face_gone
+- +97.2 event face_gone
+- +97.2 event face_gone
+- +97.2 new: gathered
+- +98.9 event face_gone
