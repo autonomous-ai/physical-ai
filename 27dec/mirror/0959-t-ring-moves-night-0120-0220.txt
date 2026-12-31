@@ -1,0 +1,11 @@
+139c2d79fc, ring_moves.py, 31 Dec 1:20 to 2:20
+
+60 min with the ring's and the eyes' word · 0 min without one of them · 2 lines not read
+| the ring | by daylight | in the dark |
+|---|---:|---:|
+| stands still | 4 % | 0 % |
+| moves: a sign over it | 19 % | 0 % |
+| moves: the lamp's own, with a feeling | 0 % | 0 % |
+| moves: the mood's, or a pattern | 76 % | 0 % |
+moves by daylight: 96 % · **the condition should hold only where it's dark**
+moves untold: 0.0 minutes an hour, over 60 min · **leave it**
