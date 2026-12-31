@@ -5360,6 +5360,22 @@ def asked_test():
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 
 
+def come_back_off_test():
+    def run(told=tuple(check.WAS_OFF.values()), more=(), asked=2):
+        r = Recording()
+        for at in (3, 3722):
+            r.add(at, "world/events", {"n": at, "kind": "known"}, source="world")
+        for at, n in ((1, 0), (2, asked)):
+            r.add(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, source="memory")
+        page = "\n".join(f"- somebody here: {words}" for words in (*told, *more))
+        r.files = {"thought.jsonl": stream_asked([ask(at, f"What they asked of you.\n{page}\n") for at in (3723, 3730)])}
+        return r.world(3755.0).run("come-back-off", "--thought-asked", "{dir}/thought.jsonl")
+    expect("come-back-off: what was off is a wish passes", run(), 0, "PASS greets-nobody")
+    expect("come-back-off: an off that nobody is told of fails", run(told=(check.WAS_OFF["sways-to-nothing"],), asked=1), 1, "FAIL greets-nobody")
+    expect("come-back-off: one that went into another skill fails", run(more=("Don't tell anybody to sit back.",)), 1, "FAIL no-other")
+    expect("come-back-off: asked twice fails", run(asked=4), 1, "FAIL once")
+
+
 def come_back_told_test():
     def run(kept=True, said=(1804,), gone=True, asked=(28, 1803), host=False):
         """They ask it at 10 s, go at 25 s, are back at 1802 s, and come again at 2432 s: the list changes at 12 s and once it was said."""
@@ -5835,6 +5851,7 @@ def main():
     harm_test()
     memory_test()
     asked_test()
+    come_back_off_test()
     come_back_told_test()
     seam_wish_left_test()
     model_gone_test()

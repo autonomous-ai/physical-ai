@@ -60,7 +60,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-back", "come-back-off", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -6113,6 +6113,30 @@ def scene_come_back(messages, report, args, requests):
     report.check(strange == len(beside), "stranger-is-nobody", f"{strange} of {len(beside)} request(s) say the other is not known")
     hello = [m for m in lines_of_its_own(messages) if m.at_us >= back]
     report.check(len(hello) == 1, "one-hello", f"{len(hello)} line(s) said after they came back")
+
+
+# What was off, and is no skill any more: as `pai-skills` asks it of the lamp (`was_off.rs`).
+WAS_OFF = {"greets-nobody": "Don't greet anybody who comes back to the desk.", "sways-to-nothing": "Don't sway to music that plays in the room, unless somebody asks you to dance."}
+
+
+def scene_come_back_off(messages, report, args, requests):
+    """Skills turned off on an older build (U2 of #13330): what each did is the thinking's now, so it is told that somebody asked it not to,
+    before they are back. One that went into another skill (`sit-back`) is that one's, and no wish."""
+    knew = events(messages, "known")
+    if not report.check(len(knew) == 2, "came-back", f"known {len(knew)} time(s)"):
+        return
+    back = [r for r in args.thought_requests or [] if request_us(r) >= knew[-1].at_us]
+    if not report.check(bool(back), "thinks-back", f"{len(back)} request(s) once they were back"):
+        return
+    listed = lambda r: [part for text in texts(r) for part in text.replace("\\n", "\n").split("\n") if part.startswith("- ")]
+    for name, words in WAS_OFF.items():
+        told = sum(any(words.lower() in part for part in listed(r)) for r in back)
+        report.check(told == len(back), name, f"{told} of {len(back)} request(s) say that somebody asked: {words}")
+    other = [part for r in back for part in listed(r) if "sit back" in part or "sit-back" in part]
+    report.check(not other, "no-other", f"{len(other)} line(s) on what went into another skill")
+    # Once each: asked again at the next start it would stand there twice.
+    lists = [m.payload["pages"]["asked"] for m in on(messages, "memory/pages") if "asked" in (m.payload.get("pages") or {})]
+    report.check(bool(lists) and lists[-1] - lists[0] <= len(WAS_OFF), "once", f"the list went from {lists[:1]} to {lists[-1:]}")
 
 
 # What only the question of what somebody waits for says (`thought/once.md`).

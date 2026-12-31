@@ -326,6 +326,8 @@ SCENES = {
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
+    # The same with three skills their owner had turned off on 29751: two went into the thinking, one into another skill.
+    "come-back-off": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", off=("music-sway", "sit-back", "welcome-back"), run=COME_BACK),
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
@@ -866,6 +868,11 @@ def run(arguments):
     if spec.get("owner"):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
+    if spec.get("off"):
+        # As `pai-skills` keeps them, in its own folder (`kit_skills.rs`).
+        os.makedirs(os.path.join(folder, "skills-state"), mode=0o700)
+        with open(os.path.join(folder, "skills-state", "off"), "w") as out:
+            out.write("".join(f"{name}\n" for name in spec["off"]))
     skills = spec.get("skill") or ()
     for skill in (skills,) if isinstance(skills, str) else skills:
         # Put on as from the store, before the lamp's own are.
