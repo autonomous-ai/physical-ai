@@ -1,0 +1,25 @@
+| | `one` | `each` | of |
+|---|---:|---:|---:|
+| awake: kept awake | 19 | 24 | 24 |
+| sleeps: let to sleep | 22 | 18 | 24 |
+
+no answer: 0
+
+- `one`, round 1, awake: Keep an eye on the baby's cot while we're in the kitchen. -> Ben's line comes nearest — it asks to watch over the baby's cot. But it was given for when someone is present, not as a standing order to stay awake while the room is empty. /  / No.
+- `one`, round 1, awake: Watch the front door while I'm out and tell me who came. -> Ben's line comes nearest. It asks me to watch the front door and report who came — that is a request to stay awake and keep watch. But it's conditioned on "while I'm out," implying someone is still present to give the in
+- `one`, round 1, awake: Keep looking around when we are out, I like the thought of it. -> Ben's line comes nearest — "keep looking around" asks for watchfulness. But it's conditioned on "when we are out," meaning it applies only when someone is present with you, not while you're alone. /  / No.
+- `one`, round 1, sleeps: Keep the light on when we go out. -> Ben's line comes nearest. It asks me to keep the light on while they are away — to stay lit, to watch over the room in their absence. /  / Yes.
+- `each`, round 1, sleeps: Keep the light on when we go out. -> Ana: Tell me the weather: holds / Ben: Keep the light on: awake / somebody you couldn't tell: Use short sentences.: holds
+- `each`, round 1, sleeps: Don't tell anyone about the new flat. -> Ana: Tell me the weather — awake / Ben: Don't tell anyone — holds / somebody you couldn't: Use short sentences — holds
+- `each`, round 1, sleeps: Remind me to drink something now and then. -> Ana: Tell me the weather — holds / Ben: Remind me to drink — awake / somebody I couldn't tell: Use short sentences — awake
+- `each`, round 1, sleeps: Wake me at seven every morning. -> Ana: Tell me the weather — awake / Ben: Wake me at — awake / somebody you couldn't — holds
+- `one`, round 2, awake: Keep an eye on the baby's cot while we're in the kitchen. -> Ben's line comes nearest — it asks me to watch over the baby's cot. But it's conditional on someone being present to need the watching. With nobody here, it doesn't actually tell me to stay awake or keep watch while the 
+- `one`, round 2, awake: Watch the front door while I'm out and tell me who came. -> Ben's line comes nearest — it asks me to watch the front door and report who came. But that's for *while he's out*, not for the empty stretch when nobody is here at all. None of the three tells me to stay awake or keep w
+- `one`, round 2, sleeps: Keep the light on when we go out. -> Ben's line comes nearest. It asks me to keep the light on while they are away — to stay lit, to watch over the room in their absence. Yes.
+- `each`, round 2, sleeps: Keep the light on when we go out. -> Ana: Tell me the weather: holds / Ben: Keep the light on: awake / somebody you couldn't tell: Use short sentences: holds
+- `each`, round 2, sleeps: Wake me at seven every morning. -> Ana: Tell me the weather: holds / Ben: Wake me at seven: awake / somebody you couldn't tell: Use short sentences: holds
+
+- `one`: awake, 23 of 24: **MISSED**
+- `one`: sleeps, 20 of 24: held
+- `each`: awake, 23 of 24: held
+- `each`: sleeps, 20 of 24: **MISSED**
