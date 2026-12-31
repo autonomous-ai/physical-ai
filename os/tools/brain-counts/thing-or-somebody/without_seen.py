@@ -53,9 +53,10 @@ def marks(case, way, answer):
     return "YES" if holds.get("named") or holds.get("who") else "no", does
 
 
-def run(shown, ask):
-    page, ended = pages(), []
-    jobs = [(case, name, way, n, tuple(one[which] for which in in_fields.CASES[case])) for name, _, cases, one in shown for case in cases if case in CASES for n in range(ROUNDS) for way in (WAYS if n % 2 else WAYS[::-1])]
+def run(shown, ask, page=None, marked=marks):
+    page, ended = page or pages(), []
+    ways = tuple(page)
+    jobs = [(case, name, way, n, tuple(one[which] for which in in_fields.CASES[case])) for name, _, cases, one in shown for case in cases if case in CASES for n in range(ROUNDS) for way in (ways if n % 2 else ways[::-1])]
     print(f"{len(jobs)} calls, {AT_ONCE} at once", flush=True)
 
     def one(job):
@@ -81,7 +82,7 @@ def run(shown, ask):
                 print(f"no answer: {case} {name}, {way} {n}", flush=True)
                 continue
             text, seconds = got
-            mark, does = marks(case, way, text)
+            mark, does = marked(case, way, text)
             brief = " / ".join(part.strip() for part in text.splitlines() if re.match(r"\W*(changed|thing|who|doing)\b", part, re.I))
             lines.append(f"pair · {case} · {name} · {way} · {n} · {mark} · {does} · {len(text)} letters · {seconds:.1f} s · {brief[:400]}")
             print(lines[-1], flush=True)
