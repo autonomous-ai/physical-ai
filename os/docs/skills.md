@@ -84,9 +84,9 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 | how many faces are in view | the source, the world beside it |
 | a wake-up call is due | the source, the world beside it |
 | the desk, in a rest | the source, the world beside it |
-| the light a person set | the source, the world beside it |
+| the light a person set | the world; its source only while the world is silent |
 | why the body can't move | the source, the world beside it |
-| when somebody last asked for the most light | the source, the world beside it |
+| when somebody last asked for the most light | the world; its source only while the world is silent |
 | the owner's quiet hours | the source, the world beside it |
 | the language | the world (`me`); `setup/language` as long as it doesn't know it |
 | the voice, in a rest | the source, the world beside it |
