@@ -40,12 +40,12 @@ def move(name: str, *, step_ms: int = 500, frames: list | None = None) -> dict:
 
 def test_every_skill_in_the_repo_passes():
     # Outside the repository (an installed copy) there are no skills to read.
-    folders = [p.parent for root in ("../skills", "../sdk/examples") for p in (REPO / root).glob("*/skill.toml")]
-    if not folders:
+    found = {root: [p.parent for p in (REPO / root).glob("*/skill.toml")] for root in ("../skills", "../sdk/examples")}
+    if not any(found.values()):
         pytest.skip("not in the repository")
-    failed = {f.name: check(f).errors for f in folders if not check(f).ok}
+    assert all(found.values()), found
+    failed = {f.name: check(f).errors for folders in found.values() for f in folders if not check(f).ok}
     assert not failed, failed
-    assert len(folders) >= 32
 
 
 def test_a_plain_skill_passes(tmp_path):

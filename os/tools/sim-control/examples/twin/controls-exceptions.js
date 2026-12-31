@@ -12,6 +12,7 @@ export const COVERAGE_EXCEPTIONS = [
   { kind: 'op', name: 'pose', reason: `${YET} (lamp.pose takes a JPEG of the program's own; the virtual lamp has no NPU)` },
   { kind: 'op', name: 'service.read', reason: 'the virtual lamp has no service to read (needs a <service>-read grant and lamp-services)' },
   { kind: 'op', name: 'service.write', reason: 'the virtual lamp has no service to write (needs a <service>-write grant and lamp-services)' },
+  { kind: 'op', name: 'tool.call', reason: "for the robot's own agent alone, by the control socket: refused with no_grant for anyone else" },
   { kind: 'op', name: 'app.push', reason: `${YET} (lamp.pushApp needs an app package of the developer's own, a format 2 .tar; the try-it app ships none)` },
   { kind: 'op', name: 'app.list', reason: `${YET} (lamp.apps lists the pushed apps; none without app.push)` },
   { kind: 'op', name: 'app.remove', reason: `${YET} (lamp.removeApp takes off a pushed app; none without app.push)` },
