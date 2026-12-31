@@ -5760,3 +5760,35 @@ fn offline_a_near_call_stays_one_while_the_lamp_answers() {
     let settled = settled_of(&mut call, 105 * S + 50 * MS);
     assert_eq!(settled.called.why, Some(CalledWhy::Name));
 }
+
+/// A pause over the lamp's words that is no stop says why, with counts and flags and never the words; one that is a stop, or
+/// over nothing to stop, says nothing (k3#2 and k3#6 on the test lamp, 31 Dec: "Stop, stop." was a stop only at its end).
+#[test]
+fn a_pause_over_its_words_that_is_no_stop_says_why() {
+    let at = 102 * S;
+    let mut stop = over_its_words();
+    at_a_pause(&mut stop, "l-1", "Stop, stop.", at);
+    assert_eq!(stop.no_stop_at_a_pause(), None);
+    let mut more = over_its_words();
+    at_a_pause(&mut more, "l-1", "Stop the timer.", at);
+    let why = more.no_stop_at_a_pause().unwrap();
+    assert_eq!(
+        why,
+        "line l-1 paused with 3 words, no stop: not a stop or a wait alone (over its words true, over a move false, speaks anew false, since the name false)"
+    );
+    assert!(!why.contains("timer"));
+    assert_eq!(more.no_stop_at_a_pause(), None, "once");
+    let mut anew = over_its_words();
+    anew.voice(Voice::Listening, 100 * S + 400 * MS);
+    anew.voice(Voice::Speaking, 101 * S);
+    at_a_pause(&mut anew, "l-1", "Stop.", at);
+    assert!(
+        anew.no_stop_at_a_pause()
+            .unwrap()
+            .contains(": the lamp speaks anew (")
+    );
+    let mut still = Call::new();
+    begun(&mut still, "l-1", 100 * S);
+    at_a_pause(&mut still, "l-1", "Stop.", at);
+    assert_eq!(still.no_stop_at_a_pause(), None);
+}

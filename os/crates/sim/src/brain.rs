@@ -477,7 +477,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 29] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 30] = [
     (
         include_str!("../../mind/src/goes_on.md"),
         "Read in one go, is it one sentence that one person would say",
@@ -506,6 +506,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 29] = [
     (
         include_str!("../../mind/src/guest-wait.md"),
         "or when they are about to miss what they said they must not",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/guest-hello.md"),
+        "Would it be strange not to say this to the one who came, now",
         "no",
     ),
     (
@@ -1410,6 +1415,7 @@ pub(crate) fn say_answer(
     // Of its own time alone: a call that came in between isn't counted.
     let said_us = gives_way.its_time(now_us).saturating_sub(begun_us);
     let line = SaidLine {
+        withheld: None,
         ask: ask.map(str::to_owned),
         answers: (!remark).then(|| of.to_owned()),
         ..reply_line(of, words, request, !spoken)
@@ -1625,6 +1631,7 @@ fn tell_sound(
 /// request, the line `of` it answers, and `cut` when it was not spoken to its end.
 pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
+        withheld: None,
         private_read: false,
         text: words.to_owned(),
         by: LineBy::Lamp,

@@ -12,6 +12,7 @@
 use pai_act::Act;
 use pai_act::acts::{Library, Runner};
 use pai_bus::Bus;
+use pai_ipc::world_parts::{Me, Setting};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -182,6 +183,15 @@ fn recording(mut act: Act, asks: &Bus) -> Act {
     act
 }
 
+/// Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
+fn who_it_is(bus: &Bus) -> Option<Me> {
+    const BESIDE: &[Setting] = &[Setting::Language, Setting::Voice];
+    let log = |line: &str| eprintln!("pai-act: {line}");
+    Me::beside(bus, "act_me", pai_act::BUS_NAME, BESIDE, log)
+        .map_err(|error| log(&format!("who it is, by the world: {error}")))
+        .ok()
+}
+
 fn main() -> ExitCode {
     let mut said = std::env::args().skip(1).peekable();
     if said.next_if(|flag| flag == "--play-act").is_some() {
@@ -214,19 +224,19 @@ fn main() -> ExitCode {
             Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}"))).and_then(
                 |act| {
                     let well = pai_ipc::well::Well::on(&asks, pai_act::BUS_NAME)?;
-                    Ok((recording(act, &asks), now, well))
+                    Ok((recording(act, &asks), now, well, who_it_is(&bus)))
                 },
             )
         });
-        let (mut act, now, mut well) = match opened {
-            Ok((mut act, now, well)) => {
+        let (mut act, now, mut well, _me) = match opened {
+            Ok((mut act, now, well, me)) => {
                 if args.clock.is_some() {
                     act.stamp_on_scene_clock();
                 }
                 if let Some(library) = library(&args) {
                     act.library(library);
                 }
-                (act, now, well)
+                (act, now, well, me)
             }
             Err(error) => {
                 eprintln!("pai-act: the bus didn't open: {error}; again in 5 s");

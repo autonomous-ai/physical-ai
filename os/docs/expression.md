@@ -138,7 +138,8 @@ fresh joints and a quiet room. It starts 240 ms into that pause, rises to a
 offset through 650 ms, and returns to zero at 1.2 seconds. The start-to-start
 cooldown is four seconds; an energy level above 1
 shortens it to 3.75 down to 3 s at level 5, never longer than the catalogue's
-(`pai_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The shape changes only head pitch and has no light
+(`pai_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The level is read from `character/energy`; for one
+build it is held beside `me` of the world (`pai_ipc::world_parts`), and the journal says whether the two are the same. The shape changes only head pitch and has no light
 modulation.
 
 `Behaviour.continue_in` defaults to `[]`. Its only permitted extension is

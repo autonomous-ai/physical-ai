@@ -110,13 +110,13 @@ impl Lamp {
     }
 
     /// The talk's own loop, which starts on a settled yes.
-    fn answering(&self) -> std::thread::JoinHandle<std::io::Result<()>> {
-        let (bus, stop) = (self.bus.clone(), Arc::clone(&self.stop));
+    fn answering(&self) -> std::thread::JoinHandle<()> {
+        let stop = Arc::clone(&self.stop);
         let (mind, runtime) = (
             self.mind.clone().unwrap(),
             tokio::runtime::Handle::current(),
         );
-        std::thread::spawn(move || aloud::serve(&bus, mind, runtime, &stop))
+        std::thread::spawn(move || aloud::serve(mind, runtime, &stop))
     }
 
     fn room(&mut self) {
@@ -456,6 +456,12 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     ]);
     let talker = Scripted::new(vec![Turn::says(&["Yes?"]), Turn::says(&["Sure."])]);
     let mut lamp = Lamp::with_talker("address", Some(model.clone()), Some(talker.clone()));
+    let (topic, told) = (
+        pai_msgs::NameHeard::TOPIC,
+        pai_msgs::NameHeard::declaration(),
+    );
+    let mut names = lamp.bus.publisher_declared(topic, &told, "name").unwrap();
+    heard_the_name(&mut names).await;
     lamp.room();
     let other = "Hey Lynn, can you pass me that?";
     lamp.says("l-1", other);
@@ -469,6 +475,7 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
         ("l-2", "Hey Lynn", CalledWhy::ForMe, true, "Hey Lamp"),
         ("l-3", "Hey, play.", CalledWhy::ForMe, false, "Hey, play."),
     ] {
+        heard_the_name(&mut names).await;
         lamp.says(id, words);
         let verdict = lamp.settled(id).await;
         assert_eq!(verdict.called.why, Some(why));
@@ -482,10 +489,21 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     assert_eq!(talker.asked().len(), 2);
 }
 
+/// People greet each other all day. Where the ear had nothing like its name, whether "Lynn" is it is asked of nobody, and the line stays
+/// as it was read, whoever it was for (14 of 15 such questions an hour came to nothing, #13331, 31 Dec).
 #[tokio::test]
-async fn twenty_calls_by_sound_and_twenty_by_words_reach_the_talk_and_the_next_turn() {
-    twenty_calls("sound", true).await;
-    twenty_calls("words", false).await;
+async fn with_nothing_like_its_name_in_the_sound_no_word_is_asked_about() {
+    let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+    let talker = Scripted::new(vec![Turn::says(&["Sure."])]);
+    let mut lamp = Lamp::with_talker("unlike", Some(model.clone()), Some(talker));
+    let words = "Hey Lynn, what time is it?";
+    for (id, open, asked) in [("l-1", false, 1), ("l-2", true, 2)] {
+        lamp.room();
+        lamp.says(id, words);
+        let settled = lamp.settled(id).await;
+        assert_eq!((settled.called.open, settled.name_confirmed), (open, false));
+        assert_eq!(model.asked().len(), asked, "{id}");
+    }
 }
 
 async fn heard_the_name(names: &mut pai_bus::Publisher) {
@@ -520,7 +538,8 @@ async fn a_line_waits_for_no_ear_that_is_gone() {
 }
 
 /// Its name is written as somebody else's: whether they meant the lamp is asked, however sure its sound was.
-async fn twenty_calls(room: &str, sounded: bool) {
+#[tokio::test]
+async fn twenty_calls_by_sound_reach_the_talk_and_the_next_turn() {
     let mut answers = Vec::new();
     for _ in 0..20 {
         answers.push(Turn::says(&["lamp"]));
@@ -528,7 +547,7 @@ async fn twenty_calls(room: &str, sounded: bool) {
     }
     let model = Scripted::new(answers);
     let talker = Scripted::new((0..20).map(|_| Turn::says(&["Yes?"])).collect());
-    let mut lamp = Lamp::with_talker(room, Some(model.clone()), Some(talker.clone()));
+    let mut lamp = Lamp::with_talker("sound", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
         .bus
         .publisher_declared(
@@ -551,9 +570,7 @@ async fn twenty_calls(room: &str, sounded: bool) {
         ] {
             n += 1;
             let id = format!("l-{n}");
-            if sounded {
-                heard_the_name(&mut names).await;
-            }
+            heard_the_name(&mut names).await;
             lamp.room();
             lamp.says(&id, &words);
             let verdict = lamp.settled(&id).await;
@@ -1523,7 +1540,7 @@ async fn the_yes_begins_the_answer_while_the_better_words_are_still_out() {
             let asked: Vec<String> = talker.asked().iter().map(|ask| ask.words.clone()).collect();
             assert_eq!(asked, asks, "{case}");
             lamp.stop.store(true, Ordering::Relaxed);
-            answering.join().unwrap().unwrap();
+            answering.join().unwrap();
         }
     }
 }
@@ -1666,7 +1683,7 @@ async fn a_yes_goes_on_with_the_talk_begun_beside_the_question() {
     assert_eq!(decision.cause_id, "l-1");
     assert_eq!(talker.asked().len(), 1);
     lamp.stop.store(true, Ordering::Relaxed);
-    answering.join().unwrap().unwrap();
+    answering.join().unwrap();
 }
 
 /// A mute while the model is asked ends the question and the talk begun beside it at once, and the
@@ -1770,7 +1787,7 @@ async fn a_line_is_answered_once_by_its_second_reading_on_the_line_itself() {
         assert_eq!(asked_of(&talker, 1).await, [answered], "{again}");
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
         lamp.stop.store(true, Ordering::Relaxed);
-        answering.join().unwrap().unwrap();
+        answering.join().unwrap();
     }
 }
 
@@ -1795,7 +1812,7 @@ async fn a_misread_call_is_answered_by_its_better_words() {
     }
     assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
     lamp.stop.store(true, Ordering::Relaxed);
-    answering.join().unwrap().unwrap();
+    answering.join().unwrap();
 }
 
 /// A sleeping lamp heard a sound surely like its name, and the quick reader couldn't read the line in time: the sound alone called it. The
@@ -1891,7 +1908,7 @@ async fn what_called_by_its_sound_alone_unread_is_asked_about_once_it_has_words(
         }
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
         lamp.stop.store(true, Ordering::Relaxed);
-        answering.join().unwrap().unwrap();
+        answering.join().unwrap();
     }
 }
 
@@ -2038,7 +2055,7 @@ async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_a
         assert_eq!(model.asked().len(), asked, "{better:?}");
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
         lamp.stop.store(true, Ordering::Relaxed);
-        answering.join().unwrap().unwrap();
+        answering.join().unwrap();
     }
 }
 
@@ -3375,7 +3392,7 @@ async fn better_at_pause(name: &str, first: &str, better: &str, coming: bool, ju
     assert_eq!(model.finished.asked().len(), 1);
     assert_eq!(model.to_whom.asked().len(), judgments, "{name}");
     lamp.stop.store(true, Ordering::Relaxed);
-    answering.join().unwrap().unwrap();
+    answering.join().unwrap();
 }
 
 /// The answer is begun at the pause, beside both questions. The line that ends there with the same
@@ -3418,7 +3435,7 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
         assert_eq!(asked.len(), asks, "{whole}");
         assert!(crate::aloud::same_words(&asked[asks - 1].words, whole));
         lamp.stop.store(true, Ordering::Relaxed);
-        answering.join().unwrap().unwrap();
+        answering.join().unwrap();
     }
 }
 
@@ -3451,7 +3468,7 @@ async fn a_final_no_lets_the_waiting_reply_go_unsaid() {
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
     lamp.stop.store(true, Ordering::Relaxed);
-    answering.join().unwrap().unwrap();
+    answering.join().unwrap();
     assert_eq!(model.to_whom.asked().len(), 2);
     assert_eq!(talker.asked().len(), 1);
     assert!(decisions.recv(Duration::from_millis(1)).unwrap().is_none());
@@ -3470,7 +3487,7 @@ async fn a_judge_that_began_since_judges_the_line_by_its_second_reading() {
     let answering = lamp.answering();
     assert_eq!(asked_of(&talker, 1).await, [words]);
     lamp.stop.store(true, Ordering::Relaxed);
-    answering.join().unwrap().unwrap();
+    answering.join().unwrap();
 }
 
 /// Whoever heard the line stopped before its second reading was over: the line is answered by its first words, once.
@@ -3499,7 +3516,7 @@ async fn a_line_whose_writer_is_gone_waits_for_no_second_reading() {
     assert_eq!(asked_of(&talker, 1).await, [words]);
     assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
     lamp.stop.store(true, Ordering::Relaxed);
-    answering.join().unwrap().unwrap();
+    answering.join().unwrap();
 }
 
 /// Words let go of by a forget don't come back with the line's second reading, and what it finds no words
@@ -3639,6 +3656,7 @@ async fn a_call_whose_words_are_lost_silences_nobody() {
         rings: true,
         ring: None,
         warns: false,
+        beside_talk: false,
         between: false,
         speech: true,
     };
