@@ -6,8 +6,8 @@
     topics: act/request act/progress mind/decision voice/line thought/step world/state body/joint_states
 
 FOLDER is `would_a_friend.py --sheet`'s with its `key.json` and `doings.csv`, PART the name that hour has in it, A and B the two readers' marks of it.
-**Begins at once,** by the list there: all that isn't a look's find or a place. Of these only that somebody came or left, a thing the lamp didn't know, a place it had never been at (`interested.py`, which has what each means), and a find its record doesn't name.
-**Waits:** a thing that was moved or changed or that it knows, a place it knows, an own look that ended. It's told with the next thought that begins at once, and **how late that is, is what a person sees.**
+**Begins at once,** by the list there: all that isn't a look's find or a place. Of these only that somebody came or left, a thing the lamp didn't know (`interested.py`, which has what each means), a find its record doesn't name, and an own look that ended.
+**Waits:** a thing that was moved or changed or that it knows, and a place, also one it had never been at: *so the first head has it, `151283e80c` (8261174685).* It's told with the next thought that begins at once, and **how late that is, is what a person sees.**
 *An event is taken whole, though a face lost and found and what others say wait as well, and the record doesn't say which it was: so more waits in truth. And a thought that begins as enough is gathered isn't in the record of a lamp that gathers nothing: so it waits less long in truth.*
 
 **1. What a friend would do there,** by both readers: how many begin at once, and how late the others would.
@@ -29,7 +29,6 @@ from with_me import ZONE, where  # noqa: E402
 
 SOON_S, STILL_MIN, GAP_MS = 10, 15, 20_000
 LATE = ((SOON_S, f"at most {SOON_S} s later"), (60, "within a minute"), (300, "within five"), (float("inf"), "later still"))
-OWN_LOOK = "a look"
 
 
 def begins(thoughts, looks, times, poses):
@@ -37,7 +36,7 @@ def begins(thoughts, looks, times, poses):
     out, since = {}, float("-inf")
     for one in thoughts:
         kind = interested.why(one, since, looks, times, poses) if one["new"] in ("a place", "looked") else one["new"]
-        out[one["id"]] = one["at"], kind or "not said", kind != OWN_LOOK and (kind not in interested.KINDS or kind in interested.STAYS)
+        out[one["id"]] = one["at"], kind or "not said", one["new"] != "a place" and (kind not in interested.KINDS or kind in interested.STAYS)
         since = one["at"]
     return out
 
@@ -125,7 +124,7 @@ def test():
     look = lambda at, text: {"taken": at, "at": at, "ended": at + 500, "new": "another", "text": f"changed: yes\nthing: {text}\nwho: no\nseen: a desk"}  # noqa: E731
     looks = [look(1_000, "moved, a cup"), look(100_000, "new, a parcel")]
     thought = lambda n, at, new: {"id": f"r-{n}", "at": at, "new": new, "text": ""}  # noqa: E731
-    known = begins([thought(1, 2_000, "looked"), thought(2, 5_000, "event"), thought(3, 60_000, OWN_LOOK), thought(4, 101_000, "looked"), thought(5, 200_000, "looks up")], looks, [0], [pose])
+    known = begins([thought(1, 2_000, "looked"), thought(2, 5_000, "event"), thought(3, 60_000, "a place"), thought(4, 101_000, "looked"), thought(5, 200_000, "looks up")], looks, [0], [pose])
     assert [one[2] for one in known.values()] == [False, True, False, True, True] and known["r-1"][1] == "moved or changed", known
     key = {"rows": [{"part": "desk", "doing": f"D{n}"} for n in (2, 1, 3, 4)] + [{"part": "morning", "doing": "D9"}]}
     listed = [{"doing_id": f"D{n}", "at_ms": str(at)} for n, at in ((1, 2_100), (2, 5_100), (3, 60_100), (4, 101_100), (9, 7))]
