@@ -72,7 +72,7 @@ SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
 SCENES += ("talk-no-world", "talk-with-world")
-SCENES += ("thought-no-room",)
+SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-told")
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
@@ -4829,6 +4829,59 @@ def scene_thought_no_room(messages, report, args, requests):
     heard = [m for m in lines if NO_ROOM in m.payload["text"].lower()]
     if report.check(len(heard) == 1, "said-once-there-is-room", f"it was heard {len(heard)} time(s)"):
         report.check(True, "after-them-s", f"{(heard[0].at_us - last) / 1e6:.1f} s after their last line")
+
+
+WISH = "stuffy-air"   # the skill of the two scenes of a wish that stands
+
+
+def wish_that_stands(messages, report, args):
+    """What both scenes of it have: the skill picked once, kept as others were talking, told the world, and asked about no more. Returns their lines and its own words of the dust."""
+    theirs = heard_lines(messages)
+    asked = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("action") or {}).get("what") == WISH]
+    if not need(report, theirs, "the-talk", "a line of theirs") or not need(report, asked, "picked", "the skill picked"):
+        return None
+    first = asked[0].payload["id"]
+    refused = [m for m in on(messages, "act/progress") if str(m.payload.get("id", "")).startswith(first) and m.payload.get("why") == "others_are_talking"]
+    report.check(bool(refused), "no-room", f"refused {len(refused)} time(s) as they were talking")
+    anew = [m for m in asked if not m.payload["id"].startswith(first)]
+    report.check(not anew, "picked-once", f"one pick, tried {len(asked)} time(s)" if not anew else f"picked anew at {ns(anew)}")
+    offered = [r for r in args.thought_requests or [] if any(f"- {WISH}: " in text for text in texts(r))]
+    behind = [r for r in offered if request_us(r) > asked[0].at_us]
+    report.check(not behind, "asked-for-once", f"on offer in {len(offered)} question(s), {len(behind)} of them behind its pick")
+    waits = [m for m in on(messages, "mind/state") if any(wish.get("skill") == WISH for wish in m.payload.get("waits") or [])]
+    report.check(bool(waits), "stands-in-the-world", f"it waited in {len(waits)} word(s) of `mind/state`")
+    dust = [m for m in on(messages, "voice/line") if "dusty" in (m.payload.get("text") or "").lower()]
+    last = on(messages, "mind/state")[-1:]
+    said = [one.get("kind") for m in last for one in m.payload.get("said") or [] if one.get("skill") == WISH]
+    report.check(said == ["dusty"] and not last[0].payload.get("waits"), "told-until-it-clears", f"at the end told of: {said}")
+    return theirs, dust
+
+
+def scene_thought_wish_stands(messages, report, args, requests):
+    """A wish that found no room for ten minutes, over a question to the lamp and somebody's going, is said once as they are through and somebody is there."""
+    found = wish_that_stands(messages, report, args)
+    if not found:
+        return
+    theirs, dust = found
+    answers = [m for m in on(messages, "voice/line") if "three past ten" in (m.payload.get("text") or "").lower()]
+    report.check(len(answers) == 1, "answers-them", f"the time was told {len(answers)} time(s)")
+    if report.check(len(dust) == 1, "said-once", f"it was heard {len(dust)} time(s)"):
+        back = [m for m in events(messages, "arrived") if m.at_us > theirs[-1].at_us]
+        if need(report, back, "somebody-is-back", "`world/events` arrived behind their talk"):
+            report.check(dust[0].at_us > back[0].at_us, "to-somebody", f"{(dust[0].at_us - back[0].at_us) / 1e6:.1f} s after somebody came back")
+
+
+def scene_thought_wish_told(messages, report, args, requests):
+    """A wish that the talk has told them of, as they asked how the air is, is over: it isn't said once more."""
+    found = wish_that_stands(messages, report, args)
+    if not found:
+        return
+    theirs, dust = found
+    report.check(len(dust) == 1, "said-once", f"it was heard {len(dust)} time(s)")
+    named = [m for m in on(messages, "mind/decision") if WISH in (m.payload.get("tells") or [])]
+    report.check(bool(named), "the-talk-names-it", f"{len(named)} decision(s) name it")
+    marks = [m for m in on(messages, "voice/line") if "told stuffy" in (m.payload.get("text") or "").lower()]
+    report.check(not marks, "no-mark-aloud", "its mark wasn't said" if not marks else "its mark was said aloud")
 
 
 # When the thinking asks its model, by the page of 30 December, version 3 (#13196, 8218945541).
