@@ -1,12 +1,14 @@
-//! The energy level the character keeps, read from `character/energy`
-//! (#6893, `crate::energy`). Read from the
+//! The energy level the character keeps (#6893, `crate::energy`). The body takes it from the world
+//! ([`EnergySaid`]).
+//!
+//! [`EnergyIn`] is for the programs that still read it from `character/energy`. Read from the
 //! topic's kept value at most once a second. A level outside 1 to 5 or a
 //! message that does not read is not taken; a publisher gone keeps the last
 //! level taken, not 1. Nothing said yet: level 1.
 //! The message is `pai_msgs::Energy`, said by `pai-cloud`.
 
 use pai_bus::{Bus, Message};
-use pai_msgs::Energy;
+use pai_msgs::{Energy, WorldMe};
 use std::time::{Duration, Instant};
 
 pub const TOPIC: &str = Energy::TOPIC;
@@ -21,7 +23,21 @@ pub fn level_in(message: &Message) -> Option<u8> {
         .filter(|level| (1..=5).contains(level))
 }
 
-/// The body's end of `character/energy`.
+/// The level the world last said: 0, which the body takes for 1, until it has said one. While it says none the last goes on.
+#[derive(Debug, Default)]
+pub struct EnergySaid(u8);
+
+impl EnergySaid {
+    /// `me` is who the lamp is, as last known (`pai_ipc::world_parts::Me::now`).
+    pub fn level(&mut self, me: Option<&WorldMe>) -> u8 {
+        if let Some(energy) = me.and_then(|me| me.energy) {
+            self.0 = energy.level;
+        }
+        self.0
+    }
+}
+
+/// A program's own end of `character/energy`.
 pub struct EnergyIn {
     bus: Bus,
     looked: Option<Instant>,
@@ -73,6 +89,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    /// Before the world has said it the lamp is as calm as it can be, and one begun anew that doesn't know yet changes nothing.
+    #[test]
+    fn the_level_is_the_worlds_and_calm_until_it_says_one() {
+        let says = |body: serde_json::Value| WorldMe::of(&body).unwrap();
+        let mut said = EnergySaid::default();
+        for none in [None, Some(says(serde_json::json!({})))] {
+            assert_eq!(crate::energy::taken(said.level(none.as_ref())), 1);
+        }
+        let four = says(serde_json::json!({"energy": {"level": 4, "chosen": true}}));
+        assert_eq!(said.level(Some(&four)), 4);
+        assert_eq!(said.level(Some(&says(serde_json::json!({})))), 4);
+        assert_eq!(said.level(None), 4);
+        let calm = says(serde_json::json!({"energy": {"level": 1, "chosen": true}}));
+        assert_eq!(said.level(Some(&calm)), 1);
     }
 
     /// not a `pai_msgs::Energy` leaves the last one taken.
