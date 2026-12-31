@@ -63,8 +63,26 @@ def lines(path):
     yield from every
 
 
+def begins(path):
+    """When its first row was written, by the row itself: a copy has another time of its own, and by that the day came in any order (dev.sh, 8242045949 on #13331). Of a file that has only just begun: last."""
+    with open(path, "rb") as file:
+        data = file.read(8 << 20)
+    opens = (lambda: zlib.decompressobj(31)) if data[:2] == b"\x1f\x8b" else lzma.LZMADecompressor if data[:6] == b"\xfd7zXZ\0" else None
+    try:
+        data = opens().decompress(data, 8 << 20) if opens else data
+    except (zlib.error, lzma.LZMAError):
+        data = b""      # `lines` says so.
+    for row in data.splitlines():
+        try:
+            return json.loads(row)["at_ms"]
+        except (ValueError, KeyError, TypeError):
+            continue
+    return float("inf")
+
+
 def rows(folder):
-    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")), key=os.path.getmtime):
+    """Of all its files, in the order they were written: each start of the lamp has a file of its own, and none is written to beside another."""
+    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")), key=lambda path: (begins(path), path)):
         for line in lines(path):
             try:
                 yield json.loads(line)
@@ -280,6 +298,17 @@ def test():
         broken = [bytearray(pack(b"".join(b'{"at_ms": %d}\n' % (n * n * 7919) for n in range(2000)))) for pack in (gzip.compress, lzma.compress)]
         for one_of in broken:
             one_of[len(one_of) // 2] ^= 0xFF
+        file.unlink()
+        # Three files, in whatever order they were copied and packed; the third has only just begun.
+        for order in ((1, 2, 3), (3, 1, 2), (2, 3, 1)):
+            for n in order:
+                row = b"".join(json.dumps({"at_ms": n * 100 + m, "n": n}).encode() + b"\n" for m in range(3)) if n < 3 else b""
+                one_of = pathlib.Path(folder, f"day.{9 - n}.jsonl")
+                one_of.write_bytes((bytes, gzip.compress, lzma.compress)[n - 1](row))
+                os.utime(one_of, (order.index(n), order.index(n)))
+            assert [row["at_ms"] for row in rows(folder)] == [100, 101, 102, 200, 201, 202], order
+        for one_of in pathlib.Path(folder).glob("day.*"):
+            one_of.unlink()
         for unknown in (bz2.compress(plain * 200), gzip.compress(lzma.compress(plain * 200)), *map(bytes, broken), gzip.compress(plain) + bytes(broken[0])):
             file.write_bytes(unknown)
             try:
