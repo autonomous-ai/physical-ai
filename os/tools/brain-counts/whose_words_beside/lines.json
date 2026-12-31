@@ -1,0 +1,1145 @@
+[
+ {
+  "kind": "nothing behind",
+  "words": "Hey, Lamp. How do you spell necessary?",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    6,
+    7
+   ],
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": [
+   0,
+   7
+  ],
+  "case": "loud12-music-03"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey, Lamp. How do you spell",
+  "name": {
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": null,
+  "case": "loud12-music-15"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. How far away is",
+  "name": {
+   "word": 2
+  },
+  "theirs": null,
+  "case": "loud12-many-12"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey, Lamp. What is seventeenth",
+  "name": {
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": null,
+  "case": "loud12-music-21"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. How many days are",
+  "name": {
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": null,
+  "case": "whom-turns-to-a-person-02"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Hey. Lamp, what do bees do in the winter?",
+  "name": {
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": [
+   0,
+   9
+  ],
+  "case": "loud12-many-04"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. What is frozen",
+  "name": {
+   "word": 2
+  },
+  "theirs": null,
+  "case": "among-14"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. Which month comes",
+  "name": {
+   "word": 2
+  },
+  "theirs": null,
+  "case": "among-15"
+ },
+ {
+  "kind": "others behind",
+  "words": "Hey Lamp, how many letters are in the alphabet? The meeting was moved to Thursday. Nobody",
+  "name": {
+   "word": 0
+  },
+  "theirs": [
+   0,
+   9
+  ],
+  "case": "among-20"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "I The lamp. Which planet is the largest",
+  "name": {
+   "word": 3
+  },
+  "theirs": [
+   1,
+   8
+  ],
+  "case": "loud12-many-08"
+ },
+ {
+  "kind": "others behind",
+  "words": "Hey Lamp. What is the capital of Finland? I took the early train this morning.",
+  "name": {
+   "word": 1
+  },
+  "theirs": [
+   0,
+   8
+  ],
+  "case": "among-01"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey, Lamp. What is",
+  "name": {
+   "word": 0
+  },
+  "theirs": null,
+  "case": "among-11"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Hey, Lamp. What is the tallest animal?",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    3,
+    7
+   ],
+   "before_other": true,
+   "word": 0
+  },
+  "theirs": [
+   0,
+   7
+  ],
+  "case": "among-11"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Lamp, how many sides does a hexagon have?",
+  "name": {
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": [
+   0,
+   8
+  ],
+  "case": "among-16"
+ },
+ {
+  "kind": "others behind",
+  "words": "Lamp, how many sides does a hexagon have? I",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    8,
+    9
+   ],
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": [
+   0,
+   8
+  ],
+  "case": "among-16"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Hey, man. How many legs does a spider have?",
+  "name": {
+   "before_other": true,
+   "word": 1
+  },
+  "theirs": [
+   0,
+   9
+  ],
+  "case": "loud12-many-06"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey. Lamp, what is seventeen",
+  "name": {
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": null,
+  "case": "loud12-many-09"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey. Hey, Lamp. Is it going to rain",
+  "name": {
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": null,
+  "case": "loud12-many-10"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Hey. Hey, Lamp. Is it going to rain in Hanley tomorrow?",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    8,
+    11
+   ],
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": [
+   1,
+   11
+  ],
+  "case": "loud12-many-10"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Hey. Lamp, is it going to rain in Hanley tomorrow?",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    9,
+    10
+   ],
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": [
+   0,
+   10
+  ],
+  "case": "loud12-many-10"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Lamp, how do you spell necessary?",
+  "name": {
+   "before_other": true,
+   "word": 0
+  },
+  "theirs": [
+   0,
+   6
+  ],
+  "case": "loud12-many-03"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. How many Lexus",
+  "name": {
+   "before_other": true,
+   "word": 2
+  },
+  "theirs": null,
+  "case": "loud12-many-06"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey, Lamp. What should I cook with",
+  "name": {
+   "word": 1
+  },
+  "theirs": null,
+  "case": "loud12-many-07"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Lamp, what should I cook with it and spinach?",
+  "name": {
+   "before_other": true,
+   "word": 0
+  },
+  "theirs": [
+   0,
+   9
+  ],
+  "case": "loud12-many-07"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Lamp, what should I cook with it and spinach?",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    8,
+    9
+   ],
+   "before_other": true,
+   "word": 0
+  },
+  "theirs": [
+   0,
+   9
+  ],
+  "case": "loud12-many-07"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. How many wheels",
+  "name": {
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": null,
+  "case": "among-06"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. How many wheels does a tricycle",
+  "name": {
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": null,
+  "case": "among-06"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. How many strings",
+  "name": {
+   "before_other": false,
+   "word": 2
+  },
+  "theirs": null,
+  "case": "among-13"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey Lamp. How many centimeters",
+  "name": {
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": null,
+  "case": "among-23"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Lamp. Which metal is liquid at",
+  "name": {
+   "before_other": false,
+   "word": 0
+  },
+  "theirs": null,
+  "case": "among-26"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "So we moved the shelves to the back wall on Friday. And did they fit next to the window? Hey, Lamp. What is the capital of Norway?",
+  "name": {
+   "before_other": false,
+   "word": 21
+  },
+  "theirs": [
+   19,
+   27
+  ],
+  "case": "over-01"
+ },
+ {
+  "kind": "others behind",
+  "words": "So we moved the shelves to the back wall on Friday. And did they fit next to the window? Elam. What is the capital of Norway? My brother have the same",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    26,
+    31
+   ],
+   "before_other": true,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   26
+  ],
+  "case": "over-01"
+ },
+ {
+  "kind": "others behind",
+  "words": "So we moved the shelves to the back wall on Friday. And did they fit next to the window? Elam. What is the capital of Norway? My brother had this the same shovel in his kitchen. He ended up sewing",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    35,
+    40
+   ],
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   26
+  ],
+  "case": "over-01"
+ },
+ {
+  "kind": "others behind",
+  "words": "We planted the tomatoes far too early this year. Ours froze in the second week of April. Lamp. What is seven times eight? Next time, I'll wait for my neighbor to start. He has never",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    30,
+    35
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   16,
+   23
+  ],
+  "case": "over-03"
+ },
+ {
+  "kind": "in the middle",
+  "words": "We planted the tomatoes far too early this year. Ours froze in the second week of April. Hey, Lamp. What is the capital of",
+  "name": {
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": null,
+  "case": "over-11"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "We planted the tomatoes far too early this year. Ours froze in the second week of April. Hey Lamp. What is the capital of Egypt?",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    23,
+    25
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   17,
+   25
+  ],
+  "case": "over-11"
+ },
+ {
+  "kind": "others behind",
+  "words": "We planted the tomatoes far too early this year. Ours froze in the second week of April. Hey Lamp. What is the capital of Egypt? Next time I'll wait",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    25,
+    29
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   17,
+   25
+  ],
+  "case": "over-11"
+ },
+ {
+  "kind": "others behind",
+  "words": "We planted the tomatoes far too early this year. Ours froze in the second week of April. Hey Lamp. What is the capital of Egypt? Next time, I'll wait for my neighbor to start.",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    28,
+    34
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   17,
+   25
+  ],
+  "case": "over-11"
+ },
+ {
+  "kind": "in the middle",
+  "words": "And did they sit next to the window? Only after we took one of the boards out again. My Lamp. What is the capital of",
+  "name": {
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": null,
+  "case": "over-18"
+ },
+ {
+  "kind": "others behind",
+  "words": "So we moved the shelves to the back wall on Friday. And did they sit next to the window? Hey, Lamp. What is the capital of Norway? My brother had this the same trouble in his kitchen. He ended up so",
+  "name": {
+   "word": 21
+  },
+  "theirs": [
+   19,
+   27
+  ],
+  "case": "over-01"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better when Yeah. Which planet is closest to the sun? Then I follow",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    27,
+    30
+   ],
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-04"
+ },
+ {
+  "kind": "others behind",
+  "words": "The new bakery opened on the corner yesterday. There was a few right down to the church. I Hellen. How many days are in March? Shows everything",
+  "name": {
+   "before_other": false,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   25
+  ],
+  "case": "over-05"
+ },
+ {
+  "kind": "others behind",
+  "words": "The new bakery opened on the corner yesterday. There was a few right down to the church. I Lamp. How many days are in March? Shows everything by nine in the morning.",
+  "name": {
+   "before_other": false,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   25
+  ],
+  "case": "over-05"
+ },
+ {
+  "kind": "others behind",
+  "words": "We stood on the platform for almost an hour. Somebody had left a suitcase in the last Moman. What is the capital of Italy? Newspapers.",
+  "name": {
+   "before_other": true,
+   "word": 17
+  },
+  "theirs": [
+   16,
+   24
+  ],
+  "case": "over-06"
+ },
+ {
+  "kind": "others behind",
+  "words": "We stood on the platform for almost an hour. Somebody had left a suitcase in the last Roman. What is the capital of Italy? Newspapers. Then they let all of us on at once.",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    31,
+    34
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   16,
+   24
+  ],
+  "case": "over-06"
+ },
+ {
+  "kind": "others behind",
+  "words": "We stood on the platform for almost an hour. Somebody had left a suitcase in the last Roman. What is the capital of Italy? Newspapers. Then they let all of us on at once. I sat next to",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    34,
+    38
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   16,
+   24
+  ],
+  "case": "over-06"
+ },
+ {
+  "kind": "others behind",
+  "words": "We stood on the platform for almost an hour. Somebody had left a suitcase in the last Roman. What is the capital of Italy? Newspapers. Then they let all of us on at once. I sat next to a man with two",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    36,
+    42
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   16,
+   24
+  ],
+  "case": "over-06"
+ },
+ {
+  "kind": "in the middle",
+  "words": "A new bakery opened on the corner yesterday. There was a queue right down to the church. I only want Lamp. Which anime is the",
+  "name": {
+   "before_other": true,
+   "word": 22
+  },
+  "theirs": null,
+  "case": "over-09"
+ },
+ {
+  "kind": "in the middle",
+  "words": "A new bakery opened on the corner yesterday. There was a queue right down to the church. I only want Lamp, which anime is the joyous?",
+  "name": {
+   "before_other": true,
+   "word": 21
+  },
+  "theirs": null,
+  "case": "over-09"
+ },
+ {
+  "kind": "in the middle",
+  "words": "We planted the tomatoes far too early this year. Froze in the second week of April. Hey Lamp. What is the capital of",
+  "name": {
+   "word": 18
+  },
+  "theirs": null,
+  "case": "over-11"
+ },
+ {
+  "kind": "others behind",
+  "words": "We planted the tomatoes far too early this year. Froze in the second week of April. Hey Lamp. What is the capital of Egypt? Next time, I'll wait for my neighbor to starve. He has never lost a single plant. He covers them with old",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    39,
+    45
+   ],
+   "before_other": true,
+   "word": 18
+  },
+  "theirs": [
+   16,
+   24
+  ],
+  "case": "over-11"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better when Low lamp. How many springs does a guitar have? And then I fall",
+  "name": {
+   "before_other": true,
+   "word": 23
+  },
+  "theirs": [
+   19,
+   28
+  ],
+  "case": "over-12"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better. Lamp. What is the largest ocean",
+  "name": {
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   24
+  ],
+  "case": "over-16"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better. Lamp, what is the largest ocean? Tells me that",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    25,
+    27
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   24
+  ],
+  "case": "over-16"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better. Lamp, what is the largest ocean? Tells me that. And then I fall",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    27,
+    31
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   24
+  ],
+  "case": "over-16"
+ },
+ {
+  "kind": "others behind",
+  "words": "So we moved the shelves to the back wall on Friday. And did they fit next to the window? Lamp. What is the capital of Norway? My brother had the same trouble in his kitchen. He ended up sewing",
+  "name": {
+   "before_other": true,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   26
+  ],
+  "case": "over-01"
+ },
+ {
+  "kind": "in the middle",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better when Lamp. Which planet is",
+  "name": {
+   "before_other": true,
+   "word": 20
+  },
+  "theirs": null,
+  "case": "over-04"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better when Lamp. Which planet is closest to the sun?",
+  "name": {
+   "before_other": true,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-04"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better when Lamp. Which planet is closest to the sun? Then I",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    23,
+    29
+   ],
+   "before_other": true,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-04"
+ },
+ {
+  "kind": "in the middle",
+  "words": "The new bakery opened on the corner yesterday. There was a queue right down to the church. I Hey Lamp. How many days are in",
+  "name": {
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": null,
+  "case": "over-05"
+ },
+ {
+  "kind": "others behind",
+  "words": "The new bakery opened on the corner yesterday. There was a queue right down to the church. I Hey Lamp. How many days are in March? Showed everything",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    27,
+    28
+   ],
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   26
+  ],
+  "case": "over-05"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on this shit goes on forever. It gets better. Hello. How many minutes are in an hour? And then I fall asleep. Reach",
+  "name": {
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   26
+  ],
+  "case": "over-08"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on this shit goes on forever. It gets better. Hello. How many minutes are in an hour? And then I fall asleep. Read the last chapter",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    34,
+    35
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   26
+  ],
+  "case": "over-08"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on this shit goes on forever. It gets better. Hello. How many minutes are in an hour? And then I fall asleep. Read the last chapter first.",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    34,
+    36
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   26
+  ],
+  "case": "over-08"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on this shit goes on forever. It gets better. Hello. How many minutes are in an hour? And then I fall asleep. Read the last chapter first. As my father does.",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    37,
+    40
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   17,
+   26
+  ],
+  "case": "over-08"
+ },
+ {
+  "kind": "others behind",
+  "words": "What is the capital of Egypt? Next time I'll wait for my neighbor.",
+  "name": {
+   "word": 0
+  },
+  "theirs": [
+   0,
+   6
+  ],
+  "case": "over-11"
+ },
+ {
+  "kind": "in the middle",
+  "words": "The new bakery opened on the corner yesterday. There was a queue right down to the church. I Hey Lamp. What is the opposite of",
+  "name": {
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": null,
+  "case": "over-13"
+ },
+ {
+  "kind": "others behind",
+  "words": "The new bakery opened on the corner yesterday. There was a queue right down to the church. I Hey Lamp. What is the opposite of heavy? Sold everything",
+  "name": {
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": [
+   18,
+   26
+  ],
+  "case": "over-13"
+ },
+ {
+  "kind": "in the middle",
+  "words": "The train was late again on the way back. We stood on the platform for almost an hour. Some Lamp. How many sides does a",
+  "name": {
+   "before_other": false,
+   "word": 20
+  },
+  "theirs": null,
+  "case": "over-15"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "The train was late again on the way back. We stood on the platform for almost an hour. Some Lamp. How many sides does a triangle have?",
+  "name": {
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-15"
+ },
+ {
+  "kind": "others behind",
+  "words": "The train was late again on the way back. We stood on the platform for almost an hour. Some Lamp. How many sides does a triangle have? End, it was full of old newspapers.",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    33,
+    34
+   ],
+   "before_other": false,
+   "word": 19
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-15"
+ },
+ {
+  "kind": "others behind",
+  "words": "The train was late again on the way back. We stood on the platform for almost an hour. Some Lamp. How many sides does a triangle have? End, it was full of old newspapers. Then they let all",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    34,
+    38
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-15"
+ },
+ {
+  "kind": "others behind",
+  "words": "The train was late again on the way back. We stood on the platform for almost an hour. Some Lamp. How many sides does a triangle have? End, it was full of old newspapers. Then they let all of us on at once.",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    38,
+    43
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-15"
+ },
+ {
+  "kind": "others behind",
+  "words": "The train was late again on the way back. We stood on the platform for almost an hour. Some Lamp. How many sides does a triangle have? End, it was full of old newspapers. Then they let all of us on at once. I sat next to a",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    42,
+    48
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-15"
+ },
+ {
+  "kind": "others behind",
+  "words": "The train was late again on the way back. We stood on the platform for almost an hour. Some Lamp. How many sides does a triangle have? End, it was full of old newspapers. Then they let all of us on at once. I sat next to a man with two cats.",
+  "name": {
+   "after_other": false,
+   "after_words": [
+    44,
+    52
+   ],
+   "before_other": true,
+   "word": 19
+  },
+  "theirs": [
+   18,
+   27
+  ],
+  "case": "over-15"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better Hello? Lamp, what is the largest ocean?",
+  "name": {
+   "word": 21
+  },
+  "theirs": [
+   18,
+   25
+  ],
+  "case": "over-16"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better Hello? Lamp. What is the largest ocean? Tells me that, and then I fall asleep. Read the last",
+  "name": {
+   "after_other": true,
+   "after_words": [
+    34,
+    36
+   ],
+   "word": 21
+  },
+  "theirs": [
+   18,
+   25
+  ],
+  "case": "over-16"
+ },
+ {
+  "kind": "others behind",
+  "words": "And did they sit next to the window? Only after we took one of the boards out again. Hello, Lamp. What is the capital of Greece? He ended up sawing the whole thing in half. Then it's",
+  "name": {
+   "word": 18
+  },
+  "theirs": [
+   18,
+   26
+  ],
+  "case": "over-18"
+ },
+ {
+  "kind": "others behind",
+  "words": "Hey Lamp, what is the capital of Egypt? I ran ten",
+  "name": {
+   "word": 10
+  },
+  "theirs": [
+   0,
+   8
+  ],
+  "case": "among-28"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey, Lamp. What do these do",
+  "name": {
+   "word": 1
+  },
+  "theirs": null,
+  "case": "loud12-music-16"
+ },
+ {
+  "kind": "nothing behind",
+  "words": "Hey. Hey, man. How many legs does a spider have?",
+  "name": {
+   "before_other": false,
+   "word": 3
+  },
+  "theirs": [
+   0,
+   10
+  ],
+  "case": "loud12-music-18"
+ },
+ {
+  "kind": "others behind",
+  "words": "So we moved the shelves to the back wall on Friday. And did they fit next to the window? Hey, Lamp. So we saw",
+  "name": {
+   "word": 21
+  },
+  "theirs": [
+   19,
+   21
+  ],
+  "case": "name-over-01"
+ },
+ {
+  "kind": "others behind",
+  "words": "I'm still stuck somewhere in the middle. The part on the ship goes on forever. It gets better. Hello, Lamp. Reached the",
+  "name": {
+   "word": 20
+  },
+  "theirs": [
+   18,
+   20
+  ],
+  "case": "name-over-04"
+ },
+ {
+  "kind": "in the middle",
+  "words": "Hey, Lamp. What is the longest",
+  "name": {
+   "before_other": false,
+   "word": 1
+  },
+  "theirs": null,
+  "case": "whom-turns-to-a-person-04"
+ }
+]
