@@ -683,6 +683,11 @@ fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
         all.text
             .contains("- the person you live with: Call me Mai.")
     );
+    // Each says when it was asked, on its person's own list too, as the page has it.
+    let when = (all.each.iter()).find(|one| one.person.as_deref() == Some(BEN));
+    let bens = crate::asked::list(&mut lamp.store, Some(BEN), NOW).unwrap();
+    assert!(bens[0].at_unix_ms.is_some());
+    assert_eq!(bens[0].at_unix_ms, when.map(|one| one.at_unix_ms));
     lamp.ask(json!({"op": "forget_person", "person": BEN}));
     assert_eq!(page(&mut lamp).len(), 3);
 }
