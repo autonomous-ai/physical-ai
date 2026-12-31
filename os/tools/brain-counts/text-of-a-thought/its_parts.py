@@ -3,6 +3,7 @@
 (piece T of the PM's 8260816815 on #13392: 4,000 letters anew, not 6,000 to 15,000). No model, no key.
 
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30
+    python3 -B its_parts.py RECORD --day 2026-12-31 --from 08:00 --to 14:30 --said        what the lamp said by itself in that time: how many remarks, how many letters
     python3 -B its_parts.py --test
 
 RECORD: the folder with `day.*.jsonl`. **They are people's words and stay where they are: this prints numbers and the lamp's own headings, never a word of theirs.**
@@ -112,6 +113,20 @@ def thoughts(folder, since, until):
     return sorted(out, key=lambda one: one[0]), lost
 
 
+def said(found):
+    """The lamp's own remarks as its entries tell them, each once: those of an entry in which nobody said anything to it."""
+    all_ = {}
+    for _, messages, _ in found:
+        for _, words in messages[1:-1]:
+            for block in re.split(r"\n(?=At |Earlier)", words):
+                head, *lines = block.split("\n")
+                if not any("they said" in line for line in lines):
+                    for line in lines:
+                        if re.match(r"  - (?:[^\"]*: )?you said: \"", line):
+                            all_[head[:9], line] = len(line)
+    return list(all_.values())
+
+
 def fixed_letters():
     """The letters that every lamp has alike, by this checkout: who it is, its steps and its manners."""
     each = with_me.texts(with_me.LAMP / "thought")
@@ -200,6 +215,8 @@ def test():
     assert all_["warm"] == [len("30:") + 1 + len(found[1][1][3][1])]
     assert all_["cold"][0] > all_["then"][0] and all_["heads"]["Heard since"][1] > 0 and all_["stood"][HOW][1] == len("A new moment (clock).\nIt is 9:31.\n")
     assert "secret" not in out.getvalue()
+    own = "At 09:10 on Monday:\n  - you said: \"Hm.\"\nAt 09:12 on Monday:\n  - they said to you: \"x\"\n  - you said: \"y\""
+    assert said([(1, [("system", ""), ("user", own), ("user", "")], 0)] * 2) == [len("  - you said: \"Hm.\"")]
     # As the lamp writes it: a part by its name, and one whose part the record hasn't.
     with tempfile.TemporaryDirectory() as folder:
         rows = [{"what": "part", "is": "h1", "text": "A new moment (clock).\nIt is 1."},
@@ -219,6 +236,7 @@ def main():
     args.add_argument("--from", dest="since", default="00:00")
     args.add_argument("--to", dest="until", default="23:59")
     args.add_argument("--minutes", type=int, default=10)
+    args.add_argument("--said", action="store_true")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
     if args.test:
@@ -227,6 +245,9 @@ def main():
     found, lost = thoughts(args.record, when(args.since), when(args.until))
     if not found:
         sys.exit("no whole thought in that stretch")
+    if args.said:
+        own = said(found)
+        return print(f"{len(own)} remarks of its own in {len(found)} thoughts' texts, {sum(own)} letters, {at(own, .5)} in the middle, {at(own, .9)} nine in ten")
     show(found, lost, args.minutes)
 
 
