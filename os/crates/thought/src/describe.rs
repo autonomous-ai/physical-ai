@@ -80,6 +80,8 @@ pub struct New {
     pub others: bool,
     /// Whether another picture, taken since, was said to show it too that somebody came ([`Describer::asks_who_came`]).
     pub twice: bool,
+    /// Whether the look has somebody at its own desk, if only by an arm: also on one picture's word alone ([`Near::Maybe`]).
+    pub near: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -1210,6 +1212,7 @@ impl Describer {
                         anybody,
                         others,
                         twice,
+                        near: matches!(near, Near::Maybe { .. } | Near::Somebody),
                         at_us,
                         within_us: beside.within_us,
                     }),

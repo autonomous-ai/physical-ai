@@ -751,7 +751,7 @@ pub struct Fresh {
     pub finds: bool,
     /// Its second look found a thing that is new, gone or otherwise: that begins one while somebody is there, and is gathered with nobody ([`Stream::gathers`]).
     pub things: bool,
-    /// Its look has seen somebody come or go, some sense knows of somebody about, and no second look has borne it out: with nobody else there that begins one at once, told as unsure.
+    /// Its look has found something and has somebody at the desk, sure or not, or has seen somebody come or go while some sense knows of somebody about: with nobody there by the senses that begins one at once, told as unsure.
     pub perhaps: bool,
     /// Which events begin one ([`Self::begins`]), for the record alone: the kind of each, or that one was lost on the way.
     pub begun_by: Vec<String>,
@@ -882,7 +882,7 @@ impl Fresh {
         self.passed |= who;
         self.finds |= who;
         self.things |= thing;
-        self.perhaps |= new.who && new.anybody;
+        self.perhaps |= new.near || new.who && new.anybody;
         self.looked.push((new.at_us, new.told()));
     }
 
