@@ -106,9 +106,9 @@ def new_ways():
 
 
 def with_alone(found, more):
-    """These, and of another day those with nobody there alone, each once"""
+    """These, and of another day, each once, those with nobody there in which it did nothing: with its deeds as well a long empty day would crowd out the ones among people"""
     had = {one["at"] for one in found}
-    return sorted(found + [one for one in more if one["nobody"] and one["at"] not in had], key=lambda one: one["at"])
+    return sorted(found + [one for one in more if one["nobody"] and not one["did"] and not one["lines"] and one["at"] not in had], key=lambda one: one["at"])
 
 
 def chosen(found):
@@ -253,6 +253,7 @@ def test():
     few = [one for one in found if not one["nobody"]] + [one for one in found if one["nobody"]][:3]
     assert collections.Counter(kind for kind, _ in chosen(few))["nobody"] == 3
     assert sorted(one["at"] for one in with_alone(few, found)) == [one["at"] for one in found]
+    assert with_alone([], [{**one, "did": frozenset({"a move"})} for one in found]) == []
     assert "twelve" in asks(found[0], "was")[-1]["content"] and "twelve" not in asks(found[0], "short")[-1]["content"]
     # The two pages may be the same text in this checkout: the model of this test knows the way by the moment's words.
     keeps = dict(TWELVE)
