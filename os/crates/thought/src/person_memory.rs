@@ -2,6 +2,9 @@
 //! `os/tools/brain-counts/looks/room/room_memory.py`, and held against it by `beside_the_script.py`). The same idea as the room's memory ([`crate::room_memory`]): their own picture, where
 //! the eyes have them, against every way they have been seen, by structure and never by brightness. It knows no name and no word, and goes with them.
 //!
+//! All of them has to be as in ONE of the ways. Each point as in any of them it was blind from the third way on: somebody else altogether was "known" 47 times of 48 (`blind.py` beside the
+//! script, 1 January); no film is long enough to show that.
+//!
 //! What they do a second time is told as well, on the phone at 9:12 and again at 11:40, in the words of then and with no model asked (Mirror PM on #13392). How long they have sat so counts
 //! only while they are seen, and what goes first of the ways is the one they haven't sat in for longest: the first one is the usual one (Reviewer 5 there).
 /// The size their picture is kept in.
@@ -18,9 +21,9 @@ pub const WIDE_AROUND: usize = WIDE + 2 * AROUND;
 /// So that two empty spots are alike, whatever their grain.
 const FLAT: f32 = 60.0;
 /// How alike a point is to one that is known.
-const LIKE: f32 = 0.35;
-/// How much of them has to be unlike all.
-const MUCH: f32 = 0.2;
+const LIKE: f32 = 0.55;
+/// How much of them has to be unlike each way by itself.
+const MUCH: f32 = 0.3;
 /// For how long, in seconds: what they pass through is no way to sit.
 const REST_S: f32 = 2.5;
 /// From how long a gap between two pictures of them on nobody has seen how they sat meanwhile, in seconds.
@@ -129,31 +132,27 @@ impl Person {
         Some(Sits::Back)
     }
 
-    /// Which of the known ways it is most like, if the known ones together leave less than [`MUCH`] of it unlike. The way they sat last comes first: as soon as they are known the others needn't be
-    /// asked.
+    /// Which of the known ways it is as, if as one of them: the way they sat last, or else the one it is most like, as "back" is told in its words.
     fn is_as(&self, way: &Way) -> Option<usize> {
-        let mut order: Vec<usize> = (0..self.ways.len())
-            .filter(|at| (self.ways[*at].shape - way.shape).abs() <= SHAPE)
-            .collect();
+        let mut order: Vec<usize> = (0..self.ways.len()).collect();
         order.sort_by_key(|at| std::cmp::Reverse(self.ways[*at].seen_us));
-        let unlike = |known: &[f32]| {
-            known.iter().filter(|like| **like < LIKE).count() as f32 / known.len() as f32
-        };
-        let mut known = vec![f32::MIN; HIGH * WIDE];
-        let mut best: Option<(usize, f32)> = None;
-        for at in order {
+        let (mut is, mut least) = (None, MUCH);
+        for (last, at) in order.into_iter().enumerate() {
+            if (self.ways[at].shape - way.shape).abs() > SHAPE {
+                continue;
+            }
             let mut alike = vec![f32::MIN; HIGH * WIDE];
             way.holds_against(&self.ways[at], &mut alike);
-            let alone = unlike(&alike);
-            if best.is_none_or(|(_, least)| alone < least) {
-                best = Some((at, alone));
-            }
-            (known.iter_mut().zip(&alike)).for_each(|(known, like)| *known = known.max(*like));
-            if unlike(&known) < MUCH {
-                return best.map(|(at, _)| at);
+            let unlike =
+                alike.iter().filter(|like| **like < LIKE).count() as f32 / alike.len() as f32;
+            if unlike < least {
+                (is, least) = (Some(at), unlike);
+                if last == 0 {
+                    break;
+                }
             }
         }
-        None
+        is
     }
 
     fn remembers(&mut self, at_us: u64, mut way: Way) {
@@ -276,8 +275,12 @@ mod tests {
 
     /// Somebody, as large soft shapes: another `seed`, another way to sit.
     fn sits(seed: usize) -> Vec<u8> {
-        let shape =
-            |row: usize, column: usize| ((row * 7 + column * 13 + seed * 5) % 11 * 23) as f32;
+        // Mixed well: a regular pattern is itself again once it is moved or turned.
+        let shape = |row: usize, column: usize| {
+            let mixed = (row * 73 + column * 1_009 + seed * 9_176 + 1) as u32;
+            let mixed = (mixed ^ (mixed >> 7)).wrapping_mul(2_654_435_761);
+            ((mixed ^ (mixed >> 15)).wrapping_mul(2_246_822_519) >> 24) as f32
+        };
         (0..HIGH_AROUND * WIDE_AROUND)
             .map(|at| {
                 let (y, x) = (
@@ -348,6 +351,20 @@ mod tests {
             them.ways.iter().any(|way| way.number == 1),
             "the first one, and the usual"
         );
+    }
+
+    /// Many ways known don't add up to all there are: one that is another can still be new.
+    #[test]
+    fn it_does_not_grow_blind() {
+        let mut them = Person::default();
+        for seed in 0..10 {
+            them.remembers(1 + seed as u64, Way::of(&sits(seed), 0.5));
+        }
+        // Drawn ones have little in them and are often alike by chance: this only guards that it isn't blind, 0 of 20 as it was. How well it sees `blind.py` counts, on people: 44 of 48.
+        let new = (10..30).filter(|other| them.is_as(&Way::of(&sits(*other), 0.5)).is_none());
+        let new = new.count();
+        assert!(new >= 7, "{new} of 20");
+        assert_eq!(them.is_as(&Way::of(&sits(7), 0.5)), Some(7));
     }
 
     #[test]
