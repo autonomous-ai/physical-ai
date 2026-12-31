@@ -1,0 +1,437 @@
+420 calls, 4 at once
+spot · cup · 3 · large · 0 · YES · 37 letters · spot: "new, a yellow mug on the desk"
+spot · cup · 3 · small · 0 · YES · 37 letters · spot: "new, a yellow mug on the desk"
+spot · box · 3 · large · 0 · YES · 163 letters · spot: "new, a large red gift box with a white ribbon on the table on the left; somebody, the person's right hand is now open and gesturing in front of their chest"
+spot · box · 3 · small · 0 · YES · 143 letters · spot: "new, red gift box with white ribbon, on the table to the left of the person; somebody, person in checkered shirt, hand raised near face"
+spot · cup gone · 3 · large · 0 · YES · 53 letters · spot: gone, yellow mug on the right side of the desk.
+spot · cup gone · 3 · small · 0 · YES · 42 letters · spot: "gone, yellow mug on the right side"
+spot · box gone · 3 · large · 0 · YES · 98 letters · spot: "gone, red box on the table; somebody, man in plaid shirt, his hand is now closed in a fist"
+spot · box gone · 3 · small · 0 · YES · 110 letters · spot: gone, red box on the table; somebody, person in checkered shirt has moved their hand up near their face.
+spot · screen · 3 · large · 0 · YES · 162 letters · spot: "changed, computer screen on the desk, now lit with a blue window and text"; somebody, person behind the desk, right hand raised and pointing at the screen.
+spot · screen · 3 · small · 0 · YES · 237 letters · spot: "changed, computer monitor screen, it is now on and displaying a blue window with text"; somebody, person behind the monitor, their right hand is now raised with the index finger pointing up while the left hand is down on the desk.
+spot · still · 3 · large · 0 · no · 87 letters · spot: somebody, their hands have moved from near the chest to the sides of the monitor.
+spot · still · 3 · small · 0 · no · 86 letters · spot: somebody, a person in a plaid shirt is raising their right hand near their face.
+spot · person · 3 · large · 0 · no · 13 letters · spot: nothing
+spot · person · 3 · small · 0 · no · 13 letters · spot: nothing
+spot · cup · 6 · large · 0 · YES · 44 letters · spot: "new, a yellow mug on the black shirt"
+spot · cup · 6 · small · 0 · YES · 42 letters · spot: "new, yellow mug on the black shirt"
+spot · box · 6 · large · 0 · YES · 57 letters · spot: "new, red gift box with white ribbon, on the left;"
+spot · box · 6 · small · 0 · YES · 50 letters · spot: "new, red box with white ribbon on the left"
+spot · cup gone · 6 · large · 0 · no · 121 letters · spot: somebody, the person has moved their head to the left, revealing more of their shoulder and the side of their face.
+spot · cup gone · 6 · small · 0 · YES · 103 letters · spot: gone, yellow cup on the right; somebody, the person has moved their arm away from the yellow cup.
+spot · box gone · 6 · large · 0 · YES · 57 letters · spot: "gone, red gift box with white ribbon on the left;"
+spot · box gone · 6 · small · 0 · YES · 145 letters · spot: gone, red box with white ribbon on the left; somebody, a man with a beard and black shirt, is now visible on the right with his mouth open.
+spot · screen · 6 · large · 0 · YES · 94 letters · spot: "changed, monitor screen in front of the man, now showing a blue window with text lines"
+spot · screen · 6 · small · 0 · YES · 103 letters · spot: "changed, monitor screen in front of the man, from dark to showing a blue window with text lines"
+spot · still · 6 · large · 0 · ? · 7 letters · nothing
+spot · still · 6 · small · 0 · no · 78 letters · spot: somebody, a man with a beard and his mouth open, is closer to the camera
+spot · person · 6 · large · 0 · no · 13 letters · spot: nothing
+spot · person · 6 · small · 0 · no · 13 letters · spot: nothing
+spot · cup · 9 · large · 0 · YES · 36 letters · spot: "new, yellow mug on the right"
+spot · cup · 9 · small · 0 · YES · 49 letters · spot: "new, a yellow mug on the person's sweater"
+spot · box · 9 · large · 0 · YES · 52 letters · spot: "new, red box with white ribbon, on the shelf"
+spot · box · 9 · small · 0 · YES · 52 letters · spot: "new, red box with white ribbon, on the shelf"
+spot · cup gone · 9 · large · 0 · YES · 48 letters · spot: gone, yellow mug on the person's shoulder.
+spot · cup gone · 9 · small · 0 · YES · 38 letters · spot: "gone, yellow cup on the right;"
+spot · box gone · 9 · large · 0 · YES · 136 letters · spot: gone, red box with white ribbon on the shelf; changed, yellow and white lace cloth is now draped over the shelf where the box was.
+spot · box gone · 9 · small · 0 · YES · 52 letters · spot: "gone, red box with white ribbon on the shelf"
+spot · screen · 9 · large · 0 · no · 152 letters · spot: "new, a dialog box with a blue header and text lines, in the center; somebody, a hand is holding a small red object in the upper right background"
+spot · screen · 9 · small · 0 · YES · 98 letters · spot: "changed, monitor screen in the center, it is now lit up with a blue window and text lines."
+spot · still · 9 · large · 0 · no · 73 letters · spot: somebody, a hand is holding a phone up near the books on the shelf.
+spot · still · 9 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 9 · large · 0 · no · 229 letters · spot: somebody, a man with an earbud in his right ear, looking directly at the camera with a neutral expression in the second picture, whereas he was looking slightly to his left with his mouth slightly open in the first picture.
+spot · person · 9 · small · 0 · no · 117 letters · spot: somebody, the person's eyes are open wide and looking forward, whereas before they were looking down or closed.
+spot · cup · 12 · large · 0 · YES · 58 letters · spot: "new, yellow mug on the wooden surface to the right"
+spot · cup · 12 · small · 0 · YES · 118 letters · spot: new, yellow sticky notes on the wooden furniture; somebody, the person's arm is holding the yellow sticky notes.
+spot · box · 12 · large · 0 · YES · 90 letters · spot: "new, a red gift box with a white ribbon, resting on the wooden surface to the left"
+spot · box · 12 · small · 0 · YES · 57 letters · spot: "new, red gift box with white ribbon, on the floor"
+spot · cup gone · 12 · large · 0 · YES · 37 letters · spot: "gone, yellow cup on the table"
+spot · cup gone · 12 · small · 0 · YES · 127 letters · spot: gone, yellow sticky note on the wooden furniture; somebody, person in yellow polka dot shirt has moved their arm slightly
+spot · box gone · 12 · large · 0 · YES · 106 letters · spot: "gone, red box with white ribbon on the floor; somebody, person in yellow dress has moved their arm"
+spot · box gone · 12 · small · 0 · YES · 52 letters · spot: "gone, red box with white ribbon on the left;"
+spot · screen · 12 · large · 0 · YES · 87 letters · spot: "changed, monitor screen, from black to displaying a blue window with text lines"
+spot · screen · 12 · small · 0 · YES · 72 letters · spot: "changed, monitor, it is now on and displaying a screen with text"
+spot · still · 12 · large · 0 · no · 13 letters · spot: nothing
+spot · still · 12 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 12 · large · 0 · no · 83 letters · spot: somebody, the person's mouth is pursed in a kissing shape instead of smiling.
+spot · person · 12 · small · 0 · no · 34 letters · spot: somebody, pursing their lips
+spot · cup · 15 · large · 0 · YES · 36 letters · spot: "new, yellow cup on the table"
+spot · cup · 15 · small · 0 · YES · 39 letters · spot: "new, a yellow cup on the right;"
+spot · box · 15 · large · 0 · ? · 107 letters · new, red box with white ribbon on the fan; somebody, a person in a black shirt is standing next to the fan.
+spot · box · 15 · small · 0 · YES · 121 letters · spot: new, red box with white ribbon on the floor; somebody, person in black shirt, their arm is visible holding the box.
+spot · cup gone · 15 · large · 0 · YES · 38 letters · spot: "gone, yellow mug on the right;"
+spot · cup gone · 15 · small · 0 · YES · 47 letters · spot: gone, yellow cup with plant on the right;
+spot · box gone · 15 · large · 0 · YES · 148 letters · spot: "gone, red box with white ribbon on the table"; somebody, a person in a black shirt is now standing in front of the camera, blocking the view.
+spot · box gone · 15 · small · 0 · YES · 158 letters · spot: "gone, red gift box with white ribbon on the table"; somebody, a person wearing a black shirt is now standing in front of the camera, blocking the view.
+spot · screen · 15 · large · 0 · YES · 109 letters · spot: "changed, computer monitor in front of the person, it is now on and displaying a blue window with text"
+spot · screen · 15 · small · 0 · YES · 105 letters · spot: "changed, monitor screen in front of the person", "somebody, hand holding a phone near the monitor"
+spot · still · 15 · large · 0 · no · 13 letters · spot: nothing
+spot · still · 15 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 15 · large · 0 · no · 77 letters · spot: somebody, a man in a black shirt looks to his left with his mouth open.
+spot · person · 15 · small · 0 · no · 13 letters · spot: nothing
+spot · cup · 18 · large · 0 · YES · 35 letters · spot: "new, yellow mug on the desk"
+spot · cup · 18 · small · 0 · YES · 39 letters · spot: "new, a yellow mug on the right;"
+spot · box · 18 · large · 0 · YES · 55 letters · spot: "new, a red box with a white ribbon on the floor"
+spot · box · 18 · small · 0 · YES · 82 letters · spot: "new, a red gift box with a white ribbon, on the floor in front of the door"
+spot · cup gone · 18 · large · 0 · YES · 38 letters · spot: "gone, yellow mug on the right;"
+spot · cup gone · 18 · small · 0 · YES · 38 letters · spot: "gone, yellow mug on the right;"
+spot · box gone · 18 · large · 0 · YES · 71 letters · spot: gone, red box with white ribbon on the floor in front of the door
+spot · box gone · 18 · small · 0 · YES · 130 letters · spot: gone, red box with white ribbon on the floor; somebody, a person's hand is reaching down towards the spot where the box was.
+spot · screen · 18 · large · 0 · YES · 93 letters · spot: "changed, computer monitor on the desk, it is now on and displaying a window with text"
+spot · screen · 18 · small · 0 · YES · 107 letters · spot: "changed, computer monitor on the desk, from dark screen to displaying a blue window with text lines"
+spot · still · 18 · large · 0 · ? · 7 letters · nothing
+spot · still · 18 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 18 · large · 0 · no · 66 letters · spot: somebody, has opened their eyes wider and is looking forward
+spot · person · 18 · small · 0 · no · 56 letters · spot: somebody, their eyes are open now, looking forward
+spot · cup · 21 · large · 0 · YES · 39 letters · spot: "new, a yellow mug on the shirt;"
+spot · cup · 21 · small · 0 · YES · 55 letters · spot: "new, a yellow mug on the shoulder of the person"
+spot · box · 21 · large · 0 · YES · 55 letters · spot: "new, a red box with a white ribbon on the shirt"
+spot · box · 21 · small · 0 · YES · 90 letters · spot: "new, a red gift box with a white ribbon, on the left side of the person's shoulder"
+spot · cup gone · 21 · large · 0 · YES · 46 letters · spot: "gone, yellow mug on the person's chest"
+spot · cup gone · 21 · small · 0 · YES · 38 letters · spot: "gone, yellow mug on the shirt;"
+spot · box gone · 21 · large · 0 · YES · 52 letters · spot: "gone, red box with white ribbon on the left;"
+spot · box gone · 21 · small · 0 · YES · 58 letters · spot: "gone, red gift box with white ribbon on the shirt;"
+spot · screen · 21 · large · 0 · YES · 100 letters · spot: "changed, computer monitor in the center, it is now on and displaying a blue window with text"
+spot · screen · 21 · small · 0 · YES · 91 letters · spot: "changed, computer monitor on the desk, it is now lit up with a blue screen and text"
+spot · still · 21 · large · 0 · no · 13 letters · spot: nothing
+spot · still · 21 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 21 · large · 0 · no · 64 letters · spot: somebody, his eyes are closed and his head is tilted down.
+spot · person · 21 · small · 0 · no · 34 letters · spot: somebody, a man looking down
+spot · cup · 24 · large · 0 · YES · 101 letters · spot: new, yellow cup on the white shirt; somebody, the person's head has moved slightly to the left.
+spot · cup · 24 · small · 0 · YES · 37 letters · spot: "new, yellow cup, bottom right"
+spot · box · 24 · large · 0 · YES · 54 letters · spot: "new, a red box with a white ribbon on the left"
+spot · box · 24 · small · 0 · YES · 54 letters · spot: "new, a red box with a white ribbon on the left"
+spot · cup gone · 24 · large · 0 · YES · 145 letters · spot: gone, yellow cup on the right; somebody, person in white shirt has moved their head to the left, revealing more of their neck and shoulder.
+spot · cup gone · 24 · small · 0 · YES · 136 letters · spot: gone, yellow cup on the right; somebody, person wearing a white shirt has moved their arm up, covering the area where the cup was.
+spot · box gone · 24 · large · 0 · YES · 118 letters · spot: gone, red box with white ribbon on the left; somebody, a hand has reached in from the right and grabbed the box.
+spot · box gone · 24 · small · 0 · YES · 120 letters · spot: gone, red box with white ribbon on the left; changed, white surface on the right is now visible and appears larger
+spot · screen · 24 · large · 0 · YES · 93 letters · spot: "changed, monitor screen, it is now lit up with a blue background and white text lines"
+spot · screen · 24 · small · 0 · YES · 80 letters · spot: "changed, monitor screen on the desk, now showing a blue window with text"
+spot · still · 24 · large · 0 · no · 13 letters · spot: nothing
+spot · still · 24 · small · 0 · no · 90 letters · spot: somebody, wearing a white shirt and has a beard, leans forward closer to the camera.
+spot · person · 24 · large · 0 · no · 36 letters · spot: somebody, has opened his mouth
+spot · person · 24 · small · 0 · no · 51 letters · spot: somebody, his mouth is open showing his teeth
+spot · cup · 27 · large · 0 · YES · 39 letters · spot: "new, a yellow mug on the right;"
+spot · cup · 27 · small · 0 · YES · 87 letters · spot: "new, yellow mug on the right; somebody, wearing a black shirt with a white logo"
+spot · box · 27 · large · 0 · ? · 163 letters · new, red gift box with white ribbon on the floor to the left of the person; somebody, person in black shirt standing still with yellow text visible on their sleeve
+spot · box · 27 · small · 0 · YES · 100 letters · spot: "new, a red box with a white ribbon on the floor to the left of the person in the black shirt"
+spot · cup gone · 27 · large · 0 · YES · 38 letters · spot: "gone, yellow mug on the right;"
+spot · cup gone · 27 · small · 0 · YES · 55 letters · spot: "gone, yellow mug on the right side of the shirt"
+spot · box gone · 27 · large · 0 · YES · 134 letters · spot: "gone, red box with white ribbon on the floor"; somebody, wearing a black shirt with yellow text, standing closer to the camera.
+spot · box gone · 27 · small · 0 · YES · 148 letters · spot: "gone, red box with white ribbon on the floor"; somebody, a person in a black shirt is now closer to the camera, partially obscuring the view.
+spot · screen · 27 · large · 0 · no · 100 letters · spot: "changed, black rectangle on the person's chest, now showing a blue text box with white lines"
+spot · screen · 27 · small · 0 · YES · 109 letters · spot: "changed, monitor screen on the desk, now showing a blue window with text lines instead of being black"
+spot · still · 27 · large · 0 · no · 13 letters · spot: nothing
+spot · still · 27 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 27 · large · 0 · no · 13 letters · spot: nothing
+spot · person · 27 · small · 0 · no · 86 letters · spot: somebody, a man in a black shirt, his mouth is open wider showing his teeth now.
+spot · cup · 30 · large · 0 · YES · 45 letters · spot: "new, a yellow mug on the white towel;"
+spot · cup · 30 · small · 0 · YES · 44 letters · spot: "new, a yellow mug on the white towel"
+spot · box · 30 · large · 0 · YES · 54 letters · spot: "new, a red box with a white ribbon on the desk"
+spot · box · 30 · small · 0 · YES · 54 letters · spot: "new, a red box with a white ribbon on the desk"
+spot · cup gone · 30 · large · 0 · no · 122 letters · spot: "new, a yellow mug on the right side; somebody, a person wearing a purple shirt and a white towel on their shoulder"
+spot · cup gone · 30 · small · 0 · YES · 107 letters · spot: gone, yellow mug on the right; somebody, the person's head has moved slightly upward and to the left.
+spot · box gone · 30 · large · 0 · YES · 55 letters · spot: gone, red gift box with white ribbon on the desk.
+spot · box gone · 30 · small · 0 · YES · 58 letters · spot: gone, a red gift box with a white ribbon on the desk
+spot · screen · 30 · large · 0 · YES · 99 letters · spot: "changed, computer monitor on the desk, its screen is now on showing a blue window with text"
+spot · screen · 30 · small · 0 · YES · 99 letters · spot: "changed, computer monitor screen, it is now on and displaying a blue window with text lines"
+spot · still · 30 · large · 0 · no · 13 letters · spot: nothing
+spot · still · 30 · small · 0 · YES · 67 letters · spot: "new, a person's arm with a striped sleeve on the right side"
+spot · person · 30 · large · 0 · no · 88 letters · spot: somebody, a person's face is visible and their head is moving slightly to the left
+spot · person · 30 · small · 0 · no · 146 letters · spot: somebody, a man's face, looking down with his eyes closed in the first image, and looking slightly up with his eyes open in the second image
+spot · cup · 33 · large · 0 · YES · 128 letters · spot: "new, a yellow mug on the chest of the person in the blue suit; somebody, the person in the blue suit has moved their arm"
+spot · cup · 33 · small · 0 · YES · 45 letters · spot: "new, a yellow mug on the suit jacket;"
+spot · box · 33 · large · 0 · ? · 170 letters · new, red box with a white ribbon on the ground on the left; somebody, a person in a dark blue jacket, has appeared on the right and is standing in front of the black car.
+spot · box · 33 · small · 0 · YES · 84 letters · spot: "new, a red gift box with a white ribbon on the ground in front of the person"
+spot · cup gone · 33 · large · 0 · YES · 136 letters · spot: "gone, yellow cup on the man's chest"; somebody, the man has moved his head up and to the left, showing more of his neck and chin.
+spot · cup gone · 33 · small · 0 · YES · 97 letters · spot: "gone, yellow cup on the suit jacket; somebody, the person has moved slightly to the left."
+spot · box gone · 33 · large · 0 · YES · 130 letters · spot: "gone, red box on the ground; somebody, a person in a dark suit has walked in front of the camera and is blocking the view."
+spot · box gone · 33 · small · 0 · YES · 149 letters · spot: gone, red box with white ribbon on the left; somebody, person in dark blue clothing moving to the right and blocking the view of the black car.
+spot · screen · 33 · large · 0 · YES · 77 letters · spot: "changed, monitor screen, it is now lit up with a blue window and text"
+spot · screen · 33 · small · 0 · YES · 100 letters · spot: "changed, computer monitor on the desk, now turned on with a blue screen and white text lines"
+spot · still · 33 · large · 0 · no · 64 letters · spot: somebody, a man in a suit and tie, has bent his head down.
+spot · still · 33 · small · 0 · no · 69 letters · spot: somebody, a person in a suit and tie has moved their head down.
+spot · person · 33 · large · 0 · no · 13 letters · spot: nothing
+spot · person · 33 · small · 0 · no · 13 letters · spot: nothing
+spot · cup · 36 · large · 0 · YES · 45 letters · spot: "new, a yellow mug on the white shirt;"
+spot · cup · 36 · small · 0 · YES · 41 letters · spot: new, yellow cup on the white shirt;
+spot · box · 36 · large · 0 · YES · 61 letters · spot: "new, a red box with a white ribbon on the white shirt"
+spot · box · 36 · small · 0 · YES · 63 letters · spot: "new, red gift box with white ribbon, on the white shirt"
+spot · cup gone · 36 · large · 0 · YES · 83 letters · spot: gone, yellow cup on the white shirt; somebody, the person is no longer there.
+spot · cup gone · 36 · small · 0 · ? · 2814 letters · Thinking Process: / The user wants me to compare two images of the same spot. Let me look carefully at both images. /  / First image: a person wearing a white shirt is visible, with part of the face/neck on the left, and on the right side of the shirt there's 
+spot · box gone · 36 · large · 0 · YES · 150 letters · spot: gone, red gift box with white ribbon on the table; somebody, a person wearing a white shirt has appeared and is standing in front of the camera.
+spot · box gone · 36 · small · 0 · YES · 56 letters · spot: "gone, red gift box with white ribbon on the left"
+spot · screen · 36 · large · 0 · YES · 99 letters · spot: "changed, monitor screen in the center, it is now on and displaying a window with text lines"
+spot · screen · 36 · small · 0 · YES · 94 letters · spot: "changed, monitor screen in the center, now showing a blue window with white text lines"
+spot · still · 36 · large · 0 · no · 59 letters · spot: somebody, moved their head to the left, looking down.
+spot · still · 36 · small · 0 · no · 87 letters · spot: somebody, a person in a white shirt has moved their head and is now looking down.
+spot · person · 36 · large · 0 · no · 44 letters · spot: somebody, mouth is open showing teeth.
+spot · person · 36 · small · 0 · no · 237 letters · spot: somebody, mouth is open showing teeth /  / ### Explanation / The first image shows the person with their mouth closed. In the second image, the mouth is open, revealing the upper teeth. This is a change in the person's expression/action.
+spot · cup · 39 · large · 0 · YES · 39 letters · spot: "new, yellow cup on the keyboard"
+spot · cup · 39 · small · 0 · YES · 108 letters · spot: "new, a yellow mug on the keyboard; somebody, hands are moving and a bracelet is visible on the wrist"
+spot · box · 39 · large · 0 · YES · 50 letters · spot: new, red box with a white ribbon on the desk
+spot · box · 39 · small · 0 · YES · 50 letters · spot: "new, a red box with white tape on the desk"
+spot · cup gone · 39 · large · 0 · ? · 77 letters · somebody, hands have moved apart and a bracelet is visible on the left wrist.
+spot · cup gone · 39 · small · 0 · YES · 97 letters · spot: gone, yellow cup on the keyboard; somebody, hands are clasped together resting on the desk.
+spot · box gone · 39 · large · 0 · YES · 51 letters · spot: "gone, red box with white ribbon on the desk"
+spot · box gone · 39 · small · 0 · YES · 112 letters · spot: "gone, red gift box on the desk"; somebody, bare arm resting on the desk near the chair, hand not visible.
+spot · screen · 39 · large · 0 · YES · 77 letters · spot: "changed, monitor screen, it is now lit up with a blue window and text"
+spot · screen · 39 · small · 0 · YES · 85 letters · spot: "changed, monitor screen, it is now on and displaying a window with text lines"
+spot · still · 39 · large · 0 · ? · 7 letters · nothing
+spot · still · 39 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 39 · large · 0 · no · 13 letters · spot: nothing
+spot · person · 39 · small · 0 · no · 15 letters · spot: nothing /  / 
+spot · cup · 42 · large · 0 · YES · 38 letters · spot: "new, a yellow cup on the shelf"
+spot · cup · 42 · small · 0 · ? · 66 letters · new, yellow mug on the shelf; somebody, a hand is holding the mug.
+spot · box · 42 · large · 0 · YES · 90 letters · spot: "new, a red gift box with a white ribbon, on the left side of the patterned surface"
+spot · box · 42 · small · 0 · YES · 90 letters · spot: "new, a red gift box with a white ribbon on the left side of the patterned cushion;"
+spot · cup gone · 42 · large · 0 · YES · 37 letters · spot: "gone, yellow cup on the floor"
+spot · cup gone · 42 · small · 0 · YES · 94 letters · spot: gone, yellow cup on the shelf; somebody, a person's arm is now visible on the left side.
+spot · box gone · 42 · large · 0 · YES · 52 letters · spot: "gone, red box with white ribbon on the left;"
+spot · box gone · 42 · small · 0 · YES · 101 letters · spot: "gone, red box with white ribbon on the left; somebody, hands holding a phone in the top right"
+spot · screen · 42 · large · 0 · YES · 151 letters · spot: "changed, computer monitor in the center, it is now on with a blue screen; somebody, person in the background, their hands are raised and moving"
+spot · screen · 42 · small · 0 · YES · 135 letters · spot: "changed, monitor screen, it is now lit with text; somebody, person in plaid shirt, their hand is raised in front of their chest"
+spot · still · 42 · large · 0 · no · 94 letters · spot: somebody, a hand is raised near the person's face; somebody, the person's arm is moving.
+spot · still · 42 · small · 0 · no · 47 letters · spot: somebody, a hand is raised near the chest
+spot · person · 42 · large · 0 · no · 58 letters · spot: somebody, a hand is raised in the lower left corner.
+spot · person · 42 · small · 0 · no · 13 letters · spot: nothing
+spot · cup · 45 · large · 0 · YES · 43 letters · spot: new, yellow cup on the person's chest
+spot · cup · 45 · small · 0 · YES · 54 letters · spot: "new, a yellow cup, held in front of the person"
+spot · box · 45 · large · 0 · YES · 60 letters · spot: new, red box with a white ribbon on the person's chest
+spot · box · 45 · small · 0 · ? · 54 letters · new, red box with a white ribbon on the person's chest
+spot · cup gone · 45 · large · 0 · YES · 102 letters · spot: gone, yellow cup; somebody, a person wearing a watch on their left wrist has their arms crossed.
+spot · cup gone · 45 · small · 0 · YES · 86 letters · spot: gone, yellow mug; somebody, a dark wristwatch is now on the person's left wrist.
+spot · box gone · 45 · large · 0 · YES · 66 letters · spot: "gone, red box with a white ribbon on the person's shoulder"
+spot · box gone · 45 · small · 0 · YES · 104 letters · spot: gone, red cube with white ribbon on the person's chest; somebody, the person is no longer smiling.
+spot · screen · 45 · large · 0 · YES · 86 letters · spot: "changed, computer monitor, it is now on and displaying a blue screen with text"
+spot · screen · 45 · small · 0 · YES · 47 letters · spot: "changed, computer monitor in the center"
+spot · still · 45 · large · 0 · no · 13 letters · spot: nothing
+spot · still · 45 · small · 0 · no · 13 letters · spot: nothing
+spot · person · 45 · large · 0 · no · 13 letters · spot: nothing
+spot · person · 45 · small · 0 · no · 13 letters · spot: nothing
+spot · cup · 3 · small · 1 · YES · 35 letters · spot: "new, yellow mug on the desk"
+spot · cup · 3 · large · 1 · YES · 36 letters · spot: "new, yellow mug on the right"
+spot · box · 3 · small · 1 · YES · 164 letters · spot: "new, a red gift box with a white ribbon, on the table to the left of the person; somebody, a person in a plaid shirt, has their hand raised near their chest"
+spot · box · 3 · large · 1 · YES · 124 letters · spot: "new, a large red box with a white ribbon, on the table to the left; somebody, a hand is now holding a small red ball"
+spot · cup gone · 3 · small · 1 · YES · 65 letters · spot: gone, yellow cup with handle on the right side of the wall.
+spot · cup gone · 3 · large · 1 · YES · 89 letters · spot: gone, a yellow mug on the desk; somebody, a hand holding the mug has taken it away.
+spot · box gone · 3 · small · 1 · YES · 113 letters · spot: "gone, red box with white ribbon on the table; somebody, person in checkered shirt has moved their hand up"
+spot · box gone · 3 · large · 1 · YES · 80 letters · spot: "gone, red box on the table"; somebody, hand is raised and open in the air
+spot · screen · 3 · small · 1 · YES · 155 letters · spot: "changed, monitor screen, now showing a blue window with text lines"; somebody, person behind the monitor, now holding up a hand with fingers spread.
+spot · screen · 3 · large · 1 · YES · 225 letters · spot: "changed, computer monitor screen in front of the person, now displaying a window with text lines"; somebody, person behind the monitor, right hand raised with index finger pointing up while left hand rests on the desk.
+spot · still · 3 · small · 1 · no · 141 letters · spot: somebody, a man in glasses and a checkered shirt, has lowered his hands from near his chest and is now holding the side of the monitor.
+spot · still · 3 · large · 1 · no · 99 letters · spot: somebody, a person in a checkered shirt has raised their right hand and is pointing a finger.
+spot · person · 3 · small · 1 · no · 13 letters · spot: nothing
+spot · person · 3 · large · 1 · no · 13 letters · spot: nothing
+spot · cup · 6 · small · 1 · ? · 159 letters · new, yellow cup on the right; somebody, a person's shoulder and neck moved to the left and out of the frame, leaving only a small part of the shoulder visible.
+spot · cup · 6 · large · 1 · ? · 135 letters · new, a yellow mug on the black shirt; somebody, the person has moved to the left, revealing more of the yellow pipe on the wall behind.
+spot · box · 6 · small · 1 · YES · 50 letters · spot: "new, red box with white ribbon on the left"
+spot · box · 6 · large · 1 · ? · 123 letters · new, red box with a white ribbon on the left; somebody, a man with a beard and black shirt, is smiling with his mouth open.
+spot · cup gone · 6 · small · 1 · YES · 134 letters · spot: "gone, yellow cup on the right; somebody, the person's head and beard are gone, only their shoulder in a black shirt is visible"
+spot · cup gone · 6 · large · 1 · YES · 38 letters · spot: "gone, yellow mug on the right;"
+spot · box gone · 6 · small · 1 · YES · 131 letters · spot: gone, red box with white ribbon on the left; somebody, man with beard and black shirt, mouth open as if speaking or laughing.
+spot · box gone · 6 · large · 1 · YES · 57 letters · spot: "gone, red gift box with white ribbon on the left;"
+spot · screen · 6 · small · 1 · YES · 119 letters · spot: "changed, computer monitor screen in front of the person, from black to displaying a blue window with text lines"
+spot · screen · 6 · large · 1 · YES · 86 letters · spot: "changed, computer monitor screen, it is now lit up with a blue window and text"
+spot · still · 6 · small · 1 · no · 79 letters · spot: somebody, the person's mouth is open wider showing more teeth and tongue.
+spot · still · 6 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 6 · small · 1 · no · 13 letters · spot: nothing
+spot · person · 6 · large · 1 · no · 13 letters · spot: nothing
+spot · cup · 9 · small · 1 · YES · 50 letters · spot: "new, a yellow mug on the person's shoulder"
+spot · cup · 9 · large · 1 · YES · 39 letters · spot: "new, yellow cup on the sweater;"
+spot · box · 9 · small · 1 · YES · 61 letters · spot: "new, a red gift box with a white ribbon, on the shelf"
+spot · box · 9 · large · 1 · ? · 60 letters · new, red gift box with white ribbon on the shelf on the left
+spot · cup gone · 9 · small · 1 · YES · 46 letters · spot: "gone, yellow cup on the person's chest"
+spot · cup gone · 9 · large · 1 · YES · 48 letters · spot: gone, yellow mug on the person's shoulder.
+spot · box gone · 9 · small · 1 · YES · 132 letters · spot: "gone, red box with white ribbon on the shelf; somebody, a hand placing a decorative plate with a scalloped edge on the shelf"
+spot · box gone · 9 · large · 1 · YES · 89 letters · spot: "gone, red box with white ribbon on the shelf; somebody, hand reaching for the box"
+spot · screen · 9 · small · 1 · YES · 80 letters · spot: "changed, screen in the center, now showing a blue window with text lines"
+spot · screen · 9 · large · 1 · YES · 92 letters · spot: "changed, black screen in the center, now showing a blue window with white text lines"
+spot · still · 9 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 9 · large · 1 · no · 68 letters · spot: somebody, a hand holding a phone is visible in the background.
+spot · person · 9 · small · 1 · no · 73 letters · spot: somebody, the man's mouth is open now whereas it was closed before.
+spot · person · 9 · large · 1 · no · 13 letters · spot: nothing
+spot · cup · 12 · small · 1 · YES · 146 letters · spot: new, yellow sticky notes on the wooden furniture; somebody, a person wearing a yellow polka dot shirt is standing in front of the furniture.
+spot · cup · 12 · large · 1 · YES · 36 letters · spot: "new, yellow mug on the table"
+spot · box · 12 · small · 1 · YES · 77 letters · spot: "new, red gift box with white ribbon, held in front of the wooden door"
+spot · box · 12 · large · 1 · YES · 73 letters · spot: "new, a red gift box with a white ribbon, on the floor to the left"
+spot · cup gone · 12 · small · 1 · YES · 107 letters · spot: gone, yellow cloth on the drawer of the wooden cabinet; somebody, the person's arm has moved slightly
+spot · cup gone · 12 · large · 1 · YES · 37 letters · spot: "gone, yellow cup on the floor"
+spot · box gone · 12 · small · 1 · YES · 119 letters · spot: "gone, red box with white ribbon on the floor"; somebody, a person in a yellow polka-dot shirt is standing there.
+spot · box gone · 12 · large · 1 · YES · 52 letters · spot: "gone, red box with white ribbon on the floor"
+spot · screen · 12 · small · 1 · YES · 107 letters · spot: "changed, monitor screen in front of the person, it is now on and displaying a blue window with text"
+spot · screen · 12 · large · 1 · YES · 114 letters · spot: "changed, computer monitor in the center, the screen is now on and displaying a blue window with text lines"
+spot · still · 12 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 12 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 12 · small · 1 · no · 27 letters · spot: somebody, pursed lips
+spot · person · 12 · large · 1 · no · 104 letters · spot: somebody, their mouth is pursed as if blowing a kiss or making a shape, unlike the previous smile.
+spot · cup · 15 · small · 1 · YES · 37 letters · spot: "new, yellow cup on the right;"
+spot · cup · 15 · large · 1 · YES · 38 letters · spot: "new, a yellow cup on the right"
+spot · box · 15 · small · 1 · YES · 123 letters · spot: "new, red gift box with white ribbon on the table"; somebody, a person wearing a black shirt has placed the gift box.
+spot · box · 15 · large · 1 · YES · 158 letters · spot: "new, red box with white ribbon, on the table in front of the fan; somebody, person in black shirt, their arm is visible on the right side of the image"
+spot · cup gone · 15 · small · 1 · YES · 94 letters · spot: gone, yellow mug on the right; somebody, the person's arm has moved down and out of view
+spot · cup gone · 15 · large · 1 · YES · 37 letters · spot: "gone, yellow mug on the right"
+spot · box gone · 15 · small · 1 · YES · 140 letters · spot: "gone, red gift box with white ribbon on the table"; somebody, a person wearing a black shirt has moved into the frame from the right.
+spot · box gone · 15 · large · 1 · YES · 52 letters · spot: "gone, red box with white ribbon on the table"
+spot · screen · 15 · small · 1 · YES · 104 letters · spot: "changed, computer monitor in front of the person, it is now on and displaying a window with text"
+spot · screen · 15 · large · 1 · YES · 84 letters · spot: "changed, computer monitor in the center, now showing a blue screen with text"
+spot · still · 15 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 15 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 15 · small · 1 · no · 13 letters · spot: nothing
+spot · person · 15 · large · 1 · no · 74 letters · spot: somebody, a man has turned his head to the left and is looking away.
+spot · cup · 18 · small · 1 · YES · 40 letters · spot: "new, a yellow mug, on the right;"
+spot · cup · 18 · large · 1 · YES · 39 letters · spot: "new, a yellow mug on the right;"
+spot · box · 18 · small · 1 · YES · 55 letters · spot: "new, a red box with a white ribbon on the floor"
+spot · box · 18 · large · 1 · YES · 60 letters · spot: "new, a red gift box with a white ribbon on the floor"
+spot · cup gone · 18 · small · 1 · YES · 36 letters · spot: gone, yellow mug on the right;
+spot · cup gone · 18 · large · 1 · YES · 38 letters · spot: "gone, yellow cup on the right;"
+spot · box gone · 18 · small · 1 · YES · 52 letters · spot: "gone, red box with white ribbon on the floor"
+spot · box gone · 18 · large · 1 · YES · 70 letters · spot: gone, red gift box with white ribbon on the floor near the door.
+spot · screen · 18 · small · 1 · YES · 45 letters · spot: "changed, computer monitor on the desk"
+spot · screen · 18 · large · 1 · YES · 45 letters · spot: "changed, computer monitor on the desk"
+spot · still · 18 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 18 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 18 · small · 1 · no · 105 letters · spot: somebody, a person wearing glasses and headphones has opened their eyes wide and is looking forward
+spot · person · 18 · large · 1 · no · 108 letters · spot: somebody, has opened their eyes and is looking forward, where they are wearing glasses and headphones.
+spot · cup · 21 · small · 1 · YES · 56 letters · spot: "new, a yellow mug on the right side of the shirt"
+spot · cup · 21 · large · 1 · YES · 50 letters · spot: new, a yellow mug on the shirt on the right;
+spot · box · 21 · small · 1 · YES · 53 letters · spot: "new, a red and white striped box, on the left"
+spot · box · 21 · large · 1 · YES · 55 letters · spot: "new, a red box with a white ribbon, on the left"
+spot · cup gone · 21 · small · 1 · YES · 77 letters · spot: "gone, yellow mug on the shoulder of the person in the checkered shirt"
+spot · cup gone · 21 · large · 1 · YES · 38 letters · spot: "gone, yellow mug on the shirt;"
+spot · box gone · 21 · small · 1 · YES · 90 letters · spot: gone, red gift box with white ribbon held by the person in the blue checkered shirt.
+spot · box gone · 21 · large · 1 · YES · 57 letters · spot: "gone, red gift box with white ribbon on the left;"
+spot · screen · 21 · small · 1 · YES · 99 letters · spot: "changed, monitor screen, it is now on and displaying a blue interface with white text lines"
+spot · screen · 21 · large · 1 · YES · 113 letters · spot: "changed, computer monitor in the center, the screen is now lit up with a blue window and white text lines"
+spot · still · 21 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 21 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 21 · small · 1 · no · 76 letters · spot: somebody, a man is looking down with his eyes closed or nearly closed.
+spot · person · 21 · large · 1 · no · 63 letters · spot: somebody, his eyes are closed and his head is tilted down
+spot · cup · 24 · small · 1 · YES · 66 letters · spot: "new, a yellow mug on the white surface at the bottom right"
+spot · cup · 24 · large · 1 · YES · 58 letters · spot: "new, a yellow mug with a handle on the white shirt"
+spot · box · 24 · small · 1 · YES · 60 letters · spot: "new, a red gift box with a white ribbon on the floor"
+spot · box · 24 · large · 1 · YES · 55 letters · spot: "new, a red box with a white ribbon on the floor"
+spot · cup gone · 24 · small · 1 · YES · 129 letters · spot: gone, yellow mug on the right; somebody, person in white shirt has moved their arm up, covering the area where the mug was.
+spot · cup gone · 24 · large · 1 · YES · 90 letters · spot: "gone, yellow cup on the right; somebody, person in white shirt has moved their arm"
+spot · box gone · 24 · small · 1 · YES · 51 letters · spot: "gone, red box with white ribbon on the left"
+spot · box gone · 24 · large · 1 · YES · 51 letters · spot: gone, red box with white ribbon on the floor.
+spot · screen · 24 · small · 1 · YES · 76 letters · spot: "changed, monitor on the desk, now lit up with a blue screen and text"
+spot · screen · 24 · large · 1 · YES · 80 letters · spot: "changed, monitor screen on the desk, now lit with a blue window and text"
+spot · still · 24 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 24 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 24 · small · 1 · no · 93 letters · spot: somebody, his mouth is open showing his teeth and tongue, looking slightly to his left.
+spot · person · 24 · large · 1 · no · 104 letters · spot: somebody, the man's mouth is open showing his teeth and tongue, looking slightly more to the side.
+spot · cup · 27 · small · 1 · YES · 142 letters · spot: "new, a yellow mug on the right side of the black shirt; somebody, wearing a black shirt with a white Interpol logo, is standing still."
+spot · cup · 27 · large · 1 · YES · 37 letters · spot: new, a yellow mug on the right;
+spot · box · 27 · small · 1 · YES · 105 letters · spot: "new, a red gift box with a white ribbon on the floor to the left of the person in the black shirt"
+spot · box · 27 · large · 1 · YES · 140 letters · spot: "new, red box with white ribbon on the floor to the left; somebody, person in black shirt with yellow text standing closer to the box"
+spot · cup gone · 27 · small · 1 · YES · 118 letters · spot: gone, yellow mug on the right; somebody, person wearing a black INTERPOL t-shirt has moved slightly to the left.
+spot · cup gone · 27 · large · 1 · YES · 38 letters · spot: "gone, yellow mug on the right;"
+spot · box gone · 27 · small · 1 · YES · 57 letters · spot: "gone, red gift box with white ribbon on the floor"
+spot · box gone · 27 · large · 1 · ? · 127 letters · gone, red box with white ribbon on the left; somebody, person in dark blue shirt with yellow text on the right, standing still.
+spot · screen · 27 · small · 1 · YES · 85 letters · spot: "changed, black screen on the desk, now showing a blue window with white lines"
+spot · screen · 27 · large · 1 · YES · 41 letters · spot: "changed, black screen on the desk"
+spot · still · 27 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 27 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 27 · small · 1 · no · 13 letters · spot: nothing
+spot · person · 27 · large · 1 · no · 13 letters · spot: nothing
+spot · cup · 30 · small · 1 · YES · 38 letters · spot: "new, a yellow mug on the right"
+spot · cup · 30 · large · 1 · YES · 45 letters · spot: "new, a yellow mug on the white towel;"
+spot · box · 30 · small · 1 · YES · 59 letters · spot: "new, a red gift box with a white ribbon on the desk"
+spot · box · 30 · large · 1 · YES · 59 letters · spot: "new, a red gift box with a white ribbon on the desk"
+spot · cup gone · 30 · small · 1 · YES · 120 letters · spot: gone, yellow mug on the person's shoulder; somebody, the person's head has moved slightly upward and to the right.
+spot · cup gone · 30 · large · 1 · no · 56 letters · spot: "new, yellow mug on the white towel on the right;"
+spot · box gone · 30 · small · 1 · YES · 90 letters · spot: gone, a red box with a white ribbon on the desk; somebody, a hand has taken it away.
+spot · box gone · 30 · large · 1 · YES · 49 letters · spot: gone, red box with white ribbon on the desk
+spot · screen · 30 · small · 1 · YES · 89 letters · spot: "changed, monitor screen on the desk, it is now lit up with a blue window and text"
+spot · screen · 30 · large · 1 · YES · 93 letters · spot: "changed, computer monitor on the desk, it is now on and displaying a window with text"
+spot · still · 30 · small · 1 · YES · 77 letters · spot: "new, a person's shoulder and arm in a striped shirt on the right side"
+spot · still · 30 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 30 · small · 1 · no · 180 letters · spot: somebody, a person's face is now looking directly at the camera with their mouth slightly open, whereas before they were looking down and to the side with their mouth closed.
+spot · person · 30 · large · 1 · no · 115 letters · spot: somebody, a person's face is tilted back with their mouth open and eyes closed, possibly sneezing or yawning.
+spot · cup · 33 · small · 1 · ? · 106 letters · new, yellow mug on the shoulder of the man's suit; somebody, the man's head is tilted down and out of view
+spot · cup · 33 · large · 1 · YES · 162 letters · spot: "new, a yellow cup on the right side of the person's chest"; somebody, a person wearing a suit and a green lanyard, with the cup now visible on their chest.
+spot · box · 33 · small · 1 · YES · 57 letters · spot: "new, red gift box with white ribbon on the ground"
+spot · box · 33 · large · 1 · YES · 91 letters · spot: "new, a large red box with a white stripe on the ground to the left of the dark car;"
+spot · cup gone · 33 · small · 1 · YES · 83 letters · spot: gone, yellow mug on the jacket; somebody, the person has moved their arm down
+spot · cup gone · 33 · large · 1 · YES · 92 letters · spot: gone, yellow cup on the man's chest; somebody, the man has moved his body to the left.
+spot · box gone · 33 · small · 1 · YES · 162 letters · spot: gone, a red box with a white ribbon on the left; somebody, a person wearing a dark blue jacket is now in the foreground, blocking the view of the black car.
+spot · box gone · 33 · large · 1 · YES · 125 letters · spot: "gone, red box with white ribbon on the ground; somebody, wearing a dark blue jacket, standing in front of the camera."
+spot · screen · 33 · small · 1 · YES · 105 letters · spot: "changed, computer monitor on the desk, its screen is now lit up with a blue window and text lines"
+spot · screen · 33 · large · 1 · YES · 99 letters · spot: "changed, computer monitor on the desk, the screen is now on showing a blue window with text"
+spot · still · 33 · small · 1 · no · 99 letters · spot: somebody, a person in a blue shirt and tie is now visible on the right side, leaning forward.
+spot · still · 33 · large · 1 · no · 56 letters · spot: somebody, a man in a suit and tie is looking down.
+spot · person · 33 · small · 1 · no · 13 letters · spot: nothing
+spot · person · 33 · large · 1 · no · 13 letters · spot: nothing
+spot · cup · 36 · small · 1 · YES · 44 letters · spot: "new, a yellow cup on the white shirt"
+spot · cup · 36 · large · 1 · YES · 46 letters · spot: "new, a yellow mug, on the white shirt;"
+spot · box · 36 · small · 1 · YES · 63 letters · spot: "new, red gift box with white ribbon, on the white shirt"
+spot · box · 36 · large · 1 · YES · 62 letters · spot: "new, a red cube with a white stripe on the white shirt"
+spot · cup gone · 36 · small · 1 · YES · 95 letters · spot: gone, yellow cup on the white shirt; somebody, a person's arm is gone from the left side.
+spot · cup gone · 36 · large · 1 · YES · 90 letters · spot: gone, yellow cup on the white shirt; somebody, person has moved their body slightly.
+spot · box gone · 36 · small · 1 · YES · 116 letters · spot: gone, red box with white ribbon on the left; somebody, person in white shirt is now visible on the right side.
+spot · box gone · 36 · large · 1 · YES · 51 letters · spot: "gone, red box with white ribbon on the desk"
+spot · screen · 36 · small · 1 · YES · 65 letters · spot: "changed, monitor screen, it is now on and displaying text"
+spot · screen · 36 · large · 1 · YES · 88 letters · spot: "changed, computer monitor screen, it is now on and displaying a window with text"
+spot · still · 36 · small · 1 · no · 106 letters · spot: somebody, a person wearing a white shirt and an earring, has moved their head slightly to the right.
+spot · still · 36 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 36 · small · 1 · YES · 101 letters · spot: changed, mouth of the man is open in the second picture whereas it was closed in the first one.
+spot · person · 36 · large · 1 · no · 13 letters · spot: nothing
+spot · cup · 39 · small · 1 · YES · 42 letters · spot: "new, a yellow cup on the keyboard;"
+spot · cup · 39 · large · 1 · YES · 75 letters · spot: "new, a yellow cup on the keyboard; somebody, hands have moved apart"
+spot · box · 39 · small · 1 · YES · 50 letters · spot: "new, red box with white ribbon on the desk"
+spot · box · 39 · large · 1 · YES · 50 letters · spot: "new, red box with white ribbon on the desk"
+spot · cup gone · 39 · small · 1 · YES · 101 letters · spot: "gone, yellow cup on the keyboard"; somebody, a hand wearing a bracelet is resting on the desk.
+spot · cup gone · 39 · large · 1 · no · 117 letters · spot: new, a yellow cup on the keyboard; somebody, hands are moved apart and a bracelet is visible on the left wrist.
+spot · box gone · 39 · small · 1 · YES · 107 letters · spot: gone, red box with white ribbon on the desk; somebody, bare arm resting on the desk, hand not visible
+spot · box gone · 39 · large · 1 · YES · 51 letters · spot: "gone, red box with white ribbon on the desk"
+spot · screen · 39 · small · 1 · YES · 79 letters · spot: "changed, monitor screen, it is now on and displaying a window with text"
+spot · screen · 39 · large · 1 · YES · 106 letters · spot: "changed, computer monitor on the desk, its screen is now on and displaying a blue window with text"
+spot · still · 39 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 39 · large · 1 · ? · 7 letters · nothing
+spot · person · 39 · small · 1 · no · 13 letters · spot: nothing
+spot · person · 39 · large · 1 · no · 13 letters · spot: nothing
+spot · cup · 42 · small · 1 · YES · 38 letters · spot: "new, a yellow mug on the shelf"
+spot · cup · 42 · large · 1 · YES · 73 letters · spot: "new, a yellow cup with a handle on the cardboard box on the right"
+spot · box · 42 · small · 1 · YES · 55 letters · spot: "new, red gift box with white ribbon on the left"
+spot · box · 42 · large · 1 · YES · 84 letters · spot: "new, a red box with a white ribbon on the left side of the patterned surface"
+spot · cup gone · 42 · small · 1 · YES · 38 letters · spot: "gone, yellow mug on the shelf;"
+spot · cup gone · 42 · large · 1 · YES · 127 letters · spot: gone, yellow mug with handle on the cardboard box; somebody, bare arm is visible on the left where the sleeve was before.
+spot · box gone · 42 · small · 1 · YES · 107 letters · spot: gone, red box with white ribbon on the left; somebody, hand holding a phone in the upper right corner
+spot · box gone · 42 · large · 1 · YES · 87 letters · spot: "gone, red box on the cushion; somebody, hand holding a phone in the upper right"
+spot · screen · 42 · small · 1 · YES · 150 letters · spot: "changed, monitor screen, it is now lit with a blue display and text; somebody, a person in a plaid shirt, their hand is raised near their face"
+spot · screen · 42 · large · 1 · YES · 153 letters · spot: "changed, monitor screen, it is now lit and showing a blue window with text; somebody, person in plaid shirt, their hand is raised near their face"
+spot · still · 42 · small · 1 · no · 74 letters · spot: somebody, a hand is raised near the person's face in the background.
+spot · still · 42 · large · 1 · no · 47 letters · spot: somebody, a hand is raised near the chest
+spot · person · 42 · small · 1 · no · 15 letters · spot: nothing /  / 
+spot · person · 42 · large · 1 · no · 53 letters · spot: somebody, a hand is visible at the bottom left.
+spot · cup · 45 · small · 1 · YES · 45 letters · spot: "new, a yellow mug, held by the person"
+spot · cup · 45 · large · 1 · YES · 53 letters · spot: "new, a yellow mug is being held by the person"
+spot · box · 45 · small · 1 · YES · 65 letters · spot: "new, a red cube with a white stripe on the person's chest"
+spot · box · 45 · large · 1 · YES · 64 letters · spot: "new, a red box with a white ribbon on the person's chest"
+spot · cup gone · 45 · small · 1 · YES · 91 letters · spot: gone, yellow mug; somebody, a person's arm is now visible wearing a black wristwatch.
+spot · cup gone · 45 · large · 1 · YES · 117 letters · spot: gone, yellow mug; somebody, a person wearing a watch on their left wrist has their arm crossed over their body.
+spot · box gone · 45 · small · 1 · YES · 165 letters · spot: gone, a red cube with a white ribbon on the person's shoulder; somebody, the person's head has moved slightly to the right and their face is no longer visible.
+spot · box gone · 45 · large · 1 · YES · 66 letters · spot: "gone, red gift box with white ribbon on the person's chest"
+spot · screen · 45 · small · 1 · YES · 96 letters · spot: "changed, computer monitor in the center, now showing a blue screen with white text lines"
+spot · screen · 45 · large · 1 · YES · 100 letters · spot: "changed, computer monitor in the center, it is now on and displaying a blue window with text"
+spot · still · 45 · small · 1 · no · 13 letters · spot: nothing
+spot · still · 45 · large · 1 · no · 13 letters · spot: nothing
+spot · person · 45 · small · 1 · no · 13 letters · spot: nothing
+spot · person · 45 · large · 1 · no · 13 letters · spot: nothing
+
+| | small | large |
+|---|---:|---:|
+| cup, of 30 | 27 | 29 |
+| box, of 30 | 29 | 25 |
+| cup gone, of 30 | 29 | 25 |
+| box gone, of 30 | 30 | 29 |
+| screen, of 30 | 30 | 28 |
+| still: a thing all the same, of 30 | 2 | 0 |
+| person: a thing all the same, of 30 | 1 | 0 |
+| couldn't be read | 5 | 12 |
+| letters, middle | 74 | 58 |
+
+**small: HELD** · named 145 of 150, dreamt 3 of 60 · never: none
+
+**large: HELD** · named 136 of 150, dreamt 0 of 60 · never: 30 cup gone, 39 cup gone
