@@ -6106,7 +6106,16 @@ fn a_cut_announcement_keeps_only_the_words_the_voice_played() {
                 (Some(5), Some("person"))
             );
             assert_eq!(said.app.as_deref(), Some("break"));
-            assert!(!serde_json::to_string(&list).unwrap().contains("sẵn"));
+            assert!(
+                !serde_json::to_string(&list.entries)
+                    .unwrap()
+                    .contains("sẵn")
+            );
+            // What nobody heard is no part of what happened. The talk, which goes on from there, has all of it by itself.
+            let written = list.unheard[0].said.as_ref().unwrap();
+            assert_eq!(list.unheard.len(), 1);
+            assert_eq!(written.text, "Cà phê  đã sẵn sàng.");
+            assert_eq!(written.ended.as_ref().unwrap().heard, Some(5));
             if published && !first {
                 assert_eq!(entry.n, 1);
                 assert_eq!(
@@ -6138,6 +6147,8 @@ fn no_word_played_leaves_only_the_cut_and_another_ask_is_untouched() {
         assert!(!other.cut);
         assert_eq!(other.text, "Cà phê  đã sẵn sàng.");
         assert_eq!(list.entries[1].went.as_ref().unwrap().heard, Some(0));
+        assert_eq!(list.unheard.len(), 1);
+        assert_eq!(list.unheard[0].r#ref.as_deref(), Some("a-1"));
     }
 }
 
@@ -6184,13 +6195,9 @@ fn a_cut_cannot_bring_an_announcement_back_across_a_forget() {
     run.feed(Input::Line, "voice", T0, announcement("a-1"));
     run.world.forget(T0 + MS, T0 + MS);
     run.ended("voice", T0 + S, interrupt(5));
-    assert!(
-        run.world
-            .happened()
-            .entries
-            .iter()
-            .all(|told| told.said.is_none())
-    );
+    let list = run.world.happened();
+    assert!(list.entries.iter().all(|told| told.said.is_none()));
+    assert_eq!(list.unheard, [], "what was written goes with it");
 }
 
 #[test]
@@ -12396,6 +12403,7 @@ fn a_sign_in_and_a_move_go_with_who_had_them() {
     assert!(lamp(&mut run).sign_in.is_some());
     crate::read::gone(&mut run.world, Input::SignIn, T0 + S);
     assert!(lamp(&mut run).sign_in.is_none());
+}
 
 /// Whoever waits for a line's second reading learns from its entry how that ended, also where it brought no other words
 /// (contract 0.589). Nothing is put right then: the number tells the same line.
@@ -12428,16 +12436,13 @@ fn a_line_in_the_list_says_how_its_second_reading_ended() {
 
 /// What the talk takes whole stands in `signals` and in `self`, and goes as its source does (contract 0.589).
 #[test]
-fn the_voice_the_consents_the_schedule_and_whose_work_it_is_stand_in_the_world() {
+fn the_voice_the_schedule_and_whose_work_it_is_stand_in_the_world() {
     let mut run = Replay::new();
     let store = "a".repeat(32);
-    let yes = json!({"allowed": true});
     let voice = json!({"answers": "l-1", "at_us": T0, "silent": true, "heard": 12});
-    let consent = json!({"face_expressions": yes, "room_sounds": yes, "seen_activity": yes});
     let due = json!({"stamp": {"clock_id": "boot", "at_us": T0, "sequence": 1}, "store_id": store, "revision": 7,
         "enabled": true, "ready": true, "pending": 0, "waiting_for_clock": 2, "missed_skill": true});
     run.feed(Input::Answers, "voice", T0, voice)
-        .feed(Input::Consent, "setup", T0, consent.clone())
         .feed(Input::Due, "schedule", T0, due)
         .feed(
             Input::Work,
@@ -12449,10 +12454,6 @@ fn the_voice_the_consents_the_schedule_and_whose_work_it_is_stand_in_the_world()
     let signals = view.signals.unwrap();
     let said = signals.voice.unwrap();
     assert_eq!((said.silent, said.heard), (true, Some(12)));
-    assert_eq!(
-        serde_json::to_value(signals.consent.unwrap()).unwrap(),
-        consent
-    );
     let stands = signals.schedule.unwrap();
     assert_eq!((stands.store_id, stands.revision), (store.clone(), 7));
     assert_eq!((stands.waiting_for_clock, stands.missed_skill), (2, true));
@@ -12460,10 +12461,7 @@ fn the_voice_the_consents_the_schedule_and_whose_work_it_is_stand_in_the_world()
     assert_eq!((from.store_id, from.since_us), (store, Some(4)));
 
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
-    assert_eq!(
-        (later.voice, later.consent, later.schedule),
-        (None, None, None)
-    );
+    assert_eq!((later.voice, later.schedule), (None, None));
     crate::read::gone(&mut run.world, Input::Work, T0 + 4 * S);
     let lamp = run.world.view(T0 + 4 * S, false).lamp.unwrap();
     assert_eq!((lamp.tasks, lamp.tasks_from), (None, None));

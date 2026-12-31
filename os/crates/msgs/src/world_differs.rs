@@ -229,8 +229,8 @@ const LEFT_OUT: [(&str, &str); 8] = [
         "a guess that is made anew all the while",
     ),
     (
-        "voice consent schedule tasks_from",
-        "the talk's to know: what a thought is told of it stands under `talk`, `eyes_shut`, `timers` and `tasks`",
+        "voice schedule tasks_from",
+        "the talk's to know: what a thought is told of it stands under `talk`, `timers` and `tasks`",
     ),
 ];
 

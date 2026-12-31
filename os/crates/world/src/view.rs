@@ -1999,7 +1999,6 @@ impl World {
     /// `consent/state`, from the voice: a seen-activity yes no longer said
     /// drops what the person is doing at once.
     pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
-        self.signals.consent(consents, at_us);
         let allowed = consents.allowed(consent::SEEN_ACTIVITY);
         // A no already kept at startup may be weeks old.
         self.grown.desk_off = consents.seen_activity.no.then(|| {
