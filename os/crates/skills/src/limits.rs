@@ -243,7 +243,14 @@ fn wakes_somebody(root: &Path) -> bool {
         let due = (!due.expired).then(|| due.parse::<ScheduleDue>().ok())??;
         due.oldest
     };
-    due().is_some_and(|notice| notice.wake)
+    let wakes = due().is_some_and(|notice| notice.wake);
+    let world = pai_bus::Bus::new(root).ok();
+    let world = world.and_then(|bus| crate::facts::world(&bus));
+    crate::facts::beside(
+        "a wake-up call is due",
+        wakes,
+        world.as_ref().map(crate::facts::wakes),
+    )
 }
 
 /// `limits` as they hold now: their newest word wins, so a limit they asked past in this very window (`more_light_ms`) is
