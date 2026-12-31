@@ -13280,6 +13280,45 @@ async fn what_it_has_told_of_is_asked_about_again_only_once_it_has_cleared() {
     }
 }
 
+/// A `pai-world` that begins anew doesn't know since when the air is as it is: 18 starts on 30 December (tests-9674 on #13392). Absent and still so, it is the same air, for a
+/// thinking that ran on and for one that began anew with it; and with its beginning known again it is the same as long as that is older than what was told.
+#[test]
+fn air_whose_beginning_nobody_knows_is_the_same_air() {
+    let mut air = skill(
+        "stuffy-air",
+        "Says how the air is.",
+        &["stuffy", "dusty"],
+        false,
+    );
+    air.seen = vec![
+        ("stuffy".into(), "air.feel".into()),
+        ("dusty".into(), "air.dust".into()),
+    ];
+    for kind in ["stuffy", "dusty"] {
+        let said = pai_msgs::MindSaid {
+            skill: "stuffy-air".into(),
+            kind: kind.into(),
+            at_us: 60_000_000,
+        };
+        let (_, stream) = Picks::stream(&[], &[air.clone()]);
+        let mut stream = stream.has_said(vec![said]);
+        let mut told = |since_s: Option<u64>, is: &str| {
+            let mut view = stale(false, "fine");
+            let field = if kind == "stuffy" { "feel" } else { "dust" };
+            view.world["air"] = json!({ field: is });
+            if let Some(since_s) = since_s {
+                view.world["air"][format!("{kind}_since_us")] = (since_s * 1_000_000).into();
+            }
+            stream.clears(&view);
+            !stream.noticed().said.is_empty()
+        };
+        assert!(told(Some(50), kind), "{kind}");
+        assert!(told(None, kind), "{kind}: a world begun anew");
+        assert!(told(Some(50), kind), "{kind}");
+        assert!(!told(Some(61), kind), "{kind}: another one");
+    }
+}
+
 /// The picture has no clock of a program's: since when the air is as it is, is told in words.
 #[test]
 fn the_picture_has_no_time_of_the_airs() {
