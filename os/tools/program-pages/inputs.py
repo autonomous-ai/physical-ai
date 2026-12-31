@@ -13,6 +13,7 @@ it, or `kept` with why it stays. For the two that think and talk each topic `pai
 `beside`, with where it belongs. Python only: nothing is built.
 """
 import argparse
+import functools
 import collections
 import importlib.util
 import json
@@ -61,6 +62,40 @@ def of_types(code):
             for topic in re.findall(r'pub const TOPIC: &(?:\'static )?str = "([^"]+)"', body)[:1]}
 
 
+@functools.lru_cache(maxsize=None)
+def blocks_of(code):
+    """{a type or a function at the left edge of a file: ({its lines' numbers}, {the functions called in it, no methods})}."""
+    blocks, name = {}, None
+    for number, text in enumerate(code.splitlines(), 1):
+        begins = text[:1] not in " /#}" and re.match(
+            r"impl(?:<[^>]*>)? (?:[\w:]+(?:<[^>]*>)? for )?(\w+)|(?:pub(?:\([^)]*\))? )?(?:async )?fn (\w+)", text)
+        name = (begins[1] or begins[2]) if begins else name
+        if name:
+            lines, calls = blocks.setdefault(name, (set(), set()))
+            lines.add(number)
+            calls.update(re.findall(r"(?<![.\w])(\w+)\(", text))
+        if text.startswith("}"):
+            name = None
+    return blocks
+
+
+def helpers_at(code, line):
+    """Whoever listens by that line of a file, by the names another crate can use: the type or the function it stands in,
+    and those of the same file that call this function."""
+    blocks, found = blocks_of(code), set()
+    more = {name for name, (lines, _) in blocks.items() if line in lines}
+    while more:
+        found |= more
+        more = {name for name, (_, calls) in blocks.items() if name not in found and calls & more}
+    return found
+
+
+def by_helpers(code, helpers):
+    """The topics a program listens to by a type or a function of another crate, `helpers` being {(crate, module, name): topics}."""
+    used = set(re.findall(r"\bpai_(\w+)::(\w+)::(\w+)", code))
+    return set().union(*(helpers[one] for one in used if one in helpers))
+
+
 def alone_says(said):
     """{program: the topics that it says and no other program does}: only its own word is no second way."""
     return {program: topics - set().union(*(other for name, other in said.items() if name != program)) for program, topics in said.items()}
@@ -74,12 +109,23 @@ def ends(repo, saved):
     homes = by.crates(repo)
     names = manifest["core"] + manifest["optional"]
     programs = {name: Package(name, homes[name]) for name in names if name in homes}
-    topics = by.product_scan(by.scan(repo, saved), programs)
+    scan = by.scan(repo, saved)
+    topics = by.product_scan(scan, programs)
     links = by.Ends(repo, by.design(repo), topics, homes, programs)
     at = lambda program, kind: {t for t in links.of(program, kind) if program in links.at(t, kind)[0]}
-    whole = lambda folder: "\n".join(path.read_text() for path in sorted(folder.rglob("*.rs")) if "test" not in str(path.relative_to(folder)))
+    whole = lambda folder: "\n".join(path.read_text().split("#[cfg(test)]\nmod ")[0] for path in sorted(folder.rglob("*.rs"))
+                                    if "test" not in str(path.relative_to(folder)))
     topic_of = of_types(whole(repo / "os/crates/msgs/src"))
-    read = {program: at(program, "read") | by_lists(whole(homes[program] / "src"), topic_of) & set(topics) for program in programs}
+    helpers = {}
+    for topic, uses in scan.items():
+        for place in {place for places in uses.get("read", {}).values() for place in places}:
+            found = re.match(r"(crates/([\w-]+)/src/(\w+)\.rs):(\d+)", place)
+            for name in helpers_at((repo / "os" / found[1]).read_text(), int(found[4])) if found else ():
+                helpers.setdefault((found[2].replace("-", "_"), found[3], name), set()).add(topic)
+    read = {}
+    for program in programs:
+        code = whole(homes[program] / "src")
+        read[program] = at(program, "read") | by_lists(code, topic_of) & set(topics) | by_helpers(code, helpers)
     alone = alone_says({program: at(program, "publish") for program in programs})
     own = {program: read[program] & alone[program] for program in programs}
     return read, own, [name for name in names if name not in homes]

@@ -22,7 +22,9 @@ PAGE, LIST = "os/docs/world-fields.md", "os/tools/program-pages/world-fields.tsv
 # From what hardly ever changes to what changes all the time.
 PARTS = {"me": "who the lamp is", "can": "what it is able to do", "known": "whom it knows", "today": "the day, its timers and its work",
          "room": "what it knows of its place", "happened": "what came to pass, each thing once and with its number",
-         "apps": "what developers' programs tell", "now": "what is so at this moment", "raw": "which picture and sound is the newest, never the picture itself"}
+         "apps": "what developers' programs tell", "now": "what is so at this moment"}
+# Those that are said as a message of their own already, `world/part/<name>`, and not in `world/state` itself.
+APART = {"me": "WorldMe", "room": "RoomKnown"}
 
 
 def module(name):
@@ -62,6 +64,8 @@ def fields(source):
                 out += [f"{name}.{field}.{one}" for one, _, _ in deeper] if deeper else [f"{name}.{field}"]
         else:
             out.append(name)
+    for part, kind in APART.items():
+        out += [f"{part}/{field}" for field, _, _ in members(source, kind) or []]
     return out
 
 
@@ -109,7 +113,7 @@ def often(count):
 
 def goes_out(field, private):
     """Whether apps and skills get it: `in part` where only something inside it is held back."""
-    if any(field == name or field.startswith(name + ".") for name in private):
+    if "/" in field or any(field == name or field.startswith(name + ".") for name in private):
         return "no"
     return "in part" if any(name.startswith(field + ".") for name in private) else "yes"
 
@@ -124,6 +128,9 @@ def page(there, rows, private, table):
            "straight from whoever has the say.** So a stop, a touch, the slide and a mute are here to be known of, and nobody "
            "acts by them from here.", "",
            "**A field that is missing is not a no.** Its source may be silent.", "",
+           "`me/…` and `room/…` are parts said as messages of their own, `world/part/<name>`, only when they change. "
+           "`parts` in `world/state` says which of each is so now, and a reader takes them by `PartsHeld` "
+           "([0.600](contract/0.600.md)).", "",
            "*Changes an hour:* counted on one lamp at a desk, on 31 December 2026 from 13:30 to 14:30, and only a first idea of "
            "how it is elsewhere. – is a field that hour didn't have.", ""]
     part_of = {part: [field for field in there if rows[field][0] == part] for part in PARTS}
