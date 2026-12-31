@@ -1,0 +1,16 @@
+fe1df2ca06, better_beside.py, 14 of 15 plays, t1230w has none of the topics
+
+t1230w-loud12-many.jsonl.gz: no call/pause, call/verdict, hearing/line, hearing/turn: NOT COUNTED
+93 lines with the live hearing in them, 61 of them the lamp's in the end; asked whose words, a line: the middle 2, the most 24
+
+| a recording that was there in time | of them | in lines |
+|---|---:|---:|
+| the same | 0 | 0 |
+| other words | 5 | 5 |
+| no name | 29 | 18 |
+| none to hold | 10 | 10 |
+
+lines in which not one was there in time: 60
+cut out with the caller's words: 35; not cut, and read whole behind the end: 16, after ms: middle 62, nine in ten 617; neither: 42
+
+**one at a time instead: needed in 15 of 93; in time behind the end 51 of 51**
