@@ -84,7 +84,7 @@ def read(played):
         before = [name for then, name in given if then <= at]
         if before:
             until = called[n + 1][0] if n + 1 < len(called) else at + 25
-            its = [messages for then, messages, _ in talk if at <= then < until and has(words, messages[-1])]
+            its = [messages for then, messages, _ in talk if at - 0.3 <= then < until - 0.3 and has(words, messages[-1])]
             answers.append((before[-1], any(has(before[-1], message) for messages in its for message in messages), len(its), any(has(before[-1], message) for then, messages, _ in thoughts if then <= at for message in messages[1:])))
     return {"written": written, "thoughts": len(thoughts), "finds": {name: tell(name, at, thoughts) for at, name in given},
             "lines": {f"{words} ({n})": tell(words, at, thoughts) for n, (at, words) in enumerate(others)}, "asked for": answers}
