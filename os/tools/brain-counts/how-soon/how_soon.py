@@ -16,6 +16,10 @@ import tempfile
 
 OPENS = {".gz": gzip.open, ".xz": lzma.open}
 # The topic, what of its message names the thing, and the entry's kind in `happened`.
+# An act's end is told; that it waits or began is no end. The body's own small moves at rest, and the pieces of a larger act, which has an end of its own, the
+# world leaves out on purpose (`Grown::outcome` in `pai-world`). Speech that was heard stands there with its words (`told_by_its_words`): that is the row "said".
+ENDS = ("done", "failed", "stopped")
+REST = {"move." + name for name in ("idle", "tilt_left", "tilt_right", "look_up", "dip", "settle")}
 SOURCES = {"hearing/line": ("line", "heard"), "voice/line": ("ask", "said"), "act/progress": ("id", "outcome")}
 
 
@@ -42,10 +46,17 @@ def lines(run, topics):
 
 def waits(run):
     """By kind, how many ms each thing took to stand in the world, and how many never did."""
+    whole = {body["id"] for _, _, body in lines(run, ["act/turns"]) if body.get("kind") == "act" and body.get("turn") in ("given", "follows")}
+
+    def told(body):
+        at_rest = not body.get("cause") and body.get("what") in REST and body.get("status") != "failed"
+        by_its_words = body.get("kind") == "speech" and body.get("status") != "failed" and body.get("began", True)
+        return body.get("status") in ENDS and body.get("cause") not in whole and not at_rest and not by_its_words
+
     came = {}
     for topic, at, body in lines(run, list(SOURCES)):
         name, kind = SOURCES[topic]
-        over = {"heard": body.get("final"), "outcome": body.get("status") not in (None, "started")}.get(kind, True)
+        over = {"heard": body.get("final"), "outcome": kind == "outcome" and told(body)}.get(kind, True)
         if body.get(name) and over:
             came.setdefault((kind, body[name]), at)
     there, first, last = {}, None, None
@@ -87,6 +98,10 @@ def test():
 
     rows = [world(1_000_000), row("hearing/line", 1_100_000, {"line": "l-1", "final": False}), row("hearing/line", 1_200_000, {"line": "l-1", "final": True}),
             world(1_230_000, ("heard", "l-1")), row("hearing/line", 1_300_000, {"line": "l-2", "final": True}), row("act/progress", 1_300_000, {"id": "a-1", "status": "started"}),
+            row("act/progress", 1_250_000, {"id": "a-1", "status": "waits"}), row("act/turns", 1_300_000, {"id": "d-1", "kind": "act", "turn": "given"}),
+            row("act/progress", 1_350_000, {"id": "p-1", "status": "done", "what": "move.nod", "cause": "d-1"}),
+            row("act/progress", 1_350_000, {"id": "r-1", "status": "done", "what": "move.idle"}),
+            row("act/progress", 1_350_000, {"id": "s-1", "status": "done", "what": "say", "kind": "speech"}),
             row("act/progress", 1_400_000, {"id": "a-1", "status": "done"}), world(1_900_000, ("heard", "l-1"), ("outcome", "a-1")),
             world(9_000_000, ("heard", "l-1")), row("hearing/line", 8_500_000, {"line": "l-9", "final": True})]
     with tempfile.TemporaryDirectory() as folder:
@@ -94,7 +109,7 @@ def test():
         with open(whole, "w") as out:
             out.write("\n".join(rows))
         got = waits(whole)
-        for topic in ("world/state", "hearing/line", "act/progress"):
+        for topic in ("world/state", "hearing/line", "act/progress", "act/turns"):
             with gzip.open(os.path.join(folder, topic.replace("/", "_") + ".jsonl.gz"), "wt") as out:
                 out.write("\n".join(one for one in rows if f'"{topic}"' in one))
         os.remove(whole)
