@@ -2395,6 +2395,55 @@ async fn a_programs_lasting_light_is_asked_and_a_no_is_told() {
     assert!(lamp.bus.latest(Light::TOPICS[0]).unwrap().is_none());
 }
 
+/// A bridge that stops while a program's own move plays ends at once: nothing of it waits for the
+/// move's end.
+#[test]
+fn a_bridge_stops_in_the_middle_of_a_programs_own_move() {
+    use pai_msgs::{ActAskReply, BodyGesture};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let playing = runtime.block_on(async {
+        let mut gesture = None;
+        let lamp = Lamp::start(|bus, _| {
+            let told = BodyGesture::declaration();
+            gesture = bus
+                .publisher_declared(BodyGesture::TOPIC, &told, "body")
+                .ok();
+        })
+        .await;
+        let asks = pai_ipc::private_call::fake_server(
+            &lamp.root.join("bus"),
+            (ActAskReply::SERVICE, ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            |_| Some(json!({"turn": "given", "result": {}})),
+        );
+        let mut client = Client::connect(&lamp).await;
+        client.subscribe(1, BodyGesture::TOPIC).await;
+        let frames = json!([[0, 0, 0, 0, 0], [60, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
+        let own = json!({"move": {"name": "mine", "step_ms": 800, "frames": frames}});
+        client.call("body/mood", own).await.unwrap();
+        asks.join().unwrap();
+        let mut gesture = gesture.unwrap();
+        let began = json!({"name": "mine", "state": "began"});
+        gesture
+            .publish_json(pai_bus::monotonic_us(), &began)
+            .unwrap();
+        assert_eq!(client.data(1).await, began);
+        (lamp, gesture)
+    });
+    let (tell, stopped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(runtime);
+        let _ = tell.send(());
+    });
+    let stopped = stopped.recv_timeout(WAIT);
+    drop(playing);
+    stopped.expect("the bridge stands still in the middle of a move");
+}
+
 /// A move of a program's own whose end the body can't tell, as it went away with it or never had it, is
 /// told `dropped` with the why of its ask, and the next one is asked at once. One whose end the body
 /// tells is told once, in the body's words.
