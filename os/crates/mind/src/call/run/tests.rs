@@ -3089,23 +3089,71 @@ async fn that_nobody_called_among_others_is_asked_once_of_the_same_words() {
         (long, Finished::No, None, 2),
         (long, Finished::Yes, Some((0, 5)), 3),
     ] {
-        lamp.room();
-        let until_us = monotonic_us();
-        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
-            "words": words, "until_us": until_us, "since_name": true, "another_voice": true, "name_in_line": {"word": 1}});
-        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
-        let by = Instant::now() + Duration::from_secs(10);
-        let answer: CallPause = loop {
-            assert!(Instant::now() < by, "never answered");
-            if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
-                break message.parse().unwrap();
-            }
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        };
-        answer.check().unwrap();
-        assert_eq!((answer.line.as_str(), answer.until_us), ("l-1", until_us));
+        let answer = beside_others(&mut lamp, &mut pauses, words).await;
         assert_eq!((answer.finished, answer.theirs), (finished, theirs));
         assert_eq!(model.asked().len(), asked, "{words}");
+    }
+}
+
+/// `words` of a line that others speak on in, and what the voice is told of them.
+async fn beside_others(lamp: &mut Lamp, pauses: &mut Subscriber, words: &str) -> CallPause {
+    lamp.room();
+    let until_us = monotonic_us();
+    let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
+        "words": words, "until_us": until_us, "since_name": true, "another_voice": true, "name_in_line": {"word": 1}});
+    lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    let by = Instant::now() + Duration::from_secs(10);
+    let answer: CallPause = loop {
+        assert!(Instant::now() < by, "never answered");
+        if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+            break message.parse().unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    };
+    answer.check().unwrap();
+    assert_eq!((answer.line.as_str(), answer.until_us), ("l-1", until_us));
+    answer
+}
+
+/// "Hey Lamp", and others talk on. With nothing new from whoever called it is asked whether that was all, and then it is a whole call,
+/// others' words behind it or none. A lost answer is asked for again. Half a request stays open, and is asked that once.
+#[tokio::test]
+async fn a_call_and_no_more_is_whole_while_others_talk_on() {
+    let on = |theirs: &str| {
+        let answer = json!({"theirs": theirs, "finished": false});
+        Turn::says(&[&answer.to_string()])
+    };
+    let (call, half) = ("Hey Lamp.", "Hey Lamp, who painted the");
+    let more = "Hey Lamp. The blue one, Tom.";
+    let lost = || Turn::says(&["perhaps"]);
+    let whole = (Finished::Yes, Some((0, 2)));
+    let open = (Finished::No, None);
+    let not_known = (Finished::NotKnown, None);
+    for (name, turns, told) in [
+        (
+            "only-called",
+            vec![on(call), on(call), lost(), on(call), Turn::says(&["yes"])],
+            vec![(call, open, 1), (call, not_known, 3), (more, whole, 5)],
+        ),
+        (
+            "half-a-request",
+            vec![on(call), on(half), on(half), Turn::says(&["no"]), on(half)],
+            vec![
+                (call, open, 1),
+                (half, open, 2),
+                (half, open, 4),
+                (half, open, 5),
+            ],
+        ),
+    ] {
+        let model = Scripted::new(turns);
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        for (words, said, asked) in told {
+            let answer = beside_others(&mut lamp, &mut pauses, words).await;
+            assert_eq!((answer.finished, answer.theirs), said, "{name}: {words}");
+            assert_eq!(model.asked().len(), asked, "{name}: {words}");
+        }
     }
 }
 

@@ -162,6 +162,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    The reader reports about once a second, a new word or none. **That nobody there called the lamp is asked once of the same words,** with the voices known as they were
    (`call/beside_others.rs`): in an hour among people 90 of 133 such questions were that one again, and none had another answer (31 December, #13331). A new word, a voice
    known better or a lost answer is asked about anew, and so is whoever called and may go on, each time: they may have finished meanwhile.
+   Have they said nothing new since the last answer, it is asked once behind it whether they called and say no more (`only_the_name.md`). With a yes the call is whole, and
+   "Hey Lamp" alone is answered while the others talk on; that morning it was asked about fifteen times and answered after 29.5 s. A no holds for as long as their words are the same.
    **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
    and somebody has spoken behind them for longer than the longest word of the line, with Nova listening and no word heard.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words

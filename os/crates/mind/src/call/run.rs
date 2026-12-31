@@ -750,7 +750,13 @@ impl Asking {
     }
 
     /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them.
-    fn ask_whose_words(&self, line: &HearingLine, questions: &Questions) -> bool {
+    /// `so_far`: what they had said by the last answer of this line, if they might go on.
+    fn ask_whose_words(
+        &self,
+        line: &HearingLine,
+        so_far: Option<for_me::SoFar>,
+        questions: &Questions,
+    ) -> bool {
         let (Some(until_us), Some(words), Some(name)) =
             (line.until_us, line.words.clone(), line.name_in_line)
         else {
@@ -761,7 +767,7 @@ impl Asking {
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words: Vec<&str> = words.split_whitespace().collect();
-            let said = for_me::caller_words(&*model, &words, name).await;
+            let said = for_me::caller_words(&*model, &words, name, so_far.as_ref()).await;
             // How many words, never which.
             eprintln!(
                 "pai-call: line {line}, {} words in the line beside others: {} (asked, {} ms)",
@@ -1648,7 +1654,8 @@ pub fn serve(
                 let _ = pauses.publish_json(now_us, &whose(line.line, until_us, Ok(None), now_us));
                 continue;
             }
-            if !asking.is_some_and(|asking| asking.ask_whose_words(&line, &questions)) {
+            let so_far = beside_others.so_far(&line.line);
+            if !asking.is_some_and(|asking| asking.ask_whose_words(&line, so_far, &questions)) {
                 let nobody = Err(NoAnswer("nobody to ask".into()));
                 let until_us = line.until_us.unwrap_or(now_us);
                 let _ = pauses.publish_json(now_us, &whose(line.line, until_us, nobody, now_us));

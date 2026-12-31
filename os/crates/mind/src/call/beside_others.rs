@@ -1,9 +1,9 @@
 //! Whose words they are in a line that others speak on in is asked as often as the reader reports, about once a second, a new word or none
 //! ([`crate::for_me::caller_words`]). That nobody there called the lamp holds for as long as the words and the voices are the same, and
 //! isn't asked again: in an hour among people 90 of 133 such questions were that one once more, and none had another answer
-//! (#13331, 31 December). Somebody who called and may go on is asked about each time, as they may have finished meanwhile: three times in
-//! three days the very same words were a whole call the next time.
-use crate::for_me::Theirs;
+//! (#13331, 31 December). Somebody who called and may go on is asked about each time, as they may have finished meanwhile, and with what
+//! they had said by then: nothing new since may be a call and no more. "Hey Lamp" alone was answered after 29.5 s that morning.
+use crate::for_me::{SoFar, Theirs};
 use pai_msgs::{HearingLine, NameInLine};
 
 /// The words of the newest question, and whether it is known that nobody called in them. Others speak on in one line at a time.
@@ -12,6 +12,8 @@ pub(super) struct BesideOthers {
     asked: Option<(String, Option<String>, Option<NameInLine>)>,
     until_us: Option<u64>,
     nobody: bool,
+    /// What whoever called in this line had said by its last answer, while they may go on.
+    so_far: Option<(String, SoFar)>,
 }
 
 impl BesideOthers {
@@ -27,11 +29,23 @@ impl BesideOthers {
         self.nobody
     }
 
-    /// What the model said of `line` as it stood at `until_us`. A lost answer is none.
+    /// What whoever called in `line` had said by the last answer, for the next question.
+    pub(super) fn so_far(&self, line: &str) -> Option<SoFar> {
+        let of_it = self.so_far.as_ref().filter(|(of, _)| of == line);
+        of_it.map(|(_, so_far)| so_far.clone())
+    }
+
+    /// What the model said of `line` as it stood at `until_us`. A lost answer is none: what they had said stands.
     pub(super) fn answered(&mut self, line: &str, until_us: u64, said: Option<&Theirs>) {
         let of_it = self.asked.as_ref().is_some_and(|(asked, ..)| asked == line)
             && self.until_us == Some(until_us);
         self.nobody = of_it && said == Some(&Theirs::Nobodys);
+        if let Some(said) = said {
+            self.so_far = match said {
+                Theirs::MayGoOn(so_far) => Some((line.to_owned(), so_far.clone())),
+                Theirs::Whole(..) | Theirs::Nobodys => None,
+            };
+        }
     }
 }
 
@@ -76,7 +90,6 @@ mod tests {
         let mut beside = BesideOthers::default();
         let line = heard("l-1", "Hey Lamp, who painted the", 7);
         for (until_us, said) in [
-            (7, Some(Theirs::MayGoOn)),
             (7, Some(Theirs::Whole(0, 5))),
             (7, None),
             (3, Some(Theirs::Nobodys)),

@@ -42,6 +42,8 @@ const OR_NOBODY: [(&str, &str); 2] = [
 
 /// A timed reading from the start of the line, with speech on either side of the name.
 pub const CALLER_WORDS: &str = include_str!("caller_words.md");
+/// Asked behind it once they have said nothing new: did they call, and say no more than that?
+const ONLY_THE_NAME: &str = include_str!("only_the_name.md");
 /// Whether what it heard over its own voice was that voice ([`own_words`]).
 const OWN_WORDS: &str = include_str!("own_words.md");
 /// Whether a sound like "stop" over its own voice was a stop or a "wait", and whether it was that voice ([`told_to_stop`]).
@@ -1240,14 +1242,26 @@ pub async fn finished_by_now(
 }
 
 /// What the model makes of a line that others speak on in, once somebody may have called the lamp there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Theirs {
     /// Whoever called has finished, and these words are theirs: from the first up to, not with, the second.
     Whole(u16, u16),
     /// They called, and may still be speaking.
-    MayGoOn,
+    MayGoOn(SoFar),
     /// Nobody there called the lamp.
     Nobodys,
+}
+
+/// What whoever called has said, while they may go on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoFar {
+    /// Where it stands: from the first word up to, not with, the second.
+    from: u16,
+    to: u16,
+    /// Its letters and figures alone, to know it by when others' words have come before it or behind it.
+    letters: String,
+    /// It is known to be more than the call: they have begun to ask or tell something.
+    more: bool,
 }
 
 impl Theirs {
@@ -1255,23 +1269,13 @@ impl Theirs {
     pub fn whole(self) -> Option<(u16, u16)> {
         match self {
             Self::Whole(from, to) => Some((from, to)),
-            Self::MayGoOn | Self::Nobodys => None,
+            Self::MayGoOn(_) | Self::Nobodys => None,
         }
     }
 }
 
-/// The caller's words in the exact reading hearing kept to cut. With no other words behind them they are theirs up to the last: hearing
-/// knows whether somebody goes on whom it can't make out.
-pub async fn caller_words(
-    model: &dyn Model,
-    words: &[&str],
-    position: pai_msgs::NameInLine,
-) -> Result<Theirs, NoAnswer> {
-    #[derive(Deserialize)]
-    struct Answer {
-        theirs: String,
-        finished: bool,
-    }
+/// The line as it is told in both questions about whoever called there, with what is known of the voices.
+fn beside_others(words: &[&str], position: pai_msgs::NameInLine) -> Result<String, NoAnswer> {
     let at = usize::from(position.word);
     let word = words
         .get(at)
@@ -1290,15 +1294,59 @@ pub async fn caller_words(
         ),
         _ => format!("the latest voice is {}", voice(position.after_other)),
     };
-    let heard = format!(
+    Ok(format!(
         "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and {compared}.\nHeard: {}",
         at + 1,
         quoted(word),
         voice(position.before_other),
         quoted(&words.join(" "))
-    );
-    let ask =
-        Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new()).of("whose words they are", 500);
+    ))
+}
+
+/// The caller's words in the exact reading hearing kept to cut. With no other words behind them they are theirs up to the last: hearing
+/// knows whether somebody goes on whom it can't make out. `before`: what they had said by the last answer of this line, if they might
+/// go on. With nothing new since, it is asked once whether they called and say no more: then the call is all of it.
+pub async fn caller_words(
+    model: &dyn Model,
+    words: &[&str],
+    position: pai_msgs::NameInLine,
+    before: Option<&SoFar>,
+) -> Result<Theirs, NoAnswer> {
+    let heard = beside_others(words, position)?;
+    let mut so_far = match their_words(model, words, position, &heard).await? {
+        Theirs::MayGoOn(so_far) => so_far,
+        known => return Ok(known),
+    };
+    let Some(before) = before.filter(|before| before.letters == so_far.letters) else {
+        return Ok(Theirs::MayGoOn(so_far));
+    };
+    if !before.more {
+        // A question of its own: with one for both, half a request was called whole as well (print 4639, 31 December). A lost answer
+        // is none, and it is asked the next time.
+        let ask = Ask::line(ONLY_THE_NAME.trim_end(), &heard, Vec::new())
+            .of("whether they only called", A_WORD);
+        match (yes_or_no(model, ask).await?.to_ascii_lowercase()).as_str() {
+            "yes" => return Ok(Theirs::Whole(so_far.from, so_far.to)),
+            "no" => (),
+            _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+        }
+    }
+    so_far.more = true;
+    Ok(Theirs::MayGoOn(so_far))
+}
+
+async fn their_words(
+    model: &dyn Model,
+    words: &[&str],
+    position: pai_msgs::NameInLine,
+    heard: &str,
+) -> Result<Theirs, NoAnswer> {
+    #[derive(Deserialize)]
+    struct Answer {
+        theirs: String,
+        finished: bool,
+    }
+    let ask = Ask::line(CALLER_WORDS.trim_end(), heard, Vec::new()).of("whose words they are", 500);
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     loop {
@@ -1321,20 +1369,31 @@ pub async fn caller_words(
         eprintln!("pai-call: whose words they are: nobody's who called, by the model");
         return Ok(Theirs::Nobodys);
     }
+    let at = usize::from(position.word);
     let (from, to) = where_they_stand(&answer.theirs, words, at)?;
-    let whole = u16::try_from(from).ok().zip(u16::try_from(to).ok());
-    Ok(match whole.filter(|_| answer.finished) {
-        Some((from, to)) => Theirs::Whole(from, to),
-        None => Theirs::MayGoOn,
+    let letters = words[from..to].iter().map(|word| bare(word)).collect();
+    let (Ok(from), Ok(to)) = (u16::try_from(from), u16::try_from(to)) else {
+        return Err(NoAnswer("too long a line".into()));
+    };
+    Ok(match answer.finished {
+        true => Theirs::Whole(from, to),
+        false => Theirs::MayGoOn(SoFar {
+            from,
+            to,
+            letters,
+            more: false,
+        }),
     })
+}
+
+/// The letters and figures of a `word`.
+fn bare(word: &str) -> String {
+    let kept = word.chars().filter(|c| c.is_alphanumeric());
+    kept.flat_map(char::to_lowercase).collect()
 }
 
 /// Where the `copied` words stand in `words`, by their letters and figures alone.
 fn where_they_stand(copied: &str, words: &[&str], name: usize) -> Result<(usize, usize), NoAnswer> {
-    let bare = |word: &str| -> String {
-        let kept = word.chars().filter(|c| c.is_alphanumeric());
-        kept.flat_map(char::to_lowercase).collect()
-    };
     let copied: Vec<String> = copied.split_whitespace().map(bare).collect();
     let copied: Vec<&String> = copied.iter().filter(|word| !word.is_empty()).collect();
     // A mark that stands alone among them is nobody's word.
@@ -1553,7 +1612,9 @@ mod tests {
             ("", Err("other words")),
         ] {
             let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
-            let answer = caller_words(&*model, &words, name).await.map(Theirs::whole);
+            let answer = caller_words(&*model, &words, name, None)
+                .await
+                .map(Theirs::whole);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(answer, theirs, "{copied}");
         }
@@ -1571,11 +1632,11 @@ mod tests {
         ] {
             let model = Scripted::new(vec![Turn::says(&[text])]);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-            let answer = caller_words(&*model, &words, name).await;
+            let answer = caller_words(&*model, &words, name, None).await;
             assert_eq!(answer.map(Theirs::whole), theirs, "{text}");
         }
         let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
-        assert!(caller_words(&*cut, &words, name).await.is_err());
+        assert!(caller_words(&*cut, &words, name, None).await.is_err());
     }
 
     /// The comparison is evidence even when only one voice was identified.
@@ -1599,7 +1660,9 @@ mod tests {
                 let answer =
                     serde_json::json!({"theirs":"What's the weather, hey Lamp?", "finished":true});
                 let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-                let found = caller_words(&*model, &words, name).await.map(Theirs::whole);
+                let found = caller_words(&*model, &words, name, None)
+                    .await
+                    .map(Theirs::whole);
                 assert_eq!(found, Ok(Some((1, 6))));
                 let asked = model.asked();
                 assert_eq!(asked.len(), 1);
@@ -1633,7 +1696,7 @@ mod tests {
                 after_words: of,
             };
             let model = Scripted::new(vec![Turn::says(&[r#"{"theirs":"","finished":false}"#])]);
-            let answer = caller_words(&*model, &words, name).await;
+            let answer = caller_words(&*model, &words, name, None).await;
             assert_eq!(answer, Ok(Theirs::Nobodys));
             assert!(
                 model.asked()[0].words.contains(told),
@@ -1676,7 +1739,7 @@ mod tests {
             let words: Vec<_> = text.split_whitespace().collect();
             let answer = serde_json::json!({"theirs":copy, "finished":finished});
             let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-            let answer = caller_words(&*model, &words, name).await;
+            let answer = caller_words(&*model, &words, name, None).await;
             assert_eq!(answer.map(Theirs::whole), result);
         }
     }
