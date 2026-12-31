@@ -155,10 +155,21 @@ def record(ended=()):
     """The record's lines, with the ends of its own acts (`ends`), and `[(at ms, what turned)]`."""
     lines, plan, ms, n, came = [], [], 0, 0, []
 
-    def comes(entry):
+    def tells(at):
+        """The world as it is at `at`: each second, and at once when something has come, as `pai-world` does it."""
+        on = at - WALL
+        body = real(world, (HOST + on // BLOCK_MS * BLOCK_MS) * 1000)
+        body["at_ms"], body["seq"] = HOST + on, len(lines) + 1
+        if came:
+            body["happened"].update(n=came[-1]["n"], entries=body["happened"]["entries"] + copy.deepcopy(came))
+        lines.append({"t": "world/state", "at": at, "b": body})
+
+    def comes(at, entry):
         """The same into the world's own list, which some heads take it from."""
         came.append({"n": 21 + (came[-1]["n"] - 20 if came else 0), **entry})
         del came[:-40]
+        tells(at)
+
     for what, world in turns():
         plan.append((WALL + ms, what))
         for second in range(HELD_S if what != "nothing" else HELD_S // 2):
@@ -167,25 +178,22 @@ def record(ended=()):
                 end, *ended = ended
                 lines.append(end)
                 act = end["b"]
-                comes({"kind": "outcome", "at_us": act["at_us"], "since_us": act["at_us"] - 1_000_000, "ref": act["id"],
-                       "went": {"who": WHO[act["kind"]], "what": act["what"], "outcome": "did" if act["status"] == "done" else "dropped", "cause": act["cause"], **({"why": act["why"]} if "why" in act else {})}})
-            body = real(world, (HOST + ms // BLOCK_MS * BLOCK_MS) * 1000)
-            body["at_ms"], body["seq"] = HOST + ms, ms // 1000 + 1
-            if came and "entries" in (body.get("happened") or {}):
-                body["happened"].update(n=came[-1]["n"], entries=body["happened"]["entries"] + copy.deepcopy(came))
-            lines.append({"t": "world/state", "at": wall, "b": body})
+                comes(end["at"] + 1, {"kind": "outcome", "at_us": act["at_us"], "since_us": act["at_us"] - 1_000_000, "ref": act["id"],
+                                      "went": {"who": WHO[act["kind"]], "what": act["what"], "outcome": "did" if act["status"] == "done" else "dropped", "cause": act["cause"], **({"why": act["why"]} if "why" in act else {})}})
+            tells(wall)
             if second == 2:
                 kind = EVENTS[n % len(EVENTS)]
-                event = {"kind": kind, "at_us": now_us, **({"ref": "face-1"} if kind in ("facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone") else {"ref": "stuffy"} if kind == "air" else {"ref": "warn:body"} if kind == "health" else {})}
+                about = "face-1" if kind in ("facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone") else {"air": "stuffy", "health": "warn:body"}.get(kind)
+                event = {"kind": kind, "at_us": now_us, **({"ref": about} if about else {})}
                 lines.append({"t": "world/events", "at": wall + 10, "b": event})
-                comes({**event, "since_us": now_us, **({"face": {"n": 7}} if event.get("ref") == "face-1" else {})})
+                comes(wall + 11, {**event, "since_us": now_us, **({"face": {"n": 7}} if about == "face-1" else {})})
                 if n % 3 == 0:
                     line = f"{RUN}-line-{100 + n}"
                     said = {"words": f"made-up words number {n}", "faced": True, "called": {"open": False}, "opened": "person"}
                     lines.append({"t": "hearing/line", "at": wall + 20, "b": {"line": line, "final": True, "start_us": now_us - 1_500_000, **said}})
                     called, whom = ({"open": True, "why": "name"}, None) if n % 2 == 0 else ({"open": False}, WHOM[n // 6 % len(WHOM)])
-                    lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": called, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True, **({"said_to": whom} if whom else {})}})
-                    comes({"kind": "heard", "at_us": now_us, "since_us": now_us - 1_500_000, "ref": line, "heard": {**said, "called": called}, "call": {"kind": "start"}, "to_the_lamp": n % 2 == 0, **({"said_to": whom} if whom else {})})
+                    lines.append({"t": "call/verdict", "at": wall + 20, "b": {"line": line, "called": called, "score": 0.5, "waited_ms": 20, "at_us": now_us + 20_000, "kind": "start", "settled": True, **({"said_to": whom} if whom else {})}})
+                    comes(wall + 20, {"kind": "heard", "at_us": now_us, "since_us": now_us - 1_500_000, "ref": line, "heard": {**said, "called": called}, "call": {"kind": "start"}, "to_the_lamp": n % 2 == 0, **({"said_to": whom} if whom else {})})
                 n += 1
             ms += 1000
     return lines, plan

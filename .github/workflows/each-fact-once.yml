@@ -96,6 +96,9 @@ jobs:
           echo "::group::the lines of the second train that are missing, by how often"
           grep -P '\tmissing' "$RUNNER_TEMP/each2.txt" | cut -f1,3- | sort | uniq -c | sort -rn | awk 'NR <= 60' || true
           echo "::endgroup::"
+          echo "::group::and the first of them, by time"
+          sort -t "$(printf '\t')" -k2,2n "$RUNNER_TEMP/each2.txt" | cut -c1-260 | awk 'NR <= 120' || true
+          echo "::endgroup::"
           echo "::group::the lines themselves (all made up)"
           head -c 60000 "$RUNNER_TEMP/each.txt"
           echo "::endgroup::"
