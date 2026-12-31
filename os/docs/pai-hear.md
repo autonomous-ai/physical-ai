@@ -17,7 +17,7 @@ not decide who should answer or whether to stop the speaker.
 | Topic | From | For |
 |---|---|---|
 | `mic2/audio` | `pai-sound` | Sound after echo cancellation. The `own` field tells whether the remaining sound is the lamp's own, somebody else's or unknown ([0.266](contract/0.266.md)). |
-| `speaker/played` | `pai-sound` | until when the lamp itself sounded: that a voice beside the lamp's words can't be heard to pause in them (below), and whose voice isn't asked of such a line |
+| `speaker/played` | `pai-sound` | until when the lamp itself sounded: that a voice beside the lamp's words can't be heard to pause in them (below), and which stretches of a line are left out where its voice is asked for |
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249), and which words are theirs where others talk on (contract 0.331) |
@@ -341,7 +341,9 @@ voice and says which of those heard lately it is, by a passing number, never who
 `sound`, at a pause and at its end, and no words wait for it. With the second line of a voice it is known whose the first one was,
 and `voices` on the next line says so ([contract 0.512](contract/0.512.md)). A line with less than 1.2 s of speech, and at
 least 0.5 s, has the number only of a voice that is known already; where that comes
-after its pause has been told, it goes with the next line and changes nothing of this one. A shorter one has none, and neither has one the lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
+after its pause has been told, it goes with the next line and changes nothing of this one. A shorter one has none. Where the lamp
+itself sounded in the line, only the speech outside of that is counted and asked about: under its voice nobody's is known, and right behind a
+call it is mostly speaking (1 Jan). So the judge is told "voice A" and "voice B" where nobody was seen speaking.
 
 **A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to
 the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which

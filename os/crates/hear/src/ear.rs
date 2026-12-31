@@ -231,6 +231,8 @@ struct Ear {
     turn: Turn,
     /// Until when the lamp itself sounded last.
     lamp_us: u64,
+    /// Since when until when it sounded, in order, as far as it lies in the open line or after it.
+    lamp: Vec<(u64, u64)>,
     over_voice: OverVoice,
     /// What a line that begins now is read from: the last blocks of it, as many as [`Turn`] keeps from before one.
     before: VecDeque<[i16; BLOCK]>,
@@ -854,28 +856,40 @@ impl Ear {
         }
     }
 
-    /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
-    /// it left is in the sound, too. A shorter one is asked about at its pause as well, and anew once more of it has been said:
+    /// The lamp itself sounded. What lies before the open line, or longer ago than one that begins now can reach back, is asked for no more.
+    fn lamp_sounded(&mut self, since_us: u64, end_us: u64) {
+        self.lamp_us = self.lamp_us.max(end_us);
+        let from_us = match self.turn.open() {
+            true => self.began_us,
+            false => self.heard_us.saturating_sub(LEAD as u64 * BLOCK_US),
+        };
+        self.lamp.retain(|(_, end_us)| *end_us > from_us);
+        match self.lamp.last_mut() {
+            Some((_, last_us)) if since_us <= *last_us => *last_us = end_us.max(*last_us),
+            _ => self.lamp.push((since_us, end_us)),
+        }
+    }
+
+    /// Whose voice the open line is said in, asked once, when so much of it has been spoken without the lamp's own voice in it: what
+    /// that left is in the sound, too. A shorter one is asked about at its pause as well, and anew once more of it has been said:
     /// "Eight." may be all there is.
     fn asks_whose(&mut self, least: usize, since_us: u64) {
         if self.whose_asked {
             return;
         }
-        let sound = self.turn.spoken(WhoseVoice::ASKED_SAMPLES);
+        let sound = self.turn.spoken(WhoseVoice::ASKED_SAMPLES, &self.lamp);
         if sound.len() < least || sound.len() <= self.asked_samples {
             return;
         }
         if let Some(line) = self.lines.open() {
             self.whose_asked = sound.len() >= WhoseVoice::LEAST_SAMPLES;
             self.asked_samples = sound.len();
-            if self.lamp_us <= self.began_us {
-                self.whose.ask(Asked {
-                    line: line.to_owned(),
-                    of: Of::Line,
-                    since_us: if self.whose_asked { 0 } else { since_us },
-                    sound,
-                });
-            }
+            self.whose.ask(Asked {
+                line: line.to_owned(),
+                of: Of::Line,
+                since_us: if self.whose_asked { 0 } else { since_us },
+                sound,
+            });
         }
     }
 
@@ -889,7 +903,7 @@ impl Ear {
             return;
         }
         let most = WhoseVoice::ASKED_SAMPLES + BLOCK;
-        if self.turn.spoken(most).len() > self.asked_samples {
+        if self.turn.spoken(most, &self.lamp).len() > self.asked_samples {
             if self.more_said.len() == WorldHappened::ENTRIES_MOST {
                 self.more_said.pop_front();
             }
@@ -1690,6 +1704,7 @@ pub fn serve(
         whole,
         turn,
         lamp_us: 0,
+        lamp: Vec::new(),
         over_voice: OverVoice::default(),
         before: VecDeque::with_capacity(LEAD),
         word_us: 0,
@@ -1849,7 +1864,7 @@ pub fn serve(
                 && played.check().is_ok()
                 && played.to > played.from
             {
-                ear.lamp_us = ear.lamp_us.max(played.end_us);
+                ear.lamp_sounded(played.start_us, played.end_us);
             }
         }
         // It is told before the block of `mic2/audio` it goes with.
