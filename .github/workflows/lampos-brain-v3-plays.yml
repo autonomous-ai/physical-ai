@@ -101,7 +101,7 @@ jobs:
                           name, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 2:].split()
                           if name in ("pai-world", "pai-mind") and pid not in perf and time.monotonic() - began > 20:
                               perf[pid] = (name, f"/tmp/{build}-{scene}-{name}-{pid}.data")
-                              open_perf.append(subprocess.Popen(["sudo", "perf", "record", "-q", "-F", "49", "-e", "cpu-clock", "--call-graph", "dwarf,4096", "-p", pid, "-o", perf[pid][1]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                              open_perf.append(subprocess.Popen(["sudo", "perf", "record", "-q", "-F", "49", "-e", "cpu-clock", "--call-graph", "dwarf,65528", "-p", pid, "-o", perf[pid][1]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
                           if name.startswith("pai-"): most[name, pid] = ((int(rest[11]) + int(rest[12])) / hz, time.monotonic())
               began = time.monotonic(); thread = threading.Thread(target=looks); thread.start()
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", scene, "--seed", str(seed)]
@@ -119,8 +119,8 @@ jobs:
                   try: one.wait(20)
                   except Exception: print("perf goes on", flush=True)
               for pid, (name, data) in perf.items():
-                  out = subprocess.run(["sudo", "timeout", "240", "perf", "report", "-i", data, "--stdio", "--children", "--no-inline", "-g", "none", "--percent-limit", "4"], capture_output=True, text=True).stdout
-                  for line in [l for l in out.splitlines() if l.strip() and not l.startswith("#")][:70]: print(f"PERF {build} {scene} {name} {line.strip()[:210]}", flush=True)
+                  out = subprocess.run(["sudo", "timeout", "240", "perf", "report", "-i", data, "--stdio", "--children", "--no-inline", "-g", "none", "--percent-limit", "0.4"], capture_output=True, text=True).stdout
+                  for line in [l for l in out.splitlines() if l.strip() and not l.startswith("#") and "pai_" in l.split("]", 1)[-1]][:90]: print(f"PERF {build} {scene} {name} {line.strip()[:210]}", flush=True)
               for path in glob.glob(logs + "/**/rec.jsonl", recursive=True):
                   n, size = {}, {}
                   for line in open(path, errors="replace"):
