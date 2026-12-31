@@ -1,0 +1,45 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "when": "was taken 1 min ago",
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "changed: yes\nthing: no\nwho: came, somebody far back in the room\ndoing: they walk past\nseen: A desk, and somebody who walks past far back.\nnear: no\nnext: they are gone\nhurt: not at all"
+    },
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "when": "was taken 1 min ago",
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "changed: yes\nthing: no\nwho: came, somebody far back in the room\ndoing: they walk past\nseen: A desk, and somebody who walks past far back.\nnear: no\nnext: they are gone\nhurt: not at all"
+    },
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "changed: no\nthing: \nwho: \ndoing: \nseen: \nnear: no\nnext: nothing\nhurt: not at all"
+    },
+    {
+      "first": "this picture is what you see now",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "seen: A desk with a keyboard on it.\nnear: no\nnext: nothing\nhurt: not at all"
+    },
+    {
+      "when": "somebody has come",
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: an arm at the keyboard\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: an office at work\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: say hello to whoever has sat down here"
+    },
+    {
+      "again": true,
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: a desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: an office at work\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}
