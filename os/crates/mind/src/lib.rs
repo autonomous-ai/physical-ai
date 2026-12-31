@@ -2698,12 +2698,16 @@ impl Mind {
             // (Self::let_go_of_the_waiting). One let go of already, as it had acted or by a stop or a mute, waits for no
             // other answer, and is kept here (#13307: "set a timer and remember my keys are in the blue folder", cut in on, and
             // the keys forgotten).
+            // Nobody found before a forget is told of after it: it may have been of them.
+            let forgot = forgot_us != self.senses.forgot_us();
             let mut said_by = said_by;
-            if unheard {
-                said_by.retain(|one| {
-                    !one.line
-                        .as_deref()
-                        .is_some_and(|line| self.owes_its_row(line))
+            // A care turn and a note keep nothing, whatever becomes of their lines. Of the others, one that waits no more
+            // after a forget may have been let go of as said before it.
+            if unheard && !line.care && !line.is_note() {
+                said_by.retain(|one| match one.line.as_deref() {
+                    Some(line) if self.owes_its_row(line) => false,
+                    Some(_) => !forgot,
+                    None => true,
                 });
             }
             let said = if answer.private_words {
@@ -2711,8 +2715,6 @@ impl Mind {
             } else {
                 &answer.text
             };
-            // Nobody found before a forget is told of after it: it may have been of them.
-            let forgot = forgot_us != self.senses.forgot_us();
             let said_by = said_by.into_iter().map(|one| match forgot {
                 true => Spoken {
                     line: None,
@@ -3835,6 +3837,8 @@ impl Mind {
         });
         if owed && keep {
             let world = self.senses.world();
+            // Read as the answer's own line is, with the lamp's name as it was meant.
+            let line = &line.clone().for_talk(self);
             let mut said_by = spoken(line, world.as_ref());
             said_by.retain(|one| one.line.as_deref() == Some(line.line.as_str()));
             self.journal(line, said_by, "");
