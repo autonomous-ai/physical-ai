@@ -11,7 +11,7 @@ GREYS: the pictures one after the other, a byte a point, of any size from 160 by
 **Laid** as the program would: from where the joints say, then a point at a time to where they fit best, up to 24 points of 160. Held against each other cell by cell (`another.rs`: the mean of 10 by 10 points, 8 of 255 apart by every shift of one point), only where both show it.
 **A cup:** a patch of 12 by 12 points, 45 lighter or darker, laid into the newer view at four places both show. Is its cell another then?
 
-| | bar, set on 1 January, 00:50, before any run |
+| | bar, set on 1 January, 0:40, before any run |
 |---|---|
 | by the joints 5 to 10 of 100 beside | in 80 of 100 pairs no cell is another |
 | 10 to 15 | in 60 of 100 |
