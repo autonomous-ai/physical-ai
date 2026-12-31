@@ -5,6 +5,8 @@
     python3 -B what_a_skill_needs.py --test
 
 **How:** an answer is "name: why now, in a few words". Each word of that reason that says something is looked up in the question, line by line. Where a reason stands in several places, the shorter text has it.
+**What a skill is for is no proof** (Quiet, 8264029694): its own sentence stands in front of every text, and a reason mostly speaks in its words. So a word of it is looked up behind "Now:", in the day and in the page first; one that stands in the sentence alone is told as "only what the skill is for", and such a pick is a yes for no text. The end of the skill's own line is a fact and counts: "Now: air.feel says stuffy (met)", "You last did it 40 min ago".
+**It knows no other forms of a word:** "sat" and "sit" are strangers. What stands nowhere is printed beside the verdicts.
 **Prints numbers, names of skills and beginnings of lines that stand in our own source, no word of anybody.** A line that begins otherwise is "another line".
 
 **The texts, each with the skills and their job in front:** `now`: what stands from "Now:" on · `now + 5`: and the newest five lines of the day · `now + 20` · `the day`: all of it, without the page behind the skills and what stands before the day · `all`: as today.
@@ -66,7 +68,9 @@ def places(one):
     out = []
     for line in head.split("\n\n")[0].split("\n"):
         if match := re.match(r"- ([a-z0-9-]+): ", line):
-            out.append(("now", "the skill's own line" if match[1] == one["pick"] else "another skill's line", line))
+            fact = re.search(r"(?: Now: | You last | Last run ).*$", line)
+            if fact:
+                out.append(("now", "a fact in the skill's own line" if match[1] == one["pick"] else "a fact in another skill's line", fact[0]))
     out += [("now", f"Now: {begins(line)}", line) for line in now.split("\n")[1:] if line.strip()]
     summary, day, each = before.partition(DAY)
     lines = [line for line in each.split("\n") if line.strip()] if day else []
@@ -86,8 +90,14 @@ def letters(one):
     return {"now": just, "now + 5": of(5), "now + 20": of(20), "the day": of(len(lines)) if lines else just, "all": sum(map(len, one["parts"]))}
 
 
+def meant(one):
+    """The words of the picked skill's own sentence, without the facts at its end."""
+    line = re.search(rf"^- {re.escape(one['pick'])}: (.*)$", one["parts"][0].split("\n\n")[0], re.M)
+    return content(re.sub(r"(?: Now: | You last | Last run ).*$", "", line[1])) if line else set()
+
+
 def needs(one):
-    """(the kinds of lines its reason stands in, the shortest text that has all of it, words that stand nowhere), or None without a reason"""
+    """(the kinds of lines its reason stands in, the shortest text that has all of it, or None where a word stands only in what the skill is for, words that stand nowhere), or None without a reason"""
     said = one["said"].strip().split("\n")[0].partition(":")[2]
     left = content(said)
     if not left:
@@ -101,7 +111,11 @@ def needs(one):
             left -= best[2]
             kinds.append(best[1])
             first = text
-    return kinds, first, len(left)
+    alone = left & meant(one)
+    if alone:
+        kinds.append("only what the skill is for")
+        first = None
+    return kinds, first, len(left - alone)
 
 
 def words(held):
@@ -116,10 +130,12 @@ def tell(found, hours=None):
     middle = {text: statistics.median(letters(one)[text] for one in found) for text in TEXTS}
     out = {}
     for group, of in (("all but the air", [each for each in picks if each[0]["pick"] not in AIR]), ("the air", [each for each in picks if each[0]["pick"] in AIR])):
-        print(f"**{group}: {len(of)} picks**\n\n| text | letters, the middle | picks whose reason needs more | of these, by skill | |\n|---|---:|---:|---|---|")
+        unproven = sum(need[1] is None for _, need in of)
+        print(f"**{group}: {len(of)} picks**, {unproven} with a word that stands only in what the skill is for: a yes for no text\n\n| text | letters, the middle | picks whose reason needs more | of these, by skill | |\n|---|---:|---:|---|---|")
         for at, text in enumerate(TEXTS):
-            lost = [one["pick"] for one, need in of if TEXTS.index(need[1]) > at]
-            held = None if len(of) < ENOUGH else not lost and middle[text] <= MOST_LETTERS
+            lost = [one["pick"] for one, need in of if need[1] and TEXTS.index(need[1]) > at]
+            held = False if lost or middle[text] > MOST_LETTERS else None if len(of) - unproven < ENOUGH else True
+            held = None if len(of) < ENOUGH else held
             out[group, text] = (len(lost), held)
             print(f"| `{text}` | {middle[text]:,.0f} | {len(lost)} | {', '.join(f'{name} {n}' for name, n in collections.Counter(lost).most_common()) or '–'} | **{words(held)}** |")
         kinds = collections.Counter(kind for _, need in of for kind in set(need[0]))
@@ -136,17 +152,21 @@ def test():
         before = "Yesterday was quiet.\n\n" + DAY + "\n".join(day) + "\n" if day else ""
         return {"at": 0, "pick": pick, "said": f"{pick}: {why}" if pick else "none", "parts": [head, page, before, "Now:\n" + "\n".join(now) + "\n"]}
     old = [f"- {n} min ago: a zebra passed" for n in range(30)]
-    assert needs(one("stuffy-air", "the air feels stuffy")) == (["the skill's own line"], "now", 0)
+    assert needs(one("stuffy-air", "the air feels stuffy")) == (["a fact in the skill's own line"], "now", 0)
     assert needs(one("stand-up", "they stretched", ["- they stretched"] + old))[1] == "the day"
     assert needs(one("stand-up", "they stretched", old[:7] + ["- they stretched"] + old[:7]))[1] == "now + 20"
     assert needs(one("stand-up", "a zebra", old))[:2] == (["the day, its newest 5"], "now + 5")
     assert needs(one("stand-up", "yesterday", old))[:2] == (["what stands before the day"], "all")
     assert needs(one("stand-up", "gloomy", old))[2] == 1 and needs(one("stand-up", "")) is None
+    # What the skill is for is no proof: the oldest line of the day is.
+    long = ["- 180 min ago: they sat down at the desk for long"]
+    assert needs(one("stand-up", "for long", long + old))[1] == "the day"
+    assert needs(one("stand-up", "for long", old))[:2] == (["only what the skill is for"], None)
     assert content("Their stretching, stretched and the 40 minutes") == {"stretch", "40"}
     secret = "Marguerite Oberholzer says hello"
     assert begins(secret) == "another line", begins(secret)
     with contextlib.redirect_stdout(io.StringIO()) as shown:
-        out = tell([one("stand-up", "they stretched", ["- they stretched", secret])] * 9 + [one("stand-up", "they have sat for ages", old)] + [one(None, "", old)] * 3 + [one("stuffy-air", "stuffy air")])
+        out = tell([one("stand-up", "they stretched", ["- they stretched", secret])] * 9 + [one("stand-up", "a zebra", old)] + [one(None, "", old)] * 3 + [one("stuffy-air", "stuffy air")])
     assert out["all but the air", "now"] == (9, False) and out["all but the air", "now + 5"] == (0, True) and out["the air", "now"] == (0, None), out
     assert "Marguerite" not in shown.getvalue() and "zebra" not in shown.getvalue()
     print("test: green")
