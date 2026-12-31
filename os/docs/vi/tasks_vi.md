@@ -3984,8 +3984,13 @@ skill-start trên `PATH`, socket của pai-skills và pai-control theo cùng cô
 tắc như gateway Hermes; docs/install.md, "Codex and Claude Code on the lamp")
 dưới user của pai-tasks, trong một process group riêng, không bao giờ trong
 thư mục cấu hình của agent: việc nói trong một thư mục mới riêng của lượt,
-`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu và xóa khi
-tiến trình kết thúc, dù trả lời, hỏng hay bị dừng; thiếu thư mục gốc work thì
+`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu; khi tiến
+trình kết thúc, dù trả lời, hỏng hay bị dừng, bị xóa nếu lượt không ghi gì
+vào đó, nếu không thì được giữ trên đèn cùng các tệp lượt đã ghi, đầu ra của
+một việc ghi tệp, #13400: lượt sau chỉ đọc được, không bao giờ bị dọn, chỉ
+bị xóa khi đặt lại (làm trống thư mục gốc work), khi chủ đèn "quên hết"
+(`forget_sessions`, bên dưới, cũng làm trống nó) hoặc khi gỡ agent (cả thư
+mục của nó bị xóa); thiếu thư mục gốc work thì
 phiên không sẵn sàng), skill run trong thư mục run của nó
 (`/var/lib/pai-tasks/harnesses/pai-tasks/skill-<run id>`), make trong thư
 mục make của nó (`.../pai-tasks/lamp/make-...`):
@@ -6672,7 +6677,13 @@ lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng tr�
 `memories/` của chính nó và lời trong log, cũng bị xóa, cùng các bức ảnh mà
 công cụ đưa cho nó, kể cả ảnh từ camera của robot, được nó giữ thành tệp,
 trong bộ nhớ đối với gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); không xóa được thì câu trả lời là
-`forget_failed`. Một tác vụ giao sau đó có
+`forget_failed`. Mọi thư mục lượt trong thư mục gốc work của Codex và Claude
+Code (`/var/lib/pai-codex/work`, `/var/lib/pai-claude/work`) cũng bị xóa,
+cùng các tệp các lượt đó đã giữ, tức đầu ra của một việc ghi tệp, kể cả thư
+mục của lượt còn đang chạy: lượt đó không ghi thêm gì vào đó được nữa
+(#13400, `pai_agent_gateway::process::forget`,
+`the_owners_forget_everything_removes_every_turns_kept_files`); không xóa
+được thì câu trả lời là `forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi
 khởi động lại" nào theo sau
