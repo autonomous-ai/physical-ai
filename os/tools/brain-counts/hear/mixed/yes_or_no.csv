@@ -1,0 +1,401 @@
+call,loudness,today_ear,new_pair,voice,wording,kind,on,at,ends
+0,0,0,1,Rocko (English (UK)),Good morning Lamp,over their talk,IS1009a,541.0,1.092
+1,0,1,0,Daniel,Hi Lamp,over their talk,TS3003a,324.0,0.705
+2,0,0,1,Sandy (English (US)),Good morning Lamp,over their talk,IS1009a,733.0,0.942
+3,0,0,1,Reed (English (US)),Hello Lamp,over their talk,IS1009a,282.0,0.74
+4,0,0,1,Sandy (English (US)),Hi Lamp,over their talk,ES2004a,109.0,0.637
+5,0,1,0,Daniel,Hey Lamp,over their talk,ES2004a,572.0,0.665
+6,0,0,1,Sandy (English (US)),Hey Lamp,over their talk,TS3003a,384.0,0.54
+7,0,0,1,Reed (English (US)),Hi Lamp,over their talk,TS3003a,1469.0,0.637
+8,0,0,0,Rocko (English (UK)),Hi Lamp,over their talk,IS1009a,624.0,0.705
+9,0,1,1,Sandy (English (US)),Hi Lamp,over their talk,TS3003a,571.0,0.637
+10,0,0,0,Rocko (English (UK)),Hi Lamp,over their talk,TS3003a,268.0,0.705
+11,0,0,1,Reed (English (US)),Hey Lamp,over their talk,IS1009a,570.0,0.54
+12,0,0,0,Reed (English (US)),Hello Lamp,over their talk,ES2004a,857.0,0.74
+13,0,0,1,Daniel,Hey Lamp,over their talk,IS1009a,66.0,0.665
+14,0,0,0,Reed (English (US)),Good morning Lamp,over their talk,ES2004a,928.0,0.942
+15,0,0,0,Sandy (English (US)),Hello Lamp,over their talk,ES2004a,520.0,0.74
+16,0,0,1,Karen,Good morning Lamp,over their talk,TS3003a,188.0,1.038
+17,0,0,0,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,420.0,0.665
+18,0,0,0,Daniel,Hello Lamp,over their talk,TS3003a,76.0,0.774
+19,0,1,0,Sandy (English (US)),Hey Lamp,over their talk,ES2004a,748.0,0.54
+20,0,0,0,Karen,Hi Lamp,over their talk,ES2004a,710.0,0.678
+21,0,0,0,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,837.0,0.665
+22,0,0,0,Reed (English (US)),Hi Lamp,over their talk,ES2004a,996.0,0.637
+23,0,0,1,Daniel,Hello Lamp,over their talk,IS1009a,500.0,0.774
+24,0,0,0,Karen,Hey Lamp,over their talk,IS1009a,103.0,0.643
+25,0,1,1,Daniel,Hey Lamp,in a gap,ES2004a,471.0,0.665
+26,0,1,1,Rocko (English (UK)),Hey Lamp,in a gap,TS3003a,60.0,0.665
+27,0,0,1,Karen,Hey Lamp,in a gap,ES2004a,239.0,0.643
+28,0,0,1,Rocko (English (UK)),Hello Lamp,in a gap,ES2004a,194.0,0.774
+29,0,0,1,Karen,Hey Lamp,in a gap,TS3003a,739.0,0.643
+30,0,1,1,Sandy (English (US)),Hey Lamp,in a gap,ES2004a,411.0,0.54
+31,0,0,1,Daniel,Hey Lamp,in a gap,IS1009a,819.0,0.665
+32,0,0,1,Sandy (English (US)),Hello Lamp,in a gap,IS1009a,760.0,0.74
+33,0,1,1,Reed (English (US)),Hey Lamp,in a gap,IS1009a,28.0,0.54
+34,0,0,1,Reed (English (US)),Hey Lamp,in a gap,TS3003a,913.0,0.54
+35,0,0,1,Karen,Hey Lamp,in a gap,IS1009a,53.0,0.643
+36,0,1,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,538.0,0.54
+37,0,0,1,Daniel,Hi Lamp,in a gap,IS1009a,303.0,0.705
+38,0,0,0,Karen,Hi Lamp,in a gap,TS3003a,964.0,0.673
+39,0,0,1,Rocko (English (UK)),Hello Lamp,in a gap,TS3003a,717.0,0.774
+40,0,0,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,216.0,0.54
+41,0,0,1,Karen,Hello Lamp,in a gap,TS3003a,30.0,0.862
+42,0,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,105.0,0.54
+43,0,1,1,Daniel,Hey Lamp,in a gap,ES2004a,551.0,0.665
+44,0,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,1079.0,0.54
+45,0,0,1,Karen,Hello Lamp,in a gap,TS3003a,678.0,0.862
+46,0,0,1,Karen,Hey Lamp,in a gap,IS1009a,231.0,0.643
+47,0,0,1,Daniel,Good morning Lamp,in a gap,IS1009a,353.0,1.092
+48,0,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,37.0,0.665
+49,0,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,303.0,0.665
+50,0,0,0,Samantha,Hey Lamp,a film,film,3271.0,0.54
+51,0,0,0,Moira,Good morning Lamp,a film,film,1607.0,1.204
+52,0,0,0,Flo (English (UK)),Hey Lamp,a film,film,489.0,0.665
+53,0,0,0,Tessa,Hello Lamp,a film,film,3440.0,0.766
+54,0,0,0,Rishi,Hi Lamp,a film,film,1984.0,0.667
+55,0,0,0,Tessa,Hey Lamp,a film,film,1087.0,0.665
+56,0,0,0,Tessa,Hi Lamp,a film,film,2595.0,0.692
+57,0,1,0,Moira,Hey Lamp,a film,film,1074.0,0.785
+58,0,0,0,Moira,Hey Lamp,a film,film,801.0,0.785
+59,0,0,0,Samantha,Hi Lamp,a film,film,3310.0,0.637
+60,0,0,0,Moira,Hi Lamp,a film,film,2400.0,0.785
+61,0,0,0,Moira,Hey Lamp,a film,film,3024.0,0.785
+62,0,0,1,Rishi,Hey Lamp,a film,film,1802.0,0.621
+63,0,0,1,Flo (English (UK)),Hey Lamp,a film,film,2959.0,0.665
+64,0,0,0,Moira,Hey Lamp,a film,film,125.0,0.785
+65,0,0,0,Rishi,Good morning Lamp,a film,film,3245.0,1.041
+66,0,0,0,Tessa,Good morning Lamp,a film,film,853.0,1.046
+67,0,0,1,Rishi,Hey Lamp,a film,film,424.0,0.621
+68,0,0,0,Tessa,Hi Lamp,a film,film,2634.0,0.692
+69,0,0,1,Tessa,Hello Lamp,a film,film,1776.0,0.766
+70,0,0,1,Flo (English (UK)),Hi Lamp,a film,film,1763.0,0.705
+71,0,0,0,Samantha,Good morning Lamp,a film,film,931.0,0.942
+72,0,0,0,Samantha,Hello Lamp,a film,film,3284.0,0.74
+73,0,0,0,Tessa,Hey Lamp,a film,film,1061.0,0.665
+74,0,0,0,Flo (English (UK)),Hey Lamp,a film,film,2322.0,0.665
+75,0,0,0,Moira,Hello Lamp,a film,film,450.0,0.915
+76,0,1,0,Rishi,Hey Lamp,a film,film,996.0,0.621
+77,0,0,0,Flo (English (UK)),Good morning Lamp,a film,film,1360.0,1.092
+78,0,0,1,Flo (English (UK)),Hi Lamp,a film,film,2842.0,0.705
+79,0,0,0,Moira,Hey Lamp,a film,film,814.0,0.785
+80,0,0,0,Samantha,Hey Lamp,a film,film,73.0,0.54
+81,0,0,0,Rishi,Hey Lamp,a film,film,2166.0,0.621
+82,0,0,1,Tessa,Hey Lamp,a film,film,3180.0,0.665
+83,0,1,0,Rishi,Hey Lamp,a film,film,632.0,0.621
+84,0,0,0,Samantha,Hi Lamp,a film,film,944.0,0.637
+85,0,1,0,Rishi,Hello Lamp,a film,film,1204.0,0.67
+86,0,0,0,Flo (English (UK)),Hello Lamp,a film,film,2907.0,0.774
+87,0,0,1,Rishi,Hello Lamp,a film,film,3154.0,0.67
+88,0,0,1,Tessa,Hey Lamp,a film,film,593.0,0.665
+89,0,1,0,Flo (English (UK)),Hey Lamp,a film,film,1464.0,0.665
+90,0,0,0,Flo (English (UK)),Hello Lamp,a film,film,1529.0,0.774
+91,0,0,0,Samantha,Hey Lamp,a film,film,1620.0,0.54
+92,0,1,1,Tessa,Hey Lamp,a film,film,242.0,0.665
+93,0,0,0,Samantha,Hello Lamp,a film,film,2023.0,0.74
+94,0,0,0,Moira,Hello Lamp,a film,film,2049.0,0.915
+95,0,0,0,Flo (English (UK)),Hey Lamp,a film,film,2608.0,0.665
+96,0,0,0,Samantha,Hey Lamp,a film,film,606.0,0.54
+97,0,0,0,Samantha,Hey Lamp,a film,film,1373.0,0.54
+98,0,0,1,Rishi,Hi Lamp,a film,film,2361.0,0.667
+99,0,0,1,Moira,Hi Lamp,a film,film,1750.0,0.785
+0,10,0,1,Rocko (English (UK)),Good morning Lamp,over their talk,IS1009a,541.0,1.092
+1,10,0,1,Daniel,Hi Lamp,over their talk,TS3003a,324.0,0.705
+2,10,0,1,Sandy (English (US)),Good morning Lamp,over their talk,IS1009a,733.0,0.942
+3,10,0,1,Reed (English (US)),Hello Lamp,over their talk,IS1009a,282.0,0.74
+4,10,1,1,Sandy (English (US)),Hi Lamp,over their talk,ES2004a,109.0,0.637
+5,10,0,1,Daniel,Hey Lamp,over their talk,ES2004a,572.0,0.665
+6,10,0,1,Sandy (English (US)),Hey Lamp,over their talk,TS3003a,384.0,0.54
+7,10,1,1,Reed (English (US)),Hi Lamp,over their talk,TS3003a,1469.0,0.637
+8,10,0,1,Rocko (English (UK)),Hi Lamp,over their talk,IS1009a,624.0,0.705
+9,10,0,1,Sandy (English (US)),Hi Lamp,over their talk,TS3003a,571.0,0.637
+10,10,0,1,Rocko (English (UK)),Hi Lamp,over their talk,TS3003a,268.0,0.705
+11,10,1,1,Reed (English (US)),Hey Lamp,over their talk,IS1009a,570.0,0.54
+12,10,0,1,Reed (English (US)),Hello Lamp,over their talk,ES2004a,857.0,0.74
+13,10,0,1,Daniel,Hey Lamp,over their talk,IS1009a,66.0,0.665
+14,10,0,1,Reed (English (US)),Good morning Lamp,over their talk,ES2004a,928.0,0.942
+15,10,0,0,Sandy (English (US)),Hello Lamp,over their talk,ES2004a,520.0,0.74
+16,10,0,1,Karen,Good morning Lamp,over their talk,TS3003a,188.0,1.038
+17,10,0,1,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,420.0,0.665
+18,10,0,1,Daniel,Hello Lamp,over their talk,TS3003a,76.0,0.774
+19,10,1,1,Sandy (English (US)),Hey Lamp,over their talk,ES2004a,748.0,0.54
+20,10,0,1,Karen,Hi Lamp,over their talk,ES2004a,710.0,0.678
+21,10,0,1,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,837.0,0.665
+22,10,0,1,Reed (English (US)),Hi Lamp,over their talk,ES2004a,996.0,0.637
+23,10,0,1,Daniel,Hello Lamp,over their talk,IS1009a,500.0,0.774
+24,10,0,0,Karen,Hey Lamp,over their talk,IS1009a,103.0,0.643
+25,10,1,1,Daniel,Hey Lamp,in a gap,ES2004a,471.0,0.665
+26,10,0,1,Rocko (English (UK)),Hey Lamp,in a gap,TS3003a,60.0,0.665
+27,10,0,0,Karen,Hey Lamp,in a gap,ES2004a,239.0,0.643
+28,10,0,1,Rocko (English (UK)),Hello Lamp,in a gap,ES2004a,194.0,0.774
+29,10,0,0,Karen,Hey Lamp,in a gap,TS3003a,739.0,0.643
+30,10,1,1,Sandy (English (US)),Hey Lamp,in a gap,ES2004a,411.0,0.54
+31,10,1,1,Daniel,Hey Lamp,in a gap,IS1009a,819.0,0.665
+32,10,0,1,Sandy (English (US)),Hello Lamp,in a gap,IS1009a,760.0,0.74
+33,10,1,1,Reed (English (US)),Hey Lamp,in a gap,IS1009a,28.0,0.54
+34,10,1,1,Reed (English (US)),Hey Lamp,in a gap,TS3003a,913.0,0.54
+35,10,0,1,Karen,Hey Lamp,in a gap,IS1009a,53.0,0.643
+36,10,1,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,538.0,0.54
+37,10,0,1,Daniel,Hi Lamp,in a gap,IS1009a,303.0,0.705
+38,10,0,0,Karen,Hi Lamp,in a gap,TS3003a,964.0,0.673
+39,10,0,1,Rocko (English (UK)),Hello Lamp,in a gap,TS3003a,717.0,0.774
+40,10,1,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,216.0,0.54
+41,10,0,1,Karen,Hello Lamp,in a gap,TS3003a,30.0,0.862
+42,10,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,105.0,0.54
+43,10,1,1,Daniel,Hey Lamp,in a gap,ES2004a,551.0,0.665
+44,10,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,1079.0,0.54
+45,10,0,1,Karen,Hello Lamp,in a gap,TS3003a,678.0,0.862
+46,10,0,0,Karen,Hey Lamp,in a gap,IS1009a,231.0,0.643
+47,10,0,1,Daniel,Good morning Lamp,in a gap,IS1009a,353.0,1.092
+48,10,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,37.0,0.665
+49,10,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,303.0,0.665
+50,10,0,1,Samantha,Hey Lamp,a film,film,3271.0,0.54
+51,10,0,1,Moira,Good morning Lamp,a film,film,1607.0,1.204
+52,10,0,1,Flo (English (UK)),Hey Lamp,a film,film,489.0,0.665
+53,10,0,0,Tessa,Hello Lamp,a film,film,3440.0,0.766
+54,10,0,1,Rishi,Hi Lamp,a film,film,1984.0,0.667
+55,10,1,1,Tessa,Hey Lamp,a film,film,1087.0,0.665
+56,10,0,0,Tessa,Hi Lamp,a film,film,2595.0,0.692
+57,10,0,1,Moira,Hey Lamp,a film,film,1074.0,0.785
+58,10,1,1,Moira,Hey Lamp,a film,film,801.0,0.785
+59,10,0,1,Samantha,Hi Lamp,a film,film,3310.0,0.637
+60,10,0,0,Moira,Hi Lamp,a film,film,2400.0,0.785
+61,10,0,0,Moira,Hey Lamp,a film,film,3024.0,0.785
+62,10,1,1,Rishi,Hey Lamp,a film,film,1802.0,0.621
+63,10,0,1,Flo (English (UK)),Hey Lamp,a film,film,2959.0,0.665
+64,10,0,1,Moira,Hey Lamp,a film,film,125.0,0.785
+65,10,0,1,Rishi,Good morning Lamp,a film,film,3245.0,1.041
+66,10,0,0,Tessa,Good morning Lamp,a film,film,853.0,1.046
+67,10,1,1,Rishi,Hey Lamp,a film,film,424.0,0.621
+68,10,0,1,Tessa,Hi Lamp,a film,film,2634.0,0.692
+69,10,0,1,Tessa,Hello Lamp,a film,film,1776.0,0.766
+70,10,0,1,Flo (English (UK)),Hi Lamp,a film,film,1763.0,0.705
+71,10,0,1,Samantha,Good morning Lamp,a film,film,931.0,0.942
+72,10,0,0,Samantha,Hello Lamp,a film,film,3284.0,0.74
+73,10,0,0,Tessa,Hey Lamp,a film,film,1061.0,0.665
+74,10,0,1,Flo (English (UK)),Hey Lamp,a film,film,2322.0,0.665
+75,10,0,1,Moira,Hello Lamp,a film,film,450.0,0.915
+76,10,1,1,Rishi,Hey Lamp,a film,film,996.0,0.621
+77,10,0,1,Flo (English (UK)),Good morning Lamp,a film,film,1360.0,1.092
+78,10,0,1,Flo (English (UK)),Hi Lamp,a film,film,2842.0,0.705
+79,10,0,0,Moira,Hey Lamp,a film,film,814.0,0.785
+80,10,1,1,Samantha,Hey Lamp,a film,film,73.0,0.54
+81,10,1,1,Rishi,Hey Lamp,a film,film,2166.0,0.621
+82,10,1,1,Tessa,Hey Lamp,a film,film,3180.0,0.665
+83,10,1,1,Rishi,Hey Lamp,a film,film,632.0,0.621
+84,10,0,1,Samantha,Hi Lamp,a film,film,944.0,0.637
+85,10,0,1,Rishi,Hello Lamp,a film,film,1204.0,0.67
+86,10,0,1,Flo (English (UK)),Hello Lamp,a film,film,2907.0,0.774
+87,10,0,1,Rishi,Hello Lamp,a film,film,3154.0,0.67
+88,10,0,1,Tessa,Hey Lamp,a film,film,593.0,0.665
+89,10,0,0,Flo (English (UK)),Hey Lamp,a film,film,1464.0,0.665
+90,10,0,1,Flo (English (UK)),Hello Lamp,a film,film,1529.0,0.774
+91,10,0,1,Samantha,Hey Lamp,a film,film,1620.0,0.54
+92,10,1,1,Tessa,Hey Lamp,a film,film,242.0,0.665
+93,10,0,1,Samantha,Hello Lamp,a film,film,2023.0,0.74
+94,10,0,0,Moira,Hello Lamp,a film,film,2049.0,0.915
+95,10,0,1,Flo (English (UK)),Hey Lamp,a film,film,2608.0,0.665
+96,10,0,0,Samantha,Hey Lamp,a film,film,606.0,0.54
+97,10,0,1,Samantha,Hey Lamp,a film,film,1373.0,0.54
+98,10,0,1,Rishi,Hi Lamp,a film,film,2361.0,0.667
+99,10,0,1,Moira,Hi Lamp,a film,film,1750.0,0.785
+0,5,0,1,Rocko (English (UK)),Good morning Lamp,over their talk,IS1009a,541.0,1.092
+1,5,0,1,Daniel,Hi Lamp,over their talk,TS3003a,324.0,0.705
+2,5,0,1,Sandy (English (US)),Good morning Lamp,over their talk,IS1009a,733.0,0.942
+3,5,0,1,Reed (English (US)),Hello Lamp,over their talk,IS1009a,282.0,0.74
+4,5,1,1,Sandy (English (US)),Hi Lamp,over their talk,ES2004a,109.0,0.637
+5,5,1,1,Daniel,Hey Lamp,over their talk,ES2004a,572.0,0.665
+6,5,0,1,Sandy (English (US)),Hey Lamp,over their talk,TS3003a,384.0,0.54
+7,5,1,1,Reed (English (US)),Hi Lamp,over their talk,TS3003a,1469.0,0.637
+8,5,0,0,Rocko (English (UK)),Hi Lamp,over their talk,IS1009a,624.0,0.705
+9,5,0,1,Sandy (English (US)),Hi Lamp,over their talk,TS3003a,571.0,0.637
+10,5,0,1,Rocko (English (UK)),Hi Lamp,over their talk,TS3003a,268.0,0.705
+11,5,0,1,Reed (English (US)),Hey Lamp,over their talk,IS1009a,570.0,0.54
+12,5,1,0,Reed (English (US)),Hello Lamp,over their talk,ES2004a,857.0,0.74
+13,5,0,1,Daniel,Hey Lamp,over their talk,IS1009a,66.0,0.665
+14,5,0,0,Reed (English (US)),Good morning Lamp,over their talk,ES2004a,928.0,0.942
+15,5,0,0,Sandy (English (US)),Hello Lamp,over their talk,ES2004a,520.0,0.74
+16,5,0,1,Karen,Good morning Lamp,over their talk,TS3003a,188.0,1.038
+17,5,0,0,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,420.0,0.665
+18,5,0,1,Daniel,Hello Lamp,over their talk,TS3003a,76.0,0.774
+19,5,1,1,Sandy (English (US)),Hey Lamp,over their talk,ES2004a,748.0,0.54
+20,5,0,1,Karen,Hi Lamp,over their talk,ES2004a,710.0,0.678
+21,5,0,0,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,837.0,0.665
+22,5,0,1,Reed (English (US)),Hi Lamp,over their talk,ES2004a,996.0,0.637
+23,5,0,1,Daniel,Hello Lamp,over their talk,IS1009a,500.0,0.774
+24,5,0,0,Karen,Hey Lamp,over their talk,IS1009a,103.0,0.643
+25,5,1,1,Daniel,Hey Lamp,in a gap,ES2004a,471.0,0.665
+26,5,0,1,Rocko (English (UK)),Hey Lamp,in a gap,TS3003a,60.0,0.665
+27,5,0,1,Karen,Hey Lamp,in a gap,ES2004a,239.0,0.643
+28,5,0,1,Rocko (English (UK)),Hello Lamp,in a gap,ES2004a,194.0,0.774
+29,5,0,0,Karen,Hey Lamp,in a gap,TS3003a,739.0,0.643
+30,5,1,1,Sandy (English (US)),Hey Lamp,in a gap,ES2004a,411.0,0.54
+31,5,1,1,Daniel,Hey Lamp,in a gap,IS1009a,819.0,0.665
+32,5,0,1,Sandy (English (US)),Hello Lamp,in a gap,IS1009a,760.0,0.74
+33,5,1,1,Reed (English (US)),Hey Lamp,in a gap,IS1009a,28.0,0.54
+34,5,1,1,Reed (English (US)),Hey Lamp,in a gap,TS3003a,913.0,0.54
+35,5,0,1,Karen,Hey Lamp,in a gap,IS1009a,53.0,0.643
+36,5,1,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,538.0,0.54
+37,5,0,1,Daniel,Hi Lamp,in a gap,IS1009a,303.0,0.705
+38,5,0,0,Karen,Hi Lamp,in a gap,TS3003a,964.0,0.673
+39,5,0,1,Rocko (English (UK)),Hello Lamp,in a gap,TS3003a,717.0,0.774
+40,5,1,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,216.0,0.54
+41,5,0,1,Karen,Hello Lamp,in a gap,TS3003a,30.0,0.862
+42,5,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,105.0,0.54
+43,5,1,1,Daniel,Hey Lamp,in a gap,ES2004a,551.0,0.665
+44,5,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,1079.0,0.54
+45,5,0,1,Karen,Hello Lamp,in a gap,TS3003a,678.0,0.862
+46,5,0,1,Karen,Hey Lamp,in a gap,IS1009a,231.0,0.643
+47,5,0,1,Daniel,Good morning Lamp,in a gap,IS1009a,353.0,1.092
+48,5,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,37.0,0.665
+49,5,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,303.0,0.665
+50,5,0,1,Samantha,Hey Lamp,a film,film,3271.0,0.54
+51,5,0,1,Moira,Good morning Lamp,a film,film,1607.0,1.204
+52,5,0,1,Flo (English (UK)),Hey Lamp,a film,film,489.0,0.665
+53,5,0,1,Tessa,Hello Lamp,a film,film,3440.0,0.766
+54,5,0,0,Rishi,Hi Lamp,a film,film,1984.0,0.667
+55,5,1,1,Tessa,Hey Lamp,a film,film,1087.0,0.665
+56,5,0,0,Tessa,Hi Lamp,a film,film,2595.0,0.692
+57,5,0,0,Moira,Hey Lamp,a film,film,1074.0,0.785
+58,5,0,0,Moira,Hey Lamp,a film,film,801.0,0.785
+59,5,0,0,Samantha,Hi Lamp,a film,film,3310.0,0.637
+60,5,0,0,Moira,Hi Lamp,a film,film,2400.0,0.785
+61,5,0,0,Moira,Hey Lamp,a film,film,3024.0,0.785
+62,5,0,1,Rishi,Hey Lamp,a film,film,1802.0,0.621
+63,5,0,1,Flo (English (UK)),Hey Lamp,a film,film,2959.0,0.665
+64,5,0,0,Moira,Hey Lamp,a film,film,125.0,0.785
+65,5,0,0,Rishi,Good morning Lamp,a film,film,3245.0,1.041
+66,5,0,0,Tessa,Good morning Lamp,a film,film,853.0,1.046
+67,5,0,1,Rishi,Hey Lamp,a film,film,424.0,0.621
+68,5,0,0,Tessa,Hi Lamp,a film,film,2634.0,0.692
+69,5,0,1,Tessa,Hello Lamp,a film,film,1776.0,0.766
+70,5,0,1,Flo (English (UK)),Hi Lamp,a film,film,1763.0,0.705
+71,5,0,0,Samantha,Good morning Lamp,a film,film,931.0,0.942
+72,5,0,0,Samantha,Hello Lamp,a film,film,3284.0,0.74
+73,5,0,0,Tessa,Hey Lamp,a film,film,1061.0,0.665
+74,5,0,1,Flo (English (UK)),Hey Lamp,a film,film,2322.0,0.665
+75,5,0,0,Moira,Hello Lamp,a film,film,450.0,0.915
+76,5,0,1,Rishi,Hey Lamp,a film,film,996.0,0.621
+77,5,0,0,Flo (English (UK)),Good morning Lamp,a film,film,1360.0,1.092
+78,5,0,1,Flo (English (UK)),Hi Lamp,a film,film,2842.0,0.705
+79,5,0,0,Moira,Hey Lamp,a film,film,814.0,0.785
+80,5,1,1,Samantha,Hey Lamp,a film,film,73.0,0.54
+81,5,0,1,Rishi,Hey Lamp,a film,film,2166.0,0.621
+82,5,1,1,Tessa,Hey Lamp,a film,film,3180.0,0.665
+83,5,1,1,Rishi,Hey Lamp,a film,film,632.0,0.621
+84,5,0,1,Samantha,Hi Lamp,a film,film,944.0,0.637
+85,5,0,1,Rishi,Hello Lamp,a film,film,1204.0,0.67
+86,5,0,1,Flo (English (UK)),Hello Lamp,a film,film,2907.0,0.774
+87,5,0,1,Rishi,Hello Lamp,a film,film,3154.0,0.67
+88,5,0,1,Tessa,Hey Lamp,a film,film,593.0,0.665
+89,5,1,0,Flo (English (UK)),Hey Lamp,a film,film,1464.0,0.665
+90,5,0,1,Flo (English (UK)),Hello Lamp,a film,film,1529.0,0.774
+91,5,0,0,Samantha,Hey Lamp,a film,film,1620.0,0.54
+92,5,1,1,Tessa,Hey Lamp,a film,film,242.0,0.665
+93,5,0,1,Samantha,Hello Lamp,a film,film,2023.0,0.74
+94,5,0,0,Moira,Hello Lamp,a film,film,2049.0,0.915
+95,5,0,0,Flo (English (UK)),Hey Lamp,a film,film,2608.0,0.665
+96,5,0,0,Samantha,Hey Lamp,a film,film,606.0,0.54
+97,5,1,1,Samantha,Hey Lamp,a film,film,1373.0,0.54
+98,5,0,1,Rishi,Hi Lamp,a film,film,2361.0,0.667
+99,5,0,1,Moira,Hi Lamp,a film,film,1750.0,0.785
+0,alone,0,1,Rocko (English (UK)),Good morning Lamp,over their talk,IS1009a,541.0,1.092
+1,alone,0,1,Daniel,Hi Lamp,over their talk,TS3003a,324.0,0.705
+2,alone,0,1,Sandy (English (US)),Good morning Lamp,over their talk,IS1009a,733.0,0.942
+3,alone,0,1,Reed (English (US)),Hello Lamp,over their talk,IS1009a,282.0,0.74
+4,alone,1,1,Sandy (English (US)),Hi Lamp,over their talk,ES2004a,109.0,0.637
+5,alone,0,1,Daniel,Hey Lamp,over their talk,ES2004a,572.0,0.665
+6,alone,1,1,Sandy (English (US)),Hey Lamp,over their talk,TS3003a,384.0,0.54
+7,alone,1,1,Reed (English (US)),Hi Lamp,over their talk,TS3003a,1469.0,0.637
+8,alone,0,1,Rocko (English (UK)),Hi Lamp,over their talk,IS1009a,624.0,0.705
+9,alone,1,1,Sandy (English (US)),Hi Lamp,over their talk,TS3003a,571.0,0.637
+10,alone,0,1,Rocko (English (UK)),Hi Lamp,over their talk,TS3003a,268.0,0.705
+11,alone,1,1,Reed (English (US)),Hey Lamp,over their talk,IS1009a,570.0,0.54
+12,alone,0,1,Reed (English (US)),Hello Lamp,over their talk,ES2004a,857.0,0.74
+13,alone,0,1,Daniel,Hey Lamp,over their talk,IS1009a,66.0,0.665
+14,alone,0,1,Reed (English (US)),Good morning Lamp,over their talk,ES2004a,928.0,0.942
+15,alone,0,1,Sandy (English (US)),Hello Lamp,over their talk,ES2004a,520.0,0.74
+16,alone,0,1,Karen,Good morning Lamp,over their talk,TS3003a,188.0,1.038
+17,alone,0,1,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,420.0,0.665
+18,alone,0,1,Daniel,Hello Lamp,over their talk,TS3003a,76.0,0.774
+19,alone,1,1,Sandy (English (US)),Hey Lamp,over their talk,ES2004a,748.0,0.54
+20,alone,0,0,Karen,Hi Lamp,over their talk,ES2004a,710.0,0.678
+21,alone,0,1,Rocko (English (UK)),Hey Lamp,over their talk,TS3003a,837.0,0.665
+22,alone,1,1,Reed (English (US)),Hi Lamp,over their talk,ES2004a,996.0,0.637
+23,alone,0,1,Daniel,Hello Lamp,over their talk,IS1009a,500.0,0.774
+24,alone,0,1,Karen,Hey Lamp,over their talk,IS1009a,103.0,0.643
+25,alone,0,1,Daniel,Hey Lamp,in a gap,ES2004a,471.0,0.665
+26,alone,0,1,Rocko (English (UK)),Hey Lamp,in a gap,TS3003a,60.0,0.665
+27,alone,0,1,Karen,Hey Lamp,in a gap,ES2004a,239.0,0.643
+28,alone,0,1,Rocko (English (UK)),Hello Lamp,in a gap,ES2004a,194.0,0.774
+29,alone,0,1,Karen,Hey Lamp,in a gap,TS3003a,739.0,0.643
+30,alone,1,1,Sandy (English (US)),Hey Lamp,in a gap,ES2004a,411.0,0.54
+31,alone,0,1,Daniel,Hey Lamp,in a gap,IS1009a,819.0,0.665
+32,alone,0,1,Sandy (English (US)),Hello Lamp,in a gap,IS1009a,760.0,0.74
+33,alone,1,1,Reed (English (US)),Hey Lamp,in a gap,IS1009a,28.0,0.54
+34,alone,1,1,Reed (English (US)),Hey Lamp,in a gap,TS3003a,913.0,0.54
+35,alone,0,1,Karen,Hey Lamp,in a gap,IS1009a,53.0,0.643
+36,alone,1,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,538.0,0.54
+37,alone,0,1,Daniel,Hi Lamp,in a gap,IS1009a,303.0,0.705
+38,alone,0,0,Karen,Hi Lamp,in a gap,TS3003a,964.0,0.673
+39,alone,0,1,Rocko (English (UK)),Hello Lamp,in a gap,TS3003a,717.0,0.774
+40,alone,1,1,Reed (English (US)),Hey Lamp,in a gap,ES2004a,216.0,0.54
+41,alone,0,1,Karen,Hello Lamp,in a gap,TS3003a,30.0,0.862
+42,alone,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,105.0,0.54
+43,alone,1,1,Daniel,Hey Lamp,in a gap,ES2004a,551.0,0.665
+44,alone,1,1,Sandy (English (US)),Hey Lamp,in a gap,TS3003a,1079.0,0.54
+45,alone,0,1,Karen,Hello Lamp,in a gap,TS3003a,678.0,0.862
+46,alone,0,1,Karen,Hey Lamp,in a gap,IS1009a,231.0,0.643
+47,alone,0,1,Daniel,Good morning Lamp,in a gap,IS1009a,353.0,1.092
+48,alone,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,37.0,0.665
+49,alone,0,1,Rocko (English (UK)),Hey Lamp,in a gap,ES2004a,303.0,0.665
+50,alone,1,1,Samantha,Hey Lamp,a film,film,3271.0,0.54
+51,alone,0,1,Moira,Good morning Lamp,a film,film,1607.0,1.204
+52,alone,0,1,Flo (English (UK)),Hey Lamp,a film,film,489.0,0.665
+53,alone,0,1,Tessa,Hello Lamp,a film,film,3440.0,0.766
+54,alone,0,1,Rishi,Hi Lamp,a film,film,1984.0,0.667
+55,alone,1,1,Tessa,Hey Lamp,a film,film,1087.0,0.665
+56,alone,0,0,Tessa,Hi Lamp,a film,film,2595.0,0.692
+57,alone,0,1,Moira,Hey Lamp,a film,film,1074.0,0.785
+58,alone,0,1,Moira,Hey Lamp,a film,film,801.0,0.785
+59,alone,1,1,Samantha,Hi Lamp,a film,film,3310.0,0.637
+60,alone,0,0,Moira,Hi Lamp,a film,film,2400.0,0.785
+61,alone,0,1,Moira,Hey Lamp,a film,film,3024.0,0.785
+62,alone,1,1,Rishi,Hey Lamp,a film,film,1802.0,0.621
+63,alone,0,1,Flo (English (UK)),Hey Lamp,a film,film,2959.0,0.665
+64,alone,0,1,Moira,Hey Lamp,a film,film,125.0,0.785
+65,alone,0,1,Rishi,Good morning Lamp,a film,film,3245.0,1.041
+66,alone,0,1,Tessa,Good morning Lamp,a film,film,853.0,1.046
+67,alone,1,1,Rishi,Hey Lamp,a film,film,424.0,0.621
+68,alone,0,1,Tessa,Hi Lamp,a film,film,2634.0,0.692
+69,alone,1,1,Tessa,Hello Lamp,a film,film,1776.0,0.766
+70,alone,0,1,Flo (English (UK)),Hi Lamp,a film,film,1763.0,0.705
+71,alone,0,1,Samantha,Good morning Lamp,a film,film,931.0,0.942
+72,alone,0,1,Samantha,Hello Lamp,a film,film,3284.0,0.74
+73,alone,1,1,Tessa,Hey Lamp,a film,film,1061.0,0.665
+74,alone,0,1,Flo (English (UK)),Hey Lamp,a film,film,2322.0,0.665
+75,alone,0,0,Moira,Hello Lamp,a film,film,450.0,0.915
+76,alone,1,1,Rishi,Hey Lamp,a film,film,996.0,0.621
+77,alone,0,1,Flo (English (UK)),Good morning Lamp,a film,film,1360.0,1.092
+78,alone,0,1,Flo (English (UK)),Hi Lamp,a film,film,2842.0,0.705
+79,alone,0,1,Moira,Hey Lamp,a film,film,814.0,0.785
+80,alone,1,1,Samantha,Hey Lamp,a film,film,73.0,0.54
+81,alone,1,1,Rishi,Hey Lamp,a film,film,2166.0,0.621
+82,alone,1,1,Tessa,Hey Lamp,a film,film,3180.0,0.665
+83,alone,1,1,Rishi,Hey Lamp,a film,film,632.0,0.621
+84,alone,1,1,Samantha,Hi Lamp,a film,film,944.0,0.637
+85,alone,0,1,Rishi,Hello Lamp,a film,film,1204.0,0.67
+86,alone,0,1,Flo (English (UK)),Hello Lamp,a film,film,2907.0,0.774
+87,alone,0,1,Rishi,Hello Lamp,a film,film,3154.0,0.67
+88,alone,1,1,Tessa,Hey Lamp,a film,film,593.0,0.665
+89,alone,0,1,Flo (English (UK)),Hey Lamp,a film,film,1464.0,0.665
+90,alone,0,1,Flo (English (UK)),Hello Lamp,a film,film,1529.0,0.774
+91,alone,1,1,Samantha,Hey Lamp,a film,film,1620.0,0.54
+92,alone,1,1,Tessa,Hey Lamp,a film,film,242.0,0.665
+93,alone,0,1,Samantha,Hello Lamp,a film,film,2023.0,0.74
+94,alone,0,0,Moira,Hello Lamp,a film,film,2049.0,0.915
+95,alone,0,1,Flo (English (UK)),Hey Lamp,a film,film,2608.0,0.665
+96,alone,1,1,Samantha,Hey Lamp,a film,film,606.0,0.54
+97,alone,1,1,Samantha,Hey Lamp,a film,film,1373.0,0.54
+98,alone,0,1,Rishi,Hi Lamp,a film,film,2361.0,0.667
+99,alone,0,0,Moira,Hi Lamp,a film,film,1750.0,0.785
