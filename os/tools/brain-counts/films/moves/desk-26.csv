@@ -1,6 +1,8 @@
 from,until,kind,words,act,what
-6.5,11.5,came,,either,"two people come through the door, one behind the other, and walk to the left"
-11.5,,left,,either,"both are out of the picture, on the left"
+6.2,8.9,came,,either,one comes through the door
+8.2,10.6,came,,either,a second one behind them
+8.9,,left,,either,"the first is out of the picture, on the left"
+10.6,,left,,either,the second too
 14.5,17.5,came,,either,"small, in the doorway: somebody in red"
 17.5,,changed,door,either,the door is closed
 21.5,23.5,does,door|glass|behind,either,somebody's shape behind the glass of the door
