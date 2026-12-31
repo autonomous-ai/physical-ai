@@ -39,7 +39,7 @@ The `tasks/` service list includes operations available only with app support or
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/tasks` | – | `pai-act`, `pai-mind`, `pai-thought`, `pai-world` |
+| `act/holds/tasks` | – | `pai-act`, `pai-mind`, `pai-world` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `agent/step` | – | `pai-bridge`, `pai-control`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
