@@ -18952,6 +18952,8 @@ fn how_loud_it_is_and_how_its_agents_stand_come_by_the_world() {
     .unwrap();
     let mut work =
         (bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")).unwrap();
+    // As `pai-tasks` names its store.
+    let (by_topic, by_world) = ("a".repeat(32), "b".repeat(32));
     let loud = |volume: u8| json!({"volume": volume, "muted": false});
     let agents = |store: &str| json!({"store_id": store, "run": 7, "tasks": []});
     let told = |senses: &bus_door::BusSenses| {
@@ -18963,16 +18965,16 @@ fn how_loud_it_is_and_how_its_agents_stand_come_by_the_world() {
         (text, Some(store.to_owned()))
     };
     sound.publish_json(clock::now_us(), &loud(40)).unwrap();
-    work.publish_json(clock::now_us(), &agents("topic"))
+    work.publish_json(clock::now_us(), &agents(&by_topic))
         .unwrap();
-    assert_eq!(told(&senses), expected(40, "topic"));
+    assert_eq!(told(&senses), expected(40, &by_topic));
     // A world that hasn't heard them yet takes nothing away.
     let empty = json!({"signals": {"now": {}}});
     world.publish_json(clock::now_us(), &empty).unwrap();
-    assert_eq!(told(&senses), expected(40, "topic"));
-    let now = json!({"signals": {"now": {"volume": loud(60), "agents": agents("world")}}});
+    assert_eq!(told(&senses), expected(40, &by_topic));
+    let now = json!({"signals": {"now": {"volume": loud(60), "agents": agents(&by_world)}}});
     world.publish_json(clock::now_us(), &now).unwrap();
-    assert_eq!(told(&senses), expected(60, "world"));
+    assert_eq!(told(&senses), expected(60, &by_world));
 }
 
 /// The area a person set, until they clear it.
