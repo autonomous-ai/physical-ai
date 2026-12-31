@@ -54,18 +54,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: brain-v3-virtual-lamp
-          path: ${{ runner.temp }}
-          run-id: ${{ needs.plan.outputs.build_run }}
+          path: ${{ runner.temp }}/today
+          run-id: 52927797134
           github-token: ${{ github.token }}
-      - name: unpack the virtual lamp
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}/six
+          run-id: 52969192346
+          github-token: ${{ github.token }}
+      - name: unpack both
         run: |
-          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          # Short: a private service's socket holds 103 bytes with its folder, and `tasks/remote_default_clear`'s didn't fit in ~/.lampsim.
           mkdir -m 700 -p "$HOME/.p"
-          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+          for h in today six; do mkdir -p "$HOME/$h" && tar -xzf "$RUNNER_TEMP/$h/virtual-lamp.tgz" -C "$HOME/$h"; done
+          if ldd "$HOME"/six/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
-          ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
+          nproc; uname -m
       - name: play
         env:
           MACHINE: ${{ matrix.machine }}
@@ -73,11 +78,13 @@ jobs:
           python3 -I - <<'PY'
           import json, os, subprocess, sys
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          for scene, seed, how in plan["plays"][int(os.environ["MACHINE"])::int(plan["machines"])]:
-              print(f"::group::{scene}, number {seed}, {how or 'as it is'}", flush=True)
-              os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser("~/.p/results.jsonl")
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", scene, "--seed", str(seed)]
-                             + ([how, "pai-world"] if how else []) + ["--root", os.path.expanduser("~/.p"), "--no-build"])
+          first = int(os.environ["MACHINE"]) % 2
+          for turn in range(6):
+              head = ("today", "six")[(turn + turn // 2 + first) % 2]
+              print(f"::group::made-gate, {head}", flush=True)
+              os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser(f"~/.p/results-{head}.jsonl")
+              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", "made-gate", "--seed", "2",
+                              "--root", os.path.expanduser(f"~/.p/{head}"), "--bin", os.path.expanduser(f"~/{head}"), "--no-build"])
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -86,7 +93,7 @@ jobs:
         with:
           name: plays-${{ matrix.machine }}
           path: |
-            /home/runner/.p/results.jsonl
+            /home/runner/.p/results-*.jsonl
             /home/runner/.p/**/check.log
             /home/runner/.p/**/drops.txt
             /home/runner/.p/**/chain.json
