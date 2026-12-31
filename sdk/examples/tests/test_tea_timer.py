@@ -1,4 +1,4 @@
-"""Run the tea timer with the real client: it speaks into a quiet moment only."""
+"""Run the tea timer with the real client: it waits for a quiet moment, and lets no tea go cold."""
 import importlib.util
 from pathlib import Path
 import threading
@@ -38,27 +38,29 @@ def talking(bridge, table, ended):
         bridge.emit("world/state", {"someone_talking": next(v for until, v in table if at < until)})
 
 
-@pytest.mark.parametrize("table, waits, speaks", [
-    ([(99, False)], 0.0, True),
-    ([(1.0, True), (99, False)], 0.8, True),
-    ([(99, True)], 2.0, False),
+@pytest.mark.parametrize("table, waits, words", [
+    ([(99, False)], 0.0, "Your tea is ready."),
+    ([(1.0, True), (99, False)], 0.8, "Your tea is ready."),
+    ([(99, True)], 2.0, "Excuse me, your tea is ready."),
 ])
-def test_it_speaks_once_nobody_talks(tea, table, waits, speaks):
+def test_it_speaks_once_nobody_talks_or_when_the_wait_is_over(tea, table, waits, words):
     module, bridge = tea
     ended = threading.Event()
     feed = threading.Thread(target=talking, args=(bridge, table, ended), daemon=True)
     feed.start()
     began = time.monotonic()
     try:
-        assert module.main(minutes=0, patience=2) is speaks
+        module.main(minutes=0, patience=2)
     finally:
         ended.set()
         feed.join()
     assert time.monotonic() - began >= waits
-    assert said(bridge) == (["Your tea is ready."] if speaks else [])
+    assert said(bridge) == [words]
 
 
 def test_a_robot_that_says_nothing_of_the_room_is_not_a_quiet_one(tea):
     module, bridge = tea
-    assert module.main(minutes=0, patience=3.5) is False
-    assert said(bridge) == []
+    began = time.monotonic()
+    module.main(minutes=0, patience=3.5)
+    assert time.monotonic() - began >= 3.5
+    assert said(bridge) == ["Excuse me, your tea is ready."]

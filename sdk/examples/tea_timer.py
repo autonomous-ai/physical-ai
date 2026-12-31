@@ -1,4 +1,5 @@
-# Tea timer: says when your tea is ready, and never talks over anybody. The light waits with you.
+# Tea timer: the light says at once that your tea is ready, and the lamp says it when nobody talks.
+# Talk that goes on lets no tea go cold: after two minutes it says it all the same.
 # Uses pai.world, pai.light and pai.say.
 # Run: python tea_timer.py --minutes 4; or set ROBOT.
 import argparse
@@ -16,18 +17,18 @@ def main(minutes=4.0, patience=120.0):
         print(f"Tea in {minutes:g} min (Ctrl-C ends)", flush=True)
         pai.sleep(minutes * 60)
         with pai.light("orange", 3):  # shown at once: it interrupts nobody
+            words = "Excuse me, your tea is ready."
             for now in pai.world.listen(seconds=patience):
                 if quiet(now):
-                    print(pai.say("Your tea is ready."), flush=True)
-                    return True
-        print("Tea is ready. Not said aloud: somebody talked all the time, or the robot couldn't tell.", flush=True)
-        return False
+                    words = "Your tea is ready."
+                    break
+            print(pai.say(words), flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Say when the tea is ready, once nobody talks.")
     parser.add_argument("--minutes", type=float, default=4)
-    parser.add_argument("--patience", type=float, default=120, help="seconds to wait for a quiet moment")
+    parser.add_argument("--patience", type=float, default=120, help="seconds to wait for a quiet moment at most")
     args = parser.parse_args()
     try:
         main(args.minutes, args.patience)

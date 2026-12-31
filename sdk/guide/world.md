@@ -64,12 +64,13 @@ For a second robot, use its connection: `other.world.now()`.
 
 ## Wait for a quiet moment
 
-The [tea timer](../examples/tea_timer.py) glows when your tea is ready, and speaks once nobody talks:
+The [tea timer](../examples/tea_timer.py) glows when your tea is ready, and speaks once nobody talks.
+After two minutes it speaks all the same, so that no tea goes cold:
 
 ```python
 with pai.light("orange", 3):
     for now in pai.world.listen(seconds=120):
         if now["someone_talking"] is False:
-            pai.say("Your tea is ready.")
             break
+    pai.say("Your tea is ready.")
 ```
