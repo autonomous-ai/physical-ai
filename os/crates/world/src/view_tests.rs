@@ -7,7 +7,8 @@ use crate::contract::{Actor, FocusWhy, SelfDoing, Stand, TurnState, WorldEventKi
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
 use pai_msgs::{
-    AirFeel, ClockStamp, LastSeen, Room, SelfHand, TouchGesture, TouchIntent, TouchSource,
+    AirFeel, ClockStamp, LastSeen, Room, SelfHand, StandMotion, TouchGesture, TouchIntent,
+    TouchSource,
 };
 use serde_json::{Value, json};
 
@@ -12302,6 +12303,7 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
         .feed(Input::ActNow, "act", T0, json!({"head": {"now": null, "waiting": []}, "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}}))
         .feed(Input::TasksHold, "tasks", T0, json!({"asks": [{"id": "a-1", "who": "tasks", "what": "task.poem", "at_us": T0}]}))
         .feed(Input::Lease, "body", T0, json!({"state": "free", "since_us": T0}))
+        .feed(Input::BodyNow, "body", T0, json!({"ask": null, "reflex": null, "other": false, "since_us": T0, "stand_motion": "rising"}))
         .feed(Input::MaySay, "gate", T0, json!({"may": "all"}))
         .feed(Input::Care, "voice", T0, json!({"line": "You can call somebody.", "still": true, "at_us": T0}))
         .feed(Input::RelayNear, "cloud", T0, json!({"read_us": T0}))
@@ -12315,6 +12317,10 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
         (Some(true), 1)
     );
     assert!(said.acts.is_some() && said.lease.is_some() && said.relay.is_some());
+    assert_eq!(
+        said.body.unwrap().it.stand_motion,
+        Some(StandMotion::Rising)
+    );
     assert!(said.may_say.unwrap().lets(false) && said.care.unwrap().still);
     assert_eq!(
         (
@@ -12327,7 +12333,7 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
     let later = now(&mut run, T0 + 2 * S);
     assert!(later.may_say.is_none() && later.acts.is_some() && later.lease.is_some());
     let later = now(&mut run, T0 + 4 * S);
-    assert!(later.acts.is_none() && later.lease.is_none());
+    assert!(later.acts.is_none() && later.lease.is_none() && later.body.is_none());
     assert!(later.relay.is_some() && later.paused == Some(true) && later.tasks_hold.is_some());
     // Words go with a forget.
     run.feed(Input::Forgot, "memory", T0 + 5 * S, json!({}));

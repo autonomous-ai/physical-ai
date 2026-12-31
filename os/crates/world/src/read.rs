@@ -571,6 +571,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
                 world.signals.body_now(&v, at);
+                world.now_said.body(v, at);
             }
         }),
         Input::Desk => message.parse::<RoomActivity>().map(|v| {
