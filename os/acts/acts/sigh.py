@@ -11,7 +11,7 @@ AMBER = (1, 0.42, 0.04)
 
 
 async def sigh(robot, size=1.0, speed=1.0):
-    """Already a little low, it fills its chest with one heavy breath, holds it, lets it go in one long sag that starts quickly and slows, and stays there, spent."""
+    """Draws one long breath, holds it a moment, then sinks with its head resting to one side."""
     side = -1  # it mostly rests turned a little this way: further on is away from you
     arm = 1 / max(1, size)
     full = 2.8  # the chest is full
