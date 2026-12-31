@@ -43,6 +43,28 @@ impl Grey {
             .then(|| Self::shrunk(&grey, width, height))
     }
 
+    /// A picture as so many lines of so many points, a byte each: none of what is no JPEG, or is smaller.
+    pub(crate) fn points(jpeg: &[u8], high: usize, wide: usize) -> Option<Vec<u8>> {
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
+        let mut decoder = JpegDecoder::new_with_options(jpeg, options);
+        let grey = decoder.decode().ok()?;
+        let (width, height) = decoder.dimensions()?;
+        if width < wide || height < high || grey.len() != width * height {
+            return None;
+        }
+        let mut sums = vec![(0_u32, 0_u32); high * wide];
+        for (at, light) in grey.iter().enumerate() {
+            let (y, x) = (at / width * high / height, at % width * wide / width);
+            let point = &mut sums[y * wide + x];
+            *point = (point.0 + u32::from(*light), point.1 + 1);
+        }
+        Some(
+            sums.iter()
+                .map(|(sum, n)| (sum / n.max(&1)) as u8)
+                .collect(),
+        )
+    }
+
     fn shrunk(grey: &[u8], width: usize, height: usize) -> Self {
         let mut sums = vec![(0u32, 0u32); WIDE * HIGH];
         for (y, row) in grey.chunks_exact(width).enumerate() {

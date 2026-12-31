@@ -32,7 +32,7 @@ With people in it (the PM, 929548b432, 1 January), `people` are the eyes' boxes:
 
 - By the side a thing smaller than that is asked once it has `stood` there, where something else was known (Mirror PM, `what_it_loses.py`). And the spot is the whole thing as far as a window reaches, not the
   strip of it that was still first.
-**It can't tell** a red cup from a blue one of the same shape in the same place: it keeps no colours.
+**It can't tell** a red cup from a blue one of the same shape in the same place: it keeps no colours. Nor a white box just where a light patch of that size had been.
 
 It keeps no words and knows nobody. Not in it: the model's answer. On the lamp a spot is understood only once its look has an answer. Needs numpy and opencv."""
 import cv2
