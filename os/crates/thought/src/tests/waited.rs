@@ -2228,6 +2228,52 @@ async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
     }
 }
 
+/// The model is slow, and while the thought of a danger is being written somebody says something to the lamp. The warning comes all the same, and their words are the next thought's. One that a sound had begun is let go
+/// for them as ever.
+#[tokio::test]
+async fn a_danger_is_let_go_for_no_line() {
+    for danger in [true, false] {
+        let warns = "listening: nobody spoke\nthought: x\nactions:\n- talk: Get away from there!\n";
+        let slow = Turn::says(&[warns]).every(Duration::from_millis(200));
+        let model = Scripted::new(vec![slow, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into()).marked("run");
+        let mut fresh = Fresh::default();
+        if danger {
+            fresh.hurts(&crate::describe::Hurt {
+                at_us: 900_000,
+                next: "he lies there".into(),
+                who: "the man on the ground".into(),
+                anew: true,
+            });
+        } else {
+            (fresh.events, fresh.begins) = (vec!["sudden_sound".into()], true);
+        }
+        let mut out = stream.poll(1_000_000, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let line = Fresh {
+            called: by_name("l-1").called,
+            ..heard_words("l-1", "how late is it")
+        };
+        out.extend(stream.poll(1_100_000, &awake(), line));
+        assert_eq!(out.iter().any(|out| matches!(out, Out::Cut(_))), !danger);
+        for later in 0..60 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            out.extend(stream.poll(1_200_000 + later, &awake(), Fresh::default()));
+        }
+        let warned = out.iter().any(|out| {
+            matches!(out, Out::Step(step, _) if step.actions.iter().any(|action| action.what.contains("Get away")))
+        });
+        assert_eq!(warned, danger);
+        let asked = model.asked();
+        assert!(!asked[0].words.contains("how late is it"));
+        assert!(
+            asked[1].words.contains("how late is it"),
+            "{}",
+            asked[1].words
+        );
+    }
+}
+
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
 /// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
 #[tokio::test]

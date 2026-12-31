@@ -5238,8 +5238,12 @@ impl Stream {
         let theirs = |id: &String| self.said_to_it(id) != Some(false);
         // Its move has gone out: the next would know nothing of it, and only the rest of its record is still to come (Stage and Quiet there).
         let moved = running.early.as_ref().is_some_and(|acts| !acts.is_empty());
-        let nobody_waits =
-            !moved && !running.for_them.iter().any(theirs) && running.rang_us.is_none();
+        // Told of a danger that wasn't there before, it is about to call that out: whoever has said something is answered by the talk meanwhile, and nobody else warns them. Let go for a line behind
+        // six seconds in which the server stood still, a man who jumped off a roof was told of to nobody (the PM on #13331, 31 December).
+        let nobody_waits = !moved
+            && !running.for_them.iter().any(theirs)
+            && running.rang_us.is_none()
+            && running.hurts.is_none();
         let said = (self.line_ids.iter()).any(|id| self.said_to_it(id) == Some(true));
         if !nobody_waits || !view.awake || view.pages_out || !said {
             return None;
