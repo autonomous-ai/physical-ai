@@ -170,6 +170,8 @@ pub struct PartsHeld {
     now: Option<(WorldParts, u64)>,
     /// The one `world/state` names and, once it has come, the one it will name next: until then what it was is still so.
     held: BTreeMap<String, Vec<WorldPart>>,
+    /// The newest forget that this `pai-world` has told of, by its word or by any part: what is from before it is told no more, in no part.
+    forgot_us: Option<u64>,
 }
 
 impl PartsHeld {
@@ -179,38 +181,50 @@ impl PartsHeld {
             *self = Self::default();
             return;
         };
+        let same = (self.now.as_ref()).is_some_and(|(now, _)| now.run_us == parts.run_us);
+        self.forgot_us = parts.forgot_us.max(self.forgot_us.filter(|_| same));
         // What was forgotten isn't kept here either, nor somebody who isn't among them any more.
         self.held.retain(|name, some| {
             let named = parts.n.get(name).copied();
-            some.retain(|part| {
-                part.run_us == parts.run_us
-                    && part.forgot_us >= parts.forgot_us
-                    && named.is_some_and(|n| part.n >= n)
-            });
+            some.retain(|part| part.run_us == parts.run_us && named.is_some_and(|n| part.n >= n));
             !some.is_empty()
         });
         self.now = Some((parts, until_us));
+        self.forgets();
     }
 
     /// A part came, by its topic or as an answer.
     pub fn part(&mut self, part: WorldPart) {
         // The same number behind a later forget: it was gone through for that, and nothing in it was of it.
         let order = |part: &WorldPart| (part.run_us, part.n, part.forgot_us);
-        let forgotten = (self.now.as_ref()).is_some_and(|(now, _)| part.forgot_us < now.forgot_us);
         let some = self.held.get(&part.name).map_or(&[][..], Vec::as_slice);
-        if part.check().is_err() || forgotten || some.iter().any(|one| order(one) >= order(&part)) {
+        if part.check().is_err() || some.iter().any(|one| order(one) >= order(&part)) {
             return;
         }
         let now = self.now.as_ref().map(|(now, _)| now);
+        // Of a `pai-world` begun anew: its word comes behind its parts, and says which forget it knows of.
+        if now.is_some_and(|now| now.run_us == part.run_us) {
+            self.forgot_us = self.forgot_us.max(part.forgot_us);
+        }
         let some = self.held.entry(part.name.clone()).or_default();
         some.retain(|one| now.is_some_and(|now| Self::is_so(now, one)));
         some.push(part);
+        self.forgets();
+    }
+
+    /// Lets go of all that is from before the newest forget, whichever part has told of that.
+    fn forgets(&mut self) {
+        let (Some((now, _)), forgot_us) = (&self.now, self.forgot_us) else {
+            return;
+        };
+        self.held.retain(|_, some| {
+            some.retain(|part| part.run_us != now.run_us || part.forgot_us >= forgot_us);
+            !some.is_empty()
+        });
     }
 
     fn is_so(now: &WorldParts, part: &WorldPart) -> bool {
-        part.run_us == now.run_us
-            && now.n.get(&part.name) == Some(&part.n)
-            && part.forgot_us >= now.forgot_us
+        part.run_us == now.run_us && now.n.get(&part.name) == Some(&part.n)
     }
 
     /// The part `name` as `world/state` names it at `now_us`. None while that is another one, or nobody says how the world stands.
@@ -329,10 +343,26 @@ mod tests {
         assert!(held.held.is_empty());
         held.part(part("today", 5, 5, Some(50)));
         assert_eq!(held.told("today", 60), Some(&json!("today 5.5")));
-        // Another forget has nothing in it: the same number, said before the world's word or behind it.
-        held.part(part("today", 5, 5, Some(70)));
-        held.world(now(5, Some(70), &[("today", 5)]), 100);
-        assert_eq!(held.told("today", 80), Some(&json!("today 5.5")));
+        // Another part says it before the world does: from then on nothing from before it is told, in no part.
+        held.part(part("room", 5, 1, Some(60)));
+        assert_eq!(held.told("today", 60), None);
+        assert_eq!(names(&held.wanted(|_| true)), ["today"]);
+        // Gone through for it, with nothing of it in it: the same number.
+        held.part(part("today", 5, 5, Some(60)));
+        assert_eq!(held.told("today", 60), Some(&json!("today 5.5")));
+        held.part(part("today", 5, 6, Some(70)));
+        assert_eq!(held.told("today", 60), None);
+        assert!(!format!("{held:?}").contains("5.5"));
+        held.world(now(5, Some(70), &[("today", 6)]), 100);
+        assert_eq!(held.told("today", 80), Some(&json!("today 5.6")));
+        // One that has only changed leaves it as it was until then.
+        held.part(part("today", 5, 7, Some(70)));
+        assert_eq!(held.told("today", 80), Some(&json!("today 5.6")));
+        // A `pai-world` begun anew knows of no forget: what it says is told all the same.
+        held.part(part("today", 9, 1, None));
+        assert_eq!(held.told("today", 80), Some(&json!("today 5.6")));
+        held.world(now(9, None, &[("today", 1)]), 100);
+        assert_eq!(held.told("today", 80), Some(&json!("today 9.1")));
     }
 
     #[test]
