@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""When should the lamp look closer? Five ways, side by side over films whose moments are written down, by the lamp's own measure of how much two pictures differ. No model.
+"""When should the lamp look closer? Six ways, side by side over films whose moments are written down, by the lamp's own measure of how much two pictures differ. No model.
 
     when_to_look.py FOLDER SHEETS [FOLDER SHEETS ...] [--each]     FOLDER: `NAME.mp4`; SHEETS: `NAME.csv` (from,until,kind,words,act,what). Needs numpy and ffmpeg
     when_to_look.py --test
@@ -9,6 +9,7 @@
 - **`most`** (Brain Loop, 8240390945): every ten seconds, but asked of the picture since the last look that differs most from it, and not of the newest.
 - **`both`:** `much`, and at its ten seconds as `most`.
 - **`once`:** `much`, but never two at once in a row: behind such a look the next waits its ten seconds. *Added at 8:26, after the first four had been counted over all these films: a proposal, and no test of it.*
+- **`half`** (Radio, 8240712604; the PM's choice at 8:39): at once where fifty cells differ, `MUCH` of `another.rs`, two seconds behind the last look at the earliest. *The bar for it, the PM's: a look for four in five of the dangers.*
 
 How much two pictures differ is `Grey::differs` of `another.rs`, number by number: 160 by 120 points, laid on each other first, 8 of 255 in a cell of ten by ten. The film is cut to 16:9 as the test lamp's stand-in for its camera does it.
 **What it leaves out:** the head stands still · a look has its answer in 1.2 s, and the next may begin then · the look at somebody who turns to the lamp, which comes at once in all of them · whether our Qwen says the right thing of the picture it gets.
@@ -21,7 +22,8 @@ import numpy as np
 
 WIDE, HIGH, CELL, STEP = 160, 120, 10, 8
 FPS, EVERY, SOONEST, MUCH, ANSWER = 3, 10.0, 3.0, 10, 1.2
-WAYS = ("today", "much", "most", "both", "once")
+HALF, HALF_SOONEST = 50, 2.0
+WAYS = ("today", "much", "most", "both", "once", "half")
 LESS = CELL - 1
 
 
@@ -84,7 +86,8 @@ def looks(frames, way, start, known, stands=0):
             best = (apart, k)
         if now - began < ANSWER:
             continue
-        due, much = now - began >= EVERY, way in ("much", "both", "once") and now - began >= SOONEST and apart >= MUCH and not (way == "once" and soon)
+        due = now - began >= EVERY
+        much = apart >= HALF and now - began >= HALF_SOONEST if way == "half" else way in ("much", "both", "once") and now - began >= SOONEST and apart >= MUCH and not (way == "once" and soon)
         if not (due or much):
             continue
         of = k
@@ -170,6 +173,13 @@ def test():
     got = {way: [[round(now, 1), round(of, 1)] for now, of in looks(film, way, 0, known)[1:]] for way in WAYS}
     assert got["today"] == [[11.0, 11.0]], got
     assert got["much"] == [[11.0, 11.0], [14.0, 14.0], [17.0, 17.0]] and got["both"][1] == [14.0, 14.0], got
+    assert got["half"] == got["today"], got
+    # Half of the picture is another one.
+    wide = flat.copy()
+    wide[:, :100] = 250
+    room = [flat if k / FPS < 11 else wide if 13 <= k / FPS < 17 else cup for k in range(90)]
+    its = [round(at, 1) for at, _ in looks(room, "half", 0, lambda a, b: differs(room[a], room[b]))[1:]]
+    assert its == [11.0, 13.0, 17.0], its
     assert got["once"] == [[11.0, 11.0], [14.0, 14.0], [24.0, 24.0]], got
     # Seen at 21 what was there at 14; and that it's over, ten seconds later.
     assert got["most"] == [[11.0, 11.0], [21.0, 14.0], [31.0, 17.0]][:len(got["most"])] and len(got["most"]) >= 2, got
