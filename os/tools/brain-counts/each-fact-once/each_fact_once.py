@@ -389,6 +389,7 @@ def main():
     parser.add_argument("--without")
     parser.add_argument("--ends")
     parser.add_argument("--lines", help="each question's lines that begin so, with the second it was asked in")
+    parser.add_argument("--at", help="the whole text of each question asked between these two seconds, as 6240-6252")
     parser.add_argument("--told", action="store_true")
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
@@ -398,6 +399,12 @@ def main():
         parser.error("FOLDER, please")
     if args.without:
         return without(args.without, args.folder, args.copied)
+    if args.at:
+        since, until = map(float, args.at.split("-"))
+        for ms, text in questions(args.folder):
+            if since <= (ms - WALL) / 1000 <= until:
+                print(f"=== {(ms - WALL) / 1000:.2f}\n{text}")
+        return None
     if args.lines:
         for ms, text in questions(args.folder):
             print(f"{(ms - WALL) / 1000:.2f}", *[line.strip()[:200] for line in text.split("\n") if line.strip().startswith(args.lines)][-1:], sep="\t")
