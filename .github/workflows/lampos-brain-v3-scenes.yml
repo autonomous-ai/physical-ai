@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        film: [one-by-one-person-detection, face-demographics-walking-and-pause, people-detection, child-washing-dishes, candle-lit-and-blown]
+        film: [one-by-one-person-detection, face-demographics-walking-and-pause, people-detection, child-washing-dishes, candle-lit-and-blown, fettexplosion]
         play: [1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,7 @@ jobs:
         with:
           name: brain-v3-virtual-lamp
           path: ${{ runner.temp }}
-          run-id: 52887630862
+          run-id: 52891940563
           github-token: ${{ github.token }}
       - name: play it
         env:
