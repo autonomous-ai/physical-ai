@@ -193,6 +193,7 @@ Given by then, and not in the branch yet:
 | 0.577 | `first_words` on `hearing/line`: what the first reader had, where the better one found no word | Hearing |
 | 0.580 | `near` in `mind/state`: whether somebody is at the lamp's own desk, if only by an arm | Brain Loop, Stage |
 | 0.581 | `beside_talk` on the mind's ask of the voice: a remark that may be said beside people who talk to each other | Sounds, Builder 4 |
+| 0.603 | `from` in the day's record: where each piece of a question's text came from | Builder 2b |
 
 ## The action list
 
