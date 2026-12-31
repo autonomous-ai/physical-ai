@@ -3,6 +3,7 @@
 //!
 //! At a voice's second line nobody can know yet whose it is, at its eighth it is plain (`docs/same-voice.md`). So all that are
 //! held are put in groups anew with each print, and who was told another number before is told the one that holds now.
+use pai_msgs::SameUnknown;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -138,8 +139,32 @@ impl Lately {
         }
     }
 
+    /// How likely `print` is the voice of what is called `against`, among all others held and somebody new, in hundredths.
+    /// Nothing is kept of it.
+    pub fn same(&self, print: Vec<f32>, seconds: f64, against: &str) -> Result<u8, SameUnknown> {
+        let held = self.heard.iter().rposition(|heard| heard.of == against);
+        let held = held.ok_or(SameUnknown::NothingToCompare)?;
+        if (self.heard[held].beside.as_ref()).is_some_and(|beside| !beside.is_empty()) {
+            return Err(SameUnknown::TwoVoices);
+        }
+        let odds = self.odds(print, seconds);
+        let (groups, odds, new) = odds.ok_or(SameUnknown::NothingToCompare)?;
+        let at = groups.iter().position(|group| group.contains(&held));
+        let at = at.ok_or(SameUnknown::NothingToCompare)?;
+        Ok(hundredths(share(&odds, new, at)))
+    }
+
     /// The voice with a number that `print` is likest, and how likely it is that one's, among all others held and somebody new.
-    fn likest(&self, mut print: Vec<f32>, seconds: f64) -> Option<(u64, f64)> {
+    fn likest(&self, print: Vec<f32>, seconds: f64) -> Option<(u64, f64)> {
+        let (groups, odds, new) = self.odds(print, seconds)?;
+        let (at, _) =
+            (odds.iter().copied().enumerate()).max_by(|one, two| one.1.total_cmp(&two.1))?;
+        let voice = self.heard[groups[at][0]].voice?;
+        Some((voice, share(&odds, new, at)))
+    }
+
+    /// The voices held, and how well `print` fits each and somebody new, as logarithms.
+    fn odds(&self, mut print: Vec<f32>, seconds: f64) -> Option<(Vec<Vec<usize>>, Vec<f64>, f64)> {
         let long = print.iter().map(|x| x * x).sum::<f32>().sqrt();
         let first = self.heard.front()?;
         if !(long.is_finite() && long > 0.0 && first.print.len() == print.len()) {
@@ -162,16 +187,7 @@ impl Lately {
             })
             .collect();
         let new = likely(0.0, &vec![0.0; print.len()], APART, ANOTHER);
-        let (at, best) =
-            (odds.iter().copied().enumerate()).max_by(|one, two| one.1.total_cmp(&two.1))?;
-        // Added up from the best on, as each alone may be too much for a number: that one is 1.
-        let all: f64 = odds
-            .iter()
-            .chain([&new])
-            .map(|one| (one - best).exp())
-            .sum();
-        let voice = self.heard[groups[at][0]].voice?;
-        Some((voice, 1.0 / all))
+        Some((groups, odds, new))
     }
 
     /// The numbers of those of `voices` that are in the line `at`, too, which is of the voice `own`. None if that has none.
@@ -295,6 +311,18 @@ impl Heard {
         let all: f64 = both.iter().map(|one| (one - best).exp()).sum();
         TWO[0] + TWO[1] * self.long + best + (all / PARTS.len() as f64).ln() > 0.0
     }
+}
+
+/// How much of all the odds is the voice `at`'s.
+fn share(odds: &[f64], new: f64, at: usize) -> f64 {
+    // Added up from the best on, as each alone may be too much for a number: that one is 1.
+    let best = odds.iter().copied().fold(new, f64::max);
+    let all: f64 = odds
+        .iter()
+        .chain([&new])
+        .map(|one| (one - best).exp())
+        .sum();
+    (odds[at] - best).exp() / all
 }
 
 /// Of what is as good as sure it says 99: nobody can know more.
@@ -664,6 +692,35 @@ mod tests {
             assert_eq!(whose.voice, (line > 0).then_some(101));
         }
         assert_eq!((lately.heard.len(), lately.voices()), (KEPT, 1));
+    }
+
+    #[test]
+    fn whether_two_are_one_voice_is_told_of_a_voice_heard_once() {
+        let mut lately = Lately::default();
+        let none = Err(SameUnknown::NothingToCompare);
+        assert_eq!(lately.same(said(1, 9, 0.6), 1.8, "caller"), none);
+        assert_eq!(lately.hear("caller", said(1, 1, 0.6), 100).voice, None);
+        let same = lately.same(said(1, 2, 0.6), 1.8, "caller").unwrap();
+        let other = lately.same(said(2, 3, 0.6), 1.8, "caller").unwrap();
+        assert!(same > 50 && other < 5, "{same} {other}");
+        assert_eq!(lately.heard.len(), 1, "asking keeps nothing");
+        assert_eq!(lately.same(said(1, 2, 0.6), 1.8, "nobody"), none);
+    }
+
+    #[test]
+    fn a_print_that_is_gone_is_nothing_to_compare_with() {
+        let mut lately = Lately::default();
+        let gone = Err(SameUnknown::NothingToCompare);
+        lately.hear("caller", said(1, 1, 0.6), 100);
+        lately.forget();
+        lately.hear("another", said(2, 2, 0.6), 101);
+        assert_eq!(lately.same(said(1, 3, 0.6), 1.8, "caller"), gone);
+        lately.forget();
+        lately.hear("caller", said(1, 1, 0.6), 102);
+        for line in 0..KEPT {
+            lately.hear(&line.to_string(), said(2, 2 + line % 80, 0.6), 103);
+        }
+        assert_eq!(lately.same(said(1, 3, 0.6), 1.8, "caller"), gone);
     }
 
     #[test]
