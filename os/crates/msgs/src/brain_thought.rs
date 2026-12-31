@@ -567,6 +567,24 @@ pub struct MindState {
     /// eyes are shut and asleep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near: Option<NearBy>,
+    /// What it would like to tell them and found no room for yet (contract 0.612), the longest waiting first. It goes by itself once it is said or is no longer so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits: Vec<MindWish>,
+}
+
+/// A skill that the thinking picked by itself and whose words found no room, as others were talking. Its words are made when it's said, by what is so then: there are
+/// none here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindWish {
+    pub skill: String,
+    /// Its kind, for a skill with several: "dusty".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// When it was picked, on the thinking's clock.
+    pub since_us: u64,
+    /// Whom it is for, by memory's ids. Empty: whoever is there, as for what is so of the room.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
 }
 
 impl MindState {
@@ -621,6 +639,7 @@ impl MindState {
             withheld: None,
             told: None,
             near: None,
+            waits: Vec::new(),
         }
     }
 
@@ -637,6 +656,21 @@ impl MindState {
         }
         for reason in &self.chose {
             check_id("chose.step", &reason.step)?;
+        }
+        for (at, wish) in self.waits.iter().enumerate() {
+            crate::check_skill(&wish.skill)?;
+            if let Some(kind) = &wish.kind {
+                check_id("waits.kind", kind)?;
+            }
+            for person in &wish.people {
+                check_id("waits.people", person)?;
+            }
+            if wish.since_us == 0 || wish.since_us > self.at_us {
+                return invalid("a wish waits since 0 or after at_us".into());
+            }
+            if self.waits[..at].iter().any(|one| one.skill == wish.skill) {
+                return invalid("a skill waits once".into());
+            }
         }
         let one = [
             ("aware", &self.aware),

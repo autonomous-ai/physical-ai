@@ -13076,6 +13076,84 @@ async fn a_skill_that_waits_for_room_outlasts_who_was_there_where_the_world_tell
     }
 }
 
+/// What it still wishes to say is told the world, by the skill's name and without a word. A thinking that begins anew finds it there, asks nobody about it and says it once
+/// there is room. Told by the talk it is over, and counts as done just now.
+#[tokio::test]
+async fn its_wish_outlasts_a_new_start_and_ends_as_the_talk_has_told_of_it() {
+    let (_, mut stream) = air_found_no_room().await;
+    let waits = stream.noticed().waits;
+    let [wish] = waits.as_slice() else {
+        panic!("{waits:?}");
+    };
+    assert_eq!(
+        (wish.skill.as_str(), wish.kind.as_deref()),
+        ("stuffy-air", Some("stuffy"))
+    );
+    assert_eq!((wish.since_us, wish.people.len()), (60_000_000, 0));
+
+    let mut air = skill(
+        "stuffy-air",
+        "Says that the air is stale.",
+        &["stuffy"],
+        false,
+    );
+    air.seen = vec![("stuffy".into(), "air.feel".into())];
+    for feel in ["stuffy", "fine"] {
+        let (model, anew) = Picks::stream(&[], &[air.clone()]);
+        let mut anew = anew.marked("two").goes_on_wishing(waits.clone());
+        assert!(
+            picked(&mut anew, 70_000_000, &stale(true, feel), Fresh::default())
+                .await
+                .is_empty()
+        );
+        let stands = feel == "stuffy";
+        assert_eq!(anew.noticed().waits.len(), usize::from(stands), "{feel}");
+        assert!(
+            model
+                .asked()
+                .iter()
+                .all(|asked| !asked.contains("- stuffy-air: ")),
+            "{feel}"
+        );
+        let mut begun = Vec::new();
+        for at_s in [75, 90, 110] {
+            begun.extend(
+                picked(
+                    &mut anew,
+                    at_s * 1_000_000,
+                    &stale(false, feel),
+                    Fresh::default(),
+                )
+                .await,
+            );
+        }
+        let ids: Vec<_> = begun
+            .iter()
+            .map(|fit| fit.act_request().unwrap().id)
+            .collect();
+        assert_eq!(
+            ids,
+            Vec::from_iter(stands.then_some("two-0-wished-0-0-again-1")),
+            "{feel}"
+        );
+    }
+
+    stream.has_told_of("sip-of-water", 65_000_000);
+    assert_eq!(stream.noticed().waits.len(), 1);
+    stream.has_told_of("stuffy-air", 65_000_000);
+    assert!(stream.noticed().waits.is_empty());
+    for at_s in [70, 90, 120] {
+        let none = picked(
+            &mut stream,
+            at_s * 1_000_000,
+            &stale(false, "stuffy"),
+            Fresh::default(),
+        )
+        .await;
+        assert!(none.is_empty(), "{at_s}: {none:?}");
+    }
+}
+
 /// Two wait, each in its own place. In one pause one of them begins, the longest waiting first, and the other once somebody has spoken since.
 #[tokio::test]
 async fn two_skills_that_wait_for_room_come_in_two_pauses() {

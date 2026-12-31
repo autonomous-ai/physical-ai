@@ -1311,6 +1311,12 @@ impl Who {
         )
     }
 
+    /// Memory's ids of them, as far as it knows them.
+    fn ids(&self) -> Vec<String> {
+        let ids = self.0.iter().filter_map(|who| who[1].as_str());
+        ids.map(str::to_owned).collect()
+    }
+
     fn has(&self, who: &[Value; 2]) -> bool {
         let same = |one: &[Value; 2]| {
             (one.iter().zip(who)).any(|(one, other)| !one.is_null() && one == other)
@@ -2358,6 +2364,8 @@ pub struct Stream {
     skills_out: std::collections::VecDeque<(Fit, Who, u64, u64)>,
     /// The skills it picked whose run found no room, the longest waiting first ([`Stream::skill_for_room`]): each has its own place.
     skills_wait: Vec<SkillForRoom>,
+    /// See [`Self::goes_on_wishing`].
+    wished_before: Vec<pai_msgs::MindWish>,
     /// The last of them that has begun, and when somebody had last spoken by then: another one waits until somebody has spoken since.
     began_in: Option<(String, Option<u64>)>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
@@ -2931,6 +2939,7 @@ impl Stream {
             for_room: None,
             skills_out: std::collections::VecDeque::new(),
             skills_wait: Vec::new(),
+            wished_before: Vec::new(),
             began_in: None,
             not_in_us: 0,
             no_room_since: None,
@@ -3355,6 +3364,7 @@ impl Stream {
         // Its reason is in the model's words, of what is forgotten now. If it is so still, it is picked again.
         self.skills_out.clear();
         self.skills_wait.clear();
+        self.wished_before.clear();
         self.began_in = None;
         self.offered.clear();
         for past in &mut self.past {
@@ -3417,6 +3427,76 @@ impl Stream {
         self.list.finds(at_us);
     }
 
+    /// What it keeps until there is room, as the world is told it.
+    fn wishes(&self) -> Vec<pai_msgs::MindWish> {
+        let wish = |kept: &SkillForRoom| pai_msgs::MindWish {
+            skill: kept.fit.skill.name.clone(),
+            kind: kept.fit.step.clone(),
+            since_us: kept.chosen_us,
+            people: match kept.fit.is_told_by_the_world() {
+                true => Vec::new(),
+                false => kept.to.ids(),
+            },
+        };
+        self.skills_wait.iter().map(wish).collect()
+    }
+
+    /// What the thinking before this one kept until there is room (`mind/state`'s `waits`): it is found again once the skills are known.
+    pub fn goes_on_wishing(mut self, waits: Vec<pai_msgs::MindWish>) -> Self {
+        self.wished_before = waits;
+        self
+    }
+
+    /// Those of the thinking before this one that the world says are so still: else it had the dust on its mind a second time. What was told in words alone was
+    /// of that moment, and is over with it.
+    fn finds_its_wishes(&mut self, view: &View, now_us: u64) {
+        if self.wished_before.is_empty() || self.skills.0.is_empty() || view.world.is_null() {
+            return;
+        }
+        for (n, wish) in (0..).zip(std::mem::take(&mut self.wished_before)) {
+            let Some(skill) = (self.skills.0.iter()).find(|skill| skill.name == wish.skill) else {
+                continue;
+            };
+            let fit = Fit {
+                job: None,
+                id: format!("{}-wished-{n}", step_id(&self.run, 0)),
+                skill: skill.clone(),
+                step: wish.kind,
+                why: None,
+                withheld: None,
+                forgot_us: 0,
+                asked_us: now_us,
+                again: 0,
+            };
+            if fit.is_told_by_the_world() && self.fits_still(&fit, view, now_us) {
+                self.asked.push_back((fit.ask(), fit.words()));
+                self.skills_wait.push(SkillForRoom {
+                    fit,
+                    to: Who::default(),
+                    chosen_us: wish.since_us,
+                    stepped: false,
+                    there: true,
+                });
+            }
+        }
+    }
+
+    /// The talk has told them of what `skill` wished to say: it waits no more. The thinking alone says what it still wishes.
+    pub fn has_told_of(&mut self, skill: &str, now_us: u64) {
+        let Some(at) = (self.skills_wait.iter()).position(|kept| kept.fit.skill.name == skill)
+        else {
+            return;
+        };
+        let kept = self.skills_wait.remove(at);
+        let told = Did {
+            at_us: now_us,
+            ask: kept.fit.ask(),
+            what: kept.fit.skill.name,
+            went: "did, your voice told them of it as they talked with you".to_owned(),
+        };
+        self.keep_act(now_us, told);
+    }
+
     /// What has come into the world's list since it last looked, of what is taken from there.
     pub fn takes_from_the_list(&mut self, world: &Value) -> Vec<pai_msgs::Happened> {
         let news = self.list.takes(world);
@@ -3442,6 +3522,7 @@ impl Stream {
             withheld: self.last_withheld,
             told: self.list.told(),
             near: None,
+            waits: self.wishes(),
         }
     }
 
@@ -4244,6 +4325,7 @@ impl Stream {
     /// numbers ([`Fit::is_told_by_the_world`]): the air is as stale for whoever comes next, and with somebody gone nobody has sat for an hour. It was let go as they
     /// went and picked anew a minute later: 60 times of 114 on 31 December (#13392). One told in words alone nothing says that of, so it is over as they go, and with any word to the lamp or of the lamp's (Quiet 2).
     fn skill_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
+        self.finds_its_wishes(view, now_us);
         let quiet = self.saying.is_empty()
             && Self::is_answered(view)
             && self.is_there_room(false, view, now_us);

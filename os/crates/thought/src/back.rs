@@ -16,6 +16,8 @@ pub struct Noticed {
     pub told: Option<u64>,
     /// Whether somebody is at its own desk by what it saw there ([`crate::describe::Describer::near`]).
     pub near: Option<pai_msgs::NearBy>,
+    /// What it keeps until there is room for it ([`crate::stream::Stream::wishes`]).
+    pub waits: Vec<pai_msgs::MindWish>,
 }
 
 /// What `mind/state` last said.
@@ -40,6 +42,7 @@ impl Back {
             Noticed {
                 withheld: noticed.withheld,
                 told: noticed.told,
+                waits: noticed.waits,
                 ..Noticed::default()
             }
         } else {
@@ -52,6 +55,7 @@ impl Back {
             && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
             && (said.withheld, said.near, said.told)
                 == (noticed.withheld, noticed.near, noticed.told)
+            && said.waits == noticed.waits
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
             return None;
@@ -69,6 +73,7 @@ impl Back {
             withheld: noticed.withheld,
             told: noticed.told,
             near: noticed.near,
+            waits: noticed.waits,
         };
         self.said = Some(state.clone());
         Some(state)
