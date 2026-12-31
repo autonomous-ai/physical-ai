@@ -35011,12 +35011,13 @@ async fn a_hello_to_one_is_none_to_the_next() {
             clock::now_us() - ago_us,
         )
     };
-    // The first hello as a remark of its own, and as its answer to theirs.
+    // The first hello as a remark of its own, as its answer to who is in view, and to somebody who isn't.
     for (answered, next, others) in [
-        (false, 2, true),
-        (false, 1, false),
-        (true, 2, true),
-        (true, 1, false),
+        (None, 2, true),
+        (None, 1, false),
+        (Some(Some("f1")), 2, true),
+        (Some(Some("f1")), 1, false),
+        (Some(None), 2, false),
     ] {
         let case = (answered, next);
         let (tx, mut asks) = mpsc::unbounded_channel();
@@ -35029,8 +35030,11 @@ async fn a_hello_to_one_is_none_to_the_next() {
             Arc::new(says_all()),
         );
         let by = || std::time::Instant::now() + Duration::from_secs(3);
-        let first = if answered {
-            let theirs = mind.hear_aloud(said_ago("h-1.2-3", "hi there", 2));
+        let first = if let Some(face) = answered {
+            let theirs = mind.hear_aloud(Line {
+                face: face.map(str::to_owned),
+                ..said_ago("h-1.2-3", "hi there", 2)
+            });
             let heard = run(theirs, &mut asks).await.0.expect("answered");
             format!("{}-s1", heard.decision.id)
         } else {
