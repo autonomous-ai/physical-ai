@@ -217,17 +217,10 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
-    // Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
-    let _me = {
-        use pai_ipc::world_parts::{Me, Setting};
-        const BESIDE: &[Setting] = &[
-            Setting::Character,
-            Setting::Language,
-            Setting::Voice,
-            Setting::Place,
-        ];
+    // Who the lamp is, by the world (contract 0.593).
+    let me = {
         let log = |line: &str| eprintln!("pai-mind: {line}");
-        Me::beside(&bus, "mind_me", pai_mind::bus_door::SOURCE, BESIDE, log)
+        pai_ipc::world_parts::Me::beside(&bus, "mind_me", pai_mind::bus_door::SOURCE, &[], log)
             .map_err(|error| eprintln!("pai-mind: who it is, by the world: {error}"))
     };
     let before = pai_mind::bus_door::talk_before(&bus);
@@ -260,7 +253,7 @@ fn run(args: Args) -> Result<(), String> {
     let tasks = pai_mind::tasks::ActTasks::new(asks.clone(), Arc::clone(&outcomes));
     let mind = Mind::with_tasks(
         model,
-        Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
+        Arc::new(BusSenses::reading(bus.clone(), asks.clone()).with_me(me.ok())),
         decisions,
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
