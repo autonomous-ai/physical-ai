@@ -47,6 +47,10 @@ pub struct WorldHappened {
     /// `signals.line`. A program that keeps what was made of this keeps the time beside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forgot_us: Option<u64>,
+    /// Memory's own mark of the newest forget this is without ([`crate::MemoryPages`], contract 0.608). A `pai-world` that begins anew finds the same one at
+    /// memory if nothing was forgotten in between, and goes on with the words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_mark: Option<String>,
 }
 
 /// A picture by its time, never its bytes.
@@ -780,6 +784,12 @@ impl Happened {
             other_reading: heard.other_reading,
             first_words: heard.first_words,
         })
+    }
+
+    /// What somebody at the desk was seen at, which goes with their yes to see it: also a find that is of no thing and of nobody who came or left.
+    pub fn is_of_doing(&self) -> bool {
+        self.turned.is_some_and(|turned| turned.fact.is_seen_at())
+            || (self.found.as_ref()).is_some_and(|found| !found.thing && !found.who)
     }
 
     /// The bytes of words in it.

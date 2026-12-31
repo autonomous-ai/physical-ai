@@ -846,6 +846,49 @@ impl Grown {
         }
     }
 
+    /// Whoever was in view as an earlier start last said it, at `left_us`: under the ids the eyes have for them still, their number, and since when. Another
+    /// start of the eyes makes the ids nobody's ([`Self::eyes_boot`]); who it is then their prints say.
+    pub(crate) fn faces_go_on(
+        &mut self,
+        people: Vec<WorldPerson>,
+        nothing_forgotten: bool,
+        left_us: u64,
+    ) {
+        for one in people {
+            let (Some(face), Some(id)) = (one.face, one.ids.last()) else {
+                continue;
+            };
+            // The name of a visit says to the microsecond when it began, and by which id.
+            let name = one.visit.as_ref().and_then(|visit| {
+                let (since, by) = visit.id.strip_prefix("visit-")?.split_once('-')?;
+                Some((since.parse().ok()?, by.to_owned()))
+            });
+            let (since, visit) = name.unwrap_or_else(|| {
+                let for_us = u64::from(one.here_s) * 1_000_000;
+                (left_us.saturating_sub(for_us), one.track.clone())
+            });
+            self.face_n = self.face_n.max(face.n);
+            let person = one.person.filter(|_| nothing_forgotten);
+            self.tracks.push_back(FaceKept {
+                id: id.clone(),
+                n: face.n,
+                guessed: one.track != *id,
+                track: one.track,
+                since,
+                visit,
+                seen: left_us,
+                came: since,
+                back: left_us,
+                names: person.map(|id| (since, Some(id))).into_iter().collect(),
+                away: one.away_s.map(|s| u64::from(s) * 1_000_000),
+                was: face.was,
+                places: VecDeque::new(),
+                unlike: Vec::new(),
+                body: None,
+            });
+        }
+    }
+
     /// The start of the eyes' publisher a look came from, and whether it is another than before: that one counts
     /// its ids from one again, so the old ids are nobody's.
     pub(crate) fn eyes_boot(&mut self, boot: &str) -> bool {
@@ -2326,6 +2369,7 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         signals.now = self.now_said.at(now_us);
         signals.now.room = self.looked_last();
+        signals.now.eyes_run = Some(self.grown.eyes_boot.clone()).filter(|run| !run.is_empty());
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.listening = self.grown.ears.at(now_us);
@@ -2538,15 +2582,90 @@ impl World {
         self.grown.happened.told()
     }
 
-    /// What an earlier start last said, as the bus kept it, if it's of this start of the lamp: its list goes on.
-    pub fn takes_up(&mut self, left: WorldView, now_us: u64) {
+    /// What an earlier start last said, as the bus kept it, if it's of this start of the lamp: the world goes on from there with all that no program says
+    /// a second time. `mark` is memory's of its newest forget: only where it is the one that start knew was nothing forgotten in between. Whether that is so.
+    pub fn takes_up(&mut self, left: WorldView, mark: Option<&str>, now_us: u64) -> bool {
         let left_us = left.state.at_ms * 1_000;
-        if let Some(list) = left.happened
-            && left_us <= now_us
-            && list.n <= now_us
-            && list.check().is_ok()
-        {
-            self.grown.happened.take_up(list, left_us, now_us);
+        let sound = |list: &WorldHappened| list.n <= now_us && list.check().is_ok();
+        let Some(list) = left.happened.filter(sound).filter(|_| left_us <= now_us) else {
+            return false;
+        };
+        let nothing_forgotten = mark.is_some() && list.forgot_mark.as_deref() == mark;
+        self.grown
+            .happened
+            .take_up(list, !nothing_forgotten, left_us, now_us);
+        let ago = |ms: Option<u64>| ms.map(|ms| left_us.saturating_sub(ms * 1_000));
+        if let Some(heard) = &left.heard {
+            self.grown.said.since_before(ago(heard.spoke_ms_ago));
+            self.grown.called_at = ago(heard.called_ms_ago);
+            self.grown.laughed_at = ago(heard.laughed_ms_ago);
+        }
+        if let Some(seen) = &left.seen {
+            let at = ago(seen.face_ms_ago).zip(seen.face_at);
+            self.grown.face_at = at;
+            self.grown.hand_raised_at = ago(seen.raised_hand_ms_ago);
+        }
+        self.words_end_at = ago(left.state.lamp_last_spoke_ms_ago);
+        self.words_kind = left.state.lamp_last_spoke_kind;
+        self.grown.looks_since = left
+            .watching_s
+            .map(|s| left_us.saturating_sub(s * 1_000_000));
+        if let Some(air) = left.air.filter(|air| air.feel != AirFeel::Unknown) {
+            self.grown.air_felt = Some((left_us, air.feel, air.since_us));
+            self.grown.stuffy_since = air.stuffy_since_us;
+        }
+        if let Some(lamp) = left.lamp {
+            self.grown.last = lamp.last.into();
+            self.grown.passed = lamp.passed.into();
+            self.grown.unwell = lamp.unwell;
+            let motors = lamp.motors.into_iter().flat_map(|said| said.motors);
+            self.grown.motors_were = motors
+                .filter_map(|motor| Some((motor.name, motor.was_c?)))
+                .collect();
+        }
+        self.stay_goes_on(left.here);
+        if let Some(signals) = left.signals {
+            self.grown.seen_to_stir = signals.stirred_us;
+            self.grown.stirred_at = signals.stirred_us;
+            self.grown.eyes_boot = signals.now.eyes_run.clone().unwrap_or_default();
+            self.signals.take_up(signals);
+        }
+        self.grown
+            .faces_go_on(left.people, nothing_forgotten, left_us);
+        nothing_forgotten
+    }
+
+    /// Whoever was here an hour hasn't just come, and since when nobody was here is known still. How they were heard or felt is told anew.
+    fn stay_goes_on(&mut self, here: Option<WorldHere>) {
+        let Some(here) = here else { return };
+        self.unseen_since = here.unseen_since_us;
+        self.grown.unseen_since = here.unseen_since_us.filter(|_| here.someone);
+        self.grown.left_us = here.last_sign_us.filter(|_| !here.someone);
+        self.seen_empty = here.seen_empty;
+        if let Some(heard_us) = here.heard_us.or(here.last_heard_us) {
+            self.unseen_here = Some(crate::here::Unseen::heard(None, heard_us));
+        }
+        self.grown.here = Some(WorldHere {
+            heard_us: None,
+            felt_us: None,
+            looked_us: None,
+            unseen_since_us: None,
+            last_sign_us: None,
+            last_heard_us: None,
+            seen_empty: false,
+            ..here
+        });
+    }
+
+    /// What the room was, as an earlier start last said it. Where a forget may have come since, without its things.
+    pub fn takes_up_room(&mut self, room: pai_msgs::RoomKnown, nothing_forgotten: bool) {
+        self.grown.room.take_up(room, nothing_forgotten);
+    }
+
+    /// Memory's mark of its newest forget, as it says it each second. Another one is a forget, also where its event was missed.
+    pub fn forgot_mark(&mut self, mark: &str, at_us: u64, told_us: u64) {
+        if self.grown.happened.marked(mark) {
+            self.forget(at_us, told_us);
         }
     }
 

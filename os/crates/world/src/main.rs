@@ -4,7 +4,9 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldDoing, WorldMe, WorldState};
+use pai_msgs::{
+    Diagnostic, Level, MemoryPages, RoomKnown, WorldDoing, WorldMe, WorldPart, WorldState,
+};
 use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
 use pai_world::parts::{Parts, Says, asked_at};
@@ -120,8 +122,11 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         })
         .collect::<std::io::Result<Vec<_>>>()?;
     // What the start before this one last said, read before the first word of this one takes its place.
-    let left: Option<pai_msgs::WorldView> =
-        (bus.latest(WorldState::TOPIC).ok().flatten()).and_then(|left| left.parse().ok());
+    let left = kept::<pai_msgs::WorldView>(&bus, WorldState::TOPIC);
+    let left_room = WorldPart::topic("room")
+        .and_then(|topic| kept::<WorldPart>(&bus, &topic))
+        .and_then(|part| serde_json::from_value(part.body).ok())
+        .filter(|room: &RoomKnown| room.check().is_ok());
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
     // What the person at the desk is doing, for pai-mind and pai-thought (contract
@@ -147,11 +152,16 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // numbers go on from the clock: past any an earlier start gave, since entries come slower
     // than microseconds. The kept view can't say it: the bus sends one before it keeps it.
     world.happened_after(pai_bus::monotonic_us());
-    if let Some(left) = left {
-        world.takes_up(left, now().0);
+    // Every topic is listened to by now, the forgets too: one from here on is heard, and one before shows in memory's mark.
+    let mark = kept::<MemoryPages>(&bus, MemoryPages::TOPIC);
+    let mark = mark.as_ref().map(|pages| pages.forgot.as_str());
+    let nothing_forgotten = left.is_some_and(|left| world.takes_up(left, mark, now().0));
+    if let Some(room) = left_room {
+        world.takes_up_room(room, nothing_forgotten);
     }
-    // Every topic is listened to by now, the forgets too.
-    world.listens_from(now().0);
+    if !nothing_forgotten {
+        world.listens_from(now().0);
+    }
     let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -270,6 +280,11 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let _ = diagnostics.publish_json(now().0, &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-world: stopped on purpose");
     Ok(())
+}
+
+/// The newest value the bus keeps of `topic`.
+fn kept<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option<T> {
+    bus.latest(topic).ok().flatten()?.parse().ok()
 }
 
 /// `pai-world replay FILE --whole`: each `world/state` of the recording as this program would have said it, one line of a recording each, for whoever

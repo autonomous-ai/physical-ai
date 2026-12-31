@@ -10,11 +10,12 @@ use pai_msgs::{
     ControlGesture, ControlsState, Energy, ExpressionState, EyesLight, Faces, FacesAged,
     GateMaySay, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
     HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, JointState, Light,
-    LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard,
-    Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupCharacter,
-    SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone, SoundClasses, SpeakerPlayed,
-    StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEnded,
-    TouchEvent, TouchState, VoiceCare, VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
+    LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MemoryPages, MindState,
+    NameHeard, Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
+    SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone, SoundClasses,
+    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceCare, VoiceMute, VoiceNow, VoiceSaying,
+    VoiceState, body_command,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -95,6 +96,8 @@ pub enum Input {
     Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
+    /// Memory's mark of its newest forget, on `memory/pages`.
+    ForgetMark,
     /// What a look of the lamp's own found.
     Found,
     /// The twelve of `signals.now` (contract 0.590).
@@ -190,7 +193,7 @@ const TASKS_HOLD: &str = "act/holds/tasks";
 const TURNS_THE_HEAD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-attention.service", "pai")];
 
 impl Input {
-    pub const ALL: [Input; 85] = [
+    pub const ALL: [Input; 86] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -226,6 +229,7 @@ impl Input {
         Input::CallOpen,
         Input::Forgot,
         Input::ForgotOne,
+        Input::ForgetMark,
         // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
         Input::Progress,
@@ -300,6 +304,7 @@ impl Input {
             Input::Stop if cfg!(target_os = "linux") => Some(GateStop::WRITERS),
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
+            Input::ForgetMark if cfg!(target_os = "linux") => Some(MemoryPages::WRITERS),
             Input::Found if cfg!(target_os = "linux") => Some(LookFound::WRITERS),
             Input::ActNow if cfg!(target_os = "linux") => Some(ActNow::WRITERS),
             Input::Lease if cfg!(target_os = "linux") => Some(BodyLease::WRITERS),
@@ -330,6 +335,7 @@ impl Input {
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
+            Input::ForgetMark => (MemoryPages::TOPIC, MemoryPages::TYPE),
             Input::Found => (LookFound::TOPIC, LookFound::TYPE),
             Input::Online => (Online::TOPIC, Online::TYPE),
             Input::Paused => (Pause::TOPIC, Pause::TYPE),
@@ -827,6 +833,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             world.now_said.head_sent(at, look);
         }),
         Input::Joints => (message.parse()).map(|v| world.now_said.joints(&v, at)),
+        Input::ForgetMark => message.parse::<MemoryPages>().map(|v| {
+            if v.check().is_ok() {
+                world.forgot_mark(&v.forgot, at, message.header.at_us);
+            }
+        }),
         Input::Found => message.parse::<LookFound>().map(|v| {
             if v.check().is_ok() {
                 world.found(v);

@@ -90,6 +90,8 @@ pub(crate) struct List {
     unheard: VecDeque<Happened>,
     /// The newest forget memory told of, by its own time: a find of before it is none ([`Self::found`]).
     finds_forgot_us: u64,
+    /// [`WorldHappened::forgot_mark`].
+    mark: Option<String>,
     picture: Option<WorldPicture>,
 }
 
@@ -173,24 +175,75 @@ impl List {
         self.n = self.n.max(n);
     }
 
-    /// The list an earlier start left, last told at `left_us`, is taken up again, and that nobody knows what was in between is an
-    /// entry. Without a word: a forget may have come meanwhile, and nobody could tell which it takes. And without whoever was
-    /// there: each has another number from now on, and the one from before would stand beside them as a stranger.
-    pub(crate) fn take_up(&mut self, left: WorldHappened, left_us: u64, now_us: u64) {
+    /// The list an earlier start left, last told at `left_us`, is taken up again, and that nobody knows what was in between is an entry. Where a forget may
+    /// have come meanwhile (`forgot`) without a word, as nobody could tell which it takes, and without whose face it was.
+    pub(crate) fn take_up(&mut self, left: WorldHappened, forgot: bool, left_us: u64, now_us: u64) {
         let keeps = |told: &Happened| {
-            use WorldEventKind::{Arrived, Found, Heard, Judged, Left, PutRight, Said};
-            let of_words_or_somebody = matches!(
-                told.kind,
-                Heard | Judged | Said | PutRight | Arrived | Left | Found
-            ) || told.face.is_some()
-                || told.kind.is_of_a_face();
+            use WorldEventKind::{Found, Heard, Judged, PutRight, Said};
+            let of_words = matches!(told.kind, Heard | Judged | Said | PutRight | Found);
             let speech = told.went.as_ref().is_some_and(HappenedAct::is_speech);
-            !of_words_or_somebody && !speech
+            // Nobody says whether the yes to see what somebody does still stood in between.
+            !told.is_of_doing() && (!forgot || !of_words && !speech)
         };
         self.after(left.n);
+        // Those that this start leaves out are named as taken back with the first list it tells.
+        self.numbers = left.entries.iter().map(|told| told.n).collect();
         self.entries = left.entries.into_iter().filter(keeps).collect();
+        if forgot {
+            for told in &mut self.entries {
+                told.person = None;
+            }
+        } else {
+            self.unheard = left.unheard.into();
+            (self.task_faces, self.task_voices) = (left.task_faces, left.task_voices);
+            self.knows_us = left.forgot_us;
+            self.forgot_us = left.forgot_us.unwrap_or(0);
+            self.finds_forgot_us = self.forgot_us;
+            self.knows_lines();
+            let said = (self.entries.iter().rev()).filter(|told| told.said.is_some());
+            for (at, told) in self.said_us.iter_mut().zip(said.map(|told| told.at_us)) {
+                *at = told;
+            }
+        }
+        self.mark = left.forgot_mark.filter(|_| !forgot);
+        self.taken_back = left.taken_back.into();
         self.new
             .push(entry(WorldEventKind::Anew, now_us, left_us, None));
+    }
+
+    /// What an earlier start knew of the lines in its list: that they were told, whom they were for and whose voice it was. So one said again isn't a second
+    /// line, and a judgment that comes now finds its own.
+    fn knows_lines(&mut self) {
+        for told in &self.entries {
+            let Some(id) = &told.r#ref else { continue };
+            if let Some(heard) = &told.heard {
+                let sound = heard.sound.as_ref();
+                self.lines.push_back(Line {
+                    id: id.clone(),
+                    heard_us: Some(told.at_us),
+                    care: heard.care,
+                    voice: sound.and_then(|sound| sound.voice),
+                    sure: sound.and_then(|sound| sound.sure),
+                    called: heard.called,
+                    said_to: told.said_to,
+                    to_the_lamp: told.to_the_lamp,
+                    call: told.call,
+                    early: heard.early,
+                });
+            } else if let Some(called) = told.judged
+                && let Some(line) = self.lines.iter_mut().find(|line| line.id == *id)
+            {
+                line.called = Some(called);
+                (line.said_to, line.to_the_lamp) = (told.said_to, told.to_the_lamp);
+                line.call = told.call;
+            }
+        }
+    }
+
+    /// Memory's mark of its newest forget: whether that is another than was known, so that something was forgotten.
+    pub(crate) fn marked(&mut self, mark: &str) -> bool {
+        let was = self.mark.replace(mark.to_owned());
+        was.is_some_and(|was| was != mark)
     }
 
     pub(crate) fn picture(&mut self, at_us: u64) {
@@ -825,14 +878,8 @@ impl List {
 
     /// The yes to see what somebody does at the desk is gone, and what they were seen at with it.
     pub(crate) fn doing_gone(&mut self) {
-        // A find that is of no thing and of nobody who came or left says what somebody there does.
-        let of_doing = |found: &pai_msgs::HappenedFind| !found.thing && !found.who;
-        let seen_at = |told: &Happened| {
-            told.turned.is_some_and(|turned| turned.fact.is_seen_at())
-                || told.found.as_ref().is_some_and(of_doing)
-        };
-        self.entries.retain(|told| !seen_at(told));
-        self.new.retain(|told| !seen_at(told));
+        self.entries.retain(|told| !told.is_of_doing());
+        self.new.retain(|told| !told.is_of_doing());
     }
 
     /// The forget told at `told_us` is one of those let go for.
@@ -980,6 +1027,7 @@ impl List {
             n: self.n,
             entries: self.entries.iter().cloned().collect(),
             forgot_us: self.knows_us,
+            forgot_mark: self.mark.clone(),
         }
     }
 }

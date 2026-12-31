@@ -65,6 +65,14 @@ impl Kept {
         self.changed(&before);
     }
 
+    /// The room as an earlier start last said it. What it had of things goes where a forget may have come since.
+    pub(crate) fn take_up(&mut self, room: RoomKnown, nothing_forgotten: bool) {
+        self.room = room;
+        if !nothing_forgotten {
+            self.forgets(self.forgot_us);
+        }
+    }
+
     pub(crate) fn room(&self) -> &RoomKnown {
         &self.room
     }
