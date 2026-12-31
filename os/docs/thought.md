@@ -329,8 +329,11 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   are answered and there is room, and the mind then weighs it as a thought from before their last words ([mind.md](mind.md)). Until then any line ended it,
   whatever that was about, also one taken for the lamp's by mistake: 32 of 175 of a day's kept remarks.
 - **A skill it picked waits in the same way** (`Stream::skill_for_room`), and longer: neither what they say to the lamp nor what the lamp says ends it, a remark of its own either, as the air
-  is no better for that. A stop, a mute, a "wait" and a forget do, and that it is no longer so, that they went, or that somebody else is there. It doesn't begin before they are answered. Until 31 December any word ended it: 54 of 114
-  that were let go in a day, each picked anew (#13392).
+  is no better for that. A stop, a mute, a "wait" and a forget do, and that it is no longer so. It doesn't begin before they are answered. Until 31 December any word ended it: 54 of 114
+  that were let go in a day, each picked anew (#13392). Whether the lamp has brought the thing up already the mind asks of each sentence that it words for a skill (`asked_before.rs`), the air's too; of a skill's own fixed words nobody asks it.
+  - **It stands though they go,** where the world says whether it is so still (`Fit::is_told_by_the_world`): a fact tells of its kind (the air), or its file has numbers, and with somebody gone nobody has sat for an hour. The other 60 of the
+    114 were let go as they went. It isn't said into the empty room, and whoever comes next is told of it, once. One told in words alone ("a head that has just come up") is let go as they go, or as somebody else is there: nothing says when that is over.
+  - **Each has a place of its own,** the longest waiting first, and in one pause one of them begins: the next once somebody has spoken since. There was one place, and a second pick pushed the first out.
 - **So does what gave way to somebody's words** (`Stream::gave_way`, #13080, 29 December): one that wasn't said as they spoke first
   (`superseded`, `user_interrupted`). It had to be wished for anew, and that wish, in the step that was told their question too, was taken
   for a second answer to it: "something is burning" gave way to "what time is it?" and was never told. It is kept if anybody spoke since
