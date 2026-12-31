@@ -181,7 +181,7 @@ def of_lengths(path, hour, remembers):
             same = (r.get("same_as_the_last_of_its_kind") or 0) if (r.get("seconds_since_that") or 0) <= remembers else 0
         its = (hour or {"kinds": {}})["kinds"].get(kind)
         written = its["written each"] if its else r.get("tokens_out") or (r.get("letters_out") or 0) / LETTERS
-        if not its and kind == "whether a skill fits":
+        if not its and not r.get("tokens_out") and kind == "whether a skill fits":
             none["whether a skill fits, its thinking aloud"] += 1
         out.append(Q(r["s"], kind, r["letters_in"], r["letters_in"] - same, r.get("pictures") or 0, written, 0, False, MOMENTS[3]))
     return out, none
@@ -235,7 +235,7 @@ def show(questions, minutes, cards, share, seconds=None, beside=None, none=None,
         out(f"| {name} | {writes:,.0f}, {reads:,.0f} | {two[0]:,.0f} · {two[1]:,.0f} | **{lamps[-1][0]:,.0f} · {lamps[-1][1]:,.0f}** |")
     out(f"\n*Each lamp as busy as this one, a card full to {100 * share:.0f} of 100.*")
     for kind, n in (none or {}).items():
-        out(f"- {n} of \"{kind}\": " + ("nothing says what they wrote, taken as none: **the seconds are too few**" if replay or seconds is None else "no text in the record, taken as read whole"))
+        out(f"- {n} of \"{kind}\": " + ("nothing says what was written there, taken as none: **the seconds are too few**" if replay or seconds is None else "no text in the record, taken as read whole"))
     if missing:
         out(f"- {missing} left out, as a part of theirs isn't in the record: **the seconds are too few**")
     gone = [q for q in questions if q.gone]
@@ -302,7 +302,7 @@ def test():
             file.write(json.dumps({"s": 1, "kind": "skills", "letters_in": 740, "same_as_the_last_of_its_kind": 300, "seconds_since_that": 5, "pictures": 0, "letters_out": 37}) + "\n")
             file.write(json.dumps({"s": 2, "kind": "mind: x", "letters_in": 740, "same_as_an_earlier_one": 700, "same_as_the_last_of_its_kind": 0, "tokens_out": 5}) + "\n")
         lengths, unsaid = of_lengths(folder + "/hour.jsonl", None, 120)
-        assert [(q.anew, q.written) for q in lengths] == [(440, 10), (40, 5)] and len(unsaid) == 1 and of_lengths(folder + "/hour.jsonl", hour, 120)[0][0].written == 700
+        assert [(q.anew, q.written) for q in lengths] == [(440, 10), (40, 5)] and sum(unsaid.values()) == 1 and of_lengths(folder + "/hour.jsonl", hour, 120)[0][0].written == 700
         # Seen red: a question more in this count than in those beside it.
         try:
             agrees(journal[:-1], folder, 1000, 1060)
