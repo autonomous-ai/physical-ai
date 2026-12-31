@@ -20,8 +20,10 @@ import collections
 import datetime
 import gzip
 import json
+import lzma
 import os
 import tempfile
+import zlib
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WANTED = ("call/verdict", "world/state", "act/request", "act/progress")
@@ -29,19 +31,30 @@ BODY, BEFORE_MS, STALE_MS = {"act", "body", "look"}, 3_000, 5_000
 
 
 def lines(name):
-    """The lines of a file, packed or not, by its first two bytes and never by its name: the lamp's day is packed though it's called `.jsonl` (Pipeline, 8227429040 on #13270). By the name it was read as a day in which nothing happened."""
+    """The lines of a file, plain, gzip or xz, by its first bytes and never by its name: the lamp's day is packed though it's called `.jsonl` (Pipeline, 8227429040 on #13270). By the name it was read as a day in which nothing happened.
+    One that is packed in a way this doesn't know ends the count: passed over, "nothing there" reads like "held" (Light, 8238534308; dev.sh, 8238818756)."""
     with open(name, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(name, "rt", errors="replace") as file:
-        try:
+        begins = plain.read(6)
+    unpack = gzip.open if begins[:2] == b"\x1f\x8b" else lzma.open if begins == b"\xfd7zXZ\0" else open
+    try:
+        with unpack(name, "rb") as file:
+            some = file.read(4_096)
+            try:
+                some.decode()
+            except UnicodeDecodeError as error:
+                if error.start < len(some) - 3:     # Else a letter cut in two by the reading.
+                    raise SystemExit(f"{os.path.basename(name)}: no text in it, or packed in a way this doesn't know. NOT COUNTED") from None
+        with unpack(name, "rt", errors="replace") as file:
             yield from file
-        except EOFError:        # one still being written
-            return
+    except EOFError:        # one still being written
+        return
+    except (lzma.LZMAError, gzip.BadGzipFile, zlib.error) as error:
+        raise SystemExit(f"{os.path.basename(name)}: broken: {error}. NOT COUNTED") from None
 
 
 def rows(name):
     if os.path.isdir(name):
-        name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl")) if os.path.exists(path))
+        name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "bus.jsonl.xz", "rec.jsonl")) if os.path.exists(path))
     for text in lines(name):
         if not any(topic in text[:700] for topic in WANTED):
             continue
@@ -150,6 +163,7 @@ def tell(sums, during, long):
 
 
 def test():
+    import bz2
     state = lambda at, is_open, talking=False, lamp=5_000: (at, "world/state", {"conversation_open": is_open, "someone_talking": talking, "lamp_last_spoke_ms_ago": lamp})
     call = lambda at, line, is_open, settled: (at, "call/verdict", {"line": line, "called": {"open": is_open}, "settled": settled})
     move = lambda at, name: [(at - 10, "act/request", {"id": name, "from": "thought", "action": {"kind": "act", "what": "nod"}}), (at, "act/progress", {"id": name, "status": "started"})]
@@ -167,14 +181,32 @@ def test():
         # Packed though it's called `.jsonl`, plain though it's called `.gz`, and packed and still being written: what's there is read.
         with open(os.path.join(folder, "bus.jsonl"), "rb") as file:
             plain = file.read()
-        packed, name = gzip.compress(plain), os.path.join(folder, "day.1.jsonl")
-        for data, called in ((packed, name), (packed, name + ".gz"), (plain, name + ".gz")):
+        packed, tight, name = gzip.compress(plain), lzma.compress(plain), os.path.join(folder, "day.1.jsonl")
+        for data, called in ((packed, name), (packed, name + ".gz"), (plain, name + ".gz"), (tight, name), (tight, name + ".xz"), (gzip.compress(plain + b"\n") * 2, name + ".two")):
             with open(called, "wb") as file:
                 file.write(data)
-            assert count(list(rows(called))) == (sums, during, long), called
+            assert called.endswith(".two") or count(list(rows(called))) == (sums, during, long), called
+        assert len(list(rows(name + ".two"))) == 2 * len(told)
+        with open(name + ".long", "wb") as file:    # A letter of two bytes just where the first piece ends.
+            file.write(b" " * 4_095 + "é\n".encode() + plain)
+        assert count(list(rows(name + ".long"))) == (sums, during, long)
         with open(name, "wb") as file:
             file.write(packed[:-9])
         assert list(rows(name))
+        long_one = lzma.compress(plain * 200)
+        with open(name, "wb") as file:
+            file.write(long_one[:-40])
+        list(rows(name))
+        middle = len(long_one) // 2
+        for unknown in (bz2.compress(plain * 50), gzip.compress(lzma.compress(plain * 50)), long_one[:middle] + bytes(40) + long_one[middle + 40:]):
+            with open(name, "wb") as file:
+                file.write(unknown)
+            try:
+                list(rows(name))
+            except SystemExit as said:
+                assert "NOT COUNTED" in str(said)
+                continue
+            raise AssertionError("a file it can't read passed for an empty one")
     tell(sums, during, long)
     print("ok")
 
