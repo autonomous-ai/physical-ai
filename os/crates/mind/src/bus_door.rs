@@ -964,7 +964,6 @@ impl BusSenses {
         client
     }
 
-    /// The value `topic` keeps, while it is in date.
     /// One of the settings in `me` (contract 0.593). Where the world hasn't said it, as in the first moments after a start of either, its own
     /// topic is read: else those words would be in another language.
     fn set<T: serde::de::DeserializeOwned>(
@@ -990,6 +989,7 @@ impl BusSenses {
         self.fact("volume", pai_msgs::SpeakerVolume::TOPIC)
     }
 
+    /// The value `topic` keeps, while it is in date.
     fn kept<T: serde::de::DeserializeOwned>(&self, topic: &str) -> Option<T> {
         let message = self.bus.latest(topic).ok()??;
         (!message.expired).then(|| message.parse().ok())?
