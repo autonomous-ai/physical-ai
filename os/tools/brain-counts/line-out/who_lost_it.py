@@ -4,7 +4,7 @@
     python3 -B -I who_lost_it.py JOURNAL...      the lamp's journal, plain, gzip or xz, with a date or `short-unix`; no model, no address and no word printed
     python3 -B -I who_lost_it.py --test
 
-The ear, the voice and the thinking each say "the relay's nearer server failed" by one and the same piece of code (`pai_ipc::near`), and the ear "no connection in time". Failures less than 30 s apart are one gap.
+The ear, the voice and the talk (`pai-hear`, `pai-speak`, `pai-mind`) each say "the relay's nearer server failed" by one and the same piece of code (`pai_ipc::near`), and the ear "no connection in time". Failures less than 30 s apart are one gap.
   two programs and more in it    they ask different services over the same line: the line out of the lamp, or the relay's door
   the ear alone                  the speech service, or nobody else asked just then: how many lines the others wrote in the gap stands beside it
 Bar, set before any run: of the gaps of 10 s and more, half and more with two programs: whoever has the lamp's network and `pai-cloud` has to look. A quarter and fewer: it's the speech service. Between, or under 4 such gaps: no verdict."""
