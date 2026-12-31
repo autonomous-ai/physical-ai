@@ -74,8 +74,8 @@ impl Mind {
     /// isn't either, as nobody waits for it, and that is told as what it is: nobody has said then that nobody is here.
     /// Did its eyes see that somebody will be hurt, it is said then: a word to an empty room costs less than a fire nobody is told of.
     /// Nor is one no enough for that: with a yes from both looks at a danger it is said, and only with a no from both as well it is
-    /// none. All of it goes by the wish alone, which may be about something else than what the eyes saw. So our Qwen let 61 warnings
-    /// of 62 out, one small worry of 40 and no remark of 40; told of the danger beside them, 34 and 30 of those (4598 and 4608 on #13270).
+    /// none. All of it goes by the wish alone, which may be about something else than what the eyes saw. So our Qwen let all of 40
+    /// new warnings out, 5 small worries of 40 and 3 plain remarks of 40; told of the danger beside them, 34 and 30 of such (4620, 4608 on #13270).
     pub(crate) async fn is_for_nobody(asked: Asked, until: Instant) -> Option<&'static str> {
         let (is_for, harm) = tokio::join!(
             Self::guest_word(asked.is_for, until),
