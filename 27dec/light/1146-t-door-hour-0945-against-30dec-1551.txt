@@ -1,0 +1,24 @@
+d681d73511, qwen/door_hour.py, 30 Dec 15:51 to 16:50, build 95389d7aa7, against 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+| | build | min, of them good | thoughts failed | **thoughts begun, a good hour** | whole · cut · no end told | **asks, a good hour** | **tokens read, a good hour** | asks, by the clock |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| before | 95389d7aa7 | 59, 39 | 59 of 428 | 561 | 346 · 23 · 0 | 1,585 | 8,309,159 | 1,357 |
+| **before, together** | | 59, 39 | 59 of 428 | **561** | 346 · 23 · 0 | **1,585** | **8,309,159** | 1,357 |
+| door | 9e87092e1f | 60, 60 | 0 of 94 | 94 | 89 · 5 · 0 | 560 | ≥ 1,025,364 | 560 |
+| **door, together** | | 60, 60 | 0 of 94 | **94** | 89 · 5 · 0 | **560** | **≥ 1,025,364** | 560 |
+
+| asks, a good hour, by kind | before | door | asked for each answer, before · door |
+|---|---:|---:|---:|
+| whether a skill fits | 641 | 160 | 1.4 · 1.5 |
+| a step | 561 | 94 | 1.1 · – |
+| what it sees | 251 | 206 | 1.0 · 1.0 |
+| where a thing is | 116 | 70 | 1.0 · 1.0 |
+| how somebody seems | 0 | 20 | – · 1.0 |
+| the day so far | 17 | 6 | 1.0 · 1.0 |
+| a thought | 0 | 4 | – · 2.0 |
+
+- door: 94 asks didn't tell their tokens; 94 of them with a picture or without a size, so there is no bound
+
+**A good hour, less than before by:** thoughts 83 of 100 · asks 65 of 100 · tokens not known
+
+The marks of 18:10, no bar any more: thoughts, 80 or fewer: no · asks, 500 or fewer: no · tokens, 1,500,000 or fewer: not known
