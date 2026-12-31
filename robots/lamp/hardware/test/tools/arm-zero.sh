@@ -157,10 +157,23 @@ voice = Voice(X, bool(WAY))
 HANDS_OFF = "Then take your hands off, and %s." % ("tap Done in the app" if JSON else "press Enter")
 LOOK = "Please look at the %s." % ("app" if JSON else "screen")
 heard, program = b"", 3          # what the program has said (--json), and where
+keep = X + "/var/lib/lamp-test"
+
+
+def log(text):
+    """Kept on the lamp (arm-zero.log), so that support can read afterwards what was said and why, also when the app or the terminal is gone."""
+    try:
+        os.makedirs(keep, exist_ok=True)
+        with open(keep + "/arm-zero.log", "a") as f:
+            f.write("%s   %s\n" % (time.strftime("%F %T"), text))
+    except OSError:
+        pass
 
 
 def say(sentence, event=None, **more):
     """One line for a person. For a program (--json) the step it stands for, as a JSON object; nothing when it has no name there."""
+    if event:
+        log(event + "".join(" %s" % (v if isinstance(v, str) else json.dumps(v)) for v in more.values()))
     line = sentence if not JSON else json.dumps({"event": event, **more}) if event else None
     try:
         if line is not None:
@@ -294,6 +307,7 @@ else:
 time.sleep(1.5)
 before = {i: position(i) for i in NAME}; time.sleep(2); now = {i: position(i) for i in NAME}
 zero = {i: stored(i) for i in NAME}
+log("begins, %s%s: %s" % ("by hand" if WAY else "the quick way", ", from the app" if JSON else "", ", ".join("%s %d" % (NAME[i], now[i]) for i in NAME)))
 seen.update({i: "%d%s (zero %d)" % (now[i], " for %d" % {**FOLD, 5: REST}[i] if i in (2, 3, 5) else "", zero[i]) for i in NAME})
 moved = [NAME[i] for i in NAME if abs(apart(now[i], before[i])) > 6]
 if moved:
@@ -388,6 +402,7 @@ def by_hand():
         while time.time() < t: follow()
         rest = dict(way); t = time.time() + 2
         while time.time() < t: follow()
+        log("done was said: " + ", ".join("%s %+d from the start, went %+d to %+d" % (NAME[i], way[i], lo[i], hi[i]) for i in NAME))
         if any(abs(way[i] - rest[i]) > 6 for i in NAME):
             say("Something still moves. Take your hands off the lamp and press Enter again.", "again", why="moving"); voice.say("Something still moves.", HANDS_OFF); continue
         seen.update({i: "%d%s (zero %d)" % (last[i], " for %d" % {**FOLD, 5: REST}[i] if i in (2, 3, 5) else "", zero[i]) for i in NAME})
@@ -425,7 +440,7 @@ new = {}
 for i, v in sorted(off.items()):
     z = apart(zero[i] + v, 0); new[i] = 1 if z == 0 else -2047 if z == -2048 else z     # 0 is what a new servo has; -2048 does not fit the register
 note = "%s: %s" % (time.strftime("%F %T %z"), "; ".join("%s zero %d to %d, folded it read %d for %d" % (NAME[i], zero[i], new[i], now[i], apart(now[i] - off[i], 2048) + 2048) for i in new))
-keep = X + "/var/lib/lamp-test"; os.makedirs(keep, exist_ok=True)
+os.makedirs(keep, exist_ok=True)
 with open(keep + "/arm-zero.log", "a") as f:
     f.write(note + " (about to be written)\n"); f.flush(); os.fsync(f.fileno())
 for s in (signal.SIGINT, signal.SIGTERM):
