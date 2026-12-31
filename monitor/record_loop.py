@@ -268,6 +268,24 @@ def when(folder, names, i):
     return None
 
 
+def folder():
+    """The record as pai-memory itself sees it. A lamp that runs on a test memory has another folder in that place, for pai-memory alone."""
+    try:
+        for one in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                with open("/proc/%s/comm" % one) as f:
+                    if f.read().strip() != "pai-memory":
+                        continue
+            except OSError:
+                continue
+            seen = "/proc/%s/root%s" % (one, FOLDER)
+            if os.path.isdir(seen):
+                return seen
+    except OSError:
+        pass
+    return FOLDER
+
+
 def read(folder, ask):
     def forgetting():
         return os.path.lexists(os.path.join(folder, FORGETS))
@@ -309,4 +327,4 @@ def read(folder, ask):
 
 
 if __name__ == "__main__":
-    print(json.dumps(read(FOLDER, json.loads(sys.stdin.buffer.readline())), separators=(",", ":")), flush=True)
+    print(json.dumps(read(folder(), json.loads(sys.stdin.buffer.readline())), separators=(",", ":")), flush=True)
