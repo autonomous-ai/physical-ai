@@ -1,0 +1,38 @@
+b76b2da526, by_itself.py --empty, 31 Dec 5:00 to 6:00, nobody there
+
+read: body/joint_states 44999, body/posture 12391, body/now 3585, act/progress 15, body/gaze_command 5999, world/state 20608
+60 minutes, 60 of them with nobody there
+
+| what it was | nobody there | an hour | somebody there |
+|---|---:|---:|---:|
+| getting up | 4 | 4.0 | 0 |
+| lying down | 5 | 5.0 | 0 |
+| an act | 0 | 0.0 | 0 |
+| it follows | 5 | 5.0 | 0 |
+| told to stop, and slipped | 0 | 0.0 | 0 |
+| moved with its goal still | 0 | 0.0 | 0 |
+| the way home from a look | 0 | 0.0 | 0 |
+| its own goal turned | 0 | 0.0 | 0 |
+| *its breath: shoulder 1361; 4.0 degrees, once in 5.2 s* | 1361 | 1361.0 | 0 |
+| *tries at a stop, nobody sees them* | 4343 | 4343.1 | 0 |
+
+nobody there, by what stood beside it: getting up, nothing in 10 s before: 2; lying down, a verdict on a line: 2; lying down, an ask: 2; getting up, a verdict on a line: 1; getting up, a thought: 1; lying down, a thought: 1
+
+| at | s | joint | degrees | what it was | beside it |
+|---|---:|---|---:|---|---|
+| 05:00:48 | 6.6 | elbow | 43 | getting up | nothing in 10 s before |
+| 05:00:56 | 1.5 | shoulder | 4 | getting up | a verdict on a line |
+| 05:00:59 | 1.4 | shoulder | 4 | lying down | a verdict on a line |
+| 05:01:01 | 6.3 | elbow | 41 | lying down | an ask |
+| 05:01:08 | 1.1 | shoulder | 3 | it follows |  |
+| 05:01:23 | 4.0 | base_yaw | 7 | it follows |  |
+| 05:03:22 | 1.8 | base_yaw | 11 | getting up | nothing in 10 s before |
+| 05:03:25 | 1.5 | shoulder | 4 | lying down | a verdict on a line |
+| 05:03:28 | 4.0 | base_yaw | 10 | it follows |  |
+| 05:04:04 | 4.1 | shoulder | 5 | it follows |  |
+| 05:04:09 | 1.5 | shoulder | 4 | getting up | a thought |
+| 05:04:12 | 7.6 | elbow | 43 | lying down | a thought |
+| 05:04:22 | 1.7 | base_yaw | 27 | lying down | an ask |
+| 05:40:20 | 1.4 | shoulder | 4 | it follows |  |
+
+nobody there, by the body itself 0.0 an hour, bar 2: held; tries 4343.1 an hour, bar 4: MISSED
