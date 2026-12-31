@@ -9,6 +9,8 @@ For each kind of question: how many ended how, the row's own `why`, the seconds 
 - *Most of the failed looks have no first word, and lie close together:* the servers were too busy just then. Nothing to mend in a look; it's the servers' to say, and the hour isn't to be compared by its minutes.
 - *A first word had come, and it broke:* the line, or a limit of ours. To be looked at by its `why`.
 - *Spread evenly over the hour and one `why`:* a fault of ours, to be mended.
+**Would they have come?** Nobody gets more than 8 s for a first word (`pai_mind::model::FIRST_WITHIN`, made for somebody who stands before a silent lamp), though a look allows itself 20 (`describe::WITHIN`). So: of the looks that were still without a word after 6 s, how many had it by 8 s.
+*Half or more: they were on their way, and a look, which nobody waits for, may be given its own 20 s; worth a play. Under a fifth: they wouldn't have come, and it stays. Fewer than ten that waited 6 s: no verdict.*
 **No word of an answer is printed;** of a `why` its first words up to a colon, a bracket or a quote, with every number as N."""
 import argparse, collections, json, pathlib, re, sys, tempfile  # noqa: E401
 
@@ -63,6 +65,23 @@ def show(found, since):
     print("\nall of them by ten minutes of the time: " + " · ".join(f"{part * 10}: {n}" for part, n in sorted(by.items())))
 
 
+def tail(folder, since, until):
+    """For the looks: how many were still without a first word after so many seconds, and how many of those had it a second later."""
+    asked, firsts = set(), {}
+    for row in with_me.rows(folder):
+        facts, name = row.get("facts") or {}, str(row.get("id"))
+        if row.get("what") == "asked" and kind(name, facts) == "a look" and isinstance(row.get("at_ms"), (int, float)) and since <= row["at_ms"] < until:
+            asked.add(name)
+        elif row.get("what") == "answered":
+            firsts[name] = facts.get("first_ms")
+    firsts = [firsts[name] for name in asked if name in firsts]
+    waits = lambda s: sum(first is None or first >= s * 1000 for first in firsts)  # noqa: E731
+    print("\n| a look without a word after | " + " | ".join(f"{s} s" for s in range(1, 9)) + " |\n|---|" + "---:|" * 8)
+    print("| of " + str(len(firsts)) + " | " + " | ".join(str(waits(s)) for s in range(1, 9)) + " |")
+    late, came = waits(6), waits(6) - waits(8)
+    print(f"\n**{came} of the {late} still waiting after 6 s had their first word by 8 s: " + ("no verdict, too few" if late < 10 else "worth a play" if came * 2 >= late else "they wouldn't have come" if came * 5 < late else "nothing said") + ".**")
+
+
 def test():
     import contextlib, io  # noqa: E401
     base = ms("2026-12-31 17:00")
@@ -73,9 +92,13 @@ def test():
     with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
         pathlib.Path(folder, "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows))
         show(count(folder, base, base + 3_600_000), base)
+        late = [ask(f"{n}-look", 1300 + n) for n in range(20, 32)] + [end(f"{n}-look", "whole", 9000, first_ms=6500) if n < 27 else end(f"{n}-look", "failed", 8000, "no first word") for n in range(20, 32)]
+        pathlib.Path(folder, "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in late))
+        tail(folder, base, base + 3_600_000)
     said = out.getvalue()
     for want in ("| a look, of 4 | failed | no word in time | **2** | 40, 20.0 | 0 | 1, 2 |", "| a look, of 4 | failed | status N | **1** | 1, 0.9 | 1 | 1, 1 |", "| a face, of 1 | failed | no reason in the row | **1** |", "0: 3 · 10: 1"):
         assert want in said, (want, said)
+    assert "| of 12 | 12 | 12 | 12 | 12 | 12 | 12 | 5 | 5 |" in said and "**7 of the 12 still waiting after 6 s had their first word by 8 s: worth a play.**" in said, said
     assert "secret" not in said and "late" not in said, said
     print("test: green")
 
@@ -89,6 +112,7 @@ def main():
     ask.add_argument("--to", dest="until", required=True)
     args = ask.parse_args()
     show(count(args.day, ms(args.since), ms(args.until)), ms(args.since))
+    tail(args.day, ms(args.since), ms(args.until))
 
 
 if __name__ == "__main__":
