@@ -54,17 +54,17 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/light` | – | `pai-act` |
+| `act/holds/light` | – | `pai-act`, `pai-world` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `light/command` | kept | `pai-light`, `pai-selftest`, `pai-world` |
 | `light/drawn` | – | `pai-light`, `pai-selftest`, `pai-world` |
-| `light/outranked` | – | `pai-skills` |
-| `light/reached` | – | `pai-light`, `pai-skills` |
+| `light/outranked` | – | `pai-skills`, `pai-world` |
+| `light/reached` | – | `pai-light`, `pai-skills`, `pai-world` |
 | `light/show` | kept | `pai-act`, `pai-light`, `pai-skills`, `pai-world` |
 | `light/sign` | – | `pai-world` |
 | `light/state` | – | `lamp-update`, `pai-act`, `pai-bridge`, `pai-cloud`, `pai-light`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `ring/unplug_state` | – | `pai-skills` |
+| `ring/unplug_state` | – | `pai-skills`, `pai-world` |
 
 ## Services and actions
 

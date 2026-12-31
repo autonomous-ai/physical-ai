@@ -15,6 +15,7 @@ mod now_said;
 mod open_line;
 pub mod parts;
 pub mod read;
+pub mod remembered;
 pub mod replay;
 mod room;
 mod said;
