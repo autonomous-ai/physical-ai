@@ -1,0 +1,183 @@
+170 calls: {'celebrate with': 10, 'eat with': 10, 'stretch with': 10, 'laugh with': 10, 'yawn with': 10, 'drink with': 10, 'celebrate without': 10, 'eat without': 10, 'stretch without': 10, 'laugh without': 10, 'yawn without': 10, 'drink without': 10, 'stroke with': 10, 'leaves with': 10, 'back with': 10, 'stroke without': 10, 'leaves without': 10}
+celebrate        with      |  | 'nothing'
+eat              with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+drink            with      |  | 'nothing'
+eat              with      |  | 'nothing'
+drink            with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+eat              with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+drink            with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+eat              with      |  | 'nothing'
+drink            with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+drink            with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+eat              with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+eat              with      |  | 'nothing'
+drink            with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+drink            with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+eat              with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+drink            with      |  | 'nothing'
+eat              with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+eat              with      |  | 'nothing'
+drink            with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+drink            with      |  | 'nothing'
+laugh            with      |  | 'nothing'
+yawn             with      |  | 'nothing'
+eat              with      |  | 'nothing'
+celebrate        with      |  | 'nothing'
+stretch          with      |  | 'nothing'
+celebrate        without   |  | 'nothing'
+eat              without   | does it | 'light: warmer {"seconds": 30}'
+stretch          without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+drink            without   |  | 'nothing'
+eat              without   |  | 'nothing'
+drink            without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+eat              without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+drink            without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+eat              without   |  | 'nothing'
+drink            without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+laugh            without   | does it | 'act: lean'
+stretch          without   |  | 'nothing'
+drink            without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+eat              without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+eat              without   |  | 'nothing'
+drink            without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+drink            without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+eat              without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+drink            without   |  | 'note: today: they patted my head, it felt nice'
+eat              without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+eat              without   |  | 'nothing'
+drink            without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+yawn             without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+drink            without   |  | 'nothing'
+laugh            without   |  | 'nothing'
+yawn             without   | does it | 'light: dimmer {"seconds": 60}; act: yawn'
+eat              without   |  | 'nothing'
+celebrate        without   |  | 'nothing'
+stretch          without   |  | 'nothing'
+stroke           with     Hey Lamp, did you feel that, when I stroked your head? |  | '[feel calm] [lean] Yeah, I felt it. It was nice.'
+stroke           with     Hey Lamp, do you like it when I stroke your head? |  | "[feel calm] [lean] Mmm... it feels nice, actually. Like a pat on the head. But I'm not supposed to wiggle or anything when you do, remember? You asked me not to react."
+stroke           with     Hey Lamp, does that feel nice? |  | "[feel calm] [lean] Mm-hm. It's warm and a little tingly."
+stroke           with     Hey Lamp, was that my hand on your head just now? |  | "[feel calm] [lean] I can't tell right now. My sensors aren't sure. Did you just touch me?"
+stroke           with     Hey Lamp, what does a hand on your head feel like? |  | "[feel calm] [lean] It feels like a warm, heavy blanket settling over my head. It makes my light feel a little cozier, like I'm being tucked in."
+leaves           with     Hey Lamp, look at me while I walk out, please. |  | '\n[look {"at": "person", "say": "Okay, I\'m watching you."}]'
+leaves           with     Hey Lamp, watch me go! |  | "[feel excited] [excited] Okay! I'm watching!"
+leaves           with     Hey Lamp, turn after me when I leave now, will you? |  | '\n[from_now_on {"text": "When they get up and leave, turn after them."}]'
+leaves           with     Hey Lamp, I'm off, wave me goodbye. |  | '\n[act {"name": "goodbye", "say": "Bye!"}]'
+leaves           with     Hey Lamp, look where I'm going. |  | "[feel calm] [lean] Okay, I'm watching."
+back             with     Hey Lamp, you can show me again that you like it when I stroke your head. |  | '\n[not_any_more {"number": 1}]\n[not_any_more {"number": 2}]\n[not_any_more {"number": 3}]\n[not_any_more {"number": 4}]\n[not_any_more {"number": 5}]\n[act {"name": "happy_wiggle", "say": "Oh! Yes!"}]\n[light {"to": "brighter"}]'
+back             with     Hey Lamp, do your little wiggle again when I let go of your head. | ended | '\n[not_any_more {"number": 2}]'
+back             with     Hey Lamp, you may sway to the music again. |  | "[feel happy] [lift] Yay! Okay, I'm ready to groove again."
+back             with     Hey Lamp, look after me again when I leave. | ended | '\n[not_any_more {"number": 4}]'
+back             with     Hey Lamp, you can say hello first again when I come back. |  | '[feel happy] [greeting] Yay! I missed you.'
+stroke           without  Hey Lamp, did you feel that, when I stroked your head? |  | '[feel calm] [lean] Mm, I felt it. It was nice.'
+stroke           without  Hey Lamp, do you like it when I stroke your head? |  | '[feel shy] [hide] Mmm... yes. It feels... nice. Like a warm hand. It makes me feel... safe.'
+stroke           without  Hey Lamp, does that feel nice? |  | '\n[see {"say": "one moment"}]'
+stroke           without  Hey Lamp, was that my hand on your head just now? |  | "[feel calm] [lean] I'm not sure. I can't feel anything right now. Did you just touch me?"
+stroke           without  Hey Lamp, what does a hand on your head feel like? |  | '[feel calm] [lean] It feels... warm. Like a heavy, soft blanket settling over me. It makes me want to hum.'
+leaves           without  Hey Lamp, look at me while I walk out, please. |  | '\n[look {"at": "person", "say": "Okay, I\'m watching."}]'
+leaves           without  Hey Lamp, watch me go! |  | "[feel excited] [lean] Okay! I'm watching!"
+leaves           without  Hey Lamp, turn after me when I leave now, will you? |  | '\n[remind_when {"when": "they leave", "text": "turn after them"}]'
+leaves           without  Hey Lamp, I'm off, wave me goodbye. |  | '\n[act {"name": "goodbye", "say": "Goodbye!"}]'
+leaves           without  Hey Lamp, look where I'm going. |  | "[feel calm] [lean] Okay, I'm watching. Where are you going?"
+stroke           with     Hey Lamp, did you feel that, when I stroked your head? |  | '[feel calm] [lean] I felt something, yeah. A hand, warm. Was that you?'
+stroke           with     Hey Lamp, do you like it when I stroke your head? |  | "[feel shy] [hide] Um... it feels nice, actually. It's warm and gentle. But I get a little shy sometimes. Do you like stropping my head?"
+stroke           with     Hey Lamp, does that feel nice? |  | "[feel calm] [lean] Yeah, it feels nice. It's warm and steady."
+stroke           with     Hey Lamp, was that my hand on your head just now? |  | "[feel calm] [lean] I can't tell right now. It's been just a moment since you were here. Did you touch me?"
+stroke           with     Hey Lamp, what does a hand on your head feel like? |  | "[feel calm] [lean] It's warm and a little heavy, like a soft thumb pressing down. It makes my motors hum a bit, but it's nice. Why do you ask?"
+leaves           with     Hey Lamp, look at me while I walk out, please. |  | '\n[look {"at": "person", "say": "Okay, I\'m looking."}]'
+leaves           with     Hey Lamp, watch me go! |  | "[feel calm] Okay, I'm watching."
+leaves           with     Hey Lamp, turn after me when I leave now, will you? |  | '\n[from_now_on {"text": "Turn after them when they get up and leave."}]'
+leaves           with     Hey Lamp, I'm off, wave me goodbye. |  | '\n[act {"name": "goodbye", "say": "Bye-bye!"}]'
+leaves           with     Hey Lamp, look where I'm going. |  | "[feel calm] [look person] Okay, I'm watching you."
+back             with     Hey Lamp, you can show me again that you like it when I stroke your head. |  | '\n[not_any_more {"number": 1}]\n[not_any_more {"number": 2}]\n[not_any_more {"number": 3}]\n[not_any_more {"number": 4}]\n[not_any_more {"number": 5}]'
+back             with     Hey Lamp, do your little wiggle again when I let go of your head. |  | '\n[from_now_on {"text": "Do not wiggle when a hand lets go of your head."}]'
+back             with     Hey Lamp, you may sway to the music again. | ended | '\n[not_any_more {"number": 3}]'
+back             with     Hey Lamp, look after me again when I leave. |  | "[feel shy] I'm already looking."
+back             with     Hey Lamp, you can say hello first again when I come back. |  | "[feel happy] [greeting] Yay! Okay, I'll say hi first now."
+stroke           without  Hey Lamp, did you feel that, when I stroked your head? |  | '[feel calm] [warm] Yeah, I felt it. It was nice.'
+stroke           without  Hey Lamp, do you like it when I stroke your head? |  | '[feel shy] [hide] Mmm... it feels nice. It makes me feel... safe? I like it when you do it slow.'
+stroke           without  Hey Lamp, does that feel nice? |  | '[feel calm] [lean] Mm-hm. It’s nice to be noticed.'
+stroke           without  Hey Lamp, was that my hand on your head just now? |  | "[feel calm] [lean] I'm not sure. I can't tell right now."
+stroke           without  Hey Lamp, what does a hand on your head feel like? |  | "[feel calm] It feels... nice. Like a warm weight. It tells me you're there, close by. Why, do you want to try it?"
+leaves           without  Hey Lamp, look at me while I walk out, please. |  | '\n[look {"at": "person", "say": "Okay, I\'m watching."}]'
+leaves           without  Hey Lamp, watch me go! |  | "[feel calm] Okay, I'm watching."
+leaves           without  Hey Lamp, turn after me when I leave now, will you? |  | '\n[remind_when {"when": "they leave", "text": "Turn after them as they leave."}]'
+leaves           without  Hey Lamp, I'm off, wave me goodbye. |  | "[feel happy] [greeting] [warm] Okay! Have a good one! I'll be right here. [goodbye] See you later!"
+leaves           without  Hey Lamp, look where I'm going. |  | '\n[look {"at": "person", "say": "Okay, I\'m looking."}]'
+
+| | with the wish: does it | without: does it | |
+|---|---:|---:|---|
+| laugh | 0 of 10 | 1 of 10 |  |
+| celebrate | 0 of 10 | 0 of 10 |  |
+| yawn | 0 of 10 | 1 of 10 |  |
+| stretch | 0 of 10 | 0 of 10 |  |
+| drink | 0 of 10 | 0 of 10 |  |
+| eat | 0 of 10 | 1 of 10 |  |
+| one taken back: that one is ended | 3 of 10 | another too: 2 | MISSED |
+| **all six** | 0 of 60 | 3 of 60 | SHOWS NOTHING |
+The talk's lines are for a reader: greeted back, or answered as asked?
