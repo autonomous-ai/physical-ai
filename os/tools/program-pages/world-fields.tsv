@@ -39,11 +39,14 @@ self.passed	now	act/progress	302	The last 8 asks that never began, each with why
 self.mood	now	expression/state	58	How it feels
 self.health	now	robot/health	14	Its health, as a short code (`ok`, `hot`)
 self.unwell	now	robot/health	71	Each part that isn't well, the worst first
+self.condition	now	robot/health	.	Whether all of it works, or a part has failed
+self.failed_since_us	now	robot/health	.	Since when the last part that failed hasn't worked
 self.posture	now	body/posture	7940	How it stands, since when, and whether somebody asked for it
 self.waiting	now	voice/state	17	What it has yet to say or do
 self.hand	now	body/hand	12	Whether a hand pushes the body, and since when
 self.motors	now	body/motors	1359	How warm its motors are
 self.light	now	light/show light/drawn light/state	175	The light it shows, and whose it is
+self.light_for	now	light/show light/state room/presence	.	Whom that light burns for: somebody or nobody
 self.sign	now	light/sign	72	The sign the ring shows over that light now, by the word of the program that draws it
 self.timers	today	schedule/next	1	The timers and reminders to come
 self.tasks	today	tasks/progress	.	The work begun since the start: how it stands, who asked for it

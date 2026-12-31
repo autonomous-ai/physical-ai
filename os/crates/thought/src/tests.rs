@@ -12580,6 +12580,7 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
             who,
             anybody: true,
             others: true,
+            known: true,
             twice: false,
             near: false,
             at_us: 1,
@@ -13614,6 +13615,41 @@ async fn tries_that_find_no_room_add_no_line() {
     picked(&mut stream, 6_003_000_000, &stale(false, "stuffy"), did).await;
     let told = lines(&stream);
     assert!(told.len() == 2 && told[1].contains("did"), "{told:#?}");
+}
+
+/// So does a remark of its own that is asked for again and again. How often there was no room, and for how long, the moment says of both.
+#[tokio::test]
+async fn how_often_there_was_no_room_is_told_with_the_wish() {
+    let (model, mut stream) = found_no_room(&[RECORD; 40]).await;
+    let mut tries = 1;
+    let mut at_s = 3;
+    // Each time it waits for a longer silence than the one that wasn't enough.
+    for silence_s in [30, 90, 270, 810] {
+        for _ in 0..4 {
+            at_s += silence_s / 3;
+            for say in goes_on(&mut stream, at_s, &among(false)).await {
+                tries += 1;
+                at_s += 1;
+                stream.poll(at_s * 1_000_000, &among(true), no_room(&say.id));
+                // Something they say to each other stands between two tries: without it they'd be counted on one line.
+                let line = heard_words(&format!("l-{at_s}"), "and the train is paid");
+                stream.poll(at_s * 1_000_000 + 9, &among(true), line);
+                goes_on(&mut stream, at_s + 2, &among(true)).await;
+            }
+        }
+        goes_on(&mut stream, at_s + 3, &among(true)).await;
+        at_s += 3;
+    }
+    assert!(tries >= 3, "{tries}");
+    let told = all_told(&stream, &model);
+    let refused = "not said: they are talking with each other";
+    assert_eq!(told.matches(refused).count(), 1, "{told}");
+    let waits = format!(
+        "{} There was none {tries} times in ",
+        FOR_ROOM_TOLD.trim_end()
+    );
+    let moment = model.asked().last().unwrap().words.clone();
+    assert!(moment.contains(&waits), "{moment}");
 }
 
 /// While the kept skill is just being tried once more it isn't asked about, and the world has the wish all the while. Said, it is no wish any more.
@@ -16901,6 +16937,7 @@ async fn it_asks_its_model_only_when_something_is_new() {
             who: false,
             anybody: true,
             others: true,
+            known: true,
             twice: false,
             near: false,
             at_us: 1,

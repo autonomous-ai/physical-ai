@@ -210,6 +210,7 @@ Given by then, and not in the branch yet:
 | 0.610 | `boot` in `world/missed`: a line that ended while `pai-world` was gone is a step for whoever judges it | Sounds |
 | 0.612 | `waits` and `said` in `mind/state`, `tells` in `mind/decision`: what the lamp would like to tell them, and that the talk has told it | Brain Loop |
 | 0.613 | `air.dusty_since_us` in `world/state`: since when it is dusty | Stage |
+| 0.614 | `self.condition`, `self.failed_since_us` and `self.light_for` in `world/state`: whether all of it works, and whom its light burns for | Quiet 2 |
 
 ## The action list
 

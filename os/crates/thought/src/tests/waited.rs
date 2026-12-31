@@ -1839,6 +1839,34 @@ async fn who_joins_has_come_before_the_event_says_so() {
     assert!(!told.contains("another person"), "{told}");
 }
 
+/// A part of the lamp fails with somebody there: a thought begins at once, and once. That it works again, or that the same one still doesn't, begins none; the next that fails does.
+#[tokio::test]
+async fn a_part_that_fails_begins_one_and_one_that_is_back_none() {
+    let (model, mut stream) = waits("the air; again in 6000").await;
+    let failed =
+        |since_us: u64| desk(json!({"self": {"condition": "failed", "failed_since_us": since_us}}));
+    let well = desk(json!({"self": {"condition": "well"}}));
+    for (at_s, view, thoughts) in [
+        (20, &well, 0),
+        (30, &failed(29_000_000), 1),
+        (40, &failed(29_000_000), 0),
+        (50, &well, 0),
+        (60, &failed(59_000_000), 1),
+        (70, &failed(69_000_000), 1),
+    ] {
+        let began = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 8),
+            view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(began, thoughts, "{at_s}");
+    }
+}
+
 /// They look at the lamp for a second while a thought about something else is under way, and away again: the next begins as that one ends, and is about it. Looked at by the one who was
 /// turned to it as that thought began, none does.
 #[tokio::test]
@@ -2031,6 +2059,7 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
         who,
         anybody: true,
         others: false,
+        known: false,
         twice: who,
         near: false,
         at_us: at_s * 1_000_000,
@@ -2124,6 +2153,7 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             who: true,
             anybody,
             others: false,
+            known: false,
             twice: false,
             near: false,
             at_us: 60_000_000,
@@ -2142,6 +2172,7 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             who: false,
             anybody: false,
             others: false,
+            known: false,
             twice: false,
             near: true,
             at_us: 60_000_000,
@@ -2160,6 +2191,7 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             who: true,
             anybody: true,
             others: true,
+            known: true,
             twice: true,
             near: false,
             at_us: 60_000_000,
