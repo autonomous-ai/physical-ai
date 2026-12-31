@@ -2430,7 +2430,9 @@ async fn alone_it_takes_in_what_has_gathered_before_any_of_it_is_let_go() {
         },
     )
     .await;
-    let asked = model.asked().split_off(before);
+    let mut asked = model.asked().split_off(before);
+    // The page takes the older of them later: that is no thought.
+    asked.retain(|ask| !ask.system.starts_with("You keep the lamp's page"));
     assert!(asked.len() < 12, "{}", asked.len());
     assert!(stream.take_news().contains_key("gathered"));
     let told = |what: &str| asked.iter().filter(|ask| ask.words.contains(what)).count();
