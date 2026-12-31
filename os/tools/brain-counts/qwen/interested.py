@@ -14,7 +14,9 @@ still begin, and what of its own would stay? By the lamp's own record; no model 
 **What stays of its own:** remarks (`talk`), moves (`look`, `body`, `act`, `skill`), and the rest (`light`, `note`, `search` ...), wished by the thoughts that still begin. *What a thought would have wished that has gathered it all instead nobody can say, so this is the least.*
 
 **Bars, set before any run (31 December, 15:55, 8249322697 on #13331):** at least 9 of 10 of the remarks that thoughts begun by a find or a place had made. The moves are told beside them: half of them come by a place, and an hour has 81 where 12 are wanted (Quiet, 8249313917).
-Under ten such remarks: no verdict."""
+Under ten such remarks: no verdict.
+
+**Run on 31 December: MISSED, 6 of 18 remarks at 13:30.** No thing was new to it in either hour, since one of 1,769 looks before always has the word: so "never seen here" can't be had from the looks' texts by the word."""
 import pathlib, re, sys  # noqa: E401
 
 import what_it_sees as sees
