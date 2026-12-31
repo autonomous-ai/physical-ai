@@ -86,6 +86,8 @@ pub struct Spot {
 
 struct View {
     at_us: u64,
+    /// When it last lay under a picture.
+    seen_us: u64,
     /// How the lamp stood, where the body has said so.
     pose: Option<Pose>,
     grey: Vec<f32>,
@@ -220,6 +222,9 @@ impl Room {
             });
         }
         let lies = self.holds_against_all(&view);
+        for one in &lies {
+            self.views[one.which].seen_us = at_us;
+        }
         let room = view.somebody.iter().filter(|is| !**is).count();
         if lies.is_empty() && (room as f32) < ROOM_SEEN * view.somebody.len() as f32 {
             self.before = Some(view.again());
@@ -349,8 +354,12 @@ impl Room {
             }
         }
         self.views.push(view);
-        if self.views.len() > KEEP {
-            self.views.remove(0);
+        // The one that hasn't lain under a picture for longest goes, and not the oldest: that may be the usual one.
+        if self.views.len() > KEEP
+            && let Some(least) =
+                (0..self.views.len()).min_by_key(|which| self.views[*which].seen_us)
+        {
+            self.views.remove(least);
         }
     }
 
@@ -497,6 +506,7 @@ impl Room {
             .collect();
         View {
             at_us,
+            seen_us: at_us,
             pose: None,
             grey,
             mean,
@@ -896,6 +906,7 @@ impl View {
     fn again(&self) -> Self {
         Self {
             at_us: self.at_us,
+            seen_us: self.seen_us,
             pose: self.pose,
             grey: self.grey.clone(),
             mean: self.mean.clone(),
