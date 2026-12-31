@@ -35152,3 +35152,93 @@ fn a_head_that_breathes_comes_to_rest_again_behind_a_move_of_its_arm() {
         );
     }
 }
+
+/// A light hand on a joint that rests while the head breathes and the arm sinks a little is told, as one on a lamp that holds still is, and the joint is not sent to and
+/// fro meanwhile: roll and base, to either side, at loads under what stops a joint at once (31 December, #13331).
+#[test]
+fn a_light_hand_on_a_joint_of_a_breathing_head_is_told_as_the_arm_sinks() {
+    for (servo, by, load) in [
+        (ROLL, -15.0, 150),
+        (ROLL, 25.0, 150),
+        (0, -15.0, 150),
+        (0, 25.0, 200),
+    ] {
+        for from in [50_000u64, 52_600] {
+            let (mut lamp, mut clock) = folded(Duration::from_secs(62));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            let at = [HOME[2], 2_650, 2_600, HOME[1] - 17, HOME[0]];
+            for (servo, at) in lamp.servos.iter_mut().zip(at) {
+                servo.position = f32::from(at);
+                servo.goal = at;
+            }
+            lamp.costs = Some((ROLL, 0.0, 0.0));
+            lamp.sticks = Some((30.0, 3.0));
+            let ms = Duration::from_millis;
+            let hand = (ms(from), ms(from + 6_000));
+            lamp.hand = Some((hand.0, hand.1, servo, f32::from(at[servo]) + by));
+            lamp.strains = vec![(hand.0, hand.1, servo, load)];
+            let limits = Limits {
+                rest_glance: true,
+                wake: true,
+                stand_roll: 170.0,
+                give_way: giving_way(GiveWay::Return).give_way,
+                ..Limits::folded_with(Tuning {
+                    reach: [150, 15, 1, 250],
+                    speed: 300,
+                    servo_speed: 1_000,
+                    servo_acceleration: 60,
+                })
+                .unwrap()
+            };
+            let (time, asked_at) = (clock.time.clone(), clock.time.clone());
+            let mut seen = Vec::new();
+            let report = run_alive(
+                &mut lamp,
+                &mut clock,
+                limits,
+                Some(HOME),
+                Some(standing(100, 80)),
+                None,
+                move || Some((Mood::Resting, 60)),
+                move || {
+                    let at = asked_at.get().as_secs_f32();
+                    let up = 0.5 - 0.5 * (at * std::f32::consts::TAU / 5.2).cos();
+                    Asked {
+                        still: false,
+                        paused: false,
+                        stand_share: (at > 20.0).then_some(0.8),
+                        expression: Some([-19.0 * up, 0.0, 0.0]),
+                        ..Asked::PAUSED
+                    }
+                },
+                |glimpse| {
+                    if time.get() > ms(40_000) {
+                        let joint = if servo == ROLL { 1 } else { 2 };
+                        seen.push((
+                            time.get(),
+                            glimpse.hand,
+                            glimpse.goals[joint],
+                            glimpse.positions[joint],
+                        ));
+                    }
+                },
+            );
+            let case = format!("servo {servo}, {by} counts at load {load}, from {from} ms");
+            assert_eq!(report.stop, Stop::Cancelled, "{case}: {report:?}");
+            let pushed = seen
+                .iter()
+                .filter(|step| step.0 < hand.0 && step.2.abs_diff(step.3) > STALL_SLACK)
+                .count();
+            assert_eq!(pushed, 0, "{case}: pushed at before any hand");
+            let told = seen
+                .iter()
+                .find(|step| step.0 >= hand.0 && step.1)
+                .map(|step| step.0 - hand.0);
+            assert!(
+                told.is_some_and(|after| after <= ms(2_000)),
+                "{case}: told after {told:?}"
+            );
+        }
+    }
+}
