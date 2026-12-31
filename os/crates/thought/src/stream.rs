@@ -8032,9 +8032,10 @@ impl Stream {
             let cause = if changed || self.pending || self.stirred && due {
                 Some((Cause::Change, "event"))
             } else {
-                let clock = due && !self.awaits_a_start(view) && !self.rests(view, now_us);
+                let starts = self.awaits_a_start(view) && !self.danger_waits;
+                let clock = due && !starts && !self.rests(view, now_us);
                 let new = clock.then(|| self.what_is_new(view, now_us)).flatten();
-                let waits = new.is_some() && self.waits_to_see(view, now_us);
+                let waits = new.is_some_and(|new| self.waits_to_see(new, view, now_us));
                 if waits && self.held.is_none() {
                     self.held = Some(now_us);
                     self.turning.is_waited_for();
@@ -8068,7 +8069,13 @@ impl Stream {
 
     /// Whether a thought, for which something is new, waits until a picture shows where its head turned to by its own wish. Not while somebody needs it now or
     /// something new is there to weigh, nor where no picture can be had: then it thinks on with what it has.
-    fn waits_to_see(&self, view: &View, now_us: u64) -> bool {
+    ///
+    /// Nor where its head could show it nothing more: a danger has been seen, by a look of its own, and a hand has been felt. A tree burnt, and the thought of it waited 15 s for the lamp's own look round to
+    /// end (the PM on #13270, 31 December).
+    fn waits_to_see(&self, new: &str, view: &View, now_us: u64) -> bool {
+        if self.danger_waits || new == "touch" {
+            return false;
+        }
         let pictures = self.sees()
             && self.look_failed_us.is_none()
             && self.wants_picture(now_us)
