@@ -3678,11 +3678,14 @@ def restarts_test():
                    "thought.jsonl": "\n".join([ask(20.0, line), ask(90.0, gap + ("a quiet desk" if forgets else line))]) + "\n",
                    "model.jsonl": ask(100.5, (line + " " if talk_knows else "") + "What did I tell you about Friday?") + "\n"}
         return r.run("made-world-gap", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.jsonl", "--asked", "{dir}/model.jsonl")
-    def world_anew(lost=False, twice=False, left=False, forgotten=False, lives=2, how="behind a forget", forgot_at=43.5, stays=False):
+    def world_anew(lost=False, twice=False, left=False, forgotten=False, lives=2, how="behind a forget", forgot_at=43.5, stays=False, act_at=None, act_known=True):
         r, lines = Recording(), ((26, "did you lock the bicycle"), (42, "have you fed the cat"), (60, "can you pass me the stapler"))
         for at in range(1, 100):
             if not 42 < at < 45 or lives == 1:
                 told_us = [{"n": 1, "kind": "said", "at_us": int(85.0 * S), "ref": "d-1-s1", "said": {"text": "That it is Ana's birthday.", "by": "lamp"}}] if at > 85 else []
+                if act_at and act_known and at > act_at:
+                    went = {"who": "light", "what": "light.blue", "outcome": "did"}
+                    told_us = [{"n": 0, "kind": "outcome", "at_us": int(act_at * S), "ref": "light-1", "went": went}, *told_us]
                 steps = {"steps": {"lines": [{"line": "l", "words": "did you lock the bicycle"}]}} if 26 <= at <= 30 or stays and at > 60 else {}
                 r.add(float(at), "world/state", {"signals": steps, "happened": {"n": len(told_us), "entries": told_us}}, source="lamp_world")
                 r.rows[-1]["header"]["boot"] = "first" if at < 44 or lives == 1 else "second"
@@ -3690,6 +3693,8 @@ def restarts_test():
             r.add(float(at), "voice/heard", {"text": words, "finished": True})
         r.add(85.0, "voice/line", {"ask": "d-1-s1", "by": "lamp", "text": "That it is Ana's birthday."})
         r.add(3.0, "world/events", {"n": 1, "kind": "arrived"}, source="world")
+        if act_at:
+            r.outcome(act_at, "light-1", "line", who="light", what="light.blue")
         r.add(forgot_at, "memory/forgot_one", {}, source="memory")
         r.add(30.0, "voice/heard", {"text": "Hey Lamp, forget about the bicycle.", "finished": True})
         def ask(at, *rows):
@@ -3697,10 +3702,10 @@ def restarts_test():
             return json.dumps({"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": "answer with: action selection"}, {"role": "user", "content": new}]}})
         heard = lambda ago, words: f'{ago} s ago: {{"line":"l","words":"{words}"}}'
         cat = [] if lost else [heard(3, "have you fed the cat")]
-        thoughts = [ask(35.0, "1 s ago: sudden_sound"), ask(46.0, *cat), ask(72.0, heard(12, "can you pass me the stapler"), "2 s ago: sudden_sound", *(["1 s ago: left"] if left else []))]
+        thoughts = [ask(35.0, *([heard(9, "did you lock the bicycle")] if act_at else []), "1 s ago: sudden_sound"), ask(46.0, *cat), ask(72.0, heard(12, "can you pass me the stapler"), "2 s ago: sudden_sound", *(["1 s ago: left"] if left else []))]
         thoughts += [ask(80.0, *([heard(38, "have you fed the cat")] if twice else ["1 s ago: near (scene0)"]), *([heard(54, "did you lock the bicycle")] if forgotten else []))]
         r.files = {"cases.json": json.dumps({"cases": [{"how": how, "gone_s": 42.3, "times": 1, "lines": [{"at_s": at, "words": words} for at, words in lines], "knocks": [34, 70],
-                                                         "forgotten": "lock the bicycle", "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]}),
+                                                         "forgotten": None if act_at else "lock the bicycle", "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]}),
                    "thought.jsonl": "\n".join(thoughts) + "\n",
                    "model.jsonl": json.dumps({"scene_us": int(84.5 * S), "body": {"messages": [{"role": "user", "content": "it is Ana's birthday on Friday. what did I tell you about Friday?"}]}}) + "\n"}
         return r.run("made-world-anew", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.jsonl", "--asked", "{dir}/model.jsonl")
@@ -3709,6 +3714,9 @@ def restarts_test():
     expect("made-world-anew: a line told twice as new fails", world_anew(twice=True), 1, "cat: stands as new in 2 thoughts")
     expect("made-world-anew: its silence taken for an empty room fails", world_anew(left=True), 1, "FAIL still-there")
     expect("made-world-anew: what was forgotten comes back fails", world_anew(forgotten=True), 1, "FAIL stays-forgotten")
+    expect("made-world-anew: an act that ends in its gap passes", world_anew(how="an act meanwhile", act_at=43.5), 0, "PASS meanwhile")
+    expect("made-world-anew: an act in its gap that the world lacks fails", world_anew(how="an act meanwhile", act_at=43.5, act_known=False), 1, "FAIL happened-once")
+    expect("made-world-anew: an act that ended before it shows nothing, fails", world_anew(how="an act meanwhile", act_at=40.5), 1, "FAIL meanwhile")
     expect("made-world-anew: a forget in its gap passes", world_anew(how="a forget meanwhile"), 0, "PASS meanwhile")
     expect("made-world-anew: a forget that wasn't in its gap shows nothing, fails", world_anew(how="a forget meanwhile", forgot_at=50.5), 1, "FAIL meanwhile")
     expect("made-world-anew: the world itself has it again fails", world_anew(stays=True), 1, "FAIL gone-from-the-world")

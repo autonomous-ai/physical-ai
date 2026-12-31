@@ -7122,7 +7122,7 @@ def scene_made_world_anew(messages, report, args, requests):
     report.check(begun == times + 1, "begun-anew", f"the world had {begun} life/lives, {times + 1} wanted")
     if "meanwhile" in case["how"]:
         # `pai-world` back half a second sooner one day, and the play would be green and show nothing (Sounds on #13331).
-        its = [m.at_us for topic in ("memory/forgot_one", "memory/forgot") for m in on(messages, topic)] if case["forgotten"] else [said[case["lines"][1]["words"]].at_us]
+        its = [m.at_us for topic in ("memory/forgot_one", "memory/forgot") for m in on(messages, topic)] if case["forgotten"] else [m.at_us for m in on(messages, act_ends.ENDS) if m.payload.get("who") == "light"] if "an act" in case["how"] else [said[case["lines"][1]["words"]].at_us]
         times = [m.at_us for m in worlds]
         silent = [(a, b) for a, b in zip(times, times[1:]) if b - a > 1_200_000]
         inside = [at for at in its if any(a < at < b for a, b in silent)]
