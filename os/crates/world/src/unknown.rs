@@ -28,9 +28,11 @@ impl World {
         let faces = live(Faces::TOPIC, SEEN_US);
         let familiar = live(HumanFamiliar::TOPIC, SEEN_US);
         let voice = live(VoiceState::TOPIC, VOICE_STATE_US);
+        // Said ten times a second. One that hangs is there and says it no more.
+        let hears = live(HearingHeard::TOPIC, crate::signals::us(HearingHeard::LASTS));
         // The ears say that they listen, and the hearing that would tell of a line is there.
         let hearing = !silent(SoundClasses::TOPIC)
-            && !silent(HearingHeard::TOPIC)
+            && hears
             && (self.grown.ears.at(now_us)).is_some_and(|ears| ears.cannot.is_none());
         let state = &view.state;
         let no_words = state.lamp_last_spoke_ms_ago.is_none() && !voice;
@@ -55,7 +57,7 @@ impl World {
             ("lamp_last_spoke_kind", no_words),
             (
                 "conversation_open",
-                !state.conversation_open && (!voice || silent(HearingHeard::TOPIC)),
+                !state.conversation_open && (!voice || !hears),
             ),
             ("window_left_ms", state.window_left_ms == 0 && !voice),
             // Said when it changes: the old number stands on once its writer is gone.
