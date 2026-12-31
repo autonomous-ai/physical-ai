@@ -2581,6 +2581,11 @@ impl World {
         self.grown.happened.tells(kind, of)
     }
 
+    /// Whether the list has just this find of a look.
+    pub(crate) fn tells_find(&self, found: &pai_msgs::LookFound) -> bool {
+        self.grown.happened.tells_find(found)
+    }
+
     /// Whether the line `of` stands in the list with just these words.
     pub(crate) fn tells_line(&self, of: &str, words: Option<&str>) -> bool {
         self.grown.happened.tells_line(of, words)

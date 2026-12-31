@@ -232,6 +232,7 @@ impl List {
                     to_the_lamp: told.to_the_lamp,
                     call: told.call,
                     early: heard.early,
+                    became: heard.became.clone(),
                 });
             } else if let Some(called) = told.judged
                 && let Some(line) = self.lines.iter_mut().find(|line| line.id == *id)
@@ -253,6 +254,12 @@ impl List {
     pub(crate) fn tells(&self, kind: WorldEventKind, of: &str) -> bool {
         (self.entries.iter().chain(&self.new))
             .any(|told| told.kind == kind && told.r#ref.as_deref() == Some(of))
+    }
+
+    /// Whether this find stands there: one picture shows one.
+    pub(crate) fn tells_find(&self, found: &LookFound) -> bool {
+        (self.entries.iter().chain(&self.new))
+            .any(|told| told.at_us == found.at_us && told.found.as_ref() == Some(&found.find))
     }
 
     /// Whether the line `of` stands there with just these words.

@@ -895,6 +895,12 @@ fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
                 world.line(&serde_json::from_value(body)?, at);
             }
         }
+        LookFound::TOPIC => {
+            let found: LookFound = serde_json::from_value(body)?;
+            if found.check().is_ok() && !world.tells_find(&found) {
+                world.found(found);
+            }
+        }
         CallVerdict::TOPIC => {
             let verdict: CallVerdict = serde_json::from_value(body)?;
             if verdict.check().is_ok() {

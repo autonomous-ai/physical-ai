@@ -10,8 +10,9 @@ use pai_msgs::JointState;
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, ActStatus, Actor, HearingLine, LookAt, LookFound,
-    MemoryPages, MindDecision, Online, ReadAgain, RobotOutcome, SetupCharacter, SkillsChanged,
-    TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    MemoryPages, MindDecision, Missed, Online, ReadAgain, RobotOutcome, SetupCharacter,
+    SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Untaken, Went, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::face::Faces;
@@ -849,15 +850,6 @@ impl Lines {
     }
 }
 
-/// The newest kept value on `topic`, while it hasn't run out.
-fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
-    bus.latest(topic)
-        .ok()
-        .flatten()
-        .filter(|message| !message.expired)
-        .and_then(|message| message.json().ok())
-}
-
 type ReadingPages = (
     Option<pai_thought::day::PagesMark>,
     tokio::task::JoinHandle<pai_thought::day::Day>,
@@ -922,9 +914,11 @@ fn on_a_call(bus: &Bus) -> bool {
     })
 }
 
-/// The view from the newest world state and the online word.
-fn view(bus: &Bus, known: &mut Known) -> View {
-    let world = fresh_latest(bus, WorldState::TOPIC);
+/// The view from the newest world state and the online word. `made` is which `pai-world` said that state, and when.
+fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View {
+    let world = (bus.latest(WorldState::TOPIC).ok().flatten()).filter(|world| !world.expired);
+    *made = (world.as_ref()).map(|world| (world.header.boot.clone(), world.header.at_us));
+    let world = world.and_then(|world| world.json().ok());
     let online = bus
         .latest(Online::TOPIC)
         .ok()
@@ -1244,12 +1238,18 @@ fn run(args: Args) -> Result<(), String> {
     let mut finds = bus
         .publisher_declared(LookFound::TOPIC, &LookFound::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", LookFound::TOPIC))?;
+    // And once more to a `pai-world` that was gone as one was said (contract 0.606).
+    let mut once_more = bus
+        .publisher_declared(Missed::TOPIC, &Missed::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", Missed::TOPIC))?;
+    let (mut untaken, mut made) = (Untaken::default(), None);
     // Where each of them looked, for the room (contract 0.601).
     let mut looks_at = bus
         .publisher_declared(LookAt::TOPIC, &LookAt::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", LookAt::TOPIC))?;
     if args.clock.is_some() {
         finds.stamp_monotonic_clock();
+        once_more.stamp_monotonic_clock();
         looks_at.stamp_monotonic_clock();
         out.stamp_monotonic_clock();
         back.stamp_monotonic_clock();
@@ -1660,7 +1660,17 @@ fn run(args: Args) -> Result<(), String> {
                     day_told.as_deref(),
                 ));
             }
-            let mut view = view(&bus, &mut known);
+            let was_made = made.clone();
+            let mut view = view(&bus, &mut known, &mut made);
+            // A `pai-world` that has begun anew is told what it can't have heard of its looks' finds (contract 0.606).
+            if let Some((boot, made_us)) = made.as_ref().filter(|_| made != was_made) {
+                let forgot_us = || view.world["happened"]["forgot_us"].as_u64();
+                for find in untaken.world(boot, *made_us, forgot_us) {
+                    if let Err(error) = once_more.publish_json(bus.now().monotonic_us, &find) {
+                        eprintln!("pai-thought: {} not said: {error}", Missed::TOPIC);
+                    }
+                }
+            }
             for (at_us, told) in from_world.takes(&view.world, now, memory_forgot_us) {
                 match told {
                     FromList::Line(line) => {
@@ -1820,6 +1830,13 @@ fn run(args: Args) -> Result<(), String> {
                                 stream.has_found(new.at_us);
                                 if let Err(error) = finds.publish_json(now, &found) {
                                     eprintln!("pai-thought: {} not said: {error}", LookFound::TOPIC);
+                                }
+                                // By its picture's time, by which the world has it. It is held until the world has read it, and that is counted from now.
+                                let find = serde_json::to_value(&found).unwrap_or_default();
+                                if let Some(find) = untaken.said(LookFound::TOPIC, now, find)
+                                    && let Err(error) = once_more.publish_json(now, &find)
+                                {
+                                    eprintln!("pai-thought: {} not said: {error}", Missed::TOPIC);
                                 }
                             }
                         }

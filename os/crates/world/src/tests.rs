@@ -4,7 +4,7 @@
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
-use pai_msgs::{Face, FamiliarLevel, GateSenses, HearingTurn, Room, TalkState};
+use pai_msgs::{Face, FamiliarLevel, GateSenses, HearingTurn, LookFound, Room, TalkState};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -1384,6 +1384,11 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
             serde_json::to_value(ActProgress::of(&end).unwrap()),
         ),
     ];
+    let find = serde_json::json!({"at_us": T0 + S / 2, "since_us": T0, "what": "gone, the red cup", "thing": true});
+    let said = said
+        .into_iter()
+        .chain([(LookFound::TOPIC, T0 + 4 * S, Ok(find))])
+        .collect::<Vec<_>>();
     let mut world = World::new();
     let clock = Clock {
         now_us: T0 + 9 * S,
@@ -1413,6 +1418,7 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
             })
             .collect();
         let wanted = [
+            (Kind::Found, "", T0 + S / 2),
             (Kind::Heard, "l-7", T0 + S),
             (Kind::Said, "a-1", T0 + 2 * S),
             (Kind::Outcome, "s-1", T0 + 3 * S),
@@ -1422,7 +1428,7 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
             .copied()
             .collect();
         assert_eq!(heard, wanted, "told again: {again}");
-        let words = list.entries[0].heard.as_ref().unwrap().words.as_deref();
+        let words = list.entries[1].heard.as_ref().unwrap().words.as_deref();
         assert_eq!(words, Some("what time is it now"), "the better ones");
     }
 }
