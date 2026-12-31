@@ -12727,33 +12727,6 @@ async fn it_gives_way_to_a_second_question_as_well() {
     assert_eq!(asked[0].id, "1-0-again-2");
 }
 
-/// They talk on at the desk, a sentence every three seconds: what gave way to one comes back in the next breath they take, once. Then it waits until they have
-/// rested, as what found no room does, and isn't asked for in each breath, each time with its voice's own small questions (the PM on #13331, 31 December).
-#[tokio::test]
-async fn what_gives_way_in_each_breath_waits_until_they_rest() {
-    let (_, stream) = gave_way(RECORD).await;
-    let mut stream = stream.only_for_what_it_waits_for();
-    let mut asked = Vec::new();
-    let mut said = Fresh::default();
-    for at_s in 4..64 {
-        // Two seconds of talk, one of none.
-        let view = among(at_s % 3 != 0);
-        let out = stream.poll(at_s * 1_000_000, &view, std::mem::take(&mut said));
-        for out in out {
-            if let Out::Say(act) = out {
-                said = spoke_first(&act.id);
-                asked.push(act.id);
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    assert_eq!(asked, ["1-0-again-1"]);
-    // They stop: it comes once they have rested.
-    let after = goes_on(&mut stream, 90, &among(false)).await;
-    assert_eq!(after.len(), 1, "{after:?}");
-    assert_eq!(after[0].id, "1-0-again-2");
-}
-
 /// Stopped, muted, everybody gone, or another remark of its own said since: it is let go, and it is told why.
 #[tokio::test]
 async fn what_gave_way_is_let_go_as_they_stop_it() {

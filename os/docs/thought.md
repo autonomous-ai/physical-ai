@@ -320,8 +320,7 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   for longer than it was whenever there was held to be no room: whoever wasn't through after 14 s of quiet isn't after a shorter one. That is the quiet it was *asked* in, also where somebody speaks as the "no" comes (`Stream::no_room_in`).
   **Where a thought is asked only for what it waits for** (`Stream::only_for_what_it_waits_for`) it waits for no step, and for this instead (`Stream::is_there_room`): nobody has said a word for 10 s (`OTHERS_REST_US`,
   others have stopped talking), and refused in that silence it's asked again after twice as long (10, 22, 46 s): whoever listens on the phone is silent for minutes, and whoever has said their last word is too. Not in a gap between two sentences: there `pai-mind` was asked ten times in a minute. And not for longer than the last silence: behind a call in which they had listened
-  for a minute it waited for one as long. What gave way to a question of theirs comes behind the answer, without that wait. Does it give way a second time, they talk on, and it waits like all that found no room:
-  else it was asked for in each breath they took, some 500 times in half an hour with people at the desk (#13331, 31 December).
+  for a minute it waited for one as long. What gave way to a question of theirs comes behind the answer, without that wait.
   Only the gist is kept. With the time it was chosen the mind weighs it by what is so then, finds the words then, and leaves it unsaid
   if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
 - **It is let go** when a person stopped or muted the lamp or told it to wait, when it made another remark of its own, when they went, or when somebody
