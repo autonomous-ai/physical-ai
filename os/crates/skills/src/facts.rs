@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 /// Each fact that is held beside its source, by the name it has in the journal.
-pub const VOICE: &str = "the voice";
 pub const FACES: &str = "the faces, for reading aloud";
 pub const WAKES: &str = "a wake-up call is due";
 pub const DESK: &str = "the desk, in a rest";
@@ -23,7 +22,6 @@ pub const VOICE_AT_REST: &str = "the voice, in a rest";
 // A line each, so that one can go without the others.
 #[rustfmt::skip]
 const ALL: &[&str] = &[
-    VOICE,
     FACES,
     WAKES,
     DESK,
