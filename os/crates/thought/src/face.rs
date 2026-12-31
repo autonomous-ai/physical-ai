@@ -420,7 +420,7 @@ mod tests {
         assert!(
             model.asked()[0]
                 .system
-                .contains("What would a friend at this desk notice")
+                .contains("What would a friend here notice")
         );
         // Nobody is here, and whoever comes smiles: that is new again.
         assert!(faces.notices("smiles at you", false, 1).is_some());
