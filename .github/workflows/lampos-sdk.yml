@@ -1,12 +1,12 @@
 name: Script helper and simulator checks
 
 on:
-  # By hand, once for each named head of Brain v3 (its pull requests don't run this, see below): gh workflow run lampos-sdk.yml --ref BRANCH
+  # By hand, once for each named head of Brain v3 (a pull request runs this only where its paths change): gh workflow run lampos-sdk.yml --ref BRANCH
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
-    branches: [lamp-voice, main]
+    # Brain v3's pull requests too until it is main (5 January): quick, and red for the first time on #13336.
+    branches: [lamp-voice, main, first/brain-v3]
     paths:
       - 'os/tools/conversation-scorer/**'
       - 'os/crates/sim/src/audio.mjs'
