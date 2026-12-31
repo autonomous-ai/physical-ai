@@ -18,6 +18,7 @@ on:
       - 'os/tools/no-orphans/**'
       - 'os/tools/program-pages/**'
       - 'os/docs/inputs.md'
+      - 'os/docs/world-fields.md'
       - 'skills/*/skill.toml'
       - 'sdk/python/src/pai/catalog.json'
       - 'sdk/js/src/catalog.json'
@@ -33,6 +34,7 @@ on:
       - 'os/tools/no-orphans/**'
       - 'os/tools/program-pages/**'
       - 'os/docs/inputs.md'
+      - 'os/docs/world-fields.md'
       - 'skills/*/skill.toml'
       - 'sdk/python/src/pai/catalog.json'
       - 'sdk/js/src/catalog.json'
@@ -69,6 +71,7 @@ jobs:
           python3 -B -I os/tools/no-orphans/orphans-test.py
           python3 -B -I os/tools/no-orphans/writers-test.py
           python3 -B -I os/tools/program-pages/inputs-test.py
+          python3 -B -I os/tools/program-pages/world-fields-test.py
       - name: every offered topic and released field has a writer
         run: python3 -B os/tools/no-orphans/writers.py
       - name: the report
@@ -77,6 +80,8 @@ jobs:
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: every program takes what is so from world/state (os/docs/inputs.md)
         run: python3 -B -I os/tools/program-pages/inputs.py --check --scan "$RUNNER_TEMP/head.json"
+      - name: every field of world/state has its words and its source (os/docs/world-fields.md)
+        run: python3 -B -I os/tools/program-pages/world_fields.py --check --scan "$RUNNER_TEMP/head.json"
       - name: the change against its base
         if: github.event_name == 'pull_request'
         env:
