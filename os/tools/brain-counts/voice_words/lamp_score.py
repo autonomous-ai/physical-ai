@@ -2,9 +2,13 @@
 from collections import Counter, defaultdict
 import argparse
 import base64
-import gzip
+import importlib.util
 import json
 from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("voice", Path(__file__).resolve().parent.parent / "voice_among_people" / "voice_among_people.py")
+voice = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(voice)
 
 KINDS = {"short": "short", "long": "long", "times": "names/numbers",
          "numbers": "names/numbers", "names": "names/numbers",
@@ -88,7 +92,7 @@ def recover_playback(rows, path):
     if not wanted:
         return
     spans = []
-    with (gzip.open if path.suffix == ".gz" else open)(path, "rt", encoding="utf-8") as source:
+    with voice.opened(path) as source:
         for line in source:
             record = json.loads(line)
             topic = record["header"]["topic"] if "header" in record else record["t"]
@@ -177,6 +181,6 @@ def report(folder, bus=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
-    p.add_argument("--bus", type=Path, help="same run's bus JSONL or JSONL.gz for missing playback")
+    p.add_argument("--bus", type=Path, help="same run's bus JSONL, plain, .gz or .xz, for missing playback")
     args = p.parse_args()
     report(args.folder, args.bus)

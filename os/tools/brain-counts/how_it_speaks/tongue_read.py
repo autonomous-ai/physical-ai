@@ -22,7 +22,6 @@ This does not check timing or judge expression.
 """
 import argparse
 import base64
-import gzip
 import importlib.util
 import io
 import json
@@ -84,8 +83,29 @@ def answered(name, text):
     return True
 
 
+spec = importlib.util.spec_from_file_location("voice", HERE.parent / "voice_among_people" / "voice_among_people.py")
+voice = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(voice)
+
+
+def recorded(run):
+    """The records in `run`, plain, `.gz` or `.xz`. The same one there in two of these is one record."""
+    found = {}
+    for path in sorted(run.rglob("*.jsonl*")):
+        name = path.name.removesuffix(".gz").removesuffix(".xz")
+        if name.endswith(".jsonl"):
+            found.setdefault(path.with_name(name), path)
+    return list(found.values())
+
+
+def played(run):
+    """The list that was played, however it's packed."""
+    plain = run / "cases.jsonl"
+    return list(lines(next((path for path in (plain, *(plain.with_name(plain.name + end) for end in (".gz", ".xz"))) if path.exists()), plain)))
+
+
 def lines(path):
-    with (gzip.open if path.suffix == ".gz" else open)(path, "rt", encoding="utf-8") as f:
+    with voice.opened(path) as f:
         for line in f:
             if line.strip():
                 yield json.loads(line)
@@ -94,15 +114,10 @@ def lines(path):
 def windows(run):
     # Use the same grouping as by_kind. A reminder spoken by the lamp on its
     # own is not an answer. Do not read speech text into the grouping.
-    path = HERE.parent / "voice_among_people" / "voice_among_people.py"
-    spec = importlib.util.spec_from_file_location("voice", path)
-    voice = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(voice)
     voice.TOPICS = ("act/progress", "speaker/played", "mind/decision")
     says, *_, by_topic = voice.read(voice.rows(str(run)))
     answers = [s for s in says if s["kind"] == "an answer"]
-    cases = run / "cases.jsonl"
-    trials = list(lines(cases if cases.exists() else run / "cases.jsonl.gz"))
+    trials = played(run)
     if [x["id"] for x in trials] != IDS or len(answers) != len(IDS):
         raise ValueError("Need ten ordered trials and ten answers")
     starts = {b["id"]: at for at, b in by_topic["act/progress"]
@@ -236,8 +251,7 @@ def main():
         clips = [clip(args.clips / (i+".wav")) for i in IDS]
     else:
         spans = windows(args.run)
-        paths = [args.mic] if args.mic else [p for p in args.run.rglob("*.jsonl*")
-                                             if p.name.endswith((".jsonl", ".jsonl.gz"))]
+        paths = [args.mic] if args.mic else recorded(args.run)
         sound = sorted(b for path in paths for b in blocks(path))
         clips = [extract(sound, w) for w in spans]
     judge(clips, args.cli, args.model)

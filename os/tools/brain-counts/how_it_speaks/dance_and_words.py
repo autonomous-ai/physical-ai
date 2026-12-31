@@ -121,8 +121,7 @@ def main():
     run = args.run
     if args.rehearse:
         return rehearse(list(V.rows(str(run))))
-    path = run / "cases.jsonl"
-    trials = list(R.lines(path if path.exists() else run / "cases.jsonl.gz"))
+    trials = R.played(run)
     if [trial["id"] for trial in trials] != IDS:
         raise SystemExit("The list isn't the one that is asked for.")
     found = list(judged(list(V.rows(str(run))), trials))

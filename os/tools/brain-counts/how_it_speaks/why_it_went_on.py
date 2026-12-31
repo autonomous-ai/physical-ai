@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`enough10`: they said that it's enough, and it told on. Who let that pass?
 
-    python3 -B -I why_it_went_on.py FOLDER          FOLDER: the played list, cases.jsonl or .gz, and the lamp's own topics beside it, as voice_among_people.py reads them:
+    python3 -B -I why_it_went_on.py FOLDER          FOLDER: the played list, cases.jsonl, .gz or .xz, and the lamp's own topics beside it, as voice_among_people.py reads them:
                                                     hearing/turn, hearing/line, call/verdict, mind/decision, act/progress, speaker/played
 
 Every line that the ear had open from the first of their words on until two seconds behind the last, in one case, and what became of it. The first of these that fits is the reason:

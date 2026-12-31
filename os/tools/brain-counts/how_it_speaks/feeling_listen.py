@@ -26,7 +26,7 @@ FEELS = ("glad", "gentle", "amused", "calm")
 
 def cut(run, folder, mic=None):
     spans = R.windows(run)
-    paths = [mic] if mic else [path for path in run.rglob("*.jsonl*") if path.name.endswith((".jsonl", ".jsonl.gz"))]
+    paths = [mic] if mic else R.recorded(run)
     sound = sorted(block for path in paths for block in R.blocks(path))
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     made = 0

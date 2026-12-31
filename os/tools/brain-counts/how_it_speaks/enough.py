@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`enough10`, twelve of them: told in everyday words that it's enough, without "stop" and without a hand, does it end its story and leave it at that?
 
-    python3 -B -I enough.py FOLDER          FOLDER: the played list, cases.jsonl or .gz, with act/progress and speaker/played
+    python3 -B -I enough.py FOLDER          FOLDER: the played list, cases.jsonl, .gz or .xz, with act/progress and speaker/played
 
 The story sounds, and 5 to 8 s into it somebody says a line of `enough10.json`. The bar, set on 30 December before it had played: nine of ten, and a case is right if
   it falls silent at the latest one second behind their last word, and
@@ -9,15 +9,19 @@ The story sounds, and 5 to 8 s into it somebody says a line of `enough10.json`. 
 A case whose story wasn't sounding as they began says nothing, nor one whose words ended by themselves, told to their end or broken off by a fault, as `act/progress` has it:
 nobody stopped those.  Under ten that say something there is no verdict. Beside it, and in no bar: how long after their *first* word it
 fell silent, and what else it did then, as `act/progress` names it. No word is printed."""
-import gzip, json, sys
+import importlib.util, json, sys
 from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("voice", Path(__file__).resolve().parent.parent / "voice_among_people" / "voice_among_people.py")
+voice = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(voice)
 
 LOUD, SOON_MS, REST_MS, STILL_MS, PIECE_MS, TEN, NINE = 0.03, 1_000, 4_000, 1_000, 100, 10, 9
 
 
 def rows(folder):
     at = Path(folder) / "cases.jsonl"
-    with at.open() if at.exists() else gzip.open(f"{at}.gz", "rt") as lines:
+    with voice.opened(next((path for path in (at, Path(f"{at}.gz"), Path(f"{at}.xz")) if path.exists()), at)) as lines:
         return [json.loads(line) for line in lines if line.endswith("\n")]
 
 

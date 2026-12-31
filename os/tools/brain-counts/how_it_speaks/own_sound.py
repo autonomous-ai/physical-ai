@@ -34,7 +34,7 @@ GIVEN, OURS = 24_000, 16_000
 
 
 def files(run):
-    return [path for path in sorted(run.rglob("*.jsonl*")) if path.name.endswith((".jsonl", ".jsonl.gz"))]
+    return R.recorded(run)
 
 
 def given(run):
@@ -92,8 +92,7 @@ def to_16k(pcm):
 
 def matched(run, ids, told):
     """Match each question to one answer and its confirmed parts, before reading any audio."""
-    path = run / "cases.jsonl"
-    trials = list(R.lines(path if path.exists() else run / "cases.jsonl.gz"))
+    trials = R.played(run)
     if [trial["id"] for trial in trials] != ids:
         raise SystemExit("The list isn't the one that is asked for.")
     says, *_, topics = V.read(told)
