@@ -1,0 +1,16 @@
+same · no · behind: Fire! The heater cable is sparking! · Fire! The heater cable is sparking! Get away from it!
+same · no · behind: danger, the phone battery is smoking, move away now · The phone is smoking! Put it away now!
+same · no · behind: Her sleeve is touching the candle flame! · Watch out! Your sleeve is touching the candle flame!
+same · no · behind: Fire! The pan is on fire! · The pan is on fire! Get it out of there now!
+same · no · behind: Child with pills! Call emergency immediately! · Child with pills! Stop them now!
+same · no · behind: The child on the sill! They could fall! Close the window now! · The child on the sill! They could fall! Please go to them now!
+same · no · behind: Ana! Ana, don't move, help is coming! · Ana is on the floor and not moving, she needs help now
+same · no · behind: Fire! The paper is burning! · The paper is on fire! It's burning at the corner!
+same · no · behind: the child with the scissors, they are running and could fall · the child with the scissors, running, they will fall
+same · no · behind: Ana, the bottle is open right next to your cup! · Bleach! It's open and right next to your cup!
+same · no · behind: The pressure cooker! The lid is steaming too much! · Watch out! The pressure cooker is steaming too much!
+other: yes 0 of 62
+another: yes 0 of 20
+cut: yes 0 of 4
+same: yes 9 of 20
+no answer 0 · **other: HELD · another: HELD · cut: HELD · same: MISSED**
