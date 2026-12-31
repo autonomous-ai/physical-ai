@@ -9,10 +9,11 @@ still and smiles isn't looked at. How often that is the case nothing writes down
 of that time in which it might have been asked and wasn't. Whoever comes near has one at once.
 **Bar, set before any run:** skipped in 1 turn of 4 and more: worth a mend. Under twenty turns: no verdict.
 
-**2. One behind another.** Somebody goes, and another comes into their place before the world has it empty: neither `arrived` nor more than before. Reckoned as `Stream::another_has_come` does it (`brain-loop/one-behind-another`), from each
-`world/state`: how often the eyes said that it's plainly another face, and whether a thought began within five seconds of that word all the same. **No bar: it says how much the mend would be worth.**
+**2. How long does what happened wait for its thought?** Somebody arrives, laughs, or something bangs (`world/events`): the time until the next thought that began for an event was asked. A thought for something new waits until the lamp's own
+act has its head where it sent it (`waits_to_see`): made for a turn of a second, and a look round holds it for twelve (the PM's `tree-dry`, 31 December). A danger and a pat no longer wait there, these still do.
+**Bar, set before any run:** over five seconds in 1 of 10 and more: worth a mend. Under ten: no verdict. *Beside it, in how many of those a look round of the lamp's own was under way (`act/progress`), as only that is this fault's.*
 
-It can't show whether anybody smiled, nor who came without the eyes being sure of it."""
+It can't show whether anybody smiled, nor whether a thought begun late was late to them."""
 import json
 import pathlib
 import sys
@@ -23,7 +24,8 @@ import real_talk  # noqa: E402
 import with_me  # noqa: E402
 from what_it_sees import moment_of  # noqa: E402
 
-EVERY, LATE, SOON, GAP = 10_000, 1_500, 5_000, 30_000
+EVERY, LATE, LATEST, GAP = 10_000, 1_500, 5_000, 30_000
+HAPPENS = ("arrived", "laughed", "sudden_sound")
 
 
 def asked(folder, since, until):
@@ -35,6 +37,7 @@ def asked(folder, since, until):
         if str(row.get("id", "")).endswith("-face"):
             faces.append(row["at_ms"])
         elif row.get("by") == "stream" and with_me.of(row, "facts", "round") == 1 and with_me.of(row, "facts", "cause") in ("clock", "change"):
+            # Whatever began it, it is told what has happened.
             thoughts.append(row["at_ms"])
     return sorted(faces), sorted(thoughts)
 
@@ -60,8 +63,10 @@ def turns(spells, faces):
     """(turns in which it might have been asked, of these those in which it wasn't, the longest time without, in s)."""
     might = skipped = longest = 0
     before = None
-    for begin, end in spells:
-        inside = [at for at in faces if begin <= at < end + LATE]
+    for n, (begin, end) in enumerate(spells):
+        # A question a moment late is of this stay, but not one that belongs to the next (Arena, 8240471208).
+        after = spells[n + 1][0] if n + 1 < len(spells) else float("inf")
+        inside = [at for at in faces if begin <= at < min(end + LATE, after)]
         before = max((at for at in faces if at < begin), default=before)
         due = begin if before is None else max(begin, before + EVERY)
         for at in [*inside, None]:
@@ -79,46 +84,47 @@ def turns(spells, faces):
     return might, skipped, longest
 
 
-def who(world):
-    return [(of.get("n"), one.get("person")) for one in world.get("people") or [] for of in [one.get("face") or {}] if of.get("n") is not None or one.get("person")]
-
-
-def has(these, one):
-    return any(any(a is not None and a == b for a, b in zip(other, one)) for other in these)
-
-
-def another(worlds):
-    """When the eyes' word came that somebody plainly another stands in the place of one who has gone, as `Stream::another_has_come` has it."""
-    out, last, before = [], [], []
-    for at, world in worlds:
-        if with_me.of(world, "here", "someone") is False:
-            last = before = []
+def waited(happened, thoughts, rounds):
+    """[(ms until its thought, whether a look round was under way)] of each thing that happened; None where none began within a minute. Two within a second are one: they have one thought."""
+    out, last = [], None
+    for at in sorted(happened):
+        if last is not None and at - last < 1_000:
             continue
-        now = who(world)
-        if not now:
-            continue
-        if any(not has(now, one) for one in last) and any(not has(last, one) for one in now):
-            before = last
-        last = now
-        told = {(with_me.of(one, "face", "n"), other) for one in with_me.of(world, "happened", "entries") or [] for other in one.get("unlike") or []}
-        gone, new = [one for one in before if not has(now, one)], [one for one in now if not has(before, one)]
-        if any((a[0], b[0]) in told or (b[0], a[0]) in told for a in new for b in gone):
-            out.append(at)
-            before = []
+        last = at
+        first = next((one for one in thoughts if one >= at), None)
+        late = first - at if first is not None and first - at <= 60_000 else None
+        out.append((late, any(begin < (first or at + 60_000) and end > at for begin, end in rounds)))
     return out
 
 
-def tell(worlds, faces, thoughts, until):
+def look_rounds(told):
+    """[(from, to)] of each look round, by `act/progress`; one without an end is taken for fifteen seconds."""
+    out, begun = [], {}
+    for at, one in told:
+        if "scanning" not in str(one.get("what")):
+            continue
+        if one.get("status") == "started":
+            begun.setdefault(one.get("id"), at)
+        elif one.get("id") in begun and one.get("status") not in ("waiting", "started"):
+            out.append((begun.pop(one["id"]), at))
+    return out + [(at, at + 15_000) for at in begun.values()]
+
+
+def tell(worlds, faces, thoughts, happened, rounds, until):
     if not worlds:
         return "NOT COUNTED: no `world/state` in that time"
     spells = near(worlds, until)
     might, skipped, longest = turns(spells, faces)
     print(f"1. somebody near for {sum(end - begin for begin, end in spells) / 60_000:.1f} min; asked {len(faces)} times; turns {might}, skipped {skipped}, {100 * skipped / max(1, might):.0f} of 100; the longest time without {longest:.0f} s")
     verdict = "no verdict, under twenty turns" if might < 20 else "WORTH A MEND" if 4 * skipped >= might else "not worth one"
-    came = another(worlds)
-    had = sum(any(at - 1_000 <= one <= at + SOON for one in thoughts) for at in came)
-    print(f"   **{verdict}**\n2. plainly another in the place of one who had gone: {len(came)}; a thought within {SOON // 1_000} s of that word: {had}")
-    return verdict, might, skipped, len(came), had
+    print(f"   **{verdict}**")
+    each = waited(happened, thoughts, rounds)
+    late = sorted(one for one, _ in each if one is not None)
+    over = [(one, under) for one, under in each if one is None or one > LATEST]
+    held = "no verdict, under ten" if len(each) < 10 else "WORTH A MEND" if 10 * len(over) >= len(each) else "not worth one"
+    middle = f"{late[len(late) // 2] / 1_000:.1f} s in the middle, {late[-1] / 1_000:.1f} the longest" if late else "none had a thought"
+    print(f"2. things that happened {len(each)}; {middle}; over {LATEST // 1_000} s or none within a minute {len(over)}, of these with a look round under way {sum(under for _, under in over)}\n   **{held}**")
+    return verdict, might, skipped, held, len(each), len(over)
 
 
 def test():
@@ -132,8 +138,13 @@ def test():
     assert near([(at, world(1, close=False)) for at, _ in still], 600_000) == []
     # Nobody knows what was in a hole of the bus.
     assert near([(0, world(1)), (10_000, world(1)), (300_000, world(1)), (310_000, world(1))], 311_000) == [(0, 10_000), (300_000, 311_000)]
-    steps = [world(1), world(), world(2), world(), world(3), world(3, unlike=[(3, 2)]), world(3, unlike=[(3, 2)]), world(4, unlike=[(3, 2), (4, 3)]), world(4, 5), world(4, 6), world(here=False), world(7, unlike=[(7, 4), (7, 6)])]
-    assert another(list(enumerate(steps))) == [5, 7]
+    # Away for a second: one question is one stay's (Arena's table).
+    for last, asks, right in ((191, range(5), (19, 5)), (201, range(5), (20, 5)), (201, (), (20, 0))):
+        spells = [(0, 10_000), (11_000, last * 1_000)]
+        times = [0, *(at * 1_000 for n, at in enumerate(range(11, last, 10)) if n not in {17 - k for k in asks})]
+        assert turns(spells, times)[:2] == right, (last, asks, turns(spells, times))
+    assert waited([0, 500, 100_000, 200_000, 300_000], [800, 112_000, 201_000], [(99_000, 111_000)]) == [(800, False), (12_000, True), (1_000, False), (None, False)]
+    assert look_rounds([(0, {"id": "a-1", "what": "scanning", "status": "waiting"}), (1, {"id": "a-1", "what": "scanning", "status": "started"}), (2, {"id": "a-2", "what": "nod", "status": "started"}), (9, {"id": "a-1", "what": "scanning", "status": "did"})]) == [(1, 9)]
     base = 1_800_000_000_000
     with tempfile.TemporaryDirectory() as folder:
         rows = [{"by": "stream", "id": "run-1-face", "what": "asked", "at_ms": base, "facts": {"round": 1, "cause": "face"}}, {"by": "stream", "id": "run-2", "what": "asked", "at_ms": base + 3_000, "facts": {"round": 1, "cause": "change"}},
@@ -141,15 +152,18 @@ def test():
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
         assert asked(folder, base, base + 600_000) == ([base], [base + 3_000])
         bus = pathlib.Path(folder, "bus.jsonl")
-        bus.write_text("\n".join(json.dumps({"t": "world/state", "at": base + at, "b": one}) for at, one in [*still[:300], (300_000, world(2, unlike=[(2, 1)])), *[(at, world(2)) for at, _ in still[301:]]]))
-        assert tell(*read(folder, [str(bus)], base, base + 600_000)) == ("WORTH A MEND", 60, 59, 1, 0)
+        rows = [("world/state", at, one) for at, one in still] + [("world/events", 1_000 + 60_000 * n, {"kind": "arrived"}) for n in range(9)] + [("world/events", 2_500, {"kind": "said"}), ("world/events", 580_000, {"kind": "laughed"})]
+        bus.write_text("\n".join(json.dumps({"t": topic, "at": base + at, "b": one}) for topic, at, one in rows))
+        assert tell(*read(folder, [str(bus)], base, base + 600_000)) == ("WORTH A MEND", 60, 59, "WORTH A MEND", 10, 9)
     print("test: green")
 
 
 def read(folder, files, since, until):
-    real_talk.WANTED = ("world/state",)
-    worlds = sorted(((at, body) for name in files for at, _, body in real_talk.rows(name) if since <= at < until), key=lambda one: one[0])
-    return worlds, *asked(folder, since, until), until
+    real_talk.WANTED = ("world/state", "world/events", "act/progress")
+    rows = sorted(((at, topic, body) for name in files for at, topic, body in real_talk.rows(name) if since <= at < until), key=lambda one: one[0])
+    of = lambda topic: [(at, body) for at, one, body in rows if one == topic]  # noqa: E731
+    happened = [at for at, one in of("world/events") if one.get("kind") in HAPPENS]
+    return of("world/state"), *asked(folder, since, until), happened, look_rounds(of("act/progress")), until
 
 
 if __name__ == "__main__":
