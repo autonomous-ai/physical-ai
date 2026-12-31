@@ -129,6 +129,7 @@ AIM_WITHIN_US = 200_000
 # How often `world/state` is said at the least. A look at nobody after a look at nobody is no word of its own there, so
 # pai-attention, which looks by it alone, aims at nobody again only with the next word.
 WORLD_SAID_US = 1_000_000
+THING_FRESH_US = 1_500_000   # `pai-body`'s `FRESH_US`: how long the head stays at a thing with no other aim
 NEAR = 0.15
 AIM_WRITERS = ("attention", "skills")
 AIM_CLOSE = 0.01
@@ -1024,6 +1025,28 @@ def common(messages, report, speed=1.0, away=None):
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
     aims_the_focus(messages, report, speed)
+    stays_at_the_thing(messages, report, speed)
+
+
+def stays_at_the_thing(messages, report, speed=1.0):
+    """The body stays at a thing only while an aim with it comes at least every `THING_FRESH_US` (`FRESH_US` in `pai-body`'s `gaze.rs`): while the eyes
+    look, no two aims are further apart than that, also with nobody in view, where the world says a look a second at the least. What it has to
+    spare over that second is the lamp's own time, so it's `speed` times longer on the scene's clock."""
+    aims = sorted((m for m in on(messages, "body/gaze_command") if m.source == "attention"), key=lambda m: (m.at_us, m.n or 0))
+    pairs = [(a, b) for a, b in zip(aims, aims[1:]) if a.payload.get("thing")]
+    if not pairs:
+        return
+    most_us = WORLD_SAID_US + int((THING_FRESH_US - WORLD_SAID_US) * speed)
+    looks, jumps = [m.at_us for m in on(messages, "humans/faces/tracked")], clock_jumps(messages)
+
+    def judged(a, b):
+        """The recorder passed over none between them, the eyes looked, and no hours were let pass."""
+        numbered = isinstance(a.seq, int) and isinstance(b.seq, int)
+        return (not numbered or a.boot == b.boot and b.seq - a.seq == 1) and any(a.at_us < at < b.at_us for at in looks) and not any(a.at_us <= at < b.at_us for at, _ in jumps)
+    far = [a for a, b in pairs if b.at_us - a.at_us > most_us and judged(a, b)]
+    longest = max(b.at_us - a.at_us for a, b in pairs) / 1000
+    report.check(not far, "stays-at-the-thing", f"{len(far)} of {len(pairs)} aims with a thing had no other within {most_us // 1000} ms ({ns(far)})" if far
+                 else f"{len(pairs)} aims with a thing, the longest gap behind one {longest:.0f} ms of {most_us // 1000}")
 
 
 def near(face):
