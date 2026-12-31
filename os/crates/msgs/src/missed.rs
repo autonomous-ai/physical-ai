@@ -318,8 +318,10 @@ mod tests {
         }
         // One line alone, behind another's burst that has filled the queue: there once the world has read that.
         let mut world = bus.subscribe(Missed::TOPIC, "world").unwrap();
-        let full = json!({"topic": LINE, "at_us": 1, "body": {"text": "la ".repeat(6_000)}});
-        while out.publish_json(100, &full).unwrap().dropped == 0 {}
+        for words in [6_000, 100, 1] {
+            let full = json!({"topic": LINE, "at_us": 1, "body": {"text": "la ".repeat(words)}});
+            while out.publish_json(100, &full).unwrap().dropped == 0 {}
+        }
         let mut held = Untaken::default();
         held.world("a", 5, || None);
         said(&mut held, 50);
