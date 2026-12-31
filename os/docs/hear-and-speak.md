@@ -269,7 +269,7 @@ what is heard (the [list](programs/pai-sound.md)).
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
 - **The amplifier is off while only silence is written** (#13268), on a board that can switch it, which is Hardware V2: it hisses
-  while it is on, and the card's clock never stops. After half a second of silence with no sound in hand it is off, so also while the lamp sleeps or the
+  while it is on, and the card's clock never stops. After half a second of silence with no sound in hand (two seconds the first time after a start) it is off, so also while the lamp sleeps or the
   slide is closed. The first sound switches it on and waits 80 ms, the amplifier's turn-on time as measured on a lamp; nothing of it is lost, and
   `speaker/played` tells the time it really sounds. It begins switched on: after a power-on its first switch-on takes the USB sound
   board away for a second, and so not at the first word. `lamp-amp-auto.service` holds the line until `pai-sound` starts and again
