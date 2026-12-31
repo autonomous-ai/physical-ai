@@ -12422,7 +12422,7 @@ fn the_head_and_the_arm_move_or_stand_since() {
     assert_eq!(say(14, 0.6, 0.0), (stands(4), stands(14)));
     run.world
         .now_said
-        .the_bus_says(JointState::TOPIC, Notice::Late);
+        .the_bus_says(JointState::TOPIC, &[Notice::Late]);
     let now = run.world.view(T0 + 2 * S, false).signals.unwrap().now;
     assert_eq!(
         (now.head, now.arm, now.silent),
@@ -12457,7 +12457,7 @@ fn who_has_fallen_silent_is_named() {
     );
     let now = |run: &mut Replay| run.world.view(T0, false).signals.unwrap().now;
     assert!(now(&mut run).silent.is_empty());
-    let says = |run: &mut Replay, topic, notice| run.world.now_said.the_bus_says(topic, notice);
+    let says = |run: &mut Replay, topic, notice| run.world.now_said.the_bus_says(topic, &[notice]);
     says(&mut run, Online::TOPIC, Notice::Late);
     says(&mut run, Online::TOPIC, Notice::SourceGone);
     says(&mut run, GateMaySay::TOPIC, Notice::SourceGone);
@@ -12472,6 +12472,68 @@ fn who_has_fallen_silent_is_named() {
     );
     says(&mut run, Online::TOPIC, Notice::OnTime);
     assert_eq!(now(&mut run).silent, [GateMaySay::TOPIC]);
+}
+
+/// One that began anew within a look has just said how things stand: that stays (Reviewer 1 on #13331, 31 December).
+#[test]
+fn what_one_begun_anew_has_just_said_stays() {
+    use pai_bus::Notice;
+    use pai_msgs::RelayNear;
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.feed(Input::RelayNear, "cloud", T0, json!({"read_us": T0}));
+    let begun_anew = [Notice::SourceGone, Notice::SourceBack];
+    run.world
+        .now_said
+        .the_bus_says(RelayNear::TOPIC, &begun_anew);
+    let now = run.world.view(T0, false).signals.unwrap().now;
+    assert!(now.relay.is_some() && now.silent.is_empty());
+}
+
+/// What a forget took doesn't come back with what is told of it later: a piece's end, a reading of a word heard before, a line's second reading said again.
+#[test]
+fn what_was_forgotten_does_not_come_back_late() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let piece = |of: &str, to: Option<u64>| json!({"of": of, "at": 0, "words": "a secret", "from": 0, "to": to});
+    let word = |word_us: u64| json!({"word_us": word_us, "from_us": word_us - MS, "until_us": word_us + MS, "words": "a secret"});
+    run.feed(Input::Saying, "speak", T0, piece("say-1", None));
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0 + S,
+        over("l-1", Some("a secret"), T0 + S),
+    );
+    run.world.view(T0 + S, false);
+    run.feed(Input::Forgot, "memory", T0 + 2 * S, json!({}));
+    run.feed(Input::Saying, "speak", T0 + 3 * S, piece("say-1", Some(90)));
+    run.feed(Input::Word, "hear", T0 + 3 * S, word(T0 + S));
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0 + 3 * S,
+        reread("l-1", Some("a secret"), "better"),
+    );
+    let view = run.world.view(T0 + 3 * S, false);
+    assert!(!serde_json::to_string(&view).unwrap().contains("a secret"));
+    // What is said and heard from then on is there.
+    run.feed(Input::Saying, "speak", T0 + 4 * S, piece("say-2", None));
+    run.feed(Input::Word, "hear", T0 + 4 * S, word(T0 + 4 * S));
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0 + 4 * S,
+        over("l-2", Some("hello"), T0 + 4 * S),
+    );
+    let signals = run.world.view(T0 + 4 * S, false).signals.unwrap();
+    assert_eq!(
+        (
+            signals.now.saying.len(),
+            signals.now.words.len(),
+            signals.steps.lines.len()
+        ),
+        (1, 1, 1)
+    );
 }
 
 /// A sign-in and a move that were under way as their program went are over: nobody goes on with them (contract 0.590).

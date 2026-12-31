@@ -9,6 +9,8 @@ pub struct Steps {
     n: u64,
     /// Memory last forgot then: what was said of a line by then is told no more, read late or not.
     forgot_us: u64,
+    /// The lines a forget took that were over: the hearing says one's second reading again until the judge has it, each time as of then.
+    forgotten: VecDeque<String>,
     lines: VecDeque<Step<HearingLine>>,
     turns: VecDeque<Step<HearingTurn>>,
     heard: Option<Step<HearingHeard>>,
@@ -48,7 +50,10 @@ impl Steps {
 
     /// `hearing/line`, as the hearing said it. It says some again until they are had: the same once more is no step.
     pub fn line(&mut self, line: &HearingLine, at_us: u64, boot: &str) {
-        if at_us <= self.forgot_us || still(&mut self.lines, line, at_us, boot) {
+        if at_us <= self.forgot_us
+            || self.forgotten.contains(&line.line)
+            || still(&mut self.lines, line, at_us, boot)
+        {
             return;
         }
         let step = self.step(line.clone(), at_us, boot);
@@ -89,6 +94,19 @@ impl Steps {
     /// Memory forgot at `at_us`: what was told of a line by then goes.
     pub fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
+        // One still open goes on: somebody is just speaking.
+        let over = self
+            .lines
+            .iter()
+            .filter(|step| step.at_us <= at_us && step.it.r#final);
+        for id in over.map(|step| step.it.line.clone()).collect::<Vec<_>>() {
+            if !self.forgotten.contains(&id) {
+                self.forgotten.push_back(id);
+            }
+        }
+        while self.forgotten.len() > WorldSteps::MOST {
+            self.forgotten.pop_front();
+        }
         self.lines.retain(|step| step.at_us > at_us);
     }
 

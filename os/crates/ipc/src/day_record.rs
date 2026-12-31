@@ -39,6 +39,16 @@ pub fn world(mut world: Value) -> (Value, Vec<Part>) {
     if let Some(happened) = world.get_mut("happened").and_then(Value::as_object_mut) {
         happened.remove("unheard");
     }
+    // The same words once more, as they were heard and said, also those of a care turn and what is withheld, which are taken out of `happened` alone; and
+    // that such a turn is on (contracts 0.590, 0.604).
+    if let Some(signals) = world.get_mut("signals").and_then(Value::as_object_mut) {
+        signals.remove("steps");
+        if let Some(now) = signals.get_mut("now").and_then(Value::as_object_mut) {
+            for said in ["saying", "words", "care"] {
+                now.remove(said);
+            }
+        }
+    }
     let entries = (world.pointer_mut("/happened/entries")).and_then(Value::as_array_mut);
     let parts = entries.into_iter().flatten().map(|entry| {
         if let Some(heard) = entry.get_mut("heard").and_then(Value::as_object_mut) {
@@ -230,6 +240,19 @@ mod tests {
         assert_eq!(parts[0].text, r#"{"heard":{"care":true}}"#);
         assert_eq!(row["happened"]["unheard"], Value::Null);
         assert!(!format!("{row}{parts:?}").contains("secret"));
+    }
+
+    /// What was just heard and said stands in the world a second time, word for word, for the programs that go by each step. No row has it.
+    #[test]
+    fn no_row_has_what_was_just_heard_and_said_a_second_time() {
+        let now = json!({"saying": [{"words": "a secret"}], "words": [{"words": "a secret"}], "care": {"line": "a secret"}, "paused": false});
+        let signals =
+            json!({"steps": {"lines": [{"words": "a secret"}]}, "now": now, "camera": true});
+        let (row, _) = world(json!({"signals": signals}));
+        assert_eq!(
+            row,
+            json!({"signals": {"now": {"paused": false}, "camera": true}})
+        );
     }
 
     /// A care turn's words never leave the program: its rows have ids and times only, from the

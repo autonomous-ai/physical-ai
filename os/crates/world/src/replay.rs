@@ -245,7 +245,7 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
                     "on_time" => Notice::OnTime,
                     _ => continue,
                 };
-                (world.now_said).the_bus_says(input.topic_and_type().0, said);
+                (world.now_said).the_bus_says(input.topic_and_type().0, &[said]);
                 match said {
                     Notice::SourceGone => notices.said.push((input, true)),
                     Notice::SourceBack => notices.said.push((input, false)),

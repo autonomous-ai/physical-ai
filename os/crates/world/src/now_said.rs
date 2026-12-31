@@ -18,6 +18,9 @@ pub(crate) struct NowSaid {
     may_say_at: u64,
     relay_at: u64,
     light_at: u64,
+    /// The asks whose words a forget took, and when it did: a piece comes a second time with its end, and a word is read some time after it was heard.
+    forgotten: VecDeque<String>,
+    forgot_us: u64,
     /// Where the joints stood within the last second.
     second: VecDeque<(u64, Vec<f64>)>,
 }
@@ -103,7 +106,7 @@ impl NowSaid {
 
     /// One comes twice, the second time with where its sound ended.
     pub(crate) fn saying(&mut self, mut piece: VoiceSaying) {
-        if piece.check().is_err() {
+        if piece.check().is_err() || self.forgotten.contains(&piece.of) {
             return;
         }
         if piece.private_read {
@@ -118,7 +121,7 @@ impl NowSaid {
     }
 
     pub(crate) fn word(&mut self, it: HearingWord, at_us: u64) {
-        if it.check().is_ok() {
+        if it.check().is_ok() && it.word_us > self.forgot_us {
             keeps(&mut self.now.words, SaidAt { at_us, it });
         }
     }
@@ -149,21 +152,33 @@ impl NowSaid {
     }
 
     /// What anybody said goes with a forget: the pieces of its answers and what was read of a sound.
-    pub(crate) fn forget(&mut self) {
-        self.now.saying.clear();
+    pub(crate) fn forget(&mut self, at_us: u64) {
+        self.forgot_us = self.forgot_us.max(at_us);
+        for piece in std::mem::take(&mut self.now.saying) {
+            if !self.forgotten.contains(&piece.of) {
+                self.forgotten.push_back(piece.of);
+            }
+        }
+        while self.forgotten.len() > WorldNow::PIECES_KEPT {
+            self.forgotten.pop_front();
+        }
         self.now.words.clear();
     }
 
-    /// Whether anybody says `topic` still, by the bus's word alone.
-    pub(crate) fn the_bus_says(&mut self, topic: &'static str, notice: Notice) {
-        match notice {
-            Notice::SourceGone => self.gone.insert(topic),
-            Notice::Late => self.late.insert(topic),
-            Notice::SourceBack => self.gone.remove(topic),
-            Notice::OnTime => self.late.remove(topic),
-            _ => return,
-        };
-        if matches!(notice, Notice::SourceGone | Notice::Late) {
+    /// Whether anybody says `topic` still, by the bus's word alone: `notices` are those of one look, whose messages were taken before. One that was gone
+    /// and is back in it began anew, and what it has just said stands.
+    pub(crate) fn the_bus_says(&mut self, topic: &'static str, notices: &[Notice]) {
+        for notice in notices {
+            match notice {
+                Notice::SourceGone => self.gone.insert(topic),
+                Notice::Late => self.late.insert(topic),
+                Notice::SourceBack => self.gone.remove(topic),
+                Notice::OnTime => self.late.remove(topic),
+                _ => continue,
+            };
+        }
+        let silent = self.gone.contains(topic) || self.late.contains(topic);
+        if silent && !notices.is_empty() {
             self.falls_silent(topic);
         }
     }

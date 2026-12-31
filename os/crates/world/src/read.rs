@@ -919,9 +919,7 @@ pub fn look_on(
         // messages were just taken.
         let notices = subscriber.notices();
         let (topic, _) = input.topic_and_type();
-        for notice in &notices {
-            world.now_said.the_bus_says(topic, *notice);
-        }
+        world.now_said.the_bus_says(topic, &notices);
         let gone_now = notices
             .into_iter()
             .rev()

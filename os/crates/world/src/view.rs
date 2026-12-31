@@ -2494,7 +2494,7 @@ impl World {
         self.signals.forget(told_us);
         self.grown.happened.knows(told_us);
         self.grown.happened.finds_forgotten(told_us);
-        self.now_said.forget();
+        self.now_said.forget(at_us);
         self.grown.room.forgets(told_us);
     }
 

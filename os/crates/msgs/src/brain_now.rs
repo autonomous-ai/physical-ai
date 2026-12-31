@@ -96,15 +96,18 @@ impl WorldNow {
     /// each second too, so none of these is ever older than that.
     pub fn without_when_said(&self) -> Self {
         let mut now = self.clone();
-        for at_us in [
+        let said = [
             now.online.as_mut().map(|one| &mut one.at_us),
             now.acts.as_mut().map(|one| &mut one.at_us),
             now.lease.as_mut().map(|one| &mut one.at_us),
             now.care.as_mut().map(|one| &mut one.at_us),
             now.air.as_mut().map(|one| &mut one.at_us),
+            // The head is sent anew with each look of the eyes, mostly to the same.
+            now.head_sent.as_mut().map(|one| &mut one.at_us),
             now.room.as_mut().map(|one| &mut one.looked_us),
-        ] {
-            at_us.map(|at_us| std::mem::take(at_us));
+        ];
+        for at_us in said.into_iter().flatten() {
+            *at_us = 0;
         }
         now
     }
