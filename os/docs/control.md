@@ -255,7 +255,8 @@ it too),
 mood
 (`energy` and `warmth` of `world/state`'s `self.mood`), and `lamp_state`.
 Whether the lamp talks, the light a person set, what the ring shows, the volume and the air come from `world/state` alone (`self.doing`,
-`signals.now`). What the world doesn't know stays as it was last known; the air is then not known. How many are in view stays with the eyes: it also shuts a computer's microphone.
+`signals.now`). What the world doesn't know stays as it was last known; the air is then not known. An agent that asks for the settings gets no volume for as long as
+`pai-world` is away; language and voice come from their own topics then. How many are in view stays with the eyes: it also shuts a computer's microphone.
 
 **Never through this door:** transcripts, face prints or names. The
 camera's pictures go only with the `camera` grant ("The camera"), and the
