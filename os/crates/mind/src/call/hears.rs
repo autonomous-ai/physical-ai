@@ -1,6 +1,6 @@
 //! What the judge takes in of the hearing and the voice: each step of it out of `world/state` (`signals.steps`, contract 0.604),
-//! the one place all programs go by. While the world says nothing, their own topics tell it: the lamp isn't deaf to a request
-//! for as long as `pai-world` begins again. Never both: what was taken one way isn't taken the other.
+//! the one place all programs go by. A stop, and a request, mustn't hang on that program alone: what a topic of theirs told and
+//! the world didn't within [`Ears::waits_us`] is taken from there, each once whichever way it came, and said in the journal.
 use super::{SUBSCRIBER, run::MOST_AT_ONCE};
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::{HearingHeard, HearingLine, HearingTurn, Step, VoiceState, WorldState, WorldSteps};
@@ -8,9 +8,12 @@ use serde::{Deserialize, de::DeserializeOwned};
 use std::collections::VecDeque;
 use std::time::Duration;
 
-/// How many messages of a source are held while the world tells: more than come in the time after which it is silent, but for
-/// a turn said again.
-const HELD_MOST: usize = 128;
+/// How many messages of a source are held, and of how many taken it is known when they were said.
+const HELD_MOST: usize = 64;
+/// How long the world has to tell what a source told. In a played night it was 94 ms behind at the most (31 Dec).
+const WAITS_US: u64 = 150_000;
+/// The same for how far the hearing has listened: the world tells it with whatever else it says, once a second at the least.
+const HEARD_WAITS_US: u64 = 1_500_000;
 
 /// The steps alone, of all that `world/state` says.
 #[derive(Deserialize)]
@@ -27,74 +30,107 @@ struct Signals {
 /// One topic, both ways.
 struct Ears<T> {
     source: Subscriber,
-    /// What the source told lately, for when the world falls silent.
-    held: VecDeque<Step<T>>,
+    waits_us: u64,
+    /// What the source told and the world hasn't yet, each with when it was read.
+    held: VecDeque<(u64, Step<T>)>,
     /// The newest step taken from the world.
     taken: u64,
-    /// When the newest one taken was said, whichever way it came.
-    last_us: u64,
-    /// What was said by then the world may still tell, and it is taken already, or from before the judge began.
+    /// What was taken last, and when each of the last ones was said.
+    last: Option<Step<T>>,
+    had: VecDeque<u64>,
+    /// What the world still has from before the judge began.
     past_us: u64,
     /// What there is to take now, oldest first.
     new: Vec<Step<T>>,
 }
 
-impl<T: DeserializeOwned + Clone> Ears<T> {
-    fn on(bus: &Bus, topic: &str, type_name: &str, now_us: u64) -> std::io::Result<Self> {
+impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
+    fn on(
+        bus: &Bus,
+        (topic, type_name): (&str, &str),
+        waits_us: u64,
+        now_us: u64,
+    ) -> std::io::Result<Self> {
         Ok(Self {
             source: bus.subscribe_typed(topic, SUBSCRIBER, type_name)?,
+            waits_us,
             held: VecDeque::new(),
             taken: 0,
-            last_us: 0,
+            last: None,
+            had: VecDeque::new(),
             past_us: now_us,
             new: Vec::new(),
         })
     }
 
     fn take(&mut self, step: Step<T>) {
-        self.last_us = self.last_us.max(step.at_us);
+        if self.had.len() >= HELD_MOST {
+            self.had.pop_front();
+        }
+        self.had.push_back(step.at_us);
+        self.last = Some(step.clone());
         self.new.push(step);
+    }
+
+    /// Whether it says once more what was taken last.
+    fn is_said_again(&self, step: &Step<T>) -> bool {
+        (self.last.as_ref()).is_some_and(|last| last.boot == step.boot && last.it == step.it)
     }
 
     fn by_world(&mut self, steps: Vec<Step<T>>) {
         for step in steps {
             // One step said again is so still.
-            let is_new = step.n > self.taken || step.n == self.taken && step.at_us > self.last_us;
-            if is_new && step.at_us > self.past_us {
-                self.taken = step.n;
-                self.take(step);
+            let is_new = step.n > self.taken || step.n == self.taken && self.is_said_again(&step);
+            self.taken = self.taken.max(step.n);
+            if !is_new || step.at_us <= self.past_us || self.had.contains(&step.at_us) {
+                continue;
             }
+            self.held
+                .retain(|(_, held)| held.at_us > step.at_us || held.it != step.it);
+            self.take(step);
         }
     }
 
-    /// Reads the source, and goes by it where the world is silent.
-    fn by_source(&mut self, silent: bool, unreadable: &mut u64) {
+    /// Reads the source, and takes from it what the world is too late with, or everything where it is `silent`. How many the
+    /// world was too late with.
+    fn by_source(&mut self, silent: bool, now_us: u64, unreadable: &mut u64) -> usize {
         for _ in 0..MOST_AT_ONCE {
             let Ok(Some(message)) = self.source.recv(Duration::ZERO) else {
                 break;
             };
-            match message.parse::<T>() {
-                Ok(it) => self.held.push_back(Step {
-                    n: 0,
-                    at_us: message.header.at_us,
-                    boot: message.header.boot,
-                    it,
-                }),
-                Err(_) => *unreadable += 1,
+            let Ok(it) = message.parse::<T>() else {
+                *unreadable += 1;
+                continue;
+            };
+            let step = Step {
+                n: 0,
+                at_us: message.header.at_us,
+                boot: message.header.boot,
+                it,
+            };
+            if self.had.contains(&step.at_us) {
+                continue;
             }
-            if self.held.len() > HELD_MOST {
-                self.held.pop_front();
+            if silent {
+                self.take(step);
+            } else if !self.is_said_again(&step) {
+                self.held.push_back((now_us, step));
             }
         }
-        if silent {
-            let since_us = self.last_us;
-            for step in std::mem::take(&mut self.held) {
-                if step.at_us > since_us {
-                    self.take(step);
-                }
+        let mut late = 0;
+        while let Some((read_us, _)) = self.held.front()
+            && (silent || now_us.saturating_sub(*read_us) > self.waits_us)
+            && let Some((_, step)) = self.held.pop_front()
+        {
+            // How far it has listened is of the past once a later one was taken; and what was said again is the same.
+            let is_past = self.waits_us > WAITS_US
+                && (self.last.as_ref()).is_some_and(|last| last.at_us >= step.at_us);
+            if !is_past && !self.is_said_again(&step) {
+                late += 1;
+                self.take(step);
             }
-            self.past_us = self.past_us.max(self.last_us);
         }
+        late
     }
 }
 
@@ -116,10 +152,25 @@ impl Hears {
             world: bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?,
             told: None,
             silent: true,
-            turns: Ears::on(bus, HearingTurn::TOPIC, HearingTurn::TYPE, now_us)?,
-            heard: Ears::on(bus, HearingHeard::TOPIC, HearingHeard::TYPE, now_us)?,
-            voice: Ears::on(bus, VoiceState::TOPIC, VoiceState::TYPE, now_us)?,
-            lines: Ears::on(bus, HearingLine::TOPIC, HearingLine::TYPE, now_us)?,
+            turns: Ears::on(
+                bus,
+                (HearingTurn::TOPIC, HearingTurn::TYPE),
+                WAITS_US,
+                now_us,
+            )?,
+            heard: Ears::on(
+                bus,
+                (HearingHeard::TOPIC, HearingHeard::TYPE),
+                HEARD_WAITS_US,
+                now_us,
+            )?,
+            voice: Ears::on(bus, (VoiceState::TOPIC, VoiceState::TYPE), WAITS_US, now_us)?,
+            lines: Ears::on(
+                bus,
+                (HearingLine::TOPIC, HearingLine::TYPE),
+                WAITS_US,
+                now_us,
+            )?,
         })
     }
 
@@ -154,17 +205,37 @@ impl Hears {
             eprintln!(
                 "pai-call: {}",
                 if silent {
-                    "the world says nothing: the hearing and the voice are taken from their own topics"
+                    "the world tells nothing: the hearing and the voice are taken from their own topics"
                 } else {
                     "the hearing and the voice are taken from the world"
                 }
             );
             self.silent = silent;
         }
-        self.lines.by_source(silent, &mut unreadable);
-        self.turns.by_source(silent, &mut unreadable);
-        self.heard.by_source(silent, &mut unreadable);
-        self.voice.by_source(silent, &mut unreadable);
+        for (topic, late) in [
+            (
+                HearingLine::TOPIC,
+                self.lines.by_source(silent, now_us, &mut unreadable),
+            ),
+            (
+                HearingTurn::TOPIC,
+                self.turns.by_source(silent, now_us, &mut unreadable),
+            ),
+            (
+                HearingHeard::TOPIC,
+                self.heard.by_source(silent, now_us, &mut unreadable),
+            ),
+            (
+                VoiceState::TOPIC,
+                self.voice.by_source(silent, now_us, &mut unreadable),
+            ),
+        ] {
+            if late > 0 && !silent {
+                eprintln!(
+                    "pai-call: {topic}: {late} the world didn't tell in time, taken from there"
+                );
+            }
+        }
         let new = self.lines.new.len()
             + self.turns.new.len()
             + self.heard.new.len()
@@ -317,21 +388,40 @@ mod tests {
         desk.told(t, "What");
         assert_eq!(desk.words(t), ["What"]);
         desk.told(t + 1, "What time");
+        assert!(desk.words(t + 1).is_empty());
         assert!(
-            desk.words(t + 2 * S).is_empty(),
+            desk.words(t + WAITS_US).is_empty(),
             "the world may still say it"
         );
-        assert_eq!(desk.words(t + 3 * S + 1), ["What time"]);
-        desk.told(t + 4 * S, "What time is it");
-        assert_eq!(desk.words(t + 4 * S), ["What time is it"]);
+        assert_eq!(desk.words(t + WAITS_US + 2), ["What time"]);
+        // Late it tells it all the same.
+        desk.world(&[(7, t, "What"), (8, t + 1, "What time")]);
+        assert!(desk.words(t + S).is_empty());
+        // Known to be silent, nothing waits for it.
+        desk.told(t + 5 * S, "What time is it");
+        assert_eq!(desk.words(t + 5 * S), ["What time is it"]);
         // Another start of it, which has the last of them too.
         desk.world(&[
-            (1_000, t + 4 * S, "What time is it"),
-            (1_001, t + 5 * S, "And"),
+            (1_000, t + 5 * S, "What time is it"),
+            (1_001, t + 6 * S, "And"),
         ]);
-        assert_eq!(desk.words(t + 5 * S), ["And"]);
-        desk.told(t + 5 * S, "And");
-        assert!(desk.words(t + 5 * S + 1).is_empty());
+        assert_eq!(desk.words(t + 6 * S), ["And"]);
+        desk.told(t + 6 * S, "And");
+        assert!(desk.words(t + 7 * S).is_empty());
+    }
+
+    /// The hearing says some lines again until they are had.
+    #[test]
+    fn what_is_said_again_is_taken_from_the_world_alone() {
+        let mut desk = Desk::new("again");
+        let t = now_us();
+        desk.world(&[(7, t, "What")]);
+        assert_eq!(desk.words(t), ["What"]);
+        desk.told(t + S, "What");
+        assert!(desk.words(t + S).is_empty());
+        assert!(desk.words(t + 2 * S).is_empty());
+        desk.world(&[(7, t + S, "What")]);
+        assert_eq!(desk.words(t + 2 * S), ["What"]);
     }
 
     /// Said before the judge began, it was judged by the one before, or is told again.
