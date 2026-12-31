@@ -113,7 +113,7 @@ pub struct CanDo {
     /// Whether anybody can turn it off: not one that is part of the lamp itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub turns: bool,
-    /// The names `skills/run` takes in `args.on`, by the alphabet, those that are off now among them.
+    /// The names `skills/run` takes in `args.on`, in its author's order, those that are off now among them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
     /// Those of its steps with a switch of their own.
@@ -139,32 +139,25 @@ impl WorldCan {
     pub const PART: &str = "can";
 
     pub fn of(skills: &[SkillListed]) -> Self {
-        let own = |one: &SkillListed| {
-            let mut steps = one.on.clone();
-            // One with a single step has nothing to choose and says none.
-            steps.extend(one.kinds.iter().map(|kind| kind.kind.clone()));
-            steps.sort();
-            steps.dedup();
-            CanDo {
-                skill: one.skill.clone(),
-                does: one.does.clone(),
-                when: one.when.clone(),
-                by_itself: one.by_itself.clone(),
-                starts: one.starts.clone(),
-                asked: one.asked,
-                page: one.page,
-                turns: one.turned.is_some(),
-                steps,
-                kinds: (one.kinds.iter())
-                    .map(|kind| CanKind {
-                        kind: kind.kind.clone(),
-                        skill: kind.skill.clone(),
-                        seen: kind.seen.clone(),
-                        does: kind.does.clone(),
-                    })
-                    .collect(),
-                takes: one.takes.clone(),
-            }
+        let own = |one: &SkillListed| CanDo {
+            skill: one.skill.clone(),
+            does: one.does.clone(),
+            when: one.when.clone(),
+            by_itself: one.by_itself.clone(),
+            starts: one.starts.clone(),
+            asked: one.asked,
+            page: one.page,
+            turns: one.turned.is_some(),
+            steps: one.steps.clone(),
+            kinds: (one.kinds.iter())
+                .map(|kind| CanKind {
+                    kind: kind.kind.clone(),
+                    skill: kind.skill.clone(),
+                    seen: kind.seen.clone(),
+                    does: kind.does.clone(),
+                })
+                .collect(),
+            takes: one.takes.clone(),
         };
         Self {
             skills: skills.iter().map(own).collect(),
