@@ -1,5 +1,5 @@
 //! The room's memory ([`crate::room_memory`]) and everybody's own ([`crate::person_memory`]) beside today's looks, on the lamp, asking nobody (the PM on #13392, 1 January, 2:08): what they
-//! would have asked, and what today's looks find that they call known, each by itself. An hour among people says more than films. Nothing the lamp does goes by it, and the journal has kinds and numbers alone: no word of a look, no place and no person.
+//! would have asked, and what today's looks find that they call known, each by itself. An hour among people says more than films. One thing alone goes by it ([`Beside::saw_it_too`]), and the journal has kinds and numbers alone: no word of a look, no place and no person.
 //!
 //! They have a thread of their own, as a picture takes them longer than the loop may wait, and are given one a second at the most; are they busy, that one is passed over and counted. Their
 //! pictures go as the others do: with a shut camera and with a forget, all of them. What is kept of the people goes as nobody is here any more.
@@ -109,6 +109,8 @@ const FOUND: [&str; 7] = [
 /// A look a memory had nothing for yet: what it found, and when its picture was taken.
 struct Waits {
     found: usize,
+    /// Whether a thing is gone or stands elsewhere.
+    moved: bool,
     at_us: u64,
 }
 
@@ -117,6 +119,8 @@ struct Waits {
 struct Memory {
     said: VecDeque<(u64, &'static str)>,
     waits: VecDeque<Waits>,
+    /// A look has found a thing gone or moved, and this one had something then too.
+    saw_it_too: bool,
 }
 
 /// The memories beside the looks.
@@ -130,6 +134,8 @@ pub struct Beside {
     looked_us: (u64, u64),
     /// Whether that look is still under way. What ends without one was asked of nobody: a picture that shows nothing else.
     is_looking: bool,
+    /// What it had to say of a look between two looks, for the journal with the next.
+    lines: Vec<String>,
     hour: Hour,
 }
 
@@ -139,14 +145,19 @@ impl Memory {
         &mut self,
         name: &str,
         looks: &mut Looks,
-        found: usize,
+        (found, moved): (usize, bool),
         (at_us, before_us): (u64, u64),
     ) -> Option<String> {
         looks[found][2] += 1;
         let Some(said) = self.first_within(before_us, at_us) else {
-            self.waits.push_back(Waits { found, at_us });
+            self.waits.push_back(Waits {
+                found,
+                moved,
+                at_us,
+            });
             return None;
         };
+        self.saw_it_too |= moved;
         looks[found][0] += 1;
         looks[found][3] += u64::from(said.1 == FIRST);
         Some(line(name, found, Some(said), at_us))
@@ -162,13 +173,15 @@ impl Memory {
     /// Of the looks it had nothing for: those it has said something for since, and those it had long enough for, by the newest picture it was given.
     fn waited(&mut self, name: &str, looks: &mut Looks, given_us: Option<u64>) -> Vec<String> {
         let mut lines = Vec::new();
-        for Waits { found, at_us } in std::mem::take(&mut self.waits) {
+        for one in std::mem::take(&mut self.waits) {
+            let (found, at_us) = (one.found, one.at_us);
             let until_us = at_us + LATER_US;
             let since = self.first_within(at_us, until_us);
             if since.is_none() && given_us.is_none_or(|given| given < until_us) {
-                self.waits.push_back(Waits { found, at_us });
+                self.waits.push_back(one);
                 continue;
             }
+            self.saw_it_too |= one.moved && since.is_some();
             looks[found][1] += u64::from(since.is_some());
             looks[found][3] += u64::from(since.is_some_and(|(_, word)| word == FIRST));
             lines.push(line(name, found, since, at_us));
@@ -216,7 +229,17 @@ impl Beside {
     pub fn let_go(&mut self) {
         (self.way, self.given_us) = (None, None);
         (self.room, self.people) = (Memory::default(), Memory::default());
+        self.lines.clear();
         self.is_looking = false;
+    }
+
+    /// Whether a look has found a thing gone or moved, and the room's memory saw something there as well, before it or up to [`LATER_US`] after: once for each. By the look's word alone it
+    /// was 69 an hour, most of them its own head's doing (the PM on #13392, 1 January). It only ever brings a thought forward: what the memory doesn't know is told with the next.
+    pub fn saw_it_too(&mut self) -> bool {
+        self.hears();
+        let lines = (self.room).waited(ROOM, &mut self.hour.room, self.given_us);
+        self.lines.extend(lines);
+        std::mem::take(&mut self.room.saw_it_too)
     }
 
     /// A look is asked of the picture taken at `at_us`.
@@ -228,10 +251,11 @@ impl Beside {
     /// The look has `ended`, by its answer. What to say of it in the journal, and once an hour of all.
     pub fn compares(&mut self, ended: &Ended, now_us: u64) -> Vec<String> {
         self.hears();
-        let mut lines = Vec::new();
+        let mut lines = std::mem::take(&mut self.lines);
         let was_asked = std::mem::take(&mut self.is_looking);
         if let Some(found) = found(ended).filter(|_| was_asked) {
             let (at, hour) = (self.looked_us, &mut self.hour);
+            let found = (found, has_moved(ended));
             lines.extend(self.room.compares(ROOM, &mut hour.room, found, at));
             lines.extend(self.people.compares(PEOPLE, &mut hour.people, found, at));
         }
@@ -359,19 +383,26 @@ fn found(ended: &Ended) -> Option<usize> {
         Ended::Failed(_) => None,
         Ended::Written { new: None, .. } => Some(6),
         Ended::Written { new: Some(new), .. } if new.thing => {
-            let how = new
-                .what
-                .split(|c: char| !c.is_alphanumeric())
-                .find(|word| !word.is_empty());
-            Some(match how.map(str::to_ascii_lowercase).as_deref() {
-                Some("new") => 0,
-                Some("gone") => 1,
+            Some(match first_word(&new.what).as_str() {
+                "new" => 0,
+                "gone" => 1,
                 _ => 2,
             })
         }
         Ended::Written { new: Some(new), .. } if new.who => Some(3),
         Ended::Written { .. } => Some(4),
     }
+}
+
+/// Whether it found that a thing is gone or stands elsewhere. One that only reads otherwise, a screen with another page, is none: a friend beside them doesn't look up at each page.
+fn has_moved(ended: &Ended) -> bool {
+    matches!(ended, Ended::Written { new: Some(new), .. } if new.thing && ["gone", "moved"].contains(&first_word(&new.what).as_str()))
+}
+
+fn first_word(what: &str) -> String {
+    let mut words = what.split(|c: char| !c.is_alphanumeric());
+    let first = words.find(|word| !word.is_empty());
+    first.unwrap_or_default().to_ascii_lowercase()
 }
 
 /// How each one here has sat, by the name of their visit, and when they were last seen.
@@ -632,6 +663,38 @@ mod tests {
         assert!(
             beside.way.is_none() && beside.room.said.is_empty() && beside.room.waits.is_empty()
         );
+    }
+
+    /// Somebody takes the cup away, and today's look says so before the memory can, as a spot has to lie still first: it's said a moment later, once, and with no other look between. Not where
+    /// the look says that something is "changed", nor where the memory saw nothing.
+    #[test]
+    fn a_moved_thing_that_the_memory_saw_too_is_said_once() {
+        let picture = |cup: bool| crate::both::tests::office((0, 0), false, cup.then_some(40));
+        let (empty, cup, nobody) = (picture(false), picture(true), json!({}));
+        for (what, then, both) in [
+            ("gone, the cup", &empty, 1),
+            ("moved, the cup", &empty, 1),
+            ("changed, the screen", &empty, 0),
+            ("moved, the cup", &cup, 0),
+        ] {
+            let (mut beside, mut second) = (Beside::default(), 1);
+            beside.is_asked(1);
+            let at_us = sees(&mut beside, &mut second, &cup, &nobody, 4);
+            beside.is_asked(at_us);
+            beside.compares(&Ended::Same { of_ms: 0, at_ms: 0 }, at_us);
+            let at_us = sees(&mut beside, &mut second, then, &nobody, 1) - S;
+            beside.is_asked(at_us);
+            beside.compares(&finds(what, true, false), at_us);
+            assert!(!beside.saw_it_too(), "{what}: too early for the memory");
+            let mut said = 0;
+            for _ in 0..12 {
+                sees(&mut beside, &mut second, then, &nobody, 1);
+                said += u32::from(beside.saw_it_too());
+            }
+            assert_eq!(said, both, "{what}");
+            let line = beside.compares(&Ended::Failed(String::new()), second * S);
+            assert_eq!(of(ROOM, line).len(), 1, "the journal still has it");
+        }
     }
 
     /// Somebody at the desk sits otherwise, and a look finds what they do: theirs had it. A new number for the same face is nobody new, and who isn't here any more is forgotten.

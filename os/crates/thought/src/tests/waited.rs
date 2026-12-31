@@ -2072,6 +2072,45 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
     fresh
 }
 
+/// Somebody moves the cup that stood there. The room's memory saw it too, a moment later: a thought begins by then, whatever it waited for. Not where one was told of the cup meanwhile, nor with nobody there.
+#[tokio::test]
+async fn a_moved_thing_that_the_rooms_memory_saw_too_begins_a_thought() {
+    let too = || Fresh {
+        saw_it_too: true,
+        ..Fresh::default()
+    };
+    for (view, told_by_another, begins) in
+        [(plain(), false, 1), (plain(), true, 0), (empty(), false, 0)]
+    {
+        let (model, mut stream) = waits("the air; again in 600").await;
+        let moved = finds("moved, the cup", 60);
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (60, 2), &view, false, moved).await,
+            0
+        );
+        if told_by_another {
+            assert_eq!(
+                thoughts_in(&mut stream, &model, (62, 1), &view, false, a_bang()).await,
+                1
+            );
+        }
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (63, 5), &view, false, too()).await,
+            begins
+        );
+        if begins == 1 {
+            assert!(
+                model
+                    .asked()
+                    .pop()
+                    .unwrap()
+                    .words
+                    .contains("moved, the cup")
+            );
+        }
+    }
+}
+
 /// Its last thought may want to know what becomes of a thing: then one that moves, goes or lights up begins the next, and else it is told with it. One that wasn't there before is
 /// new here, and begins one by any name while somebody is there.
 #[tokio::test]
