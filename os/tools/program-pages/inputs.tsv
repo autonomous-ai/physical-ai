@@ -8,7 +8,6 @@ pai-act	act/progress	kept	the answer to its own asks, and it needs every one of 
 pai-act	act/request	kept	an order: it is asked to do it
 pai-act	body/lease	kept	it may, must or must stop, or answers at once: named, and not hurried (Peter-actor)
 pai-act	body/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-act	body/posture	open	a fact: to be taken from `world/state`
 pai-act	call/verdict	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-act	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-act	gate/may_say	kept	a permission: what may be said comes from the gate itself, at the moment it is said
@@ -20,7 +19,7 @@ pai-act	name/heard	kept	a reflex: a stop, a touch and its name have to work whil
 pai-act	robot/online	kept	it may, must or must stop, or answers at once: named, and not hurried (Peter-actor)
 pai-act	schedule/due	kept	it serves the lamp when its mind is gone, and needs more than `world/state` says (Peter-actor)
 pai-act	setup/language	open	who the lamp is, out of `me`: Peter-actor has still to say
-pai-act	setup/voice	open	who the lamp is, out of `me`: Peter-actor has still to say
+pai-act	setup/voice	kept	the answer to its own change: setup's reply was lost, and by a world that is gone a change that was made would be told as failed (Peter-actor)
 pai-act	tasks/progress	kept	it serves the lamp when its mind is gone, and needs more than `world/state` says (Peter-actor)
 pai-act	voice/line	open	a fact: to be taken from `world/state`
 pai-act	voice/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)

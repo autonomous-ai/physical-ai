@@ -29,7 +29,6 @@ pub mod acts;
 mod alone;
 #[cfg(test)]
 mod alone_tests;
-mod beside;
 pub mod carried;
 mod fold;
 pub mod opening;
@@ -371,7 +370,6 @@ pub struct Act {
     may_say: Subscriber,
     hold: Subscriber,
     world: Subscriber,
-    posture: Subscriber,
     /// `light/state`: the person's own light, which `dim` and `lift` go from.
     own_light: Subscriber,
     verdicts: Subscriber,
@@ -406,12 +404,6 @@ pub struct Act {
     world_at: Option<(u64, Vec<String>)>,
     /// The newest `world/state`, for the fold of a lamp nobody can think for.
     world_seen: Option<Value>,
-    /// How the lamp stands, `body/posture`'s own word.
-    stands_at: Option<(u64, pai_msgs::Stand)>,
-    /// Since when, by the same word.
-    stands_since_us: u64,
-    /// The same by `world/state`, which decides nothing yet.
-    beside: beside::Beside,
     folds: fold::Folds,
     /// The lines nobody answered, for while no mind is there, and the topics they are known by.
     alone: alone::Alone,
@@ -544,11 +536,6 @@ impl Act {
                 TasksProgress::WRITERS,
             )?,
             world: bus.subscribe("world/state", BUS_NAME)?,
-            posture: bus.subscribe_typed(
-                pai_msgs::BodyPosture::TOPIC,
-                BUS_NAME,
-                pai_msgs::BodyPosture::TYPE,
-            )?,
             own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
             verdicts: one_writer(
                 bus,
@@ -619,9 +606,6 @@ impl Act {
             hold_at: None,
             world_at: None,
             world_seen: None,
-            stands_at: None,
-            stands_since_us: 0,
-            beside: beside::Beside::default(),
             folds: fold::Folds::default(),
             opening_at: None,
             lease_at: None,
@@ -882,28 +866,11 @@ impl Act {
         }
     }
 
-    /// How it stands by the world beside the body's own word, for the journal alone ([`beside`]).
-    fn hold_beside(&mut self, world_said: bool, now_us: u64) {
-        let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
-        let world = self.world_at.as_ref().filter(|(at, _)| fresh(*at));
-        if world.is_some() && !world_said {
-            return;
-        }
-        let world = world.and(self.world_seen.as_ref());
-        let world = world.and_then(beside::stands);
-        let old = self.stands_at.filter(|(at, _)| fresh(*at));
-        let old = old.map(|(_, stand)| (stand, self.stands_since_us));
-        if let Some(line) = self.beside.look(old, world, now_us) {
-            (self.note)(line);
-        }
-    }
-
     /// Asks the lamp down when nobody can think for it and nobody is there ([`fold`]).
     fn fold_alone(&mut self, gate: &turns::Gate, now_us: u64) {
         let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
         let world = self.world_at.as_ref().filter(|(at, _)| fresh(*at));
         let world = world.and(self.world_seen.as_ref());
-        let stand = self.stands_at.filter(|(at, _)| fresh(*at));
         let act = self.turns.now();
         let Some((world, why)) = world.and_then(|world| Some((world, fold::why(world)?))) else {
             // It thinks again, or no world says who is there: the next time is asked for anew.
@@ -911,6 +878,7 @@ impl Act {
             return;
         };
         let (request, nobody) = (fold::ask(&why, now_us), fold::nobody(world));
+        let stand = fold::stands(world).map(|(stand, _)| stand);
         let others = act
             .head
             .now
@@ -922,9 +890,7 @@ impl Act {
         let held = gate.head_reflex || gate.head_leased || turns::held(&request, gate).is_some();
         if others || held {
             self.folds.over();
-        } else if act.head.now.is_none()
-            && self.folds.due(stand.map(|(_, stand)| stand), nobody, &act)
-        {
+        } else if act.head.now.is_none() && self.folds.due(stand, nobody, &act) {
             self.folds.went(&request.id);
             (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
             let taken = self.weigh(&request, gate, now_us);
@@ -1861,19 +1827,14 @@ impl Act {
             self.mind_was |= minds.is_ok_and(|by| !by.is_empty());
             self.rung.read(due);
         }
-        let world = self.world_said();
-        let world_said = world.is_some();
-        if let Some(world) = world {
+        if let Some(world) = self.world_said() {
+            if let Some((stand, since_us)) = fold::stands(&world) {
+                self.turns.stands(stand, since_us);
+            }
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
             self.world_seen = Some(world);
         }
-        if let Some(said) = newest::<pai_msgs::BodyPosture>(&mut self.posture, &*self.note) {
-            self.turns.stands(said.stand, said.since_us);
-            self.stands_at = Some((now_us, said.stand));
-            self.stands_since_us = said.since_us;
-        }
-        self.hold_beside(world_said, now_us);
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
             self.turns.person_light(light);
         }
@@ -5648,7 +5609,8 @@ mod tests {
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let world = |here: Value| {
             json!({"here": here, "people_in_view": 0, "signals": {"mind": {"at_us": 2,
-                "thinking": false, "why": "gone", "since_us": 1}}})
+                "thinking": false, "why": "gone", "since_us": 1}},
+                "self": {"posture": {"stand": "standing", "share": 100}}})
         };
         let mut at = |second: u64, said: Option<Value>| {
             let now = second * 1_000_000;
@@ -5656,7 +5618,6 @@ mod tests {
                 act.world_at = Some((now, Vec::new()));
                 act.world_seen = Some(said);
             }
-            act.stands_at = Some((now, pai_msgs::Stand::Standing));
             act.may_say_at = Some((now, all()));
             act.hold_at = Some((now, Vec::new()));
             act.fold_alone(&act.gate(now), now);
@@ -5740,9 +5701,9 @@ mod tests {
         let world = |someone: bool, why: Option<&str>| {
             json!({"here": {"someone": someone}, "people_in_view": 0,
                 "signals": {"mind": {"at_us": 2, "thinking": why.is_none(), "why": why,
-                    "since_us": 1}}})
+                    "since_us": 1}},
+                "self": {"posture": {"stand": "standing", "share": 100}}})
         };
-        act.stands_at = Some((5, pai_msgs::Stand::Standing));
         let head = |act: &Act| act.turns.now().head.now;
         act.world_at = Some((5, Vec::new()));
         act.world_seen = Some(world(true, Some("gone")));
@@ -5794,70 +5755,65 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `body/posture` decides while the world says something else, and while it hangs or is gone.
+    /// How the lamp stands is the world's word. While the world says nothing, who had it stand stays known, and a
+    /// person's act and their stop go on as ever.
     #[test]
-    fn how_it_stands_is_the_bodys_word_whatever_the_world_says() {
-        use pai_msgs::Stand;
+    fn how_it_stands_is_the_worlds_word_and_no_act_waits_for_it() {
         const S: u64 = 1_000_000;
         let root = std::path::PathBuf::from(format!("/tmp/pact-bw-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let (tell, told) = mpsc::channel();
-        let note = move |line: String| {
-            let _ = tell.send(line);
-        };
-        let mut act = Act::open(&bus, Box::new(note)).unwrap();
-        let mut body = (bus.publisher_declared(
-            pai_msgs::BodyPosture::TOPIC,
-            &pai_msgs::BodyPosture::declaration(),
-            "posture",
-        ))
-        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let mut world = (bus.publisher_declared(
             pai_msgs::WorldState::TOPIC,
             &pai_msgs::WorldState::declaration(),
             pai_msgs::WorldState::SOURCE,
         ))
         .unwrap();
-        // The body says standing each second; the world says `by_world`, or nothing at all.
-        let mut second = |at: u64, by_world: Option<&str>| -> Vec<String> {
-            let now = pai_bus::monotonic_us();
-            let stands = json!({"stand": "standing", "share": 100, "since_us": 7,
-                "aim": {"yaw_rad": 0.0, "pitch_rad": 0.0}, "moving": false, "at_us": now});
-            body.publish_json(now, &stands).unwrap();
-            if let Some(stand) = by_world {
-                let said = json!({"self": {"posture":
-                    {"stand": stand, "share": 100, "since_us": 7}}});
-                world.publish_json(now, &said).unwrap();
-            }
+        let stood: pai_msgs::RobotOutcome = serde_json::from_value(json!({"ask": "d-1-a1",
+            "cause": "line-3", "who": "body", "what": "move.stand", "outcome": "did", "at_us": 9,
+            "took_ms": 1}))
+        .unwrap();
+        act.turns.stood(&stood, 10);
+        let mut says = |act: &mut Act, at: u64, stand: &str, since_us: u64| {
+            let said = json!({"self": {"posture":
+                {"stand": stand, "share": 100, "since_us": since_us}}});
+            world.publish_json(pai_bus::monotonic_us(), &said).unwrap();
             std::thread::sleep(Duration::from_millis(20));
             act.read(at * S);
-            assert_eq!(act.stands_at, Some((at * S, Stand::Standing)));
-            told.try_iter()
-                .filter(|line| line.contains("world/state"))
-                .collect()
+            act.turns.now().posture.is_some()
         };
-        let none: [&str; 0] = [];
-        for at in 10..14 {
-            assert_eq!(second(at, Some("standing")), none);
-        }
-        assert_eq!(second(14, Some("folded")), none);
-        let differ = "body/posture and world/state differ: ";
-        assert_eq!(second(15, Some("folded")), [format!("{differ}stand")]);
-        assert_eq!(second(16, Some("folded")), none);
-        let same = "body/posture and world/state say the same again";
-        assert_eq!(second(17, Some("standing")), [same]);
-        // It hangs: its last word is good for 3 s.
-        for at in 18..22 {
-            assert_eq!(second(at, None), none);
-        }
-        let silent = format!("{differ}the world doesn't say it");
-        assert_eq!(second(22, None), [silent]);
-        for at in 23..30 {
-            assert_eq!(second(at, None), none);
-        }
-        assert_eq!(second(30, Some("standing")), [same]);
+        assert!(says(&mut act, 1, "standing", 8));
+        assert!(says(&mut act, 2, "folded", 9), "its word from before");
+        // It is late, and then gone.
+        act.read(60 * S);
+        assert!(act.turns.now().posture.is_some());
+        let now = 60 * S;
+        act.may_say_at = Some((now, all()));
+        act.hold_at = Some((now, Vec::new()));
+        let fold: ActRequest = serde_json::from_value(json!({"id": "a-1", "at_us": now,
+            "cause": "line-4", "asked_by": "line-4", "from": "talk",
+            "action": {"kind": "body", "what": "fold"}}))
+        .unwrap();
+        let taken = act
+            .turns
+            .request(&fold, &act.gate(now), &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.taken(&fold, taken, now);
+        assert_eq!(
+            act.turns.now().head.now.map(|act| act.id),
+            Some("a-1".into())
+        );
+        let stop = pai_msgs::GateStop {
+            id: "stop-1".to_owned(),
+            by: pai_msgs::StopBy::Said,
+            at_us: now + 1,
+            said_us: None,
+        };
+        act.stop(&stop, now + 1);
+        assert_eq!(act.turns.now().head.now, None);
+        assert!(!says(&mut act, 61, "folded", 20), "it is back");
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -13,7 +13,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-control` | 41 | yes | 10 | 18 |
 | `pai-skills` | 38 | yes | 10 | 13 |
 | `pai-cloud` | 24 | yes | 10 | 6 |
-| `pai-act` | 34 | yes | 7 | 14 |
+| `pai-act` | 33 | yes | 5 | 15 |
 | `pai-light` | 25 | yes | 3 | 10 |
 | `pai-seen` | 11 | yes | 2 | 6 |
 | `pai-body` | 20 | yes | 1 | 10 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
 | `pai-schedule` | 1 | – | 0 | 0 |
-| **all** |  |  | **84** | **181** |
+| **all** |  |  | **82** | **182** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -49,7 +49,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 
 | What becomes of it | Program | Topics |
 |---|---|---|
-| a fact: to be taken from `world/state` | `pai-act` | `body/posture` `light/show` `light/state` `voice/line` |
+| a fact: to be taken from `world/state` | `pai-act` | `light/show` `light/state` `voice/line` |
 |  | `pai-cloud` | `call/verdict` `voice/state` |
 |  | `pai-control` | `speaker/volume` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
@@ -59,7 +59,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-thought` | `act/request` `mind/state` |
 | a fact; `world/state` has no place for it yet | `pai-act` | `mind/decision` |
 |  | `pai-thought` | `mind/decision` |
-| who the lamp is, out of `me`: Peter-actor has still to say | `pai-act` | `setup/language` `setup/voice` |
+| who the lamp is, out of `me`: Peter-actor has still to say | `pai-act` | `setup/language` |
 |  | `pai-body` | `character/energy` |
 |  | `pai-expression` | `character/energy` |
 | a fact, out of `signals.now`: its owner has still to say | `pai-cloud` | `act/now` `robot/online` |
@@ -132,6 +132,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-gate` | `controls/touch` `name/heard` `stop/heard` |
 |  | `pai-hear` | `name/heard` `stop/heard` |
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
+| the answer to its own change: setup's reply was lost, and by a world that is gone a change that was made would be told as failed (Peter-actor) | `pai-act` | `setup/voice` |
 | it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome) | `pai-cloud` | `hearing/line` `mind/decision` `speaker/played` |
 | the answer to its own change: the app reads back at once what it has just set (Welcome, Light) | `pai-cloud` | `setup/language` |
 | the app's update page has to work while `pai-world` itself is being replaced (Welcome) | `pai-cloud` | `update/status` |

@@ -183,9 +183,9 @@ fn recording(mut act: Act, asks: &Bus) -> Act {
     act
 }
 
-/// Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
+/// Who the lamp is, by the world (contract 0.593), beside its language's own topic for one build: that still decides.
 fn who_it_is(bus: &Bus) -> Option<Me> {
-    const BESIDE: &[Setting] = &[Setting::Language, Setting::Voice];
+    const BESIDE: &[Setting] = &[Setting::Language];
     let log = |line: &str| eprintln!("pai-act: {line}");
     Me::beside(bus, "act_me", pai_act::BUS_NAME, BESIDE, log)
         .map_err(|error| log(&format!("who it is, by the world: {error}")))
