@@ -5703,7 +5703,11 @@ fn act(ask: &str, what: &str, outcome: &str, at: u64) -> Value {
 }
 
 /// The view without what happened, as it is sent.
-fn beside_the_list(view: WorldView) -> String {
+fn beside_the_list(mut view: WorldView) -> String {
+    // The words of a line stand there too, for a moment.
+    if let Some(signals) = &mut view.signals {
+        signals.steps = pai_msgs::WorldSteps::default();
+    }
     serde_json::to_string(&WorldView {
         happened: None,
         ..view

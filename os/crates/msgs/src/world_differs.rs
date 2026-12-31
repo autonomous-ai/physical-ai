@@ -209,7 +209,7 @@ const LEFT_OUT: [(&str, &str); 8] = [
         "what this one look holds: that somebody comes, goes, turns or is known is an event, told once it has held",
     ),
     (
-        "turn someone_talking speaking talking_to voices_recent line name verdict open stop stop_heard sudden touch press pat told rang happened",
+        "turn someone_talking speaking talking_to voices_recent line steps name verdict open stop stop_heard sudden touch press pat told rang happened",
         "something that happens: it comes as an event, or as a line, and begins a thought itself",
     ),
     (

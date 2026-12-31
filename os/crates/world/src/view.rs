@@ -20,7 +20,7 @@ use pai_msgs::{
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
     LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, PutRightWhat, SeenLight, SelfUnwell,
     SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
-    WorldSignals, WorldState, consent,
+    WorldSignals, WorldState, WorldSteps, consent,
 };
 use std::collections::VecDeque;
 
@@ -2322,6 +2322,7 @@ impl World {
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.listening = self.grown.ears.at(now_us);
         signals.stirred_us = self.grown.seen_to_stir;
+        signals.steps = self.steps.at(now_us);
         signals.gone = self.grown.gone(self.same_body.now(), now_us);
         let last = self.grown.stirred_at.max(self.grown.said.last_us());
         signals.rang = signals
@@ -2476,6 +2477,7 @@ impl World {
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
+        self.steps.forget(at_us);
         self.signals.doing_gone();
         self.grown.facts.doing_gone();
         // Never later than what was let go of.
@@ -2540,9 +2542,10 @@ impl World {
         }
     }
 
-    /// The numbers of `happened` go on from `n`.
+    /// The numbers of `happened` and of the steps go on from `n`.
     pub fn happened_after(&mut self, n: u64) {
         self.grown.happened.after(n);
+        self.steps.after(n);
     }
 
     /// `body/gesture`: what the body plays now.
@@ -3086,7 +3089,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && happened_same(a.happened.as_ref(), b.happened.as_ref())
 }
 
-/// The same signals: whoever says the same again, as most do each second, is no change.
+/// The same signals: whoever says the same again, as most do each second, is no change, nor is a step told before.
 fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
     let without = |signals: Option<&WorldSignals>| {
         let mut signals = signals.cloned();
@@ -3100,9 +3103,17 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
         }
+        if let Some(signals) = signals.as_mut() {
+            signals.steps = WorldSteps::default();
+        }
         signals
     };
-    a == b || without(a) == without(b)
+    let steps = |a: &WorldSignals, b: &WorldSignals| {
+        let word_us = b.stop_heard.as_ref().map(|heard| heard.it.word_us);
+        crate::steps::same(&a.steps, &b.steps, word_us)
+    };
+    let steps_same = a.zip(b).is_none_or(|(a, b)| steps(a, b));
+    a == b || steps_same && without(a) == without(b)
 }
 
 /// `view` as it is sent, whole or without the oldest of what happened: a message over the bus's
