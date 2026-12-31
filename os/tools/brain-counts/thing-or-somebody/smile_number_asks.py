@@ -70,4 +70,5 @@ def main():
               f"new smiles {found} of {new}; turned stretches {held} of {stretches}")
 
 
-main()
+if __name__ == "__main__":
+    main()
