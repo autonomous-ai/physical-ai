@@ -1,0 +1,512 @@
+[
+ {
+  "id": "smooth-01",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a lighthouse and a storm."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-01"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-02",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a baker who lost a recipe."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-02"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-03",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a slow train through the hills."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-03"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-04",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a gardener and a stubborn snail."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-04"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-05",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about an old piano in an attic."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-05"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-06",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a ferry in the fog."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-06"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-07",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a painter with one colour left."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-07"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-08",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a village that lost its clock."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-08"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-09",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a kite that flew too far."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-09"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-10",
+  "row": "pai-speak",
+  "kind": "a long answer, nobody speaks",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a beekeeper in spring."
+   ]
+  ],
+  "max": 75,
+  "lines": [
+   "smooth-10"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it tells it in one go: no hole but at the end of a sentence"
+ },
+ {
+  "id": "smooth-11",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a shoemaker and a cat."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-11a",
+   "smooth-11b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-12",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a letter that came too late."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-12a",
+   "smooth-12b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-13",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a boat made of paper."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-13a",
+   "smooth-13b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-14",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a mountain and a goat."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-14a",
+   "smooth-14b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-15",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a boy with a red drum."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-15a",
+   "smooth-15b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-16",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a tailor in a small town."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-16a",
+   "smooth-16b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-17",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a well that never ran dry."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-17a",
+   "smooth-17b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-18",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about an owl who feared the dark."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-18a",
+   "smooth-18b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-19",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a bridge between two farms."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-19a",
+   "smooth-19b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ },
+ {
+  "id": "smooth-20",
+  "row": "pai-speak",
+  "kind": "stopped in a long answer",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a story of about one minute, out loud, right now. One about a cook on a night train."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "smooth-20a",
+   "smooth-20b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "it falls silent at once and the story doesn't come back"
+ }
+]
