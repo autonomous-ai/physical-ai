@@ -16,6 +16,7 @@
 1:26 talk 2:20
 1:30 say what about the people from the other office
 2:05 say they come by themselves
+2:30 restart pai-world 2
 2:38 talk 3:10
 2:42 say fine by me then
 3:16 look back
@@ -33,6 +34,7 @@
 6:30 say it says forty for each
 6:56 talk 8:10
 7:00 say that's more than last year
+7:32 restart pai-world 2
 8:00 say everything is more than last year
 8:16 talk 9:30
 8:20 say and who pays for the food
@@ -40,4 +42,5 @@
 9:36 talk 10:12
 9:40 say well then that's settled
 10:08 say good, do that then
-11:40 end
+11:18 restart pai-world 2
+13:00 end
