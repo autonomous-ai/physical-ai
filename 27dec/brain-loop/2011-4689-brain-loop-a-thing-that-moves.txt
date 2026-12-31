@@ -1,0 +1,50 @@
+40 moments, 20 with somebody in view; 120 calls
+| | names, today | with the name |
+|---|---|---|
+| somebody there | their talk | their talk, the air |
+| somebody there | their talk | their talk, the air |
+| somebody there | their talk | their talk, a stretch |
+| somebody there | their talk, the air | their talk |
+| somebody there | their talk, their call | their talk, another person, the air |
+| somebody there | their talk, the air | their call, the air |
+| somebody there | their call, the air | their call, the air |
+| somebody there | their call, the air | their call, a thing that moves, the air |
+| somebody there | their call, their talk, the air | their call, their talk, the air |
+| somebody there | their call, their talk | their talk, their call |
+| somebody there | their call | their call |
+| somebody there | their call, the air | their call, the air |
+| somebody there | their call, the air | their call, the air |
+| somebody there | their call, the air | their call, the air |
+| somebody there | their call, the air | their talk, a thing that moves |
+| somebody there | their call, the air | their call, a thing that moves |
+| somebody there | their call, the air | their call, food or drink |
+| somebody there | their call, the air, food or drink | the air, their call |
+| somebody there | their talk, their call | their talk, their call |
+| somebody there | their talk | their talk, food or drink, the air |
+| nobody | their call, the air | their call, the air |
+| nobody | their call | their call, the air |
+| nobody | the air, their call | their call, the air |
+| nobody | their call | their call, the air |
+| nobody | a stretch, their call | their call, the air |
+| nobody | their call, the air | their call, the air |
+| nobody | the air, their call | their call, the air |
+| nobody | the air | their call, the air, the light |
+| nobody | the air, another person | their call, the air |
+| nobody | the air | a stretch, the air |
+| nobody | a stretch, the air | the air, another person |
+| nobody | their talk, the air | their talk, a stretch, the air |
+| nobody | their talk, a stretch, the air | the air, their talk |
+| nobody | another person, their call, their talk | another person, their talk |
+| nobody | the air, their call | the air, their call |
+| nobody | their call, the air | the air, a thing that moves |
+| nobody | the air, their call, food or drink | their call, the air, a thing that moves |
+| nobody | their call, the air | the air, food or drink, their call |
+| nobody | another person, their talk | the air, the room |
+| nobody | their talk, the air | their talk, the air |
+
+| set before the run | |
+|---|---|
+| it takes the name in 5 of 40 (somebody there 3, nobody 2) | held |
+| the other names in common with today 65 of 100, asked again 65 | held |
+| wishes to do something 7, today 5, asked again 9 | held |
+| the line whole, with when it looks up again: 40 of 40 | held |
