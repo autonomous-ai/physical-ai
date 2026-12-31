@@ -127,7 +127,9 @@ fn sorted(names: &[&str]) -> Vec<String> {
 
 fn gone(run: &mut Replay, input: Input) {
     let topic = input.topic_and_type().0;
-    run.world.now_said.the_bus_says(topic, &[Notice::SourceGone]);
+    run.world
+        .now_said
+        .the_bus_says(topic, &[Notice::SourceGone]);
 }
 
 #[test]
