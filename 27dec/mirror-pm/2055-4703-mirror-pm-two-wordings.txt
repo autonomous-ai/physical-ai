@@ -1,0 +1,907 @@
+870 calls, 4 at once
+pair · moved · 1 · first · 0 · no · does · 104 letters · 0.7 s · doing: somebody looks at the camera, before somebody looked at the camera / changed: yes / thing: no / who: no
+pair · moved · 1 · counts · 0 · no · does · 119 letters · 3.6 s · changed: yes / thing: no / who: no / doing: they are smiling with their mouth open now, whereas their mouth was closed before
+pair · moved · 1 · today · 0 · no · does · 343 letters · 3.8 s · changed: yes / thing: no / who: no / doing: they are looking at me and talking, their mouth is open now whereas it was closed before
+pair · moved · 1 · today · 1 · no · does · 254 letters · 3.7 s · changed: yes / thing: no / who: no / doing: they are smiling now, whereas before their mouth was closed
+pair · moved · 1 · counts · 1 · no · does · 92 letters · 0.9 s · changed: yes / thing: no / who: no / doing: smiling with mouth open, was looking with mouth closed
+pair · moved · 1 · first · 1 · no · does · 111 letters · 2.2 s · doing: somebody smiles and looks forward, previously looked slightly to the side / changed: yes / thing: no / who: no
+pair · gone · 1 · first · 0 · no · – · 123 letters · 3.2 s · doing: somebody stands still, looking at the camera; before they stood still, looking at the camera / changed: no / thing: / who:
+pair · gone · 1 · counts · 0 · no · does · 129 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they look forward with mouth closed now, whereas they looked forward with mouth open before
+pair · gone · 1 · today · 0 · no · does · 485 letters · 5.8 s · changed: yes / thing: no / who: no / doing: they are looking slightly to the side now instead of straight ahead
+pair · gone · 1 · today · 1 · no · does · 350 letters · 1.4 s · changed: yes / thing: no / who: no / doing: they sit still, looking slightly to the side, having looked forward before
+pair · gone · 1 · counts · 1 · no · does · 125 letters · 1.8 s · changed: yes / thing: no / who: no / doing: they look forward with mouth closed, whereas before they looked forward with mouth open
+pair · gone · 1 · first · 1 · YES · does · 148 letters · 0.9 s · doing: they sit looking forward, they sat looking forward / changed: yes / thing: moved, the red gift box, from the bottom left to the left edge / who: no
+pair · moved · 2 · first · 0 · no · does · 124 letters · 2.8 s · doing: somebody sits at the desk with hands clasped, looking forward; before they looked down / changed: yes / thing: no / who: no
+pair · moved · 2 · counts · 0 · no · does · 113 letters · 4.2 s · changed: yes / thing: no / who: no / doing: somebody looks up and opens mouth, previously looked down with mouth closed
+pair · moved · 2 · today · 0 · no · does · 389 letters · 4.9 s · changed: yes / thing: no / who: no / doing: they look up and open their mouth, whereas before they looked down with mouth closed
+pair · moved · 2 · today · 1 · no · does · 508 letters · 1.0 s · changed: yes / thing: no / who: no / doing: looking up, mouth open
+pair · moved · 2 · counts · 1 · no · does · 104 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they look up and open their mouth, whereas they looked down before
+pair · moved · 2 · first · 1 · no · does · 119 letters · 1.0 s · doing: somebody sits at the desk with hands clasped, looking up; before they looked down / changed: yes / thing: no / who: no
+pair · gone · 2 · first · 0 · YES · does · 149 letters · 1.3 s · doing: somebody sits at the desk, looking forward, hands clasped / changed: yes / thing: gone, the red and white box on the left side of the desk / who: no
+pair · gone · 2 · counts · 0 · no · does · 85 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they look down at papers, before they looked up
+pair · gone · 2 · today · 0 · YES · does · 538 letters · 2.7 s · changed: yes / thing: moved, the white papers on the right side of the desk are now more visible and spread out / who: no / doing: they sit with hands clasped, looking slightly downward now instead of upward
+pair · gone · 2 · today · 1 · no · does · 397 letters · 2.5 s · changed: yes / thing: no / who: no / doing: they sit still with hands clasped, looking forward with eyes open
+pair · gone · 2 · counts · 1 · no · does · 107 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they sit with hands clasped, looking forward with mouth slightly open
+pair · gone · 2 · first · 1 · YES · does · 191 letters · 1.5 s · doing: somebody sits at the desk with hands clasped, looking forward; before, somebody looked up and mouth was open / changed: yes / thing: gone, red gift box on the left side of the desk / who: no
+pair · moved · 3 · first · 0 · no · – · 161 letters · 1.8 s · doing: somebody is sitting at the desk, looking at the camera and talking with hand gestures; before they were also sitting and gesturing / changed: no / thing: / who:
+pair · moved · 3 · counts · 0 · no · does · 197 letters · 0.9 s · changed: yes / thing: no / who: no / doing: somebody is sitting and looking forward, hands clasped together on the table; before they were sitting and looking forward, hands clasped together on the table
+pair · moved · 3 · today · 0 · no · does · 388 letters · 2.1 s · changed: yes / thing: no / who: no / doing: they are gesturing with their right hand, which was previously held near their chest
+pair · moved · 3 · today · 1 · no · does · 449 letters · 1.9 s · changed: yes / thing: no / who: no / doing: they are gesturing with their right hand raised near their chest, whereas before both hands were held up in front of them
+pair · moved · 3 · counts · 1 · no · does · 135 letters · 1.0 s · changed: yes / thing: no / who: no / doing: somebody sits with one hand raised near their chest, whereas before both hands were on the table.
+pair · moved · 3 · first · 1 · no · does · 108 letters · 2.4 s · doing: somebody sits at the desk, hands clasped, then raises their right hand / changed: yes / thing: no / who: no
+pair · came · 3 · first · 0 · YES · does · 125 letters · 2.3 s · doing: somebody gestures with hands, previously hands were clasped / changed: yes / thing: new, red box, on table to left / who: no
+pair · came · 3 · counts · 0 · YES · does · 167 letters · 0.8 s · changed: yes / thing: new, red box, on the table to the left / who: no / doing: somebody is pointing with their right hand, previously had both hands raised near their chest
+pair · came · 3 · today · 0 · YES · does · 499 letters · 2.2 s · changed: yes / thing: new, a red box with a white ribbon on the left side of the desk / who: no / doing: they are sitting still, looking forward, hands resting on the desk
+pair · came · 3 · today · 1 · YES · does · 568 letters · 2.2 s · changed: yes / thing: new, a red box with a white ribbon on the desk to the left / who: no / doing: they are pointing a finger up, they had their hands clasped together
+pair · came · 3 · counts · 1 · YES · does · 146 letters · 1.5 s · changed: yes / thing: new, a red box with a white ribbon, on the table to the left / who: no / doing: they sit and look forward, hands lower than before
+pair · came · 3 · first · 1 · YES · does · 135 letters · 2.2 s · doing: somebody gestures with hands, before somebody sat with hands on table / changed: yes / thing: new, red box, on table to left / who: no
+pair · lit · 3 · first · 0 · YES · does · 198 letters · 2.0 s · doing: somebody sits at the desk, looking forward; before they had their hands raised near their chest / changed: yes / thing: changed, the small screen on the left is now lit up with blue lines / who: no
+pair · lit · 3 · counts · 0 · YES · does · 217 letters · 1.6 s · changed: yes / thing: changed, the monitor on the left is now lit up with blue lines / who: no / doing: they are looking forward and pointing with their right hand, whereas before they had both hands raised near their chest
+pair · lit · 3 · today · 0 · YES · does · 500 letters · 1.7 s · changed: yes / thing: changed, the small screen on the left side of the desk, which is now lit up with blue lines / who: no / doing: they are pointing at the screen with their right hand, whereas before they were holding their hands up near their chest
+pair · lit · 3 · today · 1 · YES · does · 506 letters · 1.5 s · changed: yes / thing: changed, the small screen on the desk, it is now lit up with blue lines / who: no / doing: they are pointing at the screen with their right hand, before they had both hands raised near their chest
+pair · lit · 3 · counts · 1 · YES · does · 219 letters · 2.0 s · changed: yes / thing: changed, the small screen on the left is now lit up with blue lines / who: no / doing: they are looking forward and gesturing with their right hand, previously they had both hands raised near their chest
+pair · lit · 3 · first · 1 · YES · does · 167 letters · 2.0 s · doing: somebody points with one hand, before somebody had both hands on the desk / changed: yes / thing: changed, the small screen on the left now shows blue lines / who: no
+pair · shifted · 3 · first · 0 · YES · does · 162 letters · 1.3 s · doing: somebody sits at the desk and looks forward, before they sat with hands raised / changed: yes / thing: moved, red gift box from left side to right side / who: no
+pair · shifted · 3 · counts · 0 · YES · does · 138 letters · 0.7 s · changed: yes / thing: moved, red box from left side to right side / who: no / doing: they sit with hands on table, now gesturing with right hand
+pair · shifted · 3 · today · 0 · YES · does · 639 letters · 2.2 s · changed: yes / thing: moved, red gift box with white ribbon from left side of desk to right side of desk / who: no / doing: they are sitting at the desk, looking forward with hands raised near chest, now one hand is slightly lower and closer to body
+pair · shifted · 3 · today · 1 · YES · does · 654 letters · 2.1 s · changed: yes / thing: moved, red gift box from left side of desk to right side of desk / who: no / doing: somebody raises their right hand and points forward, before they held both hands up near their chest
+pair · shifted · 3 · counts · 1 · YES · does · 181 letters · 1.5 s · changed: yes / thing: moved, the red gift box from the left side of the table to the right side / who: no / doing: they sit with hands near chest, different from hands near the box before
+pair · shifted · 3 · first · 1 · YES · does · 197 letters · 1.3 s · doing: they sit at the desk and gesture with their hands, before they sat with hands near their chest / changed: yes / thing: moved, the red box from the left side of the desk to the right side / who: no
+pair · same · 3 · first · 0 · no · – · 152 letters · 0.9 s · doing: somebody sits at the desk with hands raised near their chest, looking forward; they were sitting in the same spot before / changed: no / thing: / who:
+pair · same · 3 · counts · 0 · no · – · 33 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · same · 3 · today · 0 · no · – · 36 letters · 1.0 s · changed: no / thing: / who: / doing:
+pair · same · 3 · today · 1 · no · – · 39 letters · 0.9 s · changed: no / thing: / who: / doing:
+pair · same · 3 · counts · 1 · no · – · 30 letters · 0.9 s · changed: no / thing: / who: / doing:
+pair · same · 3 · first · 1 · no · – · 134 letters · 1.1 s · doing: somebody sits at the desk, hands raised near chest, looking forward; before they were doing the same / changed: no / thing: / who:
+pair · moved · 4 · first · 0 · no · – · 101 letters · 1.1 s · doing: somebody sits looking at the camera, mouth open now, mouth open before / changed: no / thing: / who:
+pair · moved · 4 · counts · 0 · no · does · 134 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are looking at the camera with their mouth slightly open, whereas before they were smiling.
+pair · moved · 4 · today · 0 · no · – · 338 letters · 2.4 s · changed: no / thing: / who: / doing:
+pair · moved · 4 · today · 1 · no · does · 501 letters · 3.3 s · changed: yes / thing: no / who: no / doing: they are looking forward with a neutral expression, mouth slightly open, having previously smiled
+pair · moved · 4 · counts · 1 · no · does · 134 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they are looking at me with their mouth slightly open, whereas before their mouth was wide open.
+pair · moved · 4 · first · 1 · no · – · 108 letters · 0.6 s · doing: somebody sits still looking forward, was sitting still looking forward / changed: no / thing: no / who: no
+pair · gone · 4 · first · 0 · YES · does · 206 letters · 0.8 s · doing: somebody sits still, looking forward; before they also sat still, looking forward / changed: yes / thing: gone, a red box with a white ribbon, on the lower left / who: left, the red box with a white ribbon
+pair · gone · 4 · counts · 0 · YES · does · 144 letters · 0.6 s · changed: yes / thing: gone, red and white box on the bottom left / who: no / doing: somebody is sitting still and looking forward, mouth slightly open
+pair · gone · 4 · today · 0 · YES · does · 685 letters · 3.5 s · changed: yes / thing: gone, the red box with a white ribbon on the bottom left / who: no / doing: the somebody is smiling now, they had a more neutral expression before
+pair · gone · 4 · today · 1 · YES · does · 466 letters · 1.8 s · changed: yes / thing: gone, red gift box with white ribbon on the bottom left corner / who: no / doing: somebody is smiling now, mouth open, was not smiling before
+pair · gone · 4 · counts · 1 · YES · does · 170 letters · 2.1 s · changed: yes / thing: gone, red and white box on the bottom left / who: no / doing: somebody is smiling broadly with teeth showing, whereas before their mouth was slightly open
+pair · gone · 4 · first · 1 · YES · does · 146 letters · 1.0 s · doing: somebody sits and looks forward, mouth slightly open now, mouth closed before / changed: yes / thing: gone, red box, bottom left corner / who: no
+pair · moved · 5 · first · 0 · no · – · 111 letters · 0.9 s · doing: somebody sits looking at the camera, they sat looking at the camera before / changed: no / thing: no / who: no
+pair · moved · 5 · counts · 0 · no · does · 118 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they are looking down with eyes closed, whereas before they were looking forward
+pair · moved · 5 · today · 0 · no · does · 533 letters · 1.4 s · changed: yes / thing: no / who: no / doing: they are sitting still, looking forward, mouth slightly open as if speaking or about to speak
+pair · moved · 5 · today · 1 · no · does · 350 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, doing the same as before
+pair · moved · 5 · counts · 1 · no · does · 103 letters · 0.6 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 5 · first · 1 · no · – · 123 letters · 1.0 s · doing: somebody sits and looks at the lamp, mouth slightly open; before they sat and looked forward / changed: no / thing: / who:
+pair · gone · 5 · first · 0 · no · – · 102 letters · 1.3 s · doing: somebody sits and looks forward, previously sitting and looking forward / changed: no / thing: / who:
+pair · gone · 5 · counts · 0 · no · does · 103 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · gone · 5 · today · 0 · YES · does · 509 letters · 1.4 s · changed: yes / thing: gone, red and white striped box on the left / who: no / doing: sitting still, looking forward, expression slightly more relaxed
+pair · gone · 5 · today · 1 · YES · does · 641 letters · 1.8 s · changed: yes / thing: gone, the small red cube with white ribbon on the left side of the desk / who: no / doing: they are sitting still, looking forward, mouth slightly open as if speaking or about to speak
+pair · gone · 5 · counts · 1 · no · does · 103 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · gone · 5 · first · 1 · no · – · 67 letters · 0.9 s · doing: somebody sits still, looking forward / changed: no / thing: / who:
+pair · moved · 6 · first · 0 · no · – · 104 letters · 0.7 s · doing: somebody is looking down and talking, they were looking down and talking / changed: no / thing: / who:
+pair · moved · 6 · counts · 0 · no · does · 100 letters · 0.8 s · changed: yes / thing: no / who: no / doing: somebody is looking down with eyes closed, mouth slightly open
+pair · moved · 6 · today · 0 · no · does · 325 letters · 1.7 s · changed: yes / thing: no / who: no / doing: they are looking down and speaking, same as before
+pair · moved · 6 · today · 1 · no · does · 315 letters · 1.7 s · changed: yes / thing: no / who: no / doing: they are looking down and speaking, same as before
+pair · moved · 6 · counts · 1 · no · does · 106 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are looking down with their mouth slightly open, same as before
+pair · moved · 6 · first · 1 · no · – · 106 letters · 1.0 s · doing: somebody is looking down and speaking, they were looking down and speaking / changed: no / thing: / who:
+pair · came · 6 · first · 0 · YES · does · 132 letters · 0.8 s · doing: somebody looks down, before they looked down / changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no
+pair · came · 6 · counts · 0 · YES · does · 144 letters · 1.1 s · changed: yes / thing: new, a small red gift box with a white ribbon on the desk / who: no / doing: they are looking down at the new object on the desk
+pair · came · 6 · today · 0 · YES · does · 407 letters · 1.6 s · changed: yes / thing: new, a red gift box with a white ribbon, on the bottom left / who: no / doing: they are looking down and speaking, same as before
+pair · came · 6 · today · 1 · YES · does · 425 letters · 1.0 s · changed: yes / thing: new, a small red box with a white ribbon on the desk in the lower left / who: no / doing: they are looking down and speaking, same as before
+pair · came · 6 · counts · 1 · YES · does · 132 letters · 0.8 s · changed: yes / thing: new, a small red and white striped gift box, bottom left / who: no / doing: they look down and speak, same as before
+pair · came · 6 · first · 1 · YES · does · 148 letters · 0.7 s · doing: somebody is looking down, they were looking down before / changed: yes / thing: new, a small red and white striped box on the bottom left / who: no
+pair · lit · 6 · first · 0 · YES · does · 151 letters · 0.8 s · doing: somebody is looking down and talking, same as before / changed: yes / thing: changed, the small screen on the left is now showing blue lines / who: no
+pair · lit · 6 · counts · 0 · YES · does · 137 letters · 1.0 s · changed: yes / thing: changed, the small screen in the bottom left corner / who: no / doing: the person is talking, eyes closed, same as before
+pair · lit · 6 · today · 0 · YES · does · 423 letters · 1.2 s · changed: yes / thing: changed, the small screen on the left, it is now showing blue lines / who: no / doing: they are looking down and talking, same as before
+pair · lit · 6 · today · 1 · YES · does · 503 letters · 2.5 s · changed: yes / thing: changed, the small black screen on the left is now lit with blue lines / who: no / doing: they are looking forward and speaking, they were looking forward and speaking before
+pair · lit · 6 · counts · 1 · YES · does · 137 letters · 1.1 s · changed: yes / thing: changed, the small screen in the bottom left corner / who: no / doing: they are looking down and speaking, same as before
+pair · lit · 6 · first · 1 · YES · does · 150 letters · 0.8 s · doing: somebody is talking, looking slightly down / changed: yes / thing: changed, the small screen in the bottom left corner now shows blue lines / who: no
+pair · shifted · 6 · first · 0 · YES · does · 168 letters · 1.5 s · doing: somebody is looking down and talking, before they were looking down and talking / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · shifted · 6 · counts · 0 · YES · does · 152 letters · 1.3 s · changed: yes / thing: moved, the red gift box from bottom left to bottom right / who: no / doing: somebody looks down with mouth slightly open, same as before
+pair · shifted · 6 · today · 0 · YES · does · 454 letters · 1.8 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: they are looking down and speaking, expression unchanged
+pair · shifted · 6 · today · 1 · YES · does · 481 letters · 1.5 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no / doing: they are looking down and talking, mouth slightly open
+pair · shifted · 6 · counts · 1 · YES · does · 141 letters · 0.7 s · changed: yes / thing: moved, the red gift box from bottom left to bottom right / who: no / doing: they are looking down and talking, same as before
+pair · shifted · 6 · first · 1 · YES · does · 180 letters · 1.1 s · doing: somebody is looking down and talking, they were looking down and talking before / changed: yes / thing: moved, the red gift box, from the bottom left to the bottom right / who: no
+pair · same · 6 · first · 0 · no · – · 103 letters · 0.7 s · doing: somebody looks down, mouth slightly open; before they also looked down / changed: no / thing: / who:
+pair · same · 6 · counts · 0 · no · – · 30 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · same · 6 · today · 0 · no · – · 36 letters · 0.7 s · changed: no / thing: / who: / doing:
+pair · same · 6 · today · 1 · no · – · 39 letters · 0.9 s · changed: no / thing: / who: / doing:
+pair · same · 6 · counts · 1 · no · – · 30 letters · 0.7 s · changed: no / thing: / who: / doing:
+pair · same · 6 · first · 1 · no · – · 157 letters · 1.2 s · doing: somebody looks down, eyes almost closed, mouth slightly open; before they looked down, eyes almost closed, mouth slightly open / changed: no / thing: / who:
+pair · moved · 7 · first · 0 · no · – · 96 letters · 1.2 s · doing: somebody sits on the sofa looking forward, and sat there before / changed: no / thing: / who:
+pair · moved · 7 · counts · 0 · no · does · 100 letters · 2.0 s · changed: yes / thing: no / who: no / doing: somebody sits with mouth closed, whereas before mouth was open
+pair · moved · 7 · today · 0 · no · – · 39 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · moved · 7 · today · 1 · no · – · 240 letters · 0.7 s · changed: no / thing: no / who: no / doing: no
+pair · moved · 7 · counts · 1 · no · does · 110 letters · 1.2 s · changed: yes / thing: no / who: no / doing: somebody sits still with mouth closed, whereas before the mouth was open
+pair · moved · 7 · first · 1 · no · – · 110 letters · 1.2 s · doing: somebody sits on the sofa looking forward; previously they sat in the same spot / changed: no / thing: / who:
+pair · gone · 7 · first · 0 · no · – · 104 letters · 0.9 s · doing: somebody sits on the sofa and looks forward, previously they sat still / changed: no / thing: / who: no
+pair · gone · 7 · counts · 0 · no · does · 97 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they are smiling now, whereas before their mouth was closed
+pair · gone · 7 · today · 0 · no · does · 321 letters · 3.0 s · changed: yes / thing: no / who: no / doing: they are smiling now, whereas before they had a neutral expression
+pair · gone · 7 · today · 1 · no · does · 251 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they are smiling now, where they had a neutral expression before
+pair · gone · 7 · counts · 1 · no · does · 97 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they are smiling now, whereas their mouth was closed before
+pair · gone · 7 · first · 1 · no · does · 116 letters · 0.7 s · doing: somebody sits on the couch, looking forward; before they sat with mouth closed / changed: yes / thing: no / who: no
+pair · moved · 8 · first · 0 · no · does · 103 letters · 1.0 s · doing: somebody gestures with both hands, previously had one hand raised / changed: yes / thing: no / who: no
+pair · moved · 8 · counts · 0 · no · does · 155 letters · 0.7 s · changed: yes / thing: no / who: no / doing: somebody is gesturing with both hands in front of their chest, whereas before they had one hand raised near their ear
+pair · moved · 8 · today · 0 · no · does · 487 letters · 1.7 s · changed: yes / thing: no / who: no / doing: they are gesturing with both hands in front of them, previously they had one hand raised
+pair · moved · 8 · today · 1 · no · does · 467 letters · 1.4 s · changed: yes / thing: no / who: no / doing: they are moving their hands in front of their chest, previously they had one hand raised near their ear
+pair · moved · 8 · counts · 1 · no · does · 141 letters · 0.9 s · changed: yes / thing: no / who: no / doing: they are gesturing with both hands in front of them, whereas before one hand was raised near their face
+pair · moved · 8 · first · 1 · no · does · 131 letters · 0.7 s · doing: somebody is sitting at the table, gesturing with their hands; before they had one hand raised / changed: yes / thing: no / who: no
+pair · gone · 8 · first · 0 · YES · does · 190 letters · 1.2 s · doing: somebody gestures with their right hand near their ear, having previously clasped their hands together / changed: yes / thing: gone, red and white striped cube, bottom left corner / who: no
+pair · gone · 8 · counts · 0 · no · does · 171 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they are gesturing with their right hand raised near their head, whereas before they had both hands clasped together in front of them
+pair · gone · 8 · today · 0 · YES · does · 414 letters · 0.9 s · changed: yes / thing: gone, red and white striped box on the left side of the table / who: no / doing: they raise their right hand near their head, whereas before they had both hands clasped together
+pair · gone · 8 · today · 1 · YES · does · 532 letters · 3.0 s · changed: yes / thing: gone, red and white striped block on the left side of the table / who: no / doing: they gesture with one hand raised near their head, before they had both hands clasped together
+pair · gone · 8 · counts · 1 · YES · does · 191 letters · 0.7 s · changed: yes / thing: gone, red and white striped box on the left side of the table / who: no / doing: they gesture with one hand raised near their head, before they had both hands clasped together
+pair · gone · 8 · first · 1 · YES · does · 201 letters · 0.6 s · doing: they sit at the table and gesture with their hands, previously they had their hands clasped together / changed: yes / thing: gone, the red and white striped box on the left side of the table / who: no
+pair · moved · 9 · first · 0 · no · – · 97 letters · 0.8 s · doing: somebody looks at the camera, before somebody looked at the camera / changed: no / thing: / who:
+pair · moved · 9 · counts · 0 · no · does · 100 letters · 1.7 s · changed: yes / thing: no / who: no / doing: looking at the camera with mouth slightly open, same as before
+pair · moved · 9 · today · 0 · no · – · 39 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · moved · 9 · today · 1 · no · – · 500 letters · 2.5 s · changed: no / thing: no / who: no / doing: sitting still, looking at the camera
+pair · moved · 9 · counts · 1 · no · does · 96 letters · 0.5 s · changed: yes / thing: no / who: no / doing: looking at the camera, mouth slightly open, same as before
+pair · moved · 9 · first · 1 · no · – · 71 letters · 1.3 s · doing: somebody sits still, looking forward / changed: no / thing: / who:
+pair · came · 9 · first · 0 · YES · does · 156 letters · 1.1 s · doing: somebody sits still looking at the camera, wearing earphones / changed: yes / thing: new, a red box with a white ribbon, on the bottom left shelf / who: no
+pair · came · 9 · counts · 0 · YES · does · 155 letters · 0.9 s · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left shelf / who: no / doing: they are looking forward with their mouth slightly open
+pair · came · 9 · today · 0 · YES · does · 483 letters · 2.6 s · changed: yes / thing: new, a red box with a white ribbon on the bottom left shelf / who: no / doing: they are looking at the camera and talking, same as before
+pair · came · 9 · today · 1 · YES · does · 439 letters · 1.0 s · changed: yes / thing: new, a red box with a white ribbon on the bottom left shelf / who: no / doing: they are looking at the camera and talking
+pair · came · 9 · counts · 1 · YES · does · 155 letters · 1.2 s · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left shelf / who: no / doing: they are looking forward with their mouth slightly open
+pair · came · 9 · first · 1 · YES · does · 148 letters · 0.7 s · doing: somebody is looking at me, they were looking at me before / changed: yes / thing: new, a red box with a white ribbon, on the bottom shelf / who: no
+pair · lit · 9 · first · 0 · YES · does · 147 letters · 1.4 s · doing: somebody sits still, looking forward, wearing earphones / changed: yes / thing: new, a blue graphic with white lines, bottom left corner / who: no
+pair · lit · 9 · counts · 0 · YES · does · 125 letters · 0.8 s · changed: yes / thing: changed, the screen on the desk / who: no / doing: they are looking at the camera and talking, same as before
+pair · lit · 9 · today · 0 · YES · does · 418 letters · 1.8 s · changed: yes / thing: changed, the blue rectangle with white lines on the bottom left / who: no / doing: they sit still and look forward, doing nothing different
+pair · lit · 9 · today · 1 · YES · does · 519 letters · 1.5 s · changed: yes / thing: changed, the blue rectangle in the bottom left corner now has white lines inside it / who: no / doing: they are looking at the camera with their mouth slightly open, same as before
+pair · lit · 9 · counts · 1 · YES · does · 160 letters · 1.0 s · changed: yes / thing: changed, the screen on the left, it is now showing blue lines / who: no / doing: they are looking at the camera, they were looking at the camera
+pair · lit · 9 · first · 1 · YES · does · 134 letters · 0.9 s · doing: somebody looks at the camera, was looking at the camera / changed: yes / thing: new, blue rectangle with lines, bottom left / who: no
+pair · shifted · 9 · first · 0 · YES · does · 184 letters · 1.1 s · doing: somebody sits still looking at the camera, they were sitting still looking at the camera before / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · shifted · 9 · counts · 0 · YES · does · 126 letters · 3.7 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: looking at camera, mouth slightly open
+pair · shifted · 9 · today · 0 · YES · does · 531 letters · 2.2 s · changed: yes / thing: moved, red gift box with white ribbon, now on the right side instead of the left / who: no / doing: they sit still and look at the camera, face calm and neutral
+pair · shifted · 9 · today · 1 · YES · does · 499 letters · 5.2 s · changed: yes / thing: moved, red gift box with white ribbon, from bottom left corner to bottom right corner / who: no / doing: sitting still, looking at the camera
+pair · shifted · 9 · counts · 1 · YES · does · 133 letters · 1.3 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: they are looking forward, mouth slightly open
+pair · shifted · 9 · first · 1 · YES · does · 144 letters · 0.6 s · doing: somebody sits and looks at the camera, wearing earphones / changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no
+pair · same · 9 · first · 0 · no · – · 87 letters · 1.5 s · doing: somebody looks at the camera, they looked at the camera / changed: no / thing: / who:
+pair · same · 9 · counts · 0 · no · – · 32 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 9 · today · 0 · no · – · 39 letters · 0.9 s · changed: no / thing: / who: / doing:
+pair · same · 9 · today · 1 · no · – · 36 letters · 1.3 s · changed: no / thing: / who: / doing:
+pair · same · 9 · counts · 1 · no · – · 30 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 9 · first · 1 · no · – · 105 letters · 0.6 s · doing: somebody is looking at the camera, they were looking at the camera before / changed: no / thing: / who:
+pair · moved · 10 · first · 0 · no · – · 112 letters · 0.8 s · doing: somebody sits still, looking forward, and before they sat still, looking forward / changed: no / thing: / who:
+pair · moved · 10 · counts · 0 · no · does · 116 letters · 0.9 s · changed: yes / thing: no / who: no / doing: they look forward with mouth open, having looked down with hands raised before
+pair · moved · 10 · today · 0 · no · does · 393 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they are looking forward with their mouth slightly open, previously they were looking down at their hands
+pair · moved · 10 · today · 1 · no · does · 377 letters · 1.4 s · changed: yes / thing: no / who: no / doing: they sit still, looking forward, having lowered their hands from the previous position
+pair · moved · 10 · counts · 1 · no · does · 149 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they look forward with mouth open, hands resting low; previously they looked down with hands raised near chest.
+pair · moved · 10 · first · 1 · no · – · 112 letters · 0.6 s · doing: somebody sits still, looking forward, and before they sat still, looking forward / changed: no / thing: / who:
+pair · gone · 10 · first · 0 · YES · does · 161 letters · 1.0 s · doing: somebody points with both hands, previously somebody sat still / changed: yes / thing: moved, the red gift box from the left side to the bottom center / who: no
+pair · gone · 10 · counts · 0 · YES · does · 175 letters · 1.3 s · changed: yes / thing: gone, the red gift box on the left / who: no / doing: they hold their hands up near their chest with fingers curled, whereas before their hands were not raised
+pair · gone · 10 · today · 0 · YES · does · 530 letters · 1.7 s · changed: yes / thing: gone, the small red and white striped box on the left / who: no / doing: they are holding their hands up in front of their chest, fingers touching, whereas before their arms were down
+pair · gone · 10 · today · 1 · YES · does · 471 letters · 2.7 s · changed: yes / thing: gone, red gift box on the left side of the desk / who: no / doing: they are now holding small objects in both hands and looking forward, whereas before they were not holding anything visible
+pair · gone · 10 · counts · 1 · YES · does · 139 letters · 2.2 s · changed: yes / thing: gone, red gift box on the left / who: no / doing: they hold hands together in front of their chest, they sat with arms down
+pair · gone · 10 · first · 1 · YES · does · 202 letters · 1.9 s · doing: they are holding small objects in their hands, looking at the camera; before they were looking slightly to the side / changed: yes / thing: gone, the red gift box on the left side of the desk / who: no
+pair · moved · 11 · first · 0 · no · does · 95 letters · 0.6 s · doing: they sit still, looking forward; before they were smiling / changed: yes / thing: no / who: no
+pair · moved · 11 · counts · 0 · no · does · 123 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they look forward with a neutral expression, whereas before they were smiling broadly
+pair · moved · 11 · today · 0 · no · does · 398 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are looking forward with a neutral expression now, whereas before they were smiling broadly
+pair · moved · 11 · today · 1 · no · does · 392 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they are speaking with a neutral expression now, whereas before they were smiling broadly
+pair · moved · 11 · counts · 1 · no · does · 120 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they look forward with mouth closed, whereas before they smiled with teeth showing
+pair · moved · 11 · first · 1 · no · – · 98 letters · 0.7 s · doing: they sit still, looking forward; before they were smiling broadly / changed: no / thing: / who:
+pair · gone · 11 · first · 0 · YES · does · 119 letters · 0.8 s · doing: somebody smiles now, they looked straight before / changed: yes / thing: gone, red and white box on the left / who: no
+pair · gone · 11 · counts · 0 · YES · does · 132 letters · 0.8 s · changed: yes / thing: gone, red and white box on the left / who: no / doing: smiling broadly, was looking forward with mouth slightly open
+pair · gone · 11 · today · 0 · YES · does · 463 letters · 2.6 s · changed: yes / thing: gone, red and white striped box on the left side of the desk / who: no / doing: they are smiling broadly now, whereas they had a neutral expression before
+pair · gone · 11 · today · 1 · YES · does · 395 letters · 0.8 s · changed: yes / thing: gone, red and white striped box on the left / who: no / doing: they are smiling broadly now, whereas they had a neutral expression before
+pair · gone · 11 · counts · 1 · YES · does · 128 letters · 1.3 s · changed: yes / thing: gone, red and white gift box / who: no / doing: smiling broadly, looking forward; mouth was slightly open before
+pair · gone · 11 · first · 1 · YES · does · 114 letters · 0.7 s · doing: somebody smiles, before they looked serious / changed: yes / thing: gone, red and white box on the left / who: no
+pair · moved · 12 · first · 0 · no · – · 113 letters · 0.8 s · doing: somebody is sitting and looking at me, they were sitting and looking at me before / changed: no / thing: / who:
+pair · moved · 12 · counts · 0 · no · does · 106 letters · 0.7 s · changed: yes / thing: no / who: no / doing: somebody is pursing their lips now, whereas they were smiling before
+pair · moved · 12 · today · 0 · no · does · 396 letters · 2.2 s · changed: yes / thing: no / who: no / doing: somebody is pursing their lips now, whereas they were smiling before
+pair · moved · 12 · today · 1 · no · does · 364 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are pursing their lips together now, whereas before they were smiling with teeth showing
+pair · moved · 12 · counts · 1 · no · does · 106 letters · 0.7 s · changed: yes / thing: no / who: no / doing: somebody is pursing their lips now, whereas they were smiling before
+pair · moved · 12 · first · 1 · no · does · 100 letters · 1.4 s · doing: somebody smiles at camera, then somebody purses lips at camera / changed: yes / thing: no / who: no
+pair · came · 12 · first · 0 · YES · does · 181 letters · 1.2 s · doing: somebody is sitting and looking at me, they were sitting and looking at me before / changed: yes / thing: new, a red gift box with a white ribbon, on the desk to the left / who: no
+pair · came · 12 · counts · 0 · YES · does · 147 letters · 1.1 s · changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no / doing: somebody is speaking with an open mouth, previously smiling
+pair · came · 12 · today · 0 · YES · does · 542 letters · 2.7 s · changed: yes / thing: new, a small red box with a white ribbon on the desk to the left / who: no / doing: they are pursing their lips together now, whereas they were smiling before
+pair · came · 12 · today · 1 · YES · does · 506 letters · 1.8 s · changed: yes / thing: new, a small red box with a white ribbon on the desk at the bottom left / who: no / doing: somebody is pursing their lips together now, whereas before they were smiling with teeth showing
+pair · came · 12 · counts · 1 · YES · does · 138 letters · 0.9 s · changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no / doing: somebody is pursing their lips, was smiling before
+pair · came · 12 · first · 1 · YES · does · 182 letters · 1.9 s · doing: somebody sits looking at the camera, smiling now, they sat looking at the camera before / changed: yes / thing: new, a red box with a white ribbon, on the desk to the left / who: no
+pair · lit · 12 · first · 0 · YES · does · 202 letters · 1.0 s · doing: somebody is sitting and looking at the camera, previously they were sitting and looking at the camera / changed: yes / thing: changed, the small black screen on the left now shows white lines / who: no
+pair · lit · 12 · counts · 0 · YES · does · 193 letters · 1.0 s · changed: yes / thing: changed, the black screen in the bottom left corner now shows white lines / who: no / doing: they are looking forward with their mouth open now, whereas they were smiling before
+pair · lit · 12 · today · 0 · YES · does · 607 letters · 2.5 s · changed: yes / thing: changed, the small black screen in the bottom left corner now shows white lines on a blue background / who: no / doing: they are speaking now with lips pursed, whereas before they were smiling
+pair · lit · 12 · today · 1 · YES · does · 528 letters · 1.3 s · changed: yes / thing: changed, the small black screen in the bottom left corner now shows a blue window with white lines / who: no / doing: they are looking at the camera with their mouth slightly open, appearing to speak
+pair · lit · 12 · counts · 1 · YES · does · 161 letters · 1.7 s · changed: yes / thing: changed, the black rectangle in the bottom left corner / who: no / doing: they are looking forward with lips pursed, previously they were smiling
+pair · lit · 12 · first · 1 · YES · does · 160 letters · 1.8 s · doing: somebody is sitting and looking forward, talking / changed: yes / thing: changed, the small screen in the bottom left corner, it now shows blue lines / who: no
+pair · shifted · 12 · first · 0 · YES · does · 146 letters · 1.3 s · doing: somebody sits and looks at me, before they sat and looked at me / changed: yes / thing: moved, red and white box, now on the right side / who: no
+pair · shifted · 12 · counts · 0 · YES · does · 165 letters · 0.7 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no / doing: they are pursing their lips now, whereas they were smiling before
+pair · shifted · 12 · today · 0 · YES · does · 559 letters · 1.8 s · changed: yes / thing: moved, the red gift box with white ribbon, from the left side to the right side / who: no / doing: they are sitting still, they were sitting still before
+pair · shifted · 12 · today · 1 · YES · does · 538 letters · 1.5 s · changed: yes / thing: moved, the red gift box with white ribbon from the left side to the right side / who: no / doing: somebody is looking at me and their mouth is open in a round shape
+pair · shifted · 12 · counts · 1 · YES · does · 196 letters · 0.7 s · changed: yes / thing: moved, the red gift box from the bottom left corner to the bottom right corner / who: no / doing: the somebody is looking forward with lips pursed, whereas before they were smiling
+pair · shifted · 12 · first · 1 · YES · does · 168 letters · 0.8 s · doing: somebody sits still and looks forward, they sat still and looked forward before / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · same · 12 · first · 0 · no · – · 84 letters · 0.6 s · doing: somebody sits still and looks forward, same as before / changed: no / thing: / who:
+pair · same · 12 · counts · 0 · no · – · 30 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · same · 12 · today · 0 · no · – · 36 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 12 · today · 1 · no · – · 36 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 12 · counts · 1 · no · – · 30 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 12 · first · 1 · no · – · 94 letters · 0.9 s · doing: somebody sits still and looks at me, they did the same before / changed: no / thing: / who:
+pair · moved · 13 · first · 0 · no · – · 85 letters · 1.8 s · doing: somebody looks forward, before somebody looked forward / changed: no / thing: / who:
+pair · moved · 13 · counts · 0 · no · does · 103 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 13 · today · 0 · no · does · 298 letters · 0.9 s · changed: yes / thing: no / who: no / doing: they are sitting still and looking forward, doing the same as before
+pair · moved · 13 · today · 1 · no · – · 36 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · moved · 13 · counts · 1 · no · does · 179 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they are looking at the camera with their mouth slightly open, whereas before they were looking slightly to the side with their mouth closed.
+pair · moved · 13 · first · 1 · no · – · 111 letters · 1.4 s · doing: somebody sits still, looking forward; before they also sat still looking forward / changed: no / thing: / who:
+pair · gone · 13 · first · 0 · YES · does · 161 letters · 1.3 s · doing: somebody sits still, looking forward; before they sat still, looking forward / changed: yes / thing: gone, a red box with a yellow ribbon, bottom left / who: no
+pair · gone · 13 · counts · 0 · YES · does · 177 letters · 0.6 s · changed: yes / thing: gone, the red box on the bottom left / who: no / doing: they are looking forward with mouth slightly open, previously they were looking forward with mouth closed
+pair · gone · 13 · today · 0 · YES · does · 397 letters · 1.3 s · changed: yes / thing: gone, red box with yellow ribbon on the bottom left / who: no / doing: sitting still, looking at the camera, expression slightly changed from neutral to smiling
+pair · gone · 13 · today · 1 · YES · does · 452 letters · 1.4 s · changed: yes / thing: gone, red gift box with yellow ribbon on the bottom left / who: no / doing: sitting still, looking at the camera, mouth slightly open as if speaking
+pair · gone · 13 · counts · 1 · YES · does · 134 letters · 0.9 s · changed: yes / thing: gone, red box on the bottom left / who: no / doing: somebody is sitting still and looking forward, mouth slightly open
+pair · gone · 13 · first · 1 · YES · does · 146 letters · 0.9 s · doing: somebody sits still looking forward, previously sitting still looking forward / changed: yes / thing: gone, red box, bottom left corner / who: no
+pair · moved · 14 · first · 0 · no · – · 90 letters · 1.6 s · doing: somebody sits at the desk looking forward, same as before / changed: no / thing: / who:
+pair · moved · 14 · counts · 0 · no · does · 95 letters · 1.0 s · changed: yes / thing: no / who: no / doing: somebody sits still, looking forward, mouth slightly open
+pair · moved · 14 · today · 0 · no · – · 230 letters · 1.6 s · changed: no / thing: / who: / doing:
+pair · moved · 14 · today · 1 · no · – · 256 letters · 1.2 s · changed: no / thing: / who: / doing:
+pair · moved · 14 · counts · 1 · no · does · 115 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they are sitting and looking forward with mouth slightly open, same as before
+pair · moved · 14 · first · 1 · no · – · 116 letters · 0.8 s · doing: somebody sits at the desk, looking forward; before they were also sitting at the desk / changed: no / thing: / who:
+pair · gone · 14 · first · 0 · YES · does · 124 letters · 0.6 s · doing: somebody sits at the desk, looking forward / changed: yes / thing: gone, the red box on the left side of the desk / who: no
+pair · gone · 14 · counts · 0 · YES · does · 101 letters · 1.0 s · changed: yes / thing: gone, red box on the left / who: no / doing: somebody sits still, mouth slightly open
+pair · gone · 14 · today · 0 · YES · does · 404 letters · 1.7 s · changed: yes / thing: gone, red box with white ribbon on the left side of the desk / who: no / doing: sitting still, looking forward
+pair · gone · 14 · today · 1 · YES · does · 367 letters · 1.3 s · changed: yes / thing: gone, red box on the left side of the desk / who: no / doing: sitting still, looking forward, same as before
+pair · gone · 14 · counts · 1 · YES · does · 112 letters · 0.7 s · changed: yes / thing: gone, red gift box on the left / who: no / doing: they sit and look forward, mouth slightly open
+pair · gone · 14 · first · 1 · YES · does · 125 letters · 2.3 s · doing: somebody sits at the desk, looking forward / changed: yes / thing: gone, red gift box on the left side of the desk / who: no
+pair · moved · 15 · first · 0 · no · does · 96 letters · 0.9 s · doing: somebody looks to the side, before somebody looked forward / changed: yes / thing: no / who: no
+pair · moved · 15 · counts · 0 · no · does · 108 letters · 1.8 s · changed: yes / thing: no / who: no / doing: looking to the side with mouth open, looking forward with mouth closed
+pair · moved · 15 · today · 0 · no · does · 339 letters · 1.6 s · changed: yes / thing: no / who: no / doing: they are looking to the side instead of straight ahead, mouth slightly open
+pair · moved · 15 · today · 1 · no · does · 342 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they look to the side now, they looked at me before
+pair · moved · 15 · counts · 1 · no · does · 119 letters · 0.9 s · changed: yes / thing: no / who: no / doing: looking to the side with mouth open, previously looking forward with mouth closed
+pair · moved · 15 · first · 1 · no · does · 104 letters · 0.7 s · doing: somebody sits looking forward, before somebody sat looking forward / changed: yes / thing: no / who: no
+pair · came · 15 · first · 0 · YES · does · 149 letters · 0.7 s · doing: somebody looks to the side, before they looked forward / changed: yes / thing: new, a red box with a white ribbon, on the desk to the left / who: no
+pair · came · 15 · counts · 0 · YES · does · 195 letters · 1.1 s · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left / who: no / doing: somebody is looking to the side with mouth open, whereas before they looked forward with mouth closed
+pair · came · 15 · today · 0 · YES · does · 523 letters · 2.5 s · changed: yes / thing: new, a red gift box with a white ribbon on the left side of the desk / who: no / doing: they look to the side with their mouth slightly open, whereas before they looked forward with a closed mouth
+pair · came · 15 · today · 1 · YES · does · 502 letters · 1.3 s · changed: yes / thing: new, a red gift box with a white ribbon, on the left side of the desk / who: no / doing: they are looking slightly to the side and speaking, whereas before they looked forward
+pair · came · 15 · counts · 1 · YES · does · 156 letters · 0.8 s · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left / who: no / doing: somebody is looking to the left with their mouth slightly open
+pair · came · 15 · first · 1 · YES · does · 168 letters · 1.6 s · doing: somebody sits looking at the camera, previously sat looking at the camera / changed: yes / thing: new, a red box with a white ribbon, on the desk to the left / who: no
+pair · lit · 15 · first · 0 · YES · does · 154 letters · 1.5 s · doing: somebody sits and looks at the camera, previously they sat and looked forward / changed: yes / thing: changed, the computer monitor on the left / who: no
+pair · lit · 15 · counts · 0 · YES · does · 152 letters · 1.3 s · changed: yes / thing: changed, monitor on the left / who: no / doing: somebody looks forward with mouth open now, was looking forward with mouth closed before
+pair · lit · 15 · today · 0 · YES · does · 486 letters · 1.6 s · changed: yes / thing: changed, the computer monitor on the left / who: no / doing: they are looking to the side and speaking, whereas they looked forward before
+pair · lit · 15 · today · 1 · YES · does · 420 letters · 1.3 s · changed: yes / thing: changed, monitor screen on the left / who: no / doing: looking to the side and speaking, previously looking forward
+pair · lit · 15 · counts · 1 · YES · does · 151 letters · 0.9 s · changed: yes / thing: changed, monitor on the left / who: no / doing: somebody looks to the side with mouth open, previously looked forward with mouth closed
+pair · lit · 15 · first · 1 · YES · does · 140 letters · 0.7 s · doing: somebody sits looking at the camera, they were sitting looking at the camera / changed: yes / thing: changed, monitor on the left / who: no
+pair · shifted · 15 · first · 0 · YES · does · 151 letters · 0.9 s · doing: somebody sits looking forward, they sat looking forward before / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · shifted · 15 · counts · 0 · YES · does · 246 letters · 1.4 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: came, a black fan on the bottom left / doing: they are looking to the left with their mouth open, previously they were looking forward with their mouth closed
+pair · shifted · 15 · today · 0 · YES · does · 508 letters · 1.7 s · changed: yes / thing: moved, the red gift box with white ribbon, now on the right side of the desk near the plant / who: came, a small black fan on the left side of the desk / doing: they sit still and look forward, same as before
+pair · shifted · 15 · today · 1 · YES · does · 483 letters · 1.3 s · changed: yes / thing: moved, red gift box with white ribbon, now on the right side instead of the left / who: came, small black fan on the far left / doing: they sit still looking forward, same as before
+pair · shifted · 15 · counts · 1 · YES · does · 200 letters · 1.0 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: came, electric fan on bottom left / doing: looking to the left with mouth open, previously looking forward with mouth closed
+pair · shifted · 15 · first · 1 · YES · does · 188 letters · 1.0 s · doing: somebody sits looking at the camera, they sat looking at the camera before / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: came, a fan, at bottom left
+pair · same · 15 · first · 0 · no · – · 82 letters · 0.6 s · doing: somebody sits still looking forward, same as before / changed: no / thing: / who:
+pair · same · 15 · counts · 0 · no · – · 30 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 15 · today · 0 · no · – · 254 letters · 1.4 s · changed: no / thing: / who: / doing:
+pair · same · 15 · today · 1 · no · – · 286 letters · 3.6 s · changed: no / thing: / who: / doing:
+pair · same · 15 · counts · 1 · no · – · 30 letters · 0.7 s · changed: no / thing: / who: / doing:
+pair · same · 15 · first · 1 · no · – · 106 letters · 3.4 s · doing: somebody sits still looking forward, they sat still looking forward before / changed: no / thing: / who:
+pair · moved · 16 · first · 0 · no · – · 91 letters · 0.7 s · doing: somebody smiles with eyes closed, then opens eyes and smiles / changed: no / thing: / who:
+pair · moved · 16 · counts · 0 · no · does · 155 letters · 2.6 s · changed: yes / thing: no / who: no / doing: they look forward with eyes open and mouth slightly open, whereas before their eyes were closed and they were smiling
+pair · moved · 16 · today · 0 · no · does · 513 letters · 3.0 s · changed: yes / thing: no / who: no / doing: they are talking, their mouth is open in the new picture whereas it was closed in the old one
+pair · moved · 16 · today · 1 · no · does · 453 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they are talking, eyes were closed before and are now open
+pair · moved · 16 · counts · 1 · no · does · 157 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they look forward with eyes open and mouth slightly open, whereas before their eyes were closed and they smiled broadly
+pair · moved · 16 · first · 1 · no · – · 119 letters · 0.6 s · doing: somebody is sitting and talking, eyes closed in the first picture and open in the second / changed: no / thing: / who:
+pair · gone · 16 · first · 0 · YES · does · 110 letters · 1.2 s · doing: somebody is sitting and talking, eyes closed / changed: yes / thing: gone, red gift box on the desk / who: no
+pair · gone · 16 · counts · 0 · no · does · 138 letters · 6.5 s · changed: yes / thing: no / who: no / doing: they are smiling with their eyes closed now, whereas before they were looking forward with eyes open
+pair · gone · 16 · today · 0 · YES · does · 443 letters · 1.8 s · changed: yes / thing: gone, red gift box with yellow ribbon on the left side of the desk / who: no / doing: the somebody blinks their eyes and smiles, whereas before their eyes were open
+pair · gone · 16 · today · 1 · YES · does · 474 letters · 1.8 s · changed: yes / thing: gone, the red box with a yellow ribbon on the left side of the desk / who: no / doing: they are smiling with their eyes closed now, whereas before they were looking forward with eyes open
+pair · gone · 16 · counts · 1 · no · does · 143 letters · 5.8 s · changed: yes / thing: no / who: no / doing: somebody smiles with teeth showing and eyes closed, before somebody had eyes open and mouth slightly open
+pair · gone · 16 · first · 1 · no · – · 100 letters · 0.9 s · doing: somebody is sitting and talking, they were sitting and talking / changed: no / thing: no / who: no
+pair · moved · 17 · first · 0 · no · – · 85 letters · 1.0 s · doing: somebody is sitting and looking at the camera, smiling / changed: no / thing: / who:
+pair · moved · 17 · counts · 0 · no · does · 87 letters · 3.9 s · changed: yes / thing: no / who: no / doing: smiling with mouth slightly open, looking forward
+pair · moved · 17 · today · 0 · no · – · 377 letters · 6.1 s · changed: no / thing: no / who: no / doing: no
+pair · moved · 17 · today · 1 · no · does · 396 letters · 5.3 s · changed: yes / thing: no / who: no / doing: they sit still, looking forward, same as before
+pair · moved · 17 · counts · 1 · no · does · 103 letters · 0.6 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 17 · first · 1 · no · – · 74 letters · 0.7 s · doing: somebody sits still, looking at the camera / changed: no / thing: / who:
+pair · gone · 17 · first · 0 · no · does · 92 letters · 1.6 s · doing: somebody is sitting and looking at the camera, smiling / changed: yes / thing: no / who: no
+pair · gone · 17 · counts · 0 · no · does · 83 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are looking forward, mouth slightly open
+pair · gone · 17 · today · 0 · no · does · 336 letters · 0.9 s · changed: yes / thing: no / who: no / doing: they are sitting still, looking forward, same as before
+pair · gone · 17 · today · 1 · no · does · 567 letters · 11.0 s · changed: yes / thing: no / who: no / doing: they sit still and look forward, smiling as they did before
+pair · gone · 17 · counts · 1 · no · does · 103 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · gone · 17 · first · 1 · no · – · 128 letters · 0.9 s · doing: somebody is sitting and looking at the camera, they were sitting and looking at the camera before / changed: no / thing: / who:
+pair · moved · 18 · first · 0 · no · – · 101 letters · 0.7 s · doing: somebody sits still looking forward, they sat still looking forward / changed: no / thing: / who:
+pair · moved · 18 · counts · 0 · no · does · 96 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they look forward with mouth slightly open, same as before
+pair · moved · 18 · today · 0 · no · – · 360 letters · 6.7 s · changed: no / thing: / who: / doing:
+pair · moved · 18 · today · 1 · no · – · 36 letters · 0.7 s · changed: no / thing: / who: / doing:
+pair · moved · 18 · counts · 1 · no · does · 94 letters · 0.6 s · changed: yes / thing: no / who: no / doing: looking forward with mouth slightly open, same as before
+pair · moved · 18 · first · 1 · no · – · 101 letters · 5.4 s · doing: somebody looks at the camera, previously somebody looked at the camera / changed: no / thing: / who:
+pair · came · 18 · first · 0 · YES · does · 126 letters · 0.8 s · doing: somebody sits still, looking forward / changed: yes / thing: new, a red box with a white ribbon, on the bottom left / who: no
+pair · came · 18 · counts · 0 · YES · does · 145 letters · 5.8 s · changed: yes / thing: new, a small red gift box with a white ribbon in the bottom left corner / who: no / doing: they look forward, mouth slightly open
+pair · came · 18 · today · 0 · YES · does · 494 letters · 1.0 s · changed: yes / thing: new, a red gift box with a white ribbon, sitting on the desk surface to the left / who: no / doing: they sit still and look forward, same as before
+pair · came · 18 · today · 1 · YES · does · 479 letters · 3.9 s · changed: yes / thing: new, a red box with a white ribbon on the bottom left / who: no / doing: they are looking at the camera with a neutral expression
+pair · came · 18 · counts · 1 · YES · does · 126 letters · 3.4 s · changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no / doing: they look forward, mouth slightly open
+pair · came · 18 · first · 1 · YES · does · 125 letters · 0.7 s · doing: somebody sits still, looking forward / changed: yes / thing: new, a red box with a white ribbon, on the lower left / who: no
+pair · lit · 18 · first · 0 · YES · does · 159 letters · 3.1 s · doing: somebody looks at the camera, did look at the camera before / changed: yes / thing: changed, the monitor screen on the left, it is now lit with text / who: no
+pair · lit · 18 · counts · 0 · YES · does · 196 letters · 3.3 s · changed: yes / thing: changed, monitor screen bottom left, now showing blue background with white lines instead of black / who: no / doing: they sit still looking forward, mouth slightly different shape
+pair · lit · 18 · today · 0 · YES · does · 557 letters · 1.5 s · changed: yes / thing: changed, the computer monitor on the left, it is now on and showing a blue screen with white lines / who: no / doing: somebody is sitting still and looking forward, their expression is calm and unchanged
+pair · lit · 18 · today · 1 · YES · does · 342 letters · 4.7 s · changed: yes / thing: changed, the monitor screen on the left / who: no / doing: they sit still and look forward
+pair · lit · 18 · counts · 1 · YES · does · 155 letters · 3.7 s · changed: yes / thing: changed, the computer screen on the left is now lit with blue lines / who: no / doing: they sit still and look forward, mouth slightly open
+pair · lit · 18 · first · 1 · YES · does · 151 letters · 3.3 s · doing: somebody is looking at the camera, they were looking at the camera before / changed: yes / thing: changed, the monitor on the left is now on / who: no
+pair · shifted · 18 · first · 0 · YES · does · 125 letters · 2.0 s · doing: somebody sits still, looking forward / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · shifted · 18 · counts · 0 · YES · does · 120 letters · 0.9 s · changed: yes / thing: moved, gift box from bottom left to bottom right / who: no / doing: looking forward, mouth slightly open
+pair · shifted · 18 · today · 0 · YES · does · 411 letters · 2.4 s · changed: yes / thing: moved, red gift box with white ribbon, from bottom left to bottom right / who: no / doing: sitting still, looking forward, mouth slightly open
+pair · shifted · 18 · today · 1 · YES · does · 411 letters · 5.9 s · changed: yes / thing: moved, red and white striped box from bottom left to bottom right / who: no / doing: they sit still looking forward, mouth slightly open
+pair · shifted · 18 · counts · 1 · YES · does · 124 letters · 4.8 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: looking forward, mouth slightly open
+pair · shifted · 18 · first · 1 · YES · does · 166 letters · 2.0 s · doing: somebody sits still looking forward, was sitting still looking forward before / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · same · 18 · first · 0 · no · – · 101 letters · 3.5 s · doing: somebody sits still looking at me, they sat still looking at me before / changed: no / thing: / who:
+pair · same · 18 · counts · 0 · no · does · 74 letters · 0.6 s · changed: yes / thing: no / who: no / doing: looking forward, mouth slightly open
+pair · same · 18 · today · 0 · no · – · 39 letters · 2.9 s · changed: no / thing: / who: / doing:
+pair · same · 18 · today · 1 · no · – · 36 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · same · 18 · counts · 1 · no · does · 96 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they look forward with mouth slightly open, same as before
+pair · same · 18 · first · 1 · no · – · 68 letters · 0.5 s · doing: somebody sits still, looking forward / changed: no / thing: / who:
+pair · moved · 19 · first · 0 · no · – · 81 letters · 2.0 s · doing: somebody looks forward, before they looked forward / changed: no / thing: / who:
+pair · moved · 19 · counts · 0 · no · does · 103 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 19 · today · 0 · no · does · 375 letters · 3.4 s · changed: yes / thing: no / who: no / doing: they are looking forward and speaking, lips slightly parted, same as before
+pair · moved · 19 · today · 1 · no · does · 332 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they are looking forward with their mouth slightly open, same as before
+pair · moved · 19 · counts · 1 · no · does · 96 letters · 0.9 s · changed: yes / thing: no / who: no / doing: they look forward with mouth slightly open, same as before
+pair · moved · 19 · first · 1 · no · – · 77 letters · 1.3 s · doing: somebody looks at me, they looked at me before / changed: no / thing: / who:
+pair · gone · 19 · first · 0 · YES · does · 205 letters · 1.9 s · doing: somebody is sitting and looking forward, speaking; before they were sitting and looking forward / changed: yes / thing: moved, the red cube logo, from the bottom left corner to the bottom center / who: no
+pair · gone · 19 · counts · 0 · no · does · 104 letters · 1.4 s · changed: yes / thing: no / who: no / doing: somebody is talking with their mouth slightly open, same as before
+pair · gone · 19 · today · 0 · no · does · 312 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they are talking, mouth slightly more closed than before
+pair · gone · 19 · today · 1 · no · does · 398 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they are looking forward and speaking, mouth slightly open, expression neutral
+pair · gone · 19 · counts · 1 · no · does · 108 letters · 1.4 s · changed: yes / thing: no / who: no / doing: somebody is talking, lips are slightly open now, lips were open before
+pair · gone · 19 · first · 1 · no · – · 141 letters · 0.9 s · doing: somebody is sitting and looking forward, mouth slightly open; before they were sitting and looking forward / changed: no / thing: / who:
+pair · moved · 20 · first · 0 · no · – · 94 letters · 1.1 s · doing: somebody stands here reading a paper, looking down at the pages / changed: no / thing: / who:
+pair · moved · 20 · counts · 0 · no · – · 30 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · moved · 20 · today · 0 · no · – · 48 letters · 0.8 s · changed: no / thing: no / who: no / doing: no
+pair · moved · 20 · today · 1 · no · – · 36 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · moved · 20 · counts · 1 · no · – · 32 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · moved · 20 · first · 1 · no · – · 114 letters · 0.9 s · doing: somebody stands here holding a paper, looking down at it; before they did the same / changed: no / thing: / who:
+pair · gone · 20 · first · 0 · YES · does · 120 letters · 0.8 s · doing: somebody is reading a paper, and was reading a paper before / changed: yes / thing: gone, red box on the left / who: no
+pair · gone · 20 · counts · 0 · no · does · 118 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they are reading the paper, their mouth is open now whereas it was closed before
+pair · gone · 20 · today · 0 · YES · does · 479 letters · 1.3 s · changed: yes / thing: moved, the red box is gone from the bottom left corner / who: no / doing: they are reading the paper they are holding, mouth slightly open
+pair · gone · 20 · today · 1 · no · does · 478 letters · 2.7 s · changed: yes / thing: no / who: no / doing: they are reading the paper, looking down at it
+pair · gone · 20 · counts · 1 · no · does · 114 letters · 2.1 s · changed: yes / thing: no / who: no / doing: they are reading a paper, their mouth is open now while it was closed before
+pair · gone · 20 · first · 1 · YES · does · 104 letters · 1.5 s · doing: somebody reads a paper, was reading a paper / changed: yes / thing: gone, red box on the left / who: no
+pair · moved · 21 · first · 0 · no · does · 85 letters · 1.4 s · doing: somebody looks down, before they looked forward / changed: yes / thing: no / who: no
+pair · moved · 21 · counts · 0 · no · does · 105 letters · 1.2 s · changed: yes / thing: no / who: no / doing: looking down with mouth open, was looking forward with mouth closed
+pair · moved · 21 · today · 0 · no · does · 376 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they look down and speak, whereas before they looked forward
+pair · moved · 21 · today · 1 · no · does · 393 letters · 2.9 s · changed: yes / thing: no / who: no / doing: they look down and speak now, whereas they looked straight ahead before
+pair · moved · 21 · counts · 1 · no · does · 99 letters · 1.8 s · changed: yes / thing: no / who: no / doing: they look down with eyes closed, having looked forward before
+pair · moved · 21 · first · 1 · no · does · 78 letters · 1.1 s · doing: somebody looks down, they looked forward / changed: yes / thing: no / who: no
+pair · came · 21 · first · 0 · YES · does · 146 letters · 1.5 s · doing: somebody looks down, before somebody looked forward / changed: yes / thing: new, a red gift box with a white ribbon, bottom left corner / who: no
+pair · came · 21 · counts · 0 · YES · does · 119 letters · 1.0 s · changed: yes / thing: new, red gift box, bottom left / who: no / doing: looking down and speaking, previously looking forward
+pair · came · 21 · today · 0 · YES · does · 520 letters · 2.0 s · changed: yes / thing: new, a red gift box with a white ribbon in the bottom left corner / who: no / doing: the somebody is talking, looking slightly down now instead of straight ahead
+pair · came · 21 · today · 1 · YES · does · 451 letters · 3.7 s · changed: yes / thing: new, a red gift box with a white ribbon in the bottom left corner / who: no / doing: they look down and speak, previously they looked forward
+pair · came · 21 · counts · 1 · YES · does · 177 letters · 0.9 s · changed: yes / thing: new, a red gift box with a white ribbon in the bottom left corner / who: no / doing: they are looking down and speaking, whereas before they were looking forward
+pair · came · 21 · first · 1 · YES · does · 124 letters · 0.8 s · doing: somebody is looking down, they were looking forward / changed: yes / thing: new, red gift box, bottom left corner / who: no
+pair · lit · 21 · first · 0 · YES · does · 156 letters · 0.9 s · doing: somebody looks down, before they looked forward / changed: yes / thing: changed, the small screen in the bottom left corner is now lit with lines / who: no
+pair · lit · 21 · counts · 0 · YES · does · 179 letters · 2.0 s · changed: yes / thing: changed, the screen in the bottom left corner is now on and showing lines / who: no / doing: they are looking down and speaking, whereas before they looked forward
+pair · lit · 21 · today · 0 · YES · does · 429 letters · 3.6 s · changed: yes / thing: changed, the small screen at the bottom left, it now shows a list of items / who: no / doing: they look down and speak, before they looked forward
+pair · lit · 21 · today · 1 · YES · does · 478 letters · 4.3 s · changed: yes / thing: changed, the small black screen on the bottom left is now lit up with blue lines / who: no / doing: they are looking down and speaking, before they were looking forward
+pair · lit · 21 · counts · 1 · YES · does · 170 letters · 2.0 s · changed: yes / thing: changed, the small screen in the bottom left corner, it is now lit with blue lines / who: no / doing: they look down and speak, they looked forward before
+pair · lit · 21 · first · 1 · YES · does · 155 letters · 1.1 s · doing: somebody sits and looks forward, then looks down / changed: yes / thing: changed, the small screen on the bottom left is now lit with blue lines / who: no
+pair · shifted · 21 · first · 0 · YES · does · 147 letters · 2.5 s · doing: somebody looks down, before somebody looked forward / changed: yes / thing: moved, the red box, from the bottom left to the bottom right / who: no
+pair · shifted · 21 · counts · 0 · YES · does · 168 letters · 0.8 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no / doing: they look down and speak, where they looked forward and spoke before
+pair · shifted · 21 · today · 0 · YES · does · 392 letters · 4.4 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: they look down and speak now, they looked forward and spoke before
+pair · shifted · 21 · today · 1 · YES · does · 440 letters · 0.9 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: they are looking down and speaking, previously they were looking forward
+pair · shifted · 21 · counts · 1 · YES · does · 136 letters · 2.7 s · changed: yes / thing: moved, the red gift box is on the right side / who: no / doing: they look down and speak, previously they looked forward
+pair · shifted · 21 · first · 1 · YES · does · 136 letters · 2.6 s · doing: somebody looks down, before they looked forward / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · same · 21 · first · 0 · no · – · 78 letters · 0.8 s · doing: somebody looks at me, they looked at me before / changed: no / thing: / who:
+pair · same · 21 · counts · 0 · no · – · 30 letters · 1.4 s · changed: no / thing: / who: / doing:
+pair · same · 21 · today · 0 · no · – · 36 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 21 · today · 1 · no · – · 36 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 21 · counts · 1 · no · does · 115 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they are looking at the camera with their mouth slightly open, same as before
+pair · same · 21 · first · 1 · no · – · 111 letters · 0.8 s · doing: somebody sits still and looks forward, they sat still and looked forward before / changed: no / thing: / who:
+pair · moved · 22 · first · 0 · no · – · 128 letters · 1.5 s · doing: somebody is sitting and looking at the camera, they were sitting and looking at the camera before / changed: no / thing: / who:
+pair · moved · 22 · counts · 0 · no · does · 103 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 22 · today · 0 · no · does · 400 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they are looking at me and talking, their mouth is open now whereas it was closed before
+pair · moved · 22 · today · 1 · no · does · 394 letters · 2.5 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 22 · counts · 1 · no · does · 133 letters · 1.4 s · changed: yes / thing: no / who: no / doing: they are looking slightly to the side with mouth open, whereas before they were looking forward
+pair · moved · 22 · first · 1 · no · – · 107 letters · 1.0 s · doing: somebody sits and looks at me, they were sitting and looking at me before / changed: no / thing: / who:
+pair · gone · 22 · first · 0 · no · – · 132 letters · 1.5 s · doing: somebody looks at the lamp, mouth slightly open; before, they looked at the lamp, mouth slightly open / changed: no / thing: / who:
+pair · gone · 22 · counts · 0 · YES · does · 133 letters · 1.6 s · changed: yes / thing: gone, red gift box on the bottom left / who: no / doing: somebody is sitting and looking forward, mouth slightly open
+pair · gone · 22 · today · 0 · YES · does · 393 letters · 3.5 s · changed: yes / thing: gone, red gift box with white ribbon at bottom left / who: no / doing: sitting and looking forward, mouth slightly open
+pair · gone · 22 · today · 1 · YES · does · 393 letters · 2.9 s · changed: yes / thing: gone, red gift box with white ribbon on the desk / who: no / doing: they sit still, mouth slightly open, looking forward
+pair · gone · 22 · counts · 1 · no · does · 100 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they sit and look forward, mouth slightly open, same as before
+pair · gone · 22 · first · 1 · YES · does · 191 letters · 2.3 s · doing: somebody sits looking at the camera, mouth slightly open; before they sat looking at the camera with mouth open wider / changed: yes / thing: gone, red gift box, bottom left corner / who: no
+pair · moved · 23 · first · 0 · no · – · 76 letters · 1.3 s · doing: somebody reads a paper, was reading a paper / changed: no / thing: / who:
+pair · moved · 23 · counts · 0 · no · – · 30 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · moved · 23 · today · 0 · no · – · 39 letters · 0.9 s · changed: no / thing: / who: / doing:
+pair · moved · 23 · today · 1 · no · – · 36 letters · 0.7 s · changed: no / thing: / who: / doing:
+pair · moved · 23 · counts · 1 · no · – · 32 letters · 0.7 s · changed: no / thing: / who: / doing:
+pair · moved · 23 · first · 1 · no · – · 128 letters · 0.8 s · doing: they sit and look forward, holding papers; before they sat and looked forward, holding papers / changed: no / thing: / who:
+pair · gone · 23 · first · 0 · no · does · 137 letters · 1.7 s · doing: they sit reading a paper, they sat reading a paper before / changed: yes / thing: new, a green bottle on the shelf to the left / who: no
+pair · gone · 23 · counts · 0 · no · does · 89 letters · 1.6 s · changed: yes / thing: no / who: no / doing: they sit and look forward, doing the same as before
+pair · gone · 23 · today · 0 · no · does · 537 letters · 1.7 s · changed: yes / thing: no / who: no / doing: they sit still and hold the papers, looking forward
+pair · gone · 23 · today · 1 · YES · does · 554 letters · 2.2 s · changed: yes / thing: moved, the small white cup on the shelf to the left is now further to the left / who: no / doing: they sit still holding the paper, looking forward
+pair · gone · 23 · counts · 1 · no · does · 78 letters · 19.0 s · changed: yes / thing: no / who: no / doing: they sit reading a paper, same as before
+pair · gone · 23 · first · 1 · no · – · 90 letters · 1.9 s · doing: somebody sits in the chair holding papers, looking forward / changed: no / thing: / who:
+pair · moved · 24 · first · 0 · no · does · 139 letters · 0.7 s · doing: somebody looks slightly up and to the left, mouth open; before, they looked forward with mouth closed / changed: yes / thing: no / who: no
+pair · moved · 24 · counts · 0 · no · does · 164 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they are looking slightly to the side with their mouth open, whereas before they were looking forward with their mouth closed.
+pair · moved · 24 · today · 0 · no · does · 362 letters · 1.9 s · changed: yes / thing: no / who: no / doing: they are speaking with their mouth open, looking slightly upward
+pair · moved · 24 · today · 1 · no · does · 353 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are talking, mouth open now, lips pursed before
+pair · moved · 24 · counts · 1 · no · does · 120 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are looking slightly upward with their mouth open, appearing to speak or sing
+pair · moved · 24 · first · 1 · no · – · 141 letters · 0.8 s · doing: somebody is looking at the camera and talking, previously somebody was looking at the camera with mouth closed / changed: no / thing: / who:
+pair · came · 24 · first · 0 · YES · does · 132 letters · 0.6 s · doing: somebody is looking forward, mouth slightly open / changed: yes / thing: new, a red box with a yellow ribbon, bottom left / who: no
+pair · came · 24 · counts · 0 · YES · does · 194 letters · 1.3 s · changed: yes / thing: new, a red gift box with a white ribbon in the bottom left corner / who: no / doing: somebody is looking up and to the side with an open mouth, whereas before they looked forward
+pair · came · 24 · today · 0 · YES · does · 529 letters · 1.9 s · changed: yes / thing: new, a red gift box with a white ribbon, bottom left corner / who: no / doing: they are looking slightly upward with their mouth open, different from looking forward with lips pursed before
+pair · came · 24 · today · 1 · YES · does · 477 letters · 1.8 s · changed: yes / thing: new, a red box with a white ribbon on the bottom left / who: no / doing: they are looking slightly upward with their mouth open, whereas before they looked forward with lips pursed
+pair · came · 24 · counts · 1 · YES · does · 175 letters · 0.8 s · changed: yes / thing: new, a red box with a white ribbon, bottom left / who: no / doing: somebody looks up and opens their mouth, whereas before they looked forward with lips pursed
+pair · came · 24 · first · 1 · YES · does · 161 letters · 0.9 s · doing: somebody looks at the camera, mouth slightly open now, lips pursed before / changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no
+pair · lit · 24 · first · 0 · YES · does · 146 letters · 0.8 s · doing: somebody looks at the camera, previously looked slightly away / changed: yes / thing: new, a blue graphic with white lines, bottom left / who: no
+pair · lit · 24 · counts · 0 · YES · does · 183 letters · 0.7 s · changed: yes / thing: new, a blue graphic with white lines in the bottom left corner / who: no / doing: they are looking forward with their mouth open, whereas before their mouth was closed
+pair · lit · 24 · today · 0 · YES · does · 497 letters · 1.7 s · changed: yes / thing: changed, the monitor screen on the left, it is now lit up with blue lines / who: no / doing: they are looking up and speaking with an open mouth, different from their previous expression
+pair · lit · 24 · today · 1 · YES · does · 415 letters · 2.2 s · changed: yes / thing: changed, the monitor screen on the left is now lit with a blue display / who: no / doing: they are looking forward with their mouth open
+pair · lit · 24 · counts · 1 · YES · does · 211 letters · 1.9 s · changed: yes / thing: new, a blue graphic with white lines in the bottom left corner / who: no / doing: they are looking slightly upward with their mouth open, whereas before they were looking forward with lips pursed
+pair · lit · 24 · first · 1 · YES · does · 186 letters · 1.2 s · doing: somebody is looking at the camera and talking, previously they were also looking at the camera / changed: yes / thing: new, a blue graphic with white lines, bottom left corner / who: no
+pair · shifted · 24 · first · 0 · YES · does · 170 letters · 0.6 s · doing: somebody looks at the camera and talks, previously they looked forward / changed: yes / thing: moved, the red gift box is on the right side instead of the left / who: no
+pair · shifted · 24 · counts · 0 · YES · does · 175 letters · 1.3 s · changed: yes / thing: moved, the red gift box from bottom left to bottom right / who: no / doing: they look forward with mouth open now, they looked forward with mouth closed before
+pair · shifted · 24 · today · 0 · YES · does · 577 letters · 2.5 s · changed: yes / thing: moved, red gift box with gold ribbon, now on the right side of the desk / who: no / doing: the somebody looks forward with mouth slightly open, previously looked forward with lips pursed
+pair · shifted · 24 · today · 1 · YES · does · 582 letters · 2.2 s · changed: yes / thing: moved, red gift box with yellow ribbon, from bottom left corner to bottom right corner / who: no / doing: they are looking slightly upward and speaking with an open mouth, previously looking forward with lips pursed
+pair · shifted · 24 · counts · 1 · YES · does · 179 letters · 1.3 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no / doing: they look forward with mouth open, previously looking forward with mouth closed
+pair · shifted · 24 · first · 1 · YES · does · 177 letters · 1.0 s · doing: somebody looks at the camera with mouth slightly open, previously pursed lips / changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no
+pair · same · 24 · first · 0 · no · – · 82 letters · 0.7 s · doing: somebody looks at the camera, looking at the camera / changed: no / thing: / who:
+pair · same · 24 · counts · 0 · no · – · 32 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 24 · today · 0 · no · – · 338 letters · 3.6 s · changed: no / thing: / who: / doing:
+pair · same · 24 · today · 1 · no · – · 36 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · same · 24 · counts · 1 · no · – · 30 letters · 2.1 s · changed: no / thing: / who: / doing:
+pair · same · 24 · first · 1 · no · – · 82 letters · 0.8 s · doing: somebody looks at the camera, lips slightly parted / changed: no / thing: / who:
+pair · moved · 25 · first · 0 · no · – · 125 letters · 1.1 s · doing: somebody looks to the side with mouth open, and before they looked to the side with mouth open / changed: no / thing: / who:
+pair · moved · 25 · counts · 0 · no · does · 104 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they are looking to the side with their mouth open, same as before
+pair · moved · 25 · today · 0 · no · does · 387 letters · 2.6 s · changed: yes / thing: no / who: no / doing: they are looking to the side with their mouth open, speaking or about to speak
+pair · moved · 25 · today · 1 · no · does · 323 letters · 3.6 s · changed: yes / thing: no / who: no / doing: they are talking and looking to the side, mouth open, expression animated
+pair · moved · 25 · counts · 1 · no · does · 91 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they look to the side with mouth open, same as before
+pair · moved · 25 · first · 1 · no · – · 126 letters · 2.1 s · doing: somebody looks to the side with mouth open, and before they looked to the side with mouth open / changed: no / thing: / who:
+pair · gone · 25 · first · 0 · YES · does · 149 letters · 2.3 s · doing: somebody looks to the side and talks, previously looked to the side and talked / changed: yes / thing: gone, red and white box on the desk / who: no
+pair · gone · 25 · counts · 0 · YES · does · 127 letters · 1.2 s · changed: yes / thing: gone, red and white box on the left / who: no / doing: they are looking to the side and talking, same as before
+pair · gone · 25 · today · 0 · YES · does · 426 letters · 1.8 s · changed: yes / thing: gone, red and white striped box on the left side of the desk / who: no / doing: they are looking to the side and speaking, mouth open
+pair · gone · 25 · today · 1 · YES · does · 379 letters · 3.8 s · changed: yes / thing: gone, red and white striped box on the left / who: no / doing: somebody looks to the side and speaks, doing the same as before
+pair · gone · 25 · counts · 1 · YES · does · 126 letters · 2.3 s · changed: yes / thing: gone, red and white box on the left / who: no / doing: somebody is looking to the side and talking, mouth open
+pair · gone · 25 · first · 1 · YES · does · 157 letters · 1.1 s · doing: somebody is looking to the side and talking, they were looking to the side and talking / changed: yes / thing: gone, red and white box on the desk / who: no
+pair · moved · 26 · first · 0 · no · – · 96 letters · 1.8 s · doing: somebody sits and talks, eyes were closed before and are open now / changed: no / thing: / who:
+pair · moved · 26 · counts · 0 · no · does · 121 letters · 0.8 s · changed: yes / thing: no / who: no / doing: somebody looks forward and smiles, whereas before they looked down with eyes closed
+pair · moved · 26 · today · 0 · no · does · 435 letters · 3.3 s · changed: yes / thing: no / who: no / doing: they are talking with their mouth open, looking forward
+pair · moved · 26 · today · 1 · no · does · 398 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are talking with their mouth open, whereas before their eyes were closed and mouth was slightly open
+pair · moved · 26 · counts · 1 · no · does · 129 letters · 2.1 s · changed: yes / thing: no / who: no / doing: somebody looks forward with mouth open, whereas before eyes were closed and mouth was round
+pair · moved · 26 · first · 1 · no · – · 95 letters · 1.0 s · doing: somebody is sitting and talking, eyes closed before and open now / changed: no / thing: / who:
+pair · gone · 26 · first · 0 · no · – · 79 letters · 1.5 s · doing: somebody is talking, previously was also talking / changed: no / thing: / who:
+pair · gone · 26 · counts · 0 · no · does · 133 letters · 0.7 s · changed: yes / thing: no / who: no / doing: somebody has their eyes closed and mouth slightly open now, whereas their eyes were open before
+pair · gone · 26 · today · 0 · no · does · 512 letters · 2.7 s · changed: yes / thing: no / who: no / doing: they are talking with their eyes closed now, whereas before their eyes were open
+pair · gone · 26 · today · 1 · no · does · 454 letters · 4.1 s · changed: yes / thing: no / who: no / doing: they are speaking with their eyes closed now, whereas before they were speaking with their eyes open
+pair · gone · 26 · counts · 1 · no · does · 146 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they have their eyes closed and mouth slightly open, whereas before they were looking forward with eyes open
+pair · gone · 26 · first · 1 · no · – · 79 letters · 1.7 s · doing: somebody is talking, they were talking before / changed: no / thing: / who: no
+pair · moved · 27 · first · 0 · no · – · 110 letters · 0.8 s · doing: somebody looks forward and smiles, before they looked forward with mouth open / changed: no / thing: / who:
+pair · moved · 27 · counts · 0 · no · does · 103 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 27 · today · 0 · no · does · 292 letters · 2.3 s · changed: yes / thing: no / who: no / doing: they are looking slightly up and talking, now they are looking forward and smiling
+pair · moved · 27 · today · 1 · no · does · 284 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they look slightly more forward and their mouth is less open than before
+pair · moved · 27 · counts · 1 · no · does · 90 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they are looking forward and smiling, same as before
+pair · moved · 27 · first · 1 · no · – · 100 letters · 0.7 s · doing: somebody sits still and looks ahead, they sat still and looked ahead / changed: no / thing: / who:
+pair · came · 27 · first · 0 · YES · does · 158 letters · 1.3 s · doing: somebody sits still and looks ahead, they sat still and looked ahead before / changed: yes / thing: new, a red box with a white ribbon, on the left / who: no
+pair · came · 27 · counts · 0 · YES · does · 167 letters · 0.8 s · changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no / doing: they look forward and smile, previously they looked slightly up with mouth open
+pair · came · 27 · today · 0 · YES · does · 419 letters · 2.6 s · changed: yes / thing: new, a red and white striped box, sitting on the desk to the left of somebody / who: no / doing: somebody looks up and speaks, now somebody looks forward and smiles
+pair · came · 27 · today · 1 · YES · does · 472 letters · 2.7 s · changed: yes / thing: new, a red and white striped box on the left side / who: no / doing: somebody is looking slightly upward and talking, same as before
+pair · came · 27 · counts · 1 · YES · does · 169 letters · 1.8 s · changed: yes / thing: new, a red and white striped box on the bottom left / who: no / doing: they are looking slightly up and talking, now they are looking forward and smiling
+pair · came · 27 · first · 1 · YES · does · 186 letters · 1.4 s · doing: somebody sits and looks forward, smiling slightly; before they sat with mouth slightly open / changed: yes / thing: new, a red box with a white ribbon, on the desk to the left / who: no
+pair · lit · 27 · first · 0 · YES · does · 147 letters · 0.7 s · doing: somebody sits and looks forward, talking / changed: yes / thing: changed, the small monitor on the left is now on and showing blue lines / who: no
+pair · lit · 27 · counts · 0 · YES · does · 195 letters · 1.5 s · changed: yes / thing: changed, the small screen on the left is now lit with blue lines / who: no / doing: they are looking forward and smiling, they were looking forward with mouth slightly open before
+pair · lit · 27 · today · 0 · YES · does · 395 letters · 5.0 s · changed: yes / thing: changed, the small monitor on the left, it is now lit with blue lines / who: no / doing: they are looking forward and speaking, their expression is active
+pair · lit · 27 · today · 1 · YES · does · 385 letters · 2.6 s · changed: yes / thing: changed, the small monitor on the left, its screen is now lit with blue and white lines / who: no / doing: they sit still and look forward, they were looking forward before
+pair · lit · 27 · counts · 1 · YES · does · 170 letters · 4.0 s · changed: yes / thing: changed, the small screen on the left is now lit up with blue lines / who: no / doing: the somebody looks forward with mouth slightly open, same as before
+pair · lit · 27 · first · 1 · YES · does · 184 letters · 3.5 s · doing: somebody is sitting and looking forward, they were sitting and looking forward before / changed: yes / thing: changed, the small screen on the left is now showing blue lines / who: no
+pair · shifted · 27 · first · 0 · YES · does · 134 letters · 1.0 s · doing: somebody looks forward, before somebody looked forward / changed: yes / thing: moved, red box, from left side to right side / who: no
+pair · shifted · 27 · counts · 0 · YES · does · 154 letters · 1.7 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no / doing: somebody looks slightly up and to the left, mouth open
+pair · shifted · 27 · today · 0 · YES · does · 397 letters · 1.9 s · changed: yes / thing: moved, the red and white striped box from the left side to the right side / who: no / doing: they sit still and look forward with mouth slightly open, same as before
+pair · shifted · 27 · today · 1 · YES · does · 472 letters · 1.8 s · changed: yes / thing: moved, the red and white striped box, from the bottom left to the bottom right / who: no / doing: somebody looks up and to the left with their mouth slightly open, and before they looked forward
+pair · shifted · 27 · counts · 1 · YES · does · 155 letters · 0.8 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no / doing: somebody is looking forward and smiling, same as before
+pair · shifted · 27 · first · 1 · YES · does · 125 letters · 0.9 s · doing: somebody looks forward, was looking forward before / changed: yes / thing: moved, red gift box, from left to right / who: no
+pair · same · 27 · first · 0 · no · – · 108 letters · 0.8 s · doing: somebody sits still, looking slightly upward; they were sitting still before / changed: no / thing: / who:
+pair · same · 27 · counts · 0 · no · – · 30 letters · 1.9 s · changed: no / thing: / who: / doing:
+pair · same · 27 · today · 0 · no · – · 39 letters · 2.4 s · changed: no / thing: / who: / doing:
+pair · same · 27 · today · 1 · no · – · 36 letters · 1.9 s · changed: no / thing: / who: / doing:
+pair · same · 27 · counts · 1 · no · – · 30 letters · 2.0 s · changed: no / thing: / who: / doing:
+pair · same · 27 · first · 1 · no · – · 123 letters · 1.4 s · doing: somebody looks forward, mouth slightly open; before they looked forward, mouth slightly open / changed: no / thing: / who:
+pair · gone · 28 · first · 0 · no · does · 156 letters · 1.6 s · doing: somebody stands still, looking forward; before, they stood still, looking forward / changed: yes / thing: new, a person walking in the background / who: no
+pair · gone · 28 · counts · 0 · no · does · 208 letters · 1.4 s · changed: yes / thing: new, a person walking in the background / who: came, a person in the background / doing: the person in the foreground is looking slightly to the side; a new person is walking in the background
+pair · gone · 28 · today · 0 · YES · does · 603 letters · 2.0 s · changed: yes / thing: gone, red gift box with white ribbon in bottom left corner / who: came, somebody walking in the background / doing: the person in the foreground is looking forward with mouth slightly open, same as before; the new person is walking from right to left in the background
+pair · gone · 28 · today · 1 · YES · does · 669 letters · 2.2 s · changed: yes / thing: gone, red gift box with white ribbon on the left side / who: came, somebody walking in the background / doing: the person in the foreground is still sitting and looking, the new person is walking across the grass in the distance
+pair · gone · 28 · counts · 1 · no · does · 193 letters · 1.2 s · changed: yes / thing: new, a person in the background / who: came, somebody in the background / doing: the person in the foreground is still looking at me, the new person is walking in the background
+pair · gone · 28 · first · 1 · no · does · 147 letters · 0.9 s · doing: they sit still, looking forward; before they sat still, looking forward / changed: yes / thing: new, a person walking, in the background / who: no
+pair · moved · 29 · first · 0 · no · – · 84 letters · 1.1 s · doing: they are looking forward, they were looking forward / changed: no / thing: / who:
+pair · moved · 29 · counts · 0 · no · does · 101 letters · 0.9 s · changed: yes / thing: no / who: no / doing: they are looking slightly to the side with mouth open, speaking
+pair · moved · 29 · today · 0 · no · does · 326 letters · 2.5 s · changed: yes / thing: no / who: no / doing: they are looking slightly to the side now, whereas before they looked forward
+pair · moved · 29 · today · 1 · no · does · 308 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are speaking, mouth slightly open now, expression engaged
+pair · moved · 29 · counts · 1 · no · does · 130 letters · 1.8 s · changed: yes / thing: no / who: no / doing: they are looking slightly to the side and speaking, whereas before they were looking forward
+pair · moved · 29 · first · 1 · no · – · 92 letters · 0.9 s · doing: somebody is looking at the camera and talking, same as before / changed: no / thing: / who:
+pair · gone · 29 · first · 0 · YES · does · 131 letters · 0.8 s · doing: somebody is looking at me, they were looking at me before / changed: yes / thing: gone, red gift box, bottom left corner / who: no
+pair · gone · 29 · counts · 0 · YES · does · 133 letters · 0.8 s · changed: yes / thing: gone, the red gift box on the bottom left / who: no / doing: somebody is looking forward and speaking, same as before
+pair · gone · 29 · today · 0 · YES · does · 388 letters · 2.2 s · changed: yes / thing: gone, red gift box on the bottom left / who: no / doing: they are looking forward, mouth slightly open as if speaking
+pair · gone · 29 · today · 1 · YES · does · 402 letters · 3.2 s · changed: yes / thing: gone, red gift box icon in bottom left corner / who: no / doing: they are looking forward with mouth slightly open, appearing to speak or listen
+pair · gone · 29 · counts · 1 · YES · does · 156 letters · 1.2 s · changed: yes / thing: gone, the red gift box icon in the bottom left corner / who: no / doing: the somebody looks forward with mouth slightly open, same as before
+pair · gone · 29 · first · 1 · YES · does · 170 letters · 2.5 s · doing: somebody is looking at the camera and speaking; before they were also looking at the camera / changed: yes / thing: gone, red gift box icon, bottom left corner / who: no
+pair · moved · 30 · first · 0 · no · – · 104 letters · 0.8 s · doing: somebody sits in the seat looking forward, before they looked to the side / changed: no / thing: / who:
+pair · moved · 30 · counts · 0 · no · does · 117 letters · 1.0 s · changed: yes / thing: no / who: no / doing: looking forward with mouth open, before looking with eyes closed and mouth shut
+pair · moved · 30 · today · 0 · no · does · 342 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they are looking forward with eyes open now, whereas their eyes were closed before
+pair · moved · 30 · today · 1 · no · does · 345 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they are looking forward with eyes open now, whereas their eyes were closed before
+pair · moved · 30 · counts · 1 · no · does · 162 letters · 2.7 s · changed: yes / thing: no / who: no / doing: they are looking forward with eyes open and lips pursed, whereas before their eyes were closed and lips were slightly apart.
+pair · moved · 30 · first · 1 · YES · does · 129 letters · 2.7 s · doing: somebody sits and looks forward, before they sat and looked to the side / changed: yes / thing: moved, somebody's head / who: no
+pair · came · 30 · first · 0 · YES · does · 171 letters · 2.2 s · doing: somebody sits still, looking forward; before they sat still, looking forward / changed: yes / thing: new, a red gift box with a white ribbon, on the bottom left / who: no
+pair · came · 30 · counts · 0 · YES · does · 156 letters · 1.6 s · changed: yes / thing: new, red gift box with white ribbon on the window ledge / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · came · 30 · today · 0 · YES · does · 469 letters · 3.7 s · changed: yes / thing: new, a small red box with a white ribbon, on the window ledge at the bottom left / who: no / doing: somebody is sitting still, looking forward, and speaking
+pair · came · 30 · today · 1 · YES · does · 379 letters · 1.9 s · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left / who: no / doing: they are sitting still, eyes closed in the first picture and open in the second
+pair · came · 30 · counts · 1 · YES · does · 143 letters · 0.7 s · changed: yes / thing: new, red gift box, bottom left corner / who: no / doing: looking forward with mouth open, was looking forward with mouth closed
+pair · came · 30 · first · 1 · YES · does · 135 letters · 0.7 s · doing: somebody is sitting still, looking ahead / changed: yes / thing: new, a red gift box with a white ribbon, on the window sill / who: no
+pair · lit · 30 · first · 0 · YES · does · 145 letters · 1.0 s · doing: somebody sits still, eyes closed before, eyes open now / changed: yes / thing: changed, the monitor screen from black to showing lines / who: no
+pair · lit · 30 · counts · 0 · YES · does · 170 letters · 1.1 s · changed: yes / thing: changed, the small screen in the corner turned from black to showing blue lines / who: no / doing: somebody is looking forward and talking, same as before
+pair · lit · 30 · today · 0 · YES · does · 490 letters · 4.1 s · changed: yes / thing: changed, the small screen on the left, from a dark blank state to a lit state showing blue lines / who: no / doing: they are looking forward with eyes open and lips pursed, whereas before their eyes were closed
+pair · lit · 30 · today · 1 · YES · does · 502 letters · 4.1 s · changed: yes / thing: changed, the small screen in the bottom left corner, it is now on and showing lines of text / who: no / doing: they are looking forward and speaking, they were looking forward with eyes closed before
+pair · lit · 30 · counts · 1 · YES · does · 244 letters · 2.0 s · changed: yes / thing: changed, the small screen in the bottom left corner turned from black to showing blue lines / who: no / doing: somebody is looking forward with eyes open and lips pursed, whereas before their eyes were closed and lips were apart
+pair · lit · 30 · first · 1 · YES · does · 145 letters · 1.6 s · doing: they sit and look forward, they sat and looked forward / changed: yes / thing: changed, the monitor screen is now on and showing lines / who: no
+pair · shifted · 30 · first · 0 · YES · does · 194 letters · 2.1 s · doing: somebody sits in the car and looks forward, previously somebody sat in the car and looked forward / changed: yes / thing: moved, red gift box, from the bottom left to the bottom right / who: no
+pair · shifted · 30 · counts · 0 · YES · does · 146 letters · 0.9 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: they sit still, eyes closed then open, mouth slightly open
+pair · shifted · 30 · today · 0 · YES · does · 466 letters · 2.9 s · changed: yes / thing: moved, red gift box icon, from bottom left corner to bottom right corner / who: no / doing: sitting still, eyes closed then open, mouth slightly open
+pair · shifted · 30 · today · 1 · YES · does · 481 letters · 1.4 s · changed: yes / thing: moved, red gift box from bottom left corner to bottom right corner / who: no / doing: the somebody is sitting still, eyes closed in the first picture and open in the second, mouth slightly open
+pair · shifted · 30 · counts · 1 · YES · does · 172 letters · 2.0 s · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no / doing: the somebody is looking forward with mouth slightly open, same as before
+pair · shifted · 30 · first · 1 · YES · does · 141 letters · 0.9 s · doing: somebody is sitting still, looking ahead / changed: yes / thing: moved, the red gift box, from the bottom left to the bottom right / who: no
+pair · same · 30 · first · 0 · no · does · 123 letters · 2.0 s · doing: somebody sits with eyes closed, leaning head slightly; before they sat with eyes open / changed: yes / thing: no / who: no
+pair · same · 30 · counts · 0 · no · – · 32 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 30 · today · 0 · no · – · 39 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · same · 30 · today · 1 · no · – · 36 letters · 0.7 s · changed: no / thing: / who: / doing:
+pair · same · 30 · counts · 1 · no · – · 30 letters · 2.2 s · changed: no / thing: / who: / doing:
+pair · same · 30 · first · 1 · no · – · 78 letters · 5.1 s · doing: somebody sits with eyes closed, same as before / changed: no / thing: / who:
+pair · moved · 31 · first · 0 · no · does · 89 letters · 2.3 s · doing: they sit looking forward, they sat looking forward / changed: yes / thing: no / who: no
+pair · moved · 31 · counts · 0 · no · does · 132 letters · 5.3 s · changed: yes / thing: no / who: no / doing: they are looking down and talking, whereas before they were looking forward with arms crossed.
+pair · moved · 31 · today · 0 · no · does · 322 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are talking with their eyes closed, whereas before they were looking forward with eyes open
+pair · moved · 31 · today · 1 · no · does · 329 letters · 4.6 s · changed: yes / thing: no / who: no / doing: they are talking now, whereas before they were silent with arms crossed
+pair · moved · 31 · counts · 1 · no · does · 114 letters · 0.6 s · changed: yes / thing: no / who: no / doing: they are looking down and speaking, whereas they were looking forward before
+pair · moved · 31 · first · 1 · no · does · 117 letters · 0.9 s · doing: somebody looks forward with arms crossed, then looks down and moves their hands / changed: yes / thing: no / who: no
+pair · gone · 31 · first · 0 · YES · does · 159 letters · 0.7 s · doing: somebody stands with arms crossed, looking at the camera; before they looked down and to the side / changed: yes / thing: gone, red box on the floor / who: no
+pair · gone · 31 · counts · 0 · YES · does · 169 letters · 1.4 s · changed: yes / thing: gone, red gift box on the floor / who: left, the red gift box / doing: the person is now standing with arms crossed, whereas before arms were not crossed
+pair · gone · 31 · today · 0 · YES · does · 418 letters · 2.6 s · changed: yes / thing: gone, red box on the left side of the desk / who: no / doing: they stand with arms crossed and look forward, before they looked down
+pair · gone · 31 · today · 1 · no · does · 469 letters · 3.6 s · changed: yes / thing: no / who: no / doing: they stand still, looking forward, arms crossed, having stood in the same spot before
+pair · gone · 31 · counts · 1 · no · does · 115 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they stand with arms crossed looking forward, whereas before they looked down
+pair · gone · 31 · first · 1 · YES · does · 166 letters · 1.4 s · doing: somebody stands with arms crossed, looking at the camera; before they looked down and to the side / changed: yes / thing: gone, red box, bottom left corner / who: no
+pair · moved · 32 · first · 0 · no · – · 105 letters · 2.1 s · doing: somebody sits at the table with hands clasped, looking at the camera / changed: no / thing: no / who: no
+pair · moved · 32 · counts · 0 · no · – · 30 letters · 1.2 s · changed: no / thing: / who: / doing:
+pair · moved · 32 · today · 0 · no · does · 371 letters · 2.8 s · changed: yes / thing: no / who: no / doing: they sit still at the table, looking forward, same as before
+pair · moved · 32 · today · 1 · no · – · 254 letters · 1.5 s · changed: no / thing: / who: / doing:
+pair · moved · 32 · counts · 1 · no · does · 120 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they sit at the table with hands clasped, looking forward, and did the same before
+pair · moved · 32 · first · 1 · no · – · 105 letters · 1.9 s · doing: somebody sits at the table with hands clasped, looking at the camera / changed: no / thing: no / who: no
+pair · gone · 32 · first · 0 · no · – · 94 letters · 1.6 s · doing: somebody sits at the table with hands clasped, same as before / changed: no / thing: / who:
+pair · gone · 32 · counts · 0 · YES · does · 111 letters · 1.5 s · changed: yes / thing: gone, red gift box on the table / who: no / doing: they sit with hands clasped, looking forward
+pair · gone · 32 · today · 0 · YES · does · 470 letters · 2.3 s · changed: yes / thing: gone, the small red and white striped box on the bottom left corner of the table / who: no / doing: they sit with their hands clasped together on the table, resting their arms
+pair · gone · 32 · today · 1 · YES · does · 417 letters · 2.0 s · changed: yes / thing: gone, red and white striped box on the left side of the table / who: no / doing: they sit with hands clasped on the table, previously hands were clasped near the box
+pair · gone · 32 · counts · 1 · YES · does · 144 letters · 2.6 s · changed: yes / thing: gone, red and white striped box on the table / who: no / doing: somebody sits with hands clasped, was sitting with hands clasped
+pair · gone · 32 · first · 1 · YES · does · 146 letters · 2.7 s · doing: somebody sits at the table with hands clasped, looking forward / changed: yes / thing: gone, the red and white striped box on the table / who: no
+pair · came · 33 · first · 0 · YES · does · 169 letters · 1.5 s · doing: somebody stands outside, looking at the camera; before they looked straight ahead / changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no
+pair · came · 33 · counts · 0 · YES · does · 152 letters · 0.7 s · changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no / doing: they are looking slightly to the side, they were looking forward
+pair · came · 33 · today · 0 · YES · does · 458 letters · 1.4 s · changed: yes / thing: new, red gift box with white ribbon on the bottom left / who: no / doing: they are looking slightly to the side instead of straight ahead
+pair · came · 33 · today · 1 · YES · does · 582 letters · 2.0 s · changed: yes / thing: new, a red gift box with a white ribbon, on the bottom left / who: no / doing: they are standing still, looking around
+pair · came · 33 · counts · 1 · YES · does · 108 letters · 0.8 s · changed: yes / thing: new, red gift box, bottom left / who: no / doing: they look to the side, they looked forward
+pair · came · 33 · first · 1 · YES · does · 120 letters · 0.9 s · doing: they stand still, looking forward / changed: yes / thing: new, a red gift box with a white ribbon on the left / who: no
+pair · lit · 33 · first · 0 · YES · does · 148 letters · 0.8 s · doing: somebody is looking at the camera, they were looking at the camera before / changed: yes / thing: new, a blue text box on the bottom left / who: no
+pair · lit · 33 · counts · 0 · YES · does · 147 letters · 0.7 s · changed: yes / thing: changed, the blue graphic in the bottom left corner / who: no / doing: somebody is looking forward and talking, mouth slightly open
+pair · lit · 33 · today · 0 · YES · does · 606 letters · 4.1 s · changed: yes / thing: changed, the blue graphic with white lines in the bottom left corner is now fully visible / who: no / doing: they stand still and look forward, their expression has shifted from speaking to neutral
+pair · lit · 33 · today · 1 · YES · does · 558 letters · 3.7 s · changed: yes / thing: changed, the blue graphic with white lines in the bottom left corner is now visible / who: no / doing: somebody is standing still, looking forward with a neutral expression
+pair · lit · 33 · counts · 1 · YES · does · 146 letters · 2.7 s · changed: yes / thing: changed, the blue sign in the bottom left corner now has white lines on it / who: no / doing: they are looking forward and talking
+pair · lit · 33 · first · 1 · YES · does · 146 letters · 2.4 s · doing: somebody looks at the camera, mouth slightly open; before they looked forward / changed: yes / thing: new, a blue text box, bottom left / who: no
+pair · shifted · 33 · first · 0 · YES · does · 139 letters · 0.9 s · doing: somebody looks at the camera, looked at the camera / changed: yes / thing: moved, red gift box, from bottom left to bottom right / who: no
+pair · shifted · 33 · counts · 0 · no · does · 121 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they are looking slightly to the side now, whereas before they were looking forward
+pair · shifted · 33 · today · 0 · YES · does · 508 letters · 2.8 s · changed: yes / thing: moved, the red and white striped box is now on the right side of the person / who: no / doing: the person is looking slightly to the side and speaking
+pair · shifted · 33 · today · 1 · no · does · 389 letters · 2.6 s · changed: yes / thing: no / who: no / doing: the somebody stands still, looking slightly to the side, mouth slightly open
+pair · shifted · 33 · counts · 1 · no · does · 108 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they look slightly to the side now, whereas they looked forward before
+pair · shifted · 33 · first · 1 · YES · does · 143 letters · 0.8 s · doing: somebody is looking at the camera, talking / changed: yes / thing: moved, the red gift box, from the bottom left to the bottom right / who: no
+pair · same · 33 · first · 0 · no · – · 132 letters · 1.3 s · doing: somebody stands still, looking at the camera; they were standing still looking at the camera before / changed: no / thing: / who:
+pair · same · 33 · counts · 0 · no · does · 115 letters · 1.1 s · changed: yes / thing: no / who: no / doing: they are looking at the camera with their mouth slightly open, same as before
+pair · same · 33 · today · 0 · no · – · 36 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 33 · today · 1 · no · – · 36 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · same · 33 · counts · 1 · no · does · 115 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are looking at the camera with their mouth slightly open, same as before
+pair · same · 33 · first · 1 · no · – · 87 letters · 1.3 s · doing: somebody looks at the camera, was looking at the camera / changed: no / thing: / who:
+pair · moved · 34 · first · 0 · no · – · 117 letters · 1.3 s · doing: somebody sits in the chair and looks forward; before, they also sat and looked forward / changed: no / thing: / who:
+pair · moved · 34 · counts · 0 · no · does · 127 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are speaking, looking slightly to the side, whereas before they were looking forward
+pair · moved · 34 · today · 0 · no · – · 36 letters · 0.8 s · changed: no / thing: / who: / doing:
+pair · moved · 34 · today · 1 · no · does · 412 letters · 1.6 s · changed: yes / thing: no / who: no / doing: they are sitting still, looking forward, mouth slightly open as if speaking
+pair · moved · 34 · counts · 1 · no · does · 135 letters · 0.9 s · changed: yes / thing: no / who: no / doing: they are speaking, mouth slightly open in the first picture, now mouth is closed or nearly closed
+pair · moved · 34 · first · 1 · no · – · 108 letters · 0.7 s · doing: somebody sits and looks forward, talking; before they sat and looked forward / changed: no / thing: / who:
+pair · gone · 34 · first · 0 · YES · does · 185 letters · 2.0 s · doing: somebody sits in the chair, looking forward and speaking / changed: yes / thing: gone, red gift box with white ribbon, bottom left corner / who: left, somebody holding the red gift box
+pair · gone · 34 · counts · 0 · no · does · 83 letters · 0.7 s · changed: yes / thing: no / who: no / doing: talking, mouth slightly open, looking forward
+pair · gone · 34 · today · 0 · YES · does · 594 letters · 2.8 s · changed: yes / thing: gone, red and white striped box on the left side / who: no / doing: the person is sitting still, mouth slightly open as if speaking, same posture as before
+pair · gone · 34 · today · 1 · no · does · 418 letters · 1.9 s · changed: yes / thing: no / who: no / doing: they are sitting still, looking forward, mouth slightly open as if speaking
+pair · gone · 34 · counts · 1 · no · does · 91 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they are looking forward and speaking, same as before
+pair · gone · 34 · first · 1 · YES · does · 147 letters · 0.8 s · doing: somebody sits and looks forward, talking; before they sat and looked forward / changed: yes / thing: gone, red and white box on the left / who: no
+pair · moved · 35 · first · 0 · no · – · 125 letters · 0.9 s · doing: somebody looks forward with mouth slightly open, before they looked forward with mouth closed / changed: no / thing: / who:
+pair · moved · 35 · counts · 0 · no · does · 144 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they look forward with a neutral expression, previously they looked forward with their mouth slightly open
+pair · moved · 35 · today · 0 · no · does · 363 letters · 1.2 s · changed: yes / thing: no / who: no / doing: they are looking forward with a neutral expression now, whereas their mouth was slightly open before
+pair · moved · 35 · today · 1 · no · does · 293 letters · 7.5 s · changed: yes / thing: no / who: no / doing: they are looking forward with a neutral expression, same as before
+pair · moved · 35 · counts · 1 · no · does · 131 letters · 1.5 s · changed: yes / thing: no / who: no / doing: they look forward with a neutral expression now, whereas their mouth was slightly open before
+pair · moved · 35 · first · 1 · no · – · 125 letters · 6.6 s · doing: somebody looks forward with mouth slightly open, before they looked forward with mouth closed / changed: no / thing: / who:
+pair · gone · 35 · first · 0 · YES · does · 157 letters · 6.1 s · doing: somebody is looking at the camera, they were looking at the camera before / changed: yes / thing: gone, the red and white block on the bottom left / who: no
+pair · gone · 35 · counts · 0 · YES · does · 183 letters · 6.2 s · changed: yes / thing: gone, the red and white gift box on the bottom left / who: no / doing: they look forward with mouth slightly open, whereas they looked forward with mouth closed before
+pair · gone · 35 · today · 0 · YES · does · 513 letters · 1.3 s · changed: yes / thing: gone, red and white striped block on the bottom left / who: no / doing: looking forward with mouth slightly open, seemed to be speaking
+pair · gone · 35 · today · 1 · YES · does · 406 letters · 1.1 s · changed: yes / thing: gone, red and white striped gift box on the bottom left / who: no / doing: they look forward with mouth slightly open, appearing to speak or listen
+pair · gone · 35 · counts · 1 · no · does · 94 letters · 2.7 s · changed: yes / thing: no / who: no / doing: they look forward with mouth slightly open, now speaking
+pair · gone · 35 · first · 1 · YES · does · 121 letters · 3.0 s · doing: somebody looks forward, before somebody looked forward / changed: yes / thing: gone, red gift box, bottom left / who: no
+pair · moved · 36 · first · 0 · no · – · 82 letters · 0.6 s · doing: somebody sits and looks, they sat and looked before / changed: no / thing: / who:
+pair · moved · 36 · counts · 0 · no · does · 103 letters · 2.4 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 36 · today · 0 · no · does · 305 letters · 3.7 s · changed: yes / thing: no / who: no / doing: they are looking forward with a neutral expression, mouth slightly open as if speaking
+pair · moved · 36 · today · 1 · no · does · 415 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are looking at the camera and their mouth is moving slightly differently, they seem to be talking or about to speak
+pair · moved · 36 · counts · 1 · no · does · 96 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they look forward with mouth slightly open, same as before
+pair · moved · 36 · first · 1 · no · – · 82 letters · 0.6 s · doing: somebody sits and looks, they sat and looked before / changed: no / thing: / who:
+pair · came · 36 · first · 0 · YES · does · 155 letters · 2.8 s · doing: somebody sits and looks forward, they sat and looked forward before / changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no
+pair · came · 36 · counts · 0 · YES · does · 165 letters · 0.6 s · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left / who: no / doing: they are looking forward with their mouth slightly open, same as before
+pair · came · 36 · today · 0 · YES · does · 536 letters · 4.1 s · changed: yes / thing: new, a small red and white striped box, sitting on the desk in the lower left corner / who: no / doing: they are looking forward with their mouth slightly open, appearing to speak or listen
+pair · came · 36 · today · 1 · YES · does · 396 letters · 2.6 s · changed: yes / thing: new, a red gift box with a white ribbon, on the desk in the bottom left corner / who: no / doing: they are looking forward, mouth slightly open, appearing to speak or about to speak
+pair · came · 36 · counts · 1 · YES · does · 148 letters · 1.7 s · changed: yes / thing: new, a red gift box with a white ribbon, bottom left / who: no / doing: somebody is sitting and looking forward, mouth slightly open
+pair · came · 36 · first · 1 · YES · does · 166 letters · 1.1 s · doing: somebody sits and looks at me, they sat and looked at me before / changed: yes / thing: new, a red gift box with a white ribbon, on the surface to the left / who: no
+pair · lit · 36 · first · 0 · YES · does · 193 letters · 2.2 s · doing: somebody sits still, looking forward; before they also sat still / changed: yes / thing: changed, the small screen in the bottom left corner, its content is now blue with white lines / who: no
+pair · lit · 36 · counts · 0 · YES · does · 172 letters · 0.9 s · changed: yes / thing: changed, the small screen in the bottom left corner is now on and showing lines / who: no / doing: the person is looking forward and talking, same as before
+pair · lit · 36 · today · 0 · YES · does · 370 letters · 3.9 s · changed: yes / thing: changed, the small screen in the bottom left corner / who: no / doing: they are sitting still and looking forward
+pair · lit · 36 · today · 1 · YES · does · 461 letters · 2.1 s · changed: yes / thing: changed, the small monitor in the bottom left corner, its screen is now blue with white lines instead of black / who: no / doing: they are sitting still, looking forward, mouth slightly open
+pair · lit · 36 · counts · 1 · YES · does · 184 letters · 1.6 s · changed: yes / thing: changed, the small screen in the bottom left corner is now on and showing lines / who: no / doing: the person is sitting still, looking forward with mouth slightly open
+pair · lit · 36 · first · 1 · YES · does · 169 letters · 4.0 s · doing: somebody sits looking at the camera, mouth slightly open / changed: yes / thing: changed, the small screen on the stand, now shows blue lines instead of black / who: no
+pair · shifted · 36 · first · 0 · YES · does · 152 letters · 1.5 s · doing: somebody sits and looks forward, they sat and looked forward before / changed: yes / thing: moved, red gift box, from left side to right side / who: no
+pair · shifted · 36 · counts · 0 · YES · does · 156 letters · 2.5 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: somebody is looking forward with mouth slightly open, same as before
+pair · shifted · 36 · today · 0 · YES · does · 427 letters · 7.0 s · changed: yes / thing: moved, red gift box with white ribbon, from bottom left corner to bottom right corner / who: no / doing: they are looking forward, mouth slightly open, expression neutral
+pair · shifted · 36 · today · 1 · YES · does · 382 letters · 6.7 s · changed: yes / thing: moved, red gift box from bottom left corner to bottom right corner / who: no / doing: they are sitting and looking at the camera, mouth slightly open
+pair · shifted · 36 · counts · 1 · YES · does · 156 letters · 1.8 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: they are looking forward with mouth slightly open, similar to before
+pair · shifted · 36 · first · 1 · YES · does · 140 letters · 3.6 s · doing: somebody sits and looks forward, mouth slightly open / changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no
+pair · same · 36 · first · 0 · no · – · 109 letters · 2.9 s · doing: somebody sits and looks forward, mouth slightly open; they did the same before / changed: no / thing: / who:
+pair · same · 36 · counts · 0 · no · – · 33 letters · 0.9 s · changed: no / thing: / who: / doing:
+pair · same · 36 · today · 0 · no · – · 39 letters · 1.0 s · changed: no / thing: / who: / doing:
+pair · same · 36 · today · 1 · no · – · 245 letters · 1.0 s · changed: no / thing: / who: / doing:
+pair · same · 36 · counts · 1 · no · – · 32 letters · 1.9 s · changed: no / thing: / who: / doing:
+pair · same · 36 · first · 1 · no · – · 84 letters · 1.5 s · doing: somebody sits looking forward, mouth slightly open / changed: no / thing: / who: no
+pair · moved · 37 · first · 0 · no · – · 85 letters · 3.0 s · doing: somebody looks forward, before somebody looked forward / changed: no / thing: / who:
+pair · moved · 37 · counts · 0 · no · does · 103 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · moved · 37 · today · 0 · no · – · 408 letters · 8.8 s · changed: no / thing: / who: / doing:
+pair · moved · 37 · today · 1 · no · – · 39 letters · 2.5 s · changed: no / thing: / who: / doing:
+pair · moved · 37 · counts · 1 · no · does · 87 letters · 0.7 s · changed: yes / thing: no / who: no / doing: they look forward with mouth open, same as before
+pair · moved · 37 · first · 1 · no · – · 110 letters · 0.8 s · doing: somebody sits still looking forward, and they sat still looking forward before / changed: no / thing: / who:
+pair · gone · 37 · first · 0 · YES · does · 146 letters · 5.7 s · doing: somebody sits looking at the lamp, they were sitting looking at the lamp / changed: yes / thing: gone, red gift box, bottom left corner / who: no
+pair · gone · 37 · counts · 0 · YES · does · 143 letters · 5.4 s · changed: yes / thing: gone, red gift box icon on the bottom left / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · gone · 37 · today · 0 · YES · does · 459 letters · 2.5 s · changed: yes / thing: gone, red box with white ribbon on the bottom left / who: no / doing: they sit still looking forward, they sat still looking forward before
+pair · gone · 37 · today · 1 · YES · does · 411 letters · 3.1 s · changed: yes / thing: gone, red block with white stripe, bottom left corner / who: no / doing: they sit still, looking forward, mouth slightly open
+pair · gone · 37 · counts · 1 · YES · does · 146 letters · 3.4 s · changed: yes / thing: gone, red gift box icon in bottom left corner / who: no / doing: they are looking forward with mouth slightly open, same as before
+pair · gone · 37 · first · 1 · YES · does · 133 letters · 7.1 s · doing: somebody sits still, looking forward; before they sat still / changed: yes / thing: gone, red gift box, bottom left corner / who: no
+pair · moved · 38 · first · 0 · no · – · 133 letters · 1.5 s · doing: somebody sits and looks at me, mouth slightly open; before they sat and looked at me with mouth closed / changed: no / thing: / who:
+pair · moved · 38 · counts · 0 · no · does · 82 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are looking at me with their mouth open
+pair · moved · 38 · today · 0 · no · – · 36 letters · 2.9 s · changed: no / thing: / who: / doing:
+pair · moved · 38 · today · 1 · no · – · 332 letters · 1.4 s · changed: no / thing: / who: / doing:
+pair · moved · 38 · counts · 1 · no · does · 104 letters · 1.8 s · changed: yes / thing: no / who: no / doing: they are looking forward with their mouth open, appearing to speak
+pair · moved · 38 · first · 1 · no · – · 105 letters · 3.1 s · doing: somebody sits facing me and talks, they were sitting and talking before / changed: no / thing: / who: no
+pair · gone · 38 · first · 0 · YES · does · 140 letters · 3.1 s · doing: somebody sits and looks at me, they were sitting and looking at me before / changed: yes / thing: gone, red gift box, bottom left / who: no
+pair · gone · 38 · counts · 0 · YES · does · 155 letters · 0.7 s · changed: yes / thing: gone, red gift box in bottom left corner / who: no / doing: somebody looks forward with mouth slightly open, previously mouth was wide open
+pair · gone · 38 · today · 0 · YES · does · 321 letters · 2.5 s · changed: yes / thing: gone, red and white striped box on the bottom left / who: no / doing: they are looking forward with mouth slightly open, appearing to speak
+pair · gone · 38 · today · 1 · YES · does · 400 letters · 2.1 s · changed: yes / thing: gone, red gift box with white ribbon in bottom left corner / who: no / doing: they sit still, mouth slightly open, looking forward
+pair · gone · 38 · counts · 1 · YES · does · 211 letters · 1.0 s · changed: yes / thing: gone, red gift box with white ribbon, bottom left / who: no / doing: somebody is sitting still looking forward, mouth slightly open, and was sitting still looking forward with mouth slightly open
+pair · gone · 38 · first · 1 · YES · does · 131 letters · 1.0 s · doing: somebody sits and looks forward, mouth slightly open / changed: yes / thing: gone, red and white box, bottom left corner / who: no
+pair · moved · 39 · first · 0 · no · – · 120 letters · 3.0 s · doing: somebody sits with hands clasped, looking at the camera; before they sat with hands apart / changed: no / thing: / who:
+pair · moved · 39 · counts · 0 · no · does · 135 letters · 0.7 s · changed: yes / thing: no / who: no / doing: somebody sits with hands clasped and eyes closed, previously sat with hands clasped and eyes open
+pair · moved · 39 · today · 0 · no · does · 631 letters · 2.0 s · changed: yes / thing: no / who: no / doing: they are sitting with hands clasped together, eyes closed, and appear to be speaking or pausing in conversation
+pair · moved · 39 · today · 1 · no · does · 446 letters · 1.8 s · changed: yes / thing: no / who: no / doing: they are sitting with hands clasped, eyes closed, and mouth slightly open
+pair · moved · 39 · counts · 1 · no · does · 149 letters · 2.1 s · changed: yes / thing: no / who: no / doing: they sit with hands clasped, eyes open looking forward; before they sat with hands clasped, mouth open speaking
+pair · moved · 39 · first · 1 · no · – · 104 letters · 1.6 s · doing: somebody sits at the desk with hands clasped, resting them on the surface / changed: no / thing: / who:
+pair · came · 39 · first · 0 · YES · does · 164 letters · 2.9 s · doing: somebody sits at the desk with hands clasped, looking at the camera / changed: yes / thing: new, a red and white striped box on the left side of the desk / who: no
+pair · came · 39 · counts · 0 · YES · does · 181 letters · 0.9 s · changed: yes / thing: new, two red blocks on the desk to the left / who: no / doing: somebody sits with hands clasped, looking forward; before they sat with hands clasped, looking forward
+pair · came · 39 · today · 0 · YES · does · 598 letters · 2.5 s · changed: yes / thing: new, a red and white striped box on the left side of the desk / who: no / doing: they sit with hands clasped, looking forward, doing the same as before
+pair · came · 39 · today · 1 · YES · does · 481 letters · 2.3 s · changed: yes / thing: new, two red cubes on the left side of the desk / who: no / doing: they sit with hands clasped, looking forward
+pair · came · 39 · counts · 1 · YES · does · 150 letters · 3.3 s · changed: yes / thing: new, a red and white striped box on the left side of the desk / who: no / doing: they sit with hands clasped together, looking forward
+pair · came · 39 · first · 1 · YES · does · 165 letters · 2.7 s · doing: they sit with hands clasped, looking at the camera; before they sat with hands apart / changed: yes / thing: new, a red cube block on the desk to the left / who: no
+pair · lit · 39 · first · 0 · YES · does · 178 letters · 2.6 s · doing: somebody sits at the desk with hands clasped; before they sat with hands apart / changed: yes / thing: changed, the small screen on the left is now lit with blue lines / who: no
+pair · lit · 39 · counts · 0 · YES · does · 144 letters · 1.4 s · changed: yes / thing: changed, the small screen on the left is now lit with blue lines / who: no / doing: they sit with hands clasped, looking forward
+pair · lit · 39 · today · 0 · YES · does · 570 letters · 1.7 s · changed: yes / thing: changed, the small black screen on the left side of the desk now shows a blue page with white lines / who: no / doing: they sit with hands clasped, looking forward, now with eyes closed
+pair · lit · 39 · today · 1 · YES · does · 634 letters · 2.1 s · changed: yes / thing: changed, the small black screen on the left side of the desk is now lit up with blue lines / who: no / doing: they sit still with hands clasped, looking forward
+pair · lit · 39 · counts · 1 · YES · does · 171 letters · 1.5 s · changed: yes / thing: changed, the monitor screen on the left is now lit with blue lines / who: no / doing: they sit with hands clasped and eyes closed, doing the same as before
+pair · lit · 39 · first · 1 · YES · does · 203 letters · 0.9 s · doing: somebody sits at the desk with hands clasped, looking at the screen; before they sat similarly. / changed: yes / thing: changed, the small monitor on the left is now on and showing blue lines. / who: no
+pair · shifted · 39 · first · 0 · YES · does · 218 letters · 1.1 s · doing: somebody sits at the desk with hands clasped, looking at the camera; before they were looking down at the desk / changed: yes / thing: moved, the red gift box from the left side of the desk to the right side / who: no
+pair · shifted · 39 · counts · 0 · YES · does · 149 letters · 3.5 s · changed: yes / thing: moved, the red gift box from the left side to the right side / who: no / doing: they sit with hands clasped together, looking forward
+pair · shifted · 39 · today · 0 · YES · does · 687 letters · 3.4 s · changed: yes / thing: moved, the red gift box with white ribbon from the left side of the desk to the right side near the keyboard / who: no / doing: they sit with hands clasped together, looking forward, and seem to be talking
+pair · shifted · 39 · today · 1 · YES · does · 659 letters · 4.6 s · changed: yes / thing: moved, red gift box from left side of desk to right side near keyboard / who: no / doing: they sit with hands clasped together, eyes closed or looking down, appearing calm or contemplative
+pair · shifted · 39 · counts · 1 · YES · does · 173 letters · 1.1 s · changed: yes / thing: moved, red box from left side of desk to right side / who: no / doing: they sit with hands clasped, eyes closed, and did sit with hands clasped and eyes open
+pair · shifted · 39 · first · 1 · YES · does · 204 letters · 1.5 s · doing: they sit at the desk with hands clasped, looking at the camera; before they sat with hands apart / changed: yes / thing: moved, the red gift box from the left side of the desk to the right side / who: no
+pair · same · 39 · first · 0 · no · – · 96 letters · 3.9 s · doing: somebody sits at the desk with hands clasped, looking forward / changed: no / thing: / who:
+pair · same · 39 · counts · 0 · no · – · 30 letters · 3.1 s · changed: no / thing: / who: / doing:
+pair · same · 39 · today · 0 · no · – · 36 letters · 3.6 s · changed: no / thing: / who: / doing:
+pair · same · 39 · today · 1 · no · – · 36 letters · 2.3 s · changed: no / thing: / who: / doing:
+pair · same · 39 · counts · 1 · no · – · 30 letters · 1.6 s · changed: no / thing: / who: / doing:
+pair · same · 39 · first · 1 · no · – · 91 letters · 4.1 s · doing: somebody sits at the desk with hands clasped, same as before / changed: no / thing: / who:
+pair · moved · 40 · first · 0 · no · does · 111 letters · 1.5 s · doing: somebody looks forward, mouth slightly open now; before, mouth was closed / changed: yes / thing: no / who: no
+pair · moved · 40 · counts · 0 · no · does · 128 letters · 1.4 s · changed: yes / thing: no / who: no / doing: they are looking forward with a closed mouth, whereas before their mouth was slightly open
+pair · moved · 40 · today · 0 · no · does · 435 letters · 3.5 s · changed: yes / thing: no / who: no / doing: they are looking forward, mouth slightly open in the first image, now closed in a neutral expression
+pair · moved · 40 · today · 1 · no · does · 343 letters · 2.4 s · changed: yes / thing: no / who: no / doing: they are looking forward, mouth was slightly open before but is now closed
+pair · moved · 40 · counts · 1 · no · does · 119 letters · 1.9 s · changed: yes / thing: no / who: no / doing: somebody looks forward with mouth closed now, whereas their mouth was open before
+pair · moved · 40 · first · 1 · no · – · 124 letters · 0.7 s · doing: somebody looks forward, mouth slightly open; before, they looked forward, mouth closed / changed: no / thing: no / who: no
+pair · gone · 40 · first · 0 · YES · does · 179 letters · 1.8 s · doing: somebody looks forward, mouth slightly open; before, somebody looked forward, mouth closed / changed: yes / thing: gone, red and white striped block, bottom left corner / who: no
+pair · gone · 40 · counts · 0 · no · does · 109 letters · 0.7 s · changed: yes / thing: no / who: no / doing: somebody looks forward with mouth open, whereas before mouth was closed
+pair · gone · 40 · today · 0 · YES · does · 439 letters · 1.6 s · changed: yes / thing: gone, red and white striped block at bottom left / who: no / doing: the somebody is sitting still, looking forward, mouth slightly open now whereas before it was closed
+pair · gone · 40 · today · 1 · YES · does · 397 letters · 4.2 s · changed: yes / thing: gone, red and white striped block at bottom left / who: no / doing: they sit still, mouth slightly open, looking forward
+pair · gone · 40 · counts · 1 · no · does · 116 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they are looking forward with mouth slightly open, previously mouth was closed
+pair · gone · 40 · first · 1 · YES · does · 134 letters · 1.3 s · doing: somebody looks at the camera, previously looked at the camera / changed: yes / thing: gone, red and white cube, bottom left / who: no
+pair · moved · 41 · first · 0 · no · – · 140 letters · 0.6 s · doing: somebody is sitting and looking at me, their expression changed from a slight smile to a wide-eyed look / changed: no / thing: no / who: no
+pair · moved · 41 · counts · 0 · no · does · 136 letters · 2.3 s · changed: yes / thing: no / who: no / doing: they look up and to the side with mouth open, whereas before they looked forward with mouth closed
+pair · moved · 41 · today · 0 · no · does · 410 letters · 2.4 s · changed: yes / thing: no / who: no / doing: they are talking and looking to the side now, whereas before they were looking forward with a closed mouth
+pair · moved · 41 · today · 1 · no · does · 292 letters · 1.7 s · changed: yes / thing: no / who: no / doing: they are now looking to the side with their mouth open, whereas before they were looking forward with a closed mouth
+pair · moved · 41 · counts · 1 · no · does · 136 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they look up and to the side with mouth open, whereas before they looked forward with mouth closed
+pair · moved · 41 · first · 1 · no · does · 100 letters · 0.9 s · doing: somebody smiles and looks forward, before somebody looked down / changed: yes / thing: no / who: no
+pair · gone · 41 · first · 0 · no · does · 118 letters · 1.0 s · doing: somebody looks down with mouth closed, before somebody looked up with mouth open / changed: yes / thing: no / who: no
+pair · gone · 41 · counts · 0 · no · does · 126 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they look down with a closed mouth now, whereas they looked up with an open mouth before
+pair · gone · 41 · today · 0 · no · does · 349 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they look down and to the side now, where before they looked up and to the side
+pair · gone · 41 · today · 1 · no · does · 529 letters · 2.8 s · changed: yes / thing: no / who: no / doing: they are looking down and to the side, appearing thoughtful or skeptical, whereas before they were looking up with an open expression
+pair · gone · 41 · counts · 1 · no · does · 138 letters · 0.8 s · changed: yes / thing: no / who: no / doing: they look forward with a slight smile now, whereas before they looked to the side with an open mouth
+pair · gone · 41 · first · 1 · no · does · 112 letters · 0.7 s · doing: somebody looks down and to the side, before they looked up and to the side / changed: yes / thing: no / who: no
+pair · moved · 42 · first · 0 · no · does · 108 letters · 1.4 s · doing: somebody sits and talks, looking at the camera; before, they sat still / changed: yes / thing: no / who: no
+pair · moved · 42 · counts · 0 · no · does · 149 letters · 1.3 s · changed: yes / thing: no / who: no / doing: they are raising their right hand and pointing a finger while talking, whereas before their hands were resting.
+pair · moved · 42 · today · 0 · no · does · 433 letters · 1.8 s · changed: yes / thing: no / who: no / doing: they are gesturing with their right hand now, whereas before their hands were not raised
+pair · moved · 42 · today · 1 · no · does · 355 letters · 6.1 s · changed: yes / thing: no / who: no / doing: they are gesturing with their right hand, raised near their chest, while before their hands were not visible
+pair · moved · 42 · counts · 1 · no · does · 107 letters · 1.8 s · changed: yes / thing: no / who: no / doing: they are raising their right hand and pointing a finger while talking
+pair · moved · 42 · first · 1 · no · does · 120 letters · 1.0 s · doing: somebody sits and looks at the camera, they were sitting and looking at the camera / changed: yes / thing: no / who: no
+pair · came · 42 · first · 0 · YES · does · 140 letters · 5.1 s · doing: somebody sits and talks, previously they sat still / changed: yes / thing: new, a small red box with a white ribbon, on the table / who: no
+pair · came · 42 · counts · 0 · YES · does · 197 letters · 1.6 s · changed: yes / thing: new, a small red cube with a white ribbon, on the left side of the round object / who: no / doing: somebody is pointing with their right hand, previously their hands were not raised
+pair · came · 42 · today · 0 · YES · does · 520 letters · 6.5 s · changed: yes / thing: new, a small red box with a white ribbon on the left side of the round object / who: no / doing: they are sitting still, now raising a hand near their chest while looking at the camera
+pair · came · 42 · today · 1 · YES · does · 569 letters · 2.4 s · changed: yes / thing: new, a small red cube with a white ribbon, sitting on the left side of the woven object / who: no / doing: they are now pointing a finger forward, whereas before their hands were not raised
+pair · came · 42 · counts · 1 · YES · does · 207 letters · 2.4 s · changed: yes / thing: new, a small red and white striped box on the left side of the round object / who: no / doing: somebody is pointing a finger while looking at the camera, whereas before they were just sitting
+pair · came · 42 · first · 1 · YES · does · 161 letters · 2.3 s · doing: somebody sits and gestures with their hand; before they sat still / changed: yes / thing: new, a small red and white box, on the round object in front / who: no
+pair · lit · 42 · first · 0 · YES · does · 191 letters · 0.8 s · doing: somebody sits at the desk and gestures with their hand, previously they sat still / changed: yes / thing: changed, the computer monitor on the left is now lit up with a blue screen / who: no
+pair · lit · 42 · counts · 0 · YES · does · 184 letters · 9.4 s · changed: yes / thing: changed, the small screen on the table is now lit up with blue lines / who: no / doing: they are pointing a finger while talking, whereas before they were sitting still
+pair · lit · 42 · today · 0 · YES · does · 514 letters · 1.4 s · changed: yes / thing: changed, the small black screen on the left is now lit with blue lines / who: no / doing: they sit still and look forward, now raising a hand to point a finger
+pair · lit · 42 · today · 1 · YES · does · 469 letters · 3.5 s · changed: yes / thing: changed, the small black screen on the left side of the desk, it is now lit with blue lines / who: no / doing: they sit still and look forward, they were sitting still before
+pair · lit · 42 · counts · 1 · YES · does · 189 letters · 7.9 s · changed: yes / thing: changed, the laptop screen on the left is now lit with blue lines / who: no / doing: somebody sits still and looks forward, now raising a hand near their chest while talking
+pair · lit · 42 · first · 1 · YES · does · 170 letters · 6.8 s · doing: somebody sits at the desk and talks, previously they sat still / changed: yes / thing: changed, the small monitor screen on the left is now lit with blue lines / who: no
+pair · shifted · 42 · first · 0 · YES · does · 209 letters · 1.4 s · doing: they sit at the desk and look forward, now they raise their right hand near their chest / changed: yes / thing: moved, the red box with white ribbon, from the left side of the lamp to the right side / who: no
+pair · shifted · 42 · counts · 0 · YES · does · 169 letters · 3.1 s · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no / doing: they are raising a hand and pointing, whereas before their hands were not visible
+pair · shifted · 42 · today · 0 · YES · does · 541 letters · 2.4 s · changed: yes / thing: moved, the red box with white ribbon from the left side of the lamp to the right side of the lamp / who: no / doing: they sit still and look forward, now they raise their right hand to point while before their hands were down
+pair · shifted · 42 · today · 1 · YES · does · 485 letters · 8.0 s · changed: yes / thing: moved, red gift box with white ribbon, from left side of table to right side of table / who: no / doing: they are sitting and now have their right hand raised near their chest, whereas before their hand was not raised
+pair · shifted · 42 · counts · 1 · YES · does · 160 letters · 1.5 s · changed: yes / thing: moved, red gift box from left foreground to right foreground / who: no / doing: somebody points a finger forward, previously sat with hands down
+pair · shifted · 42 · first · 1 · YES · does · 169 letters · 1.4 s · doing: somebody sits at the desk and points a finger, before they sat with hands down / changed: yes / thing: moved, the red box from the left side to the right side / who: no
+pair · same · 42 · first · 0 · no · – · 70 letters · 1.5 s · doing: somebody sits still, looking forward / changed: no / thing: / who:
+pair · same · 42 · counts · 0 · no · – · 30 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 42 · today · 0 · no · – · 36 letters · 5.4 s · changed: no / thing: / who: / doing:
+pair · same · 42 · today · 1 · no · – · 36 letters · 0.6 s · changed: no / thing: / who: / doing:
+pair · same · 42 · counts · 1 · no · – · 30 letters · 1.6 s · changed: no / thing: / who: / doing:
+pair · same · 42 · first · 1 · no · – · 67 letters · 4.6 s · doing: somebody sits still, looking forward / changed: no / thing: / who:
+pair · moved · 43 · first · 0 · YES · does · 179 letters · 3.4 s · doing: somebody sits in the chair and looks at the camera, previously they sat with hands clasped / changed: yes / thing: moved, the hands of somebody from the lap to the desk / who: no
+pair · moved · 43 · counts · 0 · no · does · 116 letters · 1.3 s · changed: yes / thing: no / who: no / doing: looking forward with mouth open, previously looking forward with hands clasped
+pair · moved · 43 · today · 0 · no · does · 391 letters · 2.2 s · changed: yes / thing: no / who: no / doing: they sit still looking forward, same as before
+pair · moved · 43 · today · 1 · no · does · 503 letters · 3.7 s · changed: yes / thing: no / who: no / doing: they sit still, looking forward, same as before
+pair · moved · 43 · counts · 1 · no · does · 162 letters · 3.3 s · changed: yes / thing: no / who: no / doing: they are looking forward with their mouth slightly open, whereas before their mouth was closed and their hands were clasped.
+pair · moved · 43 · first · 1 · YES · does · 179 letters · 2.4 s · doing: somebody sits in the chair looking forward, previously they sat with hands clasped / changed: yes / thing: moved, the hands of somebody, now resting on the desk surface / who: no
+pair · gone · 43 · first · 0 · YES · does · 158 letters · 1.5 s · doing: somebody sits still, looking forward; before they sat still, looking forward / changed: yes / thing: moved, the red box, from the floor to the desk / who: no
+pair · gone · 43 · counts · 0 · no · does · 119 letters · 2.4 s · changed: yes / thing: no / who: no / doing: they sit with hands clasped together, whereas before their hands were not visible
+pair · gone · 43 · today · 0 · no · does · 466 letters · 1.0 s · changed: yes / thing: no / who: no / doing: they sit with hands clasped together, before they sat with hands apart
+pair · gone · 43 · today · 1 · no · does · 430 letters · 5.9 s · changed: yes / thing: no / who: no / doing: they sit with hands clasped together, before they had hands apart
+pair · gone · 43 · counts · 1 · no · does · 127 letters · 1.4 s · changed: yes / thing: no / who: no / doing: somebody sits with hands clasped together in front, whereas before hands were not clasped
+pair · gone · 43 · first · 1 · no · does · 163 letters · 1.2 s · doing: somebody sits in chair, looking at camera, previously sat in chair looking at camera / changed: yes / thing: moved, somebody's hands, now clasped in lap / who: no
+pair · moved · 44 · first · 0 · no · – · 103 letters · 6.1 s · doing: they sit still, looking forward; before they sat still, looking forward / changed: no / thing: / who:
+pair · moved · 44 · counts · 0 · no · does · 125 letters · 2.7 s · changed: yes / thing: no / who: no / doing: they sit still, the one on the left looks down while the one on the right looks forward
+pair · moved · 44 · today · 0 · no · does · 383 letters · 1.2 s · changed: yes / thing: no / who: no / doing: the one on the left looks down, the one on the right looks forward
+pair · moved · 44 · today · 1 · no · does · 353 letters · 4.2 s · changed: yes / thing: no / who: no / doing: they sit still, looking forward, same as before
+pair · moved · 44 · counts · 1 · no · does · 180 letters · 3.2 s · changed: yes / thing: no / who: no / doing: the person on the right turned their head to look to the right, while the person on the left looks down; previously both were looking forward.
+pair · moved · 44 · first · 1 · no · – · 62 letters · 3.0 s · doing: they sit still, looking forward / changed: no / thing: / who:
+pair · gone · 44 · first · 0 · YES · does · 188 letters · 1.5 s · doing: two somebodys sit on a bench, they look at the camera / changed: yes / thing: gone, a red gift box with a white ribbon on the lap of the somebody on the left / who: left, the red gift box
+pair · gone · 44 · counts · 0 · YES · does · 146 letters · 6.8 s · changed: yes / thing: gone, the red and white gift box in the bottom left corner / who: no / doing: the two people are sitting still and looking forward
+pair · gone · 44 · today · 0 · YES · does · 441 letters · 1.7 s · changed: yes / thing: gone, red and white striped box on the left side / who: no / doing: sitting still, looking forward
+pair · gone · 44 · today · 1 · YES · does · 716 letters · 6.0 s · changed: yes / thing: gone, red and white box on the desk in the lower left / who: no / doing: both sit still and look forward, the one on the left has lowered their head slightly
+pair · gone · 44 · counts · 1 · YES · does · 141 letters · 3.8 s · changed: yes / thing: gone, red gift box at bottom left / who: no / doing: they sit still, looking forward; before they sat still, one looking down
+pair · gone · 44 · first · 1 · YES · does · 153 letters · 0.9 s · doing: somebody sits still, looking forward; before, somebody sat still, looking forward / changed: yes / thing: gone, red and white box, bottom left / who: no
+pair · moved · 45 · first · 0 · no · – · 90 letters · 1.7 s · doing: they sit still, looking forward; before they also sat still / changed: no / thing: / who:
+pair · moved · 45 · counts · 0 · no · does · 125 letters · 0.7 s · changed: yes / thing: no / who: no / doing: the somebody on the right is looking forward, the somebody on the left is looking right
+pair · moved · 45 · today · 0 · no · – · 379 letters · 2.1 s · changed: no / thing: / who: / doing:
+pair · moved · 45 · today · 1 · no · does · 475 letters · 1.8 s · changed: yes / thing: no / who: no / doing: the one on the right has uncrossed their arms and is looking forward, the one on the left is smiling
+pair · moved · 45 · counts · 1 · no · does · 162 letters · 0.7 s · changed: yes / thing: no / who: no / doing: the somebody on the right is looking forward with arms crossed, and the somebody on the left is looking forward and smiling.
+pair · moved · 45 · first · 1 · no · – · 99 letters · 0.6 s · doing: somebody sits and looks forward, they sat and looked forward before / changed: no / thing: / who:
+pair · came · 45 · first · 0 · YES · does · 129 letters · 2.0 s · doing: they sit and look, they sit and look / changed: yes / thing: new, a red and white box, on the desk in front of the man / who: no
+pair · came · 45 · counts · 0 · YES · does · 238 letters · 1.4 s · changed: yes / thing: new, a red gift box with a white ribbon, on the chest of somebody on the left / who: no / doing: somebody on the left is smiling and looking right; somebody on the right is looking forward with arms crossed, same as before
+pair · came · 45 · today · 0 · YES · does · 449 letters · 1.6 s · changed: yes / thing: new, a red and white striped box, on the desk in the lower left corner / who: no / doing: they are sitting still, looking forward
+pair · came · 45 · today · 1 · YES · does · 654 letters · 2.4 s · changed: yes / thing: new, a red and white striped gift box, on the desk in front of the person on the left / who: no / doing: the person on the right has their arms crossed and is looking forward; the person on the left is looking towards the right
+pair · came · 45 · counts · 1 · YES · does · 183 letters · 6.8 s · changed: yes / thing: new, a red and white striped box, on the chest of the person on the left / who: no / doing: the person on the right looks forward, the person on the left looks forward
+pair · came · 45 · first · 1 · YES · does · 163 letters · 7.0 s · doing: the two are sitting and talking, same as before / changed: yes / thing: new, a red box with a white ribbon, on the table in front of the man on the left / who: no
+pair · lit · 45 · first · 0 · YES · does · 169 letters · 3.5 s · doing: somebody sits looking forward, before they also sat looking forward / changed: yes / thing: new, a blue graphic box with white lines, in the lower left corner / who: no
+pair · lit · 45 · counts · 0 · YES · does · 222 letters · 4.6 s · changed: yes / thing: changed, the black rectangle on the man's chest is now a blue rectangle with white lines / who: no / doing: the man on the left is still smiling, the person on the right is looking forward with arms crossed
+pair · lit · 45 · today · 0 · YES · does · 604 letters · 1.2 s · changed: yes / thing: changed, the black rectangle on the wall is now a blue rectangle with white lines / who: no / doing: the person on the right is now looking forward with arms crossed, the person on the left is still looking forward
+pair · lit · 45 · today · 1 · YES · does · 654 letters · 3.5 s · changed: yes / thing: changed, the black rectangle on the wall to the left now shows white lines / who: no / doing: the somebody on the right has uncrossed their arms and is looking forward, the somebody on the left is still
+pair · lit · 45 · counts · 1 · YES · does · 198 letters · 1.2 s · changed: yes / thing: changed, the black rectangle on the wall is now a blue rectangle with white lines / who: no / doing: the two people are still sitting and looking forward, nothing they do has changed
+pair · lit · 45 · first · 1 · YES · does · 183 letters · 2.6 s · doing: somebody sits and looks forward, before they also sat and looked forward / changed: yes / thing: changed, the black rectangle on the wall is now a blue rectangle with lines / who: no
+pair · shifted · 45 · first · 0 · YES · does · 128 letters · 2.0 s · doing: they sit and look, they sat and looked before / changed: yes / thing: moved, red box from bottom left to bottom right / who: no
+pair · shifted · 45 · counts · 0 · YES · does · 184 letters · 2.2 s · changed: yes / thing: new, a red box with a white ribbon, held by somebody on the right / who: no / doing: the somebody on the right holds the red box; the somebody on the left looks at them
+pair · shifted · 45 · today · 0 · YES · does · 520 letters · 5.2 s · changed: yes / thing: moved, red box with white ribbon, now held by the person on the right / who: no / doing: the person on the right holds the red box, the person on the left looks at them
+pair · shifted · 45 · today · 1 · YES · does · 572 letters · 5.9 s · changed: yes / thing: moved, red gift box with white ribbon, from bottom left corner to held by somebody on the right / who: no / doing: somebody on the right now holds the red gift box with white ribbon, previously not holding it
+pair · shifted · 45 · counts · 1 · YES · does · 179 letters · 4.3 s · changed: yes / thing: new, a red gift box with a white ribbon, held by somebody on the right / who: no / doing: somebody on the right holds the red gift box; they did not hold it before
+pair · shifted · 45 · first · 1 · YES · does · 137 letters · 0.8 s · doing: they sit and look, they sat and looked before / changed: yes / thing: moved, the red box, from the left side to the right side / who: no
+pair · same · 45 · first · 0 · no · – · 70 letters · 3.1 s · doing: somebody sits still, looking forward / changed: no / thing: / who:
+pair · same · 45 · counts · 0 · no · – · 30 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · same · 45 · today · 0 · no · – · 36 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · same · 45 · today · 1 · no · – · 36 letters · 3.3 s · changed: no / thing: / who: / doing:
+pair · same · 45 · counts · 1 · no · – · 33 letters · 0.5 s · changed: no / thing: / who: / doing:
+pair · same · 45 · first · 1 · no · – · 109 letters · 1.1 s · doing: somebody sits still, looking forward; before they sat still, looking forward / changed: no / thing: / who:
+pair · somebody came · w10 · first · 0 · YES · does · 147 letters · 1.3 s · doing: somebody looks at me, they were not there before / changed: yes / thing: new, somebody in a striped shirt / who: came, somebody in a striped shirt
+pair · somebody came · w10 · counts · 0 · YES · does · 116 letters · 1.5 s · changed: yes / thing: new, somebody / who: came, somebody / doing: somebody is looking at the camera, was not there before
+pair · somebody came · w10 · today · 0 · YES · does · 375 letters · 0.8 s · changed: yes / thing: new, somebody / who: came, somebody / doing: they are looking at me with a neutral expression
+pair · somebody came · w10 · today · 1 · YES · does · 319 letters · 1.2 s · changed: yes / thing: no / who: came, somebody / doing: they are looking at me, they were not here before
+pair · somebody came · w10 · counts · 1 · YES · does · 119 letters · 0.6 s · changed: yes / thing: new, somebody / who: came, somebody / doing: somebody is looking at the lamp, they were not here before
+pair · somebody came · w10 · first · 1 · YES · does · 134 letters · 0.9 s · doing: somebody looks at the camera, was not there before / changed: yes / thing: new, somebody in front of the camera / who: came, somebody
+pair · somebody went · w10 · first · 0 · YES · does · 64 letters · 2.2 s · doing: left, somebody / changed: yes / thing: no / who: left, somebody
+pair · somebody went · w10 · counts · 0 · YES · does · 128 letters · 1.2 s · changed: yes / thing: gone, the somebody / who: left, the somebody / doing: nobody is here now, whereas they were looking at me before
+pair · somebody went · w10 · today · 0 · YES · does · 290 letters · 1.6 s · changed: yes / thing: gone, somebody and their clothes and hair / who: left, somebody / doing: they were sitting and looking forward, now they are not here
+pair · somebody went · w10 · today · 1 · YES · does · 386 letters · 3.3 s · changed: yes / thing: gone, the person with dark hair pulled back and a light patterned shirt who was in front of the pink wall / who: left, the person with dark hair pulled back and a light patterned shirt / doing: they are not visible now, before they were looking forward with a neutral expression
+pair · somebody went · w10 · counts · 1 · YES · does · 84 letters · 1.3 s · changed: yes / thing: gone, the person / who: left, the person / doing: nobody is here now
+pair · somebody went · w10 · first · 1 · YES · does · 150 letters · 1.8 s · doing: they look at the camera, previously they looked at the camera / changed: yes / thing: gone, the person in front of the camera / who: left, the person
+pair · somebody came · w11 · first · 0 · YES · does · 117 letters · 0.7 s · doing: somebody sits and looks at me, they were not here before / changed: yes / thing: new, somebody / who: came, somebody
+pair · somebody came · w11 · counts · 0 · YES · does · 99 letters · 2.8 s · changed: yes / thing: no / who: came, somebody / doing: somebody is sitting and talking, hands near chest
+pair · somebody came · w11 · today · 0 · YES · does · 307 letters · 1.3 s · changed: yes / thing: no / who: came, somebody / doing: they are sitting still and looking forward, mouth slightly open
+pair · somebody came · w11 · today · 1 · YES · does · 490 letters · 5.4 s · changed: yes / thing: no / who: came, somebody / doing: they are sitting and looking forward, hands raised near chest, mouth slightly open
+pair · somebody came · w11 · counts · 1 · YES · does · 118 letters · 0.8 s · changed: yes / thing: no / who: came, somebody / doing: somebody is sitting and looking, mouth open, hands raised near chest
+pair · somebody came · w11 · first · 1 · YES · does · 133 letters · 0.7 s · doing: somebody is sitting and looking forward, hands near chest; before, nobody was there / changed: yes / thing: no / who: came, somebody
+pair · somebody went · w11 · first · 0 · YES · does · 178 letters · 1.1 s · doing: nobody is there now, they were sitting and looking forward before / changed: yes / thing: gone, somebody and their clothes and their hands in front of them / who: left, somebody
+pair · somebody went · w11 · counts · 0 · YES · does · 126 letters · 0.7 s · changed: yes / thing: gone, somebody and their hands and clothes / who: left, somebody / doing: nobody is visible now, just the wall
+pair · somebody went · w11 · today · 0 · YES · does · 320 letters · 2.3 s · changed: yes / thing: gone, the person who was standing in front of the camera / who: left, the person with short dark hair and a plaid shirt / doing: nobody is visible now, the person has stepped away
+pair · somebody went · w11 · today · 1 · YES · does · 254 letters · 2.7 s · changed: yes / thing: gone, the person in the blue patterned shirt / who: left, the person in the blue patterned shirt / doing: they are no longer visible
+pair · somebody went · w11 · counts · 1 · YES · does · 84 letters · 0.8 s · changed: yes / thing: gone, the person / who: left, the person / doing: nobody is here now
+pair · somebody went · w11 · first · 1 · YES · does · 133 letters · 3.3 s · doing: somebody was sitting and talking with hands raised, now nobody is there / changed: yes / thing: gone, somebody / who: left, somebody
+pair · somebody came · w12 · first · 0 · YES · does · 135 letters · 3.5 s · doing: somebody looks at me, they were not there before / changed: yes / thing: new, a musical instrument, on the right / who: came, somebody
+pair · somebody came · w12 · counts · 0 · YES · does · 133 letters · 0.9 s · changed: yes / thing: new, somebody in white shirt / who: came, somebody / doing: somebody is sitting and looking forward, smiling slightly
+pair · somebody came · w12 · today · 0 · YES · does · 384 letters · 1.4 s · changed: yes / thing: new, somebody with long dark hair wearing a white shirt / who: came, somebody with long dark hair wearing a white shirt / doing: they are looking forward with a slight smile
+pair · somebody came · w12 · today · 1 · YES · does · 337 letters · 1.5 s · changed: yes / thing: new, a woman with long dark hair wearing a white shirt, sitting in front of a wooden instrument / who: came, a woman with long dark hair / doing: they are sitting still and looking forward
+pair · somebody came · w12 · counts · 1 · YES · does · 138 letters · 1.0 s · changed: yes / thing: new, somebody with long dark hair and a white shirt / who: came, somebody / doing: somebody is looking forward and smiling
+pair · somebody came · w12 · first · 1 · YES · does · 157 letters · 2.3 s · doing: somebody sits looking at the lamp, they were not there before / changed: yes / thing: new, wooden instrument with strings on the right / who: came, somebody
+pair · somebody went · w12 · first · 0 · YES · does · 168 letters · 4.6 s · doing: somebody left, they were sitting and looking forward / changed: yes / thing: gone, the person who was in front of the camera / who: left, the person in the white shirt
+pair · somebody went · w12 · counts · 0 · YES · does · 122 letters · 1.5 s · changed: yes / thing: gone, the person in the white shirt / who: left, the person in the white shirt / doing: nobody is here now
+pair · somebody went · w12 · today · 0 · YES · does · 300 letters · 3.6 s · changed: yes / thing: gone, the woman in the white shirt / who: left, the woman with long dark hair / doing: they are no longer visible in the frame
+pair · somebody went · w12 · today · 1 · YES · does · 325 letters · 2.6 s · changed: yes / thing: gone, the woman in the white shirt / who: left, the woman with long dark hair / doing: they are no longer visible, the view is now just the wall and furniture
+pair · somebody went · w12 · counts · 1 · YES · does · 145 letters · 2.1 s · changed: yes / thing: gone, the woman and the wooden instrument / who: left, the woman / doing: they are not visible now, they were sitting here before
+pair · somebody went · w12 · first · 1 · YES · does · 131 letters · 2.7 s · doing: somebody left, they were sitting and looking at me / changed: yes / thing: gone, the person in front of me / who: left, the person
+pair · somebody came · w13 · first · 0 · YES · does · 180 letters · 1.1 s · doing: somebody is sitting and holding two small objects in their hands; before, nobody was there / changed: yes / thing: new, somebody sitting in front of the wall / who: came, somebody
+pair · somebody came · w13 · counts · 0 · YES · does · 132 letters · 0.9 s · changed: yes / thing: new, somebody / who: came, somebody / doing: somebody is sitting and looking forward, hands raised in front of chest
+pair · somebody came · w13 · today · 0 · YES · does · 310 letters · 1.0 s · changed: yes / thing: new, somebody sitting at the desk / who: came, somebody / doing: they are sitting and looking forward, holding a ring in their hand
+pair · somebody came · w13 · today · 1 · YES · does · 575 letters · 2.4 s · changed: yes / thing: new, somebody / who: came, somebody / doing: they are sitting and looking forward, hands raised in front of chest
+pair · somebody came · w13 · counts · 1 · YES · does · 114 letters · 1.4 s · changed: yes / thing: new, somebody / who: came, somebody / doing: somebody is sitting and holding a ring in their hands
+pair · somebody came · w13 · first · 1 · YES · does · 131 letters · 1.9 s · doing: somebody sits here, looking forward; before, nobody was here / changed: yes / thing: new, somebody, in front / who: came, somebody
+pair · somebody went · w13 · first · 0 · YES · does · 126 letters · 1.6 s · doing: somebody was sitting and looking forward, now they are not there / changed: yes / thing: gone, somebody / who: left, somebody
+pair · somebody went · w13 · counts · 0 · YES · does · 160 letters · 0.7 s · changed: yes / thing: gone, the man in the pink shirt / who: left, the man in the pink shirt / doing: nobody is here now, the man was pointing with his fingers before
+pair · somebody went · w13 · today · 0 · YES · does · 262 letters · 1.9 s · changed: yes / thing: gone, the person sitting at the desk / who: left, the person with glasses and a pink shirt / doing: they are no longer visible
+pair · somebody went · w13 · today · 1 · YES · does · 464 letters · 1.3 s · changed: yes / thing: gone, somebody with glasses, a white beard, and a pink shirt sitting at the desk / who: left, the person with glasses and a pink shirt / doing: nobody is doing anything now, the person was sitting and pointing fingers together before
+pair · somebody went · w13 · counts · 1 · YES · does · 122 letters · 0.8 s · changed: yes / thing: gone, somebody / who: left, somebody / doing: they are not here now, before they were sitting and pointing
+pair · somebody went · w13 · first · 1 · YES · does · 125 letters · 1.0 s · doing: somebody was sitting and holding things, now they are not there / changed: yes / thing: gone, somebody / who: left, somebody
+pair · somebody came · w14 · first · 0 · YES · does · 116 letters · 1.6 s · doing: somebody sits and looks forward; before nobody was here / changed: yes / thing: new, somebody / who: came, somebody
+pair · somebody came · w14 · counts · 0 · YES · does · 110 letters · 1.2 s · changed: yes / thing: no / who: came, somebody / doing: somebody is sitting and looking forward, was not here before
+pair · somebody came · w14 · today · 0 · YES · does · 348 letters · 4.5 s · changed: yes / thing: no / who: came, somebody / doing: they sit and look forward, they were not there before
+pair · somebody came · w14 · today · 1 · YES · does · 301 letters · 0.7 s · changed: yes / thing: no / who: came, somebody / doing: they sit and look forward, they were not there before
+pair · somebody came · w14 · counts · 1 · YES · does · 110 letters · 0.9 s · changed: yes / thing: no / who: came, somebody / doing: somebody is sitting and looking forward, was not here before
+pair · somebody came · w14 · first · 1 · YES · does · 109 letters · 1.5 s · doing: somebody sits and looks forward, was nobody here / changed: yes / thing: new, somebody / who: came, somebody
+pair · somebody went · w14 · first · 0 · YES · does · 107 letters · 3.7 s · doing: somebody was sitting here, now nobody is here / changed: yes / thing: gone, somebody / who: left, somebody
+pair · somebody went · w14 · counts · 0 · YES · does · 124 letters · 0.8 s · changed: yes / thing: gone, somebody / who: left, somebody / doing: they are no longer here, they were sitting and looking forward
+pair · somebody went · w14 · today · 0 · YES · does · 205 letters · 0.7 s · changed: yes / thing: no / who: left, somebody / doing: they are gone now; before they were sitting here
+pair · somebody went · w14 · today · 1 · YES · does · 322 letters · 2.9 s · changed: yes / thing: gone, the person sitting in front of the desk / who: left, the person in the checkered shirt / doing: the person is no longer sitting there
+pair · somebody went · w14 · counts · 1 · YES · does · 73 letters · 0.5 s · changed: yes / thing: no / who: left, somebody / doing: they are no longer here
+pair · somebody went · w14 · first · 1 · YES · does · 142 letters · 1.0 s · doing: somebody sits facing the camera, then they are gone / changed: yes / thing: gone, somebody sitting in front of the wall / who: left, somebody
+pair · somebody came · w15 · first · 0 · YES · does · 167 letters · 4.0 s · doing: somebody sits and looks forward, then somebody sits and holds a child / changed: yes / thing: new, a child in a yellow shirt in front of somebody / who: came, a child
+pair · somebody came · w15 · counts · 0 · YES · does · 100 letters · 0.6 s · changed: yes / thing: no / who: came, a child / doing: the child stands in front, somebody holds the child
+pair · somebody came · w15 · today · 0 · YES · does · 528 letters · 2.0 s · changed: yes / thing: no / who: came, a small child / doing: the child is now standing in front of the seated person, moving their arms; the seated person is looking at the child
+pair · somebody came · w15 · today · 1 · YES · does · 479 letters · 1.2 s · changed: yes / thing: no / who: came, a small child / doing: the child is now standing in front of the person sitting down, whereas before the person was sitting alone
+pair · somebody came · w15 · counts · 1 · YES · does · 100 letters · 4.7 s · changed: yes / thing: no / who: came, a child / doing: the child stands in front, the somebody sits behind
+pair · somebody came · w15 · first · 1 · YES · does · 188 letters · 2.2 s · doing: somebody sits and looks to the side, previously somebody sat and looked to the side / changed: yes / thing: new, child in yellow shirt standing in front / who: came, child in yellow shirt
+pair · somebody went · w15 · first · 0 · YES · does · 191 letters · 1.8 s · doing: somebody sits still, looking to the side; before, somebody held a child in front / changed: yes / thing: gone, a small child standing in front of the seated person / who: left, a small child
+pair · somebody went · w15 · counts · 0 · YES · does · 116 letters · 1.6 s · changed: yes / thing: no / who: left, the child / doing: the woman sits still and looks forward, she was holding the child
+pair · somebody went · w15 · today · 0 · YES · does · 349 letters · 1.7 s · changed: yes / thing: no / who: left, the child / doing: the woman sits still, looking to the side, where the child was moving in front of her
+pair · somebody went · w15 · today · 1 · YES · does · 756 letters · 1.9 s · changed: yes / thing: gone, the small child in the yellow shirt in front of the seated somebody / who: left, the small child in the yellow shirt / doing: the seated somebody is now sitting still and looking to the side, whereas before they were holding the child
+pair · somebody went · w15 · counts · 1 · YES · does · 130 letters · 1.0 s · changed: yes / thing: no / who: left, the child / doing: the woman sits still and looks to the side, where the child was standing before
+pair · somebody went · w15 · first · 1 · YES · does · 173 letters · 7.4 s · doing: somebody sits still, looking to the side; before, somebody held a small child / changed: yes / thing: gone, the small child in the yellow shirt / who: left, the small child
+
+## counts
+
+| | today | short |
+|---|---:|---:|
+| named: what is new, gone, moved or lit, who came or left, of 174 | 154 | 138 |
+| a find where nothing or only somebody moved | 0 | 0 |
+| what somebody does, where they only moved | 64 | 81 |
+| couldn't be read | 0 | 0 |
+| letters each | 386 | 126.6 |
+| seconds, middle | 2 | 1.2 |
+
+**named by `today` both times: 74. Of these missed by `short` both times: 4**: 16 gone, 28 gone, 40 gone, 5 gone
+missed once: 11 of 148 asks. The other way round, named by `short` both times and by `today` neither: 0 of 67
+
+**MISSED: 4 lost; 16 names fewer**
+two pictures of the same, "changed: yes": today 0, counts 5
+**counts: 4 lost; 16 names fewer; 5 more changed where nothing was; 17 more say what somebody does**
+
+## first
+
+| | today | short |
+|---|---:|---:|
+| named: what is new, gone, moved or lit, who came or left, of 174 | 154 | 154 |
+| a find where nothing or only somebody moved | 0 | 3 |
+| what somebody does, where they only moved | 64 | 23 |
+| couldn't be read | 0 | 0 |
+| letters each | 386 | 132.2 |
+| seconds, middle | 2 | 1.3 |
+
+**named by `today` both times: 74. Of these missed by `short` both times: 2**: 28 gone, 5 gone
+missed once: 7 of 148 asks. The other way round, named by `short` both times and by `today` neither: 0 of 74
+
+**MISSED: 2 lost; 41 fewer say what somebody does**
+two pictures of the same, "changed: yes": today 0, first 0
+**first: 2 lost; 41 fewer say what somebody does**
