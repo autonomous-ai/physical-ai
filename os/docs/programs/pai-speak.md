@@ -35,7 +35,7 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `speaker/play` | – | `pai-sound` |
-| `voice/line` | – | `lamp-update`, `pai-act`, `pai-bridge`, `pai-control`, `pai-mind`, `pai-name`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
+| `voice/line` | – | `lamp-update`, `pai-act`, `pai-bridge`, `pai-control`, `pai-mind`, `pai-name`, `pai-setup`, `pai-stop`, `pai-world` |
 | `voice/now` | – | `pai-act`, `pai-bridge`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-world` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/saying` | event | `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
