@@ -7,11 +7,11 @@
 Topics: hearing/line call/pause. In a list we know what our caller said, so nobody has to judge it: once eight in ten of their question's own words stand behind the name in what the mind was given, the last one among them, they had finished. Asked with less than that, "may go on" is right, whether the caller or the reader was behind.
 Counted is each question asked with `since_name`, by the first answer to it that isn't "being asked": a yes; "others follow", which has the caller's words cut out as well; or "may go on". Beside it: whether other words stood behind the caller's, and how long it went from the first question with everything in it to the first yes or "others follow".
 Bar, set before any run, of the "may go on"s: one in three and more said to a whole question, and the question to the model costs whoever calls over a film their time: a piece for `pai-mind`. One in five and fewer: it's right to wait, and only the time each answer takes is to be mended. Between them, or under 20 of them: no verdict."""
-import collections, gzip, json, os, re, statistics, sys
+import base64, collections, gzip, json, os, re, statistics, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "told_as_finished"))
-import changed
+import changed, why_it_took_them
 
 NAME = re.compile(r"\bla(mp|mb|m)s?\b", re.I)
 STOP = set("the a an is are to of in on it what how who which do does did with me you i and for hey lamp".split())
@@ -25,6 +25,17 @@ def played(run):
     with (gzip.open if path.endswith(".gz") else open)(path, "rt") as file:
         cases = [json.loads(row) for row in file if row.strip()]
     return sorted((said["from"], own(said["words"])) for case in cases for said in case.get("said") or [] if said.get("from") and NAME.search(said["words"]) and own(said["words"]))
+
+
+def told_by(run):
+    """The list's own bus; the lists' form keeps no `call/pause`, the lamp's files beside it do. Then the questions come from there as well: two clocks could put an answer before its question. Without one answer there is nothing to count, and that is no nought."""
+    rows = list(changed.rows(run))
+    beside = os.path.join(run, "lamp")
+    if not any(topic == "call/pause" for _, topic, _ in rows) and os.path.isdir(beside):
+        rows = list(why_it_took_them.rows([beside]))
+    if {topic for _, topic, _ in rows} != {"hearing/line", "call/pause"}:
+        sys.exit(f"{os.path.basename(run)}: no hearing/line and call/pause together, in its bus or in its lamp folder: NOT COUNTED")
+    return rows
 
 
 def asked(bus, calls):
@@ -95,6 +106,22 @@ def test():
     assert "costs them time: 12 of 24" in told[-1]
     report({n: rows[1_000][:1] for n in range(20)}, told.append)
     assert "right to wait: 0 of 20" in told[-1]
+    with tempfile.TemporaryDirectory() as run:
+        os.mkdir(os.path.join(run, "lamp"))
+        changed.WANTED = ("hearing/line", "call/pause")
+        write = lambda name, rows: open(os.path.join(run, name), "w").write("".join(json.dumps(row) + "\n" for row in rows))
+        write("bus.jsonl", [{"at": at, "t": topic, "b": body} for at, topic, body in bus if topic == "hearing/line"])
+        packed = lambda body: base64.b64encode(json.dumps(body).encode()).decode()
+        for name in ("hearing/line", "call/pause"):
+            write(f"lamp/{name.replace('/', '_')}.jsonl", [{"header": {"topic": topic, "at_unix_ms": at}, "payload_b64": packed(body)} for at, topic, body in bus if topic == name])
+        assert asked(told_by(run), calls) == rows
+        os.remove(os.path.join(run, "lamp/call_pause.jsonl"))
+        try:
+            told_by(run)
+        except SystemExit as why:
+            assert "NOT COUNTED" in str(why)
+        else:
+            raise AssertionError("a record without answers was counted")
     print("all as it should be")
 
 
@@ -106,7 +133,7 @@ def main():
     changed.WANTED, together = ("hearing/line", "call/pause"), {}
     for run in sys.argv[1:]:
         run = os.path.expanduser(run.rstrip("/"))
-        rows = asked(changed.rows(run), played(run))
+        rows = asked(told_by(run), played(run))
         print(f"\n## {os.path.basename(run)}")
         report(rows)
         together.update({(run, call): its for call, its in rows.items()})
