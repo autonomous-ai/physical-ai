@@ -71,6 +71,8 @@ pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
 pub mod sitting;
+#[cfg(test)]
+mod test_root;
 pub mod watch;
 pub mod wire;
 
