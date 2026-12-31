@@ -1,0 +1,9 @@
+63d82752ef, were_they_there.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+| the skill | as it was held | times |
+|---|---|---:|
+| say | nobody here already | 16 |
+| say | somebody here, and stayed | 2 |
+| say | somebody here, gone within a minute | 1 |
+
+held 19, known 19. NOBODY WENT: nobody was here already
