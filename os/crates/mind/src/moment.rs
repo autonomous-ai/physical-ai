@@ -956,11 +956,9 @@ impl Mind {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
                 };
-                let why = match danger {
-                    Some(Some(false)) => quiet::NO_DANGER,
-                    _ => quiet::THE_TALKS,
-                };
-                return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+                // Also after a clear no: they may be of another danger, which the thinking still has then.
+                let why = Some(quiet::THE_TALKS);
+                return self.quiet(&mut reply, kept, decide(false, why)).await;
             }
             // From here on it is the answer to that line: whose it is, what they said, and what was said since.
             talk.answers = Some(Answers {

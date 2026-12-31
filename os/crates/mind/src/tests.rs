@@ -29796,14 +29796,14 @@ async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
     use moment::LineEnd;
     let (yes, no) = (Some("yes"), Some("no"));
     let the_talks = Some(moment::quiet::THE_TALKS);
-    let none = Some(moment::quiet::NO_DANGER);
     for end in [LineEnd::Answered, LineEnd::Silent] {
         for (what, saw, wish, words, quiet) in [
             ("a danger", true, yes, yes, None),
             ("nobody can tell", true, None, yes, None),
             // Said as it was thought.
             ("another matter in its words", true, yes, no, None),
-            ("another matter", true, no, no, none),
+            // It may be of another danger: it isn't over, only the talk's.
+            ("another matter", true, no, no, the_talks),
             ("not seen", false, yes, yes, the_talks),
         ] {
             let warns = quiet.is_none();
@@ -30061,17 +30061,20 @@ async fn beside_need_and_at_night_only_what_its_eyes_saw_is_said() {
     let (yes, no) = (Some("yes"), Some("no"));
     let (held, none) = (moment::quiet::HELD, moment::quiet::NO_DANGER);
     for in_need in [true, false] {
-        for (what, saw, words, quiet) in [
-            ("another matter", true, no, Some(none)),
-            ("that danger", true, yes, None),
-            ("nobody can tell", true, None, None),
-            ("not seen", false, yes, Some(held)),
+        for (what, saw, words, any, quiet) in [
+            ("another matter", true, no, "no", Some(none)),
+            // Its eyes saw one, and the words warn of another.
+            ("another danger", true, no, "yes", None),
+            ("that danger", true, yes, "no", None),
+            ("nobody can tell", true, None, "no", None),
+            ("not seen", false, yes, "no", Some(held)),
+            ("a danger, and none seen", false, no, "yes", None),
         ] {
             let what = format!("{what}, somebody in need: {in_need}");
             let model = Arc::new(AtTheDoor {
                 that: [no, words],
                 hurt: no,
-                danger: "no",
+                danger: any,
                 told: Default::default(),
             });
             let room = Arc::new(Room::default());
@@ -30679,8 +30682,13 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             true,
         ),
     ] {
+        let saw = what.starts_with("its eyes saw it");
         let mut turns = vec![Turn::says(says)];
         turns.extend(asked);
+        if saw {
+            // Behind the one about what its eyes saw: whether they are of any danger.
+            turns.insert(2, word("no"));
+        }
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         if in_need {
             mind.place.goes_on(std::time::Instant::now());
@@ -30702,7 +30710,8 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         assert_eq!(moves, usize::from(!in_need), "{what}");
         let asks = model.asked();
         // With nobody in need, only whether they are a warning.
-        assert_eq!(asks.len(), if in_need { 3 } else { 2 }, "{what}");
+        let most = 2 + usize::from(in_need) + usize::from(saw);
+        assert_eq!(asks.len(), most, "{what}");
         let warned = asks[0].words.contains("Only a warning of a danger");
         assert_eq!(warned, in_need, "{what}");
         let that = include_str!("that_danger.md").trim_end();
