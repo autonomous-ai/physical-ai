@@ -23,7 +23,7 @@ bản cũ không được miễn kiểm tra. Tên bộ phận không xác địn
 ## `pai-skills` lấy điều đang có từ đâu
 
 Điều `pai-skills` tự cần biết về lúc này đến từ `world/state` (`facts.rs`): giọng nói đang làm gì, có bao nhiêu khuôn mặt trong khung nhìn,
-có lời gọi thức dậy nào đã đến giờ không, vì sao thân đèn không cử động được, ánh sáng do người đặt, lần cuối họ xin sáng nhất, và giờ yên tĩnh
+có lời gọi thức dậy nào đã đến giờ không, vì sao thân đèn không cử động được, lần cuối có người xin sáng nhất, và giờ yên tĩnh
 của chủ. Trong một bản dựng, nguồn cũ vẫn quyết định bên cạnh. Nhật ký ghi với từng điều: hai bên có giống nhau không khi được hỏi lần đầu, mỗi lần
 khác nhau và giống lại (`world/state beside the source: the desk, in a rest: not the same, by a world/state 4 ms old`), và mỗi giờ một lần, mỗi
 điều đã được hỏi và khác nhau bao nhiêu lần, kể cả điều chưa bao giờ được hỏi. Thế giới giữ lần nhìn cuối của mắt trong 5 giây, còn với kỹ năng

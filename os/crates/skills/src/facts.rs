@@ -8,7 +8,7 @@
 //! What must hold also while `pai-world` hangs isn't here: a stop, a hand on the body, and what is shut or muted, where "not known" counts as private.
 use crate::clock;
 use pai_bus::Bus;
-use pai_msgs::{Face, Level, Light, Voice, WorldState, WorldView};
+use pai_msgs::{Face, Level, Voice, WorldState, WorldView};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -20,9 +20,8 @@ pub const VOICE_AT_REST: &str = "the voice, in a rest";
 pub const WAKES: &str = "a wake-up call is due";
 pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
-pub const LIGHT: &str = "their own light";
 pub const MOST_LIGHT: &str = "when they asked for the most light";
-const ALL: [&str; 9] = [
+const ALL: [&str; 8] = [
     FACES,
     DESK,
     VOICE,
@@ -30,7 +29,6 @@ const ALL: [&str; 9] = [
     WAKES,
     BODY,
     QUIET,
-    LIGHT,
     MOST_LIGHT,
 ];
 
@@ -87,11 +85,6 @@ pub fn body_down(world: &WorldView) -> Option<String> {
         return Some(crate::BODY_NOT_STARTED.into());
     }
     crate::body_unwell(body.level, &body.says)
-}
-
-/// The light a person set, as the ring keeps it; none where the ring says nothing.
-pub fn light(world: &WorldView) -> Option<Light> {
-    world.signals.as_ref()?.now.light_kept.clone()
 }
 
 /// When somebody last asked for the most light there is, on the wall clock.
