@@ -341,21 +341,19 @@ impl List {
                     {
                         // Same speaker, time, number and judgment, even when read whole as silence. Whoever has taken that number
                         // learns of its new words by one of its own (contract 0.585). Not numbered yet, it isn't told yet either.
-                        let was = (&heard.words, heard.words_unknown);
-                        if told.n > 0 && !forgotten && was != (&line.words, line.words_unknown) {
+                        let was = (heard.words.clone(), heard.words_unknown);
+                        heard.read_again(line);
+                        if told.n > 0
+                            && !forgotten
+                            && was != (line.words.clone(), line.words_unknown)
+                        {
                             let what = PutRightWhat::ItsWords;
                             put_right = Some((PutsRight { n: told.n, what }, told.face));
                         }
-                        heard.words.clone_from(&line.words);
-                        heard.words_unknown = line.words_unknown;
-                        heard.first_words.clone_from(&line.first_words);
-                        heard.harm |= line.harm;
-                        heard.sound = line.sound.or(heard.sound);
                         // It is read again, and whose voice it is may be known better since the first time (`voices`).
                         if let Some(sound) = &mut heard.sound {
                             (sound.voice, sound.sure) = (voice, sure);
                         }
-                        heard.care |= line.care;
                     }
                     if line.care
                         && let Some(said) = &mut told.said
@@ -367,6 +365,14 @@ impl List {
                 if let Some((rights, face)) = put_right {
                     self.rights(rights, at_us, face);
                 }
+            } else if line.again == Some(ReadAgain::NotRead) {
+                // The first words stand. Whoever waits for the second reading learns here that none comes (contract 0.589).
+                let of_it = |told: &&mut Happened| told.r#ref.as_ref() == Some(&line.line);
+                for told in (self.entries.iter_mut().chain(&mut self.new)).filter(of_it) {
+                    if let Some(heard) = &mut told.heard {
+                        heard.again = line.again;
+                    }
+                }
             }
             return;
         }
@@ -376,23 +382,11 @@ impl List {
         known.care = line.care;
         let (said_to, to_the_lamp, call) = (known.said_to, known.to_the_lamp, known.call);
         let heard = HappenedLine {
-            words: line.words.clone(),
-            who: line.who,
-            face: line.face.clone(),
             person,
             unseen,
-            seen_by: line.seen_by,
-            not_by: line.not_by.clone(),
-            faced: line.faced,
             called: known.called,
-            opened: line.opened,
-            sound: line.sound,
-            care: line.care,
-            words_unknown: line.words_unknown,
             early: known.early,
-            harm: line.harm,
-            cut_answer: line.cut_answer,
-            first_words: line.first_words.clone(),
+            ..HappenedLine::of(line)
         };
         self.new.push(Happened {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),

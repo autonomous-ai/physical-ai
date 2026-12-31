@@ -198,6 +198,70 @@ pub struct WorldSignals {
     /// The answers the talk keeps the rest of ([`crate::TalkState::keeps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keeps: Vec<String>,
+    /// What the voice last said of the answer it is at, whole (`voice/now`, contract 0.589): whether it is still owed, whether it
+    /// stands still, and how much of it was heard. Absent once the voice has said nothing for [`crate::VoiceNow::GOOD_FOR`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<crate::VoiceNow>,
+    /// The owner's consents (`consent/state`, contract 0.589). Absent once setup has said nothing for
+    /// [`crate::ConsentState::LASTS`]: then every one of them is a no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consent: Option<crate::ConsentState>,
+    /// The rest of `schedule/due` (contract 0.589), beside `due` and `told`. Absent as they are once the schedule says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<ScheduleStands>,
+}
+
+/// What `schedule/due` says beside its oldest notice and what was told of late: how the schedule stands, and what waits in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleStands {
+    pub store_id: String,
+    pub revision: u64,
+    pub enabled: bool,
+    pub ready: bool,
+    pub pending: u32,
+    pub waiting_for_clock: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<ScheduleNotice>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub yours: Vec<ScheduleNotice>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missed_skill: bool,
+}
+
+impl ScheduleStands {
+    /// Of what the schedule said. How late a notice is by now is the reader's to work out, as with `due`: it is no change.
+    pub fn of(due: &crate::ScheduleDue) -> Self {
+        let crate::ScheduleDue {
+            // The world has its own clock, and `due` and `told` stand beside this.
+            stamp: _,
+            oldest: _,
+            told: _,
+            store_id,
+            revision,
+            enabled,
+            ready,
+            pending,
+            waiting_for_clock,
+            skill,
+            yours,
+            missed_skill,
+        } = due.clone();
+        let still = |notice: ScheduleNotice| ScheduleNotice {
+            late_by_ms: None,
+            ..notice
+        };
+        Self {
+            store_id,
+            revision,
+            enabled,
+            ready,
+            pending,
+            waiting_for_clock,
+            skill: skill.map(still),
+            yours: yours.into_iter().map(still).collect(),
+            missed_skill,
+        }
+    }
 }
 
 /// A face that has gone out of view, as it was last seen: looking aside and walking out are told apart by this, not by a time.
