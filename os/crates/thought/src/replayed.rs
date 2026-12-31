@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE]\n\
+const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE] [--record FOLDER]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
@@ -23,7 +23,8 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
                     picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
-  --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"";
+  --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"\n\
+  --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it";
 
 /// The record each thought comes back with, but for its line `waits for:`.
 const RECORD: &str = "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: still\nawareness: nothing\nthought: nothing\nattending: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nwaits for: ";
@@ -38,6 +39,7 @@ struct Given {
     whole_after_ms: u64,
     wall: Option<u64>,
     skills: Vec<String>,
+    record: Option<PathBuf>,
 }
 
 impl Given {
@@ -80,6 +82,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
     let (mut file, mut waits, mut looks, mut skills) = (None, None, Vec::new(), Vec::new());
     let (mut new_every, mut whole_after_ms, mut wall) = (5, 3_000, None);
     let mut found = None::<Vec<(u64, String)>>;
+    let mut record = None;
     while let Some(arg) = args.next() {
         if !arg.starts_with("--") {
             file = Some(PathBuf::from(arg));
@@ -121,6 +124,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             "--new-every" => new_every = number()?.max(1) as usize,
             "--whole-after-ms" => whole_after_ms = number()?,
             "--wall" => wall = Some(number()?),
+            "--record" => record = Some(PathBuf::from(value)),
             "--skills" => {
                 let lines = read(value)?;
                 let names = lines.lines().map(str::trim).filter(|line| !line.is_empty());
@@ -141,6 +145,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         whole_after_ms,
         wall,
         skills,
+        record,
     })
 }
 
@@ -179,6 +184,60 @@ fn lines(text: &str) -> Result<Vec<Line>, String> {
 
 /// Answers each question after the same time of the recording.
 #[derive(Default)]
+/// The rows of the day's record, written as memory writes them, but unpacked and at the recording's own times.
+struct Written {
+    file: std::fs::File,
+    rows: std::sync::mpsc::Receiver<pai_msgs::memory_record::Row>,
+    had: std::collections::BTreeSet<String>,
+}
+
+impl Written {
+    fn open(
+        folder: &std::path::Path,
+        at_ms: u64,
+        rows: std::sync::mpsc::Receiver<pai_msgs::memory_record::Row>,
+    ) -> Result<Self, String> {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let told = |why: std::io::Error| format!("{}: {why}", folder.display());
+        std::fs::create_dir_all(folder).map_err(told)?;
+        for one in std::fs::read_dir(folder).map_err(told)? {
+            if (one.map_err(told)?.file_name().to_string_lossy()).starts_with("day.") {
+                return Err(format!("{}: there is a record in it", folder.display()));
+            }
+        }
+        let file = (std::fs::OpenOptions::new().write(true).create_new(true))
+            .mode(0o600)
+            .open(folder.join(format!("day.{at_ms:013}.jsonl")))
+            .map_err(told)?;
+        Ok(Self {
+            file,
+            rows,
+            had: std::collections::BTreeSet::new(),
+        })
+    }
+
+    /// Those that came since, at `at_ms`.
+    fn turn(&mut self, at_ms: u64) -> Result<(), String> {
+        use std::io::Write as _;
+        let mut text = String::new();
+        for row in self.rows.try_iter() {
+            for part in &row.parts {
+                if self.had.insert(part.is.clone()) {
+                    let line = json!({"what": "part", "by": "stream", "is": part.is, "text": part.text});
+                    text += &format!("{line}\n");
+                }
+            }
+            let mut line = json!({"id": row.id, "what": row.what, "by": "stream", "at_ms": at_ms, "at_us": row.at_us, "facts": row.facts});
+            match row.withheld {
+                Some(why) => line["withheld"] = json!(why),
+                None => line["words"] = json!(row.words),
+            }
+            text += &format!("{line}\n");
+        }
+        (self.file.write_all(text.as_bytes())).map_err(|why| format!("the record: {why}"))
+    }
+}
+
 struct Answers {
     now_us: AtomicU64,
     whole_after_us: u64,
@@ -565,6 +624,13 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.to_owned())
         .marked(&run)
         .only_for_what_it_waits_for();
+    let mut written = None;
+    if let Some(folder) = &given.record {
+        let (record, rows) = DayRecord::handing();
+        let at_ms = from_wall.unwrap_or(first.at_ms);
+        written = Some(Written::open(folder, at_ms, rows)?);
+        stream = stream.recorded(record, "replay");
+    }
     let skills: Vec<_> = (given.skills.iter())
         .map(|name| pai_thought::fits::Skill {
             name: name.clone(),
@@ -968,6 +1034,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             }
         }
         settle().await;
+        if let Some(written) = &mut written {
+            written.turn(from_wall.unwrap_or(first.at_ms) + (now_ms - first.at_ms))?;
+        }
         now_ms += tick_ms;
     }
     let asked = model.asked.lock().unwrap();
@@ -1156,6 +1225,7 @@ mod tests {
             whole_after_ms: 3_000,
             wall: None,
             skills: vec!["sip-of-water".to_owned()],
+            record: None,
         };
         replay(&lines(&text.join("\n")).unwrap(), &given)
             .await
@@ -1399,6 +1469,7 @@ mod tests {
             whole_after_ms: 3_000,
             wall: None,
             skills: Vec::new(),
+            record: None,
         };
         let (tells, found) = tells(&given, 0);
         let told: Vec<_> = (tells.iter())
@@ -1435,6 +1506,7 @@ mod tests {
             whole_after_ms: 3_000,
             wall: None,
             skills: Vec::new(),
+            record: None,
         };
         let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
             .await
@@ -1478,6 +1550,7 @@ mod tests {
                 whole_after_ms: 3_000,
                 wall: None,
                 skills: Vec::new(),
+                record: None,
             };
             let of: Vec<_> = of.collect();
             let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
