@@ -82,8 +82,8 @@ of the lamp's current state or of an action applied.
 | Qualified head touch (20 ms) | Stop if speaking, or in the middle of an act somebody or a program told it to do (`act/now`: a dance, not its own answer to a hand); Notice (nothing asked) else | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition, and not told apart as a pet | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
-| Head hand kept 3 s | Sleep, except while onboarding is under way, and never for a contact told apart as a pet, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
-| A hand that goes over the head pads, once or to and fro | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
+| Head hand kept 3 s, from when it last went a pad's way | Sleep, except while onboarding is under way, and never for a contact that has gone to and fro over the pads, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
+| A hand that goes over the head pads, once or to and fro | A pet on `controls/pet`, never a `controls/touch` gesture; gone to and fro, that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
 | Qualified three-pad base touch | Stop if speaking or in such an act, Attend else | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
@@ -144,12 +144,13 @@ They are a test (`tests/fixtures/hands/visit-1231.tsv`). *One hand and one lamp;
 It is told apart as the hand has gone, some half a second into a stroke. A pet that lasts a second is a Stroke as well: the lean, and a
 sleeping lamp's wake by a kept hand, stay. An awake lamp leans into the hand from when it's known to stroke, a short one too. A short one asks nothing on `controls/touch` but the touch it began with. So a sleeping lamp
 that is stroked for a moment sleeps on.
-From the pet on, that contact asks no Hold, and its `held_us` reads none, as
+**A hand that has gone to and fro is petting:** from then on that contact asks no Hold, however long it rests, and its `held_us` reads none, as
 a pushed head's does, so neither the ring's countdown nor the voice's sleep
 breath plays toward a sleep that will not come. The hand is there all the
 same: Expression leans into it (`world/state`'s `signals.pat`) and the ring
 glows (`controls/pet`) until the pet ends. A pet let go under a second is
-never a Tap.
+never a Tap. **A hand that has gone one way only, and lies still there,** asks for sleep like any other, three seconds from when it came to
+lie: somebody may just have found its place. `held_us` begins anew as it goes, and its pet ends with the Hold.
 
 `pai_msgs/HeadPet` v1 on `controls/pet` (Event, 500 ms lifespan) is its own
 type on its own topic, so a reader of `controls/touch` or `controls/touch_state`
@@ -170,8 +171,8 @@ most every `PET_EVERY_US` (100 ms) while the contact lasts, and once more,
 | `ended` | The contact was let go: the last message of this pet (always `resting`) |
 
 `touch::HEAD_PET_HOLD` is the one line that decides a kept hand's sleep with
-the switch on: `HoldSleeps::PetOnly` (a pet's contact asks no Hold, any other
-still does, as today) or `HoldSleeps::Never` (no head contact asks sleep,
+the switch on: `HoldSleeps::PetOnly` (a contact that has gone to and fro asks no Hold, any other
+still does) or `HoldSleeps::Never` (no head contact asks sleep,
 #4133's design; a still hand keeps its `held_us` and its lean). It is
 `PetOnly` until the design owner and the growth lead say yes on a lamp.
 `Never` is not ready by itself: a still hand's `held_us` keeps counting, so

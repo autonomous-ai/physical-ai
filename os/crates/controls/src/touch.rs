@@ -75,7 +75,7 @@ pub const PET_EVERY_US: u64 = 100_000;
 /// (#3997, #4133).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoldSleeps {
-    /// Sleep, as today, unless the contact was told apart as a pet.
+    /// Sleep, but for a contact that has gone to and fro over the head: that is petting, however long the hand then rests.
     PetOnly,
     /// No head contact asks sleep: #4133's design, once its owners say yes.
     Never,
@@ -602,6 +602,9 @@ struct Pet {
     /// How often it went a pad's way, and when last.
     swaps: u32,
     swapped: u64,
+    /// Which way it went last, up the pads or down, and whether it has ever turned: to and fro, and not only over to where it lies.
+    up: Option<bool>,
+    to_and_fro: bool,
     /// When it was told apart as a pet, and when last said.
     petted: Option<u64>,
     said: u64,
@@ -647,7 +650,7 @@ impl Head {
         }
         match self.pet {
             None => true,
-            Some(HoldSleeps::PetOnly) => self.petting.petted.is_none(),
+            Some(HoldSleeps::PetOnly) => !self.petting.to_and_fro,
             Some(HoldSleeps::Never) => false,
         }
     }
@@ -680,6 +683,9 @@ impl Head {
             pet.place = Some((mask, low.min(here), high.max(here)));
             return;
         }
+        let up = here >= low + 2;
+        pet.to_and_fro |= pet.up.is_some_and(|was| was != up);
+        pet.up = Some(up);
         pet.place = Some((mask, here, here));
         pet.swaps = pet.swaps.saturating_add(1);
         pet.swapped = at;
@@ -801,20 +807,28 @@ impl Head {
             self.stroke_sent = true;
             effects.push((contact, TouchGesture::Stroke, None));
         }
-        if self.touch_sent && !self.hold_sent && held >= HEAD_SLEEP_US && self.hold_sleeps() {
+        let still = at - self.still_since();
+        if self.touch_sent && !self.hold_sent && still >= HEAD_SLEEP_US && self.hold_sleeps() {
             self.hold_sent = true;
+            // It rests there now, and asks for sleep: no pet any more.
+            self.say_pet(contact, at, true);
+            self.petting.petted = None;
             effects.push((contact, TouchGesture::Hold, None));
         }
         Ok(effects)
     }
-    /// How long the hand has been there, through short gaps, since it came or since the
-    /// last push was over; none while a push spoils it, nor once it is
-    /// a pet, which counts towards no sleep (#3997: no countdown, no sleep
+    /// Since when the hand has lain where it is: since it came, the last push was over, or it last went a pad's way.
+    fn still_since(&self) -> u64 {
+        self.counts_from.max(self.petting.swapped)
+    }
+    /// How long the hand has been there, through short gaps, [`Self::still_since`];
+    /// none while a push spoils it, nor once it has gone to and fro, which
+    /// counts towards no sleep (#3997: no countdown, no sleep
     /// breath), nor once it has stopped the lamp, for the same reason.
     fn held(&self, observed: u64) -> Option<u64> {
         self.contact?;
-        (!self.spoiled && !self.stopped && self.touch_sent && self.petting.petted.is_none())
-            .then(|| observed - self.counts_from)
+        (!self.spoiled && !self.stopped && self.touch_sent && !self.petting.to_and_fro)
+            .then(|| observed - self.still_since())
     }
 }
 
