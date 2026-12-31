@@ -1,0 +1,9 @@
+2f7b659079, calm.py, 31 Dec 5:00 to 6:00
+
+| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |
+|---|---:|---:|---:|---|---|
+| nobody talks with it, nobody there | 60 | 3 | 3 | held, 12 | thought 3 |
+
+in an open talk, whoever or whatever opened it: 0 of all 3 of these moves, in 0 minutes
+
+lines heard 4, by their words the second lamp's 0, in 0 talks
