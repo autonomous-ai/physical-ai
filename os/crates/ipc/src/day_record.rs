@@ -93,6 +93,13 @@ impl DayRecord {
         Ok(Self { to, lost })
     }
 
+    /// A hand whose rows go to `Receiver`, for a recorded hour played through a program with no bus and no memory.
+    pub fn handing() -> (Self, Receiver<Row>) {
+        let (to, rows) = sync_channel(QUEUE * 16);
+        let lost = Arc::default();
+        (Self { to, lost }, rows)
+    }
+
     /// A hand whose rows go to the test, as they would to memory.
     #[cfg(any(test, feature = "test-seam"))]
     pub fn for_test() -> (Self, Receiver<Row>) {
