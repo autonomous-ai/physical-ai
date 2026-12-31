@@ -43,6 +43,7 @@ FIRST = "this picture is what you see now. Write down"
 AGAIN = "the one you last wrote down, and the one you see now"
 THEM = "What would a friend at this desk notice at once of somebody who is there"
 STEP = "You think all day in short steps"
+FITS = "these are your skills, each with what it is for"
 NOTHING_NEW = "changed: no\nthing: no\nwho: no\ndoing: no\nseen:"
 NOTHING = ("seeing: as before\nlistening: nothing\nthe people: as before\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\n"
            "action selection: nothing\nlearning: nothing\nactions: nothing")
@@ -109,7 +110,7 @@ def script(answers):
     # A thought, or a word of whoever's face it is, at the first question behind it, once.
     # `again`: to every question of its kind from then on.
     others = [{"first": first, **due(one), **({"again": True} if one.get("again") else {"whole": True}), "first_ms": took(one), "every_ms": 1, "say": one["text"]}
-              for by, first in (("them", THEM), ("thought", STEP)) for one in sorted((one for one in answers if one["by"] == by), key=lambda one: one["at"])]
+              for by, first in (("them", THEM), ("thought", STEP), ("skill", FITS)) for one in sorted((one for one in answers if one["by"] == by), key=lambda one: one["at"])]
     # Those for a second look at a find ("The older one was taken") come newest first: one that was never wanted answers for no later find.
     news.sort(key=lambda turn: (0, -turn["from_s"]) if "when" in turn else (1, 0))
     others.sort(key=lambda turn: "when" not in turn)
@@ -117,7 +118,7 @@ def script(answers):
         {"first": AGAIN, "again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING_NEW},
         {"first": FIRST, "again": True, "first_ms": 500, "every_ms": 1, "say": "seen: a room"},
         {"first": THEM, "again": True, "first_ms": 300, "every_ms": 1, "say": "them: no"},
-        {"first": "these are your skills, each with what it is for", "again": True, "first_ms": 300, "say": "none"},
+        {"first": FITS, "again": True, "first_ms": 300, "say": "none"},
         # By its own words, as the virtual lamp puts answers of its own before the turns that have none, and a reader counts them.
         {"first": STEP, "again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING},
         {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}]
@@ -233,6 +234,7 @@ def test():
     assert ever[0]["again"] and "whole" not in ever[0] and ever[0]["first"] == STEP, ever[:1]
     twice = script([{"by": "look", "at": 5, "text": "changed: yes\nhurt: badly"}, {"by": "look", "at": 6, "when": "The older one was taken", "text": "changed: yes\nhurt: not at all"}])
     assert [turn.get("when") for turn in twice[:2]] == ["The older one was taken", None] and twice[0]["from_s"] == 26, twice[:2]
+    assert script([{"by": "skill", "at": 3, "text": "a nod"}])[0] == {"first": FITS, "from_s": FILM_S + 3, "whole": True, "first_ms": 1000, "every_ms": 1, "say": "a nod"}
     second = script([{"by": "look", "at": at, "when": "The older one was taken", "text": f"changed: yes\nthing: new, {at}"} for at in (5, 9)] + [{"by": "look", "at": 5, "text": "changed: yes\nthing: new, 5"}])
     assert [turn["from_s"] for turn in second[:3]] == [FILM_S + 9, FILM_S + 5, FILM_S + 5] and "when" not in second[2], second[:3]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
