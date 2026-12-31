@@ -20,7 +20,7 @@ REPO = HERE.parents[2]
 MSGS = "os/crates/msgs/src"
 PAGE, LIST = "os/docs/world-fields.md", "os/tools/program-pages/world-fields.tsv"
 # From what hardly ever changes to what changes all the time.
-PARTS = {"me": "who the lamp is", "can": "what it is able to do", "people": "whom it knows", "today": "the day, its timers and its work",
+PARTS = {"me": "who the lamp is", "can": "what it is able to do", "known": "whom it knows", "today": "the day, its timers and its work",
          "room": "what it knows of its place", "happened": "what came to pass, each thing once and with its number",
          "apps": "what developers' programs tell", "now": "what is so at this moment", "raw": "which picture and sound is the newest, never the picture itself"}
 
@@ -57,17 +57,21 @@ def fields(source):
         if flat:
             out += [field for field, _, _ in inner or []]
         elif inner and name != "focus":
-            out += [f"{name}.{field}" for field, _, _ in inner]
+            for field, within, _ in inner:
+                deeper = members(source, "WorldNow") if within.endswith("WorldNow") else None
+                out += [f"{name}.{field}.{one}" for one, _, _ in deeper] if deeper else [f"{name}.{field}"]
         else:
             out.append(name)
     return out
 
 
 def held_back(source):
-    """The fields no app and no skill gets, by `WorldView::for_skills`."""
-    body = re.search(r"let private = \[(.*?)\];", source, re.S)
+    """The fields no app and no skill gets, by `WorldView::for_skills`. Other types have constants of the same names, so
+    only those of `WorldView` itself count."""
+    of_view = "\n".join(re.findall(r"^impl WorldView \{\n(.*?)^\}", source, re.S | re.M))
+    body = re.search(r"let private = \[(.*?)\];", of_view, re.S)
     names = re.findall(r"Self::(\w+)", body[1]) if body else []
-    return [re.search(rf'const {name}: &str = "([^"]+)"', source)[1] for name in names]
+    return [re.search(rf'const {name}: &str = "([^"]+)"', of_view)[1] for name in names]
 
 
 def listed(text):

@@ -101,7 +101,7 @@ pai-light	speaker/played	kept	it answers at once, and has to while `pai-world` b
 pai-light	update/status	open	a fact: to be taken from `world/state`
 pai-light	voice/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-light	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-memory	hearing/line	open	a fact: to be taken from `world/state`
+pai-memory	hearing/line	open	a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if memory-builder says yes)
 pai-mind	act/holds/tasks	beside	what is so now, and not in `world/state` yet
 pai-mind	act/library	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	act/now	beside	what is so now, and not in `world/state` yet
@@ -177,8 +177,8 @@ pai-selftest	light/state	kept	it tests or sets up the part itself: through the w
 pai-selftest	robot/health	kept	it tests or sets up the part itself: through the world it would test the world
 pai-selftest	voice/state	kept	it tests or sets up the part itself: through the world it would test the world
 pai-setup	controls/touch	kept	it tests or sets up the part itself: through the world it would test the world
-pai-setup	voice/line	open	a fact: to be taken from `world/state`
-pai-setup	voice/state	open	a fact: to be taken from `world/state`
+pai-setup	voice/line	kept	whether it is quiet enough to begin a program anew: it has to work while programs are being replaced (Hearing; the PM has still to say)
+pai-setup	voice/state	kept	whether it is quiet enough to begin a program anew: it has to work while programs are being replaced (Hearing; the PM has still to say)
 pai-skills	act/progress	kept	the answer to its own asks, and it needs every one of them
 pai-skills	act/request	kept	an order: it is asked to do it
 pai-skills	body/hand	kept	a reflex: a hand ends a skill's move at once (Mood 2)
@@ -208,10 +208,10 @@ pai-stop	body/posture	kept	the order of a talk, in tenths of a second, in front 
 pai-stop	voice/line	kept	the order of a talk, in tenths of a second, in front of the world
 pai-stop	voice/state	kept	the order of a talk, in tenths of a second, in front of the world
 pai-tasks	act/progress	kept	the answer to its own asks, and it needs every one of them
-pai-tasks	call/verdict	open	a fact: to be taken from `world/state`
+pai-tasks	call/verdict	kept	a permission: whether this line is a person's yes to signing in, from its one writer (Hearing)
 pai-tasks	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-tasks	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
-pai-tasks	schedule/due	open	a fact: to be taken from `world/state`
+pai-tasks	schedule/due	kept	an order: a skill that is due is handed over (Hearing)
 pai-thought	act/holds/tasks	beside	what is so now, and not in `world/state` yet
 pai-thought	act/now	beside	what is so now, and not in `world/state` yet
 pai-thought	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said

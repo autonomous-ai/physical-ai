@@ -35,16 +35,30 @@ pub struct WorldSelf {
 
 pub struct WorldSignals {
     pub name: u8,
+    pub now: crate::WorldNow,
 }
 
+pub struct WorldNow {
+    pub paused: Option<bool>,
+}
+
+impl Another {
+    pub const SIGNALS: &str = "not these";
+}
+
+impl WorldView {
     const SIGNALS: &str = "signals";
+    fn for_skills() {
         let private = [
             Self::SIGNALS,
         ];
+    }
+}
 '''
-THERE = ["people_in_view", "room", "self.type", "signals.name", "zone"]
+THERE = ["people_in_view", "room", "self.type", "signals.name", "signals.now.paused", "zone"]
 LINES = ["# a remark", "people_in_view\tnow\ta/faces\t684\tFaces in view", "room\tnow\ta/line\t12\tBusy or quiet",
-         "self.type\tnow\t-pai-world\t30000\tWhich it is", "signals.name\tnow\ta/name\t.\tIts name", "zone\tme\ta/zone\t.\tThe time zone"]
+         "self.type\tnow\t-pai-world\t30000\tWhich it is", "signals.name\tnow\ta/name\t.\tIts name",
+         "signals.now.paused\tnow\ta/line\t.\tWhether it is paused", "zone\tme\ta/zone\t.\tThe time zone"]
 READ = {"a/faces", "a/line", "a/name", "a/zone"}
 
 

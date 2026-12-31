@@ -14,7 +14,7 @@
 |---|---|---|
 | `me` | who the lamp is | 1 |
 | `can` | what it is able to do | not yet |
-| `people` | whom it knows | not yet |
+| `known` | whom it knows | not yet |
 | `today` | the day, its timers and its work | 2 |
 | `room` | what it knows of its place | not yet |
 | `happened` | what came to pass, each thing once and with its number | 5 |
@@ -98,7 +98,7 @@
 | `self.ready` | It hears, knows its name, understands and speaks | `gate/senses` `hearing/heard` `hearing/turn` `talk/state` `voice/state` | 10 | yes |
 | `self.ready_us` | When it was ready for the first time since its ears were last opened, on this boot's clock | `gate/senses` | 1 | yes |
 | `self.first_start` | What is true now during setup's first meeting | `gate/senses` `hearing/heard` `hearing/turn` `update/status` | – | yes |
-| `self.sign_in` | How far signing in a person's computer has come | `tasks/sign_in` | – | yes |
+| `self.sign_in` | How far signing in a person's computer has come | `tasks/sign_in` | – | no |
 | `self.signed_out_since_us` | Since when the lamp's own account has been signed out | `account/state` | – | no |
 | `touch.kind` | The newest touch: which kind | `controls/touch` `controls/pet` `controls/gesture` | – | yes |
 | `touch.ms_ago` | How long ago | `controls/touch` `controls/pet` `controls/gesture` | – | yes |
