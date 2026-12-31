@@ -1,0 +1,21 @@
+f9c99e4f24, why_let_go.py, 31 Dec, the films from 7:12 to 9:33
+
+607 questions, 141 let go as a fact had changed
+from the ask of the one let go to the next one's: 0.3 s in the middle, 1.8 s nine in ten
+
+| what read otherwise | among others | it alone | there and back | the first answer behind it: a skill |
+|---|---:|---:|---:|---:|
+| fact: dark or light | 54 | 48 | 7 | 2 of 48 |
+| nothing told | 30 | 30 | 0 | 0 of 30 |
+| fact: who is in view | 23 | 6 | 0 | 0 of 6 |
+| fact: sitting at the desk | 22 | 11 | 0 | 0 of 11 |
+| fact: alone in view or not | 20 | 3 | 0 | 0 of 3 |
+| only a time that went on | 9 | 9 | 0 | 1 of 9 |
+| fact: eating or drinking | 7 | 3 | 0 | 0 of 3 |
+| fact: somebody here | 5 | 3 | 0 | 0 of 3 |
+| fact: waiting for somebody | 3 | 2 | 0 | 0 of 2 |
+| a slight event | 3 | 2 | 0 | 0 of 2 |
+| fact: a hand on it | 1 | 1 | 0 | 0 of 1 |
+| a line not for it | 1 | 1 | 0 | 0 of 1 |
+
+worth taking out: fact: dark or light, nothing told
