@@ -52,7 +52,7 @@ fn main() {
                 points.iter().map(|at| of(*at)).sum::<usize>() as f64 / points.len().max(1) as f64
             };
             println!(
-                "{seen} {} {:.4} {:.4} {:.1} {:.1}",
+                "{seen} {} {:.4} {:.4} {:.1} {:.1} {}",
                 match spot.kind {
                     Kind::New => "new",
                     Kind::Back => "back",
@@ -61,7 +61,13 @@ fn main() {
                 spot.share,
                 spot.past,
                 middle(&|at| at / wide),
-                middle(&|at| at % wide)
+                middle(&|at| at % wide),
+                // Whether it can say how the spot was before: past all it remembers there is no before.
+                match (spot.place, spot.was) {
+                    (None, _) => "past",
+                    (_, Some(_)) => "was",
+                    (_, None) => "unsaid",
+                }
             );
         }
         seen += 1;
