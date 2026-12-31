@@ -5323,9 +5323,9 @@ impl Stream {
     }
 
     /// Whether it sleeps by itself at `now_us` ([`crate::sleep`]), to be asked before each [`Self::poll`]: `view` is one it would be awake in, `asked`
-    /// is all that they asked of it, none while memory hasn't said, and `danger` is whether something a look called a danger stands. Nobody around for
+    /// is all that they asked of it, none while memory hasn't said. Nobody around for
     /// long enough, and nothing of theirs left to do. A thought under way ends as it would: waited for, there was always another, where one follows the next. As it wakes it is told how long it slept, beside what woke it.
-    pub fn sleeps(&mut self, now_us: u64, view: &View, asked: Option<&str>, danger: bool) -> bool {
+    pub fn sleeps(&mut self, now_us: u64, view: &View, asked: Option<&str>) -> bool {
         self.may_sleep_came(now_us);
         let alone = crate::sleep::nobody_for_long(view, now_us);
         if !alone {
@@ -5334,8 +5334,6 @@ impl Stream {
         let sleeps = view.awake
             && !view.closed
             && !view.sent_to_sleep
-            && !danger
-            && !self.danger_waits
             && alone
             && !self.has_to_do(view, now_us)
             && asked.is_some_and(|asked| self.may_sleep(now_us, view, asked));

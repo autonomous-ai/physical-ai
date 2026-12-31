@@ -1902,7 +1902,7 @@ fn run(args: Args) -> Result<(), String> {
             // Behind the clock's own: a wake-up call that rang and that nobody has answered keeps it awake.
             // An answer names its page: without one, memory hasn't said yet what they asked.
             let of_all = Some(&newest_day.of_all).filter(|all| !all.page.is_empty() && !view.pages_out);
-            let sleeps = stream.sleeps(now, &view, of_all.map(|all| all.text.as_str()), describer.knows_a_danger());
+            let sleeps = stream.sleeps(now, &view, of_all.map(|all| all.text.as_str()));
             if sleeps != asleep {
                 eprintln!("pai-thought: {}", if sleeps { "falls asleep, as nobody is around" } else { "awake again" });
             }
