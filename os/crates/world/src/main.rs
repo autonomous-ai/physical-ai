@@ -5,12 +5,14 @@
 use pai_bus::{Bus, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
 use pai_msgs::{
-    Diagnostic, Level, MemoryPages, RoomKnown, WorldDoing, WorldMe, WorldPart, WorldState,
+    Diagnostic, Level, MemoryPages, RoomKnown, WorldDoing, WorldKnown, WorldMe, WorldPart,
+    WorldState,
 };
 use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
 use pai_world::parts::{Parts, Says, asked_at};
 use pai_world::read::{Counts, Input, look_on, unix_ms};
+use pai_world::remembered::{Remembered, asks};
 use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, happened_same, wire};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -173,13 +175,16 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     );
     // What it knows in parts, and whoever missed one is answered on the host's clock.
     let (parts, mut says) = (Parts::new(now().0), Says::default());
+    parts.left(persons_left(&bus));
     let mut told: Option<pai_msgs::WorldHappened> = None;
     let door = Bus::new(asked.clone()).and_then(|bus| asked_at(&bus, PUBLISHER));
     if let Err(error) = door.and_then(|server| parts.answers(server)) {
         eprintln!("pai-world: nobody can ask for a part: {error}");
     }
     // Whose a face is, by memory's id: asked of the eyes, never on a topic.
-    let mut eyes = Eyes::ask(asked, bus.looks_every())?;
+    let mut eyes = Eyes::ask(asked.clone(), bus.looks_every())?;
+    // Whom it knows, the days, and what it can do: by memory's word and the skills', asked on the host's clock.
+    let mut remembered = Remembered::on(&bus, asks(Bus::new(asked)?))?;
     // Who has a message waiting, by the last wait. All are looked at as often as the bus asks of a
     // reader: that is when each looks for its publishers and at the value kept for it.
     let mut ready: Option<pai_bus::Ready> = None;
@@ -215,6 +220,13 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             if !happened_same(told.as_ref(), Some(list)) {
                 parts.happened(list.clone());
                 told = Some(list.clone());
+            }
+        }
+        remembered.look(now);
+        for (name, body) in remembered.parts(forgot_us) {
+            // One too long to be sent is none, and not the one before: that is no longer so.
+            if !body.is_some_and(|body| parts.is(&name, body, forgot_us)) {
+                parts.gone(&name);
             }
         }
         for part in parts.unsaid() {
@@ -273,7 +285,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         } else {
             bus.looks_every()
         };
-        ready = pai_bus::ready_or(ears.iter().map(|(_, ear)| ear), Some(eyes.news()), most).ok();
+        let all = (ears.iter().map(|(_, ear)| ear)).chain(remembered.ears());
+        ready = pai_bus::ready_or(all, Some(eyes.news()), most).ok();
         if ready.is_none() {
             thread::sleep(DESK_REST);
         }
@@ -283,6 +296,17 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let _ = diagnostics.publish_json(now().0, &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-world: stopped on purpose");
     Ok(())
+}
+
+/// The persons' parts that the bus keeps from an earlier start.
+fn persons_left(bus: &Bus) -> Vec<String> {
+    let known = WorldPart::KNOWN.trim_end_matches('/');
+    let topics = std::fs::read_dir(bus.root().join(WorldPart::TOPICS).join(known));
+    (topics.into_iter().flatten())
+        .filter_map(|one| one.ok()?.file_name().into_string().ok())
+        .map(|topic| WorldKnown::part(&topic.replace('_', "-")))
+        .filter(|name| WorldPart::is_name(name))
+        .collect()
 }
 
 /// The newest value the bus keeps of `topic`.
