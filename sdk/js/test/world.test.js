@@ -158,8 +158,8 @@ test("on the simulated robot every part answers", async () => {
   const conn = await pai.connect(sim.at);
   try {
     const all = await pai.world.get();
-    assert.deepEqual(Object.keys(all), ["me", "can", "people", "today", "happened", "apps", "now"]);
-    assert.deepEqual([all.people, all.today, all.happened], ["unknown", "unknown", "unknown"]);
+    assert.deepEqual(Object.keys(all), ["me", "can", "known", "today", "happened", "apps", "now"]);
+    assert.deepEqual([all.known, all.today, all.happened], ["unknown", "unknown", "unknown"]);
     assert.ok("people_in_view" in all.now);
   } finally {
     conn.close();

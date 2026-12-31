@@ -31,7 +31,7 @@ Use a running robot. A name selects one connection without changing the default.
 | — | `pai.world.me()` | `await pai.world.me()` | The CLI exposes the underlying topics. |
 | — | `pai.world.can()` | `await pai.world.can()` | The CLI exposes the underlying topics. |
 | — | `pai.world.apps()` | `await pai.world.apps()` | The CLI exposes the underlying topics. |
-| — | `pai.world.people()` | `await pai.world.people()` | The CLI exposes the underlying topics. |
+| — | `pai.world.known()` | `await pai.world.known()` | The CLI exposes the underlying topics. |
 | — | `pai.world.today()` | `await pai.world.today()` | The CLI exposes the underlying topics. |
 | — | `pai.world.happened()` | `await pai.world.happened()` | The CLI exposes the underlying topics. |
 | — | `pai.world.get()` | `await pai.world.get()` | The CLI exposes the underlying topics. |

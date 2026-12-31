@@ -23,7 +23,7 @@ export type WorldCan = { apps: InstalledApp[] | Unknown; skills: Unknown };
 /** An app's own words, not the robot's, and how long they still last. */
 export type AppLine = { title: string; line: string; for_ms: number };
 export type WorldParts = {
-  me: WorldMe; can: WorldCan; people: Unknown; today: Unknown; happened: Unknown;
+  me: WorldMe; can: WorldCan; known: Unknown; today: Unknown; happened: Unknown;
   apps: Record<string, AppLine> | Unknown; now: WorldNow;
 };
 
@@ -36,7 +36,7 @@ export interface World {
   can(): Promise<WorldCan>;
   /** What apps tell now, by app; "unknown" until a line has come, or 10 minutes have shown that there is none, and always on a robot that doesn't tell them. */
   apps(): Promise<Record<string, AppLine> | Unknown>;
-  people(): Promise<Unknown>;
+  known(): Promise<Unknown>;
   today(): Promise<Unknown>;
   happened(): Promise<Unknown>;
   get(): Promise<WorldParts>;

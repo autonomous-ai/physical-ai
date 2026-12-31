@@ -193,14 +193,14 @@ export function world(connection) {
       if (!heard.size && (since === null || now - Math.max(since, lines.since) < LINES_MOST)) return UNKNOWN;
       return Object.fromEntries([...heard].map(([app, { title, line, until }]) => [app, { title, line, for_ms: Math.trunc(until - now) }]));
     },
-    people: closed,
+    known: closed,
     today: closed,
     happened: closed,
     async get() {
-      const [me, can, people, today, happened, apps, now] = await Promise.all([
-        parts.me(), parts.can(), parts.people(), parts.today(), parts.happened(), parts.apps(), parts.now(),
+      const [me, can, known, today, happened, apps, now] = await Promise.all([
+        parts.me(), parts.can(), parts.known(), parts.today(), parts.happened(), parts.apps(), parts.now(),
       ]);
-      return { me, can, people, today, happened, apps, now };
+      return { me, can, known, today, happened, apps, now };
     },
   };
   return parts;

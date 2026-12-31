@@ -53,11 +53,11 @@ stopped: it doesn't say which. Newer robots list there what they can't tell.
 | `me()` | `language`, `zone`, `voice`. |
 | `can()` | `apps`: the installed ones, with the tools each offers now. |
 | `apps()` | One line from each app that tells something, and how long it lasts. These are the app's words. |
-| `people()`, `today()`, `happened()` | `"unknown"` for now. |
+| `known()`, `today()`, `happened()` | `"unknown"` for now. |
 | `get()` | All of them. |
 | `listen()` | Each new `now()`, and one more when the robot falls silent. |
 
-`now()["people"]` is who is in view, without names. `people()` is for whom the robot knows.
+`now()["people"]` is who is in view, without names. `known()` is for whom the robot knows.
 `apps()` hears only what comes after your first call. It is `"unknown"` until a line has come, or
 until 10 minutes have shown that there is none. On a robot that doesn't tell them it stays `"unknown"`.
 For a second robot, use its connection: `other.world.now()`.

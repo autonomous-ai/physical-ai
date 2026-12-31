@@ -152,8 +152,8 @@
     },
     {
       "cli": null,
-      "python": "pai.world.people()",
-      "javascript": "await pai.world.people()",
+      "python": "pai.world.known()",
+      "javascript": "await pai.world.known()",
       "note": "The CLI exposes the underlying topics."
     },
     {

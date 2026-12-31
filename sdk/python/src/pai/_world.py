@@ -221,7 +221,7 @@ class World:
                 return UNKNOWN
             return {app: {"title": title, "line": line, "for_ms": int((until - now) * 1000)} for app, (title, line, until) in lines.items()}
 
-    def people(self) -> str:
+    def known(self) -> str:
         """Whom the robot knows: "unknown" for now. Who is in view is now()["people"]."""
         self._connection()
         return UNKNOWN
@@ -239,7 +239,7 @@ class World:
     def get(self) -> dict[str, Any]:
         """All the parts at once, by name."""
         return {
-            "me": self.me(), "can": self.can(), "people": self.people(), "today": self.today(),
+            "me": self.me(), "can": self.can(), "known": self.known(), "today": self.today(),
             "happened": self.happened(), "apps": self.apps(), "now": self.now(),
         }
 

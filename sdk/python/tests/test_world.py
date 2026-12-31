@@ -59,8 +59,8 @@ def test_a_robot_without_it_is_unknown_and_no_error(conn):
     began = time.monotonic()
     everything = conn.world.get()
     assert time.monotonic() - began < 3
-    assert set(everything) == {"me", "can", "people", "today", "happened", "apps", "now"}
-    assert everything["people"] == everything["today"] == everything["happened"] == everything["apps"] == UNKNOWN
+    assert set(everything) == {"me", "can", "known", "today", "happened", "apps", "now"}
+    assert everything["known"] == everything["today"] == everything["happened"] == everything["apps"] == UNKNOWN
     assert set(everything["me"].values()) == {UNKNOWN} == set(everything["can"].values()) == set(everything["now"].values())
 
 
