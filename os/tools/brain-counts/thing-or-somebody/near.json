@@ -371,5 +371,67 @@
    "url": "https://open-images-dataset.s3.amazonaws.com/test/9157d7a27084111b.jpg",
    "sha256": "25847be76caf939bdca0557a1621eb823e5a59198614d477790821add009afea"
   }
+ ],
+ "close by, from behind": [
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/c2ca29413e772f21.jpg",
+   "sha256": "bdc01370cd11ab3c785b7da0747d398f55d7314c51f358661567130c8fa69d93"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/050c33f7d251cfdd.jpg",
+   "sha256": "c012a6b1ca9b718d707796c34c0701c7f4767eb31b34bac050cca564a0f5c74a"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/eb98a0c3356754e8.jpg",
+   "sha256": "ed33ebf10822ff02b6d8659f51fe0663abd7bd0a25564aaea00b5ec758b3041f"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/b431c3a858857fed.jpg",
+   "sha256": "cb65a87fa8eac1d25cb2d8288e45b326f476c0de3315f2a97ac7b58d3cbd1671"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/5dfb639b0462ca3f.jpg",
+   "sha256": "bce5640731be2ba7a43f261a3e47929d352c1614011ffa80ad13cbb6c62ecdfb"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/3e49a1c1b227ea28.jpg",
+   "sha256": "7aa0722807cac04024bfe7f12cf6ebacdcd6b46810d3c6ae9a7532ea22789747"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/4c37efb4718a0110.jpg",
+   "sha256": "4e538d5877d8c0d2ae841469b8e959bf69f28723e419a76f248e41437a3207aa"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/766de0978874e4ad.jpg",
+   "sha256": "d47bebc705f1511697fa35df3425c4cee9760a0a4247a1dddbec0f35f1d58d9b"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/a34507c99b4a44aa.jpg",
+   "sha256": "57acd37c6a3a99ec0a355db58cbc7ff902aa3fa71af3285fa0ec05961a2dd7df"
+  },
+  {
+   "kind": "behind",
+   "what": "somebody close by, from behind or from the side, their own face not to be seen",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/e61d917174e3f6ce.jpg",
+   "sha256": "d456e1e4fae1a54e1ea79c0833357a08b7ddf739973edc4ec308894398cc34f3"
+  }
  ]
 }
