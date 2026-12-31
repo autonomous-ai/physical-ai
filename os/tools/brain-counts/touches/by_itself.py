@@ -24,10 +24,11 @@ its acts and nobody's: no word, no id, no name.
   7. **its own goal turned:** a pose, a shift at rest, a mood. The body's or the feelings', and the bus doesn't say which
 - **Somebody there** by `world/state`'s `here`, at its beginning. **`--empty`: the room is known to have been empty,** and all of it counts as nobody there: in the
   hour that this was written for the lamp believed that it had company for 56 of 60 minutes (Light, 30 Dec).
-- **Tries nobody sees:** a goal 15 counts or more ahead of a joint that doesn't turn, and *at once,* within a quarter of a second, back by 10 or more to where the
+- **Tries nobody sees:** a goal 15 counts or more ahead of a joint that doesn't turn, and *at once,* from one reading to the next, back by 10 or more to where the
   joint stands: told to stop, it had pushed at something. Counted by the hour, as such a push is heard, and since 30 December, evening, there may be more of
   them (a wait that grows, in place of five minutes). *A goal that glides back is its breath: the first version took each breath of a head that hangs a little
-  under its goal for one, 684 an hour (tests-9674).*
+  under its goal for one, 684 an hour (tests-9674). Within a quarter of a second a deep breath glides that far, too: the shoulder's and the elbow's goal, 3 to 4 counts a reading, made 1,276 of
+  4,343 in the hour alone of 31 December. The other 3,067, the head's, jumped back by 17 at once.*
 
 **Bars, set before any run (30 Dec 2026),** for time with nobody there: of 4, 5 and 7 together at most 2 an hour; tries at most 4 an hour. Getting up is counted
 and not judged: whether there was a reason is for whoever has the ears and the eyes. Under half an hour with nobody there: no verdict."""
@@ -152,7 +153,7 @@ class Body:
         tried = len(self.tries)
         fast = [n for n in joints if n in first and at - first_at >= OVER_S / 2 and abs(joints[n][1] - first[n][1]) >= SPEED * (at - first_at)]
         for n, (goal, is_) in joints.items():
-            before = [row[n] for when, row in self.joints if at - when <= STEP_S and n in row]
+            before = [row[n] for when, row in list(self.joints)[-2:-1] if at - when <= STEP_S and n in row]
             came = any(abs(g - p) >= AHEAD and abs(goal - g) >= BACK and abs(goal - is_) <= AHEAD / 2 and abs(is_ - p) <= 6 * COUNT for g, p in before)
             if came and at - self.ahead.get(n, -9.0) > 1.0:
                 self.tries.append((at, n, self.alone()))
@@ -327,6 +328,18 @@ def test_breath():
     calm = seen(lambda t: (1.6 * breath(t), breath(t)))
     assert set(kinds(calm)) == {BREATH} and 145 <= kinds(calm)[BREATH] <= 156, kinds(calm)
     show(calm)
+    # By the traces of that hour (0916-t-by-itself-0500-0600-31dec-tries): the shoulder hangs 25 counts and more behind its goal as that turns, stands still while it glides past, and follows. No try. And the
+    # head's roll: its goal goes out to 17 counts, the joint stands, and after 1.5 s the goal is back at the joint. Each a try.
+    late = [0.0]
+
+    def hangs(t):
+        goal = 3.4 * math.sin(2 * math.pi * t / 5.2)
+        late[0] = min(max(late[0], goal - 2.6), goal + 0.0)
+        return goal, late[0]
+    glides = seen(hangs)
+    assert not glides.tries, len(glides.tries)
+    jumps = seen(lambda t: (17 * COUNT * math.sin(math.pi / 2 * (t % 1.6) / 1.5) if t % 1.6 < 1.5 else 0.0, 0.0))
+    assert 245 <= len(jumps.tries) <= 251, len(jumps.tries)
     risen = kinds(seen(lambda t: (breath(t) + up(t), breath(t) + up(t))))
     assert risen["getting up"] == 1 and set(risen) == {BREATH, "getting up"} and risen[BREATH] >= 140, risen
     # Of its own, once there and back; and an act that goes to and fro.
