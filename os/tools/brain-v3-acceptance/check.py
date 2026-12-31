@@ -142,7 +142,7 @@ STOPS = "act/request: stop"
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None, unix_ms=None):
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None, unix_ms=None, expires_ms=None):
         self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
         # When the recorder took it, on the host's clock: the one clock every message shares, scene or not.
         self.recv_us = recv_us or at_us
@@ -150,6 +150,8 @@ class Message:
         self.unix_ms = unix_ms
         # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
         self.source, self.seq, self.boot = source, seq, boot
+        # How long it's good for, by who said it: the bus gives it to nobody who comes to read it later.
+        self.expires_ms = expires_ms
 
 
 def a_stop(topic, payload):
@@ -186,11 +188,11 @@ def read(path):
                 topic, payload = STOPS, stop
             messages.append(Message(row.get("n"), at, topic, payload, row.get("gap", 0), header.get("clock"),
                                     header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us"),
-                                    header.get("at_unix_ms")))
+                                    header.get("at_unix_ms"), header.get("expires_ms")))
     # An end told on `act/progress` alone (contract 0.336) stands where the checks look for it.
     for place, end in act_ends.ends_beside([(m.topic, m.payload) for m in messages]):
         m = messages[place]
-        messages.append(Message(m.n, m.at_us, act_ends.ENDS, end, m.gap, m.clock, m.source, m.seq, m.boot, m.recv_us, m.unix_ms))
+        messages.append(Message(m.n, m.at_us, act_ends.ENDS, end, m.gap, m.clock, m.source, m.seq, m.boot, m.recv_us, m.unix_ms, m.expires_ms))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -810,7 +812,7 @@ def clock_jumps(messages):
 def signals_as_said(messages, report, speed=1):
     """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count.
     A state tells the newest: where `pai-world` came to look only after the next one was said too, that one stands for both. What the bus itself
-    could not give it is another matter (`nothing_dropped`).
+    could not give it is another matter (`nothing_dropped`), and so is one that ran out before `pai-world` looked: that's said, and is no red.
     The times are the scene's, and the lamp works at its own pace: at 10 times speed it has 10 times as much of the scene's."""
     within_us = HAPPENED_WITHIN_US * speed
     views = [m for m in on(messages, "world/state") if m.payload.get("signals")]
@@ -819,7 +821,7 @@ def signals_as_said(messages, report, speed=1):
     until = views[-1].at_us - within_us
     # A scene may let hours pass at once: where the whole recording's clock jumps, what was said just before it has no time left to come in.
     jumps = [at for at, _ in clock_jumps(messages)]
-    lost, took, soon, jumped = [], [], 0, 0
+    lost, took, soon, jumped, ran_out = [], [], 0, 0, []
     forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
@@ -851,12 +853,18 @@ def signals_as_said(messages, report, speed=1):
                 soon += 1
             elif any(m.at_us <= at < m.at_us + within_us for at in jumps):
                 jumped += 1
+            elif m.expires_ms and next(v.at_us for v in views[k:] if v.at_us > m.at_us) > m.at_us + m.expires_ms * 1_000:
+                # Said once, good for a moment, and `pai-world` told nothing at all in that moment: the bus no longer gave it (3 of 40 in repeat-long,
+                # 31 Dec: an ended turn's 500 ms, a computer too full). On a real lamp 0 of 6,273 ends were lost so (8242942775 on #13331).
+                ran_out.append(topic)
             else:
                 lost.append(topic)
     report.check(not lost, "signals-as-said", f"{len(took)} message(s) of the senses are in the world as they were said"
                  + (f"; {soon} had a newer one of their kind at once" if soon else "")
                  + (f"; {jumped} said just before the clock jumped on" if jumped else "") if not lost
                  else "; ".join(f"{lost.count(t)} of `{t}` never came into the world as said" for t in sorted(set(lost))))
+    if ran_out:
+        report.say("WARN", "signals-ran-out", "; ".join(f"{ran_out.count(t)} of `{t}` ran out before `pai-world` looked again" for t in sorted(set(ran_out))))
     if took:
         took.sort()
         report.say("INFO", "signals-took", f"half of them within {took[len(took) // 2]:.0f} ms, the slowest {took[-1]:.0f} ms")
