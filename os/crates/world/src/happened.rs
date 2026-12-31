@@ -328,7 +328,7 @@ impl List {
         let known = self.line(&line.line);
         let (voice, sure) = (known.voice, known.sure);
         if known.heard_us.is_some() {
-            // Coming is a repeat of the first words and NotRead found no replacement.
+            // Coming goes on with the first words and NotRead found no others.
             if matches!(line.again, Some(ReadAgain::Better | ReadAgain::None)) {
                 known.care |= line.care;
                 let forgotten = known.heard_us.is_some_and(|at| at <= self.forgot_us);
@@ -363,12 +363,15 @@ impl List {
                 if let Some((rights, face)) = put_right {
                     self.rights(rights, at_us, face);
                 }
-            } else if line.again == Some(ReadAgain::NotRead) {
-                // The first words stand. Whoever waits for the second reading learns here that none comes (contract 0.589).
+            } else if let Some(again @ (ReadAgain::Coming | ReadAgain::NotRead)) = line.again {
+                // The first words stand. Whoever takes the line from here learns that a second reading is on its way, also of a line
+                // that was called only once it was over, and that none comes (contract 0.589). One that is there already stays.
                 let of_it = |told: &&mut Happened| told.r#ref.as_ref() == Some(&line.line);
                 for told in (self.entries.iter_mut().chain(&mut self.new)).filter(of_it) {
-                    if let Some(heard) = &mut told.heard {
-                        heard.again = line.again;
+                    if let Some(heard) = &mut told.heard
+                        && (again == ReadAgain::NotRead || heard.again.is_none())
+                    {
+                        heard.again = Some(again);
                     }
                 }
             }

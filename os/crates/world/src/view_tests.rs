@@ -5971,6 +5971,35 @@ fn a_better_reading_corrects_the_same_line_before_or_after_it_was_told() {
     }
 }
 
+/// Called only once it was over, as by its words without the name, a line is said again with its second reading on the way. Its entry
+/// says so, and how that went; one that is there already isn't on its way again.
+#[test]
+fn a_line_called_behind_its_end_says_that_it_is_read_again() {
+    for (how, words) in [("better", "It is six"), ("not_read", "Add six")] {
+        let mut run = Replay::new();
+        let mut plain = reread("l-1", Some("Add six"), "coming");
+        plain["again"] = json!(null);
+        let steps = [
+            (plain, None, "Add six"),
+            (
+                reread("l-1", Some("Add six"), "coming"),
+                Some("coming"),
+                "Add six",
+            ),
+            (reread("l-1", Some(words), how), Some(how), words),
+            (reread("l-1", Some("Add six"), "coming"), Some(how), words),
+        ];
+        for (n, (said, again, words)) in (0..).zip(steps) {
+            run.feed(Input::HearingLine, "hear", T0 + n * S, said);
+            let list = run.world.happened();
+            list.check().unwrap();
+            let heard = list.entries[0].heard.as_ref().unwrap();
+            assert_eq!(json!(heard.again), json!(again), "{how}, {n}");
+            assert_eq!(heard.words.as_deref(), Some(words), "{how}, {n}");
+        }
+    }
+}
+
 #[test]
 fn a_second_reading_can_find_words_find_none_or_fail() {
     for (first, how, second, want) in [
