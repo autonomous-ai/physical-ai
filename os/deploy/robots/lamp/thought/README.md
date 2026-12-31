@@ -18,7 +18,7 @@
 
 `where.md` isn't part of the opening: it is the question beside the steps of where the thing it attends to is (contract 0.134), THING being the thing. `where-again.md` is the same once it was found: that same one, by the picture and the PLACE of then.
 
-`fits.md` and `fits-step.md` aren't part of the opening: they are the question beside the steps of whether one of the skills fits this moment, SKILLS being their list, which is sent last, behind the day and the facts, and then of which of its kinds, SKILL and STEPS (contract 0.326, [thought.md](../../../../docs/thought.md#does-a-skill-fit-this-moment)).
+`fits.md` and `fits-step.md` aren't part of the opening: they are the question beside the steps of whether one of the skills fits this moment, SKILLS being all that are on, while the names of those on offer are sent last, behind the day and the facts, and then of which of its kinds, SKILL and STEPS (contract 0.326, [thought.md](../../../../docs/thought.md#does-a-skill-fit-this-moment)).
 
 `once.md` isn't either: it is the question beside the steps of whether something has happened that somebody asked the lamp to wait for ("when I'm back"), WAITS being what (contract 0.433).
 
