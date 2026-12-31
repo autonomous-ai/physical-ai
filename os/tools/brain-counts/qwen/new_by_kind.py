@@ -278,7 +278,8 @@ def count(found, without=(), whys=None):
             of[kind] += 1
             occasions[kind] += first
             is_new = not any(sees.alike(words, past) for _, past in late)
-            new[kind] += is_new
+            # With nobody there, what only the camera has found can be borne out by nobody: a thought about it is one, and none that is new (the PM, 8241184410 on #13270, 31 December).
+            new[kind] += is_new and not (why in BY_A_LOOK and kind == "nobody there")
             if why in BY_A_LOOK:
                 looked[kind, "all"] += 1
                 looked[kind, "new"] += is_new
@@ -288,7 +289,7 @@ def count(found, without=(), whys=None):
 
 def tell_looked(looked):
     """Beside the table: how many of the new ones were begun by its small look alone. In an empty office seven of sixteen such finds were nothing at all, and the thoughts about them are as new as any (the PM, 8230387568 on #13270)."""
-    print("\nOf these, begun by its small look alone; what that only dreams is new as well: " + (" · ".join(f"{kind} {looked[kind, 'all']}, new {looked[kind, 'new']}" for kind in KINDS if looked[kind, "all"]) or "none"))
+    print("\nOf these, begun by its small look alone, and how many of them say something new; with nobody there none of those stands as new in the table: " + (" · ".join(f"{kind} {looked[kind, 'all']}, new {looked[kind, 'new']}" for kind in KINDS if looked[kind, "all"]) or "none"))
 
 
 def tell(of, new, occasions):
@@ -434,9 +435,11 @@ def test():
     alone, beside = split(False), split(True)
     assert alone == beside and [(why, sums[0]["somebody works"], sums[1]["somebody works"], sums[2]["somebody works"]) for why, sums in alone] == [(None, 2, 2, 1)] * 2, (alone, beside)
     assert by_stretches([], {}, [], ([], []), [(0, 600_000)])[0][0].startswith("NO TABLE")
-    # What its small look alone began stands beside it, and changes no number of the table.
+    # What its small look alone began is a thought like any, and with nobody there none that says something new. With somebody there it may be, and they can tell.
     dreams = [(0, {"mouse", "moved"}, "nobody there", True), (1_000, {"mouse", "moved"}, "nobody there", False), (2_000, {"quiet", "night"}, "nobody there", False)]
-    assert count(dreams, whys=["looked", "a place", "an hour"]) == (*count(dreams), collections.Counter({("nobody there", "all"): 2, ("nobody there", "new"): 1})), count(dreams, whys=[])
+    assert count(dreams, whys=["looked", "a place", "an hour"]) == (count(dreams)[0], count(dreams)[1] - collections.Counter({"nobody there": 1}), count(dreams)[2], collections.Counter({("nobody there", "all"): 2, ("nobody there", "new"): 1})), count(dreams, whys=[])
+    by_day = [(at, words, "somebody works", first) for at, words, _, first in dreams]
+    assert count(by_day, whys=["looked", "a place", "an hour"])[:3] == count(by_day) and count(by_day)[1]["somebody works"] == 2 == count(dreams)[1]["nobody there"]
     assert sees.moment_of("2026-12-31 16:00:30") - sees.moment_of("2026-12-31 16:00") == 30_000
     # Asked in one millisecond: a thought its look began, a question beside it, one that came to nothing, and one an hour began. Each keeps its own word, however they stand in the file (Arena, 8234512100).
     asks = [("s-1", "clock", "looked", "whole", "red cup"), ("s-1-skills", "skills", "an hour", "whole", "yes"), ("s-2", "clock", "a place", "let go", ""), ("s-3", "clock", "an hour", "whole", "grey sky")]
