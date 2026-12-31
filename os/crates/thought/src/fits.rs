@@ -38,20 +38,35 @@ pub struct Skill {
 }
 
 impl Skill {
+    /// Whether a fact of the world tells of `kind`.
+    pub fn tells_of(&self, kind: &str) -> bool {
+        self.seen.iter().any(|(its, _)| its == kind)
+    }
+
+    /// Whether `kind`, told of at `at_us`, is so still without a break. Where the world says since when it is (`air.dusty_since_us`), one that began later is
+    /// another. While a fact isn't said at all nobody knows that it ended.
+    pub fn goes_on(&self, kind: &str, at_us: u64, world: &serde_json::Value) -> bool {
+        let mut facts = self.seen.iter().filter(|(its, _)| its == kind);
+        facts.all(|(_, path)| {
+            let at = |path: &str| world.pointer(&format!("/{}", path.replace('.', "/")));
+            let said = at(path).and_then(|said| said.as_str());
+            let of = path.rsplit_once('.').map_or("", |(of, _)| of);
+            let since_us = at(&format!("{of}.{kind}_since_us")).and_then(|since| since.as_u64());
+            said.is_none_or(|said| {
+                is_said(said, kind) && since_us.is_none_or(|since| since <= at_us)
+            })
+        })
+    }
+
     /// The skill as it may be picked while the `world` is so: without the kinds that a fact tells of, where that fact doesn't.
     /// Asked which of its kinds is right, the model can't answer "none", and it named one that nobody had seen. None where
     /// no kind is left.
     pub fn as_it_is(&self, world: &serde_json::Value) -> Option<Self> {
-        // "very_stuffy" says that it is stuffy as well.
-        let says = |said: &str, kind: &str| {
-            let stronger = said.strip_suffix(kind).is_some_and(|by| by.ends_with('_'));
-            said == kind || stronger
-        };
         let so = |kind: &String| {
             let mut facts = self.seen.iter().filter(|(its, _)| its == kind);
             facts.all(|(_, path)| {
                 let said = world.pointer(&format!("/{}", path.replace('.', "/")));
-                (said.and_then(|said| said.as_str())).is_some_and(|said| says(said, kind))
+                (said.and_then(|said| said.as_str())).is_some_and(|said| is_said(said, kind))
             })
         };
         let steps: Vec<String> = self.steps.iter().filter(|kind| so(kind)).cloned().collect();
@@ -60,6 +75,12 @@ impl Skill {
             ..self.clone()
         })
     }
+}
+
+/// Whether a fact that reads `said` says that it is `kind`: "very_stuffy" says that it is stuffy as well.
+fn is_said(said: &str, kind: &str) -> bool {
+    let stronger = said.strip_suffix(kind).is_some_and(|by| by.ends_with('_'));
+    said == kind || stronger
 }
 
 /// Both ways the lamp can choose work use the engine's current list.

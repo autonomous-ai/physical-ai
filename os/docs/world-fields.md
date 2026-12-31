@@ -23,8 +23,7 @@
 | `room` | what it knows of its place | 3 |
 | `happened` | what came to pass, each thing once and with its number | 9 |
 | `apps` | what developers' programs tell | not yet |
-| `now` | what is so at this moment | 147 |
-| `now` | what is so at this moment | 150 |
+| `now` | what is so at this moment | 148 |
 
 ## `me`: who the lamp is
 
