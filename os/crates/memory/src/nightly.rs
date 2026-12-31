@@ -3277,14 +3277,15 @@ mod tests {
             .iter()
             .filter_map(Value::as_u64)
             .collect();
-        // The next night: 15 lines, so 3 may change; the 4th may not.
+        // The next night: 15 lines, so 3 may change; the 4th may not. Each
+        // change names the fruit it replaces, so it is about that line.
         let new: Vec<u64> = ["mangosteens", "durians", "rambutans", "starfruit"]
             .iter()
             .enumerate()
             .map(|(n, fruit)| {
                 s.say(
                     NOW + n as u64,
-                    &format!("I now like {fruit} best."),
+                    &format!("I now like {fruit} best, more than {}.", FRUITS[n]),
                     "Okay.",
                 )
             })
