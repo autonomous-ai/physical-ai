@@ -1,0 +1,13 @@
+00405a8e9e, a_shorter_skill_question.py --check, 31 Dec, the films from 7:12 to 9:33. No model
+
+432 questions with a whole answer, 23 with a skill: stuffy-air 15, not-feeling-well 4, morning-agenda 3, light-out 1
+
+| in characters, of 432 questions | the middle one | the longest | of 100 of all |
+|---|---:|---:|---:|
+| the skills and the job | 3458 | 3520 | 44 |
+| the page of memory | 0 | 8223 | 11 |
+| the summary and the day | 822 | 8760 | 17 |
+| now | 2084 | 4726 | 28 |
+| all, as asked | 6689 | 18060 | 100 |
+| `near` | 6422 | 13365 | 88 |
+| `near+page` | 6681 | 17126 | 99 |
