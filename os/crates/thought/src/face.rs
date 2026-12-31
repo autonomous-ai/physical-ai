@@ -87,8 +87,6 @@ struct Mouth {
     /// Since when it is wider than usual, and whether a picture of that has been asked of.
     wide_us: Option<u64>,
     asked: bool,
-    /// When it was last back to usual.
-    back_us: Option<u64>,
 }
 
 impl Mouth {
@@ -99,7 +97,6 @@ impl Mouth {
             at_us: 0,
             wide_us: None,
             asked: false,
-            back_us: None,
         }
     }
 
@@ -118,7 +115,7 @@ impl Mouth {
         if self.wide_us.is_none() && now >= usual * (1.0 + WIDER) {
             (self.wide_us, self.asked) = (Some(at_us), false);
         } else if self.wide_us.is_some() && now < usual * (1.0 + WIDER / 2.0) {
-            (self.wide_us, self.back_us) = (None, Some(at_us));
+            self.wide_us = None;
         }
     }
 
@@ -276,17 +273,12 @@ impl Faces {
             self.mouth = Some(Mouth::new(id));
         }
         if let Some(mouth) = &mut self.mouth {
-            let was_wide = mouth.wide_us.is_some();
             mouth.is(width, at_us);
-            // The smile is over: no question asks for its end. Of several it may be another's, and the clock asks on.
-            if was_wide && mouth.wide_us.is_none() && !self.several {
-                self.noticed.clear();
-            }
         }
     }
 
-    /// Whether the clock may ask: not where the mouth tells when to look. It asks on for more than one of them, for a face without a usual, for the end of
-    /// a smile that the mouth didn't show, and behind a question that failed.
+    /// Whether the clock may ask: not where the mouth tells when to look. It asks on for more than one of them, for a face without a usual, behind a
+    /// question that failed, and whether a smile is over once the mouth is as usual: whoever smiles and talks goes wide and narrow in one smile.
     fn goes_by_the_clock(&self, now_us: u64) -> bool {
         let Some(mouth) = self.mouth.as_ref().filter(|mouth| mouth.tells(now_us)) else {
             return true;
@@ -383,13 +375,7 @@ impl Faces {
             return None;
         };
         self.answered = running.grey;
-        let new = self.notices(line, running.turned, running.at_us);
-        // By the time it was answered the smile was over.
-        let back = self.mouth.as_ref().and_then(|mouth| mouth.back_us);
-        if !self.several && back.is_some_and(|back| back > running.at_us) {
-            self.noticed.clear();
-        }
-        let new = new?;
+        let new = self.notices(line, running.turned, running.at_us)?;
         self.cost.new += 1;
         self.cost.begun += u32::from(new.begins);
         Some(new)
@@ -651,7 +637,7 @@ mod tests {
     /// With a mouth that the eyes measure nothing is asked by the clock: at once as it becomes wider, once for each time, and a second smile is new again.
     #[tokio::test]
     async fn a_mouth_tells_when_to_look() {
-        let (model, mut faces) = faces(&["no", "smiles", "smiles", "no", "no"]);
+        let (model, mut faces) = faces(&["no", "smiles", "smiles", "no", "smiles", "no", "no"]);
         let look = S / 4;
         let mut now = 0;
         let mut hold = |faces: &mut Faces, width: f32, seconds: u64| {
@@ -672,7 +658,11 @@ mod tests {
         assert_eq!(hold(&mut faces, 1.00, 5), 1);
         assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
         assert_eq!(hold(&mut faces, 1.00, 15), 0, "it goes on");
-        assert_eq!(hold(&mut faces, 0.80, 15), 0);
+        assert_eq!(hold(&mut faces, 0.80, 2), 1, "is it over?");
+        assert_eq!(ended(&mut faces).await, None, "no, they smile and talk");
+        assert_eq!(hold(&mut faces, 0.80, 12), 1);
+        assert_eq!(ended(&mut faces).await, None, "over");
+        assert_eq!(hold(&mut faces, 0.80, 30), 0);
         assert_eq!(hold(&mut faces, 1.00, 2), 1);
         assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
         assert_eq!(faces.take_cost().wider, 2);
@@ -684,9 +674,10 @@ mod tests {
         faces.mouth("f2", 0.8, after + 11 * S);
         assert!(faces.show(&frame(after + 11 * S), after + 11 * S));
         assert_eq!(ended(&mut faces).await, None);
-        assert_eq!(model.asked().len(), 5);
+        assert_eq!(model.asked().len(), 7);
     }
 
+    /// Whatever had begun it: a line that is cut, a server that is busy.
     #[tokio::test]
     async fn a_question_that_failed_is_asked_again_while_the_mouth_is_wide() {
         let (_model, mut faces) = faces(&["", "smiles"]);
