@@ -1050,13 +1050,9 @@ static CONSENT: std::sync::OnceLock<pai_msgs::ConsentFollow> = std::sync::OnceLo
 const CONSENT_SUBSCRIBER: &str = "skills_consent";
 
 /// The light shown now, if the ring's owner has said within 3 s (as the
-/// actions part counts it).
+/// actions part counts it). A glow is built on it, so straight from the ring: by the world, "off" said in the same moment would come too late.
 fn light_now(bus: &Bus) -> Option<Light> {
-    facts::by_world(
-        bus,
-        |world| facts::light(world, clock::now_us(), 3_001_000),
-        || said_lately(bus, Light::TOPICS[1]),
-    )
+    said_lately(bus, Light::TOPICS[1])
 }
 
 /// The newest value of `topic`, if it was said within 3 s: on the host's
@@ -9893,6 +9889,37 @@ mod tests {
         world.publish_json(now_us, &picture).unwrap();
         assert!(voice_listening(&bus));
         assert_eq!(voice_now(&bus), Some(pai_msgs::Voice::Resting));
+    }
+
+    /// Somebody has just put the light out, and the world's last picture still has it on: a glow is built on the light there is, so on the ring's own word
+    /// (Reviewer 4 on #13392, 1 January).
+    #[test]
+    fn a_glow_is_built_on_the_rings_own_word_and_not_on_the_worlds() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut ring = bus
+            .publisher(Light::TOPICS[1], pai_bus::Kind::Latest, "ring")
+            .unwrap();
+        let topic = pai_msgs::WorldState::TOPIC;
+        let source = pai_msgs::WorldState::SOURCE;
+        let mut world = bus
+            .publisher_declared(topic, &pai_msgs::WorldState::declaration(), source)
+            .unwrap();
+        let now_us = clock::now_us();
+        let (on, off) = (
+            Light::new(true, "warm", 4).unwrap(),
+            Light::new(false, "warm", 4).unwrap(),
+        );
+        let mut kept = serde_json::to_value(&on).unwrap();
+        kept["at_us"] = json!(now_us);
+        let picture = json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+            "conversation_open": false, "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+            "at_ms": 1, "seq": 1, "signals": {"now": {"light_kept": kept}}});
+        let view = serde_json::from_value::<pai_msgs::WorldView>(picture.clone()).unwrap();
+        assert_eq!(view.signals.unwrap().now.light_kept.unwrap().it, on);
+        world.publish_json(now_us, &picture).unwrap();
+        ring.publish_json(clock::now_us(), &off).unwrap();
+        assert_eq!(light_now(&bus), Some(off));
     }
 
     /// In the evening the scene can be on yesterday while the build machine
