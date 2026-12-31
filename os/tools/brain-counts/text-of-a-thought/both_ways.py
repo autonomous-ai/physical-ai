@@ -12,7 +12,7 @@ RECORD: the folder with `day.*.jsonl`, from the morning on, as what the lamp sai
 - `again`: the same once more. What differs here is the model's own dice, and the measure for the others.
 - `order`: the lamp's own day behind all that every lamp has alike. No word is another.
 - `ten`: `order`, with the entries of the last ten minutes, and in place of all before them a page of pieces as `third/the-day-once` has it.
-  The pieces are written by our Qwen with that branch's `page.md` (`--page FILE`), one for each ten minutes from the morning on, each from the entries that were told in them, and the oldest six drawn together once nine stand there.
+  The pieces are written by our Qwen with that branch's `page.md` (`--page FILE`), one for each ten minutes from the morning on, each from the entries that were told in them, and the oldest six drawn together once seven stand there.
   *On the lamp a piece's writer has each thought's whole record as well as its entry; here the entry alone, so it knows less.*
   *On the lamp a piece takes over once the oldest entry lies twenty minutes back; here at ten, which is the hardest it gets. The day's own page as the lamp had it isn't given to `ten`: what the pieces lose is lost here too.*
 
@@ -35,7 +35,7 @@ import with_me  # noqa: E402
 
 WAYS = ("again", "order", "ten")
 KINDS = {"talk": "talks", "when they turn to me": "talks", "act": "moves", "look": "moves", "body": "moves", "light": "lights", "task": "skills", "web search": "skills", "skill": "skills", "note": "notes"}
-STAND, DRAWN, TEN = 9, 6, 600_000
+STAND, DRAWN, TEN = 7, 6, 600_000
 REMARK = re.compile(r'  - (?:[^"]*: )?you said: "(.*?)"')
 
 
