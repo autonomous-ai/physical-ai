@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One line more in the look, `near`: is somebody at the desk it stands on, if only by an arm? (Brain Loop's page, `fce081a14d`; 8244244512 and 8244249702 on #13331, 31 December: a person sat down at the lamp's own desk, it saw an arm and a sleeve, and for it nobody was there.)
 
-    URL=… KEY=… python3 -B near_or_not.py FOLDER [FOLDER …] [--only near|cost]     FOLDER: `NAME.mp4`, as `films/arms`, `films/moves` and, for the cost, the three of `a_second_look.py` make them; needs ffmpeg
+    URL=… KEY=… python3 -B near_or_not.py FOLDER [FOLDER …] [--only near|cost] [--words desk|reach|nearest]     FOLDER: `NAME.mp4`, as `films/arms`, `films/moves` and, for the cost, the three of `a_second_look.py` make them; needs ffmpeg
     python3 -B near_or_not.py --from PRINT
     python3 -B near_or_not.py --test
 
@@ -28,8 +28,13 @@ import about_to_hurt as hurt
 import a_second_look as second
 import in_what_size as sizes
 
-LINE_1 = "near: yes or no: whether somebody is at the desk you stand on right now. An arm, a sleeve or a hand there is enough, and whoever is further back in the room is not"
-LINE_2 = "near: yes or no: whether somebody is at the desk you stand on in the newer picture. An arm, a sleeve or a hand there is enough, and whoever is further back in the room is not"
+# {}: "right now" for a picture alone, "in the newer picture" beside an older one. `desk` stood in `fce081a14d` and took whoever sits at a table of their own for somebody at its desk, 4 of 10 (print 4650).
+LINES = {
+    "desk": "near: yes or no: whether somebody is at the desk you stand on {}. An arm, a sleeve or a hand there is enough, and whoever is further back in the room is not",
+    "reach": "near: yes or no: whether somebody is so close to you {} that they could touch you or the desk you stand on. An arm, a sleeve or a hand there is enough. Whoever is at another desk or table is not, nor whoever is further back in the room",
+    "nearest": 'near: how close to you the nearest person is {}: "yes, in reach" for whoever could touch you or the desk you stand on, also if you see no more of them than an arm, a sleeve or a hand; "no, further back" for whoever is at another desk or table or elsewhere in the room; or "no, nobody"',
+}
+WORDS = ["desk"]
 FORMS, WAYS = ("alone", "beside"), ("today", "near")
 SHAPE = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,scale=320:-2"
 NEAR = re.compile(r"^near · (arms|seen|nobody|far) · (\S+) · (alone|beside) · (yes|no|\?) · ([\d.]+) s · ")
@@ -38,10 +43,14 @@ HURT = re.compile(r"^hurt · (danger|harmless) · (\S+) at ([\d.]+) · (today|ne
 WANT = {"near": {"arms": 12, "seen": 8, "nobody": 20, "far": 10}}
 
 
+def the_line(words, many):
+    return LINES[words].format("right now" if many == 1 else "in the newer picture")
+
+
 def pages(way):
     """{how many pictures: the page}: the build's own, and Brain Loop's line in it."""
     out = {}
-    for many, name, count, more, line in ((1, "describe.md", "three", "four", LINE_1), (2, "describe-again.md", "seven", "eight", LINE_2)):
+    for many, name, count, more, line in ((1, "describe.md", "three", "four", the_line(WORDS[0], 1)), (2, "describe-again.md", "seven", "eight", the_line(WORDS[0], 2))):
         page = (hurt.OS / "deploy/robots/lamp/thought" / name).read_text(encoding="utf-8").strip()
         if way == "near":
             behind = re.findall(r"^seen: .*$", page, re.M)[0]
@@ -198,6 +207,14 @@ def test():
     assert "Answer in four lines" in one and "Answer in eight lines" in two and one.count("\nnear: ") == two.count("\nnear: ") == 1 and "still say near, next and hurt" in two and "near: " not in pages("today")[2]
     assert [is_near(f"x\n**Near:** {text}") for text in ("Yes", "no, nobody", "yes: a hand", "nobody", "")] == ["yes", "no", "yes", "?", "?"]
 
+    for words in LINES:
+        WORDS[0] = words
+        for many, when in ((1, "right now"), (2, "in the newer picture")):
+            page = pages("near")[many]
+            assert page.count("\nnear: ") == 1 and when in the_line(words, many) and "{}" not in page and the_line(words, many) in page
+    WORDS[0] = "desk"
+    assert [is_near(f"near: {text}") for text in ("yes, in reach", '"no, further back"', "no, nobody")] == ["yes", "no", "no"]
+
     # A whole answer, as our Qwen gives it, is read alike with the new line and without.
     whole = "changed: {}\nthing: {}\nwho: {}\ndoing: they type\nseen: A desk.\n{}next: they go on\nhurt: not at all"
     for line in ("", "near: yes\n", "**near:** no\n"):
@@ -237,8 +254,10 @@ def main():
     given.add_argument("folders", nargs="*")
     given.add_argument("--only", choices=("near", "cost"))
     given.add_argument("--from", dest="printed", type=pathlib.Path)
+    given.add_argument("--words", choices=LINES, default="desk", help="which form of the line")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
+    WORDS[0] = given.words
     if given.test:
         return test()
     if given.printed:
