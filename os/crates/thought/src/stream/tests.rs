@@ -151,8 +151,8 @@ fn full() -> Value {
             "sign": {"what": "thinks", "since_us": 8_999 * S, "looks": {"moves": "breathes"}}
         },
         "happened": {"n": 9, "entries": [
-            {"n": 7, "kind": "line", "at_us": 8_980 * S, "ref": "l-1", "heard": {"text": "which train do I take?"}},
-            {"n": 8, "kind": "line", "at_us": 8_990 * S, "ref": "l-2", "heard": {"text": "and what's the time?"}}
+            {"n": 7, "kind": "heard", "at_us": 8_980 * S, "ref": "l-1", "to_the_lamp": true, "heard": {"words": "which train do I take?"}},
+            {"n": 8, "kind": "heard", "at_us": 8_990 * S, "ref": "l-2", "to_the_lamp": true, "heard": {"words": "and what's the time?"}}
         ]}
     })
 }

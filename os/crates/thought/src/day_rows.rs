@@ -85,6 +85,9 @@ fn all_of(from: &'static str, words: &str) -> Source {
     }
 }
 
+/// Words of a page in which something that isn't the lamp's own was to stand and wasn't found: it may be among them, put otherwise.
+const NOT_FOUND: &str = "ours, or a page not found in it";
+
 /// A page's pieces: where `others` stand in it word for word, and the lamp's own words between them.
 fn of_a_page(page: &str, others: &[(&'static str, String)]) -> Vec<Source> {
     let stands = |(from, words): &(&'static str, String)| {
@@ -92,17 +95,19 @@ fn of_a_page(page: &str, others: &[(&'static str, String)]) -> Vec<Source> {
         Some((at, at + words.len(), *from))
     };
     let mut stand: Vec<_> = others.iter().filter_map(stands).collect();
+    let missing = others.iter().filter(|(_, words)| !words.is_empty()).count() > stand.len();
+    let ours = if missing { NOT_FOUND } else { OURS };
     stand.sort_unstable();
     let (mut pieces, mut till) = (Vec::new(), 0);
     for (at, end, from) in stand {
         if at < till {
             continue;
         }
-        pieces.push(all_of(OURS, &page[till..at]));
+        pieces.push(all_of(ours, &page[till..at]));
         pieces.push(all_of(from, &page[at..end]));
         till = end;
     }
-    pieces.push(all_of(OURS, &page[till..]));
+    pieces.push(all_of(ours, &page[till..]));
     pieces.retain(|piece| piece.letters > 0);
     pieces
 }
@@ -197,8 +202,9 @@ mod tests {
         let newest = [all_of(OURS, "A new "), all_of("world/state", "moment")];
         let fixed = [
             ("setup/character", "a lämp".to_owned()),
-            ("memory/page", "not in it".to_owned()),
+            ("memory/page", String::new()),
         ];
+        let lost = [("memory/page", "not in it".to_owned())];
         let told = |fixed: &[(&'static str, String)], newest: &[Source]| -> Vec<(&str, usize)> {
             let pieces = from(&ask, (fixed, newest));
             pieces.iter().map(|one| (one.from, one.letters)).collect()
@@ -215,6 +221,8 @@ mod tests {
                 ("world/state", 6)
             ]
         );
+        // A page that isn't found in it may stand among the lamp's own words.
+        assert_eq!(told(&lost, &newest)[0], (NOT_FOUND, 18));
         // Of a question that doesn't say it, that's said.
         assert_eq!(told(&[], &[]).last(), Some(&("not said", 12)));
     }
