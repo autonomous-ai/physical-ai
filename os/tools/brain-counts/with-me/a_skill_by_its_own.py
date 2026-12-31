@@ -53,8 +53,8 @@ def asked(folder, since, until):
         if row.get("what") == "asked" and facts.get("cause") == "skills" and since <= row["at_ms"] < until:
             each = [told(one.get("content"), parts) for one in of(row, "words", "messages") or []]
             if len(each) >= 2 and None not in each:
-                offered = frozenset(re.findall(r"^- ([a-z0-9-]+): ", each[0], re.M))
-                waits[name] = (row["at_ms"], (offered, *again.read(each[-1], row["at_ms"])))
+                offered, moment = again.on_offer(each)
+                waits[name] = (row["at_ms"], (offered, *again.read(moment, row["at_ms"])))
         elif row.get("what") == "asked" and facts.get("round") == 2 and name in waits:
             if of_it := second([told(one.get("content"), parts) for one in of(row, "words", "messages") or []]):
                 kind_of[name] = of_it

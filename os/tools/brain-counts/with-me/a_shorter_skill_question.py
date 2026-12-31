@@ -37,11 +37,11 @@ NEAR_MIN, TIMES, OTHERS, FEW = 2, 4, 48, 15
 
 
 def cut(messages):
-    """[the skills and the job, the page behind them, the day before "Now:", from "Now:" on], or None for a text that isn't built so."""
+    """[the skills and the job, the page behind them, the day before "Now:", from "Now:" on], or None for a text that isn't built so: as since 31 December, with the names on offer behind the moment."""
     system, moment = messages[0], messages[-1]
     head, line, tail = system.partition("\nMoments, and what was right:\n")
     before, now, after = ("\n" + moment).partition("\nNow:\n")
-    if not line or not now:
+    if not line or not now or "\nYou could use these now:\n" in after:
         return None
     examples, gap, page = tail.partition("\n\n")
     return [head + line + examples, page if gap else "", before[1:], "Now:\n" + after]
