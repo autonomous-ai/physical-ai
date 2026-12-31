@@ -596,6 +596,7 @@ impl Asks {
             taken_at_us,
             chosen: (self.breathes.as_ref()).map(|(_, chosen, _)| chosen.clone()),
             more_at_ms: self.more_at_ms,
+            hears: self.requests.hears(now_us).cloned(),
             under,
         };
         if self.said.as_ref().is_some_and(|(said, at)| {

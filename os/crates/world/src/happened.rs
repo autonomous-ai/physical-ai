@@ -570,7 +570,8 @@ impl List {
     }
 
     /// The ring showed `sign` until `until_us`. One that came of an ask is that ask's act, which has or gets its own entry:
-    /// how it looked goes there. What its voice and a hand on its head showed is told by themselves.
+    /// how it looked goes there. What its voice and a hand on its head showed is told by themselves, and that it heard
+    /// somebody by their line.
     pub(crate) fn signed(&mut self, sign: LightSign, until_us: u64) {
         let LightSign {
             what: Some(what),
@@ -581,7 +582,7 @@ impl List {
         else {
             return;
         };
-        if matches!(what, SignWhat::Speaks | SignWhat::Hand) {
+        if matches!(what, SignWhat::Speaks | SignWhat::Hand | SignWhat::Hears) {
             return;
         }
         let Some(ask) = of else {

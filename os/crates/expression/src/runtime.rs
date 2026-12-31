@@ -1100,6 +1100,9 @@ impl Service {
                 }
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
+            if let Some(ask) = (self.notice).hears(at_us, &self.clock, said.as_ref(), may.lift) {
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,
@@ -1115,7 +1118,6 @@ impl Service {
                     match why {
                         crate::notice::Why::Arrival => "an arrival",
                         crate::notice::Why::Look => "a look",
-                        crate::notice::Why::Heard => "a line heard",
                         crate::notice::Why::Called => "a call",
                         crate::notice::Why::Waits => "work that waits for them",
                     },

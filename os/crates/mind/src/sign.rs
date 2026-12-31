@@ -43,7 +43,8 @@ fn reason(what: SignWhat) -> Option<(&'static str, &'static str)> {
             "you get ready to be unplugged",
             "you got ready to be unplugged",
         ),
-        SignWhat::Called
+        SignWhat::Hears
+        | SignWhat::Called
         | SignWhat::Touched
         | SignWhat::Notice
         | SignWhat::Startled

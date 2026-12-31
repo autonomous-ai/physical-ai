@@ -347,6 +347,28 @@ fn a_light_asked_for_while_it_thinks_has_begun_under_the_point() {
     }
 }
 
+// The wire, as pai-act has it: a sign that it listens or thinks at conversation, and that it hears somebody as no act.
+fn passed_on(ask: ActRequest) -> LightRequest {
+    if ask.answers_a_call() {
+        let cause = ask.cause.clone();
+        return LightRequest { cause, ..sign(ask) };
+    }
+    assert_eq!(ask.cause.as_deref(), Some(ActRequest::HEARS));
+    let args = &ask.action.args;
+    let until_us = ask.at_us + args["lasts_ms"].as_u64().unwrap() * 1000;
+    let level = args["level"].as_u64().unwrap() as u8;
+    LightRequest {
+        id: None,
+        ..colour(
+            LightRequest::HEARS,
+            Priority::Idle,
+            &ask.action.what,
+            level,
+            until_us,
+        )
+    }
+}
+
 /// What the ring showed in a frame: when, the sign, each pixel's light.
 type Drawn = (u64, Option<SignWhat>, Vec<u32>);
 
@@ -355,10 +377,14 @@ const OVER: u64 = 6 * S;
 const JUDGED: u64 = OVER + 5 * S / 2;
 
 /// Somebody speaks from 2 s to [`OVER`] and nobody hears the lamp's name. From 4 s on their words sound as if they were for the
-/// lamp, and at [`JUDGED`] that is settled. If they were, it thinks for two seconds, and talks. From the turn and the verdict in
-/// the world's own picture to the pixels, with the programs' own code. Not in it: the bus between programs.
-fn a_line_that_seems_to_be_for_it(for_it: bool) -> Vec<Drawn> {
+/// lamp if it `seems` so, and at [`JUDGED`] that is settled; else it is settled at 4 s that they aren't. If they were for it, it
+/// thinks for two seconds, and talks. From the turn and the verdict in the world's own picture to the pixels, with the
+/// programs' own code. Not in it: the bus between programs.
+fn a_line_with_its_name_missed(seems: bool, for_it: bool) -> Vec<Drawn> {
     use pai_ring_loop::ring_face::{Face, Mood};
+    const MS: u64 = 1_000;
+    // A line begins with 60 ms of sure speech, in blocks of 20 ms.
+    const BEGINS: u64 = 2 * S + 80 * MS;
     let root = tempfile::Builder::new()
         .prefix("st")
         .tempdir_in("/tmp")
@@ -386,15 +412,15 @@ fn a_line_that_seems_to_be_for_it(for_it: bool) -> Vec<Drawn> {
     };
     let mut drawn = Vec::new();
     for at in (S..JUDGED + 4 * S).step_by(5_000) {
-        let speaks = (2 * S..OVER).contains(&at);
+        let speaks = (BEGINS..OVER).contains(&at);
         if at.is_multiple_of(20_000) {
             let mut signals = serde_json::json!({});
-            if at >= 2 * S {
+            if at >= BEGINS {
                 let state = if speaks { "speaking" } else { "ended" };
                 signals["turn"] =
                     serde_json::json!({"line": "l-1", "state": state, "since_us": at});
             }
-            let settled = at >= JUDGED;
+            let settled = !seems || at >= JUDGED;
             if at >= 4 * S {
                 let mut called = serde_json::json!({"open": for_it && settled});
                 if for_it && settled {
@@ -416,12 +442,14 @@ fn a_line_that_seems_to_be_for_it(for_it: bool) -> Vec<Drawn> {
             said.light = Some(own.clone());
             let thinks = for_it && (JUDGED..JUDGED + 2 * S).contains(&at);
             let point = notice.thinks(at, "boot", thinks, Some(&said), may);
+            let hears = notice.hears(at, "boot", Some(&said), may.lift);
             let room = Presence::default();
             let lift = notice.step(at, "boot", Some(&said), room, None, 0.5, may, Some(&own));
-            for ask in (point.into_iter().map(|(_, ask)| ask)).chain(lift.map(|(_, ask)| ask)) {
-                let cause = ask.cause.clone();
-                let ask = LightRequest { cause, ..sign(ask) };
-                request.publish_json(at, &ask).unwrap();
+            let asks = (point.map(|(_, ask)| ask).into_iter())
+                .chain(hears)
+                .chain(lift.map(|(_, ask)| ask));
+            for ask in asks {
+                request.publish_json(at, &passed_on(ask)).unwrap();
             }
             if speaks {
                 let level = VoiceLevel {
@@ -441,6 +469,7 @@ fn a_line_that_seems_to_be_for_it(for_it: bool) -> Vec<Drawn> {
         }
         face.pattern(ring.pattern());
         face.voice(ring.voice(at));
+        face.overhears(ring.hears(at));
         let talks = for_it && at >= JUDGED + 2 * S;
         let (mood, what) = if talks {
             (Mood::Speaking, Some(SignWhat::Speaks))
@@ -464,11 +493,22 @@ fn the_signs(drawn: &[Drawn]) -> Vec<Option<SignWhat>> {
 /// The states of a talk follow each other with none between them. From a moment into listening until it talks some of the ring
 /// is dim: it never lights up whole as they fall silent.
 #[test]
-fn it_listens_until_the_line_is_judged_then_thinks_and_talks() {
-    use SignWhat::{Called, Speaks, Thinks};
-    let drawn = a_line_that_seems_to_be_for_it(true);
-    let order = [None, Some(Called), Some(Thinks), Some(Speaks)];
+fn a_line_with_its_name_missed_is_heard_listened_to_until_judged_thought_of_and_answered() {
+    use SignWhat::{Called, Hears, Speaks, Thinks};
+    let drawn = a_line_with_its_name_missed(true, true);
+    let order = [None, Some(Hears), Some(Called), Some(Thinks), Some(Speaks)];
     assert_eq!(the_signs(&drawn), order);
+    let stands = &drawn.iter().rfind(|(at, ..)| *at < 2 * S).unwrap().2;
+    let foot = stands.len() / 2;
+    let seen = drawn
+        .iter()
+        .find(|(at, _, light)| *at >= 2 * S && light[foot] * 2 <= stands[foot])
+        .unwrap();
+    println!(
+        "the foot is at half {} ms after the first voice",
+        (seen.0 - 2 * S) / 1_000
+    );
+    assert!(seen.0 <= 2 * S + 300_000, "{}", seen.0);
     let first = |of| {
         drawn
             .iter()
@@ -496,8 +536,31 @@ fn it_listens_until_the_line_is_judged_then_thinks_and_talks() {
 /// It wasn't for the lamp after all: the sign ends within a second of the verdict, and it never thinks.
 #[test]
 fn a_line_that_was_for_somebody_else_is_listened_to_no_longer_than_its_verdict() {
-    let drawn = a_line_that_seems_to_be_for_it(false);
-    assert_eq!(the_signs(&drawn), [None, Some(SignWhat::Called), None]);
+    let drawn = a_line_with_its_name_missed(true, false);
+    assert_eq!(
+        the_signs(&drawn),
+        [None, Some(SignWhat::Hears), Some(SignWhat::Called), None]
+    );
     let last = drawn.iter().rfind(|(_, what, _)| what.is_some()).unwrap().0;
     assert!((JUDGED - 25_000..=JUDGED + S).contains(&last), "{last}");
+}
+
+#[test]
+fn a_line_for_somebody_else_is_heard_and_never_listened_to() {
+    let drawn = a_line_with_its_name_missed(false, false);
+    assert_eq!(the_signs(&drawn), [None, Some(SignWhat::Hears), None]);
+    // It is the light again, and nothing marks where the sign ends.
+    let sum = |light: &[u32]| light.iter().sum::<u32>();
+    let drawn = &drawn[(S / 2 / 25_000) as usize..];
+    let most = drawn.iter().map(|(.., light)| sum(light)).max().unwrap();
+    for two in drawn.windows(2) {
+        let (was, is) = (sum(&two[0].2), sum(&two[1].2));
+        assert!(
+            was.abs_diff(is) * 20 <= most,
+            "{} to {} at {}",
+            was,
+            is,
+            two[1].0
+        );
+    }
 }
