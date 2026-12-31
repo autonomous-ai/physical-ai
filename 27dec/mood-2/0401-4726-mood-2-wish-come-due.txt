@@ -1,0 +1,12 @@
+533 whole thoughts in its own time whose text we know: 512 in the room, 21 nobody. Pairs ten minutes apart, taken: 40.
+
+40 moments in its own time, in 21 it says what for. Of these ten minutes later: 20 in the room, 1 nobody.
+What they are about, by words: a thing, or nothing of these 10, a person 4, hearing 3, the air and the light 3, itself 1.
+
+| | does something | talks | whole | an hour, at one look in ten minutes | what |
+|---|---:|---:|---:|---:|---|
+| asked | 5 of 21 | 0 | 20 | 1.4 | act 3, look 2, light 2 |
+| again | 4 of 21 | 2 | 21 | 1.1 | light 3, act 3, note 2, talk 2 |
+| due | 3 of 21 | 1 | 21 | 0.9 | act 3, note 2, talk 1, web_search 1 |
+
+**MISSED**
