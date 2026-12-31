@@ -1769,6 +1769,10 @@ pub fn serve(
                     if says.name && !slept {
                         ear.slept_us = Some(message.header.at_us);
                     }
+                    // Muted while asleep: the senses were shut already, so nothing below runs again.
+                    if slept && !says.name {
+                        ear.untaken.shut();
+                    }
                     slept = says.name;
                 }
             }
