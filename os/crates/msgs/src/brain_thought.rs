@@ -510,9 +510,11 @@ pub struct MindWithheld {
 pub struct NearBy {
     /// When the picture was taken that shows it so, on the host's monotonic clock.
     pub at_us: u64,
-    /// When the last one was that the model said it of: since then the place has shown nothing else, and it was asked of none.
-    pub asked_us: u64,
     pub somebody: bool,
+    /// When the newest picture was taken of which the model itself said so, where `at_us` is that of a later one that shows nothing else and
+    /// wasn't asked of. Absent: `at_us`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_us: Option<u64>,
 }
 
 /// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, what
@@ -652,12 +654,11 @@ impl MindState {
         if (self.withheld).is_some_and(|told| told.at_us == 0 || told.at_us > self.at_us) {
             return invalid("withheld is at 0 or after at_us".into());
         }
-        if let Some(near) = self.near
-            && (near.asked_us == 0 || near.asked_us > near.at_us || near.at_us > self.at_us)
-        {
-            return invalid(
-                "near was asked at 0 or after its at_us, or that is after at_us".into(),
-            );
+        if (self.near).is_some_and(|near| {
+            let asked_us = near.asked_us.unwrap_or(near.at_us);
+            asked_us == 0 || asked_us > near.at_us || near.at_us > self.at_us
+        }) {
+            return invalid("near is at 0, asked after its picture or after at_us".into());
         }
         let Some(attends) = &self.attends else {
             return Ok(());
