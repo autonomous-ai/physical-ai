@@ -2765,10 +2765,7 @@ mod tests {
     /// A list given late makes the same opening as one given at start, the day's parts kept.
     #[test]
     fn a_skills_list_given_late_closes_the_opening_as_one_given_at_start() {
-        let opening = format!(
-            "character\nmanners\n{}\nseeing: ...",
-            pai_thought::day::record_starts()
-        );
+        let opening = "character\nmanners\nrecord\nseeing: ...".to_owned();
         let skills = "- find: Find a thing.";
         let day = Some("the person's page");
         let at_start = pai_thought::day::with_day(&with_skills(&opening, Some(skills)), day);
@@ -2777,7 +2774,7 @@ mod tests {
         assert!(!without.contains(skills));
         let late = pai_thought::day::with_day(&with_skills(&opening, Some(skills)), day);
         assert_eq!(late, at_start);
-        assert!(late.ends_with(skills));
+        assert!(late.ends_with(&format!("{skills}\n\nthe person's page")));
         assert_eq!(with_skills(&opening, None), opening);
     }
 

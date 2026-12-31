@@ -67,7 +67,9 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
 to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and the newest earlier page (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
-what was asked and the newest earlier page just before the record. The page names its actual
+what was asked and the newest earlier page at its end, behind the record, the skills and the acts
+(`with_day`): all in front of them other lamps are told alike, so a model's service that keeps a
+beginning keeps that one once for all of them. The page names its actual
 weekday and date. Its age counts local calendar days, even across days with no pages. If the
 clock is unset or the date is no longer earlier, only the date is given. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which

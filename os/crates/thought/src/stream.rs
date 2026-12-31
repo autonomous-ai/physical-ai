@@ -109,8 +109,8 @@ pub const PICTURES_PAUSE: Duration = Duration::from_secs(600);
 /// (`os/deploy/robots/lamp/thought/`), in their order: who it is, its days in steps, its
 /// manners, then the record it answers with, a blank line between them but for the first two,
 /// which are one part. Who it is, `character.md`, is `pai-mind`'s too, so the lamp's thoughts and
-/// its words come from one character. The day's parts (the person, yesterday's page and
-/// the skills) go between the manners and the record once their pieces give them.
+/// its words come from one character. What this lamp alone is told (what they asked of it,
+/// yesterday's page) goes behind all of it, the skills and the acts too ([`crate::day::with_day`]).
 pub const DEFAULT_OPENING: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/character.md"),
     include_str!("../../../deploy/robots/lamp/thought/steps.md"),
