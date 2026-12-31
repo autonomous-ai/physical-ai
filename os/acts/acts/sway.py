@@ -44,7 +44,7 @@ async def sway(robot, size=1.0, speed=1.0):
     await Flow(
         body=[*[(end * n / steps, shape(end * n / steps)) for n in range(1, steps)], (end, {})],
         light=[(0, glow("warm", 0.4)), (0.02, lambda now, pixel: swell(now + 0.02)(now, pixel), 0.7), (8.2, glow("warm", 0.4), 1.0)],
-        beat=random.uniform(0.98, 1.02) / speed,
+        beat=random.uniform(0.98, 1.02) / max(speed, 0.73),  # no slower: one move is at most 13 s on the lamp
         size=size,
         follow=0.0,
     ).play(robot, face="smile")

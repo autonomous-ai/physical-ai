@@ -37,7 +37,7 @@ async def droop(robot, size=1.0, speed=1.0):
             (3.3, fill(blue, 2.6, level=0.8, back=0.12, down=True), 0.1),
             (7.5, glow("warm", 0.4), 1.6),
         ],
-        beat=random.uniform(0.97, 1.01) / speed,
+        beat=random.uniform(0.97, 1.01) / max(speed, 0.72),  # no slower: one move is at most 13 s on the lamp
         size=size,
         follow=0.2,
     ).play(robot, "blue", face="heavy")
