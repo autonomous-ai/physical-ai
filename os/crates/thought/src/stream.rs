@@ -49,6 +49,7 @@ use pai_world_text::facts::{
     Fact, Say, World, as_they_sit, of_the_desk, requested_when, stop_of, write,
 };
 pub use pai_world_text::facts::{Owed, OwedFrom, SAID_CHARS, Talk, picture};
+use pai_world_text::text::{Piece, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -66,6 +67,11 @@ pub const STEP_WITHIN: Duration = Duration::from_secs(10);
 pub const WRITES_MOST: u32 = 1_000;
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
+/// Whose own words they are, in a question's record ([`Text`]).
+const OWN: &str = "pai-thought";
+/// The same of what it keeps itself of the day: what it was told, by whichever way, and what it did.
+const OWN_LIST: &str = "pai-thought, its own list";
+
 /// The history's size, in characters, past which the older exchanges are summarised.
 pub const LONG_CHARS: usize = 24_000;
 /// The newest exchanges kept as they are when the older ones are summarised.
@@ -4569,7 +4575,7 @@ impl Stream {
     }
 
     /// How the world stands, as a thought is told it: what's its own to say goes in between.
-    fn world_told(&self, cause: Cause, view: &View, now_us: u64) -> String {
+    fn world_told(&self, cause: Cause, view: &View, now_us: u64) -> Text {
         let cause = format!("A new moment ({}).\n", cause_name(cause));
         let weighed = if !self.is_asked(view, now_us) {
             crate::weigh::WEIGHED
@@ -4580,6 +4586,7 @@ impl Stream {
         };
         let owes = view.all_it_owes();
         write(
+            OWN,
             &[
                 Say::Own(&cause),
                 Say::Is(Fact::Time),
@@ -4590,7 +4597,7 @@ impl Stream {
                 Say::Own(&self.whose_time(view, now_us)),
                 Say::Own(weighed),
                 Say::Is(Fact::Hand),
-                Say::Own(&self.under_way(view, now_us)),
+                Say::From("tasks/progress", &self.under_way(view, now_us)),
                 Say::Is(Fact::InNeed),
                 Say::Is(Fact::Talk),
                 Say::Is(Fact::Owes),
@@ -4604,11 +4611,12 @@ impl Stream {
     }
 
     /// The whole moment the model is told.
-    fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> String {
+    fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> Text {
         let mut text = self.world_told(cause, view, now_us);
         text.push_str(&self.waits_for.words(&self.come(view), now_us));
         if !self.events.is_empty() {
-            text.push_str("Events since the last moment:\n");
+            text.now_from("world/event")
+                .push_str("Events since the last moment:\n");
             // Every one that waits: of what was gathered none may be missing (the product owner on #13331, 31 December: "make sure we don't lose any information").
             for (at_us, what) in &self.events {
                 let when = ago(now_us.saturating_sub(*at_us));
@@ -4616,14 +4624,17 @@ impl Stream {
             }
         }
         if !self.lines.is_empty() {
-            text.push_str("Heard since the last moment:\n");
+            text.now_from("hearing/line")
+                .push_str("Heard since the last moment:\n");
             text.push_str(&told_lines(&self.lines_told(), now_us));
         }
         let again = self.again_told();
         if !again.is_empty() {
-            text.push_str("A line you were told before, now read a second time and better:\n");
+            text.now_from("hearing/line")
+                .push_str("A line you were told before, now read a second time and better:\n");
             text.push_str(&told(&again, now_us));
         }
+        text.now_from(OWN);
         if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
             // The pictures go with this moment, after its words (`Conversation::ask_seeing`), and
             // with no other. Beside them, what the stream last said it saw: what is new in front
@@ -4745,11 +4756,12 @@ impl Stream {
             && let Some(words) = self.words_us
             && now_us.saturating_sub(words) >= QUIET_TOLD_AFTER.as_micros() as u64
         {
-            text.push_str(&format!(
+            text.now_from("hearing/line").push_str(&format!(
                 "Nothing has been said for {}.\n",
                 for_how_long(now_us.saturating_sub(words))
             ));
         }
+        text.now_from(OWN);
         // Whose the rest of a cut answer is. It can end, so it is told here and in no step before.
         if (view.keeps.iter()).any(|decision| self.was_cut(decision)) {
             text.push_str(KEEPS_THE_REST);
@@ -4768,7 +4780,7 @@ impl Stream {
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
             let own = self.spoke_own || self.unanswered_call == Some(said);
-            text.push_str(&match (own, last) {
+            text.now_from("voice/said").push_str(&match (own, last) {
                 (true, true) => format!("You spoke last, {when}, and nobody has answered yet.\n"),
                 (true, false) => format!(
                     "You spoke {when}, and nobody has answered yet: what you heard since wasn't said to you.\n"
@@ -4779,6 +4791,7 @@ impl Stream {
                 (false, false) => String::new(),
             });
         }
+        text.now_from(OWN);
         if !self.notes.is_empty() {
             // Asked: its page is memory's, and nothing here knows yet that it has them.
             let old = (self.notes.front())
@@ -4802,6 +4815,7 @@ impl Stream {
                 text.push_str(&format!("  - {kept}\n"));
             }
         }
+        text.now_from(OWN_LIST);
         if !happened.is_empty() {
             text.push_str(match since {
                 Some(_) => "What has happened since, oldest first:\n",
@@ -4812,6 +4826,7 @@ impl Stream {
             let when = ago(now_us.saturating_sub(at_us));
             text.push_str(&format!("  - {when}, {what}\n"));
         }
+        text.now_from(OWN);
         if let Some(kept) = &self.to_say {
             text.push_str(&format!(
                 "You keep this to say when they turn to you: \"{}\".\n",
@@ -4831,11 +4846,10 @@ impl Stream {
             ));
         }
         if !view.asked.is_empty() {
-            text.push_str(&format!(
-                "{} {}\n",
-                view.asked.join("\n"),
-                crate::day::GO_BY_IT
-            ));
+            text.now_from("memory/page")
+                .push_str(&view.asked.join("\n"));
+            text.now_from(OWN)
+                .push_str(&format!(" {}\n", crate::day::GO_BY_IT));
         }
         text
     }
@@ -5327,7 +5341,7 @@ impl Stream {
 
     /// The facts at the instant we ask. Only the comparison in `changed`
     /// uses whole minutes. The room description is the step's filtered text.
-    fn facts(&self, view: &View, now_us: u64, asked: &[String]) -> String {
+    fn facts(&self, view: &View, now_us: u64, asked: &[String]) -> Text {
         let looks = view.now.eyes_shut.is_none();
         let picture = match looks && !view.picture.is_empty() {
             true => Say::Is(Fact::Picture),
@@ -5341,6 +5355,7 @@ impl Stream {
             )
         });
         write(
+            OWN,
             &[
                 Say::Is(Fact::Routines),
                 Say::Is(Fact::Who),
@@ -5352,7 +5367,7 @@ impl Stream {
                 Say::Is(Fact::Now),
                 Say::Is(Fact::Desk),
                 Say::Is(Fact::Sits),
-                Say::Own(&self.under_way(view, now_us)),
+                Say::From("tasks/progress", &self.under_way(view, now_us)),
                 Say::Is(Fact::InNeed),
                 Say::Is(Fact::Talk),
                 Say::Is(Fact::Owes),
@@ -5748,7 +5763,7 @@ impl Stream {
         cause: &'static str,
         view: &View,
         now_us: u64,
-        ask: &Ask,
+        (ask, from): (&Ask, &[Piece]),
     ) -> Option<About> {
         self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(id);
@@ -5764,6 +5779,7 @@ impl Stream {
                 pictures: Vec::new(),
                 model,
                 world: &view.world,
+                from,
             };
             crate::day_rows::given(&about, now_us, &given, ask);
             about
@@ -5842,7 +5858,7 @@ impl Stream {
         let from_us = (self.once_asked_us.replace(now_us)).or(self.conversation.until_us());
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
-            about: self.given(&self.once_id(n), "once", view, now_us, &ask),
+            about: self.given(&self.once_id(n), "once", view, now_us, (&ask, &[])),
             call: Call::start(&self.model, ask, STEP_WITHIN),
             n,
             began: Instant::now(),
@@ -6024,7 +6040,7 @@ impl Stream {
         if offered.is_empty() {
             return;
         }
-        let mut text = String::new();
+        let mut text = Text::new(OWN_LIST);
         if let Some(page) = &self.conversation.summary {
             text.push_str(&format!("{}\n\n", page.told()));
         }
@@ -6036,11 +6052,13 @@ impl Stream {
                 day.join("\n")
             ));
         }
-        text.push_str("Now:\n");
+        text.now_from(OWN).push_str("Now:\n");
         if !view.time.is_empty() {
-            text.push_str(&format!("It is {}.\n", view.time));
+            text.now_from("the clock")
+                .push_str(&format!("It is {}.\n", view.time));
         }
-        text.push_str(&self.facts(view, now_us, &view.asked));
+        text.append(&self.facts(view, now_us, &view.asked));
+        text.now_from(OWN_LIST);
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
         self.fitted = (Some((moment.clone(), news)), self.fitted.1 + 1);
@@ -6110,17 +6128,18 @@ impl Stream {
         let public = seen.occasion(&facts);
         let n = self.fitted.1;
         let asked_about = kinds_of(&offered);
+        let (words, from) = text.into_parts();
         let (fitting, ask) = crate::fits::Fitting::ask(
             &self.picks,
             &told,
             page,
-            text,
+            words,
             public,
             n,
             offered.into_iter().map(|skill| skill.name).collect(),
         );
         let forgot_us = view.forgot_us();
-        let about = self.given(&self.fit_id(n), "skills", view, now_us, &ask);
+        let about = self.given(&self.fit_id(n), "skills", view, now_us, (&ask, &from));
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
         let events = events
             .map(|past| past.at_us)
@@ -6415,7 +6434,9 @@ impl Stream {
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let mut moment = self.moment(cause, view, now_us, shown);
         let seen = crate::handover::Seen::at(view);
-        seen.instruction(&mut moment);
+        let mut how = String::new();
+        seen.instruction(&mut how);
+        moment.push_str(&how);
         let rang_us = self.unanswered(view, now_us);
         if let Some(at) = rang_us
             && let Some((_, when)) = &view.rang
@@ -6447,6 +6468,7 @@ impl Stream {
             .conversation
             .ask_seeing(&self.history(), &moment, &images);
         ask.what = "a thought";
+        let (_, from) = moment.into_parts();
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
             .filter(|frame| seeing && frame.at_us > 0)
@@ -6484,6 +6506,7 @@ impl Stream {
                     .collect(),
                 model,
                 world: &view.world,
+                from: &from,
             };
             crate::day_rows::given(&about, now_us, &given, &ask);
             about
@@ -7829,6 +7852,7 @@ impl Stream {
             pictures,
             model,
             world: &Value::Null,
+            from: &[],
         };
         crate::day_rows::given(&about, now_us, &given, ask);
         Some(about)
@@ -7854,6 +7878,7 @@ impl Stream {
             pictures: vec![at_us],
             model,
             world: &Value::Null,
+            from: &[],
         };
         crate::day_rows::given(&about, now_us, &given, ask);
         Some(about)
@@ -8780,7 +8805,7 @@ impl<'a> ForMe<'a> {
 }
 
 #[cfg(test)]
-mod as_before;
+mod tests;
 
 #[cfg(test)]
 mod stream_state {

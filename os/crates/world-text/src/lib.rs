@@ -5,6 +5,7 @@
 pub mod facts;
 pub mod now;
 pub mod sign;
+pub mod text;
 
 use pai_msgs::status::ago;
 use serde_json::Value;
