@@ -32,7 +32,7 @@ pub const MEETING: Fact<SetupMeeting> = Fact {
 pub const AIR: Fact<AirState> = Fact {
     name: "the air",
     source: |bus| good(bus, AirState::TOPIC),
-    world: |world| Some(now(world)?.air.as_ref()?.it.clone()),
+    world: |world| Some(now(world)?.air.as_ref()?.it),
 };
 
 /// Whether it is muted, and by whom. Of a gate that is silent neither knows it.
