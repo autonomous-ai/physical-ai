@@ -2080,7 +2080,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         over: decision.over,
         about: decision.about.as_ref().map(|about| about.ask.clone()),
         taken_up: decision.about.as_ref().and_then(|about| about.taken_up),
-        tells: Vec::new(),
+        tells: decision.tells.clone(),
     })
 }
 

@@ -190,6 +190,11 @@ no stop: the person may want the rest.
   didn't catch is the model's to say. With no words that they heard to the end, that were said to them, and that may be told
   again, it is told `nothing_to_repeat`; a care turn has no such function. Each line has its own last words, and a forget takes them.
   Words from a picture stay words from that picture. It is an answer and no deed: the next lines are told of no call.
+- **What the lamp would like to tell them itself** (`src/its_wish.rs`, [0.612](contract/0.612.md)): a skill that the thinking picked and
+  that found no room, as others were talking, waits in `signals.mind.waits`. The talk is told of it behind what it is aware of, with
+  what the lamp does there by itself; one for somebody is told to them alone, and none beside words said in need or to a question that
+  waits for its answer. `[told stuffy-air]`, taught in that note alone, stands before the words that tell them of it. Once those were said to
+  their end, `mind/decision` names the skill in `tells`, and the thinking lets the wish go. Cut short, it waits on.
 - **A dance goes on by a mark.** With no words cut, the next lines are told of the act the "wait" ended: the one whose end
   names the gate's ask in `by_ask` (`happened` in `world/state`). `[go_on]`, taught in that note alone, asks that act again, from its start.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
