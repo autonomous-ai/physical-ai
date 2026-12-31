@@ -491,15 +491,16 @@ impl Server {
     }
 
     /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
-    /// the bus at `root`, on the host's clock as every ask of a page is. It ends with the server.
-    pub fn telling_pages(&self, root: &Path, log: fn(&str)) -> io::Result<()> {
+    /// the bus at `root`, on `clock`, as the forgets are told: whoever holds a mark against the forget it is of has one time for both. It ends with the
+    /// server.
+    pub fn telling_pages(
+        &self,
+        root: &Path,
+        clock: &crate::ahead::Clock,
+        log: fn(&str),
+    ) -> io::Result<()> {
         if let Some(pages) = &self.pages {
-            crate::pages::tell(
-                &pai_bus::Bus::new(root)?,
-                Arc::clone(pages),
-                Arc::clone(&self.stop),
-                log,
-            )?;
+            crate::pages::tell(clock, root, Arc::clone(pages), Arc::clone(&self.stop), log)?;
         }
         Ok(())
     }

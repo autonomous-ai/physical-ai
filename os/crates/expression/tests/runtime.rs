@@ -77,6 +77,7 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
         unwatched: false,
         heard_us: None,
         felt_us: None,
+        looked_us: None,
         unseen_since_us: None,
         last_sign_us: None,
         last_heard_us: None,

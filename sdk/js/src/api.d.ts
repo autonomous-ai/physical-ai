@@ -1136,7 +1136,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; over?: AnswerOver | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; over?: AnswerOver | null; tells?: Array<string> };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
@@ -1633,7 +1633,7 @@ export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_r
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign" | "put_right" | "turned" | "anew";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign" | "put_right" | "turned" | "anew" | "found";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

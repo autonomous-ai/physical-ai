@@ -9,7 +9,8 @@
 //! with `{"ahead": LINE}` gives what was kept for that line, privately, as
 //! any recall: to pai-mind and pai-thought alone.
 //!
-//! - **A line opens** on `hearing/line`, a line id not seen before.
+//! - **A line opens** on `hearing/line`, a line id not seen before. For one build `world/state`'s steps are
+//!   read beside it, and the journal says whether both tell the same.
 //! - **Who says it:** only a person the line is placed on: `hearing/line`'s
 //!   `who`, which the voice gives only for the one seen saying it (the
 //!   contract). That slot must be the one person in view and known in the
@@ -38,7 +39,7 @@
 //! - **Kept** until the next line opens or [`KEPT_FOR_US`] pass; a forget
 //!   drops it at once.
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
-use pai_msgs::{HearingLine, PersonSlot};
+use pai_msgs::{HearingLine, PersonSlot, WorldState, WorldSteps};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Write};
@@ -372,6 +373,110 @@ impl Lines {
     }
 }
 
+/// Of all that `world/state` says, the lines alone.
+#[derive(Deserialize)]
+struct View {
+    signals: Option<Signals>,
+}
+
+#[derive(Deserialize)]
+struct Signals {
+    #[serde(default)]
+    steps: WorldSteps,
+}
+
+/// The same lines out of `world/state` (`signals.steps.lines`), which has each step of them in order.
+struct FromWorld {
+    world: Subscriber,
+    /// The newest step taken. What was said before this began is nobody's opening.
+    taken: u64,
+    began_us: u64,
+}
+
+impl FromWorld {
+    fn on(bus: &Bus, began_us: u64) -> io::Result<Self> {
+        Ok(Self {
+            world: bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?,
+            taken: 0,
+            began_us,
+        })
+    }
+
+    /// What was told of since the last look, the oldest first, each with how long the world took to tell it, by the two's own times: this loop reads
+    /// nothing while memory is asked of somebody, for up to [`PATIENCE`].
+    fn since(&mut self) -> Vec<(HearingLine, u64)> {
+        let mut new = Vec::new();
+        while let Ok(Some(message)) = self.world.recv(Duration::ZERO) {
+            let told_us = message.header.at_us;
+            let signals = message.parse::<View>().ok().and_then(|view| view.signals);
+            for step in signals.into_iter().flat_map(|signals| signals.steps.lines) {
+                if step.n > self.taken && step.at_us > self.began_us {
+                    new.push((step.it, told_us.saturating_sub(step.at_us)));
+                }
+                self.taken = self.taken.max(step.n);
+            }
+        }
+        new
+    }
+}
+
+/// Whether the world tells of each line that opens as its own topic does: for one build both are read, and the topic still decides.
+#[derive(Debug, Default)]
+struct Beside {
+    /// The ones only one of them has told of yet: whether that is the world, and when it was read.
+    waits: Vec<(String, bool, u64)>,
+    same: u64,
+    alone: u64,
+    /// How far the world was behind at the most.
+    behind_us: u64,
+}
+
+impl Beside {
+    /// `line` opened, by the world, `behind_us` its source, or by its own topic. What the journal is to say of it.
+    fn opened(&mut self, line: &str, behind_us: Option<u64>, now_us: u64) -> Option<String> {
+        let by_world = behind_us.is_some();
+        self.behind_us = self.behind_us.max(behind_us.unwrap_or(0));
+        let other = (self.waits.iter()).position(|(id, world, _)| id == line && *world != by_world);
+        let Some(at) = other else {
+            self.waits.push((line.to_owned(), by_world, now_us));
+            return None;
+        };
+        self.waits.remove(at);
+        self.same += 1;
+        // Said oftener at first and ever more seldom.
+        self.same.is_power_of_two().then(|| self.so_far())
+    }
+
+    /// Those that the other one never told of, for as long as a `world/state` is good.
+    fn left(&mut self, now_us: u64) -> Option<String> {
+        let lasts_us = u64::try_from(WorldState::LASTS.as_micros()).unwrap_or(u64::MAX);
+        let before = self.alone;
+        let mut by_world = 0;
+        self.waits.retain(|(_, world, read_us)| {
+            let stays = now_us.saturating_sub(*read_us) <= lasts_us;
+            self.alone += u64::from(!stays);
+            by_world += u64::from(!stays && *world);
+            stays
+        });
+        let new = self.alone - before;
+        (new > 0).then(|| {
+            format!(
+                "{} ({new} just now, {by_world} of them by the world alone)",
+                self.so_far()
+            )
+        })
+    }
+
+    fn so_far(&self) -> String {
+        format!(
+            "world/state beside the source: a line opens: {} the same by both, {} by one alone, the world at most {} ms behind",
+            self.same,
+            self.alone,
+            self.behind_us / 1_000
+        )
+    }
+}
+
 /// Whether the world view `state` shows `slot` as the one person in view,
 /// and known.
 pub fn alone_and_known(state: &Value, slot: PersonSlot) -> bool {
@@ -421,6 +526,7 @@ pub fn watch(
     let world = bus.clone();
     let eyes = root.to_owned();
     let heard = bus.subscribe_typed(HearingLine::TOPIC, NAME, HearingLine::TYPE)?;
+    let by_world = FromWorld::on(&bus, clock.now_us())?;
     let mut out = bus.publisher_declared(TOPIC, &MemoryAhead::declaration(), NAME)?;
     if matches!(clock, Clock::Scene(_)) {
         // Its stamps are that clock's, so a reader on it judges them by it.
@@ -447,7 +553,7 @@ pub fn watch(
                 None => line,
             };
             run(
-                heard,
+                (heard, by_world),
                 out,
                 &socket,
                 &kept,
@@ -470,7 +576,7 @@ struct Ask<'a> {
 }
 
 fn run(
-    mut heard: Subscriber,
+    (mut heard, mut by_world): (Subscriber, FromWorld),
     mut out: Publisher,
     socket: &Path,
     kept: &Shared,
@@ -478,20 +584,37 @@ fn run(
     clock: &Clock,
     ask: Ask<'_>,
 ) {
-    let mut lines = Lines::default();
+    let (mut lines, mut of_world) = (Lines::default(), Lines::default());
+    let mut beside = Beside::default();
+    let tells = |line: Option<String>| {
+        if let Some(line) = line {
+            eprintln!("pai-memory: {line}");
+        }
+    };
     let mut said: Option<(MemoryAhead, u64)> = None;
     while !stop.load(Ordering::Relaxed) {
         let mut opened = None;
         let mut any = false;
         while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
             any = true;
-            if let Ok(newest) = message.parse::<HearingLine>()
-                && let Some(change) = lines.heard(&(ask.seen)(newest))
-            {
-                opened = Some(change);
+            if let Ok(newest) = message.parse::<HearingLine>() {
+                let is_new = lines.last.as_deref() != Some(newest.line.as_str());
+                if let Some(change) = lines.heard(&(ask.seen)(newest)) {
+                    if is_new {
+                        tells(beside.opened(&change.0, None, clock.now_us()));
+                    }
+                    opened = Some(change);
+                }
             }
         }
         let now = clock.now_us();
+        for (line, behind_us) in by_world.since() {
+            let is_new = of_world.last.as_deref() != Some(line.line.as_str());
+            if let Some((line, _)) = of_world.heard(&line).filter(|_| is_new) {
+                tells(beside.opened(&line, Some(behind_us), now));
+            }
+        }
+        tells(beside.left(now));
         if let Some((line, slot)) = opened {
             let placed = slot.and_then(|slot| (ask.speaker)(slot).map(|who| (slot, who)));
             let who = kept.lock().ok().and_then(|mut kept| {

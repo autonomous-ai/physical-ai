@@ -80,6 +80,8 @@ pub(crate) struct First {
     pub kept: Vec<(u64, String)>,
     /// Each wish it tells, in its order.
     pub wishes: Vec<crate::remembered::Wish>,
+    /// What it tells the lamp would like to say itself, by its skill's name ([`crate::its_wish`]).
+    pub waits_told: Vec<String>,
     pub before: Vec<pai_msgs::TaskExchange>,
     /// What it tells that no record may have.
     pub unwritten: String,
@@ -1264,6 +1266,12 @@ impl Mind {
         let last = spoke.then(|| self.last_words(&own, &now, world));
         (self.held).may_say_again(&line.line, last.flatten(), now_us);
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        // To somebody in need, or into a question that waits for its answer, it has no wish of its own.
+        let waits = match spoke {
+            true => crate::its_wish::waiting(world, person.as_deref()),
+            false => Vec::new(),
+        };
+        system.push_str(&crate::its_wish::note(&waits, &read.by_itself, now_us));
         parts.to("aware", system.len());
         let who = who_note(&line.line, line.face.as_deref(), line.why, world);
         system.push_str(&crate::who_named(who, read.remembered.person.as_ref()));
@@ -1453,6 +1461,7 @@ impl Mind {
             work_read,
             places: read.places,
             wishes: read.remembered.takes_back(person.as_deref()),
+            waits_told: waits.into_iter().map(|wish| wish.skill).collect(),
             person,
             several,
             forgot_us: read.forgot_us,

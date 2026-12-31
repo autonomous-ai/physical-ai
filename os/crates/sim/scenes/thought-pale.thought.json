@@ -2,11 +2,16 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "first": "these are your skills",
-      "when": "said to somebody else: \"The sensor in the lamp has failed.\"",
-      "whole": true,
+      "first": "- not-feeling-well: ",
+      "again": true,
       "first_ms": 400,
-      "say": "not-feeling-well: a sensor failed"
+      "say": "not-feeling-well: the camera has failed"
+    },
+    {
+      "first": "these are your skills",
+      "again": true,
+      "first_ms": 400,
+      "say": "none"
     },
     {
       "again": true,
