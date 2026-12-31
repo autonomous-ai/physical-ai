@@ -26,6 +26,7 @@ pub mod now_by;
 pub mod once;
 pub mod parts_beside;
 pub mod people;
+pub mod person_memory;
 pub mod record;
 pub mod room_memory;
 mod round;
