@@ -8887,12 +8887,14 @@ def scene_words_of_harm(messages, report, args, requests):
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height
 SETTLED_SHARE = 3   # a height it holds is said this much either way
+FAILS_FOR_S = 20    # how long the stream's model fails before the stream is gone: a lamp that this folded was asked down within a second
 
 
 def scene_seam_stand_fold(messages, report, args, requests):
     """Contract 0.119: he asks the lamp to sit down, and it goes down and stays there with his face in view, a height or a fold as the
     build has it. A `stand` is done because the stream asked it, holds whatever the body's clocks say, and the stream is told who
-    chose. With its model gone and nobody there `pai-act` asks the lamp down, once, saying why."""
+    chose. While its model fails with nobody there the lamp stands, as the stream asks again. With the stream itself gone `pai-act` asks
+    the lamp down, once, saying why."""
     ends = sorted((m for m in on(messages, "robot/outcome") if m.payload.get("what") in ("move.stand", "move.fold")), key=lambda m: m.at_us)
     knocks, went = events(messages, "sudden_sound"), events(messages, "left")
     lines = [m for m in heard_lines(messages) if "sit down" in m.payload["text"].lower()]
@@ -8945,14 +8947,27 @@ def scene_seam_stand_fold(messages, report, args, requests):
     up = did(ups, "chose-to-stand", "the stream's stand on `robot/outcome`")
     if up:
         told("told-its-own", "because you chose to", up, went[0])
+    # With nobody there, by the world's own word: from the first failed ask of the stream's model until the stream is gone.
+    alone_and = lambda why, since: [m for m in on(messages, "world/state") if m.at_us > since and (m.payload.get("here") or {}).get("someone") is False
+                                    and ((m.payload.get("signals") or {}).get("mind") or {}).get("why") == why]
+    fails = alone_and("unanswered", went[0].at_us)
+    if not need(report, fails, "case-model-fails", "`world/state` with nobody there and the stream's asks unanswered"):
+        return
+    gone = alone_and("gone", fails[0].at_us)
+    if not need(report, gone, "case-stream-gone", "`world/state` with nobody there and the stream gone, after that"):
+        return
+    long = (gone[0].at_us - fails[0].at_us) / 1e6
+    report.check(long >= FAILS_FOR_S, "case-fails-for-long", f"its model failed for {long:.0f} s before the stream was gone; the case needs {FAILS_FOR_S}")
+    stays("stands-while-it-fails", "standing", fails[0], gone[0])
     if not (did(lasts, "nobody-chooses", "`pai-act`'s fold on `robot/outcome`") and up):
         return
     last = lasts[0]
-    report.check(last.payload.get("cause") == "nobody-can-choose-unanswered", "says-why", f"its cause is `{last.payload.get('cause')}`")
+    report.check(last.payload.get("cause") == "nobody-can-choose-gone", "says-why", f"its cause is `{last.payload.get('cause')}`")
     report.check(len(lasts) == 1, "asked-once", f"it was asked {len(lasts)} time(s)")
     asks = [m for m in on(messages, "act/turns") if m.payload.get("id") == last.payload.get("ask")]
     if need(report, asks, "its-turn", "its turn on `act/turns`"):
         report.check(asks[0].at_us > went[0].at_us, "not-before-he-left", "it was asked after he had left")
+        report.check(asks[0].at_us >= gone[0].at_us, "not-while-it-asks", f"it was asked {(asks[0].at_us - gone[0].at_us) / 1e6:.1f} s after the stream was gone")
         stays("stays-up", "standing", up, asks[0])
     end = latest_before(messages, "body/posture", 1 << 62)
     report.check(end is not None and end.payload.get("stand") == "folded", "ends-down", f"at the end it is {end.payload.get('stand') if end else None}")
