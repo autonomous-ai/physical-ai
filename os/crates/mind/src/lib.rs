@@ -1287,9 +1287,9 @@ pub struct Mind {
     /// Of those, the ones whose words memory keeps with the answer that takes them along, or as they are let go of
     /// ([`Mind::owes_its_row`]). The newest [`LINES_KEPT`].
     unkept: std::sync::Mutex<std::collections::VecDeque<String>>,
-    /// The lines let go of as said before a forget ([`quiet::FORGOTTEN`]), whose words memory never keeps. The newest
-    /// [`LINES_KEPT`].
-    forgotten: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The lines let go of as said before a forget ([`quiet::FORGOTTEN`]) or before a person asked for quiet
+    /// ([`quiet::SHUT`]: a mute, the slide, sleep), whose words memory never keeps. The newest [`LINES_KEPT`].
+    never_kept: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
     /// Whose answer is under way, and which newer lines leave it alone.
@@ -1977,7 +1977,7 @@ impl Mind {
             verdicts: aloud::Verdicts::default(),
             waiting: std::sync::Mutex::default(),
             unkept: std::sync::Mutex::default(),
-            forgotten: std::sync::Mutex::default(),
+            never_kept: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
             behind: behind::Behind::default(),
             held_back: asked_first::HeldBack::default(),
@@ -2676,14 +2676,14 @@ impl Mind {
             self.kept_no_more(&said_by);
         } else {
             // Of an answer nobody heard, a line still to be answered is kept with that answer, or as it is let go of
-            // (Self::let_go_of_the_waiting). One let go of already, as it had acted or by a stop or a mute, waits for no
-            // other answer, and is kept here (#13307: "set a timer and remember my keys are in the blue folder", cut in on, and
+            // (Self::let_go_of_the_waiting). One let go of already, as it had acted or by a stop, waits for no other
+            // answer, and is kept here (#13307: "set a timer and remember my keys are in the blue folder", cut in on, and
             // the keys forgotten).
             // Nobody found before a forget is told of after it: it may have been of them.
             let forgot = forgot_us != self.senses.forgot_us();
             let mut said_by = said_by;
             // A care turn and a note keep nothing, whatever becomes of their lines. Of the others, one let go of as said
-            // before a forget is not kept where a newer line ended its answer, as before; else it is, as a heard one is.
+            // before a forget or a person's quiet is never kept.
             let mut its_own_owed = false;
             if unheard && !line.care && !line.is_note() {
                 said_by.retain(|one| match one.line.as_deref() {
@@ -2691,7 +2691,7 @@ impl Mind {
                         its_own_owed |= id == line.line;
                         false
                     }
-                    Some(id) => !(ended == quiet::SUPERSEDED && self.was_forgotten(id)),
+                    Some(id) => !self.never_kept(id),
                     None => true,
                 });
             }
@@ -2706,6 +2706,10 @@ impl Mind {
                 line: id,
                 ..line.clone()
             });
+            // Told without their lines, as of nobody: they are owed nothing more now.
+            if forgot {
+                self.kept_no_more(&said_by);
+            }
             let said_by = said_by.into_iter().map(|one| match forgot {
                 true => Spoken {
                     line: None,
@@ -3854,21 +3858,21 @@ impl Mind {
     }
 
     /// `line`, let go of as `why` says: its own words are kept now if they were owed their row ([`Self::owes_its_row`]),
-    /// it was not said before a forget, and it is not one the answer that let it go `answered`, whose own end keeps it.
-    /// It is owed it no more.
+    /// it was not said before a forget or a person's quiet (nothing more of such a line is kept), and it is not one the
+    /// answer that let it go `answered`, whose own end keeps it. It is owed it no more.
     fn kept_as_let_go(&self, line: &Line, why: &str, answered: bool) {
         let owed = self.unkept.lock().is_ok_and(|mut unkept| {
             let at = unkept.iter().position(|one| *one == line.line);
             at.and_then(|at| unkept.remove(at)).is_some()
         });
-        let forgotten = why == quiet::FORGOTTEN;
-        if forgotten && let Ok(mut lines) = self.forgotten.lock() {
+        let never = why == quiet::FORGOTTEN || why == quiet::SHUT;
+        if never && let Ok(mut lines) = self.never_kept.lock() {
             lines.push_back(line.line.clone());
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
         }
-        if owed && !forgotten && !answered {
+        if owed && !never && !answered {
             let world = self.senses.world();
             // Read as the answer's own line is, with the lamp's name as it was meant.
             let line = &line.clone().for_talk(self);
@@ -3878,9 +3882,9 @@ impl Mind {
         }
     }
 
-    /// Whether `line` was let go of as said before a forget.
-    fn was_forgotten(&self, line: &str) -> bool {
-        (self.forgotten.lock()).is_ok_and(|lines| lines.iter().any(|one| one == line))
+    /// Whether `line` was let go of as said before a forget or a person's quiet.
+    fn never_kept(&self, line: &str) -> bool {
+        (self.never_kept.lock()).is_ok_and(|lines| lines.iter().any(|one| one == line))
     }
 
     /// The lines of `said_by` are owed no row any more.

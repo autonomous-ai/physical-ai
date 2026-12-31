@@ -1094,7 +1094,7 @@ impl Mind {
     /// what an app took. The voice is told of each: the lamp thinks of its answer until then. So is
     /// everybody who follows a line, but of `answering`: those lines' own answer tells it. One owed its row in
     /// memory, and not answered by `answering`, is kept there now ([`Mind::kept_as_let_go`]), but for one said before a
-    /// forget.
+    /// forget or a person's quiet.
     async fn let_go_of_the_waiting(&self, answering: &[String]) {
         let forgot_us = self.senses.forgot_us();
         let over = |one: &Waiting| match () {
