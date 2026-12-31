@@ -133,7 +133,6 @@ pai-light	speaker/played	kept	it answers at once, and has to while `pai-world` b
 pai-light	update/status	open	a fact: to be taken from `world/state`
 pai-light	voice/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-light	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-memory	hearing/line	open	a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if Sounds says yes)
 pai-mind	act/holds/tasks	kept	the answer to its own asks: whether they were taken, and how they ended (the PM)
 pai-mind	act/library	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	act/now	kept	the answer to its own ask, whether it is there, as the world may not have one just sent; for what others asked, the way back while the world is silent (Builder 4, the PM)
