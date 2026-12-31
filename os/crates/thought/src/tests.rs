@@ -3906,6 +3906,20 @@ async fn whether_a_skill_fits_is_asked_behind_a_thought_alone() {
     assert_eq!(picks.asked().len(), 2);
 }
 
+/// How many letters the question in `row` holds in all its messages; a part is written once, with the first of `rows` that names it.
+fn letters_of(row: &pai_msgs::memory_record::Row, rows: &[pai_msgs::memory_record::Row]) -> u64 {
+    let letters = |message: &serde_json::Value| match message["content"]["part"].as_str() {
+        Some(part) => {
+            let mut parts = rows.iter().flat_map(|row| &row.parts);
+            let part = parts.find(|one| one.is == part).unwrap();
+            part.text.chars().count() as u64
+        }
+        None => message["content"].as_str().unwrap().chars().count() as u64,
+    };
+    let messages = row.words["messages"].as_array().unwrap();
+    messages.iter().map(letters).sum()
+}
+
 /// Behind the newest thought: its words, what has come since, then the skills and how things are now, as ever. The answer picks one as ever. With its camera shut
 /// since, it is asked by itself.
 #[tokio::test]
@@ -3913,7 +3927,8 @@ async fn whether_a_skill_fits_may_stand_behind_the_newest_thought() {
     const S: u64 = 1_000_000;
     let water = skill("sip-of-water", "A hint to drink.", &[], false);
     let (picks, stream) = Picks::stream(&["sip-of-water: dry"], &[water]);
-    let mut stream = stream.asking_skills_behind();
+    let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+    let mut stream = stream.asking_skills_behind().recorded(hand, "qwen");
     let mut began = Vec::new();
     for at_s in 60..64 {
         let fresh = match at_s {
@@ -3939,6 +3954,20 @@ async fn whether_a_skill_fits_may_stand_behind_the_newest_thought() {
     assert!(at("these are your skills") < at("- sip-of-water: A hint to drink."));
     assert!(at("- sip-of-water: A hint to drink.") < at("\nNow:\n"));
     assert!(!asked.contains("Your day so far, oldest first"), "{asked}");
+    // Of the thought's words in front of it too the record says where each piece came from.
+    let rows: Vec<_> = kept.try_iter().collect();
+    let row = (rows.iter())
+        .find(|row| row.what == "asked" && row.facts["cause"] == "skills")
+        .expect("the question's row");
+    let from = row.facts["from"].as_array().unwrap();
+    let letters: u64 = from.iter().filter_map(|one| one["letters"].as_u64()).sum();
+    assert_eq!(letters, letters_of(row, &rows), "{from:?}");
+    let sources = |name: &str| from.iter().filter(|one| one["from"] == name).count();
+    assert!(
+        sources("world/state") >= 2,
+        "the thought's and its own: {from:?}"
+    );
+    assert_eq!(sources("not said"), 0, "{from:?}");
     // Neither its shut camera nor a forget leaves a thought to stand behind.
     assert!(stream.has_a_thought_to_ask_behind());
     stream.eyes_closed();
