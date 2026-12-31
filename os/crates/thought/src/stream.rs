@@ -608,7 +608,7 @@ impl View {
 
     /// The newest forget that all of this view knows of. The world lets go of what was forgotten a
     /// moment after memory does, and says when it has.
-    fn forgot_us(&self) -> u64 {
+    pub(crate) fn forgot_us(&self) -> u64 {
         let world_knows =
             (!self.world.is_null()).then(|| self.world["happened"]["forgot_us"].as_u64());
         let talk_knows = self.talk.as_ref().and_then(|talk| talk.forgot_us);

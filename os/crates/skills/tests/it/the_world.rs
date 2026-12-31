@@ -125,6 +125,7 @@ impl Sense {
                         rights: None,
                         turned: None,
                         touched: None,
+                        found: None,
                     });
                 }
                 RoomPresence::TOPIC => {

@@ -11713,3 +11713,162 @@ fn a_look_that_shows_nobody_takes_nobody_away() {
     run.presence(T0 + 3 * S, false, 304);
     assert!(!run.world.view(T0 + 3 * S, false).here.unwrap().someone);
 }
+
+fn a_find(at: u64, what: &str, forgot_us: u64) -> Value {
+    json!({"at_us": at, "since_us": at - S, "what": what, "thing": true, "nobody_between": true, "forgot_us": forgot_us})
+}
+
+/// What a look finds is one entry with its words and the facts beside it. A room full of talk, turns and acts pushes none of the newest twelve out,
+/// and the thirteenth lets the oldest go: what went from the desk is asked about minutes later (contract 0.584).
+#[test]
+fn what_a_look_found_stays_in_the_list_whatever_else_comes() {
+    use pai_msgs::WorldHappened;
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.feed(
+        Input::Found,
+        "thought",
+        T0 + 2 * S,
+        a_find(T0 + S, "gone, the red cup", 0),
+    );
+    assert!(run.kinds().is_empty(), "it is told in the list alone");
+    let list = run.world.happened();
+    list.check().unwrap();
+    let cup = &list.entries[0];
+    let found = cup.found.as_ref().unwrap();
+    assert_eq!(
+        (cup.kind, cup.at_us, cup.since_us),
+        (WorldEventKind::Found, T0 + S, T0)
+    );
+    assert!(found.what == "gone, the red cup" && found.thing && !found.who && found.nobody_between);
+    // Three hundred others between each find and the next.
+    let kept = |run: &mut Replay| -> Vec<String> {
+        let list = run.world.happened();
+        list.check().unwrap();
+        assert!(list.entries.len() <= WorldHappened::ENTRIES_MOST);
+        let finds = list.entries.into_iter().filter_map(|told| told.found);
+        finds.map(|found| found.what).collect()
+    };
+    let mut at = T0 + 10 * S;
+    for n in 1..=14u64 {
+        for other in 0..100u64 {
+            at += S;
+            run.ended(
+                "body",
+                at,
+                act(&format!("a-{n}-{other}"), "move.nod", "did", at),
+            );
+            let long = "word ".repeat(300);
+            run.feed(
+                Input::HearingLine,
+                "voice",
+                at,
+                over(&format!("l-{n}-{other}"), Some(&long), at),
+            );
+            let list = &mut run.world.grown.happened;
+            list.room(
+                WorldEventKind::Facing,
+                at,
+                Some("f1".into()),
+                at,
+                (None, None),
+            );
+            list.told();
+        }
+        let had = kept(&mut run);
+        assert_eq!(
+            had.len() as u64,
+            n.min(WorldHappened::FOUND_KEPT as u64),
+            "{had:?}"
+        );
+        let last = if n == 1 {
+            "gone, the red cup".to_owned()
+        } else {
+            format!("new, thing {}", n - 1)
+        };
+        assert_eq!(*had.last().unwrap(), last);
+        run.feed(
+            Input::Found,
+            "thought",
+            at,
+            a_find(at, &format!("new, thing {n}"), 0),
+        );
+    }
+    // Others are still there beside them.
+    let list = run.world.happened();
+    assert!(
+        list.entries.iter().any(|told| told.heard.is_some())
+            && list.entries.iter().any(|told| told.went.is_some())
+    );
+}
+
+/// A forget takes every find, and one that was on its way with it: its look had been asked before the forget was known. Nor does one without words or
+/// too long get in, and a list that was taken up again has none.
+#[test]
+fn a_forget_takes_what_looks_found_and_what_they_find_too_late() {
+    let whats = |run: &mut Replay| -> Vec<String> {
+        let finds = run
+            .world
+            .happened()
+            .entries
+            .into_iter()
+            .filter_map(|told| told.found);
+        finds.map(|found| found.what).collect()
+    };
+    for input in [Input::Forgot, Input::ForgotOne] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        run.feed(
+            Input::Found,
+            "thought",
+            T0 + S,
+            a_find(T0 + S, "new, a letter", 0),
+        );
+        assert_eq!(whats(&mut run), ["new, a letter"]);
+        let forgot = if matches!(input, Input::Forgot) {
+            json!({})
+        } else {
+            json!({"id": "m-1"})
+        };
+        run.feed(input, "memory", T0 + 3 * S, forgot);
+        assert!(whats(&mut run).is_empty(), "{input:?}");
+        run.feed(
+            Input::Found,
+            "thought",
+            T0 + 4 * S,
+            a_find(T0 + 2 * S, "still the letter", 0),
+        );
+        assert!(
+            whats(&mut run).is_empty(),
+            "asked before the forget: {input:?}"
+        );
+        run.feed(
+            Input::Found,
+            "thought",
+            T0 + 6 * S,
+            a_find(T0 + 5 * S, "new, a cup", T0 + 3 * S),
+        );
+        run.feed(
+            Input::Found,
+            "thought",
+            T0 + 7 * S,
+            a_find(T0 + 6 * S, " ", T0 + 3 * S),
+        );
+        run.feed(
+            Input::Found,
+            "thought",
+            T0 + 7 * S,
+            a_find(T0 + 6 * S, &"x".repeat(481), T0 + 3 * S),
+        );
+        assert_eq!(whats(&mut run), ["new, a cup"]);
+        let left = run.world.happened();
+        let mut anew = World::new();
+        anew.grown.happened.take_up(left, T0 + 8 * S, T0 + 9 * S);
+        assert!(
+            anew.happened()
+                .entries
+                .iter()
+                .all(|told| told.found.is_none())
+        );
+    }
+}

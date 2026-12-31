@@ -9,10 +9,10 @@ use pai_msgs::{
     BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState,
     EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
     HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
-    LightShow, LightSign, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
-    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
-    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
+    LightShow, LightSign, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard,
+    RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
+    SoundClasses, SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn,
+    TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -93,6 +93,8 @@ pub enum Input {
     Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
+    /// What a look of the lamp's own found.
+    Found,
     /// Brain v3: `expression/state`, for what the lamp feels.
     Mood,
     /// Brain v3: `robot/health`.
@@ -160,7 +162,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 67] = [
+    pub const ALL: [Input; 68] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -200,6 +202,8 @@ impl Input {
         Input::Turns,
         Input::Progress,
         Input::Decision,
+        // Behind the forgets: one that it doesn't know of is let go.
+        Input::Found,
         Input::Mood,
         Input::Health,
         Input::GateHold,
@@ -251,6 +255,7 @@ impl Input {
             Input::Stop if cfg!(target_os = "linux") => Some(GateStop::WRITERS),
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
+            Input::Found if cfg!(target_os = "linux") => Some(LookFound::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
             Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
@@ -273,6 +278,7 @@ impl Input {
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
+            Input::Found => (LookFound::TOPIC, LookFound::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
@@ -702,6 +708,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 return;
             }
         },
+        Input::Found => message.parse::<LookFound>().map(|v| {
+            if v.check().is_ok() {
+                world.found(v);
+            }
+        }),
         Input::Decision => message.parse::<MindDecision>().map(|v| {
             if v.check().is_ok() {
                 world.decision(&v);

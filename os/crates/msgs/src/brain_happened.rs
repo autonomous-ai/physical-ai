@@ -116,6 +116,79 @@ pub struct Happened {
     /// `pai-world`'s, which told of a contact as it began and again as it became a stroke or a hold.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touched: Option<HappenedTouch>,
+    /// Given exactly with `found` (contract 0.584): it happened between `since_us`, when the lamp had last looked there, and `at_us`, when the
+    /// picture was taken that shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<HappenedFind>,
+}
+
+/// What a look of the lamp's own found to be another in a place it had looked at before. A model wrote it by two pictures, and it may be wrong: what
+/// the senses say of it stands beside it as facts, and whoever tells it on tells those too.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedFind {
+    /// The look's own words.
+    pub what: String,
+    /// A thing came, is gone, lies somewhere else, or is open, lit or done now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thing: bool,
+    /// Somebody came into the picture or went out of it. Neither: what somebody there does now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub who: bool,
+    /// By the eyes and ears nobody was there in between.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nobody_between: bool,
+    /// Of `who`: the eyes saw nobody come or go.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
+    /// Of `who`: a second picture showed them too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub twice: bool,
+}
+
+impl HappenedFind {
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.what.trim().is_empty() || self.what.len() > crate::ThoughtStep::TEXT_MOST {
+            return invalid("found.what: some words, and no more than a step's answer".into());
+        }
+        if !self.who && (self.unseen || self.twice) {
+            return invalid("unseen and twice are of somebody who came or left".into());
+        }
+        Ok(())
+    }
+}
+
+/// One find of a look, once, as it is made (`thought/found`, contract 0.584). `pai-world` alone reads it and makes it an entry of `happened`; every
+/// other program reads it there. It has the look's words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookFound {
+    /// When the picture was taken that shows it.
+    pub at_us: u64,
+    /// When the lamp had last looked there.
+    pub since_us: u64,
+    #[serde(flatten)]
+    pub find: HappenedFind,
+    /// The newest forget known as the look was asked ([`crate::ThoughtStep::forgot_us`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
+}
+
+impl LookFound {
+    pub const TYPE: &str = "pai_msgs/LookFound";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/found";
+    /// The program that thinks.
+    pub const WRITERS: &[pai_bus::Writer] = crate::ThoughtStep::WRITERS;
+
+    pub fn declaration() -> pai_bus::Declaration {
+        pai_bus::Declaration::new(Self::TYPE, Self::VERSION, pai_bus::Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.at_us == 0 || self.since_us > self.at_us {
+            return invalid("at_us is 0 or before since_us".into());
+        }
+        self.find.check()
+    }
 }
 
 /// A hand on the lamp that is off again, or a button that was let go.
@@ -409,6 +482,8 @@ impl WorldHappened {
     pub const ENTRIES_MOST: usize = 64;
     /// The most bytes of words kept, the newest entry's always.
     pub const WORDS_MOST: usize = 32 * 1024;
+    /// The newest finds stay whatever else comes, as many as one thought is told: what is gone from the desk is asked about minutes later.
+    pub const FOUND_KEPT: usize = 12;
 
     /// Whether the line of `entry` was for the lamp, by the last word on it, which may stand in an entry of its own.
     /// None while nobody has said. A line that opened nothing, from a `pai-world` that didn't say more, may have been a
@@ -487,7 +562,9 @@ impl Happened {
     /// The bytes of words in it.
     pub fn words(&self) -> usize {
         let heard = self.heard.as_ref().and_then(|line| line.words.as_ref());
-        heard.map_or(0, String::len) + self.said.as_ref().map_or(0, |said| said.text.len())
+        heard.map_or(0, String::len)
+            + self.said.as_ref().map_or(0, |said| said.text.len())
+            + self.found.as_ref().map_or(0, |found| found.what.len())
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -516,6 +593,7 @@ impl Happened {
             (K::Sign, self.sign.is_some()),
             (K::PutRight, self.rights.is_some()),
             (K::Turned, self.turned.is_some()),
+            (K::Found, self.found.is_some()),
         ] {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
@@ -523,6 +601,9 @@ impl Happened {
         }
         if self.touched.is_some() && self.kind != K::Touch {
             return invalid("touched is what a touch was".into());
+        }
+        if let Some(found) = &self.found {
+            found.check()?;
         }
         if let Some(rights) = &self.rights
             && (rights.n == 0 || rights.n >= self.n || self.r#ref.is_some())

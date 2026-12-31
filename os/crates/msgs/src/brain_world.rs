@@ -1104,6 +1104,8 @@ pub enum WorldEventKind {
     /// `pai-world` began anew (contract 0.571), in `happened` alone: nobody knows what was between `since_us`, when it last said
     /// how things stood, and `at_us`. The entries before it are from then, without a word and without whoever was there.
     Anew,
+    /// A look of the lamp's own found something else in a place than it had last seen there (contract 0.584), in `happened` alone, with what.
+    Found,
 }
 
 impl WorldEventKind {
@@ -1153,6 +1155,7 @@ impl WorldEventKind {
             | Self::PutRight
             | Self::Turned
             | Self::Anew
+            | Self::Found
             | Self::Health => return None,
         })
     }
@@ -1176,6 +1179,7 @@ impl WorldEventKind {
                 | Self::PutRight
                 | Self::Turned
                 | Self::Anew
+                | Self::Found
         )
     }
 

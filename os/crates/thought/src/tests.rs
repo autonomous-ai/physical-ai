@@ -12353,6 +12353,7 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
             twice: false,
             at_us: 1,
             within_us: 1,
+            forgot_us: 0,
         });
         fresh
     };
@@ -16206,6 +16207,7 @@ async fn it_asks_its_model_only_when_something_is_new() {
             twice: false,
             at_us: 1,
             within_us: 1,
+            forgot_us: 0,
         });
         fresh
     };

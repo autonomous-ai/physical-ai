@@ -1604,6 +1604,7 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
         (MindState::TOPIC, MindState::declaration()),
+        (crate::LookFound::TOPIC, crate::LookFound::declaration()),
         (TalkState::TOPIC, TalkState::declaration()),
     ]
 }

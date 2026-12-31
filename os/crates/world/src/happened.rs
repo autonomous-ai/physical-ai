@@ -5,9 +5,9 @@ use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, PutRightWhat,
-    PutsRight, ReadAgain, RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went,
-    WorldEventKind, WorldHappened, WorldPerson, WorldPicture,
+    HappenedSaid, HappenedSign, HearingLine, LightSign, LookFound, MindDecision, OwnLine,
+    PutRightWhat, PutsRight, ReadAgain, RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat,
+    Went, WorldEventKind, WorldHappened, WorldPerson, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -80,6 +80,8 @@ pub(crate) struct List {
     pub(crate) forgot_us: u64,
     /// The forget this knows of, by the time memory gave it ([`WorldHappened::forgot_us`]).
     knows_us: Option<u64>,
+    /// The newest forget memory told of, by its own time: a find of before it is none ([`Self::found`]).
+    finds_forgot_us: u64,
     picture: Option<WorldPicture>,
 }
 
@@ -105,6 +107,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         rights: None,
         turned: None,
         touched: None,
+        found: None,
     }
 }
 
@@ -166,11 +169,12 @@ impl List {
     /// there: each has another number from now on, and the one from before would stand beside them as a stranger.
     pub(crate) fn take_up(&mut self, left: WorldHappened, left_us: u64, now_us: u64) {
         let keeps = |told: &Happened| {
-            use WorldEventKind::{Arrived, Heard, Judged, Left, PutRight, Said};
-            let of_words_or_somebody =
-                matches!(told.kind, Heard | Judged | Said | PutRight | Arrived | Left)
-                    || told.face.is_some()
-                    || told.kind.is_of_a_face();
+            use WorldEventKind::{Arrived, Found, Heard, Judged, Left, PutRight, Said};
+            let of_words_or_somebody = matches!(
+                told.kind,
+                Heard | Judged | Said | PutRight | Arrived | Left | Found
+            ) || told.face.is_some()
+                || told.kind.is_of_a_face();
             let speech = told.went.as_ref().is_some_and(HappenedAct::is_speech);
             !of_words_or_somebody && !speech
         };
@@ -244,6 +248,24 @@ impl List {
             turned: Some(turned),
             ..entry(WorldEventKind::Turned, at_us, since_us, None)
         });
+    }
+
+    /// A look found something, by a mind that knew of the forget it names. One that a forget met on its way is let go of here.
+    pub(crate) fn found(&mut self, found: LookFound) {
+        if found.forgot_us.unwrap_or(0) < self.finds_forgot_us {
+            return;
+        }
+        self.new.push(Happened {
+            found: Some(found.find),
+            ..entry(WorldEventKind::Found, found.at_us, found.since_us, None)
+        });
+    }
+
+    /// Memory told of a forget at `told_us`: every find goes, as nobody can tell which has what was forgotten.
+    pub(crate) fn finds_forgotten(&mut self, told_us: u64) {
+        self.finds_forgot_us = self.finds_forgot_us.max(told_us);
+        self.entries.retain(|told| told.found.is_none());
+        self.new.retain(|told| told.found.is_none());
     }
 
     /// A contact is over: one entry for each, from when till when.
@@ -772,6 +794,18 @@ impl List {
         went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
+    /// Which goes first: the oldest, but for the newest [`WorldHappened::FOUND_KEPT`] finds.
+    fn oldest(&self) -> usize {
+        let finds = self.entries.iter().filter(|told| told.found.is_some());
+        let mut over = finds.count().saturating_sub(WorldHappened::FOUND_KEPT);
+        let goes = |told: &Happened| {
+            let was = over;
+            over -= usize::from(told.found.is_some() && over > 0);
+            told.found.is_none() || was > 0
+        };
+        self.entries.iter().position(goes).unwrap_or(0)
+    }
+
     /// The list is full. How somebody stood to the lamp and whom a line was for are of the moment, and some 4 in 10 of all entries at a
     /// full desk: the oldest of them goes before what somebody did or said, but for the newest [`OF_THE_MOMENT_KEPT`]. Else the
     /// oldest of all goes. Faces stay with the comings and goings they belong to, and the lamp's own acts as long as those, as it
@@ -790,7 +824,7 @@ impl List {
         let mut theirs = (self.entries.iter().enumerate()).filter(|(_, told)| of_the_moment(told));
         let oldest = theirs.next().map(|(at, _)| at);
         let at = oldest.filter(|_| theirs.count() >= OF_THE_MOMENT_KEPT);
-        let Some(gone) = self.entries.remove(at.unwrap_or(0)) else {
+        let Some(gone) = self.entries.remove(at.unwrap_or_else(|| self.oldest())) else {
             return;
         };
         // The line it was of stays, and says itself now whom it was for.
@@ -834,7 +868,7 @@ impl List {
             self.one_gives_way();
         }
         while self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST {
-            self.entries.pop_front();
+            self.entries.remove(self.oldest());
         }
         WorldHappened {
             task_faces: self.task_faces.clone(),

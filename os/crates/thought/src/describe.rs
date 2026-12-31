@@ -84,9 +84,31 @@ pub struct New {
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
     pub within_us: u64,
+    /// The newest forget known as it was asked.
+    pub forgot_us: u64,
 }
 
 impl New {
+    /// For the world's list, as facts: what is said of them in words is whoever's who tells it on. None where it has no words.
+    pub fn found(&self) -> Option<pai_msgs::LookFound> {
+        let mut what = self.what.trim().to_owned();
+        what.truncate(what.floor_char_boundary(pai_msgs::ThoughtStep::TEXT_MOST));
+        let found = pai_msgs::LookFound {
+            at_us: self.at_us,
+            since_us: self.at_us.saturating_sub(self.within_us),
+            find: pai_msgs::HappenedFind {
+                what,
+                thing: self.thing,
+                who: self.who,
+                nobody_between: !self.anybody,
+                unseen: self.who && !self.others,
+                twice: self.who && self.twice,
+            },
+            forgot_us: Some(self.forgot_us),
+        };
+        found.check().is_ok().then_some(found)
+    }
+
     /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
@@ -370,6 +392,8 @@ struct Running {
     /// Whether anything moved as it was taken, and when it was asked of.
     moving: bool,
     asked_us: u64,
+    /// As [`New::forgot_us`].
+    forgot_us: u64,
     /// What the first question said, once that is asked again beside the still picture ([`Describer::once_more`]).
     /// The first answer, while the second is asked, and [`Still::told`].
     first: Option<(Said, bool)>,
@@ -617,6 +641,8 @@ pub struct Describer {
     asked: Option<(Ask, Vec<u64>, bool)>,
     /// The light of its own as the world last told it.
     shines: Shines,
+    /// The newest forget the lamp's programs know of.
+    forgot_us: u64,
     /// What was another in it than at the last look there ([`Self::what_differs`]).
     differed: Vec<String>,
     /// The look just asked has no older picture of its place beside it: when its picture was taken, and how the lamp stood ([`Self::meets_a_place`]); and the same once it is written down.
@@ -654,6 +680,7 @@ impl Describer {
             newest: None,
             asked: None,
             shines: Shines::default(),
+            forgot_us: 0,
             differed: Vec::new(),
             meets: None,
             met: None,
@@ -706,6 +733,7 @@ impl Describer {
     ///
     /// Whether a look is wished for by that just now.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
+        self.forgot_us = view.forgot_us();
         self.shines = Shines::of(&view.world);
         let senses = Senses::look(self.senses.take(), view, now_us);
         let kept = self.places.iter_mut().map(|place| &mut place.sight);
@@ -831,6 +859,7 @@ impl Describer {
             // One that was kept for later isn't the newest: nobody knows it to be still.
             moving: held.is_some() || !self.views.is_still(),
             asked_us: now_us,
+            forgot_us: self.forgot_us,
             first: None,
             again: false,
             coming: None,
@@ -1085,6 +1114,7 @@ impl Describer {
             lit,
             beside,
             moving,
+            forgot_us,
             ..
         } = self.running.take()?;
         let took = asked.elapsed();
@@ -1212,6 +1242,7 @@ impl Describer {
                         twice,
                         at_us,
                         within_us: beside.within_us,
+                        forgot_us,
                     }),
                 }
             }
@@ -1433,6 +1464,30 @@ mod tests {
             }
         }
         (asked, known)
+    }
+
+    /// What the world is told of a find is always one that it takes: cut at a letter's end, with the facts and no sentence made of them.
+    #[test]
+    fn a_find_is_told_the_world_as_facts() {
+        let new = |what: &str, who: bool| New {
+            what: what.into(),
+            thing: !who,
+            who,
+            anybody: false,
+            others: false,
+            twice: true,
+            at_us: 70,
+            within_us: 20,
+            forgot_us: 5,
+        };
+        let cup = new("gone, the cup", false).found().unwrap();
+        assert_eq!((cup.at_us, cup.since_us, cup.forgot_us), (70, 50, Some(5)));
+        assert!(cup.find.thing && cup.find.nobody_between && !cup.find.unseen && !cup.find.twice);
+        let somebody = new("came, somebody", true).found().unwrap().find;
+        assert!(somebody.who && somebody.unseen && somebody.twice && !somebody.thing);
+        let long = new(&"một cái cốc đỏ ".repeat(80), false).found().unwrap();
+        assert!((470..=480).contains(&long.find.what.len()));
+        assert!(new(" ", false).found().is_none());
     }
 
     /// "left, ..." is the look's label for whoever has gone, and no place in the picture.

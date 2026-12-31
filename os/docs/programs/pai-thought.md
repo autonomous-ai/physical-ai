@@ -60,6 +60,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `mind/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
+| `thought/found` | event | `pai-world` |
 | `thought/step` | event | – |
 
 ## Services and actions

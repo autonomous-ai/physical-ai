@@ -197,6 +197,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupPlace::TOPIC,
     SetupCharacter::TOPIC,
     MindState::TOPIC,
+    LookFound::TOPIC,
     TalkState::TOPIC,
     SkillsWaiting::TOPIC,
 ];
@@ -4210,6 +4211,7 @@ mod tests {
                 super::SetupPlace::TOPIC,
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
+                super::LookFound::TOPIC,
                 super::TalkState::TOPIC,
                 super::SkillsWaiting::TOPIC,
             ]

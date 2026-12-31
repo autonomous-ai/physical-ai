@@ -87,6 +87,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
+| `thought/found` | event | `pai-thought` |
 | `update/status` | – | `lamp-update` |
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |

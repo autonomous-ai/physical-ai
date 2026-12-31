@@ -25,6 +25,7 @@ msgs/brain_asks.rs SkillListed::WHEN_MOST	plumbing	The bound of one line on the 
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs OWN_KEEPS	plumbing	The minds' existing ten-minute retention for their own words and deeds, moved from mind/lib.rs so Schedule keeps the changeable delivery for the same interval instead of a separate two minutes.
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
+msgs/brain_happened.rs WorldHappened::FOUND_KEPT	plumbing	How many of a look's finds a full list keeps beside what else happened: a share of its 64 places, as many as one thought is told. It says what is kept, and never what the lamp does.
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
 msgs/brain_lamps.rs LAMPS_MOST	plumbing	the link's bound on lamps known, so that lamps/near has a size
 msgs/brain_lamps.rs LAMPS_NAME_MOST	safety	the link's bound on a name, checked again where it is read

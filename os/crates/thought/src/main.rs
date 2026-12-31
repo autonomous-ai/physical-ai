@@ -9,10 +9,10 @@ use pai_mind::{door, route};
 use pai_msgs::JointState;
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
-    MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter,
-    SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind,
-    WorldState,
+    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, LookFound,
+    MemoryPages, MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine,
+    SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::face::Faces;
@@ -1226,7 +1226,12 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", pai_msgs::MindState::TOPIC))?;
+    // What its looks find, for the world's list (contract 0.584).
+    let mut finds = bus
+        .publisher_declared(LookFound::TOPIC, &LookFound::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", LookFound::TOPIC))?;
     if args.clock.is_some() {
+        finds.stamp_monotonic_clock();
         out.stamp_monotonic_clock();
         back.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
@@ -1828,6 +1833,11 @@ fn run(args: Args) -> Result<(), String> {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
                         if let Some(new) = new {
                             fresh.saw(&new);
+                            if let Some(found) = new.found()
+                                && let Err(error) = finds.publish_json(now, &found)
+                            {
+                                eprintln!("pai-thought: {} not said: {error}", LookFound::TOPIC);
+                            }
                         }
                         if let Some((at_us, pose)) = describer.met_a_place() {
                             fresh.met(at_us, pose, &describer.saw_there(at_us, &text));

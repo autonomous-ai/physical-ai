@@ -2469,6 +2469,12 @@ impl World {
         // What others wrote says which forget it knows of by memory's own time too.
         self.signals.forget(told_us);
         self.grown.happened.knows(told_us);
+        self.grown.happened.finds_forgotten(told_us);
+    }
+
+    /// A look of the lamp's own found something.
+    pub fn found(&mut self, found: pai_msgs::LookFound) {
+        self.grown.happened.found(found);
     }
 
     /// It listens to every topic from `at_us` on: a forget from before is one its list knows of, as
