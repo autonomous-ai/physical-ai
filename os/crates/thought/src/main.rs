@@ -1280,6 +1280,9 @@ fn run(args: Args) -> Result<(), String> {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
         }
+        if args.seen_dir.is_some() {
+            stream = stream.told_by_looks_what_moved();
+        }
         if let Some(picks) = &picks {
             stream = stream.picking_with(Arc::clone(picks));
         }
@@ -1851,6 +1854,8 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                // Also of a place that shows the same.
+                fresh.looked_over.extend(describer.looked_over());
                 if let Some(at_us) = describer.sits_down() {
                     fresh.sits_down(at_us);
                 }

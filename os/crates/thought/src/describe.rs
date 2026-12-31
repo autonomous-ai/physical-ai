@@ -201,6 +201,17 @@ impl Said {
         self
     }
 
+    /// Whether a thing came, is gone or lies somewhere else, also where the answer doesn't say. One that is open, lit or done now is where it was.
+    fn has_moved(&self) -> bool {
+        let first = self.thing.as_deref().map(first_word);
+        let moves = |word: &str| {
+            ["new", "gone", "moved"]
+                .iter()
+                .any(|one| word.eq_ignore_ascii_case(one))
+        };
+        self.changed != Some(false) && first.is_none_or(|word| word.is_some_and(moves))
+    }
+
     fn names_new(&self) -> bool {
         self.thing.as_deref().is_some_and(is_new)
     }
@@ -626,6 +637,7 @@ pub struct Describer {
     near: Option<pai_msgs::NearBy>,
     /// When the picture was taken by which it is sure that somebody has sat down there ([`Self::sits_down`]).
     sat_down: Option<u64>,
+    looked_over: Option<crate::find::LookedOver>,
     /// Places that were met and aren't written down yet, and who was there: a look that fails keeps no picture, and the next one would meet them anew.
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
@@ -659,6 +671,7 @@ impl Describer {
             met: None,
             near: None,
             sat_down: None,
+            looked_over: None,
             unwritten: Vec::new(),
             places: Vec::new(),
             within: WITHIN,
@@ -884,6 +897,15 @@ impl Describer {
         if !told {
             self.unasked_us = Some(now_us);
             self.cost.unasked += 1;
+            // No look will say anything of what lay there only while the thing was asked for, as a hand: whoever looks for one is to hold its own place against this picture.
+            self.looked_over = Some(crate::find::LookedOver {
+                at_us: frame.at_us,
+                pose: frame.pose,
+                grey: None,
+                who: Who::default(),
+                somebody: false,
+                moved: true,
+            });
             if place.near == Near::Somebody {
                 self.near = Some(pai_msgs::NearBy {
                     at_us: frame.at_us,
@@ -1083,6 +1105,17 @@ impl Describer {
             ..
         } = self.running.take()?;
         let took = asked.elapsed();
+        // Beside no older picture it can't say what has moved.
+        self.looked_over = (answer.as_ref().ok())
+            .filter(|said| beside.is_some() && (said.changed == Some(false) || said.seen.is_some()))
+            .map(|said| crate::find::LookedOver {
+                at_us: frame.at_us,
+                pose: frame.pose,
+                grey: grey.clone(),
+                who: who.clone(),
+                somebody,
+                moved: said.has_moved(),
+            });
         // One look after the other, and the newer has the last word. That a sense has somebody here bears out a look alone, where no other picture was asked of.
         let says_near = answer.as_ref().ok().and_then(|said| said.near);
         let since_us = beside.map_or(frame.at_us, |beside| beside.of_us);
@@ -1243,6 +1276,11 @@ impl Describer {
         self.sat_down.take()
     }
 
+    /// What the look that has just answered says of the things there: whether one has moved.
+    pub fn looked_over(&mut self) -> Option<crate::find::LookedOver> {
+        self.looked_over.take()
+    }
+
     /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
     pub fn knows_nobody(&mut self) {
         self.senses = None;
@@ -1285,6 +1323,7 @@ impl Describer {
     /// The camera closed, or something was forgotten: every picture goes, those last written
     /// down and the one under way, which began before it.
     pub fn let_go(&mut self) {
+        self.looked_over = None;
         self.asked = None;
         self.running = None;
         self.places.clear();
@@ -2477,6 +2516,54 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// A look beside an older picture of the place says whether a thing there has moved, a first one of it nothing. One that is lit or open now is where it was.
+    #[tokio::test]
+    async fn a_look_says_whether_a_thing_has_moved() {
+        for (says, moved) in [
+            ("changed: no", Some(false)),
+            (
+                "changed: yes\nthing: no\nwho: came, somebody\nseen: A desk.",
+                Some(false),
+            ),
+            (
+                "changed: yes\nthing: changed, the lamp is lit\nseen: A desk.",
+                Some(false),
+            ),
+            (
+                "changed: yes\nthing: moved, the mug\nseen: A desk.",
+                Some(true),
+            ),
+            (
+                "changed: yes\nthing: gone, the mug\nseen: A desk.",
+                Some(true),
+            ),
+            ("changed: yes\nthing: new, a cup\nseen: A desk.", Some(true)),
+            ("changed: yes\nseen: A desk.", Some(true)),
+            ("I see a desk.", None),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk.", says]);
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            assert!(
+                describer.looked_over().is_none(),
+                "nothing to hold it against"
+            );
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
+            ended(&mut describer).await;
+            let look = describer.looked_over().map(|look| (look.at_us, look.moved));
+            assert_eq!(look, moved.map(|moved| (20 * S, moved)), "{says}");
+        }
+        // A picture that shows what the look last answered to is asked of nobody: then whoever looks for a thing is to see for themselves.
+        let (_model, mut describer) = describer(&["seen: A desk."]);
+        for at_s in [0, 20] {
+            let asked = describer.show(&desk(at_s * S, 0, true, None), at_s * S, at_s);
+            assert_eq!(asked, at_s == 0);
+            ended(&mut describer).await;
+            let look = describer.looked_over().map(|look| (look.at_us, look.moved));
+            assert_eq!(look, (at_s > 0).then_some((at_s * S, true)));
+        }
     }
 
     /// Only what is said in the question's own form is a thing or somebody, however else it says that there is none.

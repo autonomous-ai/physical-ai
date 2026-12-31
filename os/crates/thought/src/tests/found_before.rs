@@ -11,6 +11,8 @@ struct Shows {
     hand: bool,
     down: usize,
     yaw: f64,
+    /// How far the arm has gone up or down.
+    elbow: f64,
 }
 
 const DESK: Shows = Shows {
@@ -19,6 +21,7 @@ const DESK: Shows = Shows {
     hand: false,
     down: 0,
     yaw: 0.0,
+    elbow: 0.0,
 };
 
 fn picture(at_us: u64, shows: Shows) -> Frame {
@@ -43,7 +46,7 @@ fn picture(at_us: u64, shows: Shows) -> Frame {
         pose: Some(pai_msgs::head_settle::Pose {
             base_yaw: shows.yaw,
             shoulder: 0.0,
-            elbow: 0.0,
+            elbow: shows.elbow,
             head_roll: 0.0,
             head_pitch: 0.0,
         }),
@@ -132,6 +135,132 @@ async fn a_thing_is_asked_for_again_only_once_something_is_different_where_it_li
     }
 }
 
+/// Its looks say what has moved, and are asked of the same pictures: then a hand, a light or the head's own turn asks nothing more, and the place is told anew by what the look and the joints say. It is asked once
+/// for each time a look has something moved, and where the arm has carried the camera elsewhere.
+#[tokio::test]
+async fn it_is_asked_for_again_only_once_a_look_has_something_moved() {
+    let hand = Shows { hand: true, ..DESK };
+    let gone = Shows { mug: false, ..DESK };
+    let turned = Shows { yaw: 0.2, ..DESK };
+    let lower = Shows { elbow: 0.2, ..DESK };
+    // Between two thoughts a look at that picture says whether something moved, or none is there.
+    for (what, shows, look, asks, told) in [
+        ("a hand, and no look yet", hand, None, false, (169, 820, 10)),
+        (
+            "a hand, and nothing moved",
+            hand,
+            Some(false),
+            false,
+            (169, 820, 30),
+        ),
+        ("it is gone", gone, Some(true), true, (600, 820, 30)),
+        // Something else did: at its own place nothing is different.
+        (
+            "the same, and something moved",
+            DESK,
+            Some(true),
+            false,
+            (169, 820, 30),
+        ),
+        ("the head has turned", turned, None, true, (600, 820, 20)),
+        ("the arm has gone up", lower, None, true, (600, 820, 20)),
+    ] {
+        let (model, stream) = finds(&[THERE, ELSEWHERE], &["the mug"; 3]);
+        let mut stream = stream.told_by_looks_what_moved();
+        let first = thinks(&model, &mut stream, 10, DESK, &awake()).await;
+        assert_eq!(first, (1, Some((169, 820, 10))), "{what}");
+        thinks(&model, &mut stream, 20, shows, &awake()).await;
+        if let Some(moved) = look {
+            let its = picture(20_000_000, shows);
+            let look = crate::find::LookedOver {
+                at_us: its.at_us,
+                pose: its.pose,
+                grey: crate::another::Grey::of(&its.jpeg),
+                who: crate::stream::Who::default(),
+                somebody: false,
+                moved,
+            };
+            let fresh = Fresh {
+                looked_over: vec![look],
+                ..Fresh::default()
+            };
+            stream.poll(21_000_000, &awake(), fresh);
+        }
+        let then = thinks(&model, &mut stream, 30, shows, &awake()).await;
+        let seen_s = if told.2 == 20 { 30 } else { told.2 };
+        assert_eq!(
+            then,
+            (1 + usize::from(asks), Some((told.0, told.1, seen_s))),
+            "{what}"
+        );
+        // Asked once for that, and not again for the same.
+        let again = thinks(&model, &mut stream, 40, shows, &awake()).await;
+        assert_eq!(again.0, then.0, "{what}");
+    }
+}
+
+/// A hand lay there as it was asked for, and is gone before any look: of the room as it was no look is asked, so the thing is asked for once more, and then its place goes on with the pictures. And where it is still seen as it was, that
+/// asks nothing.
+#[tokio::test]
+async fn a_hand_that_lay_there_only_as_it_was_asked_for_leaves_no_old_place() {
+    let hand = Shows { hand: true, ..DESK };
+    for (first, asks) in [(hand, 2), (DESK, 1)] {
+        let (model, stream) = finds(&[THERE, THERE], &["the mug"; 3]);
+        let mut stream = stream.told_by_looks_what_moved();
+        thinks(&model, &mut stream, 10, first, &awake()).await;
+        let look = crate::find::LookedOver {
+            at_us: 20_000_000,
+            pose: picture(20_000_000, DESK).pose,
+            grey: None,
+            who: crate::stream::Who::default(),
+            somebody: false,
+            moved: true,
+        };
+        let fresh = Fresh {
+            looked_over: vec![look],
+            ..Fresh::default()
+        };
+        stream.poll(20_000_000, &awake(), fresh);
+        for at_s in [30, 40] {
+            let got = thinks(&model, &mut stream, at_s, DESK, &awake()).await;
+            assert_eq!(got, (asks, Some((169, 820, at_s))));
+        }
+    }
+}
+
+/// While somebody talks with it, or it lies folded, its head goes to no thing, and nobody asks where one is. As soon as it is free that is asked, though no thought begins.
+#[tokio::test]
+async fn where_a_thing_is_waits_till_the_head_could_go_there() {
+    let folded = View {
+        now: pai_mind::now::Now::of(&json!({"self": {"posture": {"stand": "folded"}}})),
+        ..awake()
+    };
+    let talks = View {
+        conversation_open: true,
+        ..awake()
+    };
+    for (what, view) in [("a talk", talks), ("folded", folded)] {
+        let (model, stream) = finds(&[THERE], &["the mug"]);
+        let mut stream = stream.told_by_looks_what_moved();
+        assert_eq!(
+            thinks(&model, &mut stream, 10, DESK, &view).await,
+            (0, None),
+            "{what}"
+        );
+        for at_s in [12, 14] {
+            let fresh = Fresh {
+                frames: vec![picture(at_s * 1_000_000, DESK)],
+                ..Fresh::default()
+            };
+            stream.poll(at_s * 1_000_000, &awake(), fresh);
+            let_pass(30).await;
+            stream.poll(at_s * 1_000_000 + 100_000, &awake(), Fresh::default());
+        }
+        assert_eq!(model.where_is.lock().unwrap().len(), 1, "{what}");
+        assert!(stream.attends().unwrap().at.is_some(), "{what}");
+    }
+}
+
 /// Whoever comes nearer is no reason to ask until they are where it lies.
 #[tokio::test]
 async fn somebody_who_comes_nearer_is_asked_about_once_they_are_where_it_lies() {
@@ -179,8 +308,8 @@ async fn no_answer_is_asked_for_again_and_not_there_is_an_answer() {
 async fn another_name_or_somebody_gone_is_asked_about_anew() {
     // Only a thought that is asked what it wants names anything else.
     let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug", "the parcel"]);
-    thinks(&model, &mut stream, 10, DESK, &beside()).await;
-    let got = thinks(&model, &mut stream, 20, DESK, &beside()).await;
+    thinks(&model, &mut stream, 10, DESK, &a_hand_on_it()).await;
+    let got = thinks(&model, &mut stream, 20, DESK, &a_hand_on_it()).await;
     assert_eq!(got, (2, Some((600, 820, 20))));
     let there = |who: serde_json::Value| View {
         world: json!({ "people": who }),

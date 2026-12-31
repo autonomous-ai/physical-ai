@@ -581,6 +581,13 @@ impl View {
         self.conversation_open || self.talk.is_some() || self.needs_it_now()
     }
 
+    /// Whether its head could go to a thing: not while somebody talks with it, as it is with them, nor while it lies folded. Only the head goes by where a thing is, so nobody asks for that meanwhile
+    /// (Mirror PM on #13331, 31 December); once it is free the thing is looked for ([`Stream::keeps_in_sight`]).
+    fn has_its_head(&self) -> bool {
+        let lies = (self.now.posture.as_ref()).is_some_and(|posture| posture.stand == "folded");
+        !lies && !self.conversation_open && self.talk.is_none() && !its_voice_speaks(&self.now)
+    }
+
     /// The same but for an open talk by itself: there a line begins a thought as it comes, and the clock's has nobody behind it.
     fn needs_it_now(&self) -> bool {
         !self.owes.is_empty()
@@ -815,6 +822,8 @@ pub struct Fresh {
     /// What its second look found new in a place, and when that picture was taken
     /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
     pub looked: Vec<(u64, String)>,
+    /// What its looks say of the things at a place they had seen before.
+    pub looked_over: Vec<crate::find::LookedOver>,
     /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up.
     pub new: bool,
     /// Of what happened, as it is told: what is nothing new to weigh by itself, by the same measure.
@@ -2640,6 +2649,11 @@ pub struct Stream {
     first_found: Option<crate::find::First>,
     /// The picture that thing was last looked for in ([`crate::find::LookedFor`]).
     asked_in: Option<crate::find::LookedFor>,
+    /// Whether its looks say what has moved ([`Self::told_by_looks_what_moved`]), and that one has since the thing was last asked for.
+    looks_tell: bool,
+    thing_moved: bool,
+    /// Whether its head could go to a thing just now ([`View::has_its_head`]).
+    has_its_head: bool,
     /// How many questions in a row where it is brought no answer, and when the last of them ended.
     no_place: Option<(u32, u64)>,
     /// How often in a row it was asked by itself with no picture to hold a newer one against, and when last ([`Self::keeps_in_sight`]).
@@ -3084,6 +3098,9 @@ impl Stream {
             attends: None,
             first_found: None,
             asked_in: None,
+            has_its_head: true,
+            looks_tell: false,
+            thing_moved: false,
             no_place: None,
             unheld: None,
             in_sight_us: 0,
@@ -5351,8 +5368,15 @@ impl Stream {
         if let Some(first) = &mut self.first_found {
             first.then.keep_nobody_gone(view);
         }
-        self.asked_in
-            .take_if(|asked| asked.who.has_gone(asked.somebody, view));
+        if let Some(asked) = (self.asked_in.as_mut())
+            .filter(|asked| asked.grey.is_some() && asked.who.has_gone(asked.somebody, view))
+        {
+            // Where the thing was stays, and shows nobody.
+            asked.grey = None;
+            if !self.looks_tell {
+                self.asked_in = None;
+            }
+        }
     }
 
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
@@ -5372,8 +5396,10 @@ impl Stream {
         };
         if !self.attends_to_a_thing()
             || self.finding.is_some()
+            || !self.has_its_head
             || (self.first_found.as_ref()).is_some_and(|first| first.is_out_of(now))
             || self.is_still_there(grey.as_ref(), now, *at_us)
+            || self.waits_for_a_look(now)
         {
             return;
         }
@@ -5383,6 +5409,38 @@ impl Stream {
                 crate::find::Finding::ask(&self.model, what, step, *at_us, url, first, then);
             asked.grey = grey;
             self.finding = Some(asked);
+            self.thing_moved = false;
+        }
+    }
+
+    /// Whether something else at the place of the thing is no reason yet to ask where it is: a hand, a light, somebody who walks by. The small look is asked of that same picture and says whether a thing has moved. Among
+    /// people it was asked 70 times an hour (the PM on #13331, 31 December). From where the lamp stands now it has to have been asked for once.
+    fn waits_for_a_look(&self, pose: Option<pai_msgs::head_settle::Pose>) -> bool {
+        self.looks_tell
+            && !self.thing_moved
+            && self.no_place.is_none()
+            && (self.asked_in.as_ref()).is_some_and(|asked| asked.is_from(pose))
+    }
+
+    /// Takes what its looks say of the things at a place.
+    fn looked_over(&mut self, looks: Vec<crate::find::LookedOver>) {
+        for look in looks {
+            let Some(asked) = (self.asked_in.as_mut())
+                .filter(|asked| look.at_us > asked.at_us && asked.is_from(look.pose))
+            else {
+                // Asked for just now, by an older picture than this one's: then the answer isn't of what has moved since.
+                self.thing_moved |= look.moved
+                    && self
+                        .finding
+                        .as_ref()
+                        .is_some_and(|asked| asked.seen_at_us < look.at_us);
+                continue;
+            };
+            match look.moved {
+                true => self.thing_moved = true,
+                false if !self.thing_moved => asked.is_as_looked(&look),
+                false => {}
+            }
         }
     }
 
@@ -5398,9 +5456,12 @@ impl Stream {
         at_us: u64,
     ) -> bool {
         let asked = self.asked_in.as_ref().zip(grey);
-        let Some(still) = asked.and_then(|(asked, grey)| asked.says_of(grey, pose)) else {
+        let still = asked.and_then(|(asked, grey)| asked.says_of(grey, pose));
+        let Some(still) = still else {
             return false;
         };
+        // Whatever a look had moved, it wasn't this: at its place nothing is different.
+        self.thing_moved = false;
         if let (crate::find::Still::At(place), Some((held, _))) = (still, &mut self.attends) {
             (held.at, held.seen_at_us) = (Some(place), Some(at_us));
             if let Some(first) = &mut self.first_found {
@@ -5494,7 +5555,8 @@ impl Stream {
         }
         if let Some((grey, then)) = asked.grey.take().zip(asked.then.as_ref()) {
             self.asked_in = Some(LookedFor {
-                grey,
+                grey: Some(grey),
+                at_us: asked.seen_at_us,
                 pose: then.pose,
                 who: then.who.clone(),
                 somebody: then.somebody,
@@ -5532,6 +5594,12 @@ impl Stream {
     /// With `model` asked each step that only thinks: not one that is asked what it wants to do, nor the questions beside it.
     pub fn thinking_with(mut self, model: Arc<dyn Model>) -> Self {
         self.thinks = model;
+        self
+    }
+
+    /// Its looks say which thing has moved ([`Fresh::looked_over`]): where the one it attends to lies is asked again only then.
+    pub fn told_by_looks_what_moved(mut self) -> Self {
+        self.looks_tell = true;
         self
     }
 
@@ -7329,6 +7397,8 @@ impl Stream {
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
+        self.looked_over(std::mem::take(&mut fresh.looked_over));
+        self.has_its_head = view.has_its_head();
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
@@ -7712,6 +7782,7 @@ impl Stream {
                                 }
                                 (self.finding, self.first_found) = (None, None);
                                 (self.asked_in, self.no_place, self.unheld) = (None, None, None);
+                                self.thing_moved = false;
                                 self.keep_no_thing_by_who_has_gone(view);
                                 let grey = running.grey.clone();
                                 self.find(running.newest.as_ref(), running.then(), grey);
