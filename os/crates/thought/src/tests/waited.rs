@@ -2401,6 +2401,45 @@ async fn a_warning_that_gave_way_to_an_answer_comes_right_behind_it() {
     assert!(asked_at[1] >= 13, "{asked_at:?}");
 }
 
+/// What `pai-mind` finds to be a small worry it answers so each time, once they have spoken since it was chosen. Asked for again at once each time, it would have been worded
+/// each second until a look finds the danger gone.
+#[tokio::test]
+async fn a_warning_that_gives_way_each_time_is_asked_for_less_and_less_often() {
+    let hurt = crate::describe::Hurt {
+        at_us: 900_000,
+        next: "the plaster comes down".into(),
+        who: String::new(),
+        anew: true,
+    };
+    let refused = |ask: &str| {
+        let mut fresh = no_room(ask);
+        fresh.unsaid = std::mem::take(&mut fresh.no_room);
+        fresh.gave_way.clone_from(&fresh.unsaid);
+        fresh
+    };
+    let mut turns = vec![Turn::says(&[WONDERS])];
+    turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+    let mut stream =
+        Stream::new(Scripted::new(turns), "opening".into()).only_for_what_it_waits_for();
+    let mut fresh = Fresh::default();
+    fresh.hurts(&hurt);
+    stream.poll(1_000_000, &among(true), fresh);
+    until_said(&mut stream, 2_000_000, &among(true)).await;
+    stream.poll(3_000_000, &among(true), refused("1-0"));
+    let mut asked_at = Vec::new();
+    for at_s in 4..60 {
+        for ask in goes_on(&mut stream, at_s, &among(false)).await {
+            if ask.id.starts_with("1-0-again") {
+                asked_at.push(at_s);
+                stream.poll(at_s * 1_000_000 + 500_000, &among(false), refused(&ask.id));
+            }
+        }
+    }
+    assert!(asked_at[0] <= 5, "{asked_at:?}");
+    assert!((2..=5).contains(&asked_at.len()), "{asked_at:?}");
+    assert!(asked_at[1] >= asked_at[0] + 5, "{asked_at:?}");
+}
+
 /// There is one place for what found no room. A remark that comes behind a warning doesn't take it, and a warning takes a newer remark's.
 #[tokio::test]
 async fn a_warning_that_waits_for_room_gives_way_to_no_remark() {
