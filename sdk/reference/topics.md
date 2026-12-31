@@ -6901,6 +6901,7 @@ Fields of `HearingTurn` (`crates/msgs/src/brain_v3.rs`):
 | `since_us` | integer | µs | When this state began. |
 | `request` | integer (may be absent) | — | The voice's own number for the line, as `voice/heard` and `voice/turn` carry it: by it the voice knows which line it is answering. |
 | `began_after` | boolean (may be absent) | — | With `goes_on`: this voice wasn't there before whoever is owed an answer spoke. |
+| `faint` | boolean (may be absent) | — | It began while the lamp was audible, and so far nothing in it is as sure to be a person as what opens a line in the quiet: it may be what is left of the lamp's own voice (contract 0.616). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6910,7 +6911,8 @@ Example values (made up from the type, not from a lamp):
   "state": "speaking",
   "since_us": 1,
   "request": 1,
-  "began_after": true
+  "began_after": true,
+  "faint": true
 }
 ```
 
