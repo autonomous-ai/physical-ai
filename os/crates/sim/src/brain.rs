@@ -1415,6 +1415,7 @@ pub(crate) fn say_answer(
     // Of its own time alone: a call that came in between isn't counted.
     let said_us = gives_way.its_time(now_us).saturating_sub(begun_us);
     let line = SaidLine {
+        withheld: None,
         ask: ask.map(str::to_owned),
         answers: (!remark).then(|| of.to_owned()),
         ..reply_line(of, words, request, !spoken)
@@ -1630,6 +1631,7 @@ fn tell_sound(
 /// request, the line `of` it answers, and `cut` when it was not spoken to its end.
 pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
+        withheld: None,
         private_read: false,
         text: words.to_owned(),
         by: LineBy::Lamp,

@@ -221,6 +221,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (SaidLine::TOPIC, "private_read"),
+    (SaidLine::TOPIC, "withheld"),
     (ScheduleDue::TOPIC, "oldest.words"),
     (ScheduleDue::TOPIC, "oldest.rang"),
     (ScheduleDue::TOPIC, "oldest.wake"),
@@ -1696,6 +1697,10 @@ pub struct SaidLine {
     /// Lamp only, omitted by the bridge for programs. The skill read from a private account and its words are absent (0.500).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private_read: bool,
+    /// Lamp only, omitted by the bridge for programs. Why no record and no list may have its words (contract 0.606), as the mind said it with the piece
+    /// ([`TalkPiece::withheld`]). The words are here all the same, for whoever shows what is being said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<memory_record::Withheld>,
     pub text: String,
     pub by: LineBy,
     pub source: LineSource,
@@ -4269,6 +4274,7 @@ mod tests {
             super::FIELDS_STAY_ON_THE_LAMP,
             [
                 ("voice/line", "private_read"),
+                ("voice/line", "withheld"),
                 ("schedule/due", "oldest.words"),
                 ("schedule/due", "oldest.rang"),
                 ("schedule/due", "oldest.wake"),
@@ -4942,6 +4948,7 @@ mod tests {
     fn a_line_the_lamp_says_names_who_had_it_say_them() {
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "Good morning.".into(),
                 by: LineBy::Lamp,
@@ -4958,6 +4965,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "It is a long".into(),
                 by: LineBy::Lamp,
@@ -4974,6 +4982,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "Build passed.".into(),
                 by: LineBy::Computer,
@@ -4991,6 +5000,7 @@ mod tests {
         // A line that says a Brain v3 ask names it (#11909).
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "Tea's ready.".into(),
                 by: LineBy::Lamp,
@@ -5008,6 +5018,7 @@ mod tests {
         // One of the voice's own lines names itself and the line it answers
         // (contract 0.124); a name a later build says is read as another.
         let own = SaidLine {
+            withheld: None,
             private_read: false,
             text: "Yes?".into(),
             by: LineBy::Lamp,
@@ -5033,6 +5044,7 @@ mod tests {
         ] {
             round_trip(
                 &SaidLine {
+                    withheld: None,
                     private_read: false,
                     text: "x".into(),
                     by: LineBy::Skill,

@@ -1277,6 +1277,31 @@ fn one_that_starts_again_says_so_before_its_first_ask() {
     assert_ne!(said.expect("before its first step").header.boot, first);
 }
 
+/// A piece of a talk says that no record may have its words, a sign-in's code: the line that tells the talk says so too, whichever piece it was. Whoever takes it
+/// needs nobody else's word for it.
+#[test]
+fn a_line_says_itself_that_no_record_may_have_it() {
+    use pai_msgs::memory_record::Withheld;
+    for (first, second) in [(true, false), (false, true), (false, false)] {
+        let mut lamp = Lamp::new();
+        let mark = |more: Value, marked: bool| {
+            let mut more = more;
+            if marked {
+                more["withheld"] = json!("sign_in");
+            }
+            more
+        };
+        let line = mark(json!({"answers_line": "l-2"}), first);
+        lamp.goal("c-1", talk(1, "The code is", line)).unwrap();
+        let rest = mark(json!({"ended": "whole"}), second);
+        lamp.goal("c-2", talk(2, " four one.", rest)).unwrap();
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+        let withheld = lamp.line().expect("the talk is told").withheld;
+        let wanted = (first || second).then_some(Withheld::SignIn);
+        assert_eq!(withheld, wanted, "{first} {second}");
+    }
+}
+
 /// `pai-world` is gone as the lamp speaks, and nothing on the bus is kept for it: what the lamp said is told to the next one, with the time it was
 /// so, and once. What the world had time to read is told to nobody again.
 #[test]
