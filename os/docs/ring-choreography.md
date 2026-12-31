@@ -20,7 +20,7 @@ qualification work.
 | A line in hand that no one called the lamp for, or a skill's sound | The same: the lamp's own light goes on, and shows what is asked for meanwhile. Until it is known whom the line is for, the foot of that light goes softly with the voice ([light.md](light.md)). |
 | The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. The voice still draws this one. |
 | Local input ended; the turn is unfinished without active playback | The lamp's own light, in which `pai-expression` lets an amber point go round once every 1.15 s with a fading tail, for as long as `voice/state` says `thinking` (contract 0.264). It goes on where the turn is over and its answer hasn't begun. No spoken waiting filler. |
-| Matched speaker acceptance followed by `playback_started` | The speaking face: warm, or the colour of what the lamp feels (below), as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
+| Matched speaker acceptance followed by `playback_started` | The speaking face: a mouth at the foot of the ring that opens with the lamp's own voice, in a dimmer ring (below). It is warm, or the colour of what the lamp feels. Provider audio arrival alone does not start it. |
 | The same while an act of the lamp's own draws the ring itself, each pixel of it (`light/show`'s request has `pixels` and is `pai-act`'s), as a dance does | The act's light, not the speaking face: it is there to be looked at. When it ends the speaking face is back. A light of one colour, which its mind often asks for, leaves the speaking face where it is. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
 | Playback's actual final sample retired | End the speaking phase; completion clears the owner and cue, and in `serve` the resting face eases back in. |
@@ -38,8 +38,9 @@ mood (resting, listening, thinking, speaking), a voice level and a time go in,
 I/O, no clock and no authority. The ring worker keeps one face and renders
 every frame it is allowed to write from it, so a change of mood eases over
 about 70 ms instead of jumping, and the first frame of a cue is already
-visible. Every pattern but the eye's (below) is symmetric around the ring or
-travels around it, so none depends on which pixel is at the top of the head.
+visible. The eye, the opening of a spoken feeling and the mouth (below) depend on
+which pixel is at the top of the head. The other patterns are symmetric around the ring or
+travel around it.
 
 The voice level is one byte in each `RingFrame`: the root mean square of the
 last 10 ms block, 0 at -48 dBFS and 255 at -14 dBFS, of the person's captured
@@ -48,6 +49,28 @@ speaker. It shapes a frame and grants nothing: when a frame is requested, and
 whether it may be written, are decided exactly as before. In the face the
 level rises within 20 ms and falls over about 170 ms.
 
+**The mouth** (`ring_face/mouth.rs`). While the lamp speaks, the brightest part of
+the ring is a mouth at its foot, centred on pixel 16. Each syllable opens it to
+both sides, and it narrows in the dip after it: from 3 to 7 pixels up to 13 to 15,
+the lower half of the ring. Its width goes with the voice beside the loudest of
+the phrase so far, so a soft voice moves it as much as a loud one does; how
+bright it is goes with how loud the phrase is. The shown light follows it within
+about 35 ms, twice as fast as another face.
+
+The rest of the ring stays lit in the same colour, at about a tenth of the
+ring's full light. The middle of a loud mouth has 6 to 12 times the light of the ring around
+it, and the corners of a wide one have 0.4 of the middle's. The corners are
+dimmer, and the ring around a closed mouth is a little brighter, so that the light of
+the whole ring changes little from syllable to syllable. Speaking frames share the resting
+light's flash bound (three a second) all the same. Its brightest pixel is no
+brighter than the speaking face was before it had a mouth. When the line ends,
+the mouth closes into the light at rest over about half a second.
+
+A person tells talking from listening by the top of the ring. While the lamp
+talks, the top stays dimly lit and the mouth never passes the sides. While it
+listens, the ring above the light is out, and the light climbs from the foot to
+the top with the person's voice.
+
 When thinking ends with nothing said (the service chose not to answer, or the
 speech was not for the lamp), the point is asked for no more, and the ring is
 back in its light within a second.
@@ -55,7 +78,8 @@ back in its light within a second.
 A level between two brightness steps is shown by rounding each pixel at its
 own fixed point, so some pixels sit one step higher. That keeps a dim breath
 smooth where a ceiling of 24 leaves the resting face two or three steps to
-work with. Nothing is dithered in time.
+work with. In the speaking face a pixel's three colours round together, so the
+dim ring around the mouth keeps its colour. Nothing is dithered in time.
 
 ### A hand kept on the head: the countdown (#711)
 
@@ -273,18 +297,23 @@ positions blend the drawings. The familiar poses look like this.
 | Sleepy | A warm eyelid closes from above. |
 | Confused | Unequal violet arcs rock from side to side. |
 
-Each syllable lifts the drawing. It is as bright as the words it opens, which
-no level of the light changes; a light the lamp turned down dims both, and the
+The gesture plays on the ring around the mouth and its colour tints the mouth, so
+the mouth is there from the first syllable. At its brightest the gesture has a quarter
+of the light of the mouth's middle, and each louder phrase lifts both. What it draws at the foot
+of the ring, as the tear or the point that recoils, passes behind the mouth. No level
+of the light changes it; a light the lamp turned down dims both, and the
 night's limit holds for both. A feeling mostly arrives after the first word: it
-comes over the plain voice with the ease of a light that wakes (170 ms). The gesture settles
-from 2.25 to 3.25 seconds into motion on the lamp's breath. The breath carries
+comes over the plain voice with the ease of a light that wakes (170 ms). The gesture goes
+from 2.25 to 3.25 seconds. The mouth and the ring around it then
+move a little on the lamp's breath. The breath carries
 a cold recoil low and opens a sudden intake wide, including at rest on a
 feeling light. Repeated readings of the same dials leave the gesture running.
 A change of dials or a new speaking turn starts it again. Without a held
-feeling the voice keeps its ordinary slow two-lobed turn.
+feeling the mouth is there from the first word, and the ring around it keeps
+its slow two-lobed turn.
 
 The gesture needs no light request. It cannot start, choose or extend a
-feeling. Speech with a feeling and resting frames share the flash bound.
+feeling.
 The worker still gives button warnings and the unplug picture priority.
 Privacy still goes through its own gate and writer. The recoil moves a small
 patch of mixed colour. The slide and reset use red alone across the ring.
