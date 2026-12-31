@@ -235,7 +235,10 @@ impl Listed {
     }
 
     /// Use the same pages for what the step sees and what it may start.
-    /// A page does not need a "when" to be started by name.
+    /// A page does not need a "when" to be started by name, but one that reaches the owner's account
+    /// (`account`, contract 0.578) is the talk's, started with the person's line (record.md): started
+    /// by the thinking it has no line, so `pai-control` refuses its read and its agent says it couldn't
+    /// tell who asked (calendar and mail on the lamp, 31 Dec).
     fn from_reply(reply: &Value) -> Self {
         let on = pai_thought::fits::skills(reply);
         let Some(rows) = reply["skills"].as_array() else {
@@ -249,6 +252,7 @@ impl Listed {
             .filter(|row| row["page"] == true)
             .filter_map(|row| serde_json::from_value(row.clone()).ok())
             .filter(pai_thought::fits::available)
+            .filter(|row: &pai_msgs::SkillListed| !row.account)
             .map(|row| {
                 let line = format!("- {}: {}", row.skill, row.does);
                 (row.skill, line)
@@ -3071,6 +3075,7 @@ mod tests {
             {"skill":"hum","page":true,"does":"Hum.","turned":"off_until_tomorrow"},
             {"skill":"mail","page":true,"does":"Review mail.","turned":"off"},
             {"skill":"scan","page":true,"does":"Scan a page.","camera_waits":true},
+            {"skill":"calendar","page":true,"does":"Read the calendar.","account":true},
             {"skill":"find","page":true,"does":"Find a thing."},
             {"skill":"sort","page":true,"does":"Sort notes.","turned":"on"}
         ]});
@@ -3165,6 +3170,7 @@ mod tests {
              "rest":{"reason":"unnoticed","until_us":100}},
             {"skill":"off","does":"Off.","page":true,"turned":"off"},
             {"skill":"scan","does":"Scan.","page":true,"camera_waits":true},
+            {"skill":"mail","does":"Read mail.","page":true,"account":true},
             {"skill":"pose","does":"Move."}
         ]}));
         let mut send = |name: &str, list: &Listed| {
@@ -3174,7 +3180,7 @@ mod tests {
             .unwrap();
             ask_start(&mut starts, 9, &start, list)
         };
-        for name in ["timer", "agent", "off", "scan", "pose", "paused"] {
+        for name in ["timer", "agent", "off", "scan", "mail", "pose", "paused"] {
             let end = send(name, &listed).unwrap();
             assert!(end.went.contains(&format!("no_skill: {name}")));
         }

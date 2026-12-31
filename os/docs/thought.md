@@ -133,7 +133,11 @@ is read again wait for the next step.
 (`signals.now.skills`, contract 0.609). The ordinary step
 lists available agent pages, one line each. It can start one with
 `- task: sort my notes {"skill":"sort-notes"}` (0.217). It leaves out pages
-that are off or waiting for camera permission. Talk has the tools for spoken
+that are off or waiting for camera permission, and those that reach the owner's
+account (`account`, 0.578): such a page is the talk's, started with the person's
+line. Started by the thinking it has no line, so `pai-control` refuses its read
+and its agent said it couldn't tell who asked (calendar and mail, 31 Dec, on a
+lamp). Talk has the tools for spoken
 requests. The separate moment picker uses `when` (0.326), and the schedule
 starts work at its set time (0.358). A forget keeps it. Until the world has said both, an opening goes without.
 A list that differs takes its
