@@ -303,6 +303,10 @@ Read `again` to see which words count.
   No answer waits for that reading. A name beside somebody else's voice still takes the separate path above.
 - **A sound like the name** (`name/heard`, however unsure) begins the second reading at the line's pause too. It calls
   nothing and is told to nobody: it is there without waiting if something calls the line.
+- **So does a line whose words so far seem to be for the lamp** (`seems_for_it` on `call/verdict`, [0.399](contract/0.399.md)), while they are
+  still being said. Without it, whoever spoke to the lamp without its name waited 1.35 s for that reading alone, as it began only once the
+  line was over and known for the lamp's (30 lines, 30 Dec, #13331). Said again without it, as they are somebody else's after all, what
+  is still being read is let go, and no pause begins another. A sleeping lamp gives it to nobody, as ever.
 - **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is
   read again from that moment on, not once it is over. Better words that are there already are told at once.
 - **The better reader doesn't listen live from the name on.** It would be given a second and more in one burst, and works

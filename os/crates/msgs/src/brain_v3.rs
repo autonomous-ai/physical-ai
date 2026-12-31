@@ -1937,8 +1937,8 @@ pub struct CallVerdict {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub name_confirmed: bool,
     /// While it is still being said, its words so far sound as if they were for the lamp (contract 0.399). A sign for the
-    /// light alone, which shows it until the line is settled, or said again without it, as the judge has it for somebody else.
-    /// It calls nothing: `called.open` is false, and nobody acts on it.
+    /// light, which shows it until the line is settled, or said again without it, as the judge has it for somebody else; and for
+    /// `pai-hear`, which begins the line's better reading by it, at their pause. It calls nothing: `called.open` is false, and nobody else goes by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seems_for_it: bool,
     /// Not settled: a sleeping lamp's name has been *read* in this line, written as a call, and more than a stop or a "wait" was said behind it

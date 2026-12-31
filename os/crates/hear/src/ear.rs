@@ -610,6 +610,19 @@ impl Ear {
         }
     }
 
+    /// Whether the open line's words so far seem to be for the lamp (`seems_for_it`, contract 0.399): then the better reading begins as at a
+    /// sound like the name, and is there without waiting once the line is called. Without it whoever left the name out waited 1.35 s for
+    /// that reading alone (30 of the lamp's lines, the night of 30 Dec, #13331).
+    fn seems_for_the_lamp(&mut self, so: bool) {
+        // Asleep, nobody but whoever hears the room is given it.
+        if so && self.services.asleep.stays_here() {
+            return;
+        }
+        if self.lines.open_by() == Some(HeardBy::Parakeet) {
+            self.give(Sound::Seems(so));
+        }
+    }
+
     /// Tells the better words at the pause they are in, if the line is called by now.
     fn tells_better(&mut self) {
         let called = |(line, ..): &mut (String, u64, String, Option<OfTwo>)| {
@@ -1321,6 +1334,8 @@ impl Ear {
             if let Some(turn) = self.lines.called() {
                 self.say_turn(&turn);
             }
+        } else if self.lines.open() == Some(verdict.line.as_str()) {
+            self.seems_for_the_lamp(verdict.seems_for_it);
         }
         let again = &self.again;
         self.ahead.retain(|(line, _)| again.keeps(line));
