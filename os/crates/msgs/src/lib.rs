@@ -158,7 +158,7 @@ pub use memory_told::{
 /// lamp (`call/verdict`, contract 0.53), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
-/// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
+/// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375), both also as `pai-world` says them (`world/me`),
 /// and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
@@ -196,6 +196,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ScheduleNext::TOPIC,
     SetupPlace::TOPIC,
     SetupCharacter::TOPIC,
+    WorldMe::TOPIC,
     MindState::TOPIC,
     LookFound::TOPIC,
     TalkState::TOPIC,
@@ -385,8 +386,10 @@ mod setup_character;
 pub use setup_character::*;
 mod setup_place;
 mod setup_zone;
+mod world_me;
 pub use setup_place::*;
 pub use setup_zone::*;
+pub use world_me::*;
 mod eyes_near;
 pub use eyes_near::*;
 mod eyes_light;
@@ -4210,6 +4213,7 @@ mod tests {
                 super::ScheduleNext::TOPIC,
                 super::SetupPlace::TOPIC,
                 super::SetupCharacter::TOPIC,
+                super::WorldMe::TOPIC,
                 super::MindState::TOPIC,
                 super::LookFound::TOPIC,
                 super::TalkState::TOPIC,

@@ -4,7 +4,7 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
+use pai_msgs::{Diagnostic, Level, WorldDoing, WorldMe, WorldState};
 use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
 use pai_world::read::{Counts, Input, look_on, unix_ms};
@@ -127,6 +127,10 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let mut doing_cadence = DoingCadence::default();
     let mut events =
         bus.publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), PUBLISHER)?;
+    // Who the lamp is: said once its settings are read, and then as one changes.
+    let left_me: Option<pai_msgs::WorldMe> =
+        (bus.latest(WorldMe::TOPIC).ok().flatten()).and_then(|left| left.parse().ok());
+    let mut me_out = bus.publisher_declared(WorldMe::TOPIC, &WorldMe::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     // On the desk's clock, every message says so (`clock`, its boot id), so
@@ -134,7 +138,13 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // the desk's own (the acceptance check's one clock). On a lamp, the
     // headers stay as they are.
     if on_desk {
-        for publisher in [&mut out, &mut doing_out, &mut events, &mut diagnostics] {
+        for publisher in [
+            &mut out,
+            &mut doing_out,
+            &mut events,
+            &mut me_out,
+            &mut diagnostics,
+        ] {
             publisher.stamp_monotonic_clock();
         }
     }
@@ -145,6 +155,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     world.happened_after(pai_bus::monotonic_us());
     if let Some(left) = left {
         world.takes_up(left, now().0);
+    }
+    if let Some(left) = left_me {
+        world.me.takes_up(left);
     }
     // Every topic is listened to by now, the forgets too.
     world.listens_from(now().0);
@@ -181,6 +194,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             && doing.check().is_ok()
         {
             let _ = doing_out.publish_json(now, &doing);
+        }
+        if let Some(me) = world.me.changed() {
+            let _ = me_out.publish_json(now, &me);
         }
         let news = world.take_events();
         if let Some(view) = cadence.take(view, now, !news.is_empty())

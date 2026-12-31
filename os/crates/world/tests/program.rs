@@ -759,3 +759,80 @@ fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
     *knows.lock().unwrap() = (None, 7);
     until([None, None]);
 }
+
+/// Who the lamp is: what its settings had said before `pai-world` was up stands in its first whole word on `world/me`, each as
+/// its own topic has it. It says no more until one of them changes, however often the energy is said again. Ended hard and
+/// begun anew it says the same once more, also a setting that nobody says again.
+#[test]
+fn who_the_lamp_is_is_said_whole_and_again_only_as_a_setting_changes() {
+    use pai_msgs::{Energy, SetupCharacter, SetupLanguage, SetupPlace, WorldMe};
+    use serde_json::{Value, json};
+    let root = root("wbm");
+    let bus = Bus::new(root.path()).unwrap();
+    let says = |topic: &str, declaration: pai_bus::Declaration, name: &str| {
+        bus.publisher_declared(topic, &declaration, name).unwrap()
+    };
+    let mut character = says(
+        SetupCharacter::TOPIC,
+        SetupCharacter::declaration(),
+        "setup",
+    );
+    let mut language = says(SetupLanguage::TOPIC, SetupLanguage::declaration(), "setup");
+    let mut energy = says(Energy::TOPIC, Energy::declaration(), "cloud");
+    let mut place = says(SetupPlace::TOPIC, SetupPlace::declaration(), "setup");
+    let begin = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let wants = |heard: &mut pai_bus::Subscriber, whole: &Value| {
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(message) = heard.recv(Duration::from_millis(100)).unwrap()
+                && message.json().unwrap() == *whole
+            {
+                assert_eq!(message.header.source, pai_world::PUBLISHER);
+                return;
+            }
+            assert!(Instant::now() < until, "never said: {whole}");
+        }
+    };
+    let now = pai_bus::monotonic_us;
+    let words = json!({"words": "calm, a bit cheeky"});
+    character.publish_json(now(), &words).unwrap();
+    (language.publish_json(now(), &json!({"language": "vi"}))).unwrap();
+    let lively = json!({"level": 4, "chosen": true});
+    energy.publish_json(now(), &lively).unwrap();
+    let mut whole = json!({"character": words, "energy": lively, "language": {"language": "vi"}});
+
+    let mut heard = (bus.subscribe_typed(WorldMe::TOPIC, "test_me", WorldMe::TYPE)).unwrap();
+    let first = begin();
+    wants(&mut heard, &whole);
+    for _ in 0..5 {
+        energy.publish_json(now(), &lively).unwrap();
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        heard.recv(Duration::from_millis(300)).unwrap().is_none(),
+        "the same is no news"
+    );
+    language
+        .publish_json(now(), &json!({"language": null}))
+        .unwrap();
+    (place.publish_json(now(), &json!({"name": "Thao Dien, Thu Duc"}))).unwrap();
+    whole["language"] = json!({"language": null});
+    whole["place"] = json!({"name": "Thao Dien, Thu Duc"});
+    wants(&mut heard, &whole);
+
+    drop(first);
+    let _again = begin();
+    wants(&mut heard, &whole);
+}

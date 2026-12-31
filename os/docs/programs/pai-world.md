@@ -38,6 +38,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `body/posture` | kept | `pai-posture` |
 | `call/open` | kept | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |
+| `character/energy` | – | `pai-cloud` |
 | `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
@@ -80,7 +81,11 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `schedule/next` | – | `pai-schedule` |
+| `setup/character` | – | `pai-setup` |
+| `setup/language` | – | `pai-setup` |
 | `setup/meeting` | – | `pai-setup` |
+| `setup/place` | – | `pai-setup` |
+| `setup/voice` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
 | `speaker/played` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
@@ -92,6 +97,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
+| `world/me` | – | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -101,6 +107,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `world/doing` | kept | `pai-mind`, `pai-thought` |
 | `world/events` | event | `pai-setup`, `pai-thought` |
+| `world/me` | – | `pai-world` |
 | `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 
 ## Services and actions

@@ -243,6 +243,15 @@ and the recognized line on `hearing/line`. A typed line can also come from `pai-
 
 pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over, whether it had words and whether it was `faced`, for `faced_line`. What was said goes to `happened` alone.
 
+## Who the lamp is (`world/me`)
+
+What hardly ever changes has a topic of its own (contract [0.593](contract/0.593.md)): its `character`, `energy`, `language`, `voice`,
+`zone` and `place`, each whole as the setting's own topic says it. It is said as `pai-world` starts, with all that was set before,
+and then only when one of them changes; the energy's word every five seconds is no change. A field that isn't there isn't known, and
+one with nothing in it was set to nothing: a reader keeps what it had at the first, and takes the second. A start of its own goes on
+from what the last one said. None of it stands in `world/state` but `zone`, as it stays on the lamp: it holds what a person wrote
+about their lamp, and where they live. Test `who_the_lamp_is_is_said_whole_and_again_only_as_a_setting_changes`.
+
 ## Running it
 
 The product unit `deploy/product/pai-world.service` runs

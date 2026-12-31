@@ -211,6 +211,16 @@ Nếu người dùng gõ câu hỏi, `pai-mind` cũng có thể gửi câu đó 
 
 pai-world đọc `hearing/turn` của giọng nói, và `turn` của world view cho thấy điều đó. Với `hearing/line`, nó chỉ đọc id, câu đã xong chưa, có lời không và có `faced` không, cho `faced_line`. Lời đã nói chỉ đi vào `happened`.
 
+## Đèn là ai (`world/me`)
+
+Những gì gần như không bao giờ đổi có một topic riêng (contract [0.593](../contract/0.593.md)): `character`, `energy`, `language`,
+`voice`, `zone` và `place`, mỗi mục giữ nguyên như topic của chính cài đặt đó nói. `pai-world` nói một lần khi khởi động, với mọi thứ
+đã được đặt trước đó, rồi chỉ nói lại khi có một mục đổi; năng lượng được nhắc lại mỗi năm giây thì không phải là đổi. Mục không có
+mặt nghĩa là chưa biết, còn mục có mặt mà rỗng nghĩa là đã được đặt là không có gì: gặp trường hợp đầu, bên đọc giữ cái đang có; gặp
+trường hợp sau thì nhận. Khi `pai-world` khởi động lại, nó tiếp tục từ lời cuối của lần trước. Ngoài `zone`, không mục nào nằm trong
+`world/state`, vì tất cả ở lại trên đèn: đó là lời một người viết về chiếc đèn của họ và nơi họ sống. Bài kiểm tra:
+`who_the_lamp_is_is_said_whole_and_again_only_as_a_setting_changes`.
+
 ## Chạy
 
 Unit sản phẩm `deploy/product/pai-world.service` chạy
