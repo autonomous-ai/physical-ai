@@ -860,7 +860,7 @@ first answer for each case.
 | "Of your day so far, what has come since or reads otherwise by now, oldest first:" | only where something has |
 | the skills and how things are now | today's words, but for the day so far |
 
-- **It is asked as ever** where the last whole thought is over two minutes old, or where somebody else is in view than then: what one of them has asked for privately stands in a thought while that one alone is there.
+- **It is asked as ever** where the last whole thought is over two minutes old, or where others are in view than then, or nobody: what one of them has asked for privately stands in a thought while that one alone is there.
 - **Nothing is left to stand behind** at a forget, as its camera is shut, where a line is let go of (`they_left`), and where somebody in distress has spoken.
 - The question about a step of a skill, and the job an agent is given, stay as they are.
 

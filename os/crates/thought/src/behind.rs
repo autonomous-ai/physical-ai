@@ -3,8 +3,8 @@
 //!
 //! - **The thought's words whole, just as they were sent,** and without its pictures, which stood behind them. None of its answer.
 //! - **Behind it the question in today's words,** all but the day so far, of which only what has come since, or reads otherwise by now, is told again.
-//! - **Asked as ever** where there is no whole thought of the last two minutes, or somebody else is in view than then: what one of them asked for
-//!   privately stands in a thought while that one alone is there. A forget, a shut camera, a line let go of and what somebody in distress has said leave none to stand behind.
+//! - **Asked as ever** where there is no whole thought of the last two minutes, or others are in view than then, or nobody: what one of them asked for
+//!   privately stands in a thought while that one alone is there, and somebody who isn't seen may hear what comes of it. A forget, a shut camera, a line let go of and what somebody in distress has said leave none to stand behind.
 
 use serde_json::{Value, json};
 
@@ -47,12 +47,19 @@ impl Asked {
         there: &There,
         now_us: u64,
     ) -> Option<Vec<Value>> {
-        let nobody_else = there.1 == 0 || *there == self.there;
-        if !nobody_else || now_us.saturating_sub(self.at_us) > KEPT_US {
+        if *there != self.there || now_us.saturating_sub(self.at_us) > KEPT_US {
             return None;
         }
+        // Each entry told stands for one: a second with the very same words is new.
+        let mut told: Vec<&String> = self.told.iter().collect();
         let since: Vec<&str> = (entries.iter())
-            .filter(|entry| !self.told.contains(entry))
+            .filter(|entry| match told.iter().position(|told| told == entry) {
+                Some(n) => {
+                    told.remove(n);
+                    false
+                }
+                None => true,
+            })
             .map(String::as_str)
             .collect();
         let mut messages = self.messages.clone();
@@ -112,8 +119,12 @@ mod tests {
             ]
         );
         let same = entries(&["13:39 a cup"]);
-        let asked = thought().then(&same, "Does one fit?", &there(&[], 0), 20 * S);
+        let sam = there(&["sam"], 1);
+        let asked = thought().then(&same, "Does one fit?", &sam, 20 * S);
         assert_eq!(asked.unwrap().len(), 3, "nothing has come since");
+        let twice = entries(&["13:39 a cup", "13:39 a cup"]);
+        let asked = thought().then(&twice, "Does one fit?", &sam, 20 * S);
+        assert_eq!(asked.unwrap().len(), 4, "the same once more is new");
     }
 
     /// Behind an older thought, or with somebody else there than then, it is asked by itself.
@@ -121,8 +132,8 @@ mod tests {
     fn it_stands_behind_no_thought_that_is_old_or_of_others() {
         let asked = |who: &There, at_s: u64| thought().then(&[], "?", who, at_s * S).is_some();
         assert!(asked(&there(&["sam"], 1), 130) && !asked(&there(&["sam"], 1), 131));
-        assert!(asked(&there(&[], 0), 20), "they went: nobody hears it");
         for (others, why) in [
+            (there(&[], 0), "they went, and somebody unseen may hear it"),
             (there(&["sam"], 2), "somebody joined"),
             (there(&["kim"], 1), "somebody else"),
             (there(&[], 1), "somebody it doesn't know"),
