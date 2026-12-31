@@ -75,7 +75,7 @@ Senses are **topics** on the bus ([bus.md](bus.md), [msgs.md](msgs.md));
 actions are **services**, one JSON line in and one out on a socket.
 
 **What `pai-skills` needs to know of now for itself comes from `world/state`** (`facts.rs`): how many faces are in view, whether a
-wake-up call is due, and the owner's quiet hours. For one build the source still decides beside it, and the journal names a fact in
+wake-up call is due, why the body can't move, and the owner's quiet hours. For one build the source still decides beside it, and the journal names a fact in
 which the two differ for longer than a second (`world/state says something else than the source: the desk`). The world keeps the
 eyes' last look for 5 s, a skill's faces count for 2 or 3, so their own time is held against that; eyes that say nothing are an unknown
 desk and no empty one. Not from there: a stop, a hand on the body, and what is muted or shut, which must hold also while `pai-world` hangs.

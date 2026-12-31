@@ -4896,7 +4896,11 @@ fn tool_call(
         let stands =
             said_within::<pai_msgs::BodyLimits>(&runner.bus, pai_msgs::BodyLimits::TOPIC, 30_000)
                 .map(|limits| limits.stands);
-        if let Some(why) = pai_skills::body_down(health.as_ref(), stands) {
+        let world = pai_skills::facts::world(&runner.bus);
+        let world = world.as_ref().map(pai_skills::facts::body_down);
+        let down = pai_skills::body_down(health.as_ref(), None);
+        let down = pai_skills::facts::beside("the body's health", down, world);
+        if let Some(why) = down.or_else(|| pai_skills::body_down(None, stands)) {
             eprintln!("pai-skills: {name} with {args} not run: the body can't move: {why}");
             return refuse(&format!("{} {why}", pai_skills::CANNOT_MOVE));
         }
