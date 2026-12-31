@@ -578,11 +578,16 @@ fn print(counted: &Counted) {
     println!("{sum}");
 }
 
+/// Whether an act turns it to somebody.
+fn is_at_somebody(what: &str) -> bool {
+    Some(what) == pai_mind::acts::looks("person") || ["look", "look_at_face"].contains(&what)
+}
+
 /// The act of its own that has the head, and since when: this head's thinking doesn't go by it, so it's only counted.
 fn own_head(act: &pai_msgs::ActNow) -> Option<(String, u64)> {
     use pai_msgs::ActFrom::{Skill, Thought};
     let held = act.head.now.as_ref()?;
-    let at_somebody = held.what.as_deref().is_some_and(stream::is_at_somebody);
+    let at_somebody = held.what.as_deref().is_some_and(is_at_somebody);
     let own = matches!(held.from, Thought | Skill) && held.asked_by.is_none() && !at_somebody;
     own.then(|| (held.id.clone(), held.since_us))
 }
