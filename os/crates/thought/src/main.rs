@@ -1110,6 +1110,13 @@ fn run(args: Args) -> Result<(), String> {
         Me::beside(&bus, "thought_me", SOURCE, BESIDE, log)
             .map_err(|error| eprintln!("pai-thought: who it is, by the world: {error}"))
     };
+    // Whom it knows and its last earlier day by the world's parts, held for one train against what memory itself says (`parts_beside.rs`).
+    let world_parts =
+        pai_thought::parts_beside::Parts::read(&bus, "thought_parts", SOURCE, |line| {
+            eprintln!("pai-thought: {line}")
+        })
+        .map_err(|error| eprintln!("pai-thought: the world's parts: {error}"))
+        .ok();
     // The day's parts (piece 13): the person's page and the latest earlier page, from memory, between the
     // manners and the record. None is an opening without them.
     let mut skills_told = skills;
@@ -1350,6 +1357,7 @@ fn run(args: Args) -> Result<(), String> {
         let mut skill_ends = SkillEnds::default();
         let mut from_world = pai_thought::told::FromTheWorld::from(told_before(&bus));
         let own = format!("{run}-");
+        let mut parts_held = pai_thought::now_beside::NowBeside::default();
         let (mut now_beside, mut sent_for) = (pai_thought::now_beside::NowBeside::default(), None::<u32>);
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -1954,6 +1962,23 @@ fn run(args: Args) -> Result<(), String> {
             let in_view = pai_thought::people::in_view(&view.world);
             learned.follow(&view.world, memory_pages);
             people.follow(&in_view, memory_pages.is_some()).await;
+            // Between a forget and memory's next word neither side has the newest: nothing is held then.
+            if let Some(parts) = world_parts.as_ref().filter(|_| !pages_out && !view.world.is_null()) {
+                use pai_thought::parts_beside::{earlier_day, people as each_of};
+                parts.of(&in_view);
+                let known: Vec<_> = (in_view.iter())
+                    .map(|id| (people.of(id), parts.told(&pai_msgs::WorldKnown::part(id))))
+                    .collect();
+                let (page, by_world) = earlier_day(newest_day.yesterday.as_ref(), parts.told(pai_msgs::WorldToday::PART).as_ref());
+                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world)]) {
+                    if let Some(other) = parts_held.holds(now, fact, &topic, &by_world) {
+                        eprintln!("pai-thought: parts: {other}");
+                    }
+                }
+                if let Some(count) = parts_held.count(now) {
+                    eprintln!("pai-thought: parts: {count}");
+                }
+            }
             if skills_told.pages.as_ref().is_some_and(|pages| !pages.is_empty()) {
                 let language = bus.latest(pai_msgs::SetupLanguage::TOPIC).ok().flatten()
                     .filter(|m| !m.expired)
