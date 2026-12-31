@@ -1,0 +1,11 @@
+read by hand beside b33b992302, after_cut.py
+
+The early cuts with a next answer inside 20 s, read by hand on this Mac: 60 rows, one of them (t1229f-far 20) already among the nine of the first print, so 59 new; one more that after_cut.py counts was not in my listing and is unread.
+lost: 2 answers. not clear: 1. the other 56: told again, told in other words, heard far enough, done, or nothing had been asked of it.
+| list | case | asked for | heard | sounded later in the list | result |
+|---|---|---|---:|---|---|
+| t1229g-loud12-tv | 02 | a sum | 25 | not within 200 s | LOST |
+| t1230p-loud12-many | 01, 02, 03 | a name, a sum, a spelling, in one answer | 8, and 11 at the second try | not within 140 s | LOST, three questions |
+| t1229b-rest24 | st-sam-7 | a distance | 12 | 122 s later, to somebody else who asked | not clear: most of the number was out |
+With the first print: 4 answers lost, 6 questions, in 138 plays.
+Same list t1230p-loud12-many, case 05 and 06: the answer was never begun, seven tries one after the other ended "expired".
