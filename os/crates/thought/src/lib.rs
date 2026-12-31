@@ -16,8 +16,6 @@ pub mod fits;
 pub mod forget;
 pub mod glimpse;
 pub mod handover;
-pub mod laid;
-pub mod laying;
 pub mod linked;
 pub mod lookup;
 pub mod moment;

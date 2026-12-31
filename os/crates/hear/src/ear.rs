@@ -67,6 +67,11 @@ const JUDGE: &str = "call.";
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
 
+/// What Parakeet, the reader of the room's lines, was counted to read in a room. By its card it also has French, Danish and Spanish, and
+/// neither Vietnamese, Japanese, Chinese nor Korean: told that it hears Vietnamese it writes English nonsense (30 Dec 2026). One it isn't
+/// counted in goes to the better reader, as all did before the split.
+const PARAKEET_READS: [&str; 1] = ["en"];
+
 /// Where sound becomes words, and where a computer opens the next line.
 pub struct Services {
     pub door: Door,
@@ -458,12 +463,20 @@ impl Ear {
         if *language == self.services.live.language {
             return Ok(());
         }
-        log(&format!("lines are heard in {language}"));
         self.services.live.language.clone_from(language);
         if let Some(talk) = &mut self.services.talk {
             talk.language.clone_from(language);
         }
         self.services.whole.language.clone_from(language);
+        let by = if self.rooms_reader_can() {
+            ""
+        } else {
+            ", the room's by the better reader too"
+        };
+        log(&format!(
+            "lines are heard in {}{by}",
+            self.services.live.language
+        ));
         self.whole = Whole::new(&self.services.whole)?.and_in(self.services.also.as_deref());
         // Those that are open already were told the language before.
         self.talk = Talk::default();
@@ -475,13 +488,27 @@ impl Ear {
     }
 
     /// Who hears a line that begins now: the better reader in a talk, from its first sound on. For a line already begun it
-    /// would be slower than reading it whole (hear-m2 on #12964, 24 and 25 Dec).
+    /// would be slower than reading it whole (hear-m2 on #12964, 24 and 25 Dec). In a language that the room's reader can't, the better
+    /// one hears every line. A sleeping lamp gives it none: there the room's looks for the lamp's name alone.
     fn reader(&self) -> (HeardBy, Service) {
-        let talks = self.in_talk && !self.services.asleep.stays_here();
-        match self.services.talk.as_ref().filter(|_| talks) {
+        let better =
+            (self.in_talk || !self.rooms_reader_can()) && !self.services.asleep.stays_here();
+        match self.services.talk.as_ref().filter(|_| better) {
             Some(talk) => (HeardBy::Nova, talk.clone()),
             None => (self.services.by, self.services.live.clone()),
         }
+    }
+
+    /// Whether the room's own reader can read the language that is spoken here.
+    fn rooms_reader_can(&self) -> bool {
+        let language = self.services.live.language.as_str();
+        self.services.by != HeardBy::Parakeet || PARAKEET_READS.contains(&language)
+    }
+
+    /// The room's own reader, where it is another than the better one and can be asked beside it.
+    fn quick(&self) -> Option<&Service> {
+        let can = self.rooms_reader_can() || self.services.asleep.stays_here();
+        (self.services.by == HeardBy::Parakeet && can).then_some(&self.services.live)
     }
 
     /// A talk with the lamp is open (`world/state`), or is over: the connection for the next line is to its reader.
@@ -490,6 +517,10 @@ impl Ear {
             return;
         }
         self.in_talk = open;
+        if !self.rooms_reader_can() {
+            // The same one hears the lines in a talk and beside it.
+            return;
+        }
         self.talk = Talk::default();
         if self.services.talk.is_some()
             && let Some(next) = self.next.take()
@@ -650,7 +681,7 @@ impl Ear {
         let (whole, tells) = (self.whole.clone(), self.tells.clone());
         // The room's own reader has such a piece in 0.3 s and has the word in 8 where the better one has it in 10, which takes 2 s
         // (hear-m2 on #13038, 28 Dec): both are asked at once.
-        let quick = (self.services.by == HeardBy::Parakeet).then(|| self.services.live.clone());
+        let quick = self.quick().cloned();
         let line = format!("word-{word_us}");
         let of = line.clone();
         let task = self.runtime.spawn(async move {
@@ -1308,7 +1339,9 @@ impl Ear {
     /// was counted, and hears the room anyhow. An ordinary "the lamp" in the piece is no call.
     fn reads_a_name(&mut self, heard: NameHeard, sent_us: u64) {
         if heard.rising
-            || self.services.by != HeardBy::Parakeet
+            // It was no call after all.
+            || heard.score == 0.0
+            || self.quick().is_none()
             || self.services.asleep.stays_here()
         {
             return;
@@ -1321,7 +1354,13 @@ impl Ear {
             return;
         }
         // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
-        if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {
+        // The first sign comes when most of "Hey Lamp" is said. Where the listener took it for a greeting with the name, its beginning is
+        // the caller's own, however long it was: only what was said before the piece is somebody else's.
+        let before_us = match heard.greeted {
+            Some(true) => NameHeard::BEFORE_US,
+            _ => NameHeard::SAID_BEFORE_US,
+        };
+        if (self.turn).spoke_before(first_us.saturating_sub(before_us)) {
             return;
         }
         let at = |at_us: u64| {

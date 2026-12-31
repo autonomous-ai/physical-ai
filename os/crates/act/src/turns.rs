@@ -1149,7 +1149,7 @@ impl Turns {
         // asks waits for its end, as "Hey Lamp, do a dance" does, and so does
         // what the answer to that call is marked with.
         if device == Device::Head && gate.head_reflex && !reflex(request) {
-            if a_skills_step(request) && !gate.head_elsewhere {
+            if waits_out_a_look(request) && !gate.head_elsewhere {
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
@@ -1225,7 +1225,7 @@ impl Turns {
                 // before it is finished first as well. The answer's next mark takes its place in the wait.
                 let looks = turn.rank == rank(ActFrom::Attention);
                 // So does a skill's gesture: its run answers what they just said, and its words begin within that look.
-                if looks && device == Device::Head && a_skills_step(request) {
+                if looks && device == Device::Head && waits_out_a_look(request) {
                     self.following.push_back(request.clone());
                     return Taken::Follows;
                 }
@@ -3062,6 +3062,21 @@ fn a_skills_step(request: &ActRequest) -> bool {
         && request.phrase().is_none()
         && request.pose().is_none()
         && !by_a_person(request)
+}
+
+/// A gesture that is all there is of an answer: "Hey Lamp, just nod" (Welcome's `door-nod`, #13331). `pai-mind` marks it in no
+/// words, as there are none, and doesn't say that somebody asked for it, as it answers a mere "Hi Lamp" so too.
+fn a_wordless_answer(request: &ActRequest) -> bool {
+    request.from == ActFrom::Talk
+        && request.action.kind == ActionKind::Act
+        && request.cause.is_some()
+        && request.phrase().is_none()
+        && !by_a_person(request)
+}
+
+/// Whether a move that nobody asked for by name waits for the end of a look to somebody, a second or two: that look is where the lamp turns to whoever it answers.
+fn waits_out_a_look(request: &ActRequest) -> bool {
+    a_skills_step(request) || a_wordless_answer(request)
 }
 
 /// Why the gate or the world holds a request now, if they do. A person's
@@ -7120,6 +7135,58 @@ mod tests {
         assert_eq!(fourth, Taken::Passed("busy"));
         assert!(turns.has_head("d1"));
         assert_eq!(turns.waiting(), 0);
+    }
+
+    /// "Hey Lamp, just nod": the answer is a nod and no word, and the lamp has just begun to look at who called. The nod comes as that look ends; it was lost as `busy`, and
+    /// nobody asked again (`door-nod`, #13331). A stop meanwhile ends it, one beside a move that came another way is let go, and an idea of the thinking's stays an idea.
+    #[test]
+    fn a_nod_that_is_the_whole_answer_waits_out_the_look_to_who_called() {
+        let no = &unjudged;
+        let fresh = || {
+            let mut turns = Turns::new();
+            turns.library = std::iter::once("nod".to_owned()).collect();
+            turns
+        };
+        let nod = || req("d1-m1", "line-1", "talk", "act", "nod");
+        for why in ["heard", "called"] {
+            let looks = || {
+                let mut turns = fresh();
+                let look = turns.request(&turn_to("t1-0", Some(why)), &open(), no, 0);
+                assert!(matches!(look, Taken::Given(_)), "{look:?}");
+                assert_eq!(turns.request(&nod(), &open(), no, 10), Taken::Follows);
+                turns
+            };
+            let next = looks().outcome("t1-0", &Went::Did, &open(), 1_600_000);
+            assert!(
+                matches!(&next, Some(Ask::Act(act)) if act.id == "d1-m1"),
+                "{why}: {next:?}"
+            );
+            let mut turns = looks();
+            turns.stop(20, 20);
+            assert_eq!(turns.outcome("t1-0", &Went::Cut, &open(), 30), None);
+            assert!(turns.poll(&open(), no, 40).is_empty(), "a stop ends it");
+        }
+        // The body's own look, which no turn here names; and a move that came another way.
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let mut turns = fresh();
+        assert_eq!(turns.request(&nod(), &looking, no, 10), Taken::Follows);
+        let done = turns.poll(&open(), no, 1_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(Ask::Act(act)))] if act.id == "d1-m1"),
+            "{done:?}"
+        );
+        let nods = Gate {
+            head_elsewhere: true,
+            ..looking
+        };
+        let taken = fresh().request(&nod(), &nods, no, 10);
+        assert_eq!(taken, Taken::Passed("busy"));
+        // With nothing in its way it goes at once, as before.
+        let taken = fresh().request(&nod(), &open(), no, 10);
+        assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
     }
 
     /// "It is close in here": the lamp turns to who said it, and the skill the thinking picks has its line said within that
