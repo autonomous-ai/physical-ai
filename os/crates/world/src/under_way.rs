@@ -138,6 +138,11 @@ impl UnderWay {
         self.act = None;
     }
 
+    /// The body is gone, and what it played with it: nobody will say how that ended.
+    pub fn body_gone(&mut self, at_us: u64) {
+        self.made(at_us);
+    }
+
     /// The gesture playing, if any, is over at `at_us`.
     fn made(&mut self, at_us: u64) {
         self.handed_on = false;
