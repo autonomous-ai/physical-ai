@@ -15,7 +15,7 @@ No model is asked, no word is printed but the names of skills, nothing is writte
 **A pick isn't lost by it but late:** it's held to come with the next question that way asks, if it is asked with that skill still on offer; how much later stands by its name. Is there none till the end of the stretch, it is lost.
 **What it can't say:** whether a question asked at another moment says the same, as one and the same moment asked five times gave the same skill 36 times in 175 (30 December, #13196). So a pick kept is one that could have come, and none that must.
 
-**Bars, set on 31 December, 10:05, before any run:** a way is worth building if it asks at most two thirds as often as today, and of the picks at most 1 in 10 is lost or over a minute late. Under twenty picks: no verdict."""
+**Bars, set on 31 December, 9:50, before any run:** a way is worth building if it asks at most two thirds as often as today, and of the picks at most 1 in 10 is lost or over a minute late. Under twenty picks: no verdict."""
 import argparse, collections, datetime, re, sys  # noqa: E401
 
 import why_a_skill_again as again
