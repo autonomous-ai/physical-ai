@@ -1,6 +1,7 @@
 """The lamp moves and nobody asked for it. What was the *body* doing by itself just then? (D5 on #13196, 30 December: 19 moves in an hour alone, 8 with no asker.)
 
     python3 -B -I by_itself.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]] [--empty] [--all]
+    python3 -B -I by_itself.py FILE... --tries [--from ...] [--to ...] [--empty]     the tries alone: which joint, how often, and what its goal did around some of them
     python3 -B -I by_itself.py --test
 
 FILE as for `nobody.py`, with `body/joint_states`, `body/posture`, `body/now`, `act/progress`, `body/gaze_command`, `world/state`; `act/request`, `hearing/line`,
@@ -62,9 +63,42 @@ def breathes(moves):
     return moves
 
 
+class Tries:
+    """What each joint's goal and place were from 0.5 s before a try to 0.5 s behind it, for some of them, a like number out of each tenth of the time."""
+
+    def __init__(self):
+        self.rows, self.open, self.kept, self.of, self.spans = collections.deque(), [], [], collections.Counter(), []
+
+    def take(self, at, joints, tries):
+        self.rows.append((at, joints))
+        while at - self.rows[0][0] > 0.5:
+            self.rows.popleft()
+        for one in self.open:
+            one["rows"].append((at, joints[one["joint"]]) if one["joint"] in joints else (at, None))
+        self.kept += [one for one in self.open if at - one["at"] > 0.5]
+        self.open = [one for one in self.open if at - one["at"] <= 0.5]
+        for when, name, alone in tries:
+            self.of[name] += 1
+            self.spans.append((when, name))
+            if self.of[name] % 97 == 1:
+                self.open.append({"at": when, "joint": name, "rows": [(t, row.get(name)) for t, row in self.rows]})
+
+    def show(self, whole_s):
+        print("\n| joint | tries | an hour | between two of them, s: middle |\n|---|---:|---:|---:|")
+        for name, n in self.of.most_common():
+            times = [at for at, joint in self.spans if joint == name]
+            gaps = sorted(b - a for a, b in zip(times, times[1:]))
+            print(f"| {name} | {n} | {3600 * n / max(whole_s, 1):.0f} | {gaps[len(gaps) // 2] if gaps else 0:.1f} |")
+        step = max(1, len(self.kept) // 12)
+        print("\nms from the try: goal, place, in counts from where the joint stood then")
+        for one in self.kept[::step][:12]:
+            zero = next((row[1] for at, row in one["rows"] if at >= one["at"] and row), 0)
+            print(f"{nobody.clock(one['at'])} {one['joint']}: " + "  ".join(f"{1000 * (at - one['at']):+.0f}: {(row[0] - zero) / COUNT:+.0f}, {(row[1] - zero) / COUNT:+.0f}" for at, row in one["rows"] if row))
+
+
 class Body:
     def __init__(self, empty=False):
-        self.empty = empty
+        self.empty, self.traces = empty, Tries()
         self.joints, self.moves, self.tries, self.topics = collections.deque(), [], [], collections.Counter()
         self.now, self.last_move, self.here, self.acts, self.before = None, -9.0, None, {}, collections.deque(maxlen=60)
         self.stands, self.gazed, self.hand, self.share, self.ahead = collections.deque(maxlen=400), -9.0, False, None, {}
@@ -115,6 +149,7 @@ class Body:
         while at - self.joints[0][0] > OVER_S:
             self.joints.popleft()
         first_at, first = self.joints[0]
+        tried = len(self.tries)
         fast = [n for n in joints if n in first and at - first_at >= OVER_S / 2 and abs(joints[n][1] - first[n][1]) >= SPEED * (at - first_at)]
         for n, (goal, is_) in joints.items():
             before = [row[n] for when, row in self.joints if at - when <= STEP_S and n in row]
@@ -122,6 +157,7 @@ class Body:
             if came and at - self.ahead.get(n, -9.0) > 1.0:
                 self.tries.append((at, n, self.alone()))
                 self.ahead[n] = at
+        self.traces.take(at, joints, self.tries[tried:])
         move = self.moves[-1] if self.moves and at - self.moves[-1]["till"] <= BREAK_S else None
         if fast and move is None:
             move = {"at": first_at, "till": at, "rows": list(self.joints), "alone": self.alone(), "plays": None, "gaze": False, "home": first_at - self.gazed <= HOME_S, "hand": False, "here": self.here,
@@ -258,6 +294,9 @@ def test():
     assert moves[0]["why"] == "a line" and moves[1]["why"] == "nothing in 10 s before" and moves[2]["why"] == "move.nod (thought)", moves
     assert [round(at - 1_798_474_000) for at, *_ in body.tries] == [510, 801, 901], body.tries  # The goal taken back behind the sinking, and the two; no breath.
     assert show(body) == (False, True)
+    body.traces.show(body.whole_s)
+    assert body.traces.of == {"head_roll": 3} and [round(one["at"] - 1_798_474_000) for one in body.traces.kept] == [510], body.traces.kept
+    assert min(at for at, _ in body.traces.kept[0]["rows"]) < body.traces.kept[0]["at"] - 0.4 < body.traces.kept[0]["at"] + 0.4 < max(at for at, _ in body.traces.kept[0]["rows"])
     company = [(at, topic, {"here": {"someone": True}} if topic == WORLD else what) for at, topic, what in told]
     for empty, alone in ((False, 0), (True, 8)):  # It believes that it has company, and the room is known to be empty.
         body = Body(empty)
@@ -307,6 +346,7 @@ if __name__ == "__main__":
     args.add_argument("--to", dest="last")
     args.add_argument("--all", action="store_true", help="also the moves with somebody there")
     args.add_argument("--empty", action="store_true", help="the room is known to have been empty, whatever the lamp believed")
+    args.add_argument("--tries", action="store_true", help="the tries at a stop alone, with what the goal did around some of them")
     args.add_argument("--test", action="store_true")
     said = args.parse_args()
     if said.test:
@@ -315,4 +355,8 @@ if __name__ == "__main__":
     for when, on, what in nobody.rows(said.files, said.first, said.last):
         if on is not None and isinstance(what, dict):
             seen.take(when, on, what)
-    show(seen, said.all)
+    if said.tries:
+        print(f"{seen.whole_s / 60:.0f} minutes, joint states {seen.topics[JOINTS] / max(seen.whole_s, 1):.1f} a second")
+        seen.traces.show(seen.whole_s)
+    else:
+        show(seen, said.all)
