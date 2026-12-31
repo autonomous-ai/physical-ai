@@ -661,7 +661,7 @@ A computer's pixels can blink or cycle colours. That is the developer's explicit
 One physical bound stays, enforced by the ring itself (`ring_face::Face`): **at most 3 flashes a second**, the photosensitive-epilepsy limit.
 - **A flash** is two swings of the ring's light at rest. A swing is its mean brightness turning back by a tenth of the ring's ceiling or more from its last peak or trough, however small each step, or going into or out of a saturated red over a quarter of the ring, however dim.
 - **Every resting frame counts,** whatever drew it: a computer's pixels alternating with a named light, from one computer or two, is held like a blink of pixels alone.
-- **A faster blink** keeps the frame already shown until the window allows the next one, so it comes out at the limit, never faster. The lamp's own light never swings that often, so only a computer's blink is held.
+- **A faster blink** keeps the frame already shown until the window allows the next one, so it comes out at the limit, never faster. A computer's blink is held so, and the sign that the lamp listens, which goes with a voice ([light.md](light.md)): somebody's syllables can come faster.
 - **A small change,** one pixel's blink, or a fade that only goes one way, is drawn at once.
 
 **For animations,** each `light` replaces the last under the same claim, so a computer can send a frame at a time. `ring.play` (frames played by the ring's own worker) and `ring.stream` (binary frames under a `light` lease, up to the ring's resting refresh of 40 a second) come next.
