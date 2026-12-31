@@ -173,8 +173,10 @@ pub struct Remembered {
     week: Followed<MemoryWeek>,
     people: BTreeMap<String, Followed<MemoryOfPerson>>,
     changed: Option<Subscriber>,
-    /// The count of the skills' changes, and the one they were last asked for under.
+    /// The count of the skills' changes, and the one that `can` is from.
     skills: (Option<Count>, Option<Count>),
+    /// The one they were asked under, whose answer is on its way.
+    skills_asked: Option<Count>,
     can: Option<WorldCan>,
     /// Asked and not answered yet, each with when.
     asked: Vec<(Ask, u64)>,
@@ -210,6 +212,7 @@ impl Remembered {
             people: BTreeMap::new(),
             changed: from(bus, changed, SkillsChanged::TYPE, SkillsChanged::WRITERS).ok(),
             skills: (None, None),
+            skills_asked: None,
             can: None,
             asked: Vec::new(),
             ask,
@@ -271,6 +274,9 @@ impl Remembered {
         }
         // They say it each second too: so one that wasn't answered is asked again.
         if counted && self.skills.0 != self.skills.1 {
+            if !self.asked.iter().any(|(asked, _)| *asked == Ask::Skills) {
+                self.skills_asked.clone_from(&self.skills.0);
+            }
             self.asks(Ask::Skills, now_us);
         }
     }
@@ -293,8 +299,8 @@ impl Remembered {
                     }
                 }
                 (Ask::Skills, Some(Told::Skills(told))) if told.check().is_ok() => {
-                    // Changed once more meanwhile: that comes with the next count.
-                    self.skills.1.clone_from(&self.skills.0);
+                    // Did they change once more meanwhile, they are asked again as they say their count next.
+                    self.skills.1 = self.skills_asked.take();
                     let can = Some(WorldCan::of(told.skills));
                     self.news |= self.can != can;
                     self.can = can;
@@ -641,6 +647,40 @@ mod tests {
         rig.says(SkillsChanged::TOPIC, kind, 7, changed(2));
         assert!(rig.settled(8, None).is_empty());
         assert_eq!(rig.says.lock().unwrap().asked, [Ask::Skills, Ask::Skills]);
+    }
+
+    /// A skill comes while the skills are being asked: the answer is from before it, so they are asked once more under the count that came meanwhile.
+    #[test]
+    fn a_skill_that_came_while_they_were_asked_is_asked_for_too() {
+        let skill = |name: &str| -> pai_msgs::SkillListed {
+            serde_json::from_value(json!({"skill": name, "does": "Something."})).unwrap()
+        };
+        let mut rig = Rig::new();
+        let (answers, waits) = channel::<Vec<pai_msgs::SkillListed>>();
+        rig.it = Remembered::on(&rig.bus, move |_| {
+            let skills = waits.recv().ok()?;
+            Some(Told::Skills(Box::new(SkillsBriefReply {
+                brief: None,
+                skills,
+            })))
+        })
+        .unwrap();
+        let changed = |n: u64| json!({"run": "b2", "n": n, "at_us": 5});
+        let kind = SkillsChanged::TYPE;
+        rig.says(SkillsChanged::TOPIC, kind, 5, changed(1));
+        rig.it.look(6);
+        rig.says(SkillsChanged::TOPIC, kind, 7, changed(2));
+        rig.it.look(8);
+        answers.send(vec![skill("drink-water")]).unwrap();
+        assert!(rig.until("can", 9, None).contains_key("can"));
+        // They say their count each second, changed or not.
+        rig.says(SkillsChanged::TOPIC, kind, 10, changed(2));
+        answers
+            .send(vec![skill("drink-water"), skill("stretch")])
+            .unwrap();
+        let parts = rig.until("can", 11, None);
+        let can = parts.get("can").cloned().flatten();
+        assert_eq!(can.unwrap()["skills"].as_array().unwrap().len(), 2);
     }
 
     /// The longest that memory says of a day and of a person, each with a hundred wishes at their longest, fits its part.
