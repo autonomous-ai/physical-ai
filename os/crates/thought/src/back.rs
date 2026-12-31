@@ -18,6 +18,8 @@ pub struct Noticed {
     pub near: Option<pai_msgs::NearBy>,
     /// What it keeps until there is room for it ([`crate::stream::Stream::wishes`]).
     pub waits: Vec<pai_msgs::MindWish>,
+    /// What it has told of that is so still.
+    pub said: Vec<pai_msgs::MindSaid>,
 }
 
 /// What `mind/state` last said.
@@ -45,6 +47,7 @@ impl Back {
                 withheld: noticed.withheld,
                 told: noticed.told,
                 waits: noticed.waits,
+                said: noticed.said,
                 ..Noticed::default()
             }
         } else {
@@ -58,6 +61,7 @@ impl Back {
             && (said.withheld, said.near, said.told)
                 == (noticed.withheld, noticed.near, noticed.told)
             && self.wished == noticed.waits
+            && said.said == noticed.said
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
             return None;
@@ -79,6 +83,7 @@ impl Back {
                 .filter(|wish| wish.check(now_us).is_ok())
                 .cloned()
                 .collect(),
+            said: noticed.said,
         };
         // One wish that nobody may say is left out: refused as a whole, the world would have nothing at all of the thinking (Stage on #13392).
         self.wished = noticed.waits;

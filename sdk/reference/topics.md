@@ -7377,6 +7377,7 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `told` | integer (may be absent) | — | The number of the last entry of `world/state`'s `happened` that a whole thought was told (`crate::Happened::n`, 0.592): what is above it is new to the thinking, also to one that begins anew. |
 | `near` | object, see [`NearBy`](#type-nearby) (may be absent) | — | Whether somebody is at its own desk, by its newest look that could tell (0.580). |
 | `waits` | list of object, see [`MindWish`](#type-mindwish) (may be absent) | — | What it would like to tell them and found no room for yet (contract 0.612), the longest waiting first. |
+| `said` | list of object, see [`MindSaid`](#type-mindsaid) (may be absent) | — | What it has told them of that is so still (contract 0.612): said once, it is said until it clears. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7438,6 +7439,13 @@ Example values (made up from the type, not from a lamp):
       "people": [
         "example"
       ]
+    }
+  ],
+  "said": [
+    {
+      "skill": "example",
+      "kind": "example",
+      "at_us": 1
     }
   ]
 }
@@ -8708,6 +8716,18 @@ Why a step asked for the acts it asked for: what it thought, and why it chose th
 |---|---|---|---|
 | `step` | string | — | The step's id: the `cause` of each of its acts, and of a feeling's. |
 | `(the fields of MindNotice)` | object, see [`MindNotice`](#type-mindnotice) | — | — |
+
+<a id="type-mindsaid"></a>
+
+### `MindSaid`
+
+A kind of a skill, as a fact of the world tells of it, that the lamp has told them of.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `skill` | string | — | — |
+| `kind` | string | — | — |
+| `at_us` | integer | µs | When it was said, on the thinking's clock. |
 
 <a id="type-mindtalk"></a>
 
