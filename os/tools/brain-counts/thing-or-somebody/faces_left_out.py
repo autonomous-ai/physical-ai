@@ -12,6 +12,7 @@ Each question asked in that hour is laid beside `world/state`'s `people[]` as it
 - "Looks" in an answer that is left out stands beside it: the program makes nothing of one unless the eyes have seen the turn, then as now. So it's no loss against today, but the PM's measure names it, and whoever judges should see it.
 - **How thin a 0 is:** the new smiles and laughs of all questions, kept or not. Of those left out without a reading, `none` had no answer (today it brings nothing either) and `unread` had one that `them.py` can't read; the times of the latter are printed, for the smile it may hide.
 - What the record can't say: a moment in which `world/state` is missing for more than five seconds. Such a question is counted apart, and with one of them there is no 0.
+- **What it really spares** is less than what it leaves out (Radio, 8248806949): a question that is due waits for the first picture in which they aren't seen turned away. So both clocks are played over the same `world/state`, ten seconds from one question to the next. That a picture with nothing new is skipped, and the turns, are in neither: it is a part, not a number of calls.
 - **Moments** need no question in the record, so a day before `face.rs` does too: what the eyes said in the ten seconds from each, the time in which the clock asks once. "Away" all along is one that the rule loses; with nobody near it wasn't asked before either. That row says which: a face too small, nobody in `people[]`, or no `world/state` at all, of which nobody can say anything. Where the bus has `humans/faces/tracked`, the tallest face's part of the picture's height stands beside it (`near` begins at 14 of 100).
 It prints times and numbers and no word of an answer."""
 import argparse, bisect, datetime, json, os, pathlib, sys, tempfile  # noqa: E401
@@ -39,6 +40,19 @@ def shares(worlds, since, until):
         if since <= at < until and then - at <= STALE_MS and seen(view):
             out[seen(view)] += (then - at) / 1_000
     return out
+
+
+def clocks(worlds, since, until):
+    """(how often the clock asks as before, how often by the rule) between the two"""
+    out = []
+    for away_too in (True, False):
+        last, n = -10_000, 0
+        for at, view in sorted(worlds, key=lambda one: one[0]):
+            says = seen(view)
+            if since <= at < until and says and (away_too or says != "away") and at - last >= 10_000:
+                last, n = at, n + 1
+        out.append(n)
+    return tuple(out)
 
 
 def moments(worlds, times, heights=()):
@@ -85,7 +99,7 @@ def lost(its, every=False):
     return out
 
 
-def show(its, by=None):
+def show(its, by=None, played=None):
     left, unknown, gone = [one for one in its if one["kept"] is False], sum(one["kept"] is None for one in its), lost(its)
     unread = [one for one in left if one["answered"] and one["has"] is None]
     print(f"| | |\n|---|---:|\n| asked | {len(its)} |\n| **left out by the rule** | **{len(left)}** |\n| still asked | {sum(one['kept'] is True for one in its)} |\n| of these at a turn | {sum(one['turn'] for one in its)} |\n| nobody can say | {unknown} |\n| of those left out: none | {sum(not one['answered'] for one in left)} |\n| of those left out: unread | {len(unread)} |\n| of those left out: \"looks\", which the program makes nothing of | {sum('looks' in (one['has'] or ()) for one in left)} |\n| **new smiles and laughs in all the hour, kept or not** | **{len(lost(its, every=True))}** |\n| **a smile or a laugh that would be lost** | **{len(gone)}** |\n| of these \"at you\" | {sum(you for _, you, _ in gone)} |")
@@ -95,6 +109,8 @@ def show(its, by=None):
         print(f"- {datetime.datetime.fromtimestamp(one['at'] / 1_000, faces.ZONE):%H:%M:%S} · unread")
     if by:
         print("\n| the eyes say of those near | seconds |\n|---|---:|\n" + "\n".join(f"| {what} | {n:.0f} |" for what, n in by.items()))
+    if played:
+        print(f"\nthe clock over the same hour: {played[0]} questions as before, {played[1]} by the rule, as one that is due waits")
     said = "no verdict: nothing asked" if not its else "0 LOST" if not gone and not unknown else f"{len(gone)} LOST" if gone else "no verdict: the world is missing"
     print(f"\n**{said}**")
     return said
@@ -123,6 +139,8 @@ def test():
     near = lambda *turns: {"people": [{"near": True, "turned": one} for one in turns] + [{"near": False}]}
     assert [seen(near(*turns)) for turns in ((), ("away",), ("away", None), ("away", "to"), ("away", "away"))] == [None, "away", "not told", "to", "away"]
     assert shares([(0, near("away")), (1_000, near("to")), (3_000, near()), (4_000, near("to")), (90_000, near("to"))], 0, 10**6) == {"to": 2.0, "not told": 0.0, "away": 1.0}
+    # Turned away but for one look in the 14th second: by the rule it waits for that one, and then for nobody.
+    assert clocks([(n * 1_000, near("to" if n == 14 else "away")) for n in range(30)], 0, 10**6) == (3, 1)
     worlds_ = [(n * 1_000, near("away")) for n in range(20)] + [(n * 1_000, near(None)) for n in range(20, 31)] + [(n * 1_000, near()) for n in range(31, 60)]
     worlds_ += [(70_000, {"people": []})]
     assert [(what, rows, tallest) for _, what, _, rows, tallest in moments(worlds_, [0, 15_000, 40_000, 65_000, 90_000], [(5_000, 0.25), (41_000, 0.08), (42_000, 0.05)])] == [("lost", 10, 25), ("asked", 10, None), ("too small", 10, 8), ("nobody in view", 1, None), ("nobody can say", 0, None)]
@@ -169,7 +187,7 @@ def main():
     worlds = read(given.bus)
     if not worlds:
         sys.exit("no world/state in " + " ".join(map(os.path.basename, given.bus)))
-    show(count(faces.rows(given.folder, since, until), worlds), shares(worlds, since, until))
+    show(count(faces.rows(given.folder, since, until), worlds), shares(worlds, since, until), clocks(worlds, since, until))
 
 
 if __name__ == "__main__":
