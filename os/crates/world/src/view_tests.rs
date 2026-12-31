@@ -11542,3 +11542,72 @@ fn nobody_has_left_a_place_the_lamp_does_not_look_at() {
     // Looking to and fro it sees nobody there for half of the time, and that adds up.
     assert_eq!(left(0.06, 20.0, &|s| s % 20 < 10), Some(140));
 }
+
+/// Somebody new behind one who was only guessed to be the one before: the eyes' word that they are somebody else counts there too. The world had them as the one before for all of 32 s in view, and
+/// nobody was told that they had come (the test lamp, 30 December, #13270). The two can't both be her; the first keeps the guess.
+#[test]
+fn whoever_is_told_from_a_guess_is_somebody_else_as_well() {
+    // What the eyes say of the second and of the third face, the third's from 1 s on and from 3 s on.
+    let play = |second: Value, third: Value, later: Value| {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        let (mut came, mut tracks) = (0, Vec::new());
+        for half in 0..60u64 {
+            let at = T0 + half * 500 * MS;
+            let face = |id| face_json(id, 0.3, true, None);
+            let look = match half {
+                0..20 => json!({"faces": [face("f1")]}),
+                22..32 => {
+                    let mut face = face("f2");
+                    if let Some(follows) = second.get("follows") {
+                        face["follows"] = follows.clone();
+                    }
+                    let mut look = json!({"faces": [face]});
+                    if let Some(again) = second.get("again") {
+                        look["again"] = again.clone();
+                    }
+                    look
+                }
+                34.. => {
+                    let mut look = match half {
+                        34..36 => json!({}),
+                        36..40 => third.clone(),
+                        _ => later.clone(),
+                    };
+                    look["faces"] = json!([face("f3")]);
+                    look
+                }
+                _ => json!({"faces": []}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            run.presence(at, true, 0);
+            let view = run.world.view(at, false);
+            let kinds = run.world.take_events();
+            let new = |event: &&pai_msgs::WorldEvent| event.kind == WorldEventKind::FaceCame;
+            came += kinds.iter().filter(new).count();
+            tracks.extend(view.people.first().map(|one| one.track.clone()));
+            assert_eq!(run.counts.unreadable, 0);
+        }
+        let list = run.world.happened().entries;
+        let told = list.iter().filter(|one| !one.unlike.is_empty()).count();
+        (came, tracks.last().unwrap().clone(), told > 0)
+    };
+    let (none, unlike) = (json!({}), json!({"unlike": {"f3": ["f2"]}}));
+    let itself = (2, "f3".to_string(), true);
+    // The second was the first by the time alone, or by the eyes' word.
+    assert_eq!(play(none.clone(), unlike.clone(), unlike.clone()), itself);
+    let known = json!({"again": {"f2": "f1"}});
+    assert_eq!(play(known, unlike.clone(), unlike.clone()), itself);
+    // By the place it has her very number: that says nothing of her, so no entry names it.
+    let place = json!({"follows": "f1"});
+    let by_place = play(place, unlike.clone(), unlike.clone());
+    assert_eq!(by_place, (2, "f3".to_string(), false));
+    // With no word of the eyes it is her, as before.
+    let hers = play(none.clone(), none.clone(), none.clone());
+    assert_eq!(hers, (1, "f1".to_string(), false));
+    // She is back herself behind somebody who was taken for her: at once by their print, and also where they know her only later.
+    let back = json!({"unlike": {"f3": ["f2"]}, "again": {"f3": "f1"}});
+    let at_once = play(none.clone(), back.clone(), back.clone());
+    assert_eq!((at_once.0, at_once.1.as_str()), (1, "f1"));
+    assert_eq!(play(none, unlike, back).1, "f1");
+}

@@ -1199,11 +1199,12 @@ impl Grown {
     }
 
     /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
-    /// for one of them by its place or by the time alone, it is told as itself, since it came. What was only guessed
-    /// of another id says nothing here. A name beats a print where both have the same one. Alone it says whose this face
+    /// for one of them by its place or by the time alone, it is told as itself, since it came: also where that other id was
+    /// only guessed to be the one before, as the two can't both be them, and the first keeps the guess. A number that was only
+    /// guessed says nothing of whoever has it. A name beats a print where both have the same one. Alone it says whose this face
     /// is, and never that the unnamed one before it was theirs (Rooms 16).
     pub(crate) fn somebody_else(&mut self, id: &str, others: &[String]) {
-        let not = |kept: &&FaceKept| !kept.guessed && others.contains(&kept.id);
+        let not = |kept: &&FaceKept| others.contains(&kept.id);
         let of_them: Vec<&FaceKept> = self.tracks.iter().filter(not).collect();
         let Some(now) = self.kept(id) else { return };
         let named_alike =
@@ -1213,7 +1214,10 @@ impl Grown {
             .filter(|other| !named_alike(other) && !now.on_the_body_of(other))
             .collect();
         let mistaken = now.guessed && of_them.iter().any(|other| other.track == now.track);
-        let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
+        let own = |other: &&&FaceKept| {
+            !other.guessed || (self.tracks.iter()).all(|one| one.id == other.id || one.n != other.n)
+        };
+        let numbers: Vec<u64> = of_them.iter().filter(own).map(|other| other.n).collect();
         let changed = now.unlike != numbers;
         let (had_none, came) = (now.unlike.is_empty(), now.came);
         let put_right = mistaken && self.as_itself(id);
