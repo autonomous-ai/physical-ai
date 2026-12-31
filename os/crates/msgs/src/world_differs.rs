@@ -205,7 +205,7 @@ const LEFT_OUT: [(&str, &str); 10] = [
     (
         "at_ms seq news watching_s window_left_ms lamp_last_spoke_ms_ago since_us nobody_since_us heard_us felt_us looked_us unseen_since_us last_sign_us \
          last_heard_us laughed_ms_ago music_stopped_ms_ago spoke_ms_ago called_ms_ago raised_hand_ms_ago face_ms_ago here_s away_s again_us \
-         sits_since_us stirred_us ready_us",
+         sits_since_us stirred_us ready_us failed_since_us",
         "an age or a clock: it goes on by itself",
     ),
     (
@@ -225,8 +225,8 @@ const LEFT_OUT: [(&str, &str); 10] = [
         "it drifts, or comes and goes with the room",
     ),
     (
-        "mute slide camera own_light",
-        "the same is told by `muted`, `privacy`, `eyes_shut` and `light`",
+        "mute slide camera own_light condition light_for",
+        "the same is told by `muted`, `privacy`, `eyes_shut`, `light`, `unwell` and `here`",
     ),
     (
         "music_style_guess_best_first",
