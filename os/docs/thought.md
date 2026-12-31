@@ -696,7 +696,7 @@ search still waiting, which is never asked, and of every answer on its way. **To
 `talk` names the look-up by its words, `{"looked_up": "gold price today"}` (contract 0.423): the talk goes out with the
 look-up's id in their place, and `pai-mind` reads the pages by it on `thought/found`, which this program answers, and
 words them as it words its own finds. So one place says what the web says, by the newest page's date. Words no look-up
-has, or one that found nothing, are left out of the talk, which goes as any other. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
+has, or one that found nothing, are left out of the talk, which goes as any other. What it learns from one it keeps with a `note`, as anything else.
 
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,
@@ -734,7 +734,7 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with short lines and the actions. There are eleven, and one with nothing to say is left out; `mood` and `attending` are always there, and
+The model answers each moment with short lines and the actions. There are ten, and one with nothing to say is left out; `mood` and `attending` are always there, and
 `listening` when somebody said something:
 
 ```
@@ -746,7 +746,6 @@ awareness: …
 thought: …
 attending: …
 action selection: …
-learning: …
 my notes: …
 waits for: …
 actions:
