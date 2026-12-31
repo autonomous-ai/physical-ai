@@ -1161,6 +1161,8 @@ impl OwnSound {
     /// How loud a sound with no words is, as RMS: the lamp's own, and at most a skill's or a paired computer's clip. On a
     /// lamp -30 was heard only with an ear at it, -25 faintly and -20 clearly (#849). Its speech is about 4 dB louder.
     pub const DBFS: f64 = -20.0;
+    /// How far its loudest sample goes at most.
+    pub const PEAK_DBFS: f64 = -12.0;
 }
 
 /// The sound that goes before the words of what a person set to be told of at its time, in the same talk: they look up
