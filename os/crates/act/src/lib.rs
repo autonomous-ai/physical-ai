@@ -460,7 +460,7 @@ pub struct Act {
     /// The day's record, and the two topics read for it alone.
     record: record::Record,
     lines_said: Subscriber,
-    /// The ends of all acts, each until the world has read it: every part's come by here.
+    /// What comes by here and the world alone tells the others, each until the world has read it: the ends of all acts, the verdicts, what the mind decided.
     untaken: pai_msgs::Untaken,
     missed: pai_bus::Publisher,
     light_shown: Subscriber,
@@ -1570,10 +1570,10 @@ impl Act {
         newest
     }
 
-    /// An act of any part's is over, as `act/progress` told it.
-    fn ended_for_the_world(&mut self, end: &pai_bus::Message) {
-        let Ok(body) = end.json() else { return };
-        if let Some(missed) = (self.untaken).said(ActProgress::TOPIC, end.header.at_us, body) {
+    /// `said` came by on `topic`.
+    fn held_for_the_world(&mut self, topic: &str, said: &pai_bus::Message) {
+        let Ok(body) = said.json() else { return };
+        if let Some(missed) = (self.untaken).said(topic, said.header.at_us, body) {
             self.tell_the_world(&missed);
         }
     }
@@ -1894,6 +1894,13 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
+            // One put right by the better words as well, which nothing here goes by.
+            if message
+                .parse()
+                .is_ok_and(|verdict: pai_msgs::CallVerdict| verdict.settled)
+            {
+                self.held_for_the_world(pai_msgs::CallVerdict::TOPIC, &message);
+            }
             if let Some(verdict) = judged(&message) {
                 self.alone.judged(&verdict);
                 self.record.verdict(&verdict, now_us);
@@ -1966,18 +1973,23 @@ impl Act {
                 self.talks.answered(talk, words);
             }
         }
+        let mut decided = Vec::new();
+        while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
+            if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
+                self.held_for_the_world(pai_msgs::MindDecision::TOPIC, &message);
+                decided.push(decision);
+            }
+        }
         let find = |parts: &[&str], ask: &str| act_ends::find(&self.lists, parts, ask);
         if self.talks.is_open() {
             self.talks
                 .look_at_the_talkers(|ask| find(&["mind"], ask) != Where::Nobody);
         }
-        while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
-            if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
-                for line in decision.also.iter().chain([&decision.cause_id]) {
-                    self.alone.over(line);
-                }
-                self.talks.decided(decision);
+        for decision in decided {
+            for line in decision.also.iter().chain([&decision.cause_id]) {
+                self.alone.over(line);
             }
+            self.talks.decided(decision);
         }
         if self.talks.is_open() {
             self.talks
@@ -2008,7 +2020,7 @@ impl Act {
             };
             self.talks.started(&act);
             if let Some(outcome) = act.end() {
-                self.ended_for_the_world(&message);
+                self.held_for_the_world(ActProgress::TOPIC, &message);
                 next.extend(self.ended_so(&outcome, &gate, now_us));
             }
         }
@@ -5431,7 +5443,7 @@ mod tests {
         let looks = |act: &mut Act| {
             act.world_said();
             while let Ok(Some(message)) = act.outcomes.recv(Duration::from_millis(30)) {
-                act.ended_for_the_world(&message);
+                act.held_for_the_world(ActProgress::TOPIC, &message);
             }
         };
         let mut ends = |ask: &str| {
@@ -5474,6 +5486,69 @@ mod tests {
             looks(&mut act);
         }
         assert!(told().is_empty(), "once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// What the mind decided and a line's settled verdict come by here as well: a world begun anew
+    /// is told of each. A verdict still open is said again by its own.
+    #[test]
+    fn a_world_begun_anew_is_told_what_was_decided_and_judged() {
+        use pai_msgs::{CallVerdict, MindDecision};
+        let root = std::path::PathBuf::from(format!("/tmp/pact-md-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+        let says = |topic: &str, declared, by: &str, body: Value| {
+            let mut says = bus.publisher_declared(topic, &declared, by).unwrap();
+            says.publish_json(pai_bus::monotonic_us(), &body).unwrap();
+            says
+        };
+        let state = || json!({"happened": {"forgot_us": 5, "entries": []}});
+        let world = || {
+            says(
+                "world/state",
+                pai_msgs::WorldState::declaration(),
+                "lamp_world",
+                state(),
+            )
+        };
+        let gone = world();
+        act.poll(pai_ipc::monotonic_us());
+        drop(gone);
+        let decision = json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "acts": [], "said": true,
+            "says": ["a-1"], "withheld": "sign_in"});
+        let verdict = |line: &str, settled: bool| {
+            json!({"line": line, "called": {"open": true}, "settled": settled,
+                "waited_ms": 40, "at_us": 6})
+        };
+        let judged = CallVerdict::declaration;
+        let _all = [
+            says(
+                MindDecision::TOPIC,
+                MindDecision::declaration(),
+                "mind",
+                decision,
+            ),
+            says(CallVerdict::TOPIC, judged(), "mind", verdict("l-0", false)),
+        ];
+        let _last = says(CallVerdict::TOPIC, judged(), "mind", verdict("l-1", true));
+        act.poll(pai_ipc::monotonic_us());
+        let _world = world();
+        act.poll(pai_ipc::monotonic_us());
+        let mut told = Vec::new();
+        while let Ok(Some(message)) = missed.recv(Duration::from_millis(60)) {
+            let one: Missed = message.parse().unwrap();
+            assert!(one.check().is_ok(), "{one:?}");
+            let of = one.body["id"].as_str().or(one.body["line"].as_str());
+            told.push((one.topic.clone(), of.unwrap_or_default().to_owned()));
+        }
+        told.sort();
+        let wanted = [(CallVerdict::TOPIC, "l-1"), (MindDecision::TOPIC, "d-1")];
+        let mut wanted = wanted.map(|(topic, of)| (topic.to_owned(), of.to_owned()));
+        wanted.sort();
+        assert_eq!(told, wanted);
         let _ = std::fs::remove_dir_all(&root);
     }
 

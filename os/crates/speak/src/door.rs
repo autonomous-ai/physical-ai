@@ -205,6 +205,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
             skill => (LineBy::Skill, skill),
         };
         SaidLine {
+            withheld: None,
             private_read,
             // The speech engine gets the intact piece. The shared line only
             // tells that the skill spoke, with the id that closes its ask.

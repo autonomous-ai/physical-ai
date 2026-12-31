@@ -58,6 +58,13 @@ impl Ask {
         remark.then(|| self.cause.as_ref().unwrap_or(&self.id))
     }
 
+    /// No record may have the talk's words from this piece on: the line says so itself, once it is told.
+    fn withholds(&mut self, piece: &TalkPiece) {
+        if let Some(line) = &mut self.line {
+            line.withheld = line.withheld.or(piece.withheld);
+        }
+    }
+
     /// Whether its words are the mind's, to somebody.
     fn answers(&self) -> bool {
         self.line.as_ref().is_some_and(of_a_talk)
@@ -247,7 +254,8 @@ impl Desk {
         taken
     }
 
-    fn takes_words(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
+    fn takes_words(&mut self, mut ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
+        ask.withholds(&piece);
         let talk = piece.talk.clone();
         let mut words = match ask.ring {
             Some(ring) => Talk::ringing(&ask.id, ring),
@@ -365,6 +373,7 @@ impl Desk {
     pub fn more(&mut self, piece: TalkPiece) -> Result<(), &'static str> {
         let saying = self.asks.iter_mut().find(|one| one.talk == piece.talk);
         let saying = saying.ok_or(Refused::Over.code())?;
+        saying.ask.withholds(&piece);
         saying.words.take(piece).map_err(Refused::code)
     }
 
