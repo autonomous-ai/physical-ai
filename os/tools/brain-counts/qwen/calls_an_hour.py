@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How often is our Qwen asked in an hour, for what, and how much of it brought nothing? The PM's table (#13331, 8246635975), for any stretch. No model; numbers alone, no word printed.
 
-    python3 -B -I calls_an_hour.py --journal FOLDER [--record FOLDER] --from "YYYY-MM-DD HH:MM" --to "YYYY-MM-DD HH:MM" [--model qwen]
+    python3 -B -I calls_an_hour.py --journal FOLDER [--record FOLDER] --from "YYYY-MM-DD HH:MM" --to "YYYY-MM-DD HH:MM" [--model qwen] [--bus FILE...]
     python3 -B -I calls_an_hour.py --test
 
 FOLDER of the journals: `pai-mind.txt` and `pai-thought.txt`, a line as `journalctl -o short-unix` gives it. FOLDER of the record: `day.*.jsonl`, what the stream keeps of each ask.
@@ -10,10 +10,11 @@ An ask belongs to the stretch it was begun in.
 - **whole:** answered to its end by our Qwen.
 - **given up:** the journal names no model there. It counts for our Qwen where that question was answered by it at least once in the stretch; a question that only another service answers is left out.
   *beside another service:* the same question, as long to the letter, was answered there within 3 s: asked twice for one answer.
+FILE: `world/state`, packed or not, either row form. **Minutes with somebody near:** the seconds in which somebody in `people` is `near`, by the eyes; an arm alone isn't one.
 What brought nothing, each by a fact of the record or the journal:
 - the look: "changed: no". A skill: broken off, "none", or a pick of which nothing was done. Any other: given up. *A thought without an act is shown apart: it isn't wasted by that alone.*
 - whose words, where a thing is: `?`. Whether that answer changed anything isn't in either."""
-import argparse, collections, glob, json, os, re, sys, time
+import argparse, base64, collections, glob, gzip, json, os, re, sys, time
 
 ASK = re.compile(r"\]: \S+: an ask( was given up at (\d+) ms(?:, without a word yet)?)?: (.+?), told (\d+) bytes, functions \d+, lines (\d+)(.*)")
 ROWS = (("what it sees", "the look"), ("whether a skill fits", "a skill"), ("whose words they are", "whose words"), ("a thought", "the thought"), ("where a thing is", "where a thing is"), ("who a line is for", "who a line is for"))
@@ -76,7 +77,35 @@ def of_record(folder, start, end):
     return looks, skills, thoughts
 
 
-def table(journal, record, start, end, model, out=print):
+def near(files, start, end):
+    """(minutes with somebody near, minutes the world was told at all)"""
+    there, told = set(), set()
+    for name in files:
+        with open(name, "rb") as plain:
+            packed = plain.read(2) == b"\x1f\x8b"
+        with (gzip.open if packed else open)(name, "rt", errors="replace") as lines:
+            try:
+                for line in lines:
+                    if "world/state" not in line[:300]:
+                        continue
+                    try:
+                        r = json.loads(line)
+                        at, body = (r["at"], r["b"]) if "b" in r else (r["header"]["at_unix_ms"], json.loads(base64.b64decode(r["payload_b64"])))
+                    except (ValueError, KeyError):
+                        continue
+                    second = int(at // 1000)
+                    if start <= second < end:
+                        told.add(second)
+                        if any(p.get("near") for p in body.get("people") or []):
+                            there.add(second)
+            except EOFError:
+                pass
+    if not told:
+        sys.exit("no world/state in that stretch: no count")
+    return len(there) / 60, len(told) / 60
+
+
+def table(journal, record, start, end, model, out=print, bus=()):
     every = list(asks(journal))
     here = [a for a in every if start <= a[4] < end]
     ours = {q for _, q, by, *_ in here if by and model in by.lower()}
@@ -100,6 +129,8 @@ def table(journal, record, start, end, model, out=print):
     hours, named = (end - start) / 3600, dict(ROWS)
     rest = [q for q in n if q not in named]
     out(f"{(end - start) / 60:.0f} minutes; numbers as they are, not made into an hour" if abs(hours - 1) > 0.02 else "one hour")
+    if bus:
+        out("somebody near for {:.1f} of the {:.0f} minutes the world was told".format(*near(bus, start, end)))
     out("\n| the question | calls | brought nothing | why | read, tokens each | of these known already |\n|---|---:|---:|---|---:|---:|")
     total = nothing = 0
 
@@ -164,6 +195,15 @@ def test():
         assert n == {"who a line is for": 3, "what it sees": 3, "a thought": 1} and up == {"who a line is for": 2} and twice["who a line is for"] == 1, (n, up, twice)
         assert total == 7 and nothing == 1 + 3 + 2, (total, nothing)
         assert any("deepseek-flash 2" in x for x in said) and not any("cup" in x for x in said), said
+        with open(d + "/bus.jsonl", "w") as f:
+            for i in range(120):
+                body = {"people": [{"near": i < 30}, {}]}
+                f.write(json.dumps({"t": "world/state", "at": 1000_000 + i * 1000, "b": body} if i % 2 else {"header": {"topic": "world/state", "at_unix_ms": 1000_000 + i * 1000}, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}) + "\n")
+            f.write('{"t": "voice/line", "at": 1000000, "b": {}}\n{"t": "world/st')
+        assert near([d + "/bus.jsonl"], 1000, 2000) == (0.5, 2.0)
+        said.clear()
+        table(d, d, 1000, 2000, "qwen", said.append, [d + "/bus.jsonl"])
+        assert any("near for 0.5 of the 2" in x for x in said), said
         assert table(d, None, 1000, 2000, "qwen", said.append)[1] == 2
     print("all as it should be")
 
@@ -172,7 +212,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         sys.exit(test())
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--journal", required=True), p.add_argument("--record"), p.add_argument("--from", dest="a", required=True), p.add_argument("--to", dest="b", required=True), p.add_argument("--model", default="qwen")
+    p.add_argument("--journal", required=True), p.add_argument("--record"), p.add_argument("--from", dest="a", required=True), p.add_argument("--to", dest="b", required=True), p.add_argument("--model", default="qwen"), p.add_argument("--bus", nargs="+", default=[])
     o = p.parse_args()
     a, b = (time.mktime(time.strptime(x, "%Y-%m-%d %H:%M")) for x in (o.a, o.b))
-    table(o.journal, o.record, a, b, o.model.lower())
+    table(o.journal, o.record, a, b, o.model.lower(), bus=o.bus)
