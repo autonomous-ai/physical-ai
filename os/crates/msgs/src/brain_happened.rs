@@ -268,6 +268,8 @@ pub enum PutRightWhat {
     NotWhoSaidIt,
     /// The line was read a second time, and better: the entry has its new words, or none (contract 0.585).
     ItsWords,
+    /// What the talk made of the line was told otherwise: answered, and then cut off before a word of it was heard (`became`, contract 0.592).
+    WhatBecame,
 }
 
 impl PutRightWhat {
@@ -275,13 +277,16 @@ impl PutRightWhat {
     pub fn was_told_otherwise(self) -> bool {
         matches!(
             self,
-            Self::SameAsBefore | Self::NotTheOneBefore | Self::NotWhoSaidIt
+            Self::SameAsBefore | Self::NotTheOneBefore | Self::NotWhoSaidIt | Self::WhatBecame
         )
     }
 
     /// Of a line, and not of a face.
     pub fn is_of_a_line(self) -> bool {
-        matches!(self, Self::WhoSaidIt | Self::NotWhoSaidIt | Self::ItsWords)
+        matches!(
+            self,
+            Self::WhoSaidIt | Self::NotWhoSaidIt | Self::ItsWords | Self::WhatBecame
+        )
     }
 }
 

@@ -570,8 +570,8 @@ impl List {
 
     /// What `pai-mind` decided: an answer whose words no record may have is told so with them. It is
     /// told before they are heard, and read here in any order.
-    pub(crate) fn decision(&mut self, decision: &MindDecision) {
-        self.became(decision);
+    pub(crate) fn decision(&mut self, decision: &MindDecision, at_us: u64) {
+        self.became(decision, at_us);
         let Some(why) = decision.withheld else { return };
         for id in std::iter::once(&decision.cause_id).chain(&decision.says) {
             if self.withheld.len() == LINES_KEPT {
@@ -591,7 +591,7 @@ impl List {
     }
 
     /// The lines it was made of say what became of them. Told again as its words are over, it was made long before.
-    fn became(&mut self, decision: &MindDecision) {
+    fn became(&mut self, decision: &MindDecision, at_us: u64) {
         if decision.cause != MindCause::Line || decision.over.is_some() {
             return;
         }
@@ -607,6 +607,7 @@ impl List {
         for id in of() {
             self.line(id).became = Some(became.clone());
         }
+        let mut otherwise = Vec::new();
         for told in self.entries.iter_mut().chain(&mut self.new) {
             if told
                 .r#ref
@@ -614,8 +615,16 @@ impl List {
                 .is_some_and(|id| of().any(|one| one == id))
                 && let Some(heard) = &mut told.heard
             {
-                heard.became = Some(became.clone());
+                let was = heard.became.replace(became.clone());
+                // Whoever has taken that number learns of it by one of its own, as of better words (contract 0.585). Not numbered yet, it isn't told yet.
+                if told.n > 0 && was.is_some_and(|was| was != became) {
+                    let what = PutRightWhat::WhatBecame;
+                    otherwise.push((PutsRight { n: told.n, what }, told.face));
+                }
             }
+        }
+        for (rights, face) in otherwise {
+            self.rights(rights, at_us, face);
         }
     }
 
