@@ -61,8 +61,8 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `look/at` | event | `pai-world` |
 | `look/found` | event | `pai-world` |
 | `mind/state` | kept | `pai-thought`, `pai-world` |
-| `tasks/request` | event | `pai-tasks` |
-| `thought/step` | event | – |
+| `tasks/request` | event | `pai-tasks`, `pai-world` |
+| `thought/step` | event | `pai-world` |
 | `world/missed` | event | `pai-world` |
 
 ## Services and actions
