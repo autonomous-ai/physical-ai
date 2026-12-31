@@ -277,7 +277,7 @@ impl Listed {
                 (row.skill, line)
             })
             .unzip();
-        let told = if pages.is_empty() {
+        let mut told = if pages.is_empty() {
             "No skill is available for a named task.".to_owned()
         } else {
             format!(
@@ -285,6 +285,13 @@ impl Listed {
                 lines.join("\n")
             )
         };
+        // Its own, for the record's last line: the sentence alone, which stays the same all day.
+        if !on.is_empty() {
+            told.push_str("\n\nYour skills, each with what it is for:");
+            for skill in &on {
+                told.push_str(&format!("\n- {}: {}", skill.name, skill.when));
+            }
+        }
         Self {
             on,
             pages: Some(pages),
@@ -3053,7 +3060,10 @@ mod tests {
         ]});
         assert_eq!(
             Listed::from_reply(&reply).told.as_deref(),
-            Some("No skill is available for a named task.")
+            Some(concat!(
+                "No skill is available for a named task.\n\nYour skills, each with what it is for:\n",
+                "- posture: When the person leans in."
+            ))
         );
         let picks = pai_thought::fits::skills(&reply);
         assert_eq!(picks.len(), 1);

@@ -718,7 +718,7 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with twelve short lines and the actions:
+The model answers each moment with twelve short lines, the actions, and a last line on its skills:
 
 ```
 seeing: …
@@ -736,7 +736,11 @@ waits for: …
 actions:
 - act: glance
 - light: warm {"seconds": 60}
+a skill: …
 ```
+
+**`a skill`** names the one of its own skills whose moment may just have come, or says none; their sentences stand in the opening. Nothing begins by it: the question whether a skill fits is asked as before, and
+the day's record keeps both, so an hour shows whether that question could wait for a name here with none lost (31 December, #13331).
 
 `record::parse` reads it (`crates/thought/src/record.rs`) into the contract's own types
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before

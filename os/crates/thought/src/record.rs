@@ -687,11 +687,15 @@ fn answer<'a>(answers: &'a mut Answers, label: &str) -> Option<&'a mut String> {
     })
 }
 
-/// Whether `line` is one of the twelve, and no action: those stand behind a dash.
+/// Its last line, behind the actions: the name of a skill of its own whose moment may have come, or none. It has read all that the question
+/// whether a skill fits is told, so that one may not be needed where this says none; an hour with both shows it (31 December, #13331).
+const A_SKILL: &str = "a skill";
+
+/// Whether `line` is one of the twelve or the one on its skills, and no action: those stand behind a dash.
 fn is_a_line(line: &str) -> bool {
     !line.trim_start().starts_with('-')
         && labelled(line).is_some_and(|(label, _)| {
-            matches!(label.as_str(), "attending" | "waits for")
+            matches!(label.as_str(), "attending" | "waits for" | A_SKILL)
                 || answer(&mut Answers::default(), &label).is_some()
         })
 }
@@ -701,10 +705,12 @@ fn is_a_line(line: &str) -> bool {
 pub fn acts_written(text: &str) -> Option<&str> {
     let (mut acts, mut at) = (false, 0);
     for line in text.split_inclusive('\n') {
-        if acts && is_a_line(line) {
+        let label = labelled(line).map(|(label, _)| label);
+        // The one on its skills stands behind them in the usual order too.
+        if acts && is_a_line(line) && label.as_deref() != Some(A_SKILL) {
             return Some(&text[..at]);
         }
-        acts |= labelled(line).is_some_and(|(label, _)| label == "actions");
+        acts |= label.as_deref() == Some("actions");
         at += line.len();
     }
     None
@@ -745,6 +751,8 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 record.waits = Some(crate::waits::read(rest));
                 continue;
             }
+            // Kept in the day's record alone, beside the question whether one fits, which is asked as before.
+            A_SKILL => continue,
             "actions" => {
                 in_actions = true;
                 any = true;

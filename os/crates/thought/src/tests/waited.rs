@@ -1605,6 +1605,28 @@ fn a_record_that_acts_first_is_read_whole() {
     assert!(record.waits.is_some_and(|said| said.again == Some(7)));
 }
 
+/// The line on its skills stands behind the actions, or behind all where those came first. It is no action, takes none away, and with a name in it asks for nothing.
+#[test]
+fn the_line_on_its_skills_is_no_action() {
+    let lines = RECORD.split("actions:").next().unwrap();
+    for skill in ["a skill: none", "**a skill:** stand-up", "A skill: none."] {
+        for acts in ["actions: none", "actions:\n- act: nod"] {
+            let last = format!("{lines}{acts}\n{skill}");
+            for text in [last.clone(), format!("{acts}\n{lines}{skill}")] {
+                let record = crate::record::parse(&text).unwrap();
+                assert_eq!(
+                    record.actions.len(),
+                    usize::from(acts.contains("nod")),
+                    "{text}"
+                );
+                assert_eq!(record.answers.thought, "let him work", "{text}");
+                assert!(record.dropped.is_empty(), "{:?}", record.dropped);
+            }
+            assert_eq!(crate::record::acts_written(&last), None);
+        }
+    }
+}
+
 fn pose(base_yaw: f64) -> Option<pai_msgs::head_settle::Pose> {
     Some(pai_msgs::head_settle::Pose {
         base_yaw,
