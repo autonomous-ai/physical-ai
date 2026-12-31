@@ -82,6 +82,23 @@ pub struct Spot {
     pub past: f32,
     /// Which points it is, a row after the other; all of them in the first picture ever.
     pub points: Vec<bool>,
+    /// Which place of the room it is and in which of its states now, so that words can be kept by it. None where nothing was known, or in the first picture.
+    pub place: Option<Place>,
+    /// The newest view that shows it as it was before this. None where no view that lies under this one does.
+    pub was: Option<Was>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub spot: u32,
+    pub state: u32,
+}
+
+/// A remembered view: when its picture was taken, and how far aside a spot of the newest one lies in it, to the right and down, in shares of the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Was {
+    pub at_us: u64,
+    pub aside: [f32; 2],
 }
 
 struct View {
@@ -198,6 +215,11 @@ impl Room {
         self.views.len()
     }
 
+    /// Whether it still remembers the view taken then: whoever keeps the pictures themselves keeps those.
+    pub fn remembers(&self, at_us: u64) -> bool {
+        self.views.iter().any(|view| view.at_us == at_us)
+    }
+
     /// The picture taken at `at_us`, a byte a point, with somebody in each of those boxes (from the left, from the top, how wide, how high, in shares of the picture), the lamp standing as
     /// `pose` says: what is in it that the room hadn't, once that has been still.
     pub fn sees(
@@ -219,6 +241,8 @@ impl Room {
                 share: 1.0,
                 past: 1.0,
                 points: vec![true; self.high * self.wide],
+                place: None,
+                was: None,
             });
         }
         let lies = self.holds_against_all(&view);
@@ -251,7 +275,20 @@ impl Room {
                 .collect();
             let shows = (0..points.len()).filter(|at| points[*at] && view.spread[*at] > PLAIN);
             let is_bare = (shows.count() as f32) < AREA * points.len() as f32;
+            let states: BTreeMap<u32, u32> = (self
+                .spots
+                .iter()
+                .map(|(spot, changes)| (*spot, changes.now)))
+            .collect();
             let spot = (past < 0.5 * share).then(|| self.changed(&mut here, &lies, &points, at_us));
+            let was = spot.and_then(|spot| {
+                let before = states.get(&spot).map(|state| Place {
+                    spot,
+                    state: *state,
+                });
+                self.was(&lies, &points, before)
+            });
+            let place = spot.map(|spot| self.place(spot));
             self.remember(view, &here, spot);
             self.new_s.fill(0.0);
             // Where nothing was known a bare spot is no news.
@@ -264,9 +301,13 @@ impl Room {
                 share,
                 past,
                 points,
+                place,
+                was,
             });
         }
-        let back = self.in_another_state(&here, &still, since_s)?;
+        let (back, before) = self.in_another_state(&here, &still, since_s)?;
+        let was = self.was(&lies, &here[back].points, Some(before));
+        let place = Some(self.place(before.spot));
         view.shows = Some(self.vouches(&unlike));
         self.remember(view, &here, Some(here[back].spot));
         let points = here.swap_remove(back).points;
@@ -275,6 +316,34 @@ impl Room {
             share: points.iter().filter(|is| **is).count() as f32 / points.len() as f32,
             past: 0.0,
             points,
+            place,
+            was,
+        })
+    }
+
+    /// That spot as it is now.
+    fn place(&self, spot: u32) -> Place {
+        let state = self.spots[&spot].now;
+        Place { spot, state }
+    }
+
+    /// The newest view under this one that shows all of those points, as they were `before` where they are a spot already. One that didn't vouch for them, or had somebody there, shows nothing of them.
+    fn was(&self, lies: &[Lies], points: &[bool], before: Option<Place>) -> Option<Was> {
+        let shows = |one: &&Lies| {
+            let mut spots = self.views[one.which].spots.iter();
+            let is_so = before.is_none_or(|place| {
+                spots.any(|shown| (shown.spot, shown.state) == (place.spot, place.state))
+            });
+            is_so && share_of(points, |point| one.alike[point] >= 0.0) > 0.9
+        };
+        let newest = (lies.iter().filter(shows)).max_by_key(|one| self.views[one.which].at_us)?;
+        let (down, right) = newest.aside;
+        Some(Was {
+            at_us: self.views[newest.which].at_us,
+            aside: [
+                right as f32 / self.wide as f32,
+                down as f32 / self.high as f32,
+            ],
         })
     }
 
@@ -318,8 +387,13 @@ impl Room {
         spot
     }
 
-    /// Which of the spots `here` has been in another of its states for long enough. It is in that one now.
-    fn in_another_state(&mut self, here: &[Here], still: &[bool], since_s: f32) -> Option<usize> {
+    /// Which of the spots `here` has been in another of its states for long enough, and how it was before. It is in that one now.
+    fn in_another_state(
+        &mut self,
+        here: &[Here],
+        still: &[bool],
+        since_s: f32,
+    ) -> Option<(usize, Place)> {
         for (at, one) in here.iter().enumerate() {
             let now = self.spots[&one.spot].now;
             let rests = share_of(&one.points, |point| still[point]) > 0.6;
@@ -328,7 +402,11 @@ impl Room {
             changes.other_s = other.map_or(0.0, |_| changes.other_s + since_s);
             if let Some(other) = other.filter(|_| changes.other_s >= REST_S) {
                 (changes.now, changes.other_s) = (other, 0.0);
-                return Some(at);
+                let before = Place {
+                    spot: one.spot,
+                    state: now,
+                };
+                return Some((at, before));
             }
         }
         None
@@ -1008,6 +1086,52 @@ mod tests {
             );
         }
         assert_eq!(round(&empty), [], "told once");
+    }
+
+    /// A cup comes while it looks elsewhere, and goes: each time it says which picture showed the place as it was, where in that one, and that it's the same place.
+    #[test]
+    fn it_says_how_the_spot_was_before() {
+        let (empty, cup) = (room(), with_a_cup(room()));
+        let (mut lamp, mut at_us) = (Room::new(HIGH, WIDE), 0);
+        // By the time of each picture, whether the cup was there and from where it was seen.
+        let mut taken = BTreeMap::new();
+        let mut told = Vec::new();
+        for has_cup in [false, false, true, true, false, true] {
+            let now = if has_cup { &cup } else { &empty };
+            for turn in [TURNS[0], TURNS[2], TURNS[1]] {
+                for _ in 0..5 {
+                    at_us += 500_000;
+                    taken.insert(at_us, (has_cup, turn));
+                    let spot = lamp.sees(at_us, &view(now, turn, 1.0), &[], None);
+                    told.extend(
+                        spot.filter(|_| at_us > 15_000_000)
+                            .map(|spot| (at_us, spot)),
+                    );
+                }
+            }
+        }
+        assert_eq!(told.len(), 3, "it comes, goes and comes");
+        for (at_us, spot) in &told {
+            let was = spot.was.expect("it had been seen before");
+            let ((is_there, now), (was_there, then)) = (taken[at_us], taken[&was.at_us]);
+            assert_ne!(is_there, was_there, "as it was before this");
+            assert!(lamp.remembers(was.at_us));
+            // What stands so far down here stands further down there by what the head has turned up since.
+            let right = (now.1 as f32 - then.1 as f32) / WIDE as f32;
+            let down = (now.0 as f32 - then.0 as f32) / HIGH as f32;
+            let [by_right, by_down] = was.aside;
+            assert!(
+                (by_right - right).abs() < 0.03 && (by_down - down).abs() < 0.03,
+                "{was:?} {right} {down}"
+            );
+        }
+        let places: Vec<_> = told.iter().map(|(_, spot)| spot.place.unwrap()).collect();
+        let place = |state| Place { spot: 1, state };
+        assert_eq!(
+            places,
+            [place(1), place(0), place(1)],
+            "one place, and two ways it is"
+        );
     }
 
     /// Dark where it was light and light where it was dark is as unlike as can be, and no place it has never seen.

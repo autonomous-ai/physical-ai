@@ -45,7 +45,7 @@ struct Picture {
 #[derive(Debug)]
 struct Them {
     who: Option<String>,
-    /// A body in view with no face on it.
+    /// A body in view with no face on it, or a face the world has no visit for yet: nothing is remembered of them.
     faceless: bool,
     edges: [f32; 4],
 }
@@ -328,7 +328,7 @@ impl Hour {
         };
         format!(
             "beside the looks, an hour, each with how many of today's looks it had something for as well, + soon after, by what they found. The room's memory would have asked {} times and told {} \
-             back and {} bare without asking: {}. The people's saw {} for the first time, {} times somebody in a way that was new and {} times in another they had sat in before, and {} times somebody without a face, and {} pictures were too small for it: {}. {} pictures, {} \
+             back and {} bare without asking: {}. The people's saw {} for the first time, {} times somebody in a way that was new and {} times in another they had sat in before, and {} times somebody without a face or a visit, and {} pictures were too small for it: {}. {} pictures, {} \
              times too busy for one, {} views, {} ms each, {} at the most",
             self.new,
             self.back,
@@ -512,9 +512,10 @@ fn people(world: &Value, at_us: u64) -> Vec<Them> {
         let edges = ["xmin", "ymin", "xmax", "ymax"].map(|edge| share(&face[edge]));
         if let [Some(left), Some(top), Some(right), Some(low)] = edges {
             let (wide, high) = (right - left, low - top);
+            let who = face["id"].as_str().and_then(|id| visit(world, id));
             all.push(Them {
-                who: face["id"].as_str().and_then(|id| visit(world, id)),
-                faceless: false,
+                faceless: who.is_none(),
+                who,
                 edges: within([left - wide, top - high / 2.0, right + wide, 1.0]),
             });
         }
@@ -825,7 +826,7 @@ mod tests {
         assert!(
             near(there[1].edges, [0.0, 0.0, 0.2, 1.0])
                 && there[1].who.is_none()
-                && !there[1].faceless
+                && there[1].faceless
         );
         assert!(
             near(there[2].edges, [0.7, 0.5, 0.2, 0.3]) && there[2].faceless,

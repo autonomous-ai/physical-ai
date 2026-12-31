@@ -299,13 +299,13 @@ class Person:
             self.remember(view)
             return "first"
         way, least = None, self.much
-        for last, one in enumerate(sorted(self.ways, key=lambda one: -one.seen)):        # as they sat last, or else as the way it is most like: "back" is told in its words
+        for one in sorted(self.ways, key=lambda one: one is not self.now):        # as they sit, or else as the way it is most like: "back" is told in its words
             if abs(one.shape - view.shape) > self.shape:               # who has stood up is another shape
                 continue
             unlike = float((self.alike(view, one) < self.like).mean())
             if unlike < least:
                 way, least = one, unlike
-                if last == 0:
+                if one is self.now:
                     break
         self.since = self.since + passed if way is None else 0.
         if way is not None:

@@ -132,12 +132,13 @@ impl Person {
         Some(Sits::Back)
     }
 
-    /// Which of the known ways it is as, if as one of them: the way they sat last, or else the one it is most like, as "back" is told in its words.
+    /// Which of the known ways it is as, if as one of them: the way they sit, or else the one it is most like, as "back" is told in its words.
     fn is_as(&self, way: &Way) -> Option<usize> {
+        // By how they sit, and not by the way seen last: one poor picture that fits another as well would make that the last, and a "back" of nothing (Reviewer 5 on #13392).
         let mut order: Vec<usize> = (0..self.ways.len()).collect();
-        order.sort_by_key(|at| std::cmp::Reverse(self.ways[*at].seen_us));
+        order.sort_by_key(|at| self.ways[*at].number != self.now);
         let (mut is, mut least) = (None, MUCH);
-        for (last, at) in order.into_iter().enumerate() {
+        for at in order {
             if (self.ways[at].shape - way.shape).abs() > SHAPE {
                 continue;
             }
@@ -147,7 +148,7 @@ impl Person {
                 alike.iter().filter(|like| **like < LIKE).count() as f32 / alike.len() as f32;
             if unlike < least {
                 (is, least) = (Some(at), unlike);
-                if last == 0 {
+                if self.ways[at].number == self.now {
                     break;
                 }
             }
@@ -365,6 +366,20 @@ mod tests {
         let new = new.count();
         assert!(new >= 7, "{new} of 20");
         assert_eq!(them.is_as(&Way::of(&sits(7), 0.5)), Some(7));
+    }
+
+    /// Two ways so much alike that both fit, and one picture that fitted only the other: they sit as they sat.
+    #[test]
+    fn one_poor_picture_is_no_other_way() {
+        let mut them = Person::default();
+        them.remembers(1, Way::of(&sits(0), 0.5));
+        them.remembers(2, Way::of(&sits(0), 0.5));
+        them.ways[0].seen_us = 3;
+        assert_eq!(
+            them.is_as(&Way::of(&sits(0), 0.5)),
+            Some(1),
+            "the way they sit, and not the one seen last"
+        );
     }
 
     #[test]
