@@ -39,13 +39,88 @@ Calm has no direction. The second plain take checks that the method
 recognizes an everyday delivery on its own. Comparing a plain take to
 itself would give zero by construction.
 
-The comparison uses mono 24 kHz, signed 16-bit PCM WAV files and Python
-with NumPy. The following commands use local folders. The first command
-never opens a test answer.
+## Record each take at its source
+
+1. After approval, use one session on one build at one volume. From
+   `os/tools/brain-counts/how_it_speaks`, set `RUN` to the recording folder and `ROOT` to a
+   fresh private folder for this session, both absolute paths. Record
+   `act/request` and `voice/phrase` as well as `cases.jsonl`, `mind/decision`,
+   `act/progress`, `speaker/play` and `speaker/played`. Keep the digest list
+   on the recording Mac with the WAVs. Use Python with NumPy for the checks.
+2. Use mono 24 kHz, signed 16-bit PCM. Name each take from the case or
+   control request that produced it. As each file closes, append its SHA-256
+   and relative path before moving on. The path binds the role and case
+   to the sound. A list made after sorting cannot detect an earlier swap.
 
 ```sh
-python3 -B -I feeling_pairs.py check REFERENCES
-python3 -B -I feeling_pairs.py read REFERENCES CLIPS PLAIN
+log_feeling_take() {
+    (cd "$ROOT" && shasum -a 256 "$1" >> takes.sha256)
+}
+```
+
+3. For example, run `log_feeling_take PLAIN/feeling-01.wav` immediately
+   after writing that plain reply, and `log_feeling_take REFERENCES/1/happy.wav`
+   after that control. Use all 21 control paths above. Cut the originals
+   directly into the new `CLIPS` folder with
+   `python3 -B -I own_sound.py "$RUN" "$ROOT/CLIPS" feeling`. Log each
+   cutter output under its original name immediately, before any handling.
+   Use the same ten names in `CLIPS` and `PLAIN`, from `feeling-01.wav`
+   through `feeling-10.wav`. The plain reply must contain exactly the same
+   words without expressive direction. Never substitute the question,
+   another voice or silence.
+
+## Verify before counting
+
+Require **ten whole pairs and both topics**. Confirm that the ten plain
+requests completed and the cutter reported ten complete answers. Just
+before counting, run the following check from this script directory.
+It checks the 41 paths, digests and WAV files, both topics and the
+playback ends. A digest cannot establish that a take was named correctly at source.
+
+```sh
+python3 -B - "$RUN" "$ROOT" <<'CHECK'
+from hashlib import sha256
+from pathlib import Path
+import sys
+from feeling_requested import IDS, own
+from feeling_pairs import STYLES, samples
+
+run, root = map(Path, sys.argv[1:])
+styles = ("plain", "repeat", *STYLES)
+expected = {f"REFERENCES/{n}/{s}.wav" for n in (1, 2, 3) for s in styles}
+expected.update(f"{role}/{case}.wav" for role in ("CLIPS", "PLAIN") for case in IDS)
+for entry in (root / "takes.sha256").read_text().splitlines():
+    digest, name = entry.split()
+    if name not in expected or sha256((root / name).read_bytes()).hexdigest() != digest:
+        raise SystemExit("Incomplete or mismatched takes. No verdict.")
+    if not samples(root / name).any():
+        raise SystemExit("Empty or silent WAV. No verdict.")
+    expected.remove(name)
+if expected:
+    raise SystemExit("Missing take. No verdict.")
+events = list(own.V.rows(str(run)))
+if not {"act/request", "voice/phrase"} <= {topic for _, topic, _ in events}:
+    raise SystemExit("Missing direction topic. No verdict.")
+for case, _, ends, why in own.matched(run, IDS, events):
+    if why or not ends or any(end["ended"] != "whole" for end in ends.values()):
+        raise SystemExit(f"{case} incomplete. No verdict.")
+print("41 files verified, both topics present, ten whole answers.")
+CHECK
+```
+
+Stop on any error. Mark the run **incomplete** even if nine available
+pairs agree. Only a missing take may be collected during the same session
+before scoring. Keep the original digests and never rebuild the list from
+the files being checked. If the session has ended, leave it incomplete.
+
+## Run the controls and reader
+
+Only continue after verification succeeds. The first command below
+checks the controls alone.
+
+```sh
+python3 -B -I feeling_pairs.py check "$ROOT/REFERENCES" &&
+python3 -B -I feeling_pairs.py read "$ROOT/REFERENCES" "$ROOT/CLIPS" "$ROOT/PLAIN"
 ```
 
 The control leaves out one sentence at a time. Each held-out rendition
@@ -60,10 +135,6 @@ each answer with five distinct directions and plain delivery. A tie still
 returns `?`. If the control misses, leave the answers unjudged and do not
 repeat the run. The control cannot show whether the voice sounds convincing.
 
-CLIPS holds the ten original answers cut by `own_sound.py RUN CLIPS feeling`.
-PLAIN holds the same replies said with no expressive direction, with the
-same filenames, `feeling-01.wav` through `feeling-10.wav`. The pair must be
-complete. Never substitute the question, a different voice or silence.
 Reusing the same decoded audio anywhere among controls and pairs stops
 the run before it prints any predictions. This check ignores file metadata
 and zero padding. It cannot detect copies altered by gain or resampling.
