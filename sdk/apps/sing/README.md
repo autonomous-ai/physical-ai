@@ -23,8 +23,8 @@ ends (the sung voice keeps exact time), each clip is levelled to the lamp's cap 
 with `sound` while the next line arrives. Tried on a test lamp: the first sound 2.5 s after the call, songs of 14 to
 32 s sung whole.
 
-**Not yet:** the release's server goes through the Autonomous relay with the lamp's own key; this build reads the
-server's address, key and voice from the unit's environment. A sung clip is quieter than the lamp's speech under that
+**Not yet:** the relay's key for a lamp at home (see "Where it sings"); the key comes from the unit's environment,
+never from this repository. A sung clip is quieter than the lamp's speech under that
 cap (asked of its owner, #13196).
 
 ## Songs
@@ -51,5 +51,6 @@ python3 sdk/apps/sing/pack.py /tmp/sing-app.tgz
 Its tests (no network; a stand-in lamp, look-up and server): `python3 -I -m unittest discover -s sdk/apps/sing/tests`.
 
 Install it as a Store app is installed (`/opt/pai/apps/sing/<version>/`, its `lamp-apps.json`), with an `entry.env`
-of mode 0600 on the lamp holding `ENTRY=sing.app`, `SING_API`, `SING_KEY` and `SING_VOICE`, and start
+of mode 0600 on the lamp holding `ENTRY=sing.app` and `SING_RELAY_KEY` (and `SING_RELAY_API` when not the
+default), or `SING_ROUTE=direct` with `SING_API` and `SING_KEY`; `SING_VOICE` if wanted. Then start
 `pai-app-net@sing`. Write the undo in the lamp's notes.
