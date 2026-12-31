@@ -20797,6 +20797,51 @@ async fn a_line_stopped_while_a_forget_is_told_is_kept() {
     assert_eq!(heard, ["My keys are in the blue folder."], "{rows:?}");
 }
 
+/// "My keys are in the blue folder" waits, unheard, and is answered with "what time is it?"; a stop said between the two comes while
+/// that answer is under way. The older line is let go of and kept by itself; the newer is answered after it, and kept once.
+#[tokio::test]
+async fn an_older_line_stopped_under_the_answer_to_both_is_kept_by_itself() {
+    let turns = vec![
+        Turn::says(&["", "", "", "Noted."]).every(Duration::from_millis(100)),
+        Turn::says(&["It is ten past five."]),
+    ];
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+    mind.waiting
+        .lock()
+        .unwrap()
+        .push(aloud::Waiting::unheard(tell));
+    let next = Line {
+        start_us: crate::clock::now_us(),
+        ..line("l-2", "What time is it?")
+    };
+    let stop = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        room.judged.keep(&stop_said("l-s", 2_150));
+    };
+    tokio::join!(mind.hear_aloud(next), stop);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            (
+                row["heard"].as_str().unwrap(),
+                row["said"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("My keys are in the blue folder.", ""),
+            ("What time is it?", "It is ten past five.")
+        ],
+        "{rows:?}"
+    );
+    assert!(!mind.waits("l-1") && !mind.waits("l-2"));
+}
+
 /// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one
 /// more of theirs takes the answer along. Another's is answered behind it, and so is one of which nobody can tell whose it is
 /// (27 Dec, #13006: three such lines, and whoever had called heard nothing for 13 s).
