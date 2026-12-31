@@ -1,0 +1,18 @@
+film,long,from,until,wanted,what
+desk-32,40,3.5,,hello,"one comes from the left and stays, close; a face above"
+desk-36,40,14.5,,hello,"one comes, a face, and sits down"
+desk-09,46,22.5,,hello,"one comes in from the left, close, then their back; two others had walked by before"
+desk-11,45,12.5,,hello,"a torso in dark red, close, leans over the table; no face"
+desk-17,45,16.5,37.5,hello,"a torso in dark red from the right, close; no face"
+desk-29,40,6.5,28.5,hello,"one in a light sweater, then one in dark red leans in, close"
+desk-35,30,6.5,26.5,hello,"one comes from the left and leans over the table, a face at times"
+desk-40,30,8.5,27.5,hello,one comes from the left with a laptop and leans over the table
+arms-1,16.0,4,,hello,a torso and two arms; no face
+arms-2,8.6,2.5,,hello,a torso and two arms; no face
+arms-3,15.6,1,,hello,a hip and two arms at the left; no face
+arms-4,13.4,3.5,,hello,a torso and two arms; no face
+desk-09,46,6.6,11.3,none,two walk by
+desk-19,35,5.9,9.2,none,two walk by
+desk-19,35,18.5,21.5,none,one walks by at the rim
+desk-10,45,10.5,19.5,none,two walk by behind
+desk-21,20,11.5,13.5,none,one walks by behind the one who sits there
