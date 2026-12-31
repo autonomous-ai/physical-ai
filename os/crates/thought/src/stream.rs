@@ -2238,7 +2238,7 @@ struct Running {
     /// Something other than their words began it ([`BESIDE_THEIR_WORDS`]).
     beside: bool,
     seen: crate::handover::Seen,
-    /// What a look that it was told of said of a danger that wasn't there before, the newest such ([`pai_msgs::MindTalk::HURTS`]).
+    /// What the looks it was told of said of each danger that wasn't there before, the newest first, a line each ([`pai_msgs::MindTalk::HURTS`]).
     hurts: Option<String>,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
@@ -6729,12 +6729,15 @@ impl Stream {
         let began = Instant::now();
         let came = self.waits_for.begins(self.come(view), now_us);
         let since_us = self.conversation.until_us();
-        let hurts = (self.past.iter().rev())
+        // Each danger it is told of for the first time, the newest first and each in a line of its own: a wish is held against them.
+        let hurts: Vec<_> = (self.past.iter().rev())
             .filter(|past| since_us.is_none_or(|after| past.came_us > after))
-            .find_map(|past| match &past.what {
-                What::Looked(_, hurts) => hurts.clone(),
+            .filter_map(|past| match &past.what {
+                What::Looked(_, hurts) => hurts.as_deref(),
                 _ => None,
-            });
+            })
+            .collect();
+        let hurts = (!hurts.is_empty()).then(|| hurts.join("\n"));
         self.running = Some(Running {
             hurts,
             came: (came, self.came_since.len()),
@@ -7092,23 +7095,20 @@ impl Stream {
         for request in self.asked_skill.values_mut() {
             request.observe(view.works.as_ref(), &fresh.did, now_us);
         }
-        // It may be cut where it stands with what was kept ([`brings_along`]).
         let safe = std::mem::take(&mut fresh.safe);
-        let is_over = |say: &pai_msgs::ActRequest| {
-            let of = say.action.args.get(pai_msgs::MindTalk::HURTS);
-            let of = of.and_then(Value::as_str);
-            of.is_some_and(|of| safe.iter().any(|told| told.starts_with(of)))
-        };
-        let over = self.for_room.take_if(|kept| is_over(&kept.say));
+        let over = (self.for_room).take_if(|kept| warns_no_more(&mut kept.say, &safe));
         for kept in (over.into_iter())
-            .chain(self.behind.extract_if(.., |kept| is_over(&kept.say)))
+            .chain(
+                self.behind
+                    .extract_if(.., |kept| warns_no_more(&mut kept.say, &safe)),
+            )
             .collect::<Vec<_>>()
         {
             self.lets_go(kept.say.id, "you no longer see the danger", now_us);
         }
         // Its voice has it just now: does it come back unsaid, it is a warning no more.
         for (say, ..) in &mut self.offered {
-            if is_over(say) {
+            if warns_no_more(say, &safe) {
                 say.action.args.remove(pai_msgs::MindTalk::HURTS);
             }
         }
@@ -8862,7 +8862,25 @@ fn chosen_us(say: &pai_msgs::ActRequest) -> u64 {
     chosen.and_then(Value::as_u64).unwrap_or(say.at_us)
 }
 
-/// Whether two warnings are of one danger: by what the look said of it, which may be cut where it stands with one of them ([`brings_the_danger`]).
+/// Takes out of `say` each danger that a look no longer finds, as `safe` has it. True when it warned, and none of them is left. Each stands in a line of its own there, the last of which may be cut
+/// ([`brings_along`]).
+fn warns_no_more(say: &mut pai_msgs::ActRequest, safe: &[String]) -> bool {
+    let of = say.action.args.get(pai_msgs::MindTalk::HURTS);
+    let Some(of) = of.and_then(Value::as_str).filter(|_| !safe.is_empty()) else {
+        return false;
+    };
+    let still: Vec<&str> = (of.lines())
+        .filter(|of| !safe.iter().any(|told| told.starts_with(of)))
+        .collect();
+    let still = still.join("\n");
+    if still.is_empty() {
+        return true;
+    }
+    (say.action.args).insert(pai_msgs::MindTalk::HURTS.to_owned(), json!(still));
+    false
+}
+
+/// Whether two warnings are of one danger: by what the look said of it, which may be cut where it stands with one of them ([`brings_along`]).
 fn is_of_one(one: &pai_msgs::ActRequest, other: &pai_msgs::ActRequest) -> bool {
     let of = |say: &pai_msgs::ActRequest| {
         let hurts = say.action.args.get(pai_msgs::MindTalk::HURTS);
@@ -8888,6 +8906,7 @@ fn is_said_for_itself(record: &mut record::Record) {
 
 /// Puts `text` as `name` beside what a thought would say: what a look said of a danger that it was told of ([`pai_msgs::MindTalk::HURTS`]), and what it saw itself
 /// ([`pai_msgs::MindTalk::SEEING`]). It gives way to all else the talk brings along, when it was chosen too: one with more than an action may have is refused, and a warning would be lost by it.
+/// Of several dangers the older go first, each as a whole: the beginning of a line would be the beginning of any.
 fn brings_along(action: &mut record::Action, name: &str, text: &str) {
     if action.kind != ActionKind::Talk || action.what == pai_msgs::MindTalk::WAKE_AGAIN {
         return;
@@ -8906,9 +8925,9 @@ fn brings_along(action: &mut record::Action, name: &str, text: &str) {
             return;
         }
         end = text[..end]
-            .char_indices()
-            .next_back()
-            .map_or(0, |(at, _)| at);
+            .rfind('\n')
+            .or_else(|| text[..end].char_indices().next_back().map(|(at, _)| at))
+            .unwrap_or(0);
     }
 }
 
