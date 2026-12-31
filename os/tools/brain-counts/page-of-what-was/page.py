@@ -3,9 +3,9 @@
 that nobody answered (the PM's 8146268331, #13038). Each page is written from the one before, and nothing takes a state off it again.
 
     page.py DAY...            # how many pages there were, and what stood on them: asks no model, prints numbers alone, no words
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --write DAY...     # at most 80 calls: the pages written again, by today's words and by the new ones
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --asks DAY...      # at most 60 calls of a step's length: does the list make it ask?
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --made-up          # 32 calls: the invented pages alone, with their words, for a person to read
+    PAI_SENSOR_RELAY_BASE=... PAI_SENSOR_RELAY_KEY=... TALK=... page.py --write DAY...     # at most 80 calls: the pages written again, by today's words and by the new ones
+    PAI_SENSOR_RELAY_BASE=... PAI_SENSOR_RELAY_KEY=... TALK=... page.py --asks DAY...      # at most 60 calls of a step's length: does the list make it ask?
+    PAI_SENSOR_RELAY_BASE=... PAI_SENSOR_RELAY_KEY=... TALK=... page.py --made-up          # 32 calls: the invented pages alone, with their words, for a person to read
     page.py --test            # asks nothing, reads nothing
 
 DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are. The model is the thinking's own.
@@ -116,8 +116,8 @@ def items(text):
 
 def ask(messages, most=700):
     body = {"model": os.environ["TALK"], "messages": messages, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": most, "stream": False}
-    call = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
-                                  {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
+    call = urllib.request.Request(os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+                                  {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["PAI_SENSOR_RELAY_KEY"]})
     with urllib.request.urlopen(call, timeout=90) as answer:
         return json.load(answer)["choices"][0]["message"]["content"] or ""
 

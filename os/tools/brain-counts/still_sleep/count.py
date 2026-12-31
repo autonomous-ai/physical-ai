@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the mind's question tell whether they still want the lamp asleep?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… [RUNS=2] [EFFORT=…] python3 -B count.py OUT.jsonl
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… MODEL=… [RUNS=2] [EFFORT=…] python3 -B count.py OUT.jsonl
 
 `lines.json` holds forty lines somebody says to a lamp that they have just told to go to sleep (made up): twenty that leave that as it
 was, a thanks, a last question, a last thing to do, and twenty that don't. Each is asked in `pai-mind`'s own words
@@ -25,9 +25,9 @@ def ask(words):
     if os.environ.get("EFFORT"):
         body["reasoning_effort"] = os.environ["EFFORT"]
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "still-sleep-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=90) as reply:
         return json.load(reply)["choices"][0]["message"].get("content") or ""
 

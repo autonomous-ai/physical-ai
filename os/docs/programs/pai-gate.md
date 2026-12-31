@@ -8,7 +8,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 - **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop, from a press of the button, or from a hand on the head while the lamp speaks or does what somebody asked of it. A hand on it at rest is only a hand. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none. A "wait" is asked the same way and holds nothing afterwards: `gate/hold` says that the lamp was told to wait, until somebody speaks to it or touches it.
 - **`gate/may_say`:** what may the lamp say? All of it awake, only what a person set to sound at its time once put to sleep, nothing while muted or behind a closed slide ([0.367](../contract/0.367.md)). Begun again, it says nothing of it until it knows.
 - **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves alone, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was. What it says goes on until then: most such sounds are its own words (contract 0.403).
-- **The mute record.** The gate restores the person’s choice from disk at startup and publishes `gate/muted`. Until migration finishes, it also checks the old voice record. An unreadable record keeps the lamp muted.
+- **The mute record.** The gate restores the person’s choice from disk at startup and publishes `gate/muted`. Until migration finishes, it also checks the old voice record. An unreadable record keeps the lamp muted. One that is only the old voice's restart guard, by the mark it leaves beside it, is no mute: nobody had asked for it.
 
 ## A lamp that was put to sleep
 

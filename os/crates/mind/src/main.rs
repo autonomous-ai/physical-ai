@@ -145,6 +145,7 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Args) -> Result<(), String> {
+    pai_mind::robot::installed("pai-mind");
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
