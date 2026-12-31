@@ -291,11 +291,6 @@ pub fn talk_ask(
     };
     text.push_str(&talk.with);
     text.push_str(&its_work(talk, can));
-    if let Some(hurts) = &talk.hurts {
-        // Not told that its own eyes had seen it, it looked at what it knew of the room and said "I don't see a heater from here", or
-        // "Is that a bird on the sill?" of a child there; told, "Unplug it now!" (print 4619, 31 December).
-        text.push_str(&format!("\nWhat your eyes have just seen: {hurts}"));
-    }
     if let Some(since) = since {
         let said = since.said.iter().map(|line| (line.ago, line.told.as_str()));
         let mut all: Vec<_> = said.collect();
