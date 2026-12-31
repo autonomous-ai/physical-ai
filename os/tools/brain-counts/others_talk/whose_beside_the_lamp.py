@@ -19,11 +19,14 @@ Bars, set on 1 January before any run, all four, of the lines the lamp sounded i
   2. the caller is told as somebody else in no more of 100 than there
   3. of somebody else's lines at least half have a number that isn't the caller's
   4. the lines it was silent in come out no worse than without the others: one more wrong at most
+Beside them, told and not judged (nine, 8263605106): in how many lines the lamp sounded in two voices would be laid into one piece, as two people spoke in it outside of its sound; and how loud it is just
+behind each end of the lamp's sound, where nobody in the list speaks: is `speaker/played` right about when it ends?
 Under 30 lines of somebody else in which it sounded: NOT COUNTED. A row in which a rate rests on fewer than 10 lines says so."""
-import base64, collections, contextlib, gzip, json, os, re, statistics, subprocess, sys, tempfile, wave
+import base64, collections, contextlib, gzip, json, math, os, re, statistics, subprocess, sys, tempfile, wave
 from array import array
 
 RATE, BLOCK, SOUNDS, ASKED, LIKE, BETWEEN = 16_000, 160, .02, 28_800, 8_000, 20
+BEHIND = ((0, 100_000), (100_000, 300_000), (300_000, 600_000))
 CALL = re.compile(r"\blamps?\b", re.I)
 
 
@@ -34,7 +37,26 @@ def opened(folder, name):
         yield file
 
 
-def lines_of(folder):
+def outside(span, played):
+    """What of `span` lies outside of the lamp's sound, in us."""
+    since, end = span
+    left = max(0, end - since)
+    for a, b in joined(played):
+        left -= max(0, min(end, b) - max(since, a))
+    return left
+
+
+def joined(spans):
+    out = []
+    for since, end in sorted(spans):
+        if out and since <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], end)
+        else:
+            out.append([since, end])
+    return out
+
+
+def lines_of(folder, two=None):
     """The lines one voice alone spoke in: when, whose, which case, whether a call is in it, and the lamp's sound beside it."""
     said, played, lines, ends, offs = [], [], {}, {}, []
     with opened(folder, "cases.jsonl") as file:
@@ -63,11 +85,17 @@ def lines_of(folder):
     for line, since in lines.items():
         end = ends.get(line, 0)
         there = [one for one in said if min(end, one["to"] * 1_000 - off) - max(since, one["from"] * 1_000 - off) > 200_000]
+        within = [span for span in played if span[1] > since and span[0] < end]
+        if two is not None and within:
+            clear = collections.Counter()
+            for one in there:
+                clear[one["voice"]] += outside((max(since, one["from"] * 1_000 - off), min(end, one["to"] * 1_000 - off)), within)
+            two.append(sum(us >= 300_000 for us in clear.values()) > 1)
         if len({one["voice"] for one in there}) != 1 or len({one["case"] for one in there}) != 1:
             continue
-        beside = [span for span in played if span[1] > since and span[0] < end]
+        speech = [(one["from"] * 1_000 - off, one["to"] * 1_000 - off) for one in said if one["to"] * 1_000 - off > since and one["from"] * 1_000 - off < end]
         out.append({"line": line, "since": since, "end": end, "voice": there[0]["voice"], "case": there[0]["case"],
-                    "called": any(CALL.search(one["words"]) for one in there), "played": beside})
+                    "called": any(CALL.search(one["words"]) for one in there), "played": within, "speech": speech})
     return sorted(out, key=lambda one: one["since"])
 
 
@@ -114,6 +142,23 @@ def piece(blocks, played):
             out += between if out and len(between) <= BETWEEN else [blocks[when]]
             between = []
     return b"".join(out)[:2 * ASKED]
+
+
+def behind(blocks, one):
+    """dB over the line's quietest tenth, of each 10 ms that begins 0 to 0.1, 0.1 to 0.3 and 0.3 to 0.6 s behind an end of the lamp's sound, with nobody speaking by the list."""
+    dB = lambda sound: 20 * math.log10((sum(x * x for x in array("h", sound)) / BLOCK) ** .5 + 1)
+    out, ends = {at: [] for at in BEHIND}, joined(one["played"])
+    if not blocks or not ends:
+        return out
+    quiet = sorted(map(dB, blocks.values()))[len(blocks) // 10]
+    for when, sound in blocks.items():
+        if any(since - 100_000 < when < end + 100_000 for since, end in one["speech"]) or any(since < when + 10_000 and when < end for since, end in ends):
+            continue
+        after = min((when - end for _, end in ends if end <= when), default=None)
+        for since, until in BEHIND:
+            if after is not None and since <= after < until:
+                out[since, until].append(dB(sound) - quiet)
+    return out
 
 
 def told(runs, numbers):
@@ -186,12 +231,14 @@ def numbered(program, model, runs, folder, new):
 
 def main(program, model, names):
     with tempfile.TemporaryDirectory() as folder:
-        runs = []
+        runs, two, loud = [], [], collections.defaultdict(list)
         for name in names:
             sound, _, run = name.rpartition("=")
-            lines = lines_of(run)
+            lines = lines_of(run, two)
             for one, blocks in zip(lines, sounds(sound or run, lines)):
                 cut = piece(blocks, one["played"])
+                for at, its in behind(blocks, one).items():
+                    loud[at] += its
                 one["heard"] = bool(blocks)
                 if len(cut) >= 2 * LIKE:
                     one["path"] = os.path.join(folder, f"{len(runs)}-{one['line']}.wav")
@@ -199,6 +246,8 @@ def main(program, model, names):
                         file.setnchannels(1), file.setsampwidth(2), file.setframerate(RATE), file.writeframes(cut)
             print(f"{len(lines)} lines of one voice, {sum(not one['heard'] for one in lines)} with no sound kept")
             runs.append([one for one in lines if one["heard"]])
+        print(f"two voices with 0.3 s and more each outside of the lamp's sound: {sum(two)} of {len(two)} lines it sounded in")
+        print("behind an end of its sound, dB over the line's quiet, middle: " + ", ".join(f"{since / 1e6:.1f} to {until / 1e6:.1f} s {statistics.median(loud[since, until]):.0f}" if loud[since, until] else f"{since / 1e6:.1f} to {until / 1e6:.1f} s -" for since, until in BEHIND))
         with_all, today = (told(runs, numbered(program, model, runs, folder, new)) for new in (True, False))
         report(with_all, [row for row in today if not row[0]])
 
@@ -209,6 +258,10 @@ def test():
     assert len(piece(blocks, [])) == 2 * BLOCK * 140                               # the gap of 0.1 s goes with it
     assert len(piece(blocks, [(0, 1_000_000)])) == 2 * BLOCK * 50                  # the lamp till 1.0 s
     assert len(piece({n * 10_000: tone(9_000) for n in range(400)}, [])) == 2 * ASKED and piece({}, []) == b""
+    assert outside((0, 1_000), [(200, 400), (300, 500), (900, 2_000)]) == 600
+    dying = {n * 10_000: tone(1_000 if 50 <= n < 60 else 100) for n in range(200)}
+    after = behind(dying, {"played": [(0, 500_000)], "speech": [(1_500_000, 2_000_000)]})
+    assert [round(statistics.median(after[at])) for at in BEHIND] == [20, 0, 0] and len(after[BEHIND[2]]) == 30, after
     with tempfile.TemporaryDirectory() as run:
         start = 1_798_430_000_000
         put = lambda name, rows: open(os.path.join(run, name), "w").write("\n".join(map(json.dumps, rows)) + "\n")
@@ -221,6 +274,10 @@ def test():
         cuts = [len(piece(have, one["played"])) / 2 / RATE for one, have in zip(lines, sounds(run, lines))]
         assert abs(cuts[0] - 1.8) < .02 and abs(cuts[1] - 1.5) < .03, cuts
         lines[1]["line"] = "b"
+        put("cases.jsonl", [{"id": 1, "said": [{"from": start + 3_000, "to": start + 3_450, "voice": "A", "words": "Hey Lamp"}, {"from": start + 4_100, "to": start + 5_000, "voice": "B", "words": "no"}]}])
+        two = []
+        lines_of(run, two)
+        assert two == [True], two
         assert told([lines], {"a": {"a": "2"}, "b": {"a": "1", "b": "2"}}) == [(True, False, "another")] and told([lines], {"b": {"a": "1", "b": "1"}}) == [(True, False, "the caller")]
     good = [(False, False, "another")] * 40 + [(False, True, "the caller")] * 20 + [(True, False, "another")] * 30 + [(True, True, "the caller")] * 12
     for rows, before, wanted in ((good, good, "**HELD**"), (good + [(True, False, "the caller")] * 3, good, "**MISSED**"), (good + [(True, True, "another")], good, "**MISSED**"), (good + [(True, False, "none")] * 31, good, "**MISSED**"),
