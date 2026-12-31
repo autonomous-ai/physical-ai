@@ -90,7 +90,7 @@ fn is_said(said: &str, kind: &str) -> bool {
 /// the account only with a person's line, which the lamp's own start doesn't have.
 pub fn available(listed: &pai_msgs::SkillListed) -> bool {
     !listed.camera_waits
-        && !(listed.page && listed.account)
+        && (!listed.page || !listed.account)
         && listed.rest.is_none()
         && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
 }
