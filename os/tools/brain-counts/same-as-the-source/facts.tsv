@@ -50,6 +50,7 @@ mind/state	why	signals.mind.why
 name/heard	hearing	signals.name.hearing
 air/state	co2_ppm	signals.now.air.co2_ppm
 expression/state	asleep	signals.now.asleep
+light/show	more_at_ms	signals.now.most_light_asked_ms
 hearing/heard	until_us	signals.steps.heard.until_us
 light/state	colour	signals.now.light_kept.colour
 light/state	level	signals.now.light_kept.level

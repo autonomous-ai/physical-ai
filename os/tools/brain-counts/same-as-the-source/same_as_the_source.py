@@ -325,11 +325,13 @@ def made_up():
     ask = {"id": "x-1", "who": "tasks", "what": "work", "at_us": 1}
     care = {"line": "a line", "at_us": 1}
     word = {"from_us": 1, "until_us": 2}
+    rests = {"stamp": {"clock_id": "made-up", "at_us": 1, "sequence": 1}, "enabled": True, "behaviours": ["breathing"], "missing": [], "warnings": [], "body": True, "light": False}
     says = {"robot/online": ({"online": True, "from": "voice"}, {"online": False, "from": "reach", "down_for_s": 3}), "robot/pause": ({"paused": False}, {"paused": True}),
             "act/holds/tasks": ({"asks": []}, {"asks": [ask]}), "body/lease": ({"state": "free", "since_us": 1}, {"state": "held", "since_us": 2}),
             "gate/may_say": ({"may": "all"}, {"may": "nothing", "ends_before_us": 5}), "hearing/word": ({"word_us": 1, "words": "one", **word}, {"word_us": 2, "words": "two", **word}),
+            "expression/state": ({**rests, "asleep": False}, {**rests, "asleep": True}), "light/show": ({"more_at_ms": 1_800_000_000_001}, {"more_at_ms": 1_800_000_000_002}),
             "voice/care": (care, {**care, "line": "another", "follows": True, "said": True, "still": True})}
-    who = {"robot/online": "health", "robot/pause": "keeper", "act/holds/tasks": "tasks", "body/lease": "body", "gate/may_say": "gate", "hearing/word": "hear", "voice/care": "speak"}
+    who = {"robot/online": "health", "robot/pause": "keeper", "act/holds/tasks": "tasks", "body/lease": "body", "gate/may_say": "gate", "hearing/word": "hear", "voice/care": "speak", "expression/state": "expression", "light/show": "light"}
     start, n = 1_000 * SECOND, 0
     yield {"recording": {"format": 1, "boot": None, "recv_us": start, "recv_unix_ms": 1_800_000_000_000}}
     for second in range(60):
