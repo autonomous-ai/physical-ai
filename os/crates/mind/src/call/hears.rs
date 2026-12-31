@@ -74,6 +74,8 @@ struct Ears<T> {
     source: Subscriber,
     /// The world names its writer's start.
     has_boot: bool,
+    /// It says how a thing stands now, so an older word of it is none, whichever way it comes.
+    stands: bool,
     waits_us: u64,
     /// What the source told and the world hasn't yet, each with when it was read.
     held: VecDeque<(u64, Step<T>)>,
@@ -93,6 +95,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
         Self {
             source,
             has_boot: true,
+            stands: false,
             waits_us,
             held: VecDeque::new(),
             taken: 0,
@@ -109,6 +112,19 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
             has_boot: false,
             ..Self::on(source, WAITS_US, past_us)
         }
+    }
+
+    /// How a thing stands: held from before the judge began, too.
+    fn of_what_stands(source: Subscriber) -> Self {
+        Self {
+            stands: true,
+            ..Self::of_now(source, 0)
+        }
+    }
+
+    /// Whether something newer was taken than this word of how it stands.
+    fn is_outdated(&self, step: &Step<T>) -> bool {
+        self.stands && (self.last.as_ref()).is_some_and(|last| last.at_us > step.at_us)
     }
 
     fn take(&mut self, step: Step<T>) {
@@ -165,7 +181,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
                 },
                 it,
             };
-            if self.had.contains(&step.at_us) {
+            if self.had.contains(&step.at_us) || self.is_outdated(&step) {
                 continue;
             }
             if silent {
@@ -182,7 +198,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
             // How far it has listened is of the past once a later one was taken; and what was said again is the same.
             let is_past = self.waits_us > WAITS_US
                 && (self.last.as_ref()).is_some_and(|last| last.at_us >= step.at_us);
-            if !is_past && !self.is_said_again(&step) {
+            if !is_past && !self.is_outdated(&step) && !self.is_said_again(&step) {
                 late += 1;
                 self.take(step);
             }
@@ -224,11 +240,10 @@ impl Hears {
                 now_us,
             ),
             voice: Ears::on(of(VoiceState::TOPIC, VoiceState::TYPE)?, WAITS_US, now_us),
-            // How things stand holds from before the judge began, too.
-            online: Ears::of_now(of(Online::TOPIC, Online::TYPE)?, 0),
-            acts: Ears::of_now(from_pai_act(bus)?, 0),
-            lease: Ears::of_now(of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?, 0),
-            body: Ears::of_now(of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?, 0),
+            online: Ears::of_what_stands(of(Online::TOPIC, Online::TYPE)?),
+            acts: Ears::of_what_stands(from_pai_act(bus)?),
+            lease: Ears::of_what_stands(of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?),
+            body: Ears::of_what_stands(of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?),
             arm: None,
             words: Ears::of_now(word_reads(bus)?, now_us),
             lines: Ears::on(of(HearingLine::TOPIC, HearingLine::TYPE)?, WAITS_US, now_us),
@@ -575,6 +590,46 @@ mod tests {
         desk.world(&[]);
         desk.told(t, "What");
         assert_eq!(desk.words(t), ["What"]);
+    }
+
+    /// Two words of how it stands within one look of `pai-world`: it shows the newer alone, and the older one, which the judge had
+    /// from the source, doesn't come after it as something the world was late with.
+    #[test]
+    fn an_older_word_of_how_it_stands_never_comes_after_a_newer_one() {
+        let mut desk = Desk::new("older-word");
+        let t = now_us();
+        let mut net = desk
+            .bus
+            .publisher_declared(Online::TOPIC, &Online::declaration(), "net")
+            .unwrap();
+        let says = |online: bool| json!({"online": online, "from": "reach"});
+        let reaches = |desk: &mut Desk, at_us: u64| {
+            desk.hears.look(at_us);
+            desk.hears.online().and_then(|says| says.online)
+        };
+        let world = |desk: &mut Desk, online: Option<(u64, bool)>| {
+            let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": 1,
+                "n": 1, "at_us": t, "boot": "ear-1"});
+            let mut now = json!({});
+            if let Some((at_us, online)) = online {
+                now["online"] = says(online);
+                now["online"]["at_us"] = json!(at_us);
+            }
+            let view = json!({"signals": {"steps": {"lines": [line]}, "now": now}});
+            desk.world.publish_json(now_us(), &view).unwrap();
+        };
+        world(&mut desk, None);
+        assert_eq!(reaches(&mut desk, t), None);
+        net.publish_json(t, &says(false)).unwrap();
+        net.publish_json(t + 1, &says(true)).unwrap();
+        assert_eq!(
+            reaches(&mut desk, t + 1),
+            None,
+            "the world has yet to say it"
+        );
+        world(&mut desk, Some((t + 1, true)));
+        assert_eq!(reaches(&mut desk, t + 2), Some(true));
+        assert_eq!(reaches(&mut desk, t + WAITS_US + 3), None);
     }
 
     /// How things stand comes by the world as well: said again it's the same and is told on, an older word of it is none, and where the
