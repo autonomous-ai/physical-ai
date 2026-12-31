@@ -226,9 +226,10 @@ fn a_face_nobody_can_say_is_known_or_not() {
     assert_eq!(unknown(&mut run, T0), sorted(&["known_in_view"]));
 }
 
-/// What is so by a source that still says it stays known, whatever else is silent.
+/// What is so by a source that still says it stays known. What the ears tell goes by whether they and the hearing are
+/// there, and by nothing they say.
 #[test]
-fn a_yes_stays_known_where_a_no_would_not_be() {
+fn a_yes_stays_known_and_what_the_ears_tell_goes_by_their_being_there() {
     let mut run = begun();
     says(&mut run, T0, None);
     let (source, mut speech) = word(Input::Sound, T0);
@@ -238,9 +239,10 @@ fn a_yes_stays_known_where_a_no_would_not_be() {
     gone(&mut run, Input::HearingLine);
     gone(&mut run, Input::Mute);
     let names = unknown(&mut run, T0);
-    assert!(!names.contains(&"someone_talking".to_owned()), "{names:?}");
     assert!(!names.contains(&"muted".to_owned()), "{names:?}");
-    assert!(names.contains(&"voices_recent".to_owned()), "{names:?}");
+    for ears_tell in ["someone_talking", "voices_recent", "heard"] {
+        assert!(names.contains(&ears_tell.to_owned()), "{names:?}");
+    }
 }
 
 /// A room is taken for quiet by silence alone: without ears that is nobody's word.

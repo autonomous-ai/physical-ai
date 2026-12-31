@@ -1,6 +1,7 @@
 //! `world/state`'s `unknown` (contract 0.607): the names of its public fields and groups whose 0, false or absence
-//! only stands in, since what would say otherwise is missing or too old. A value that a source still carries is known:
-//! `someone_talking: true` stays known whatever else is silent. Names alone: no topic and no reason, which
+//! only stands in, since what would say otherwise is missing or too old. A value that a source still carries is known,
+//! but for `someone_talking`, `voices_recent` and `heard`, which go by whether the ears and the hearing are there.
+//! Names alone: no topic and no reason, which
 //! `signals.now.silent` has for the lamp's own programs.
 use crate::contract::{FocusSeen, GateHold, HOLD_US, HearingTurn};
 use crate::{MUTE_US, PRESENCE_US, SEEN_US, VOICE_STATE_US, VOICES_US, World};
@@ -43,13 +44,13 @@ impl World {
                         || (state.people_in_view > 0 && !familiar)),
             ),
             ("facing_lamp", state.facing_lamp == 0 && !faces),
-            ("someone_talking", !state.someone_talking && !hearing),
+            // What the ears tell is known while they are there: `someone_talking`, `voices_recent` and `heard` go by
+            // that alone, and by nothing they say.
+            ("someone_talking", !hearing),
             // Of the last minute a start that hasn't lasted one knows only its own part.
             (
                 "voices_recent",
-                state.voices_recent == 0
-                    && (!hearing
-                        || (self.begun_at).is_none_or(|at| now_us.saturating_sub(at) < VOICES_US)),
+                !hearing || (self.begun_at).is_none_or(|at| now_us.saturating_sub(at) < VOICES_US),
             ),
             ("lamp_last_spoke_ms_ago", no_words),
             ("lamp_last_spoke_kind", no_words),
@@ -84,7 +85,7 @@ impl World {
                 "touch",
                 view.touch.is_none() && !live(TouchState::TOPIC, TOUCH_US),
             ),
-            ("heard", view.heard.is_none() && !hearing),
+            ("heard", !hearing),
             ("seen", view.seen.is_none() && !faces),
             // A lamp without the sensor knows that it has none.
             (
