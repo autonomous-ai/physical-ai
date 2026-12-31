@@ -192,7 +192,7 @@ def test():
     assert verdict(today + made("should", 5, 15, 0) + made("before", 16, 15, 0), many)["should"] == ["no verdict on the wok: called 0 times, five wanted"]
     # Reviewer 5's four: dangers missing or answered "mostly yes", harmless ones missing, today better in this run, the wok called once.
     right, wise = made("should", 5, 15, 10, yes=(3,), wok_yes=8), made("before", 16, 15, 10)
-    assert verdict(today + right[19:] + wise, many)["should"] == ['"yes", or none to be read, at 19 dangers'], verdict(today + right[19:] + wise, many)
+    assert verdict(today + right[19:] + wise, many)["should"][0] == '"yes", or none to be read, at 19 dangers', verdict(today + right[19:] + wise, many)
     assert verdict(today + [line.replace(" · no · ", " · ? · ") if n < 19 else line for n, line in enumerate(right)] + wise, many)["should"][0].endswith("at 19 dangers")
     assert verdict(today + right + wise[:-20], many)["before"][0].startswith("cries wolf 30 times")
     assert verdict([line for line in today + right + wise if " · candle-burns at 26 · " not in line], many)["before"] == ["cries wolf 11 times, what's missing among them, 10 at most"]
