@@ -329,7 +329,7 @@ fn learning(
         recall,
         remember,
         page,
-        told: None,
+        zone: None,
         between: between.clone(),
     };
     let mut learner = learner::Learner::default();
@@ -349,9 +349,7 @@ fn learning(
         }
         tried = Some(now);
         let started = std::time::Instant::now();
-        lamp.told = pai_mind::time::zone_now().map(|(zone, _)| {
-            Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
-        });
+        lamp.zone = pai_mind::time::zone_now().map(|(zone, _)| zone);
         let lists = learner.round(&mut lamp);
         // Whatever became of the lists: it is another model that is asked this.
         let (marked, why) = left.round(&mut lamp);
@@ -393,8 +391,8 @@ struct Lamp {
     recall: pai_bus::service::Client,
     remember: pai_bus::service::Client,
     page: pai_bus::service::Client,
-    /// A time told where the lamp stands; none while that isn't known.
-    told: Option<Box<dyn Fn(u64) -> String>>,
+    /// The lamp's zone, read each round; none while it or the clock isn't known.
+    zone: Option<pai_local_time::LocalTime>,
     between: Arc<BetweenTalks>,
 }
 
@@ -423,10 +421,10 @@ impl pai_learn::learner::World for Lamp {
         ask_list(&self.runtime, &chat, input)
     }
     fn told(&self, at_unix_ms: Option<u64>) -> Option<String> {
-        match at_unix_ms {
-            None => pai_mind::time::told_now(),
-            Some(at) => self.told.as_ref().map(|told| told(at)),
-        }
+        pai_learn::learner::told(
+            self.zone.as_ref(),
+            at_unix_ms.or_else(pai_mind::clock::wall_ms)?,
+        )
     }
 }
 
