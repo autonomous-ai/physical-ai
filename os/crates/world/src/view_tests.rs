@@ -12622,3 +12622,73 @@ fn the_voice_the_schedule_and_whose_work_it_is_stand_in_the_world() {
     let lamp = run.world.view(T0 + 4 * S, false).lamp.unwrap();
     assert_eq!((lamp.tasks, lamp.tasks_from), (None, None));
 }
+
+/// Whoever took a line, a judgment, the lamp's words or an act's end from its own topic gets the same message back from the list (contract 0.592).
+#[test]
+fn an_entry_gives_back_what_its_source_said() {
+    let mut run = Replay::new();
+    let line = json!({"line": "l-1", "final": true, "called": {"open": true, "why": "name"}, "start_us": T0,
+        "words": "Lamp, wo ist die rote Tasse?", "care": true, "harm": true, "person_sure": 80,
+        "words_before_name": false, "again": "coming", "language": "vi",
+        "other_reading": {"language": "en", "words": "lamp who"}, "first_words": null});
+    let read =
+        |value: &Value| serde_json::from_value::<pai_msgs::HearingLine>(value.clone()).unwrap();
+    run.feed(Input::HearingLine, "hear", T0 + S, line.clone());
+    let mut said = verdict("l-1", false, true, T0 + 2 * S);
+    said["kind"] = json!("stop");
+    said["care"] = json!(true);
+    said["ended_us"] = json!(T0 + S);
+    run.feed(Input::Verdict, "mind", T0 + 2 * S, said.clone());
+    let list = run.world.happened();
+    list.check().unwrap();
+    let heard = &list.entries[0];
+    let mut its = heard.line().unwrap();
+    its.seen_by = None;
+    assert_eq!(its, read(&line));
+    // How long the voice held the line's sound is no part of what happened.
+    said["waited_ms"] = json!(0);
+    let judged = heard.as_verdict().unwrap();
+    assert_eq!(judged, serde_json::from_value(said).unwrap());
+
+    // Its second reading: the entry has it whole, under its old number.
+    let mut better = line;
+    better["again"] = json!("better");
+    better["words"] = json!("Lampe, wo ist die rote Tasse?");
+    run.feed(Input::HearingLine, "hear", T0 + 3 * S, better.clone());
+    let list = run.world.happened();
+    let mut its = list.entries[0].line().unwrap();
+    its.seen_by = None;
+    assert_eq!(its, read(&better));
+
+    // What the talk made of it stands with it and takes no place of its own.
+    let before = list.entries.len();
+    let decision = json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "also": ["l-0"], "acts": [],
+        "models": ["m"], "said": true, "says": ["a-1"], "at_us": T0 + 4 * S});
+    run.feed(Input::Decision, "mind", T0 + 4 * S, decision);
+    let list = run.world.happened();
+    assert_eq!(list.entries.len(), before);
+    let became = list.entries[0]
+        .heard
+        .as_ref()
+        .unwrap()
+        .became
+        .clone()
+        .unwrap();
+    assert!(became.answered && became.by_model);
+    assert_eq!(became.together, ["l-0", "l-1"]);
+
+    let nod = act("a-2", "move.nod", "did", T0 + 5 * S);
+    run.ended("body", T0 + 5 * S, nod.clone());
+    let end = run
+        .world
+        .happened()
+        .entries
+        .last()
+        .unwrap()
+        .as_outcome()
+        .unwrap();
+    assert_eq!(
+        end,
+        serde_json::from_value::<pai_msgs::RobotOutcome>(nod).unwrap()
+    );
+}
