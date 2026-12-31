@@ -3606,6 +3606,7 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             "saw": {"at_us": 4, "what": "A mug by the window."},
             "withheld": {"at_us": 2, "why": "care"},
             "waits": [{"skill": "stuffy-air", "kind": "dusty", "since_us": 3}, {"skill": "quiet-focus", "since_us": 4, "people": ["p-1"]}],
+            "said": [{"skill": "stuffy-air", "kind": "stuffy", "at_us": 4}],
         }),
         &["at_us", "thinking", "since_us"],
     );
@@ -3670,6 +3671,13 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
                 };
                 pai_msgs::WorldSelf::LAST_MOST + 1
             ],
+            ..read.clone()
+        },
+        MindState {
+            said: vec![pai_msgs::MindSaid {
+                at_us: read.at_us + 1,
+                ..read.said[0].clone()
+            }],
             ..read.clone()
         },
         // One skill waits once, and not since after it was said.
