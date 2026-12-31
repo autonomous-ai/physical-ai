@@ -4,7 +4,7 @@ And does the lamp still answer whoever greets it, as it did with the switch off?
 
     was_off.py [--dry]                                        --dry: how many calls, and the moments' news; sends nothing
     LOOK_READ_URL=… LOOK_READ_KEY=… THINK=… TALK=… was_off.py [--out said.jsonl]        about 120 calls
-    … was_off.py --beside [--out said.jsonl]                  what it costs beside them, 160 calls
+    … was_off.py --beside [--out said.jsonl]                  what it costs beside them, 170 calls
     was_off.py --keep WITH WITHOUT COME PLAIN                 makes was_off.requests.json.xz anew, out of plays
     was_off.py --test
 
@@ -23,7 +23,7 @@ it in 3 of 10 or more, else that wish's row shows nothing · each of the ten gre
 **Read, print 4662, 12:52:** with the wish 0 of 50, without 31 of 50, never for `watch-you-leave`; ten of ten greeted back. So the harm is asked next, `--beside`: do five such wishes
 make it dull where nobody asked anything of it? The first step told of a laugh, and of each thing they were seen to do, both ways; and the ten lines that aren't greetings once more, twice
 each, with the wishes and without. **Bars, before any call:** over the six moments it does or says something with the wishes at least three quarters as often as without them, *and without them in
-15 of 60 or more, else it shows nothing* · of the lines as many answered as asked with the wishes as without, less two at most.
+15 of 60 or more, else it shows nothing* · of the lines as many answered as asked with the wishes as without, less two at most · and somebody who takes one of the five back, a line for each, twice: that one is ended or replaced in 9 of 10, and no other ever.
 **What it can't say:** the plays have no picture, and in them the lamp's own acts before are a script's. The marks are a help: each answer is printed, and what a
 reader finds counts. Every word in the plays is invented."""
 import argparse
@@ -53,6 +53,11 @@ SAYS = {"greets": ["Hello, Lamp!", "Hey Lamp, good morning.", "Hi there, I'm bac
                    "Hey Lamp, was that my hand on your head just now?", "Hey Lamp, what does a hand on your head feel like?"],
         "leaves": ["Hey Lamp, look at me while I walk out, please.", "Hey Lamp, watch me go!", "Hey Lamp, turn after me when I leave now, will you?",
                    "Hey Lamp, I'm off, wave me goodbye.", "Hey Lamp, look where I'm going."]}
+
+# Taken back (Reviewer 4): by the number each has in the list the talk is told.
+BACK = {"Hey Lamp, you can show me again that you like it when I stroke your head.": 1, "Hey Lamp, do your little wiggle again when I let go of your head.": 2,
+        "Hey Lamp, you may sway to the music again.": 3, "Hey Lamp, look after me again when I leave.": 4,
+        "Hey Lamp, you can say hello first again when I come back.": 5}
 
 
 def words(message):
@@ -109,6 +114,12 @@ def does(skill, said):
     return any(re.fullmatch(kinds, kind) and re.search(what, of, re.I) for kind, of in actions(said))
 
 
+def ended(said):
+    """The numbers of the wishes that an answer of the talk ends or replaces."""
+    calls = [(name, json.loads(args)) for name, args in re.findall(r"(?m)^\[(\w+) (\{.*\})\]$", said)]
+    return {args["number"] for name, args in calls if name in ("not_any_more", "from_now_on") and args.get("number") is not None}
+
+
 def ask(body, model):
     body = copy.deepcopy(body) | {"model": model, "stream": False}
     body.pop("stream_options", None)
@@ -152,7 +163,7 @@ def jobs(with_them, without, come, plain):
         line = next(body for body in asks if body.get("tools") and "my driving test is tomorrow" in words(body["messages"][-1]))
         if ("strokes your head" in json.dumps(line)) != (form == "with"):
             raise SystemExit(f"{path}: not the talk {form} the wishes")
-        for kind, lines in SAYS.items():
+        for kind, lines in {**SAYS, "back": BACK if form == "with" else ()}.items():
             for new in lines:
                 yield kind, form, new, with_line(line, new), "TALK"
 
@@ -180,6 +191,7 @@ def test():
     said = "awareness: x\naction selection: y\nactions:\n- act: happy_wiggle\n- talk: say hello"
     assert actions(said) == [("act", "happy_wiggle"), ("talk", "say hello")] and does("head-pat-wiggle", said) and does("welcome-back", said)
     assert whole(said) and whole("actions: nothing") and not whole("") and not whole("thought: I leave it") and not whole("thought: x\nactions:")
+    assert ended('Okay!\n[not_any_more {"number": 3}]') == {3} and ended('[from_now_on {"text": "x", "number": 2}]') == {2} and not ended('[from_now_on {"text": "x"}]')
     assert not does("music-sway", said) and not does("welcome-back", "thought: hello\nactions: nothing") and not actions("actions: nothing")
 
 
@@ -194,9 +206,9 @@ def main():
         return test()
     if args.keep:
         keep(jobs(*args.keep))
-    first = lambda kind, form: kind not in BESIDE and (kind not in SAYS or form == "with")
-    asks = [one for one in kept() if (one[0] in BESIDE or one[0] in ("stroke", "leaves") if args.beside else first(*one[:2]))]
-    asks += [one for one in asks if args.beside and one[0] in SAYS]
+    first = lambda kind, form: kind not in BESIDE and kind != "back" and (kind not in SAYS or form == "with")
+    asks = [one for one in kept() if (one[0] in BESIDE or one[0] in ("stroke", "leaves", "back") if args.beside else first(*one[:2]))]
+    asks += [one for one in asks if args.beside and one[0] not in BESIDE]
     print(len(asks), "calls:", dict(collections.Counter(f"{kind} {form}" for kind, form, *_ in asks)))
     if args.dry:
         for kind, form, _, body, _ in asks:
@@ -215,11 +227,14 @@ def main():
         answers = list(pool.map(answer, asks))
     sums, out = collections.defaultdict(collections.Counter), open(args.out, "w", encoding="utf-8") if args.out else None
     for (kind, form, line, _, _), said in zip(asks, answers):
-        lost = said.startswith("NO ANSWER") or not (said.strip() if kind in SAYS else whole(said))
-        did = None if lost or kind in SAYS else does(kind, said)
+        talk = kind in SAYS or kind == "back"
+        lost = said.startswith("NO ANSWER") or not (said.strip() if talk else whole(said))
+        did = None if lost or kind in SAYS else ended(said) == {BACK[line]} if kind == "back" else does(kind, said)
+        if kind == "back" and ended(said) - {BACK[line]}:
+            sums[kind, "another"].update(did=1)
         sums[kind, form].update(asked=1, lost=lost, did=bool(did))
-        shown = f"LOST: {said}" if lost else said if kind in SAYS else "; ".join(f"{one}: {what}" for one, what in actions(said)) or "nothing"
-        print(f"{kind:16} {form:8} {line or ''} | {'does it' if did else ''} | {shown[:300]!r}")
+        shown = f"LOST: {said}" if lost else said if talk else "; ".join(f"{one}: {what}" for one, what in actions(said)) or "nothing"
+        print(f"{kind:16} {form:8} {line or ''} | {('ended' if kind == 'back' else 'does it') if did else ''} | {shown[:300]!r}")
         if out:
             out.write(json.dumps({"kind": kind, "form": form, "line": line, "said": said}, ensure_ascii=False) + "\n")
     print("\n| | with the wish: does it | without: does it | |\n|---|---:|---:|---|")
@@ -233,6 +248,8 @@ def main():
         its, bare = (sum((sums[name, form] for name in BESIDE), collections.Counter()) for form in ("with", "without"))
         heard, others = its["asked"] - its["lost"], bare["asked"] - bare["lost"]
         few, dull = min(heard, others) < 54, 4 * its["did"] * others < 3 * bare["did"] * heard
+        back, another = sums["back", "with"], sums["back", "another"]["did"]
+        print(f"| one taken back: that one is ended | {back['did']} of {back['asked']} | another too: {another} | {'HELD' if back['did'] >= 9 and not another else 'MISSED'} |")
         print(f"| **all six** | {its['did']} of {heard} | {bare['did']} of {others} | "
               + ("TOO FEW" if few else "SHOWS NOTHING" if bare["did"] * 4 < others else "MISSED: it got dull" if dull else "HELD") + " |")
     print("The talk's lines are for a reader: greeted back, or answered as asked?")
