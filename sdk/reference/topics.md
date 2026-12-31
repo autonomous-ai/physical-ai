@@ -7246,7 +7246,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`: its last ask of the model failed and none has been answered since) and `since_us` (0.119). `attends` (`ThoughtAttends`, 0.143) is what the lamp attends to when nothing asks for its head: `to` (`person`, `thing` or `nothing`), `step` (the `thought/step` that named it), `since_us` (when that step began), `said_at_us` (when the newest step that said it again began, absent until one has), `seen_at_us` (when the newest picture it was shown was taken, absent when shown none) and `at` (where a thing is in that picture, 0.134). Kept until a step names another; absent before one does, and while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `signals.mind`. `aware`, `saw`, `felt` and `withheld` are what it noticed (contract 0.162), and `chose` (`MindReason`, 0.436) is why its newest steps that asked for an act did, by the step's id. **Carries words**, so it stays on the lamp; which thing it attends to is on `thought/step`
+What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`: its last ask of the model failed and none has been answered since) and `since_us` (0.119). `attends` (`ThoughtAttends`, 0.143) is what the lamp attends to when nothing asks for its head: `to` (`person`, `thing` or `nothing`), `step` (the `thought/step` that named it), `since_us` (when that step began), `said_at_us` (when the newest step that said it again began, absent until one has), `seen_at_us` (when the newest picture it was shown was taken, absent when shown none) and `at` (where a thing is in that picture, 0.134). Kept until a step names another; absent before one does, and while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `signals.mind`. `aware`, `saw`, `felt` and `withheld` are what it noticed (contract 0.162), and `chose` (`MindReason`, 0.436) is why its newest steps that asked for an act did, by the step's id. **Carries words**, so it stays on the lamp; which thing it attends to is on `thought/step` `near` (`{at_us, somebody}`, 0.580): whether somebody is at the lamp's own desk by the newest look that could tell, if only an arm, and when that picture was taken; absent before one could, asleep and while the eyes are shut.
 
 Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 
@@ -7262,6 +7262,7 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `people` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and when that was taken. |
 | `chose` | list of object, see [`MindReason`](#type-mindreason) (may be absent) | — | Why its newest steps that asked for an act did, the newest last, as many as the world keeps last acts (`crate::WorldSelf::LAST_MOST`). |
 | `withheld` | object, see [`MindWithheld`](#type-mindwithheld) (may be absent) | — | The newest step told of words the record may not have (0.162): what the thinking says since then may say them again. |
+| `near` | object, see [`NearBy`](#type-nearby) (may be absent) | — | Whether somebody is at its own desk, by its newest look that could tell (0.580). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7308,6 +7309,10 @@ Example values (made up from the type, not from a lamp):
   "withheld": {
     "at_us": 1,
     "why": "care"
+  },
+  "near": {
+    "at_us": 1,
+    "somebody": true
   }
 }
 ```
@@ -8666,6 +8671,17 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
 | `reflex` | boolean (may be absent) | — | Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no mind is offered it. |
+
+<a id="type-nearby"></a>
+
+### `NearBy`
+
+Whether somebody is at the lamp's own desk by what a look saw there, if only an arm or a hand (contract 0.580): the eyes know people by their faces and bodies.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `at_us` | integer | µs | When the picture was taken that shows it so, on the host's monotonic clock. |
+| `somebody` | boolean | — | — |
 
 <a id="type-openline"></a>
 

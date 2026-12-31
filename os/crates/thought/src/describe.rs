@@ -80,6 +80,8 @@ pub struct New {
     pub others: bool,
     /// Whether another picture, taken since, was said to show it too that somebody came ([`Describer::asks_who_came`]).
     pub twice: bool,
+    /// Whether somebody is at its own desk by this look and nobody was by the one before: who came sat down there, and doesn't only pass.
+    pub near: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -137,10 +139,19 @@ impl New {
             _ => "",
         };
         format!(
-            "you looked where you had looked {} before, and this is different there now: \"{}\"{doubt}",
+            "you looked where you had looked {} before, and this is different there now: \"{}\"{doubt}{}",
             for_how_long(self.within_us),
-            quoted(&self.what)
+            quoted(&self.what),
+            match self.sat_down() {
+                true => ". They are right here at your desk",
+                false => "",
+            }
         )
+    }
+
+    /// Whether whoever came is at its own desk now, as far as a sense or a second picture bears it out.
+    pub(crate) fn sat_down(&self) -> bool {
+        self.near && self.borne_out().1
     }
 
     /// Whether a thing is different, and whether somebody came or went, as far as a sense bears it out.
@@ -211,6 +222,8 @@ pub struct Said {
     pub hurt: Option<String>,
     /// It says of that, and it isn't badly.
     pub harmless: bool,
+    /// Whether somebody is at its own desk, if only by an arm. Absent when it said neither yes nor no.
+    pub near: Option<bool>,
     pub seen: Option<String>,
 }
 
@@ -272,6 +285,7 @@ pub fn read(answer: &str) -> Said {
             "doing" if yes_or_no(rest) == Some(false) => {}
             "doing" => said.doing = rest.to_owned(),
             "next" => said.next = rest.to_owned(),
+            "near" => said.near = yes_or_no(rest),
             "hurt" => {
                 said.hurt = behind_badly(rest);
                 said.harmless = said.hurt.is_none() && first_word(rest).is_some();
@@ -439,11 +453,47 @@ struct Place {
     to_nobody: bool,
     /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
     sight: Option<Sight>,
+    near: Near,
     /// Whether anything moved as its picture was taken: then a hand may have been before what lies there.
     moving: bool,
     /// The one written down before in which nothing moved, and who was in it, if something did in this one. Not just any such picture: what the model hasn't
     /// been asked of may show a thing that nobody has been told of.
     still: Option<Still>,
+}
+
+/// Whether somebody is at its own desk, by the last look that said so.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Near {
+    #[default]
+    Unknown,
+    Nobody,
+    /// By one picture, and no sense has noticed anybody: that may be nobody.
+    Maybe,
+    Somebody,
+}
+
+impl Near {
+    /// What a look `says` of it, where the one before had this: `sure` where a sense bears it out or a second picture has shown it too.
+    fn then(self, says: Option<bool>, sure: bool) -> Self {
+        match says {
+            None => self,
+            Some(false) => Self::Nobody,
+            Some(true) if sure || self.is_somebody() => Self::Somebody,
+            Some(true) => Self::Maybe,
+        }
+    }
+
+    fn is_somebody(self) -> bool {
+        matches!(self, Self::Maybe | Self::Somebody)
+    }
+
+    fn known(self) -> Option<bool> {
+        match self {
+            Self::Unknown | Self::Maybe => None,
+            Self::Nobody => Some(false),
+            Self::Somebody => Some(true),
+        }
+    }
 }
 
 struct Still {
@@ -582,6 +632,8 @@ pub struct Describer {
     /// What was called a danger, each with how the lamp stood, until a look at that place no longer finds one; and those of which one no longer has ([`Self::sees_no_more`]).
     dangers: Vec<(Option<Pose>, String)>,
     safe: Vec<String>,
+    /// Whether somebody is at its own desk, by the newest look that could tell ([`Self::near`]).
+    near: Option<pai_msgs::NearBy>,
     /// Places that were met and aren't written down yet, and who was there: a look that fails keeps no picture, and the next one would meet them anew.
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
@@ -613,6 +665,7 @@ impl Describer {
             hurt: None,
             dangers: Vec::new(),
             safe: Vec::new(),
+            near: None,
             unwritten: Vec::new(),
             places: Vec::new(),
             within: WITHIN,
@@ -837,6 +890,12 @@ impl Describer {
         if !told {
             self.unasked_us = Some(now_us);
             self.cost.unasked += 1;
+            if let Some(somebody) = place.near.known() {
+                self.near = Some(pai_msgs::NearBy {
+                    at_us: frame.at_us,
+                    somebody,
+                });
+            }
             self.unasked = Some(Ended::Same {
                 of_ms: place.at_ms,
                 at_ms,
@@ -953,8 +1012,10 @@ impl Describer {
             Some((first, told)) => Ok(first.with(answer.ok(), told)),
             None => answer,
         };
+        let mut near_twice = false;
         let (answer, twice) = match (self.running.as_mut()?.coming.take(), answer) {
             (Some(said), again) => {
+                near_twice = again.as_ref().is_ok_and(|again| again.near == Some(true));
                 let twice =
                     again.is_ok_and(|again| again.changed != Some(false) && came(&again.who));
                 (Ok(said), twice)
@@ -981,6 +1042,18 @@ impl Describer {
         let pose = frame.pose;
         self.hurt = None;
         let harmless = answer.as_ref().is_ok_and(|said| said.harmless);
+        let was_near = (self.places.iter().rev())
+            .find(|place| same_place(place.frame.pose, pose))
+            .map_or(Near::Unknown, |place| place.near);
+        let says_near = answer.as_ref().ok().and_then(|said| said.near);
+        let since_us = beside.map_or(frame.at_us, |beside| beside.of_us);
+        let near = was_near.then(says_near, near_twice || self.anybody_since(since_us));
+        if let Some(somebody) = near.known().filter(|_| says_near.is_some()) {
+            self.near = Some(pai_msgs::NearBy {
+                at_us: frame.at_us,
+                somebody,
+            });
+        }
         let ended = match (answer, beside) {
             (Err(why), _) => Ended::Failed(why),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
@@ -997,6 +1070,7 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    place.near = near;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1070,6 +1144,7 @@ impl Describer {
                     hurts,
                     to_nobody,
                     sight,
+                    near,
                 });
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
@@ -1085,6 +1160,7 @@ impl Describer {
                         anybody,
                         others,
                         twice,
+                        near: near == Near::Somebody && !was_near.is_somebody(),
                         at_us,
                         within_us: beside.within_us,
                     }),
@@ -1132,6 +1208,12 @@ impl Describer {
     /// The dangers that a look at their place no longer found, each as it had been told ([`Hurt::told`]), once.
     pub fn sees_no_more(&mut self) -> Vec<String> {
         std::mem::take(&mut self.safe)
+    }
+
+    /// Whether somebody is at its own desk, if only by an arm, and as of which picture: also of one that was asked of nobody, as the place shows nothing else. What one picture alone says, where no sense
+    /// has noticed anybody, isn't in it.
+    pub fn near(&self) -> Option<pai_msgs::NearBy> {
+        self.near
     }
 
     /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
@@ -1189,6 +1271,7 @@ impl Describer {
         self.hurt = None;
         self.dangers.clear();
         self.safe.clear();
+        self.near = None;
         self.unwritten.clear();
     }
 }
@@ -1842,6 +1925,103 @@ mod tests {
         }
     }
 
+    /// Somebody sits down at its desk, and no sense has noticed more than an arm: a picture taken since shows them there too, so it counts, and the world is told. Whoever is further back in the room isn't
+    /// at its desk, whoever was there already hasn't sat down, and one picture alone may have dreamt of them.
+    #[tokio::test]
+    async fn whoever_sits_down_at_its_desk_is_near_if_only_by_an_arm() {
+        let came = |near: &str| -> &'static str {
+            format!("changed: yes\nthing: no\nwho: came, an arm in a grey sleeve\nseen: An arm.\n{near}\nnext: they type\nhurt: not at all").leak()
+        };
+        let desk = |near: &str| -> &'static str {
+            format!("seen: A desk.\n{near}\nnext: nothing\nhurt: not at all").leak()
+        };
+        let empty = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}, "room": "busy"}),
+            ..View::default()
+        };
+        let (yes, no) = (came("near: yes"), came("near: no"));
+        for (first, second, again, sat, near) in [
+            (desk("near: no"), yes, yes, true, Some((20, true))),
+            (desk("near: no"), no, no, false, Some((20, false))),
+            (desk("near: no"), yes, no, false, Some((0, false))),
+            (
+                desk("near: no"),
+                yes,
+                "nothing that can be read",
+                false,
+                Some((0, false)),
+            ),
+            (desk("near: yes"), yes, yes, false, Some((20, true))),
+            (desk(""), came("near: I can't tell"), yes, false, None),
+        ] {
+            let (_model, mut describer) = describer(&[first, second, again]);
+            describer.in_view(&empty);
+            describer.turns(&empty, 0);
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            describer.turns(&empty, 20 * S);
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
+            assert!(!describer.show(&frame(21 * S, 3), 21 * S, 3));
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            let new = new.unwrap();
+            assert_eq!(new.sat_down(), sat, "{first} {second} {again}");
+            assert_eq!(
+                new.told().ends_with("They are right here at your desk"),
+                sat
+            );
+            let told = describer.near().map(|near| (near.at_us / S, near.somebody));
+            assert_eq!(told, near, "{first} {second} {again}");
+            // Its eyes shut, it knows nothing of that.
+            describer.let_go();
+            assert_eq!(describer.near(), None);
+        }
+    }
+
+    /// Nothing moves any more: who sits there still does, as of each picture that shows the same, and once a look has shown them a second time nobody has to bear it out.
+    #[tokio::test]
+    async fn who_sits_there_still_is_near_while_nothing_changes() {
+        let there = "seen: An arm at the keys.\nnear: yes\nnext: they type\nhurt: not at all";
+        let same = "changed: no\nnear: yes\nnext: they type\nhurt: not at all";
+        let gone = "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.\nnear: no\nnext: nothing\nhurt: not at all";
+        let empty = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        let (model, mut describer) = describer(&[there, same, gone]);
+        let mut told = Vec::new();
+        for at_s in 0..50 {
+            // No sense has noticed them.
+            describer.turns(&empty, at_s * S);
+            // A cup that is put down at 12 s, and something else at 40.
+            let picture = desk(at_s * S, 0, at_s >= 12, (at_s >= 40).then_some(40));
+            if describer.show(&picture, at_s * S, at_s) {
+                ended(&mut describer).await;
+            }
+            describer.taken();
+            let near = describer.near().map(|near| (near.at_us / S, near.somebody));
+            if told.last() != Some(&near) {
+                told.push(near);
+            }
+        }
+        assert_eq!(told[..2], [None, Some((12, true))], "{told:?}");
+        // As of newer pictures nobody was asked of, and then they have gone.
+        assert!(
+            told.len() > 3 && told[2..told.len() - 1].iter().all(|near| near.unwrap().1),
+            "{told:?}"
+        );
+        assert!(
+            told.last()
+                .unwrap()
+                .is_some_and(|(at_s, near)| at_s >= 40 && !near),
+            "{told:?}"
+        );
+        assert_eq!(model.asked.lock().unwrap().len(), 3);
+    }
+
     /// The look says that a mouse moved and somebody came. In an empty room that begins no thought and is told as something that may be wrong; so it does as soon as somebody has been there
     /// in between, also where they have gone again. With one person at the desk all the while the mouse counts, and that somebody came doesn't until the eyes see another.
     #[tokio::test]
@@ -2239,7 +2419,7 @@ mod tests {
             assert!(at("\nseen: ") < at("\nnext: ") && at("\nnext: ") < at("\nhurt: "));
             assert!(page.contains("badly, a little or not at all"));
         }
-        assert!(AGAIN.contains("still say next and hurt"));
+        assert!(AGAIN.contains("still say near, next and hurt"));
         let said = read(
             "seen: A sofa on fire.\nnext: The flames spread to the cushions.\nhurt: Badly, whoever is nearby, by the smoke",
         );
