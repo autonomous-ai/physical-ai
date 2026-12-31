@@ -14,6 +14,8 @@ RECORD: the folder with `day.*.jsonl`, of a build that asked in the old order: t
 - `order`: the same pieces as this checkout's `fits.md` and `fits.rs` have them: all skills with their sentences, job, memory's page, day, now, the names on offer each with its last run and its numbers, "the most recent of these".
   Which skills were on is in no question; here it's every one that was on offer at some time of the stretch, in the lamp's own order.
 - `quick`: `order`, and it answers without thinking first.
+- `later` (`--check` alone): `order`, and in "now" the clock, the picture and what it saw before stand behind the facts that change more seldom. A fixed order.
+- `still` (`--check` alone): `order`, and in "now" each fact that the question before had word for word stands first. What any order inside "now" could reach at the most, not one to build.
 - `short` (`--check` alone): `order` with the day cut to its last two minutes and what was said (`said` of `a_shorter_skill_question.py`). A day that loses its older end is another one each time.
 
 **The moments:** every one that brought a skill, four times each way, and forty-eight others spread evenly, once each, asked in turns.
@@ -58,6 +60,20 @@ def all_of(found):
     return "\n".join(f"- {name}: {say[name]}" for name in names)
 
 
+OFTEN = re.compile(r"It is \d|The picture: |What you saw before")
+
+
+def facts(now):
+    """The facts behind "Now:", each with the lines that belong to it."""
+    return re.split(r"\n(?! )", now.rstrip("\n").partition("\n")[2])
+
+
+def rearranged(now, behind):
+    each = facts(NEWEST.sub("", now, count=1))
+    newest = NEWEST.search(now)
+    return "Now:\n" + "\n".join(sorted(each, key=behind)) + "\n" + (newest[0] if newest else "")
+
+
 def ordered(parts, skills, day=None):
     """The same question with what never changes first: [the skills, the job and the page; the day, now and what's on offer]."""
     _, page, older, now = parts
@@ -72,6 +88,11 @@ def ordered(parts, skills, day=None):
 def ask(one, way):
     if way == "whole":
         return one["messages"]
+    if way in ("later", "still"):
+        system, page, day, now = one["parts"]
+        before = one.get("before", ())
+        now = rearranged(now, (lambda fact: bool(OFTEN.match(fact))) if way == "later" else lambda fact: fact not in before)
+        return ordered([system, page, day, now], one["skills"])
     if way == "short":
         kept = shorter.near(one["parts"][2], one["at"], True)
         return ordered(one["parts"], one["skills"], "Your day so far, oldest first:\n" + "\n".join(kept) + "\n\n" if kept else "")
@@ -130,7 +151,9 @@ def left(found):
 def check(found):
     print("| way | letters, each | the same as in the one before, of 100 | a quarter of them have at most | broken in the first text |\n|---|---:|---:|---:|---:|")
     out = {}
-    for way in ("whole", "order", "short"):
+    for one, two in zip(found, found[1:]):
+        two["before"] = set(facts(NEWEST.sub("", one["parts"][3], count=1)))
+    for way in ("whole", "order", "later", "still", "short"):
         each = [ask(one, way) for one in found]
         size = [sum(len(one["content"]) for one in messages) for messages in each]
         alike = [same(old, new) for old, new in zip(each, each[1:])]
@@ -138,6 +161,8 @@ def check(found):
         out[way] = 100 * sum(alike) / max(1, sum(size[1:]))
         first = sum(old[0] != new[0] for old, new in zip(each, each[1:]))
         print(f"| `{way}` | {sum(size) // len(size)} | {out[way]:.0f} | {shares[len(shares) // 4] if shares else 0:.0f} | {first} of {len(alike)} |")
+    alike = sum(one["parts"][2] == two["parts"][2] for one, two in zip(found, found[1:]))
+    print(f"\n- In {alike} of {len(found) - 1} the day is word for word the same as in the one before: only there can an order inside \"now\" win anything.")
     left(found)
     print(f"\n- `order`: at least 80 of 100 {'HELD' if out['order'] >= 80 else 'missed'}")
     return out
@@ -261,6 +286,10 @@ def test():
     assert then[1]["content"].endswith("\n- sip-of-water\n- light-out: Now: nobody there (met).\nThe most recent of these was stand-up, 5 min ago.\n")
     much = check(found)
     assert much["order"] > much["whole"], much
+    now = "Now:\nIt is 9:46 on x.\nThe picture: {}\nIt is quiet.\nJust now, oldest first:\n  - came\nThe most recent of these was a, 5 min ago.\n"
+    tail = "The most recent of these was a, 5 min ago.\n"
+    assert rearranged(now, lambda fact: bool(OFTEN.match(fact))) == "Now:\nIt is quiet.\nJust now, oldest first:\n  - came\nIt is 9:46 on x.\nThe picture: {}\n" + tail
+    assert much["still"] >= much["order"] and much["later"] > much["whole"], much
     anew = left(found)
     assert not anew["the first text"] and anew["the day"] == len("At 9:46 on Thursday 31 December 2026:\n  - sat down\n\n") and anew["now", "alike"] >= len("It is quiet.\n"), anew
     assert sum(anew[name] for name in ("the day", "now", "what's on offer")) == len(then[1]["content"]) - same(new[1:], then[1:])
