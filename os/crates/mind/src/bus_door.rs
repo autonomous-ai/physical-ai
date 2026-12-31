@@ -96,6 +96,8 @@ pub struct BusSenses {
     care: Arc<Mutex<Care>>,
     /// Who the lamp is, by the world (contract 0.593).
     me: Option<Me>,
+    /// Memory's pages by the world, held against memory's own for one build.
+    beside: Option<crate::pages_beside::Beside>,
 }
 
 /// `skills/changed`, from its one writer, checked by the kernel on a lamp.
@@ -770,6 +772,13 @@ impl BusSenses {
         self
     }
 
+    /// With memory's pages held against the world's parts, for as long as these are there.
+    #[must_use]
+    pub fn with_pages_beside(mut self, beside: Option<crate::pages_beside::Beside>) -> Self {
+        self.beside = beside;
+        self
+    }
+
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
@@ -820,6 +829,7 @@ impl BusSenses {
             judged,
             asks,
             me: None,
+            beside: None,
         }
     }
 
@@ -1966,9 +1976,13 @@ impl Senses for BusSenses {
         // The newest forget there is by now, not the one last read off the queue.
         let forgot_us = self.knows_us();
         let pages = self.pages.lock().ok();
-        pages.map_or_else(Remembered::default, |mut pages| {
+        let had = pages.map_or_else(Remembered::default, |mut pages| {
             pages.told(person, forgot_us, ask)
-        })
+        });
+        if let Some(beside) = &self.beside {
+            beside.took(person, &had);
+        }
+        had
     }
 }
 
