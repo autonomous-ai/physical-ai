@@ -240,16 +240,17 @@ fn more_light_at(root: &Path) -> Option<u64> {
 
 /// Whether a wake-up call that somebody set is due, and nobody has been told of it yet.
 fn wakes_somebody(root: &Path) -> bool {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
+        return false;
+    };
     let due = || {
-        let bus = pai_bus::Bus::new(root).ok()?;
         let due = bus.latest(ScheduleDue::TOPIC).ok()??;
         let due = (!due.expired).then(|| due.parse::<ScheduleDue>().ok())??;
         due.oldest
     };
-    let wakes = due().is_some_and(|notice| notice.wake);
-    let world = pai_bus::Bus::new(root).ok();
-    let world = world.and_then(|bus| facts::world(&bus));
-    facts::beside(facts::WAKES, wakes, world.as_ref(), facts::wakes)
+    facts::by_world(&bus, facts::wakes, || {
+        due().is_some_and(|notice| notice.wake)
+    })
 }
 
 /// `limits` as they hold now: their newest word wins, so a limit they asked past in this very window (`more_light_ms`) is

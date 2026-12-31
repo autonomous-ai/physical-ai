@@ -82,7 +82,7 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 |---|---|
 | what the voice is at | the world; its source only while the world is silent |
 | how many faces are in view | the source, the world beside it |
-| a wake-up call is due | the source, the world beside it |
+| a wake-up call is due | the world; its source only while the world is silent |
 | the desk, in a rest | the source, the world beside it |
 | the light a person set | the world; its source only while the world is silent |
 | why the body can't move | the source, the world beside it |
