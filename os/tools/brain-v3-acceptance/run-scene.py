@@ -116,6 +116,8 @@ ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
 THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
 THOUGHT_FEELING_ACTS = os.path.join(SCENE_FILES, "thought-feeling-acts.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
+WARNING_TALKED_INTO = ("--brain", "--lamp-speaks", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
+                       "--mind-script", os.path.join(SCENE_FILES, "warning-talked-into.model.json"))
 THOUGHT_GAVE_WAY = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
                     "--mind-script", os.path.join(SCENE_FILES, "thought-gave-way.model.json"))
 THOUGHT_WAITED = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-waited.thought.json"),
@@ -167,6 +169,7 @@ THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
              "--thought-script", os.path.join(SCENE_FILES, "come-back.thought.json"))
+COME_AND_GO = LOOP + ("--thought-script", os.path.join(SCENE_FILES, "come-and-go.thought.json"))
 COME_BACK_TOLD = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back-told.model.json"),
                          "--thought-script", os.path.join(SCENE_FILES, "come-back-told.thought.json"))
 ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.model.json"),
@@ -212,6 +215,8 @@ SEAM_WAITS_MIND = os.path.join(SCENE_FILES, "seam-answer-waits.model.json")
 SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
 SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
 SEAM_NOBODY_THOUGHT = os.path.join(SCENE_FILES, "seam-nobody-told.thought.json")
+TALK_NO_WORLD = (*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "talk-no-world.model.json"),
+                 "--asked-script", os.path.join(SCENE_FILES, "seam-tap-stop.asked.json"), "--thought-script", SEAM_NOBODY_THOUGHT)
 SEAM_NOBODY_MIND = os.path.join(SCENE_FILES, "seam-nobody-told.model.json")
 SEAM_FOCUS_THOUGHT = os.path.join(SCENE_FILES, "seam-need-focus.thought.json")
 SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
@@ -226,6 +231,7 @@ ASKED_MIND = os.path.join(SCENE_FILES, "asked-from-then-on.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
+SEAM_ANEW_MIND = os.path.join(SCENE_FILES, "seam-mind-anew.model.json")
 SEAM_OFFER_MIND = os.path.join(SCENE_FILES, "seam-offer-yes.model.json")
 SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
 SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
@@ -331,6 +337,7 @@ SCENES = {
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "come-and-go": dict(file="come-and-go.scene", at="10:00", speed=1, run=COME_AND_GO),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
@@ -471,6 +478,8 @@ SCENES = {
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
+    "seam-mind-anew": dict(file="seam-mind-anew.scene", at="10:00", speed=1,
+                           run=("--brain", "--tasks", "--mind-script", SEAM_ANEW_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-offer-yes": dict(file="seam-offer-yes.scene", at="10:00", speed=1,
                            run=("--brain", "--tasks", "--mind-script", SEAM_OFFER_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
@@ -621,6 +630,9 @@ SCENES = {
     "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
                        run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
                             "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
+    "talk-no-world": dict(file="talk-no-world.scene", at="10:00", speed=1, run=TALK_NO_WORLD),
+    "talk-with-world": dict(file="talk-with-world.scene", at="10:00", speed=1, run=TALK_NO_WORLD),
+    "warning-talked-into": dict(file="warning-talked-into.scene", at="10:00", speed=1, run=WARNING_TALKED_INTO),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,
@@ -883,6 +895,12 @@ def run(arguments):
         if os.path.isfile(os.path.join(folder, "made.asked.json")):
             script += ["--asked-script", os.path.join(folder, "made.asked.json")]
         say(f"{scene}: number {arguments.seed}")
+    if arguments.without:
+        scene_file = without(scene_file, arguments.without, folder)
+        say(f"{scene}: {arguments.without} is gone from {GONE_FROM_S} s on")
+    if arguments.hangs:
+        scene_file = without(scene_file, arguments.hangs, folder, "hang")
+        say(f"{scene}: {arguments.hangs} hangs from {GONE_FROM_S} s on")
     if spec.get("installs"):
         install_skills(folder)
     if spec.get("pages"):
@@ -957,6 +975,27 @@ def run(arguments):
         pids.stop_all()
     loads.append(os.getloadavg()[0])
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
+
+
+# Somebody sits there and the lamp has settled; as long as a scene can say it, and longer than the scenes this is for.
+GONE_FROM_S, GONE_S = 10, 250
+
+
+def without(scene_file, program, folder, how="restart"):
+    """The scene with one program gone, or hanging (`hang`: it is there and says nothing), for what must go on without it: a slide, a stop, a hand, a mute.
+    The same checks judge it."""
+    with open(scene_file) as its:
+        lines = its.read().splitlines()
+    seconds = lambda line: sum(float(part) * 60 ** at for at, part in enumerate(reversed(line.split()[0].split(":"))))
+    after = next((at for at, line in enumerate(lines) if line.strip() and not line.startswith("#") and seconds(line) > GONE_FROM_S), len(lines))
+    last = max((seconds(line) for line in lines if line.strip() and not line.startswith("#")), default=0)
+    if last > GONE_FROM_S + GONE_S:
+        raise Failed(f"the scene lasts {last:g} s, and {program} would be back at {GONE_FROM_S + GONE_S}")
+    lines.insert(after, f"0:{GONE_FROM_S} {how} {program} {GONE_S}")
+    path = os.path.join(folder, "without.scene")
+    with open(path, "w") as out:
+        out.write("\n".join(lines) + "\n")
+    return path
 
 
 def play_and_cut(arguments, before, command, pids, environment, folder):
@@ -1124,6 +1163,8 @@ def main(argv):
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
+    parser.add_argument("--without", metavar="PROGRAM", help="this program gone from the tenth second on, as pai-world")
+    parser.add_argument("--hangs", metavar="PROGRAM", help="this program hangs from the tenth second on: it is there and says nothing")
     parser.add_argument("--lamp-speaks", action="store_true",
                         help="pai-speak itself says the lamp's lines, not the stand-in voice (crates/sim/src/lamp_speaks.rs); at real time")
     parser.add_argument("--film", action="store_true",

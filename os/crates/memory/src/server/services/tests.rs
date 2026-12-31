@@ -794,7 +794,7 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
 /// `allowed` with the mind and the action layer as root: these tests name their caller by uid 0,
 /// as a host that builds this has no `pai`.
 fn rooted(allowed: &[Writer]) -> Vec<Writer> {
-    let root = |writer: &Writer| match *writer == MIND || *writer == ACT {
+    let root = |writer: &Writer| match *writer == MIND || *writer == ACT || *writer == WORLD {
         true => Writer::new(writer.unit, "root"),
         false => *writer,
     };
@@ -1508,6 +1508,7 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     for (unit, uid, answered) in [
         (THOUGHT.unit, 0, true),
         (MIND.unit, 0, true),
+        (WORLD.unit, 0, false),
         (CLOUD.unit, 0, false),
     ] {
         let root = PathBuf::from(format!(
@@ -1600,12 +1601,17 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
         } else {
             // Anyone but the stream is refused, with nothing said.
             assert!(page.call("v1", &today, WAIT).is_err());
+            // The world is told how the days and one person stand now, and no page (contract 0.609).
+            for (call, who) in [("days", None), ("one", Some("p-0123456789abcdef"))] {
+                let told = page.call(call, &pai_msgs::MemoryTold::ask(who), WAIT);
+                assert_eq!(told.is_ok(), unit == WORLD.unit, "{unit} {call} {told:?}");
+            }
         }
         stop.stop();
         worker.join().unwrap();
     }
     let (_, _, callers) = Operation::Page.descriptor();
-    assert_eq!(callers, &[THOUGHT, MIND, LEARN]);
+    assert_eq!(callers, &[THOUGHT, MIND, LEARN, WORLD]);
 }
 
 /// `pai-learn` (contract 0.100) reads the talk that's new, writes its list as the `learned`

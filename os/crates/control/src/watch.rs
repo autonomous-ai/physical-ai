@@ -223,6 +223,72 @@ impl Hand {
     }
 }
 
+/// Whether the lamp talks, by `world/state`: its voice does something. None where nothing is said of the lamp.
+fn talks(world: &Value) -> Option<bool> {
+    let lamp = world["self"].as_object()?;
+    let doing = lamp.get("doing").and_then(Value::as_array);
+    Some(doing.is_some_and(|doing| doing.iter().any(|one| one["who"] == "voice")))
+}
+
+/// What a computer is shown that `world/state` has too, by its name in the journal.
+const SHOWN: [&str; 4] = [
+    "whether the lamp talks",
+    "the person's light",
+    "what the ring shows",
+    "the air",
+];
+
+/// Each of [`SHOWN`] by `world/state`, in the words of its source's reading ([`Watch::take`]). None where the world doesn't know it.
+fn shown(world: &Value) -> [Option<Value>; 4] {
+    let now = &world["signals"]["now"];
+    let air = &now["air"];
+    let light = |field: &str| {
+        let light = now.get(field).filter(|light| light.is_object())?;
+        Watch::kept_of("light/state", light)
+    };
+    [
+        talks(world).map(Value::from),
+        light("light_kept"),
+        light("light_drawn"),
+        air.is_object().then(|| air_reading(air)),
+    ]
+}
+
+/// A fact as `world/state` says it, held beside its source for one build: then it's taken from there alone.
+#[derive(Debug, Default)]
+struct Beside {
+    /// What the world said last, and when it was heard.
+    world: Option<(Value, u64)>,
+    /// Since when the two say the same, or something else.
+    since: Option<(bool, u64)>,
+    /// What the journal was told last.
+    told: Option<bool>,
+}
+
+impl Beside {
+    /// Whether the world agrees with `source`, when that is news: it was so for longer than the world takes to say itself
+    /// anew. A world that isn't heard any more says nothing, and is no other opinion.
+    fn news(&mut self, source: &Value, now_us: u64) -> Option<bool> {
+        let lasts = pai_msgs::WorldState::LASTS.as_micros() as u64;
+        let heard = (self.world.as_ref()).filter(|(_, at)| now_us.saturating_sub(*at) < lasts);
+        let Some((world, _)) = heard else {
+            self.since = None;
+            return None;
+        };
+        let agrees = world == source;
+        if self.since.is_none_or(|(did, _)| did != agrees) {
+            self.since = Some((agrees, now_us));
+        }
+        let (_, since) = self.since?;
+        let every = pai_msgs::WorldState::EVERY.as_micros() as u64;
+        let is_news = now_us.saturating_sub(since) > every && self.told != Some(agrees);
+        is_news.then(|| {
+            self.told = Some(agrees);
+            agrees
+        })
+    }
+}
+
 /// The newest of everything the door reads.
 #[derive(Debug, Default)]
 pub struct Watch {
@@ -238,6 +304,8 @@ pub struct Watch {
     seen_us: Option<u64>,
     present: bool,
     talking: bool,
+    /// The same by `world/state`, the light a person set, what the ring shows and the air: beside their sources for one build.
+    beside: [Beside; 4],
     paused: bool,
     private: bool,
     /// Whether the gate has said, lately ([`MUTE_LAPSE_US`]), that the
@@ -395,7 +463,9 @@ impl Watch {
             // What it feels stays on the lamp: the app is told its numbers.
             "world/state" => {
                 let mood = &payload["self"]["mood"];
-                Some(json!({"energy": mood["energy"], "warmth": mood["warmth"]}))
+                Some(
+                    json!({"energy": mood["energy"], "warmth": mood["warmth"], "talking": talks(payload)}),
+                )
             }
             _ => None,
         }
@@ -609,7 +679,11 @@ impl Watch {
                 Vec::new()
             }
             "world/state" => {
-                self.mood = Self::kept_of(topic, payload).unwrap_or_default();
+                let mood = &payload["self"]["mood"];
+                self.mood = json!({"energy": mood["energy"], "warmth": mood["warmth"]});
+                for (beside, says) in self.beside.iter_mut().zip(shown(payload)) {
+                    beside.world = says.map(|says| (says, now_us));
+                }
                 Vec::new()
             }
             "air/state" => {
@@ -660,6 +734,22 @@ impl Watch {
             .is_none_or(|heard| now_us.saturating_sub(heard) >= FACES_STALE_US)
         {
             self.seen = false;
+        }
+        let air = self.air.as_ref().map(|(air, _)| air.clone());
+        let source = [
+            json!(self.talking),
+            self.light.clone(),
+            json!(self.shows),
+            json!(air),
+        ];
+        for ((beside, source), name) in self.beside.iter_mut().zip(&source).zip(SHOWN) {
+            if let Some(agrees) = beside.news(source, now_us) {
+                let how = match agrees {
+                    true => "says it as its source does",
+                    false => "says something else than its source",
+                };
+                eprintln!("pai-control: {name}: world/state {how}");
+            }
         }
         let mut out = self.hand_news(now_us);
         out.extend(self.air_news(now_us));
@@ -1510,6 +1600,89 @@ mod tests {
             watch.take(topic, &off, S);
             assert!(watch.cue_light().is_some(), "{topic}: a cue again");
         }
+    }
+
+    /// By `pai-world` itself: the lamp talks whenever its voice does anything, as by `voice/state`.
+    #[test]
+    fn the_world_says_whether_it_talks_as_the_voice_does() {
+        for state in ["resting", "listening", "thinking", "speaking"] {
+            let said = json!({"state": state, "at_us": S});
+            let mut world = pai_world::World::new();
+            world.voice_state(&serde_json::from_value(said.clone()).unwrap(), S);
+            let world = serde_json::to_value(world.view(S, false)).unwrap();
+            let by_the_voice = Watch::kept_of("voice/state", &said).unwrap();
+            assert_eq!(
+                talks(&world).map(Value::from),
+                Some(by_the_voice),
+                "{state}"
+            );
+        }
+        assert_eq!(talks(&json!({"seq": 1})), None);
+    }
+
+    /// The light and the air by the world's own fields, read as from their sources.
+    #[test]
+    fn the_world_shows_the_light_and_the_air_as_their_sources_do() {
+        let light = json!({"on": true, "colour": "green", "level": 7});
+        let drawn = json!({"on": true, "colour": "red", "level": 3});
+        let air = json!({"pm1_0": 1.5, "pm2_5": 3.25, "pm4_0": 4.0, "pm10": 5.0, "humidity": 41.0,
+            "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"});
+        let mut view = pai_world::World::new().view(S, false);
+        let nobody = serde_json::to_value(&view).unwrap();
+        assert_eq!(shown(&nobody)[1..], [None, None, None]);
+        let now = &mut view.signals.as_mut().unwrap().now;
+        now.light_kept = Some(pai_msgs::SaidAt {
+            at_us: S,
+            it: serde_json::from_value(light.clone()).unwrap(),
+        });
+        now.light_drawn = Some(pai_msgs::SaidAt {
+            at_us: S,
+            it: serde_json::from_value(drawn.clone()).unwrap(),
+        });
+        let it = serde_json::from_value(air.clone()).unwrap();
+        now.air = Some(pai_msgs::SaidAt { at_us: S, it });
+        let mut watch = Watch::new();
+        watch.take("light/state", &light, S);
+        watch.take("light/drawn", &drawn, S);
+        watch.take("air/state", &air, S);
+        let [_, by_light, by_ring, by_air] = shown(&serde_json::to_value(&view).unwrap());
+        assert_eq!(by_light, Some(watch.light.clone()));
+        assert_eq!(by_ring, watch.shows.clone());
+        assert_eq!(by_air, watch.air.as_ref().map(|(air, _)| air.clone()));
+        assert_eq!(by_air.unwrap()["pm10"], 5.0);
+        // One of the two is another: told once it has lasted, and the other one agrees.
+        watch.light["colour"] = json!("red");
+        for beside in &mut watch.beside {
+            beside.told = None;
+        }
+        for at in 0..12 {
+            let now_us = S + at * S / 4;
+            watch.take("world/state", &serde_json::to_value(&view).unwrap(), now_us);
+            watch.lapse(now_us);
+        }
+        assert_eq!(watch.beside[1].told, Some(false));
+        assert_eq!(watch.beside[2].told, Some(true));
+        assert_eq!(watch.beside[3].told, Some(true));
+    }
+
+    /// Told once as they agree and once as they don't, never while the world is on its way or isn't heard.
+    #[test]
+    fn a_fact_beside_its_source_is_told_once() {
+        let mut beside = Beside::default();
+        assert_eq!(beside.news(&json!(true), S), None);
+        let mut at = |world: bool, source: bool, now: u64| {
+            beside.world = Some((json!(world), now));
+            beside.news(&json!(source), now)
+        };
+        assert_eq!(at(false, false, 2 * S), None);
+        assert_eq!(at(false, false, 4 * S), Some(true));
+        assert_eq!(at(false, true, 5 * S), None);
+        assert_eq!(at(true, true, 5 * S + S / 2), None);
+        assert_eq!(at(true, false, 6 * S), None);
+        assert_eq!(at(true, false, 8 * S), Some(false));
+        assert_eq!(at(true, false, 9 * S), None);
+        // Not heard for as long as one is good for: no opinion.
+        assert_eq!(beside.news(&json!(true), 13 * S), None);
     }
 
     #[test]
