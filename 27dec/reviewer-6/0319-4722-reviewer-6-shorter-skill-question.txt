@@ -1,0 +1,33 @@
+465 questions with a whole answer, 28 with a skill: stuffy-air 18, morning-agenda 4, not-feeling-well 4, light-out 2
+
+| in characters, of 465 questions | the middle one | the longest | of 100 of all |
+|---|---:|---:|---:|
+| the skills and the job | 3199 | 3336 | 32 |
+| the page of memory | 0 | 8223 | 7 |
+| the summary and the day | 3774 | 9681 | 39 |
+| now | 2175 | 3356 | 22 |
+| all, as asked | 9786 | 17393 | 100 |
+| `near` | 7930 | 11975 | 80 |
+| `said` | 8350 | 17126 | 87 |
+
+28 moments with a pick, 4 times each way; 48 others, once each: 480 calls
+
+40 of 160
+call failed: TimeoutError 
+call failed: TimeoutError 
+
+| | tokens in, each | of them kept by the server | seconds, each | the lamp's own pick named again | another skill there | a skill among the others |
+|---|---:|---:|---:|---:|---:|---:|
+| `whole` | 3114 | 282 | 3.93 | 14 of 35 | 2 | 0 of 14 |
+| `near` | 2170 | 140 | 3.46 | 9 of 36 | 0 | 0 of 14 |
+| `said` | 2779 | 445 | 3.48 | 6 of 35 | 1 | 1 of 14 |
+
+| the lamp's pick | `whole` | `near` | `said` |
+|---|---:|---:|---:|
+| light-out | 1 of 3 | 2 of 3 | 1 of 3 |
+| morning-agenda | 2 of 4 | 0 of 4 | 1 of 4 |
+| not-feeling-well | 1 of 5 | 4 of 5 | 1 of 5 |
+| stuffy-air | 10 of 23 | 3 of 24 | 3 of 23 |
+
+- `near`: at most half the tokens missed · the pick 8 of 10 as often says nothing · not oftener among the others HELD
+- `said`: at most half the tokens missed · the pick 8 of 10 as often says nothing · not oftener among the others missed
