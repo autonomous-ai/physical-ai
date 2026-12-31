@@ -35,7 +35,7 @@ pai-body	gate/muted	kept	a permission: it comes from whoever has the say, and ru
 pai-body	robot/pause	kept	it may, must or must stop, or answers at once: named, and not hurried (Peter-actor)
 pai-body	voice/care	kept	it may, must or must stop, or answers at once: named, and not hurried (Peter-actor)
 pai-body	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-cloud	act/now	open	a fact, out of `signals.now`: its owner has still to say
+pai-cloud	act/now	open	a fact, out of `signals.now`: held beside it (Builder 3)
 pai-cloud	act/progress	open	a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome)
 pai-cloud	air/state	open	a fact the app shows; `world/state` says less than it needs (Welcome)
 pai-cloud	call/verdict	open	a fact: to be taken from `world/state`
@@ -44,13 +44,13 @@ pai-cloud	gate/senses	kept	a permission: it comes from whoever has the say, and 
 pai-cloud	hearing/line	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
 pai-cloud	light/state	open	a fact the app shows; `world/state` says less than it needs (Welcome)
 pai-cloud	mind/decision	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
-pai-cloud	robot/health	open	a fact the app shows; `world/state` says less than it needs (Welcome)
-pai-cloud	robot/online	open	a fact, out of `signals.now`: its owner has still to say
+pai-cloud	robot/health	kept	the app's health page and the reports of a trouble have to work when `pai-world` is the part that isn't well (Builder 3)
+pai-cloud	robot/online	kept	for the reports of a trouble alone, which have to work when `pai-world` is the part that isn't well (Builder 3)
 pai-cloud	setup/language	kept	the answer to its own change: the app reads back at once what it has just set (Welcome, Light)
 pai-cloud	setup/meeting	open	a fact the app shows; `world/state` says less than it needs (Welcome)
 pai-cloud	speaker/played	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
 pai-cloud	update/status	kept	the app's update page has to work while `pai-world` itself is being replaced (Welcome)
-pai-cloud	voice/state	open	a fact: to be taken from `world/state`
+pai-cloud	voice/state	open	a fact, out of `signals.steps`: held beside it (Builder 3)
 pai-control	act/now	open	a fact, out of `signals.now`: its owner has still to say
 pai-control	act/progress	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	air/state	open	a fact that is shown (Welcome)
