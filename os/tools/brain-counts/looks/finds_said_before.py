@@ -47,7 +47,7 @@ def finds(says):
 def same(one, other, strict):
     if not one or not other:
         return not one and not other
-    return min((one, other), key=len) <= max((one, other), key=len) if strict else bool(one & other)
+    return one <= other or other <= one if strict else bool(one & other)
 
 
 def looks(all_rows, since, until):
@@ -131,6 +131,7 @@ def test():
     alpha = "abcdefghijklmnopqrst"
     many = record([line(f"new, a {alpha[n % 20]}{alpha[n // 20]}{alpha[n % 7]}x") for n in range(100)])
     assert show(many, 1)[1].startswith("60 CAN'T"), "a hundred different things"
+    assert sort(many, 60, True)["first"] == sort(many, 60, False)["first"] == 100, "two different things of as many words are two"
     again = record([line("new, a white cup") if n % 2 else line("gone, the cup") for n in range(100)])
     got = sort(again, 60, False)
     assert got["first"] == 1 and got["said before"] == 98 and got["there and back"] == 1, got
