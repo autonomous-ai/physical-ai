@@ -993,7 +993,7 @@ def lines_dealt_with(messages, report, away=None):
     report.check(not bad, "lines-dealt-with", f"{len(lines)} line(s) heard, each judged, and each for the lamp decided on" if not bad else "; ".join(bad))
 
 
-def common(messages, report, speed=1.0, away=None):
+def common(messages, report, speed=1.0, away=None, no_world=()):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
     for m in timed:
@@ -1043,7 +1043,7 @@ def common(messages, report, speed=1.0, away=None):
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
-    aims_the_focus(messages, report, speed)
+    aims_the_focus(messages, report, speed, no_world)
     stays_at_the_thing(messages, report, speed)
 
 
@@ -1102,10 +1102,17 @@ def face_ids(messages):
     return ids
 
 
-def aims_the_focus(messages, report, speed=1.0):
+def world_away(messages):
+    """From the last word of one `pai-world` to the first of the next, for each new start of it, in the recording's own time."""
+    words = on(messages, "world/state")
+    return [(before.at_us, after.at_us) for before, after in zip(words, words[1:]) if before.boot != after.boot]
+
+
+def aims_the_focus(messages, report, speed=1.0, away=()):
     """The head's aim: one after each look, from pai-attention alone (or a skill's look), at the focused face
     when the look has it near, else no face. Run only when a look has a near face. `speed`: the scene's, so the
-    bound in real time is `speed` times longer on its clock."""
+    bound in real time is `speed` times longer on its clock. `away`: while a scene has `pai-world` gone on purpose nobody
+    tells `pai-attention` of a look, on any lamp; those aren't judged, and the first behind it is again."""
     looks = on(messages, "humans/faces/tracked")
     if not any(near(f) for m in looks for f in m.payload.get("faces") or []):
         return
@@ -1184,7 +1191,9 @@ def aims_the_focus(messages, report, speed=1.0):
     jumps = clock_jumps(messages)
     over = [m for m in unaimed if any(m.at_us <= at < m.at_us + bound_us(m) and any(then <= a.at_us <= then + bound_us(m) for a in aims) for at, then in jumps)]
     unaimed = [m for m in unaimed if m not in over]
-    judged = len(looks) - len(unknown) - len(stalled) - len(over)
+    untold = [m for m in unaimed if any(since < m.at_us < until for since, until in away)]
+    unaimed = [m for m in unaimed if m not in untold]
+    judged = len(looks) - len(unknown) - len(stalled) - len(over) - len(untold)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
@@ -1200,6 +1209,8 @@ def aims_the_focus(messages, report, speed=1.0):
         longest = max(held[id(m)] for m in stalled) / 1000
         report.say("WARN", "aim-each-look", f"{len(stalled)} looks with no aim within {bound}, where the machine stood still for up to {longest:.0f} ms, by"
                    f" the body's own clock: not judged ({ns(stalled)})")
+    if untold:
+        report.say("INFO", "aim-each-look", f"{len(untold)} looks while the scene had `pai-world` gone: not judged")
     if over:
         report.say("INFO", "aim-each-look", f"{len(over)} looks said just before the clock jumped on: not judged ({ns(over)})")
     if unknown:
@@ -9875,7 +9886,7 @@ def main(argv):
     args.said_to_me = asked(args.said_asked) or []
     messages = read(args.recording)
     report = Report()
-    common(messages, report, args.speed, mind_away(messages, args))
+    common(messages, report, args.speed, mind_away(messages, args), world_away(messages) if args.scene == "talk-no-world" else ())
     if args.drops:
         nothing_dropped(args.drops, report)
     goes_fit_the_opening(messages, report)
