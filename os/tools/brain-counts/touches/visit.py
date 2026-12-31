@@ -22,7 +22,7 @@ LINES = (("A", "First, a short tap on the top of the head, ten times. One tap fo
          ("B", "Now, pet it. Leave your hand on top of the head, and rub to the left and to the right, to and fro, for as long as the tone sounds.", ((2.2, 4.0),)),
          ("C", "Now one slow stroke over the top of the head, just in one direction, for as long as the tone sounds.", ((2.0, 4.0),)),
          ("D", "Now lay your hand on top of the head, and don't move it, for as long as the tone sounds. There is a long tone, and then a shorter one. Your hand is there for both.", ((4.2, 3.0), (2.0, 4.0))))
-SAID = {"F": "Now it will tell you stories. Each time, let it talk for a moment. Then lay your hand flat on top of its head, count to three without speaking, and take it away. "
+SAID = {"F": "Now it will tell you stories. Each time, let it talk for a moment. Then lay your hand flat on top of its head, count to two without speaking, and take it away. "
              "After that, it begins another story by itself. We do this ten times. There is no tone now.",
         "G": "This is the last one. It tells you stories again. Each time, let it talk for a moment. Then press the button on the base, briefly, and let go. Ten times. There is no tone."}
 STORIES = tuple(f"Tell me a long story about {what}." for what in ("a lighthouse", "a fox in the snow", "a ship without a captain", "the last train of the night", "a baker on the moon", "an old bridge",
