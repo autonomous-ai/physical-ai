@@ -27,16 +27,20 @@ fn people(world: &Value) -> &[Value] {
 fn was_there(one: &Value, then: &[Sayer], world: &Value) -> Option<bool> {
     let now = Sayer::in_view(one);
     let was = one["face"]["was"].as_array();
-    // The eyes' print says that a face is another's as soon as they are sure, in what is told of it.
+    // The eyes' print says that a face is another's as soon as they are sure, in what is told of it. They compare a face with
+    // those before it, so of two the later one says it, whichever of them is in view now.
     let entries = world["happened"]["entries"].as_array();
+    let says = |one: u64, other: u64| {
+        (entries.into_iter().flatten())
+            .filter(|entry| entry["face"]["n"] == one)
+            .filter_map(|entry| entry["unlike"].as_array())
+            .any(|unlike| unlike.iter().any(|n| *n == other))
+    };
     let isnt = |n: Option<u64>| {
         let (Some(n), Some(own)) = (n, now.face_n) else {
             return false;
         };
-        (entries.into_iter().flatten())
-            .filter(|entry| entry["face"]["n"] == own)
-            .filter_map(|entry| entry["unlike"].as_array())
-            .any(|unlike| unlike.iter().any(|other| *other == n))
+        says(own, n) || says(n, own)
     };
     let same = |other: &Sayer| {
         now.is(other, Some(world)).or_else(|| {
@@ -129,6 +133,9 @@ mod tests {
         assert!(!to(&[face(1)], &apart));
         assert!(!to(&[], &apart), "nobody there now");
         assert!(to(&[face(2)], &apart));
+        // The second was greeted, and the first is back: it is the second's entry that says it.
+        let back = view(&[face(1)], apart.clone());
+        assert!(others(&[face(2)], &back), "said of the later one alone");
         assert!(!to(&[face(2)], &json!([])), "it may be the same one, back");
         let mut back = face(2);
         back["face"]["was"] = json!([1]);
