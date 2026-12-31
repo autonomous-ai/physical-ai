@@ -1362,7 +1362,7 @@ fn run(args: Args) -> Result<(), String> {
         let mut skill_ends = SkillEnds::default();
         let mut from_world = pai_thought::told::FromTheWorld::from(told_before(&bus));
         let own = format!("{run}-");
-        let mut parts_held = pai_thought::now_beside::NowBeside::default();
+        let (mut parts_held, mut parts_at_us) = (pai_thought::now_beside::NowBeside::default(), 0_u64);
         let (mut now_beside, mut sent_for) = (pai_thought::now_beside::NowBeside::default(), None::<u32>);
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -1968,7 +1968,9 @@ fn run(args: Args) -> Result<(), String> {
             learned.follow(&view.world, memory_pages);
             people.follow(&in_view, memory_pages.is_some()).await;
             // While memory's pages are being asked for anew neither side has the newest: nothing is held then.
-            if let Some(parts) = world_parts.as_ref().filter(|_| !pages_out && !view.world.is_null()) {
+            if let Some(parts) = world_parts.as_ref().filter(|_| !pages_out && !view.world.is_null() && now.saturating_sub(parts_at_us) >= 1_000_000) {
+                // Once a second: the lists are long, and the journal waits longer than that anyway.
+                parts_at_us = now;
                 use pai_thought::parts_beside::{earlier_day, people as each_of};
                 parts.of(&in_view);
                 let known: Vec<_> = (in_view.iter())
