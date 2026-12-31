@@ -134,7 +134,25 @@ mod tests {
 
     /// Recordings no act plays: the acts of their names are drawn by hand, and so is `sway`, which played `idle`.
     /// `body/move` still has them by name.
-    const NO_ACT: [&str; 5] = ["acknowledge", "curious", "greeting", "idle", "listening"];
+    const NO_ACT: [&str; 17] = [
+        "acknowledge",
+        "curious",
+        "greeting",
+        "happy_wiggle",
+        "headshake",
+        "idle",
+        "laugh",
+        "listening",
+        "music_groove",
+        "music_hiphop",
+        "music_hype",
+        "music_jazz",
+        "music_rock",
+        "music_waltz",
+        "sad",
+        "shock",
+        "shy",
+    ];
 
     /// Drawn harder on the shoulder's motor than it may give for long, each in a jerk of a step or two (28 Dec, #13006):
     /// whether they are drawn anew is the product owner's to say.
