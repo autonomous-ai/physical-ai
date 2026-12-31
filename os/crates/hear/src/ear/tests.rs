@@ -683,6 +683,17 @@ impl Room {
     }
 
     /// The mind calls `line`.
+    /// Its words so far seem to be for the lamp, or don't any more.
+    fn seems(&mut self, line: &str, so: bool) {
+        let verdict: CallVerdict = serde_json::from_value(serde_json::json!({
+            "line": line, "called": {"open": false}, "waited_ms": 1, "at_us": 1, "settled": false, "seems_for_it": so,
+        }))
+        .unwrap();
+        self.verdicts
+            .publish_json(monotonic_us(), &verdict)
+            .unwrap();
+    }
+
     fn called(&mut self, line: &str) -> CallVerdict {
         let verdict: CallVerdict = serde_json::from_value(serde_json::json!({
             "line": line, "called": {"open": true, "why": "name"},
@@ -1309,6 +1320,45 @@ fn weakly_named(judged: bool) {
     assert_eq!((coming.line, coming.again), (line, Some(ReadAgain::Coming)));
     assert_eq!(room.over().again, Some(ReadAgain::Better));
     assert!(room.asked.try_recv().is_err(), "read a second time");
+}
+
+/// While they still speak their words seem to be for the lamp: the better reading begins at the pause, is told to nobody, and is there
+/// once the line is called, read once. Said again without it, as the line is somebody else's, it ends as any other: nothing comes.
+#[test]
+fn a_line_that_seems_to_be_for_the_lamp_begins_the_better_reading_and_is_called_by_nothing() {
+    for (name, ours) in [("seems", true), ("seems-not", false)] {
+        let mut room = Room::new(name);
+        let bus = Bus::new(&room.root).unwrap();
+        let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        room.senses(true);
+        room.hears(500, true);
+        let line = room.line().unwrap().line;
+        room.seems(&line, true);
+        if !ours {
+            room.seems(&line, false);
+        }
+        thread::sleep(Duration::from_millis(100));
+        room.hears(500, true);
+        room.hears(300, false);
+        // Long enough for a reading here to begin, and too short for the line to be over.
+        let wait = Duration::from_millis(if ours { 2_000 } else { 300 });
+        let next = async { tokio::time::timeout(wait, room.asked.recv()).await };
+        let read = room.runtime.block_on(next).ok().flatten().is_some();
+        assert_eq!(read, ours, "{name}");
+        while let Some(message) = room.lines.recv(Duration::from_millis(200)).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(line.again.is_none(), "nobody called it");
+        }
+        room.hears(1_000, false);
+        let over = room.over();
+        assert_eq!(over.line, line);
+        assert_eq!(over.again, ours.then_some(ReadAgain::Coming), "{name}");
+        if ours {
+            room.called(&line);
+            assert_eq!(room.over().again, Some(ReadAgain::Better));
+            assert!(room.asked.try_recv().is_err(), "read a second time");
+        }
+    }
 }
 
 /// How loud the room was while they spoke goes with the line, over the room's own quiet. With the lamp's voice in it, or before
