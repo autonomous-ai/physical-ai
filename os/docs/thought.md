@@ -261,7 +261,7 @@ began, in 1 of 20 (#12831 c8064839297). That it began is told once,
 where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
 with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). A refusal can leave no row in
 `tasks/progress`. While waiting for a start, the stream also reads the matching end from
-`signals.now.tasks_hold` (`act/holds/tasks`, contract 0.336). A late copy on `act/progress` tells it nothing twice.
+`act/holds/tasks` (contract 0.336). A late copy on `act/progress` tells it nothing twice.
 With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
 #12831 c8063165055).
 **What it asked its voice to say** is told among what has happened, in its own words, until it is said or let go
@@ -1115,7 +1115,7 @@ from 8 levels of 255 in the mean of its hundred points.
 - **While `pai-world` is gone** the thinking hears nothing new. Whoever says a thing says it to the next `pai-world` once more (`world/missed`, [0.606](contract/0.606.md)), so it comes then.
 - **Whom it knows and its last earlier day** (`parts_beside.rs`) are still asked of memory, and held against the world's parts `known/<id>` and `today` ([0.609](contract/0.609.md)) for one train, field by field (`parts: now beside:`). All that was asked of the lamp is held with when it was asked.
 - **Who it is** — how a person would like it to be, and its owner's language — is the world's part `me` ([0.593](contract/0.593.md)). What was known goes on while `pai-world` is gone.
-- **How things stand now** (`now_by.rs`) is `signals.now` ([0.590](contract/0.590.md)) and nothing else: whether the lamp is online, what has the head and the voice, whether head and arm move, and the asks its work has. Where the head was sent is still read from its own topic (`body/gaze_command`) and held against `signals.now` for one train more: a wait ends at its second word that the head is sent to nothing, and the world says the same thing twice only a second later. What stands otherwise for longer than 2.5 s is in the journal by its name (`now beside:`).
+- **How things stand now** (`now_by.rs`) is `signals.now` ([0.590](contract/0.590.md)) and nothing else: whether the lamp is online, what has the head and the voice, and whether head and arm move. The asks its work has come from `act/holds/tasks` still. Where the head was sent is still read from its own topic (`body/gaze_command`) and held against `signals.now` for one train more: a wait ends at its second word that the head is sent to nothing, and the world says the same thing twice only a second later. What stands otherwise for longer than 2.5 s is in the journal by its name (`now beside:`).
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
