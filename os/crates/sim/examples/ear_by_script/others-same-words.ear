@@ -1,0 +1,16 @@
+# A whole request, and others talk on. Asked at once, the model isn't sure that it is all; a second later, with not a word more, it is. It happened twice in three days
+# (Builder 4 on #13331, 31 December), and whoever keeps the first answer never answers them.
+later Hey Lamp, set a timer for tea.
+line a
+wait 200
+sounds 0.97
+wait 600
+words Hey Lamp, set a timer for tea.
+wait 300
+beside 10000 Hey Lamp, set a timer for tea.
+over Hey Lamp, set a timer for tea.
+wait 3000
+expect ended-with Hey Lamp, set a timer for tea.
+expect finished 2500
+expect answers 1
+expect answered-in 4000

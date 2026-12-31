@@ -1,0 +1,17 @@
+# Somebody says its name and nothing more, and two others talk on for twenty seconds, of whom the ear makes out no word (31 December, 9:45: answered after
+# 29.5 s, and asked fifteen times about the very same words). A friend turns round at once.
+called Hey Lamp.
+line a
+wait 200
+sounds 0.97
+wait 600
+words Hey Lamp.
+wait 300
+beside 20000 Hey Lamp.
+over Hey Lamp.
+wait 3000
+expect ended-with Hey Lamp.
+expect finished 2500
+expect answers 1
+expect answered-in 4000
+expect whose 2

@@ -1,0 +1,18 @@
+# The other way round: they stop in the middle of their question for four seconds while others talk on, and then say the rest. Half of it is no call and no more:
+# they are answered once, to all of it,.
+whole Hey Lamp, who painted the Mona Lisa?
+broken Hey Lamp, who painted the
+line a
+wait 200
+sounds 0.97
+wait 600
+words Hey Lamp, who painted the
+wait 300
+beside 4000 Hey Lamp, who painted the
+beside 6000 Hey Lamp, who painted the Mona Lisa?
+over Hey Lamp, who painted the Mona Lisa?
+wait 3000
+expect ended-with Hey Lamp, who painted the Mona Lisa?
+expect finished 1500
+expect answers 1
+expect answered-in 4000
