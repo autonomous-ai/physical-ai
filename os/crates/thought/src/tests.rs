@@ -3721,6 +3721,15 @@ impl Picks {
     }
 }
 
+/// Whether the question names `skill` among those that could be used now.
+fn offers(told: &str, skill: &str) -> bool {
+    let (_, offered) = (told.rsplit_once("You could use these now:\n")).unwrap_or_default();
+    (offered.lines()).any(|line| {
+        line.strip_prefix("- ")
+            .is_some_and(|line| line == skill || line.starts_with(&format!("{skill}: ")))
+    })
+}
+
 impl Model for Picks {
     fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
         let told = ask.messages[0]["content"].as_str().unwrap_or_default();
@@ -4096,8 +4105,8 @@ async fn an_answer_counts_only_for_a_skill_that_was_offered() {
         let fits = picked(&mut stream, at_s * S, &view, Fresh::default()).await;
         assert_eq!(fits.len(), usize::from(offered), "{at_s}");
         let told = model.asked().remove(0);
-        assert_eq!(told.contains("\n- long-day: "), offered, "{told}");
-        assert!(told.contains("\n- sip-of-water: "), "{told}");
+        assert_eq!(offers(&told, "long-day"), offered, "{told}");
+        assert!(offers(&told, "sip-of-water"), "{told}");
     }
 }
 
@@ -4169,8 +4178,7 @@ async fn a_skills_own_while_is_asked_about_once_it_is_full() {
         assert_eq!(model.asked().len(), asks, "{at_s}: {:?}", model.asked());
     }
     let told = model.asked().pop().unwrap();
-    let line =
-        "A blue light for the empty room. Now: nobody there for 91 s, it asks for 90 s (met).";
+    let line = "- empty-room: Now: nobody there for 91 s, it asks for 90 s (met).";
     assert!(told.contains(line), "{told}");
     blue.did_ms = Some(1_799_999_995_000);
     stream.may_pick(&[blue], None);
@@ -4210,7 +4218,7 @@ async fn a_skill_isnt_picked_again_while_its_run_goes_on_or_has_just_ended() {
         assert_eq!(first.len(), 1, "{went}: {:?}", model.asked());
         let offers = |model: &Picks| {
             let asked = model.asked().pop().unwrap();
-            asked.matches("- empty-room: A blue light").count()
+            usize::from(offers(&asked, "empty-room"))
         };
         // Under way: a change in the room asks, and it isn't among them.
         picked(&mut stream, 704 * S, &view("stuffy"), Fresh::default()).await;
@@ -4270,7 +4278,7 @@ async fn a_run_under_way_outlasts_the_page_of_the_day_but_no_new_start_of_the_sk
     stream.skills_run("run-1");
     let offers = |model: &Picks| {
         let asked = model.asked().pop().unwrap();
-        asked.matches("- empty-room: A blue light").count()
+        usize::from(offers(&asked, "empty-room"))
     };
     let first = picked(&mut stream, 700 * S, &view("fine"), Fresh::default()).await;
     assert_eq!(first.len(), 1, "{:?}", model.asked());
@@ -4329,8 +4337,8 @@ async fn a_second_skill_due_in_the_same_moment_has_its_turn() {
         );
         if asked == 2 {
             let second = model.asked().pop().unwrap();
-            assert!(!second.contains("- blue-light: For"), "{second}");
-            assert!(second.contains("- watch: For"), "{second}");
+            assert!(!offers(&second, "blue-light"), "{second}");
+            assert!(offers(&second, "watch"), "{second}");
         }
     }
 }
@@ -4467,9 +4475,9 @@ async fn an_entry_that_leaves_the_list_gives_no_skill_a_second_turn() {
     }
     assert_eq!(picks, ["blue-light", "watch"], "{:?}", model.asked());
     let asked = model.asked();
-    let offers = |name: &str| asked[2].contains(&format!("- {name}: For the empty room."));
+    let offered = |name: &str| offers(&asked[2], name);
     assert_eq!(
-        ["blue-light", "watch", "purr"].map(offers),
+        ["blue-light", "watch", "purr"].map(offered),
         [false, false, true],
         "{}",
         asked[2]
@@ -4508,7 +4516,7 @@ async fn one_in_words_alone_has_one_turn_beside_another_that_is_due() {
     // The second question offers the other alone.
     assert_eq!((got.len(), model.asked().len()), (1, 2));
     let second = model.asked().pop().unwrap();
-    assert!(!second.contains("- tea-time: A word"), "{second}");
+    assert!(!offers(&second, "tea-time"), "{second}");
 }
 
 /// One without numbers stays among them while it runs, told as that, and not with the parts of the run before.
@@ -4528,8 +4536,7 @@ async fn a_skill_under_way_is_told_as_that() {
     assert!(model.asked()[0].contains("Last run"), "{:?}", model.asked());
     picked(&mut stream, 65_000_000, &view("stuffy"), Fresh::default()).await;
     let told = model.asked().pop().unwrap();
-    let line =
-        "- sip-of-water: A hint to drink. You last did it 5 s ago, and that is still under way.";
+    let line = "- sip-of-water: You last did it 5 s ago, and that is still under way.";
     assert!(told.contains(line), "{told}");
     // Its end was never told, and `pai-skills` has it: that list counts again, with how it went.
     water.did_ms = Some(1_800_000_000_000);
@@ -4931,7 +4938,7 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
         };
         picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
         let told = model.asked().pop().unwrap();
-        let ago = "- sip-of-water: A hint to drink. You last did it 2 min ago.\n";
+        let ago = "- sip-of-water: You last did it 2 min ago.\n";
         assert_eq!(told.contains(ago), told_so, "{told}");
         // Which of them came last is told with the moment.
         let last = match told_so {
@@ -6074,7 +6081,7 @@ async fn others_who_talk_for_long_begin_no_new_moment_for_a_skill() {
         }
         let asked = model.asked();
         let again = (asked[1..].iter())
-            .filter(|ask| ask.contains("- sip-of-water: "))
+            .filter(|ask| offers(ask, "sip-of-water"))
             .count();
         assert!(
             asked.len() > 1 && again == 0,
@@ -12696,11 +12703,8 @@ async fn a_skill_that_found_no_room_begins_once_nobody_speaks() {
     }
     let asked = model.asked();
     let told = asked.last().unwrap();
-    assert!(
-        asked.len() > 1 && told.contains("- sip-of-water: "),
-        "{told}"
-    );
-    assert!(!told.contains("- stuffy-air: "), "it waits already: {told}");
+    assert!(asked.len() > 1 && offers(told, "sip-of-water"), "{told}");
+    assert!(!offers(told, "stuffy-air"), "it waits already: {told}");
     let kept = "You keep this until there is room for it, and it begins then by itself: skill stuffy-air, stuffy.";
     assert!(
         told.contains("talking with each other, so you keep it until there is room"),

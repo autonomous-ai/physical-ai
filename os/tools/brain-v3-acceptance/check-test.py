@@ -4194,16 +4194,16 @@ def made_skills_test():
             r.add(20.0 + after_s + n, "robot/outcome", {"who": "skills", "what": "say", "ask": "s-1-fits-0", "cause": "s-1-fits", "outcome": end})
         if more:
             r.add(40.0, "robot/outcome", {"who": "skills", "what": "say", "ask": "say-9", "cause": "other", "outcome": "did"})
-        question = lambda told: "You are a lamp, and these are your skills, each with what it is for" + (": they stand at the end." if last else ":\n- sip-of-water: Suggests a sip." + told)
-        offered = lambda told: "Now:\n\nYour skills:\n- sip-of-water: Suggests a sip." + told if last else "Now:"
+        question = lambda told: "You are a lamp, and these are your skills, each with what it is for:\n- sip-of-water: Suggests a sip." + ("" if last else told)
+        offered = lambda told: "Now:\n\nYou could use these now:\n- sip-of-water" + (":" + told if told else "") if last else "Now:"
         ask = lambda at_s, system, user: json.dumps({"body": {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}, "scene_us": int(at_s * 1e6)}) + "\n"
         r.files = {"cases.json": json.dumps({"cases": [{"skill": "sip-of-water", "words": "my throat is dry", "note": note, "line": "x", "parts": list(parts), "with": "alone at the desk"}]}),
                    "asked.jsonl": ask(21.5, "You are a lamp.", note + "." + why if noted else "Something else."),
                    "thought.jsonl": ask(20.5, question(""), offered("")) + ask(50.0, question(did), offered(did) + newest)}
         return r.world(60.0).run("made-skills", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
     expect("made-skills: the whole way once is right", run(), 0, "CASE ok sip-of-water: alone at the desk: said once, 3.0 s after his words")
-    expect("made-skills: with the skills behind the moment it's right", run(last=True), 0, "CASE ok sip-of-water")
-    expect("made-skills: with them there, and never told that it was done, is bad", run(last=True, did=""), 1, "doesn't tell that it was done")
+    expect("made-skills: told behind the moment it's right", run(last=True), 0, "CASE ok sip-of-water")
+    expect("made-skills: behind the moment, and never told that it was done, is bad", run(last=True, did=""), 1, "doesn't tell that it was done")
     expect("made-skills: never picked is bad", run(picks=0, runs=0, ends=()), 1, "asked for 0 time(s)")
     expect("made-skills: picked twice is bad", run(picks=2), 1, "asked for 2 time(s)")
     expect("made-skills: passed over is bad", run(turn="passed", runs=0, ends=()), 1, "its turn: ['passed']")
