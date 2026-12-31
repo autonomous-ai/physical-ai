@@ -429,13 +429,17 @@ pub(crate) fn waits(
         }
         // In an open talk its words just said are an answer too, a long one of a story as well: the line behind them goes on
         // with it as often as not (the second line into its own story: 9 of 20 taken, #13321). What it answers is the newest
-        // words of somebody in the list.
+        // words of somebody in the list, if they were said to the lamp. Were they others' talk, somebody has spoken since, and
+        // told as what it had answered, the next line of that talk would go on with it.
         if !world.state.conversation_open {
             return None;
         }
-        let heard = (list.iter().rev())
+        let happened = world.happened.as_ref()?;
+        let newest = (list.iter().rev())
             .filter(|entry| entry.r#ref.as_ref() != Some(&line.line) && !nobodys(&entry.r#ref))
-            .find_map(|entry| entry.heard.as_ref().filter(|heard| heard.words.is_some()))?;
+            .find(|entry| (entry.heard.as_ref()).is_some_and(|heard| heard.words.is_some()))?;
+        let to_it = happened.to_the_lamp(newest) == Some(true);
+        let heard = newest.heard.as_ref().filter(|_| to_it)?;
         let voice = heard.sound.and_then(|sound| sound.voice);
         return Some(Waits {
             said: own.to_owned(),
@@ -1894,6 +1898,16 @@ mod tests {
                 None,
             ),
             (serde_json::json!([]), true, None),
+            // Two others talk while it tells its story: neither of them has said anything to it.
+            (
+                serde_json::json!([
+                    heard(70, "l-0", "Tell me about owls."),
+                    {"kind":"heard", "at_us":80*S, "since_us":79*S, "ref":"l-2", "said_to":"person",
+                        "heard":{"faced":false, "words":"Are you coming to lunch?", "called":{"open":false}}}
+                ]),
+                true,
+                None,
+            ),
         ] {
             let mut world = world(look(1), entries);
             world.state.conversation_open = open;
