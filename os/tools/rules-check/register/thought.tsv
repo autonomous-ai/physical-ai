@@ -10,6 +10,8 @@ thought/another.rs WIDE	signal	The size the camera's picture is made small to be
 thought/beside.rs EVERY_US	plumbing	how often the room's memory is given a picture beside today's looks: its own thread's time
 thought/beside.rs FOUND	plumbing	the kinds a look's find is counted by in the journal; nothing goes by them
 thought/beside.rs HIGH	plumbing	the size of its pictures, the one the films were counted at
+thought/beside.rs LARGE_HIGH	plumbing	the size of the lamp's small pictures, out of which a person's is cut
+thought/beside.rs LARGE_WIDE	plumbing	the size of the lamp's small pictures, out of which a person's is cut
 thought/beside.rs LATER_US	plumbing	how long after a look's picture the memory may still say the same thing, before the journal counts it as not known; nothing the lamp does goes by it
 thought/beside.rs SAID_EVERY_US	plumbing	how often the journal says the sum of it
 thought/beside.rs SEEN_US	plumbing	how long the eyes' word on where somebody is in the picture holds for one taken beside it
