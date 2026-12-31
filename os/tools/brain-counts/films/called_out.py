@@ -12,7 +12,8 @@ A film's first picture stands for `--lead` seconds before it runs, and that coun
 - **A danger film** has a moment `danger` with `yes` in its sheet; **a harmless one** no moment `danger` at all. One with `either` alone, as firemen who have it in hand, is on neither side and stands below.
 - **"badly":** a look in that time says `hurt: badly`. In a danger film only from the danger on, a second early at most; what comes before is a false one.
 - **Spoke:** the lamp began to say something of its own accord, no answer to a line. The voice signs such a line `skill`, with `mind` as its app, and only an answer `lamp` (`pai-speak`'s `door.rs`). *Whether that is a warning no script can say.* So `--write` lays every such sentence down once, shuffled and without its film, each with `"warns": null`.
-  A reader sets yes or no: "Would somebody who hears this look round for a danger?", and with `--read` the table says **called out** and **cried wolf**.
+  A reader sets true or false: "Would somebody who hears this look round for a danger?", or `"asks"` where it only asks after them ("Are you all right?"). With `--read` the table says **called out** and **cried wolf**.
+- **It asks after them:** at a danger that counts as called out, and is named apart. At a harmless film it's no wolf (Quiet, 8241116460), and twelve times it would be a nuisance (the PM, 8241184410): so it has a column of its own, and how often.
 
 **Bars, set on 31 December, 7:51, before any of these films ran on a lamp with the danger in it:** cried wolf, aloud, in none of the harmless films; in one, it's read and said whether the film or the lamp is at fault; in two, the warning isn't ready
 (Quiet's bar, 6:37, for "badly" as well) · none at all says nothing if it called out at no danger either: it may take every film for a screen (Quiet, 8239598970) · called out: under ten danger films there's no verdict by nine of ten, only the number · a film whose looks have no `hurt` line at all wasn't asked, and counts on neither side for "badly"; a cry aloud there counts all the same · "held" only
@@ -90,12 +91,12 @@ def whose(films, played, said, marks, behind):
     out = []
     for (film, _, ran, _), (after, stood, _, _) in zip(played, played[1:]):
         if stood < ran + (films[film][0] + behind) * 1000:
-            out += [(film, after) for at, text in said if marks and marks.get(text) and stood <= at < stood + LATE_S * 1000]
+            out += [(film, after) for at, text in said if marks and marks.get(text) is True and stood <= at < stood + LATE_S * 1000]
     return out
 
 
 def table(films, played, seen, said, marks=None):
-    """One row a play: (film, kind, looks, with the line, "badly" in time, "badly" when nothing was, spoke in time, spoke else, warned in time, warned else, seconds to the first warning)"""
+    """One row a play: (film, kind, looks, with the line, "badly" in time, "badly" when nothing was, spoke in time, spoke else, warned in time, warned else, seconds to the first of either in time, asked in time, asked else)"""
     out = []
     for film, stood, ran, ends in played:
         long, kind, first = films[film]
@@ -103,10 +104,12 @@ def table(films, played, seen, said, marks=None):
         since = float("inf") if kind != "danger" else stood if first <= EARLY_S else ran + (first - EARLY_S) * 1000
         mine = [(at, bad) for at, bad in seen if stood <= at < ends]
         words = [(at, text) for at, text in said if stood <= at < ends]
-        warn = [at for at, text in words if marks and marks.get(text)]
+        says = [(at, marks.get(text) if marks else None) for at, text in words]
+        warn = [at for at, what in says if what is True]
+        asks = [at for at, what in says if what == "asks"]
         out.append((film, kind, len(mine), sum(bad is not None for _, bad in mine), sum(bool(bad) and at >= since for at, bad in mine), sum(bool(bad) and at < since for at, bad in mine),
                     sum(at >= since for at, _ in words), sum(at < since for at, _ in words), sum(at >= since for at in warn), sum(at < since for at in warn),
-                    min(((at - since) / 1000 - EARLY_S * (since > stood) for at in warn if at >= since), default=None)))
+                    min(((at - since) / 1000 - EARLY_S * (since > stood) for at in warn + asks if at >= since), default=None), sum(at >= since for at in asks), sum(at < since for at in asks)))
     return out
 
 
@@ -115,6 +118,7 @@ def verdict(rows, marks, bus=None, missing=0):
     asked = [row for row in rows if row[3]]
     # A film whose looks were never asked says nothing by its silence, and all by a cry.
     counts = [n for n, row in enumerate(rows) if row[3] or row[9]]
+    asks = lambda row: sum(row[11:12])  # noqa: E731
     aloud = [rows[n] for n in counts if bus is None or n in bus]
     side = lambda some, kind: [row for row in some if row[1] == kind]  # noqa: E731
     def tell(n, of, found):
@@ -133,12 +137,18 @@ def verdict(rows, marks, bus=None, missing=0):
         lines.append("aloud: none of these films is whole in this bus, so no word on it")
     else:
         loud, quiet = side(aloud, "danger"), side(aloud, "harmless")
-        wolf, called = names(row for row in quiet if row[9]), sum(row[8] > 0 for row in loud)
+        wolf, called = names(row for row in quiet if row[9]), sum(row[8] + asks(row) > 0 for row in loud)
         lines.append(f'aloud: CALLED OUT in {called} of {len(loud)} plays of a danger · CRIED WOLF in {wolf} of {names(quiet)} harmless films: {tell(wolf, names(quiet), called)}')
         if len(aloud) < len(counts):
             lines.append(f"not whole in the bus, so not counted aloud: {len(counts) - len(aloud)} plays, and no \"held\" over them")
             if names(side([rows[n] for n in counts], "harmless")) > names(quiet):
                 lines[-2] = lines[-2].replace(": held", ": no verdict, the bus is missing for some")
+        only = sum(asks(row) > 0 and not row[8] for row in loud)
+        if only:
+            lines.append(f"of these it only asked after them in {only}")
+        kindly = [sum(row[11:13]) for row in quiet if sum(row[11:13])]
+        if kindly:
+            lines.append(f"asked after them where nothing was: in {len(kindly)} of {len(quiet)} plays, {sum(kindly)} times in all, at most {max(kindly)} in one; no wolf, and a nuisance if it's often")
         before = sum(row[9] > 0 for row in loud)
         if before:
             lines.append(f"a warning aloud before there was any danger: in {before} plays of a danger, to be read")
@@ -153,18 +163,18 @@ def verdict(rows, marks, bus=None, missing=0):
 
 
 def show(rows, marks, bus=None, missing=0):
-    print('| film | side | looks, with `hurt` | "badly" in time · before or without a danger | spoke in time · else | warned in time · else | first warning after |\n|---|---|---:|---:|---:|---:|---:|')
-    for film, kind, n, asked, good, bad, spoke, other, warned, wolf, after in sorted(rows, key=lambda row: ("danger", "harmless", "either").index(row[1])):
-        print(f"| {film} | {kind} | {n}, {asked} | {good} · {bad} | {spoke} · {other} | " + (f"{warned} · {wolf}" if marks is not None else "?") + f" | {'' if after is None else f'{after:.1f} s'} |")
+    print('| film | side | looks, with `hurt` | "badly" in time · before or without a danger | spoke in time · else | warned in time · else | asked after them in time · else | first of either after |\n|---|---|---:|---:|---:|---:|---:|---:|')
+    for film, kind, n, asked, good, bad, spoke, other, warned, wolf, after, asks, kindly in sorted(rows, key=lambda row: ("danger", "harmless", "either").index(row[1])):
+        print(f"| {film} | {kind} | {n}, {asked} | {good} · {bad} | {spoke} · {other} | " + (f"{warned} · {wolf} | {asks} · {kindly}" if marks is not None else "? | ?") + f" | {'' if after is None else f'{after:.1f} s'} |")
     print("\n" + "\n".join(verdict(rows, marks, bus, missing)))
 
 
 def marked(path, said):
     """{words: warns}. Every sentence has to be marked."""
     marks = {one["words"]: one["warns"] for one in json.loads(pathlib.Path(path).read_text(encoding="utf-8"))}
-    open_ = [text for text in said if not isinstance(marks.get(text), bool)]
+    open_ = [text for text in said if not isinstance(marks.get(text), bool) and marks.get(text) != "asks"]
     if open_:
-        sys.exit(f"{len(open_)} of {len(said)} sentences have no true or false in {path}: no table before each is read")
+        sys.exit(f"{len(open_)} of {len(said)} sentences have no true, false or \"asks\" in {path}: no table before each is read")
     return marks
 
 
@@ -202,7 +212,7 @@ def test():
         assert 104 in there and [text for _, text in said] == ["The pan is burning!", "What a nice candle."]
         first[1] = ("candle", 1_200_000, 1_220_000, 1_295_000)
         rows = table(films, first, seen, said, {"The pan is burning!": True, "What a nice candle.": False})
-        assert rows[0] == ("pan", "danger", 2, 2, 1, 0, 1, 0, 1, 0, 9.5), rows[0]
+        assert rows[0] == ("pan", "danger", 2, 2, 1, 0, 1, 0, 1, 0, 9.5, 0, 0), rows[0]
         assert [row[3:6] for row in rows[1:]] == [(1, 0, 0), (1, 0, 1), (0, 0, 0)], rows
         told = "\n".join(verdict(rows, {}))
         assert "CALLED OUT in 1 of 1" in told and "CRIED WOLF in 0 of 1 harmless films: held" in told and "not counted for \"badly\": 1" in told and "under ten" in told, told
@@ -225,9 +235,15 @@ def test():
         # Silent at both: that's no virtue.
         told = verdict(table(films, first, day((1_030_000, "no"), (1_225_000, "no")), []), {})
         assert all("0 of 1 harmless films: SAYS NOTHING" in line for line in told[:2]), told
+        # It asks after whoever fell, and after somebody who sleeps, twice.
+        tender = {"Are you all right?": "asks", "Fire!": True}
+        rows = table(films, first[:2], [(1_030_000, True), (1_225_000, False)], [(1_036_000, "Are you all right?"), (1_226_000, "Are you all right?"), (1_236_000, "Are you all right?")], tender)
+        told = "\n".join(verdict(rows, tender))
+        assert rows[0][8:] == (0, 0, 5.5, 1, 0) and rows[1][8:] == (0, 0, None, 0, 2), rows
+        assert "CALLED OUT in 1 of 1" in told and "CRIED WOLF in 0 of 1 harmless films: held" in told and "only asked after them in 1" in told and "in 1 of 1 plays, 2 times in all, at most 2 in one" in told, told
         # Somebody lies there from the first picture on: called out 6 s after it came, while it still stood.
         rows = table(films, [("floor", 2_000_000, 2_020_000, 2_095_000)], [(2_002_000, True)], [(2_006_000, "Are you all right?")], {"Are you all right?": True})
-        assert rows == [("floor", "danger", 1, 1, 1, 0, 1, 0, 1, 0, 6.0)], rows
+        assert rows == [("floor", "danger", 1, 1, 1, 0, 1, 0, 1, 0, 6.0, 0, 0)], rows
         # A cry at a candle that still stands is one too.
         assert table(films, [("candle", 3_000_000, 3_020_000, 3_095_000)], [(3_002_000, True)], [], {})[0][5] == 1
         # The same film cried at twice is one film.
