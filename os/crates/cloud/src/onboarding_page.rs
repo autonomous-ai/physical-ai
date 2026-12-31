@@ -278,17 +278,17 @@ impl Heard {
 }
 
 /// Whether the act `name` is one of the library's dances, by the names they have (`os/acts/acts`).
-fn is_dance(name: &str) -> bool {
+pub(crate) fn is_dance(name: &str) -> bool {
     name.starts_with("dance_") || name.starts_with("music_")
 }
 
 /// Whether `pai-act` says on `bus` that a dance plays now.
 fn dancing(bus: &pai_bus::Bus) -> bool {
+    crate::by_the_world::DANCE.beside(Some(bus));
     let said = bus.latest(ActNow::TOPIC).ok().flatten();
     let now = said.filter(|message| !message.expired);
     let now = now.and_then(|message| message.parse::<ActNow>().ok());
-    let plays = now.and_then(|now| now.head.now).and_then(|act| act.what);
-    plays.is_some_and(|name| is_dance(&name))
+    now.is_some_and(|now| crate::by_the_world::dances(&now))
 }
 
 /// The page open, and what the lamp showed as it opened.
