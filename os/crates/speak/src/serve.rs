@@ -195,7 +195,7 @@ pub struct Serve {
     phrases: Publisher,
     sayings: Publisher,
     ends: ActEnds,
-    /// Its own words and the ends of its speech, each until the world has read it.
+    /// Its own words, each until the world has read it.
     untaken: Untaken,
     missed: Publisher,
     lines: Publisher,
@@ -627,17 +627,14 @@ impl Serve {
         if let Err(error) = self.ends.tell(now_us, end) {
             eprintln!("pai-speak: {}: its end is told later: {error}", end.ask);
         }
-        if let Some(Ok(end)) = ActProgress::of(end).map(serde_json::to_value) {
-            self.untaken.said(ActProgress::TOPIC, now_us, end);
-        }
     }
 
     /// One of the lamp's lines is told.
     fn says(&mut self, now_us: u64, line: &SaidLine) {
         told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
-        if let Ok(line) = serde_json::to_value(line) {
-            self.untaken.said(SaidLine::TOPIC, now_us, line);
-        }
+        let line = serde_json::to_value(line).ok();
+        // Said this very moment: never one of the time before the world that is there.
+        let _ = line.and_then(|line| self.untaken.said(SaidLine::TOPIC, now_us, line));
     }
 
     /// `world/state` came. Has `pai-world` begun anew, it is told what it can't have heard of this program's.

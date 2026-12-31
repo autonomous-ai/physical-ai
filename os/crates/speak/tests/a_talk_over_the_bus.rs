@@ -1277,7 +1277,7 @@ fn one_that_starts_again_says_so_before_its_first_ask() {
     assert_ne!(said.expect("before its first step").header.boot, first);
 }
 
-/// `pai-world` is gone as the lamp speaks, and nothing on the bus is kept for it: what the lamp said and how it ended is told to the next one, with the time it was
+/// `pai-world` is gone as the lamp speaks, and nothing on the bus is kept for it: what the lamp said is told to the next one, with the time it was
 /// so, and once. What the world had time to read is told to nobody again.
 #[test]
 fn a_world_begun_anew_is_told_what_the_lamp_said_while_it_was_gone() {
@@ -1321,12 +1321,9 @@ fn a_world_begun_anew_is_told_what_the_lamp_said_while_it_was_gone() {
     says(&mut world);
     let of: Vec<_> = again();
     let topics: Vec<_> = of.iter().map(|one| one.0.as_str()).collect();
-    assert_eq!(topics, [SaidLine::TOPIC, pai_msgs::ActProgress::TOPIC]);
+    assert_eq!(topics, [SaidLine::TOPIC]);
     assert!(of.iter().all(|one| (gone..back).contains(&one.1)), "{of:?}");
-    assert_eq!(
-        (&of[0].2["ask"], &of[1].2["id"]),
-        (&json!("c-2"), &json!("c-2"))
-    );
+    assert_eq!(of[0].2["ask"], json!("c-2"));
     (0..3).for_each(|_| says(&mut world));
     assert!(again().is_empty(), "once");
 }
