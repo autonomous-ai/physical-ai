@@ -1,0 +1,56 @@
+86cdebe379, a_skill_by_its_own.py, 31 Dec, the films from 7:12 to 9:33
+
+607 questions in 141 min, 258 an hour: none 409 · let go 175 · a skill 23
+
+a "none" right behind a "none": 386. What had changed between the two:
+
+| | among others | it alone |
+|---|---:|---:|
+| a line not for it | 112 | 48 |
+| fact: its light | 111 | 17 |
+| a slight event | 107 | 42 |
+| fact: who is in view | 78 | 4 |
+| fact: sitting at the desk | 68 | 2 |
+| fact: alone in view or not | 67 | 0 |
+| fact: dark or light | 47 | 5 |
+| fact: somebody here | 39 | 0 |
+| only a time that went on | 31 | 31 |
+| fact: eating or drinking | 22 | 3 |
+| fact: waiting for somebody | 19 | 0 |
+| event arrived | 18 | 0 |
+| nothing told | 17 | 17 |
+| event health | 17 | 11 |
+| event left | 16 | 0 |
+| a line for it | 15 | 0 |
+| other skills on offer | 9 | 1 |
+| event room_busy | 5 | 0 |
+| event hand_off | 4 | 0 |
+| event room_quiet | 4 | 1 |
+| fact: told to wait | 4 | 0 |
+| event hand_on | 3 | 0 |
+| fact: a hand on it | 2 | 1 |
+| a line to themselves | 1 | 0 |
+| event laughed | 1 | 0 |
+| a line, for whom isn't told | 1 | 0 |
+
+| asked only where there is a reason: | an hour | of today's | a "none" behind a "none" spared | picks at once | up to a minute late | later | lost |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as today | 258 | 100 % | 0 | 23 | 0 | 0 | 0 |
+| time alone asks nothing | 234 | 90 % | 23 | 22 | 1 | 0 | 0 |
+| nor does nothing that is told | 215 | 83 % | 38 | 21 | 1 | 0 | 1 |
+| nor does a slight thing | 194 | 75 % | 79 | 20 | 2 | 0 | 1 |
+| only its own: the offer, words, what they did | 94 | 36 % | 160 | 12 | 3 | 5 | 2 |
+
+time alone asks nothing: light-out 7 s
+
+nor does nothing that is told: light-out 7 s · not-feeling-well lost
+
+nor does a slight thing: light-out 7 s · not-feeling-well lost · stuffy-air 8 s
+
+only its own: the offer, words, what they did: light-out 16 s · morning-agenda 133 s · not-feeling-well 185 s, lost · stuffy-air 61 s, 69 s, 26 s, 71 s, lost, 22 s
+
+23 picks
+- time alone asks nothing: missed (90 % of the questions, 0 of 23 picks lost or over a minute late)
+- nor does nothing that is told: missed (83 % of the questions, 1 of 23 picks lost or over a minute late)
+- nor does a slight thing: missed (75 % of the questions, 1 of 23 picks lost or over a minute late)
+- only its own: the offer, words, what they did: missed (36 % of the questions, 7 of 22 picks lost or over a minute late)
