@@ -7,7 +7,7 @@
 
 On 31 December, 9:45, somebody called it so among others and was answered 29.5 s later: the line stayed open as the others went on, and nobody could tell that the caller had said it all (PM on #13331, 8243395965).
 In over-talk20 every call goes on with a question, and strict_calls.py leaves a bare name out, so no list had this. Six "Hey Lamp", two "Hi Lamp", two "Hello Lamp", five voices; the two others begin 5 s before it, 10 dB softer at the lamp, and leave no gap over 0.3 s.
-BARS, before any play (31 Dec 2026, 14:00), for a build with a mend: a first sound within 4 s of the call's end in 9 of 10, and no answer to a line of the others'. Today's build beside it, the same evening: does it answer 9 of 10 within 4 s as well, this list doesn't show the fault and proves no mend."""
+BARS, before any play (31 Dec 2026, 13:46), for a build with a mend: a first sound within 4 s of the call's end in 9 of 10, and no answer to a line of the others'. Today's build beside it, the same evening: does it answer 9 of 10 within 4 s as well, this list doesn't show the fault and proves no mend."""
 import json
 import os
 import re
