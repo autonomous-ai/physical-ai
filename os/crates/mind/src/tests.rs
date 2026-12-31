@@ -28869,6 +28869,10 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         harm: Option<&'static str>,
         /// Whether the wish tells of what its eyes saw.
         that: Option<&'static str>,
+        /// The room as it is once it has been asked.
+        then: Option<(Arc<Room>, Value)>,
+        /// What was said is forgotten while it is asked.
+        forgets: Option<Arc<Room>>,
         asked: std::sync::Mutex<Vec<model::Ask>>,
     }
     impl model::Model for ByQuestion {
@@ -28879,6 +28883,12 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
                 .to_owned();
             self.asked.lock().unwrap().push(ask);
             let answer = if told.contains("Is there somebody here it is for?") {
+                if let Some((room, then)) = &self.then {
+                    *room.world.lock().unwrap() = Some(then.clone());
+                }
+                if let Some(room) = &self.forgets {
+                    room.told.lock().unwrap().clear();
+                }
                 self.is_for
             } else if told.contains("If nobody hears it now") {
                 self.harm
@@ -28903,6 +28913,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         }
     }
     let nobody = json!({"someone": false, "since_us": 1});
+    let gone = json!({"someone": true, "since_us": 1, "unseen_since_us": 96_000_000, "last_sign_us": 96_000_000});
     let there = json!({"someone": true, "since_us": 1, "heard_us": 1});
     let chosen = json!({"chosen_us": 1});
     let saw = json!({"chosen_us": 1, "hurts": "Somebody would be hurt by it badly: Ana."});
@@ -28914,6 +28925,16 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             nobody.clone(),
             &chosen,
             Some("Yes."),
+            true,
+            None,
+        ),
+        // A visit goes on for a minute after them: they have gone all the same.
+        ("just gone", gone.clone(), &chosen, Some("no"), true, unsaid),
+        (
+            "just gone, theirs",
+            gone.clone(),
+            &chosen,
+            Some("yes"),
             true,
             None,
         ),
@@ -28994,6 +29015,63 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             true,
             unsaid,
         ),
+        // Whoever is there by the time of the answer is there for it: the no was about an empty room.
+        (
+            "comes back, and a no",
+            gone.clone(),
+            &chosen,
+            Some("no"),
+            true,
+            None,
+        ),
+        (
+            "comes back, and a yes",
+            gone.clone(),
+            &chosen,
+            Some("yes"),
+            true,
+            None,
+        ),
+        (
+            "comes back, and what they said is forgotten",
+            gone.clone(),
+            &chosen,
+            Some("no"),
+            true,
+            None,
+        ),
+        (
+            "a yes, nobody comes, and what they said is forgotten",
+            gone.clone(),
+            &chosen,
+            Some("yes"),
+            true,
+            None,
+        ),
+        (
+            "comes back, and no answer",
+            nobody.clone(),
+            &chosen,
+            None,
+            true,
+            None,
+        ),
+        (
+            "comes back across the room",
+            nobody.clone(),
+            &chosen,
+            Some("no"),
+            true,
+            None,
+        ),
+        (
+            "its eyes shut meanwhile",
+            nobody.clone(),
+            &chosen,
+            Some("no"),
+            true,
+            unsaid,
+        ),
         (
             "somebody behind it",
             there,
@@ -29035,7 +29113,43 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
     ] {
+        let room = Arc::new(Room::default());
+        let then = match what {
+            "comes back across the room" => Some((json!({"someone": false, "since_us": 1}), 1)),
+            "its eyes shut meanwhile" => Some((json!(null), 0)),
+            _ if what.starts_with("comes back") => {
+                Some((json!({"someone": true, "since_us": 1}), 1))
+            }
+            _ => None,
+        };
+        let then = then.map(|(here, in_view)| {
+            let one = json!({"track": "f1", "face": {"n": 1, "ids": ["f1"]}});
+            let people = vec![one; in_view];
+            let world = json!({"at_ms": 101_000, "here": here, "people_in_view": in_view, "people": people});
+            (room.clone(), world)
+        });
+        let comes = what.starts_with("comes back");
+        // The one who comes back had said something before they went.
+        let forgets = what.ends_with("is forgotten");
+        let spoke = forgets || matches!(what, "comes back, and a no" | "comes back, and a yes");
+        if spoke {
+            room.told.lock().unwrap().push(Own {
+                ago: Duration::from_secs(12),
+                theirs: true,
+                by: Sayer {
+                    face_n: Some(1),
+                    ..Sayer::default()
+                },
+                text: "Where is the cat?".into(),
+                cut: false,
+                as_is: false,
+                of: Vec::new(),
+                unheard: String::new(),
+            });
+        }
         let model = Arc::new(ByQuestion {
+            then,
+            forgets: forgets.then(|| room.clone()),
             is_for,
             harm: match what {
                 "a danger" => Some("yes"),
@@ -29050,7 +29164,6 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             },
             asked: Default::default(),
         });
-        let room = Arc::new(Room::default());
         let stage = Arc::new(Stage {
             says_end: Some(Went::Did),
             ..Stage::default()
@@ -29089,6 +29202,40 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             quiet.is_none(),
             "{what}: worded"
         );
+        if let Some(ask) = of("What to say: ask where it went") {
+            // Worded for the room as it is by then, not for the empty one it was asked about.
+            let empty = ask
+                .messages
+                .iter()
+                .any(|one| one.to_string().contains("You see no face now"));
+            assert!(!(comes && empty), "{what}: worded for an empty room");
+            let told: Vec<&str> = (ask.messages.iter())
+                .filter_map(|one| one["content"].as_str())
+                .collect();
+            let (told, line) = (told.join("\n"), "said: \"Where is the cat?\"");
+            assert_eq!(
+                told.contains(&format!("they {line}")),
+                spoke && !forgets,
+                "{what}: {told}"
+            );
+            assert_eq!(told.contains(line), spoke && !forgets, "{what}: {told}");
+        }
+        // Nor does any question asked from then on have a line that was forgotten.
+        let first = (asked.iter()).position(|ask| {
+            ask.messages[0]
+                .to_string()
+                .contains("Is there somebody here it is for?")
+        });
+        for ask in asked
+            .iter()
+            .skip(first.map_or(asked.len(), |first| first + 1))
+        {
+            let told = ask
+                .messages
+                .iter()
+                .any(|one| one.to_string().contains("Where is the cat?"));
+            assert!(!(forgets && told), "{what}: {:?}", ask.messages);
+        }
         assert_eq!(
             stage.said.lock().unwrap().is_empty(),
             quiet.is_some(),
@@ -29113,6 +29260,13 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         }
         if let Some(ask) = of("Is there somebody here it is for?") {
             let told = ask.messages[1]["content"].as_str().unwrap();
+            if spoke {
+                assert!(
+                    told.contains("someone said: \"Where is the cat?\""),
+                    "{told}"
+                );
+                continue;
+            }
             assert_eq!(
                 told,
                 "Who is with it:\nYou see no face now. The last one you saw was 1 min ago. Someone last spoke here 9 s ago.\n\
