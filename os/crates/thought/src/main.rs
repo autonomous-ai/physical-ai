@@ -9,8 +9,8 @@ use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, ActStatus, Actor, HearingLine, LookAt, LookFound,
-    MemoryPages, MindDecision, Missed, ReadAgain, RobotOutcome, SetupCharacter, SkillsChanged,
-    TaskSignIn, TasksRequest, ThoughtStep, Untaken, Went, WorldEvent, WorldEventKind, WorldState,
+    MemoryPages, MindDecision, Missed, ReadAgain, RobotOutcome, SkillsChanged, TaskSignIn,
+    TasksRequest, ThoughtStep, Untaken, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::face::Faces;
@@ -172,6 +172,11 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) -> Result<(), String> {
         Err(why) => eprintln!("pai-thought: step {id}: its moment not kept: {why}"),
     }
     handed
+}
+
+/// How a person would like the lamp to be, as the opening tells it.
+fn wished(me: Option<&pai_msgs::WorldMe>) -> Option<String> {
+    me?.character.as_ref()?.told()
 }
 
 /// `opening` with how a person would like the lamp to be ([`SetupCharacter::told`]) right after who it
@@ -1093,13 +1098,12 @@ fn run(args: Args) -> Result<(), String> {
         );
     }
     let stop = Arc::new(AtomicBool::new(false));
-    // Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
-    let _me = {
-        use pai_ipc::world_parts::{Me, Setting};
-        const BESIDE: &[Setting] = &[Setting::Character, Setting::Language];
+    // Who the lamp is: how a person would like it to be, from the app, and its owner's language (the world's part `me`, contract 0.593).
+    let me = {
+        use pai_ipc::world_parts::Me;
         let log = |line: &str| eprintln!("pai-thought: {line}");
-        Me::beside(&bus, "thought_me", SOURCE, BESIDE, log)
-            .map_err(|error| eprintln!("pai-thought: who it is, by the world: {error}"))
+        Me::beside(&bus, "thought_me", SOURCE, &[], log)
+            .map_err(|error| format!("who it is, by the world: {error}"))?
     };
     // Whom it knows and its last earlier day by the world's parts, held for one train against what memory itself says (`parts_beside.rs`).
     let world_parts =
@@ -1115,12 +1119,8 @@ fn run(args: Args) -> Result<(), String> {
     let library = pai_mind::library::Library::read(&bus, SOURCE);
     let mut acts_told = library.now();
     let mut acts_words = pai_mind::library::told(&acts_told);
-    // How a person would like the lamp to be, from the app: taken as they change it.
-    let mut wishes = bus
-        .subscribe_typed(SetupCharacter::TOPIC, SOURCE, SetupCharacter::TYPE)
-        .map_err(|error| format!("{}: {error}", SetupCharacter::TOPIC))?;
-    let kept = bus.latest(SetupCharacter::TOPIC).ok().flatten();
-    let mut character = kept.and_then(|kept| kept.parse::<SetupCharacter>().ok()?.told());
+    // None until the world has said it: the opening takes it then, as it takes what a person changes.
+    let mut character = wished(me.now().as_ref());
     let opening_alone = opening;
     let mut base_opening = with_acts(
         &with_skills(
@@ -1643,12 +1643,11 @@ fn run(args: Args) -> Result<(), String> {
                 acts_told = now;
                 acts_words = pai_mind::library::told(&acts_told);
             }
-            if let Some(wish) = take(&mut wishes).pop()
-                && let Ok(wish) = wish.parse::<SetupCharacter>()
-                && wish.told() != character
-            {
+            let me_now = me.now();
+            let wish = wished(me_now.as_ref());
+            if wish != character {
                 eprintln!("pai-thought: the opening takes how a person would like the lamp to be");
-                character = wish.told();
+                character = wish;
             }
             let with = with_acts(
                 &with_skills(
@@ -1952,10 +1951,7 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             if skills_told.pages.as_ref().is_some_and(|pages| !pages.is_empty()) {
-                let language = bus.latest(pai_msgs::SetupLanguage::TOPIC).ok().flatten()
-                    .filter(|m| !m.expired)
-                    .and_then(|m| m.parse::<pai_msgs::SetupLanguage>().ok())
-                    .filter(|m| m.check().is_ok()).and_then(|m| m.language);
+                let language = me_now.and_then(|me| me.language?.language);
                 let alone = match in_view.as_slice() {
                     [id] => Some(id.as_str()),
                     _ => None,
@@ -2704,10 +2700,11 @@ mod tests {
     /// How a person would like the lamp to be stands right after who it is, and is gone once cleared.
     #[test]
     fn a_wished_character_stands_after_who_the_lamp_is() {
-        let told = SetupCharacter {
+        use pai_msgs::SetupCharacter;
+        let wish = SetupCharacter {
             words: Some("calm, a bit cheeky".into()),
-        }
-        .told();
+        };
+        let told = wish.told();
         let with = with_character(DEFAULT_OPENING, told.as_deref());
         let after = with.strip_prefix(pai_mind::CHARACTER).unwrap();
         let rest = after.strip_prefix(told.as_deref().unwrap()).unwrap();
@@ -2720,6 +2717,11 @@ mod tests {
             DEFAULT_OPENING
         );
         assert_eq!(with_character(DEFAULT_OPENING, None), DEFAULT_OPENING);
+        // The world's part has it as the app set it; with nothing said or nothing set there is none.
+        let by_world = |me| wished(pai_msgs::WorldMe::of(&me).as_ref());
+        assert_eq!(by_world(serde_json::json!({"character": wish})), told);
+        assert_eq!(by_world(serde_json::json!({})), None);
+        assert_eq!(wished(None), None);
         assert_eq!(with_character("own", Some("told")), "told\nown");
     }
 
