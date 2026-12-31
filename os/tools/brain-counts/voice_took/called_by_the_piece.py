@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which calls has the piece with the lamp's name made all by itself? That's what ten's two mends (`ab3b2d99e7`, `5efeccb9fe`, #13270 8237129327) can add, wrongly or rightly, and nothing else is.
 
-    python3 -B -I called_by_the_piece.py [--from HH:MM] [--to HH:MM] [--played CASES.jsonl[.gz] ...] [--ids] [--would IDS] -- RUN...      no model, no word printed
+    python3 -B -I called_by_the_piece.py [--from HH:MM] [--to HH:MM] [--played CASES.jsonl[.gz] ...] [--ids] [--would JOURNAL] -- RUN...      no model, no word printed
     python3 -B -I called_by_the_piece.py --test
 
 By contract 0.547 a line with `sound.named` and no "lamp" in its own words is a call, and no model is asked. So these are told apart line by line, on the very day itself: no other day is needed beside it, and none would do. People's talk
@@ -10,8 +10,8 @@ brings some five wrong calls an hour by the judge alone, up and down from hour t
   taken back            the same, but settled as somebody else's in the end, or a later settled verdict says so
   named, name written   its own words have it: the piece changed nothing
 Topics: hearing/line, call/verdict. --played: lists that sounded in that time; their lines stand by themselves, as they're no people. --ids: the lines' ids, for whoever may read them on that Mac and says of each: meant for it, or not.
---would IDS: for the day in silence, on which nobody is told and so nothing stands on the bus. A file with the lines of which the ear's journal says that the piece "said the name", an id somewhere in each row (only the id is read). Then, in place of the
-three above, of those lines:
+--would JOURNAL: for the day in silence, on which nobody is told and so nothing stands on the bus. `pai-hear`'s journal, plain, gzip or xz, with its rows "the name's piece, silent: ID read, with the name, only by …, its line …" (`1b5baef0f7`). Rows without the
+name are passed over, and those whose line was "told already": there the piece would have come too late to change it. A table for each mend by itself, and one for both together. Any other file: a line's id in each row, and nothing else of it is read. Of those lines:
   would have called     "lamp" not among its words, and settled as somebody else's: it's these that would be new, right or wrong
   called all the same   settled as the lamp's without it
   name written          its own words have it
@@ -79,6 +79,27 @@ def ids_of(rows, lines):
     return found
 
 
+ROW = re.compile(r"the name's piece, silent: (\S+) (.*?), only by (.*?), .*\bits line (open|over, its words to come|told already)\b")
+
+
+def silent(rows):
+    """By the mend that alone would have read it: the lines whose piece had the name in time; and what else the journal tells of the trial. None where it isn't that journal."""
+    by, passed = {"the Hey's mend": set(), "the reader's mend": set(), "both mends": set()}, collections.Counter()
+    for row in rows:
+        found = ROW.search(row)
+        if not found:
+            continue
+        name, came, only, stands = found.groups()
+        passed["read for the trial"] += 1
+        if came != "read, with the name":
+            passed["without the name"] += 1
+        elif stands == "told already":
+            passed["with it, but too late"] += 1
+        else:
+            by[only].add(name)
+    return (by, passed) if passed else None
+
+
 def tell(lines, hours, ids=False, out=print, kinds=(ALONE, BACK, WRITTEN)):
     out(f"| {hours:.1f} hours | nobody's clip | with a clip of ours |\n|---|---:|---:|")
     for kind in kinds:
@@ -108,6 +129,11 @@ def test():
     said = []
     tell(got, 1.0, True, said.append, (NEW, ANYHOW, STANDS, GONE))
     assert f"| {NEW} | 1 | 0 |" in said and said[-1] == "  run-line-7", said
+    row = lambda name, came="read, with the name", only="the Hey's mend", stands="open": f"Jan 02 09:00:00 lamp pai-hear[7]: pai-hear: the name's piece, silent: {name} {came}, only by {only}, no talk, 1200 ms of speech before it, not over its voice, its line {stands}, 1.5 s read in 400 ms"
+    by, passed = silent([row("run-line-7"), row("run-line-8", "read, without the name"), row("run-line-9", "read, the lamp but no call"), row("run-line-5", stands="told already"), row("run-line-6", only="both mends", stands="over, its words to come"),
+                         row("run-line-4", only="the reader's mend"), "pai-hear: the name's piece: read, with the name, its line open, 1.5 s read in 400 ms"])
+    assert by == {"the Hey's mend": {"run-line-7"}, "the reader's mend": {"run-line-4"}, "both mends": {"run-line-6"}} and passed == {"read for the trial": 6, "without the name": 2, "with it, but too late": 1}, (by, passed)
+    assert silent(["run-line-7 said the name"]) is None
     print("ok")
 
 
@@ -131,9 +157,18 @@ def main():
         every += lines_of(rows, clips)
         all_ += rows
     if args.would:
-        with open(args.would) as file:
-            ids = ids_of(file, read(all_))
-        return tell(would(all_, ids, clips), hours, args.ids, kinds=(NEW, ANYHOW, STANDS, GONE))
+        with V.opened(args.would) as file:
+            journal = file.readlines()
+        kinds, trial = (NEW, ANYHOW, STANDS, GONE), silent(journal)
+        if trial is None:
+            return tell(would(all_, ids_of(journal, read(all_)), clips), hours, args.ids, kinds=kinds)
+        by, passed = trial
+        print(" · ".join(f"{name} {many}" for name, many in passed.items()))
+        hey, reader = by["the Hey's mend"], by["the reader's mend"]
+        for name, ids in (("the Hey's mend alone", hey), ("the reader's mend alone", reader), ("both", hey | reader | by["both mends"])):
+            print(f"\n**{name}**\n")
+            tell(would(all_, ids, clips), hours, args.ids, kinds=kinds)
+        return
     tell(every, hours, args.ids)
 
 
