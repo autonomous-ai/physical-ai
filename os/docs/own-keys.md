@@ -18,6 +18,7 @@ its own systemd credentials at startup.
 |---|---|
 | Speech recognition | [`pai-hear`](../deploy/product/pai-hear.service) takes the Deepgram key. |
 | Answer model | [`pai-mind`](../deploy/product/pai-mind.service) takes the model credentials. The cloud forwarder also refreshes its credentials. |
+| Thinking and learning | [`pai-thought`](../deploy/product/pai-thought.service) and [`pai-learn`](../deploy/product/pai-learn.service) take no key of a person's: they ask the lamp's own model. So does `pai-mind` for whom a line was said to. |
 | Spoken voice | [`pai-speak`](../deploy/product/pai-speak.service) takes the `own` folder. |
 
 The [keys helper](../crates/setup/src/keys.rs) calls its speech restart
@@ -94,10 +95,16 @@ followed, and the only request setup or the helper makes with the key:
 | Anthropic (#8420) | `GET https://api.anthropic.com/v1/models/<model>` | `x-api-key: <key>` and `anthropic-version: 2023-06-01`, no bearer |
 
 - **2xx:** kept. The answer names where the person's data goes now:
-  "that key works: your conversations now go to api.deepseek.com with your
-  key: your words, what the lamp remembers that's sent with them, and what
-  it sees when asked to look", or for Deepgram, "that key works: your speech
-  now goes to Deepgram under your account and its retention terms".
+  "that key works: the lamp's answers now come from api.deepseek.com with
+  your key: it gets your words, what the lamp remembers that's sent with
+  them, and what it sees when asked to look. What the lamp thinks and learns
+  by itself goes to its own model, without your key: what it hears, and
+  pictures of what's in front of it", or for Deepgram, "that key works: your
+  speech now goes to Deepgram under your account and its retention terms".
+  `keys.get` says the same of each key that is kept, in `goes_where` (31
+  December 2026, #13330): whoever gave theirs to an older build was told that
+  their conversations go there, and since Brain v3 the lamp also thinks by
+  itself. The app has to show it.
 - **401 or 403:** "that key was refused". Not kept, and a key kept before
   stays as it was.
 - **Anything else, a redirect, a timeout or no network:** "the lamp couldn't
@@ -236,7 +243,7 @@ for a 401 or 403, and "your own model couldn't answer, using the lamp's own"
 for anything else, until the person's own model answers again. That covers
 the spoken chat; the search and
 the observation pass don't fall back yet. **The person's answer is then out
-of date:** they were told "your conversations now go to <host>", while each
+of date:** they were told "the lamp's answers now come from <host>", while each
 refused request goes through Autonomous's relay again. Only `pai-health`'s
 `voice-keys` warning says so; the app could show it beside the keys screen
 (the reviewer's P3 5 on #2167).

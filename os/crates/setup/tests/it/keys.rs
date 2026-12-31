@@ -59,7 +59,7 @@ fn a_key_absent_present_and_removed() {
     let none = json!({"deepseek": null, "deepgram": null, "elevenlabs": null, "openai_compatible": null, "openrouter": null, "gemini": null, "anthropic": null, "gemini_voice": null, "gradium": null, "heygen": null});
     assert_eq!(
         reply,
-        json!({"done": {"deepseek": "lamp", "deepgram": "lamp", "elevenlabs": "lamp", "openai_compatible": "lamp", "openrouter": "lamp", "gemini": "lamp", "anthropic": "lamp", "gemini_voice": "lamp", "gradium": "lamp", "heygen": "lamp", "since": none, "deepseek_host": null, "voice_id": {"elevenlabs": null, "gemini_voice": null, "gradium": null, "heygen": null}, "openai_compatible_host": null, "model": none, "checked": none, "in_use": {"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null}, "offers": reply["done"]["offers"], "phonon": null}})
+        json!({"done": {"deepseek": "lamp", "deepgram": "lamp", "elevenlabs": "lamp", "openai_compatible": "lamp", "openrouter": "lamp", "gemini": "lamp", "anthropic": "lamp", "gemini_voice": "lamp", "gradium": "lamp", "heygen": "lamp", "since": none, "goes_where": none, "deepseek_host": null, "voice_id": {"elevenlabs": null, "gemini_voice": null, "gradium": null, "heygen": null}, "openai_compatible_host": null, "model": none, "checked": none, "in_use": {"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null}, "offers": reply["done"]["offers"], "phonon": null}})
     );
     for service in ["deepseek", "deepgram"] {
         let (reply, done) = keys::answer(&set(service, ""), &store, &mut works, true);
@@ -69,7 +69,7 @@ fn a_key_absent_present_and_removed() {
             answer,
             match service {
                 "deepseek" =>
-                    "that key works: your conversations now go to api.deepseek.com with your key: your words, what the lamp remembers that's sent with them, and what it sees when asked to look",
+                    "that key works: the lamp's answers now come from api.deepseek.com with your key: it gets your words, what the lamp remembers that's sent with them, and what it sees when asked to look. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it",
                 _ =>
                     "that key works: your speech now goes to Deepgram under your account and its retention terms",
             }
@@ -130,6 +130,56 @@ fn a_key_absent_present_and_removed() {
     // Removing one that is not there is done all the same.
     let (reply, _) = keys::answer(r#"{"remove":"deepseek"}"#, &store, &mut works, true);
     assert!(reply.get("done").is_some(), "{reply}");
+}
+
+/// Somebody gave their model's key to a build that only answered; since then the lamp thinks and learns by itself too, and that doesn't go by their key. What is told
+/// of a key that is kept says so, also of one an older build kept, and it is so by the units: neither of the two is handed a person's key.
+#[test]
+fn whoever_gave_a_key_long_ago_can_be_told_what_goes_where_today() {
+    for (service, address, goes) in [
+        ("deepseek", None, "api.deepseek.com"),
+        ("deepseek", Some("https://ds.example/v1\n"), "ds.example"),
+        (
+            "openai_compatible",
+            Some("https://home.example/v1\n"),
+            "home.example",
+        ),
+        ("openrouter", None, "openrouter.ai"),
+        ("gemini", None, "generativelanguage.googleapis.com"),
+        ("anthropic", None, "api.anthropic.com"),
+        ("deepgram", None, "Deepgram"),
+        ("elevenlabs", None, "ElevenLabs"),
+    ] {
+        let store = Store(folder("long-ago"));
+        fs::create_dir_all(&store.0).unwrap();
+        fs::write(store.0.join(format!("{service}.key")), PLANTED).unwrap();
+        if let Some(address) = address {
+            fs::write(store.0.join(format!("{service}.url")), address).unwrap();
+        }
+        let mut works = Told(Verdict::Works, vec![]);
+        let (reply, done) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+        never_said(&reply, &done);
+        for one in Service::ALL {
+            let told = &reply["done"]["goes_where"][one.id()];
+            if one.id() != service {
+                assert_eq!(told, &Value::Null, "{service}: {}", one.id());
+                continue;
+            }
+            let told = told.as_str().unwrap();
+            assert!(told.contains(goes), "{told}");
+            let by_itself = "thinks and learns by itself goes to its own model, without your key";
+            assert_eq!(
+                told.contains(by_itself),
+                Service::MODELS.contains(&one),
+                "{told}"
+            );
+        }
+    }
+    let product = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+    for unit in ["pai-thought.service", "pai-learn.service"] {
+        let unit = fs::read_to_string(product.join(unit)).unwrap();
+        assert!(!unit.contains(keys::FOLDER));
+    }
 }
 
 #[test]
@@ -1486,7 +1536,7 @@ fn an_openai_compatible_model_is_kept_with_its_endpoint_and_model() {
     let answer = reply["done"]["answer"].as_str().unwrap();
     assert!(
         answer.starts_with(
-            "that key works: your conversations now go to api.compatible.invalid with your key"
+            "that key works: the lamp's answers now come from api.compatible.invalid with your key"
         ),
         "{answer}"
     );
@@ -1668,7 +1718,7 @@ fn an_openrouter_model_is_kept_with_its_model_at_openrouters_own_endpoint() {
     let answer = reply["done"]["answer"].as_str().unwrap();
     assert!(
         answer.starts_with(
-            "that key works: your conversations now go to openrouter.ai with your key"
+            "that key works: the lamp's answers now come from openrouter.ai with your key"
         ),
         "{answer}"
     );
@@ -1800,7 +1850,7 @@ fn a_gemini_model_is_kept_with_its_model_at_geminis_own_endpoint() {
     let answer = reply["done"]["answer"].as_str().unwrap();
     assert!(
         answer.starts_with(
-            "that key works: your conversations now go to generativelanguage.googleapis.com with your key"
+            "that key works: the lamp's answers now come from generativelanguage.googleapis.com with your key"
         ),
         "{answer}"
     );
@@ -1914,7 +1964,7 @@ fn an_anthropic_model_is_kept_with_its_model_at_anthropics_own_endpoint() {
     let answer = reply["done"]["answer"].as_str().unwrap();
     assert!(
         answer.starts_with(
-            "that key works: your conversations now go to api.anthropic.com with your key"
+            "that key works: the lamp's answers now come from api.anthropic.com with your key"
         ),
         "{answer}"
     );
@@ -2022,7 +2072,7 @@ fn the_agent_uses_an_own_model_key_only_once_it_made_a_tool_call() {
     assert_eq!(reply["done"]["code"], "works_no_tools");
     let answer = reply["done"]["answer"].as_str().unwrap();
     assert!(
-        answer.starts_with("that key works for the lamp's voice: your conversations now go to"),
+        answer.starts_with("that key works for the lamp's voice: the lamp's answers now come from"),
         "{answer}"
     );
     assert!(
