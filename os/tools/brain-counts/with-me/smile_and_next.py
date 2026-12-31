@@ -105,7 +105,7 @@ def look_rounds(told):
             continue
         if one.get("status") == "started":
             begun.setdefault(one.get("id"), at)
-        elif one.get("id") in begun and one.get("status") not in ("waiting", "started"):
+        elif one.get("id") in begun and one.get("status") not in ("waits", "started"):
             out.append((begun.pop(one["id"]), at))
     return out + [(at, at + 15_000) for at in begun.values()]
 
@@ -144,7 +144,7 @@ def test():
         times = [0, *(at * 1_000 for n, at in enumerate(range(11, last, 10)) if n not in {17 - k for k in asks})]
         assert turns(spells, times)[:2] == right, (last, asks, turns(spells, times))
     assert waited([0, 500, 100_000, 200_000, 300_000], [800, 112_000, 201_000], [(99_000, 111_000)]) == [(800, False), (12_000, True), (1_000, False), (None, False)]
-    assert look_rounds([(0, {"id": "a-1", "what": "scanning", "status": "waiting"}), (1, {"id": "a-1", "what": "scanning", "status": "started"}), (2, {"id": "a-2", "what": "nod", "status": "started"}), (9, {"id": "a-1", "what": "scanning", "status": "did"})]) == [(1, 9)]
+    assert look_rounds([(0, {"id": "a-1", "what": "scanning", "status": "waits"}), (1, {"id": "a-1", "what": "scanning", "status": "started"}), (2, {"id": "a-2", "what": "nod", "status": "started"}), (9, {"id": "a-1", "what": "scanning", "status": "did"})]) == [(1, 9)]
     base = 1_800_000_000_000
     with tempfile.TemporaryDirectory() as folder:
         rows = [{"by": "stream", "id": "run-1-face", "what": "asked", "at_ms": base, "facts": {"round": 1, "cause": "face"}}, {"by": "stream", "id": "run-2", "what": "asked", "at_ms": base + 3_000, "facts": {"round": 1, "cause": "change"}},
