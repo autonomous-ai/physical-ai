@@ -1584,7 +1584,7 @@ impl Fit {
 
     /// Whether the world itself says when what it was picked for is over: by a fact that tells of its kind, or by the numbers of its file.
     fn is_told_by_the_world(&self) -> bool {
-        let tells = |step: &String| self.skill.seen.iter().any(|(kind, _)| kind == step);
+        let tells = |step: &String| self.skill.tells_of(step);
         !self.skill.starts.is_empty() || self.step.as_ref().is_some_and(tells)
     }
 
@@ -2367,6 +2367,8 @@ pub struct Stream {
     skills_wait: Vec<SkillForRoom>,
     /// See [`Self::goes_on_wishing`].
     wished_before: Vec<pai_msgs::MindWish>,
+    /// The kinds it has told them of that are so still: said once, it is said until it clears ([`Self::clears`]).
+    said_of: Vec<pai_msgs::MindSaid>,
     /// The last of them that has begun, and when somebody had last spoken by then: another one waits until somebody has spoken since.
     began_in: Option<(String, Option<u64>)>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
@@ -2941,6 +2943,7 @@ impl Stream {
             skills_out: std::collections::VecDeque::new(),
             skills_wait: Vec::new(),
             wished_before: Vec::new(),
+            said_of: Vec::new(),
             began_in: None,
             not_in_us: 0,
             no_room_since: None,
@@ -3366,6 +3369,7 @@ impl Stream {
         self.skills_out.clear();
         self.skills_wait.clear();
         self.wished_before.clear();
+        self.said_of.clear();
         self.began_in = None;
         self.offered.clear();
         for past in &mut self.past {
@@ -3448,6 +3452,40 @@ impl Stream {
         self
     }
 
+    /// What the thinking before this one had told them of (`mind/state`'s `said`).
+    pub fn has_said(mut self, said: Vec<pai_msgs::MindSaid>) -> Self {
+        self.said_of = said;
+        self
+    }
+
+    /// They have been told of what `fit` was picked for, by its own sentence or by the talk. Kept only where a fact tells of its kind: of anything else nobody
+    /// could say when it is over.
+    fn is_told(&mut self, fit: &Fit, now_us: u64) {
+        let Some(kind) = fit.step.as_ref().filter(|kind| fit.skill.tells_of(kind)) else {
+            return;
+        };
+        (self.said_of).retain(|said| said.skill != fit.skill.name || said.kind != *kind);
+        self.said_of.push(pai_msgs::MindSaid {
+            skill: fit.skill.name.clone(),
+            kind: kind.clone(),
+            at_us: now_us,
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn offers_now(&self, view: &View, now_us: u64) -> Vec<crate::fits::Skill> {
+        self.offered(view, now_us, &OwnRuns::default())
+    }
+
+    /// Lets go of what has cleared since it was said: the next time it is so it is new. While no reading says anything of it, it goes on.
+    pub(crate) fn clears(&mut self, view: &View) {
+        let skills = &self.skills.0;
+        self.said_of.retain(|said| {
+            let skill = skills.iter().find(|skill| skill.name == said.skill);
+            skill.is_none_or(|skill| skill.goes_on(&said.kind, said.at_us, &view.world))
+        });
+    }
+
     /// Those of the thinking before this one that the world says are so still: else it had the dust on its mind a second time. What was told in words alone was
     /// of that moment, and is over with it.
     fn finds_its_wishes(&mut self, view: &View, now_us: u64) {
@@ -3494,6 +3532,7 @@ impl Stream {
         let Some(fit) = waits.or(out) else {
             return;
         };
+        self.is_told(&fit, now_us);
         let told = Did {
             at_us: now_us,
             ask: fit.ask(),
@@ -3529,6 +3568,7 @@ impl Stream {
             told: self.list.told(),
             near: None,
             waits: self.wishes(),
+            said: self.said_of.clone(),
         }
     }
 
@@ -4331,6 +4371,7 @@ impl Stream {
     /// numbers ([`Fit::is_told_by_the_world`]): the air is as stale for whoever comes next, and with somebody gone nobody has sat for an hour. It was let go as they
     /// went and picked anew a minute later: 60 times of 114 on 31 December (#13392). One told in words alone nothing says that of, so it is over as they go, and with any word to the lamp or of the lamp's (Quiet 2).
     fn skill_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
+        self.clears(view);
         self.finds_its_wishes(view, now_us);
         let quiet = self.saying.is_empty()
             && Self::is_answered(view)
@@ -6236,6 +6277,23 @@ impl Stream {
                 !(self.skills_wait.iter()).any(|kept| kept.fit.skill.name == skill.name)
             })
             .filter_map(|skill| skill.as_it_is(&view.world))
+            // Said once, it is said until it clears.
+            .filter_map(|mut skill| {
+                let had = !skill.steps.is_empty();
+                let said = |kind: &String| {
+                    let its =
+                        |said: &pai_msgs::MindSaid| said.skill == skill.name && said.kind == *kind;
+                    self.said_of.iter().any(its)
+                };
+                let steps: Vec<String> = skill
+                    .steps
+                    .iter()
+                    .filter(|kind| !said(kind))
+                    .cloned()
+                    .collect();
+                skill.steps = steps;
+                (!had || !skill.steps.is_empty()).then_some(skill)
+            })
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
                 if own.contains_key(&skill.name) {
@@ -7194,7 +7252,13 @@ impl Stream {
             let kept = no_room
                 && (self.skill_found_no_room(&did.ask, view, now_us)
                     || self.found_no_room(&did.ask, view, now_us));
-            self.skills_out.retain(|(fit, ..)| fit.ask() != did.ask);
+            if let Some(at) = (self.skills_out.iter()).position(|(fit, ..)| fit.ask() == did.ask)
+                && let Some((fit, ..)) = self.skills_out.remove(at)
+                // Cut short, as with "not now", they have heard what it was about (Quiet 2 on #13392).
+                && ["did", "cut"].iter().any(|how| did.went.starts_with(how))
+            {
+                self.is_told(&fit, now_us);
+            }
             let gave_way =
                 fresh.gave_way.contains(&did.ask) && self.gave_way(&did.ask, heard, view);
             if kept || gave_way {

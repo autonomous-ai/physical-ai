@@ -1258,6 +1258,7 @@ fn run(args: Args) -> Result<(), String> {
             .fetching_larger()
             .only_for_what_it_waits_for()
             .goes_on_from(told_before)
+            .has_said(before.as_ref().map(|before| before.said.clone()).unwrap_or_default())
             .goes_on_wishing(before.map(|before| before.waits).unwrap_or_default());
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
