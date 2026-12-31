@@ -1572,8 +1572,6 @@ async fn what_has_just_happened_has_its_actions_first() {
         begins: true,
         ..Fresh::default()
     };
-    let mut place = Fresh::default();
-    place.meets(60_000_000, pose(0.8));
     let first = "Something has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\"";
     let at = |minute: u16| View {
         clock: Some((15 * 60 + minute, 2)),
@@ -1581,7 +1579,6 @@ async fn what_has_just_happened_has_its_actions_first() {
     };
     for (what, at_s, long_s, view, fresh, says) in [
         ("a bang", 20, 10, at(0), bang, true),
-        ("a place", 60, 10, at(0), place, false),
         ("the hour", 120, 30, at(2), Fresh::default(), false),
         ("its own time", 400, 60, at(6), Fresh::default(), false),
     ] {
@@ -1615,70 +1612,44 @@ fn pose(base_yaw: f64) -> Option<pai_msgs::head_settle::Pose> {
     })
 }
 
-/// Its small look has nothing to hold its picture against: all of that place is new to it, so it thinks as the look is asked, and is told why. Not where a thought was shown the place just then.
-/// What the look then saw is told with the next where no thought was shown it.
-#[tokio::test]
-async fn a_place_it_has_no_picture_of_begins_a_thought() {
-    let (model, mut stream) = waits("laughter; again in 60").await;
-    let meets = |at_s: u64, yaw: f64| {
-        let mut fresh = Fresh::default();
-        fresh.meets(at_s * 1_000_000, pose(yaw));
-        fresh
-    };
-    let met = |at_s: u64, of: Option<pai_msgs::head_settle::Pose>| {
-        let mut fresh = Fresh::default();
-        fresh.met(at_s * 1_000_000, of, "A shelf, and a man with a red box.");
-        fresh
-    };
-    // The pictures of these have no pose, so no thought was shown a place at one.
-    for (what, at_s, fresh, thoughts) in [
-        ("a place", 60, meets(60, 0.8), 1),
-        ("what was there", 80, met(60, pose(0.8)), 0),
-        (
-            "the same, as somebody else sits there",
-            100,
-            meets(100, 0.8),
-            1,
-        ),
-    ] {
-        let began = thoughts_in(&mut stream, &model, (at_s, 10), &plain(), false, fresh).await;
-        assert_eq!(began, thoughts, "{what}");
+/// Something happens in the room, which begins a thought.
+fn a_bang() -> Fresh {
+    Fresh {
+        events: vec!["sudden_sound".into()],
+        begins: true,
+        ..Fresh::default()
     }
-    assert_eq!(stream.take_news().get("a place"), Some(&2));
+}
+
+const A_NEW_PLACE: &str =
+    "for the first time since somebody else was here: you can't say what is new in it";
+
+/// Its small look has nothing to hold its picture against: all of that place is new to it. That begins no thought. The next is told what the look saw there, once; and is it shown the place itself, that it can't say what is new in it.
+#[tokio::test]
+async fn a_place_it_has_no_picture_of_is_told_with_the_next() {
+    let (model, mut stream) = waits("laughter; again in 600").await;
+    let mut there = Fresh::default();
+    there.meets(60_000_000, pose(0.8));
+    there.met(60_000_000, pose(0.8), "A shelf, and a man with a red box.");
+    // The pictures of these have no pose, so no thought was shown that place.
+    let began = thoughts_in(&mut stream, &model, (60, 30), &plain(), false, there).await;
+    assert_eq!(began, 0, "{:?}", stream.take_news());
+    for (at_s, times) in [(100, 1), (120, 0)] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 5), &plain(), false, a_bang()).await;
+        let told = model.asked().pop().unwrap().words;
+        let saw = "and saw: \"A shelf, and a man with a red box.\"";
+        assert_eq!((began, told.matches(saw).count()), (1, times), "{told}");
+        assert!(!told.contains(A_NEW_PLACE), "the head is elsewhere: {told}");
+    }
+    let mut here = a_bang();
+    here.meets(180_000_000, None);
+    let began = thoughts_in(&mut stream, &model, (180, 5), &plain(), false, here).await;
     let told = model.asked().pop().unwrap().words;
-    let says = "for the first time since somebody else was here: you can't say what is new in it";
-    assert!(!told.contains(says), "the head is elsewhere by now: {told}");
-    assert!(
-        told.contains("and saw: \"A shelf, and a man with a red box.\""),
-        "{told}"
-    );
-    let mut fresh = Fresh::default();
-    fresh.met(105_000_000, None, "A desk with a cup.");
-    fresh.meets(105_000_000, None);
-    let began = thoughts_in(&mut stream, &model, (110, 10), &plain(), false, fresh).await;
-    assert_eq!(began, 0, "a thought was shown that one");
-    // The cup may have been put down since that thought: the next is told of it.
-    let began = thoughts_in(
-        &mut stream,
-        &model,
-        (140, 10),
-        &plain(),
-        false,
-        meets(140, 1.6),
-    )
-    .await;
-    assert_eq!(began, 1);
-    let told = model.asked().pop().unwrap().words;
-    assert!(told.contains("and saw: \"A desk with a cup.\""), "{told}");
-    let mut fresh = Fresh::default();
-    fresh.meets(180_000_000, None);
-    let began = thoughts_in(&mut stream, &model, (180, 10), &plain(), false, fresh).await;
-    let told = model.asked().pop().unwrap().words;
-    assert!(began == 1 && told.contains(says), "{told}");
+    assert!(began == 1 && told.contains(A_NEW_PLACE), "{told}");
 }
 
 /// Alone it looks to its left: one thought for that, though the place is new to its small look too. Whatever that thought looks at in its turn is told with the next, or it would turn from one
-/// new place to the other without an end. As soon as something else has happened a new place is news again.
+/// new place to the other without an end.
 #[tokio::test]
 async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
     let looks = RECORD.split("actions:").next().unwrap().to_owned()
@@ -1726,16 +1697,11 @@ async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
     // The head is turned later on, by somebody or to follow them.
     assert_eq!(
         thoughts_in(&mut stream, &model, (60, 5), &plain(), false, meets(60)).await,
-        1
+        0
     );
-    // That one's look never tells its end.
-    let began = thoughts_in(&mut stream, &model, (66, 2), &plain(), false, meets(66)).await;
-    assert_eq!(began, 0);
-    let began = thoughts_in(&mut stream, &model, (90, 2), &plain(), false, meets(90)).await;
-    assert_eq!(began, 1);
 }
 
-/// Somebody comes to a new place, a thought begins by it, and before that is whole they speak to the lamp and its head turns to them: that thought was told to nobody. What its small look
+/// Something bangs as its head comes to a new place, a thought begins, and before that is whole they speak to the lamp and its head turns to them: that thought was told to nobody. What its small look
 /// had seen there is told with a later one, once. A thought that came whole has seen it, and nothing more is told. Nor is it where the camera's slide was what ended the thought.
 #[tokio::test]
 async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
@@ -1757,7 +1723,7 @@ async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
             Fresh::default(),
         )
         .await;
-        let mut meets = Fresh::default();
+        let mut meets = a_bang();
         meets.meets(30_000_000, None);
         assert_eq!(
             thoughts_in(&mut stream, &model, (30, 2), &plain(), false, meets).await,
@@ -1807,13 +1773,13 @@ async fn what_only_a_cut_thought_was_shown_of_a_place_is_told() {
     }
 }
 
-/// The slide is shut while a new place waits for its thought: with nothing to see there it waits no longer.
+/// The slide is shut while a new place waits for the next thought: with nothing to see there it waits no longer.
 #[tokio::test]
 async fn a_shut_slide_takes_a_waiting_place_along() {
     for shuts in [false, true] {
         let (model, mut stream) = waits("laughter; again in 60").await;
         let mut fresh = Fresh::default();
-        fresh.meets(60_000_000, pose(1.6));
+        fresh.meets(60_000_000, None);
         let closed = View {
             closed: true,
             ..plain()
@@ -1822,13 +1788,13 @@ async fn a_shut_slide_takes_a_waiting_place_along() {
         if shuts {
             stream.eyes_closed();
         }
-        let quiet = Fresh::default();
-        let began = thoughts_in(&mut stream, &model, (70, 5), &plain(), false, quiet).await;
-        assert_eq!(began, usize::from(!shuts), "{:?}", stream.take_news());
+        let began = thoughts_in(&mut stream, &model, (70, 5), &plain(), false, a_bang()).await;
+        let told = model.asked().pop().unwrap().words;
+        assert_eq!((began, told.contains(A_NEW_PLACE)), (1, !shuts), "{told}");
     }
 }
 
-/// They speak in a talk with it as a new place comes into its sight: the thought about their words goes by what it saw before and is shown no picture, so the place still has its own.
+/// They speak in a talk with it as a new place comes into its sight: the thought about their words goes by what it saw before and is shown no picture, so the place is told with the one after it.
 #[tokio::test]
 async fn a_thought_without_a_picture_leaves_a_new_place_to_the_next() {
     let mut turns = vec![waiting("nothing; again in 60")];
@@ -1851,6 +1817,8 @@ async fn a_thought_without_a_picture_leaves_a_new_place_to_the_next() {
         called: line.called,
         named: line.named,
         frames: vec![a_desk(30_000_000, 1, false)],
+        events: vec!["sudden_sound".into()],
+        begins: true,
         ..heard_words("l-1", "how are you?")
     };
     said.meets(30_000_000, None);
@@ -1859,15 +1827,13 @@ async fn a_thought_without_a_picture_leaves_a_new_place_to_the_next() {
     assert!(asked[1].words.contains("how are you?"));
     let shown = format!("{:?}", asked[1].messages).contains("image_url");
     assert!(!shown, "it goes by what it saw");
-    let news = stream.take_news();
-    assert_eq!(began, 2, "{news:?}");
-    assert!(news.contains_key("a place"), "{news:?}");
-    // That one has had its turn, picture or none.
-    let quiet = Fresh::default();
-    assert_eq!(
-        thoughts_in(&mut stream, &model, (40, 15), &talks, false, quiet).await,
-        0
-    );
+    assert!(!asked[1].words.contains(A_NEW_PLACE));
+    assert_eq!(began, 1, "{:?}", stream.take_news());
+    for (at_s, told_so) in [(40, true), (60, false)] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 5), &plain(), false, a_bang()).await;
+        let told = model.asked().pop().unwrap().words;
+        assert_eq!((began, told.contains(A_NEW_PLACE)), (1, told_so), "{told}");
+    }
 }
 
 /// It waits for another person. One comes in and looks at the lamp: that begins a thought before the event says that they have come. It is told that this is who it had waited for, and
@@ -1978,56 +1944,214 @@ async fn whom_the_eyes_find_again_after_a_new_start_have_not_joined() {
     );
 }
 
-/// A night in an empty office: every ten minutes a look finds a mouse that has moved, and nobody was there. None begins a thought. The first of the morning is told the newest of them and
-/// how many more there were, and what was said in the evening stands there still.
+/// Nobody is at the lamp: what no sense bears out as well as all else that its looks find is gathered, and told whole. As soon as as much waits as one thought is told, one takes it in, so that nothing is ever let go;
+/// and what was said in the evening is there still.
 #[tokio::test]
-async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening() {
+async fn a_night_of_finds_is_gathered_and_every_one_is_told() {
     let (model, mut stream) = waits("another person; again in 600").await;
     let evening = heard_words("l-1", "my exam is at nine tomorrow");
     thoughts_in(&mut stream, &model, (16, 2), &plain(), false, evening).await;
-    let empty = View {
-        nobody_here: true,
-        ..desk(json!({"here": {"someone": false}, "people": []}))
-    };
     let before = model.asked().len();
-    for n in 0..150_u64 {
-        let mut fresh = Fresh::default();
-        fresh.saw(&crate::describe::New {
-            what: format!("moved, the grey mouse, now at the far edge of the desk, beside the lamp's own foot ({n})"),
-            thing: true,
-            who: false,
-            anybody: false,
-            others: false,
-            twice: false,
-            at_us: (100 + 200 * n) * 1_000_000,
-            within_us: 200_000_000,
-            forgot_us: 0,
-        });
-        thoughts_in(
-            &mut stream,
-            &model,
-            (100 + 200 * n, 1),
-            &empty,
-            false,
-            fresh,
-        )
-        .await;
+    for n in 0..30_u64 {
+        let fresh = finds(&format!("moved, the grey mouse ({n})"), 100 + 200 * n);
+        let at = (100 + 200 * n, 2);
+        thoughts_in(&mut stream, &model, at, &empty(), false, fresh).await;
     }
-    assert_eq!(model.asked().len(), before);
+    assert_eq!(model.asked().len() - before, 2, "one for each twelve");
     let comes = Fresh {
         events: vec!["arrived (t-1)".into()],
         begins: true,
         ..Fresh::default()
     };
-    thoughts_in(&mut stream, &model, (31_000, 5), &plain(), false, comes).await;
-    let told = json!(model.asked().pop().unwrap().messages).to_string();
-    let finds = told.matches("grey mouse").count();
-    assert_eq!(finds, crate::stream::MOST_PER_MOMENT, "{told}");
+    let at = (6_200, 5);
+    let began = thoughts_in(&mut stream, &model, at, &plain(), false, comes).await;
+    assert_eq!(began, 1);
+    let asked = &model.asked()[before..];
+    let words: Vec<_> = asked.iter().map(|ask| ask.words.as_str()).collect();
+    for n in 0..30 {
+        let told = words
+            .iter()
+            .filter(|told| told.contains(&format!("mouse ({n})")));
+        assert_eq!(told.count(), 1, "{n}");
+    }
+    assert!(words.iter().all(|told| !told.contains("not kept")));
     assert!(
-        told.contains("(149)") && told.contains("(138 more since the last moment, not kept)"),
+        json!(asked[0].messages)
+            .to_string()
+            .contains("my exam is at nine")
+    );
+}
+
+/// The desk, and nobody at it or in view.
+fn empty() -> View {
+    View {
+        nobody_here: true,
+        people: 0,
+        ..desk(json!({"here": {"someone": false}, "people": []}))
+    }
+}
+
+/// A look at `at_s` finds a thing, as a sense bears out.
+fn finds(what: &str, at_s: u64) -> Fresh {
+    a_look(what, at_s, false)
+}
+
+/// It finds that somebody has come, and another picture shows them too.
+fn comes(what: &str, at_s: u64) -> Fresh {
+    a_look(what, at_s, true)
+}
+
+fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
+    let mut fresh = Fresh::default();
+    fresh.saw(&crate::describe::New {
+        what: what.into(),
+        thing: !who,
+        who,
+        anybody: true,
+        others: false,
+        twice: who,
+        at_us: at_s * 1_000_000,
+        within_us: 20_000_000,
+    });
+    fresh
+}
+
+/// Nobody waits for what it makes of a thing that has moved or a new place: they are gathered, whoever is there. With nobody there so are a bang and its own act that was cut, and whoever comes has a lamp that knows all of
+/// it. What somebody waits for, or did, begins one as ever; so does somebody whom only a look has seen.
+#[tokio::test]
+async fn alone_it_gathers_what_happens_for_the_next_thought() {
+    let bang = || Fresh {
+        events: vec!["sudden_sound".into()],
+        begins: true,
+        begun_by: vec!["sudden_sound".into()],
+        // As `main` says of whatever happens in an empty room.
+        stirred: true,
+        ..Fresh::default()
+    };
+    let place = || {
+        let mut fresh = Fresh::default();
+        fresh.meets(60_000_000, pose(0.8));
+        fresh
+    };
+    let left = || Fresh {
+        events: vec!["left".into()],
+        begins: true,
+        begun_by: vec!["left".into()],
+        ..Fresh::default()
+    };
+    let across = View {
+        people: 1,
+        ..empty()
+    };
+    for (what, view, fresh, begins) in [
+        ("a find", empty(), finds("new, a red cup", 60), 0),
+        ("a place", empty(), place(), 0),
+        ("a bang", empty(), bang(), 0),
+        ("its act cut", empty(), an_end("run-1-0", "cut, a hand"), 0),
+        ("everybody left", empty(), left(), 1),
+        (
+            "somebody, by a look alone",
+            empty(),
+            comes("somebody has come: an arm", 60),
+            1,
+        ),
+        (
+            "a find, somebody across",
+            across.clone(),
+            finds("new, a red cup", 60),
+            0,
+        ),
+        ("a bang, somebody across", across, bang(), 1),
+        (
+            "a find, somebody there",
+            plain(),
+            finds("new, a red cup", 60),
+            0,
+        ),
+        ("a place, somebody there", plain(), place(), 0),
+        (
+            "they come, by a look",
+            plain(),
+            comes("somebody has come: a man", 60),
+            1,
+        ),
+    ] {
+        let (model, mut stream) = waits("another person; again in 600").await;
+        let began = thoughts_in(&mut stream, &model, (60, 5), &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+    let (model, mut stream) = waits("another person; again in 600").await;
+    for (at_s, fresh) in [
+        (60, finds("new, a red cup", 60)),
+        (70, bang()),
+        (80, place()),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 5), &empty(), false, fresh).await;
+        assert_eq!(began, 0);
+    }
+    let comes = Fresh {
+        events: vec!["arrived (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let began = thoughts_in(&mut stream, &model, (90, 5), &plain(), false, comes).await;
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        began == 1 && told.contains("a red cup") && told.contains("sudden_sound"),
         "{told}"
     );
-    assert!(told.contains("my exam is at nine"), "{told}");
+    assert_eq!(stream.take_news().get("event"), Some(&1));
+}
+
+/// What others say to each other while nobody is at the lamp, and what happens in the room: as much as one thought is told whole begins one, and none of it is let go.
+#[tokio::test]
+async fn alone_it_takes_in_what_has_gathered_before_any_of_it_is_let_go() {
+    let long = "they go on about the holidays and who takes the dog ".repeat(5);
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let before = model.asked().len();
+    for n in 0..60_u64 {
+        let line = heard_words(&format!("l-{n}"), &format!("({n}) {long}"));
+        thoughts_in(&mut stream, &model, (60 + 10 * n, 2), &empty(), false, line).await;
+    }
+    for n in 0..30_u64 {
+        let event = Fresh {
+            own: vec![format!("the light changed ({n})")],
+            ..Fresh::default()
+        };
+        thoughts_in(
+            &mut stream,
+            &model,
+            (700 + 10 * n, 2),
+            &empty(),
+            false,
+            event,
+        )
+        .await;
+    }
+    thoughts_in(
+        &mut stream,
+        &model,
+        (1_100, 3),
+        &plain(),
+        false,
+        Fresh {
+            events: vec!["arrived (t-1)".into()],
+            begins: true,
+            ..Fresh::default()
+        },
+    )
+    .await;
+    let asked = model.asked().split_off(before);
+    assert!(asked.len() < 12, "{}", asked.len());
+    assert!(stream.take_news().contains_key("gathered"));
+    let told = |what: &str| asked.iter().filter(|ask| ask.words.contains(what)).count();
+    for n in 0..60 {
+        assert_eq!(told(&format!("({n}) they go on")), 1, "line {n}");
+    }
+    for n in 0..30 {
+        assert_eq!(told(&format!("the light changed ({n})")), 1, "event {n}");
+    }
+    assert_eq!(told("not kept"), 0);
 }
 
 /// One goes and another comes into their place before the world has the place empty: nobody "arrives", and there are no more than before. By the eyes' word that it's plainly another face that begins a thought,

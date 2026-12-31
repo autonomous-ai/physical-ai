@@ -1,8 +1,8 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
 use crate::record::{self, Kind, Refused};
 use crate::stream::{
-    Cause, Conversation, Entry, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out,
-    Stream, View, awake as awake_for, base64, picture, time_told,
+    Cause, Conversation, Entry, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, KEPT_UNTOLD,
+    MOST_KEPT, Out, Stream, View, awake as awake_for, base64, picture, time_told,
 };
 use pai_mind::model::{End, Model, Piece, Scripted, Settings, Turn};
 use pai_mind::{door, route};
@@ -2270,11 +2270,11 @@ async fn what_waits_between_steps_is_kept_bounded() {
     until_said(&mut stream, 2, &awake()).await;
     // While no step lands, many lines arrive: only the newest are kept, the rest counted.
     let many = Fresh {
-        lines: (0..MOST_KEPT + 10)
+        lines: (0..KEPT_UNTOLD + 10)
             .map(|n| format!("\"line {n}\""))
             .collect(),
-        line_ids: (0..MOST_KEPT + 10).map(|n| format!("line-{n}")).collect(),
-        cause_id: Some(format!("line-{}", MOST_KEPT + 9)),
+        line_ids: (0..KEPT_UNTOLD + 10).map(|n| format!("line-{n}")).collect(),
+        cause_id: Some(format!("line-{}", KEPT_UNTOLD + 9)),
         ..Fresh::default()
     };
     // Lines start no step: the next comes on the clock's turn and carries them.
@@ -2286,7 +2286,7 @@ async fn what_waits_between_steps_is_kept_bounded() {
         "{words}"
     );
     assert!(!words.contains("\"line 9\""));
-    assert!(words.contains(&format!("\"line {}\"", MOST_KEPT + 9)));
+    assert!(words.contains(&format!("\"line {}\"", KEPT_UNTOLD + 9)));
 }
 
 #[tokio::test]
@@ -6922,7 +6922,7 @@ async fn what_the_world_said_stays_told_after_its_step() {
     );
 }
 
-/// A bang and then twenty turns of a head: the bang is told, with the newest of the others, in the order they came, and how many are left out.
+/// A bang and then twenty turns of a head: each is told, in the order they came, and none is left out.
 #[tokio::test]
 async fn a_head_that_turns_takes_no_place_from_what_is_new() {
     let model = Scripted::new(vec![Turn::says(&[RECORD])]);
@@ -6938,13 +6938,12 @@ async fn a_head_that_turns_takes_no_place_from_what_is_new() {
     stream.poll(1_000_000, &awake(), busy);
     until_said(&mut stream, 2_000_000, &awake()).await;
     let words = model.asked()[0].words.clone();
+    let told = "Events since the last moment:\n  - 0 s ago: touch\n  - 0 s ago: facing (track-0)\n";
     assert!(
-        words.contains(
-            "Events since the last moment:\n  (9 more, not told)\n  - 0 s ago: touch\n  - 0 s ago: facing (track-9)\n"
-        ) && words.contains("facing (track-19)")
-            && !words.contains("facing (track-8)"),
+        words.contains(told) && !words.contains("not told"),
         "{words}"
     );
+    assert!((0..20).all(|n| words.contains(&format!("facing (track-{n})"))));
 }
 
 /// While no thought is whole what is new is kept longer than the turns of a head; what came as one was running is still told by the next.
@@ -16244,7 +16243,14 @@ async fn it_asks_its_model_only_when_something_is_new() {
             0,
             "somebody sits otherwise",
         ),
-        (460, &still, false, found(true), 1, "its look found a thing"),
+        (
+            460,
+            &still,
+            false,
+            found(true),
+            0,
+            "a thing by a look is told with the next",
+        ),
         (500, &still, false, line(), 1, "a line"),
         (600, &still, false, arrived(), 1, "somebody came"),
         (700, &lit, false, Fresh::default(), 1, "a routine is due"),

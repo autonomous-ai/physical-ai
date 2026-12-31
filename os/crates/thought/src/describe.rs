@@ -2514,7 +2514,8 @@ mod tests {
             fresh.saw(&found);
             assert_eq!(
                 (fresh.finds, fresh.looked.len()),
-                (borne_out.0 || borne_out.1, 1),
+                // Somebody begins a thought, a thing is told with the next.
+                (borne_out.1, 1),
                 "{n}"
             );
         }
