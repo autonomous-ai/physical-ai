@@ -258,7 +258,7 @@ class Person:
 
     def __init__(self, like=.55, much=.3, rest=2.5, keep=40, off=4, shape=.35, gap=3.):
         self.like, self.much, self.rest, self.keep, self.off, self.shape, self.gap = like, much, rest, keep, off, shape, gap
-        self.now, self.away = None, 0.                                 # the way they sit, and for how long they haven't been as that, moving or not
+        self.now, self.away, self.last = None, 0., None                # the way they sit, for how long they haven't been as that, moving or not, and the way of the picture before
         self.box = max(5, (self.HIGH // 8) | 1)
         self.around = off + self.box // 2
         self.window = np.ones((self.HIGH + 2 * self.around, self.WIDE + 2 * self.around), np.float32)
@@ -311,10 +311,12 @@ class Person:
         self.away = 0. if way is self.now else self.away + passed      # from the first picture on that isn't as they sat, as for a new way: who does a thing again moves as much as the first time (core-loop-m2)
         if way is not None:
             way.seen = at
-            if self.away >= self.rest:
+            twice, self.last = way is self.last, way
+            if self.away >= self.rest and twice:                       # one they only pass through isn't named (Reviewer 5)
                 self.now, self.away = way, 0.
                 return "back"
             return None
+        self.last = None
         if self.since < self.rest:
             return None
         self.since = 0.
