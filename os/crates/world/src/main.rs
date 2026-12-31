@@ -4,9 +4,10 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
+use pai_msgs::{Diagnostic, Level, WorldDoing, WorldMe, WorldState};
 use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
+use pai_world::parts::{Parts, Says, asked_at};
 use pai_world::read::{Counts, Input, look_on, unix_ms};
 use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
 use std::path::PathBuf;
@@ -157,6 +158,12 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         "pai-world: started, {} topics read, world/state said on change and once a second; world/events as they come",
         ears.len()
     );
+    // What it knows in parts, and whoever missed one is answered on the host's clock.
+    let (parts, mut says) = (Parts::new(now().0), Says::default());
+    let door = Bus::new(asked.clone()).and_then(|bus| asked_at(&bus, PUBLISHER));
+    if let Err(error) = door.and_then(|server| parts.answers(server)) {
+        eprintln!("pai-world: nobody can ask for a part: {error}");
+    }
     // Whose a face is, by memory's id: asked of the eyes, never on a topic.
     let mut eyes = Eyes::ask(asked, bus.looks_every())?;
     // Who has a message waiting, by the last wait. All are looked at as often as the bus asks of a
@@ -176,7 +183,24 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         // The moment, then the news in it: a
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.
-        let view = world.view(now, quiet);
+        let mut view = world.view(now, quiet);
+        // The parts first, and then the state that names them.
+        let forgot_us = view.happened.as_ref().and_then(|list| list.forgot_us);
+        parts.knows(forgot_us);
+        if let Ok(me) = serde_json::to_value(world.me.now()) {
+            parts.is(WorldMe::PART, me, forgot_us);
+        }
+        for part in parts.unsaid() {
+            let said = says.say(&bus, PUBLISHER, now, &part, |publisher| {
+                if on_desk {
+                    publisher.stamp_monotonic_clock();
+                }
+            });
+            if let Err(error) = said {
+                eprintln!("pai-world: the part {} isn't said: {error}", part.name);
+            }
+        }
+        view.parts = parts.named();
         if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
             && doing.check().is_ok()
         {

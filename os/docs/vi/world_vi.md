@@ -211,6 +211,18 @@ Nếu người dùng gõ câu hỏi, `pai-mind` cũng có thể gửi câu đó 
 
 pai-world đọc `hearing/turn` của giọng nói, và `turn` của world view cho thấy điều đó. Với `hearing/line`, nó chỉ đọc id, câu đã xong chưa, có lời không và có `faced` không, cho `faced_line`. Lời đã nói chỉ đi vào `happened`.
 
+## Những gì nó biết, chia thành phần (`world/part/<name>`)
+
+Ngoài khoảnh khắc hiện tại, những gì đèn biết được nói theo từng phần, mỗi phần có topic riêng và chỉ được nói khi nó đổi (contract
+[0.600](../contract/0.600.md)). `world/state` đi sau các phần và ghi số của từng phần trong `parts`, để bên đọc biết những phần nào thuộc
+cùng một khoảnh khắc (`pai_msgs::PartsHeld`); ai bắt đầu sau hoặc lỡ mất một phần thì hỏi lại (`world/ask`, được trả lời trên một luồng
+riêng). Các phần ở lại trên đèn và không kỹ năng nào đọc chúng.
+
+- **`me`, đèn là ai và sống ở đâu** (contract [0.593](../contract/0.593.md)): `character`, `energy`, `language`, `voice`, `zone` và `place`, mỗi
+  mục giữ nguyên như topic của chính cài đặt đó nói. Mục không có mặt nghĩa là chưa biết, còn mục có mặt mà rỗng nghĩa là đã được đặt là
+  không có gì: gặp trường hợp đầu, bên đọc giữ cái đang có; gặp trường hợp sau thì nhận. Bài kiểm tra:
+  `who_the_lamp_is_is_a_part_said_only_as_a_setting_changes`.
+
 ## Chạy
 
 Unit sản phẩm `deploy/product/pai-world.service` chạy
