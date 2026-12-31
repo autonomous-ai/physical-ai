@@ -5,7 +5,11 @@
     one_behind_another.py --test
 
 A case: one near face alone in view under a new passing id, less than STAY behind the last look with another one, and nobody in view in between. By what the eyes said of it while it was there (`again`: it's one from before; `unlike`: it's plainly not):
-somebody else · the same one · they never said. **And of those who were somebody else: whether the world told a `face_came` for them, and how many seconds behind their first look.** Each `face_came` with no `arrived` beside it is counted as well,
+somebody else · the same one · they never said. **And of those who were somebody else: whether the world told a `face_came` for them, and how many seconds behind their first look; and where it didn't, why that may be:** the first of these that is so.
+- gone within HELD of the eyes' word: a face's change is told once it has held half a second
+- an `arrived` told them: there nobody was here any more
+- told under another's track: the eyes knew them for somebody from earlier
+- none of these: the world had the word and time enough, and said nothing. *That would be its fault* Each `face_came` with no `arrived` beside it is counted as well,
 by the hour: that's what it would cost, did each of them begin a thought. Reads `humans/faces/tracked`, `world/events`. Numbers alone, no ids, no clock times: prints are public. Who they really were no script can say.
 """
 import argparse, datetime, glob, heapq, re, sys
@@ -13,7 +17,7 @@ import argparse, datetime, glob, heapq, re, sys
 import what_arrived
 from looked_there import ICT, middle
 
-STAY, NEAR, BESIDE = 60_000, 0.10, 3_000  # ms: `STAY_US`; `SOMEONE_TALL`; an `arrived` told with it
+STAY, NEAR, BESIDE, HELD = 60_000, 0.10, 3_000, 700  # ms: `STAY_US`; `SOMEONE_TALL`; an `arrived` told with it; `HELD_US` and a look
 
 
 def count(rows, start, end):
@@ -41,20 +45,25 @@ def count(rows, start, end):
         if near:
             last = at, near
     sums = {"somebody else": 0, "the same one": 0, "the eyes never said": 0}
-    late, silent = [], 0
+    late, why = [], {"gone within half a second of the eyes' word": 0, "an `arrived` told them": 0, "told under another's track": 0, "**none of these**": 0}
     for at, name, before in cases:
         its = [look for look in looks if at <= look[0] <= at + STAY and name in look[1]]
         kind = "the same one" if any(name in again for _, _, again, _ in its) else "somebody else" if any(before in (unlike.get(name) or []) for *_, unlike in its) else "the eyes never said"
         sums[kind] += 1
         if kind == "somebody else":
-            its = next((when for when, ref in came if ref == name and when >= at), None)
-            silent += its is None
-            late += [] if its is None else [(its - at) / 1000]
+            coming = next((when for when, ref in came if ref == name and when >= at), None)
+            if coming is not None:
+                late.append((coming - at) / 1000)
+                continue
+            said = next(look[0] for look in its if before in (look[3].get(name) or []))
+            why["gone within half a second of the eyes' word" if its[-1][0] - said < HELD else "an `arrived` told them" if any(at - BESIDE <= when <= its[-1][0] + BESIDE for when in arrived)
+                else "told under another's track" if any(at <= when <= its[-1][0] + BESIDE for when, _ in came) else "**none of these**"] += 1
     hours = (end - start) / 3_600_000
     return "\n".join([
         "| a new face alone, less than a minute behind another one | |", "|---|---:|", *(f"| {kind} | {many} |" for kind, many in sums.items()),
         f"| **somebody else, and the world told their coming** | **{len(late)} of {sums['somebody else']}** |",
-        f"| how long behind their first look, s | {f'{middle(late):.1f} in the middle, {max(late):.1f} at most' if late else '–'} |", "",
+        f"| how long behind their first look, s | {f'{middle(late):.1f} in the middle, {max(late):.1f} at most' if late else '–'} |",
+        *(f"| not told: {kind} | {many} |" for kind, many in why.items()), "",
         f"`face_came` with no `arrived` beside it: {len(beside)}, {len(beside) / hours:.0f} an hour; `arrived`: {sum(start <= at <= end for at in arrived)}"])
 
 
@@ -78,12 +87,13 @@ def test():
     there(40, 50, "c", {"again": {"c": "b"}})
     there(55, 65, "d")
     there(68, 78, "e", {"unlike": {"e": ["d"]}})
+    there(81, 83.5, "h", {"unlike": {"h": ["e"]}})
     # More than a minute behind, and across the room: no case.
     there(150, 160, "f", told_at=150.5)
     there(170, 180, "g", tall=0.05)
     told = count(sorted(rows, key=lambda row: row[0]), t0, t0 + 3_600_000)
-    assert "| somebody else | 2 |" in told and "| the same one | 1 |" in told and "| the eyes never said | 1 |" in told, told
-    assert "| **somebody else, and the world told their coming** | **1 of 2** |" in told and "| 2.5 in the middle, 2.5 at most |" in told, told
+    assert "| somebody else | 3 |" in told and "| the same one | 1 |" in told and "| the eyes never said | 1 |" in told, told
+    assert "| **somebody else, and the world told their coming** | **1 of 3** |" in told and "eyes' word | 1 |" in told and "**none of these** | 1 |" in told and "| 2.5 in the middle, 2.5 at most |" in told, told
     assert "with no `arrived` beside it: 2, 2 an hour; `arrived`: 1" in told and not re.search(r"\d\d:\d\d", told), told
     print("ok")
 
