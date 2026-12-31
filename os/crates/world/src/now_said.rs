@@ -10,6 +10,20 @@ use pai_msgs::{
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+/// How long a word of the joints is good, and over how long they are held against each other.
+const JOINTS_US: u64 = 1_000_000;
+
+/// The topics whose word holds for a time of its own, by which it goes ([`NowSaid::at`]).
+const LASTS: [&str; 7] = [
+    ActNow::TOPIC,
+    BodyLease::TOPIC,
+    BodyNow::TOPIC,
+    GateMaySay::TOPIC,
+    ExpressionState::TOPIC,
+    LightShow::TOPIC,
+    JointState::TOPIC,
+];
+
 #[derive(Debug, Default)]
 pub(crate) struct NowSaid {
     now: WorldNow,
@@ -17,6 +31,8 @@ pub(crate) struct NowSaid {
     gone: BTreeSet<&'static str>,
     late: BTreeSet<&'static str>,
     may_say_at: u64,
+    asleep_at: u64,
+    most_light_at: u64,
     /// The asks whose words a forget took, and when it did: a piece comes a second time with its end, and a word is read some time after it was heard.
     forgotten: VecDeque<String>,
     forgot_us: u64,
@@ -109,8 +125,8 @@ impl NowSaid {
         self.now.light_drawn = Some(SaidAt { at_us, it });
     }
 
-    pub(crate) fn most_light_asked(&mut self, at_ms: Option<u64>) {
-        self.now.most_light_asked_ms = at_ms;
+    pub(crate) fn most_light_asked(&mut self, at_ms: Option<u64>, at_us: u64) {
+        (self.now.most_light_asked_ms, self.most_light_at) = (at_ms, at_us);
     }
 
     pub(crate) fn meeting(&mut self, said: SetupMeeting) {
@@ -121,8 +137,8 @@ impl NowSaid {
         self.now.air = Some(SaidAt { at_us, it });
     }
 
-    pub(crate) fn asleep(&mut self, said: Option<bool>) {
-        self.now.asleep = said;
+    pub(crate) fn asleep(&mut self, said: Option<bool>, at_us: u64) {
+        (self.now.asleep, self.asleep_at) = (said, at_us);
     }
 
     /// One comes twice, the second time with where its sound ended.
@@ -151,10 +167,14 @@ impl NowSaid {
         self.now.head_sent = Some(HeadSent { at_us, look });
     }
 
+    /// Where the joints stand is good for a second: one that comes later begins anew, and one that comes sooner goes on, however late it is by the ten a
+    /// second that are promised.
     pub(crate) fn joints(&mut self, said: &JointState, at_us: u64) {
-        const SECOND_US: u64 = 1_000_000;
         if said.check().is_err() {
             return;
+        }
+        if !self.joints_hold(at_us) {
+            (self.now.head, self.now.arm) = (None, None);
         }
         self.now.head = match head_by(said, true) {
             Head::Moving => so(self.now.head, true, at_us),
@@ -162,7 +182,7 @@ impl NowSaid {
             Head::Still(_) | Head::Absent => None,
         };
         self.second.retain(|(was_us, was)| {
-            at_us.saturating_sub(*was_us) <= SECOND_US && was.len() == said.position.len()
+            at_us.saturating_sub(*was_us) <= JOINTS_US && was.len() == said.position.len()
         });
         let elsewhere = |(_, was): &(u64, Vec<f64>)| {
             let mut each = was.iter().zip(&said.position);
@@ -170,6 +190,10 @@ impl NowSaid {
         };
         self.now.arm = so(self.now.arm, self.second.iter().any(elsewhere), at_us);
         self.second.push_back((at_us, said.position.clone()));
+    }
+
+    fn joints_hold(&self, now_us: u64) -> bool {
+        (self.second.back()).is_some_and(|(at, _)| now_us.saturating_sub(*at) <= JOINTS_US)
     }
 
     /// What anybody said goes with a forget: the pieces of its answers and what was read of a sound.
@@ -209,8 +233,9 @@ impl NowSaid {
                 _ => continue,
             };
         }
-        let silent = self.gone.contains(topic) || self.late.contains(topic);
-        if silent && !notices.is_empty() {
+        // One that is late takes away only what has no time of its own: else a word goes before its time is over, and what it said has begun anew.
+        let over = self.is_gone(topic) || self.late.contains(topic) && !LASTS.contains(&topic);
+        if over && !notices.is_empty() {
             self.falls_silent(topic);
         }
     }
@@ -218,6 +243,11 @@ impl NowSaid {
     /// Nobody says `topic` any more, by the bus's word.
     pub(crate) fn is_silent(&self, topic: &str) -> bool {
         self.gone.contains(topic) || self.late.contains(topic)
+    }
+
+    /// Nobody is there who says `topic`. One that is only late has a word that holds, or has just come late.
+    pub(crate) fn is_gone(&self, topic: &str) -> bool {
+        self.gone.contains(topic)
     }
 
     fn falls_silent(&mut self, topic: &str) {
@@ -257,6 +287,14 @@ impl NowSaid {
         let gate = holds(self.may_say_at, pai_msgs::GateSenses::LASTS);
         now.may_say.take_if(|_| !gate);
         let within = std::time::Duration::from_micros;
+        let asleep = holds(self.asleep_at, within(ExpressionState::LASTS_US));
+        now.asleep.take_if(|_| !asleep);
+        let light = std::time::Duration::from_millis(LightShow::LASTS_MS);
+        now.most_light_asked_ms
+            .take_if(|_| !holds(self.most_light_at, light));
+        if !self.joints_hold(now_us) {
+            (now.head, now.arm) = (None, None);
+        }
         for light in [&mut now.light_kept, &mut now.light_drawn] {
             light.take_if(|one| !holds(one.at_us, within(crate::view::LIGHT_US)));
         }

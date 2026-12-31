@@ -20,7 +20,7 @@ impl World {
     }
 
     pub(crate) fn unknown(&self, view: &WorldView, now_us: u64) -> Vec<String> {
-        let silent = |topic: &str| self.now_said.is_silent(topic);
+        let silent = |topic: &str| self.now_said.is_gone(topic);
         let live = |topic: &str, lasts: u64| {
             let said = self.said_on.get(topic);
             !silent(topic) && said.is_some_and(|at| now_us.saturating_sub(*at) <= lasts)
