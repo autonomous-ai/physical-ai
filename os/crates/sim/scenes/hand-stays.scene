@@ -1,0 +1,10 @@
+# As `hand-dance`, and the hand STAYS on the lamp's base for 7 s (`push 0:26`: it turns the base for 0.6 s and holds it there
+# until 0:26), and he asks for the dance again while it is still on: the dance ends at the hand, nothing begins or moves while
+# the hand is on it, the new ask included; let go, nothing jumps (E19: on Finn lamp-b028, 31 Dec 08:54, a dance began 2.3 s
+# after the stop under a hand still on it).
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, do the 529 dance.
+0:19 push 0:26
+0:21 say Hey Lamp, do the 529 dance again.
+0:50 end

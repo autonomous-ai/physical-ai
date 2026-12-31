@@ -67,7 +67,7 @@ SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("hand-dance", "hand-own-move")
+SCENES += ("hand-dance", "hand-own-move", "hand-stays")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("thought-no-room",)
@@ -5348,9 +5348,10 @@ HAND_AFTER_US = 10_000_000
 HAND_AFTER_MOST = 300  # counts a second; a snap back to the goal is the servo's own top speed, about 3000
 
 
-def hand_in_its_way(messages, report, args, name):
+def hand_in_its_way(messages, report, args, name, stays_us=None):
     """A hand takes the base while `name` moves it: felt once and only then (its own move is no hand), `name` ends there by a hand,
-    nothing begins or moves while the hand is on it, and once it is gone nothing jerks."""
+    nothing begins or moves while the hand is on it, and once it is gone nothing jerks. `stays_us`: how long the scene's hand
+    stays from its push (`push UNTIL`); none for a plain push, held to about 2.5 s."""
     hands = on(messages, "body/hand")
     rises = [m for before, m in zip([None] + hands, hands) if m.payload.get("pushed") and not (before and before.payload.get("pushed"))]
     if not report.check(len(rises) == 1, "hand-felt-once", f"the body felt a hand {len(rises)} time(s)"):
@@ -5368,16 +5369,21 @@ def hand_in_its_way(messages, report, args, name):
                  f"{name} ended {'/'.join(map(str, how))}, {(end.recv_us - felt) / 1000:+.0f} ms from the hand felt")
     let_go = [m for m in hands if m.recv_us > felt and not m.payload.get("pushed")]
     under = let_go[0].recv_us if let_go else felt + HAND_HELD_TO_US
-    more = [m.payload.get("what") for m in moves if m.payload.get("status") == "started" and felt < m.recv_us <= max(under, end.recv_us + HAND_HELD_TO_US)]
+    # The hand's last moment: the scene's own when it says, else the plain push's.
+    last = felt + stays_us / args.speed if stays_us else end.recv_us + HAND_HELD_TO_US
+    # A move the body drops at once as held (`stopped`/`held` within 0.2 s, the hand still on it) never moved: no move began.
+    held_at_once = lambda m: any(n.payload.get("what") == m.payload.get("what") and n.payload.get("status") == "stopped" and n.payload.get("why") == "held"
+                                 and 0 <= n.recv_us - m.recv_us <= 200_000 * args.speed for n in moves)
+    more = [m.payload.get("what") for m in moves if m.payload.get("status") == "started" and felt < m.recv_us <= max(under, last) and not held_at_once(m)]
     report.check(not more, "nothing-begins-under-it", "no move began while the hand was on it" if not more else f"began under the hand: {', '.join(more)}")
     states = sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us)
     counts = lambda m: [x * COUNTS_A_RADIAN for x in m.payload.get("position") or []]
-    held = [counts(m) for m in states if end.recv_us + HAND_STILL_FROM_US <= m.recv_us <= end.recv_us + HAND_HELD_TO_US]
+    held = [counts(m) for m in states if end.recv_us + HAND_STILL_FROM_US <= m.recv_us <= last - (100_000 if stays_us else 0)]
     span = max((max(j) - min(j) for j in zip(*held)), default=None)
     report.check(span is not None and span <= HAND_STILL_COUNTS, "still-in-the-hand",
                  f"from {HAND_STILL_FROM_US / 1e6:g} s after the end to the hand's last, the joints moved at most {span:.0f} counts" if span is not None
                  else "no joint states while the hand was on it")
-    after = [(m.recv_us, counts(m)) for m in states if end.recv_us + HAND_HELD_TO_US + 100_000 <= m.recv_us <= end.recv_us + HAND_AFTER_US]
+    after = [(m.recv_us, counts(m)) for m in states if last + 100_000 <= m.recv_us <= last + HAND_AFTER_US - HAND_HELD_TO_US]
     fast = max((abs(x - y) * 1e6 / (b[0] - a[0]) for a, b in zip(after, after[1:]) if b[0] - a[0] > 20_000 for x, y in zip(b[1], a[1])), default=None)
     report.check(fast is not None and fast <= HAND_AFTER_MOST, "no-jerk-after",
                  f"once the hand was gone its fastest joint moved {fast:.0f} counts a second" if fast is not None else "no joint states after the hand")
@@ -5391,6 +5397,12 @@ def scene_hand_dance(messages, report, args, requests):
 def scene_hand_own_move(messages, report, args, requests):
     """A hand on its base in the middle of a peek of its own: the peek stops there, and nothing jerks once the hand is gone."""
     hand_in_its_way(messages, report, args, "act.peek")
+
+
+def scene_hand_stays(messages, report, args, requests):
+    """A hand that stays on its base 7 s while it dances, and the dance asked again under it: the dance stops at the hand, nothing
+    begins or moves until the hand goes (E19, Finn lamp-b028 31 Dec 08:54: a dance began 2.3 s after the stop), nothing jerks after."""
+    hand_in_its_way(messages, report, args, "act.dance_529", stays_us=7_000_000)
 
 
 def scene_act_dance_wait(messages, report, args, requests):

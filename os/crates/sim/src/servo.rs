@@ -72,7 +72,8 @@ const TOP_ACCEL: f64 = 20_000.0;
 const TOP_SPEED: f64 = 3_000.0;
 
 /// A push (`pai-sim push DIR`): a hand turns the base this far over [`PUSH_MOVES`] seconds, holds it there until
-/// [`PUSH_LASTS`], then lets go. The load is a hand's, over the body's bound.
+/// [`PUSH_LASTS`] (or the seconds the file names, `push UNTIL` in a scene), then lets go. The load is a hand's, over the
+/// body's bound.
 const PUSH_COUNTS: f64 = 150.0;
 const PUSH_MOVES: f64 = 0.6;
 const PUSH_LASTS: f64 = 2.5;
@@ -101,8 +102,8 @@ pub struct Servo {
     /// While a world answers: where the profile (speed, acceleration, range) has taken the goal, ahead of the world's joint by
     /// at most [`MOST_LEAD`]. This is what the world is asked to reach; the model's own `position` is the world's.
     carrot: f64,
-    /// A hand pushing it: from where, which way (counts), and for how long so far.
-    push: Option<(f64, f64, f64)>,
+    /// A hand pushing it: from where, which way (counts), for how long so far, and how long it stays, seconds.
+    push: Option<(f64, f64, f64, f64)>,
 }
 
 impl Servo {
@@ -143,8 +144,8 @@ impl Servo {
         u16::from_le_bytes([self.regs[at], self.regs[at + 1]])
     }
 
-    /// A hand takes hold of it and turns it, toward the side with more room.
-    pub fn push(&mut self) {
+    /// A hand takes hold of it and turns it, toward the side with more room, and stays `lasts` seconds.
+    pub fn push(&mut self, lasts: f64) {
         let (min, max) = (
             f64::from(self.word(reg::LIMITS)),
             f64::from(self.word(reg::LIMITS + 2)),
@@ -155,7 +156,7 @@ impl Servo {
             -1.0
         };
         let to = (self.position + way * PUSH_COUNTS).clamp(min, max);
-        self.push = Some((self.position, to - self.position, 0.0));
+        self.push = Some((self.position, to - self.position, 0.0, lasts));
     }
 
     /// Where it is, in counts.
@@ -296,11 +297,11 @@ impl Servo {
 
     fn step_model(&mut self, dt: f64) {
         let by_hand = self.push.is_some();
-        if let Some((from, by, held)) = self.push {
+        if let Some((from, by, held, lasts)) = self.push {
             let held = held + dt;
             self.position = from + by * (held / PUSH_MOVES).min(1.0);
             self.velocity = 0.0;
-            self.push = (held < PUSH_LASTS).then_some((from, by, held));
+            self.push = (held < lasts).then_some((from, by, held, lasts));
         }
         let before = self.position;
         let before_velocity = self.velocity;
@@ -380,8 +381,9 @@ pub struct Bus {
     pose: Pose,
     /// A MuJoCo world the servos follow (`--mujoco`).
     world: Option<crate::mujoco::Link>,
-    /// Set by the watcher of the file `pai-sim push` writes ([`Bus::pushed_by`]) when it found the file and took it.
-    pushed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Set by the watcher of the file `pai-sim push` writes ([`Bus::pushed_by`]) when it found the file and took it: the
+    /// seconds the hand stays, as `f64` bits; 0 while none is asked.
+    pushed: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// What every servo stores unless told otherwise: the full 0..=4095, which `pai-body` takes
@@ -530,8 +532,14 @@ impl Bus {
         let flag = std::sync::Arc::downgrade(&self.pushed);
         std::thread::spawn(move || {
             while let Some(pushed) = flag.upgrade() {
+                // The file's last word, when it is a number of seconds, is how long the hand stays (`push UNTIL`).
+                let lasts = std::fs::read_to_string(&file)
+                    .ok()
+                    .and_then(|text| text.split_whitespace().last()?.parse::<f64>().ok())
+                    .filter(|lasts| lasts.is_finite() && *lasts > 0.0)
+                    .unwrap_or(PUSH_LASTS);
                 if std::fs::remove_file(&file).is_ok() {
-                    pushed.store(true, std::sync::atomic::Ordering::Release);
+                    pushed.store(lasts.to_bits(), std::sync::atomic::Ordering::Release);
                 }
                 drop(pushed);
                 std::thread::sleep(std::time::Duration::from_secs_f64(PUSH_LOOK));
@@ -560,13 +568,12 @@ impl Bus {
         // A process that was stopped (a laptop asleep) hands the whole gap over:
         // the servos move and warm for at most this long, as one tick of a lamp would.
         let dt = dt.min(MOST_STEP);
-        if self
-            .pushed
-            .swap(false, std::sync::atomic::Ordering::Acquire)
+        let lasts = self.pushed.swap(0, std::sync::atomic::Ordering::Acquire);
+        if lasts != 0
             && self.world.is_none()
             && let Some(base) = self.servos.first_mut()
         {
-            base.push();
+            base.push(f64::from_bits(lasts));
         }
         let answer = self.world.as_ref().and_then(|world| world.answer_at());
         let mut targets = [0u16; 5];
@@ -1265,7 +1272,7 @@ mod tests {
         bus.servos[0].put(reg::TORQUE, &[1]);
         // The file is taken, and the flag set, by the watcher thread within a look or two.
         let by = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !bus.pushed.load(std::sync::atomic::Ordering::Acquire)
+        while bus.pushed.load(std::sync::atomic::Ordering::Acquire) == 0
             && std::time::Instant::now() < by
         {
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -1283,5 +1290,28 @@ mod tests {
         }
         assert_eq!(bus.servos()[0].position(), 2000);
         assert_eq!(bus.servos()[0].word(reg::LOAD), 0);
+    }
+
+    #[test]
+    fn a_push_that_names_its_seconds_holds_the_base_that_long() {
+        let file = crate::test_root().join(format!("lsm-push-long-{}", std::process::id()));
+        std::fs::write(&file, "a hand 4").unwrap();
+        let mut bus = Bus::new([2000; 5], [(1000, 3000); 5]).pushed_by(file.clone());
+        bus.servos[0].put(reg::TORQUE, &[1]);
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while bus.pushed.load(std::sync::atomic::Ordering::Acquire) == 0
+            && std::time::Instant::now() < by
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        for _ in 0..350 {
+            bus.step(0.01); // 3.5 s: past the plain push's 2.5 s, still held
+        }
+        assert_eq!(bus.servos()[0].position(), 2150);
+        assert_eq!(bus.servos()[0].word(reg::LOAD), PUSH_LOAD);
+        for _ in 0..300 {
+            bus.step(0.01); // past 4 s: let go, back to its goal
+        }
+        assert_eq!(bus.servos()[0].position(), 2000);
     }
 }

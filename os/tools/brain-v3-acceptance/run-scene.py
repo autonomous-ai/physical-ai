@@ -136,6 +136,7 @@ THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 ACT_DANCE = os.path.join(SCENE_FILES, "act-dance.model.json")
+HAND_STAYS = os.path.join(SCENE_FILES, "hand-stays.model.json")
 ACT_DANCE_WAIT = os.path.join(SCENE_FILES, "act-dance-wait.model.json")
 GO_ON_AFTER_WAIT = os.path.join(SCENE_FILES, "go-on-after-wait.model.json")
 ACT_ASKS_DOING = os.path.join(SCENE_FILES, "act-asks-doing.model.json")
@@ -477,6 +478,7 @@ SCENES = {
     # A hand on the base stops what moves it: an asked dance, and a peek of its own.
     "hand-dance": dict(file="hand-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
     "hand-own-move": dict(file="hand-own-move.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
+    "hand-stays": dict(file="hand-stays.scene", at="10:00", speed=1, run=("--brain", "--mind-script", HAND_STAYS)),
     "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
     "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT,
                                                                                          "--asked-script", os.path.join(SCENE_FILES, "go-on-after-wait.asked.json"))),

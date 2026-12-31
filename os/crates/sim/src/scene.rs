@@ -458,8 +458,8 @@ pub enum Act {
     Update(Option<&'static str>),
     /// The base's button pressed for a moment, which is a stop.
     Press,
-    /// A hand takes the base and turns it, as `pai-sim push` does.
-    Push,
+    /// A hand takes the base and turns it, as `pai-sim push` does; `push UNTIL` keeps it there until that scene time.
+    Push(Option<Duration>),
     /// One of the lamp's programs killed and started again, as after a fault of its own.
     /// A program killed, and started again after so many seconds.
     Restart(String, u8),
@@ -685,7 +685,15 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
-            ("push", "") => Act::Push,
+            ("push", "") => Act::Push(None),
+            ("push", until) => match time_of(until) {
+                Some(until) if until > at => Act::Push(Some(until - at)),
+                _ => {
+                    return Err(bad(
+                        "push takes the time the hand stays until, after its own",
+                    ));
+                }
+            },
             ("restart", rest) => {
                 let (program, gone) = rest.split_once(' ').unwrap_or((rest, "0"));
                 match gone.parse::<u8>() {
@@ -704,7 +712,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, push, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, push, push UNTIL, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -2012,10 +2020,19 @@ fn play_paced(
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
                 // The servo bus of `pai-sim run` in the same folder takes the file (`Bus::pushed_by`).
-                Act::Push => fs::write(
-                    clock.path.parent().unwrap_or(Path::new(".")).join("push"),
-                    "a hand",
-                )?,
+                // Written whole, then moved in: the bus reads how long the hand stays from it.
+                Act::Push(stays) => {
+                    let dir = clock.path.parent().unwrap_or(Path::new("."));
+                    let text = match stays {
+                        // The bus holds it in its own seconds: a scene played faster holds it shorter.
+                        Some(stays) => {
+                            format!("a hand {}", stays.as_secs_f64() / speed.unwrap_or(1.0))
+                        }
+                        None => "a hand".to_owned(),
+                    };
+                    fs::write(dir.join("push.part"), text)?;
+                    fs::rename(dir.join("push.part"), dir.join("push"))?;
+                }
                 Act::Restart(program, gone) => {
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
