@@ -258,7 +258,7 @@ class Person:
 
     def __init__(self, like=.55, much=.3, rest=2.5, keep=40, off=4, shape=.35, gap=3.):
         self.like, self.much, self.rest, self.keep, self.off, self.shape, self.gap = like, much, rest, keep, off, shape, gap
-        self.now, self.other, self.waited = None, None, 0.             # the way they sit, and another they have begun to, for how long
+        self.now, self.away = None, 0.                                 # the way they sit, and for how long they haven't been as that, moving or not
         self.box = max(5, (self.HIGH // 8) | 1)
         self.around = off + self.box // 2
         self.window = np.ones((self.HIGH + 2 * self.around, self.WIDE + 2 * self.around), np.float32)
@@ -287,14 +287,14 @@ class Person:
         self.ways.append(view)
         if len(self.ways) > self.keep:                                 # what they haven't done for longest goes, and not what they did first: that is the usual
             self.ways.remove(min(self.ways, key=lambda way: way.seen))
-        self.now, self.other = view, None
+        self.now, self.away = view, 0.
 
     def see(self, grey, box, at):
         view = View(self.cut(grey, box), at, self.box, self.window)
         view.shape = np.log(box[3] / box[2])
         passed, self.at = 0. if self.at is None else at - self.at, at
         if passed > self.gap:                                          # nobody saw how they sat meanwhile
-            passed = self.since = self.waited = 0.
+            passed = self.since = self.away = 0.
         if not self.ways:
             self.remember(view)
             return "first"
@@ -308,15 +308,13 @@ class Person:
                 if one is self.now:
                     break
         self.since = self.since + passed if way is None else 0.
+        self.away = 0. if way is self.now else self.away + passed      # from the first picture on that isn't as they sat, as for a new way: who does a thing again moves as much as the first time (core-loop-m2)
         if way is not None:
             way.seen = at
-            self.waited = self.waited + passed if way is not self.now and way is self.other else 0.
-            self.other = way if way is not self.now else None
-            if self.other is not None and self.waited >= self.rest:
-                self.now, self.other, self.waited = way, None, 0.
+            if self.away >= self.rest:
+                self.now, self.away = way, 0.
                 return "back"
             return None
-        self.other, self.waited = None, 0.
         if self.since < self.rest:
             return None
         self.since = 0.
