@@ -1,0 +1,5 @@
+#!/bin/bash
+# film-off.sh : ON the test lamp, as root. The camera again, and the head follows people again.
+rm -f /run/systemd/system/pai-eyes.service.d/film.conf; rmdir /run/systemd/system/pai-eyes.service.d 2>/dev/null; systemctl daemon-reload; systemctl restart pai-eyes; systemctl start pai-attention; systemctl restart pai-thought; sleep 4
+[ -f /usr/bin/rpicam-vid ] && [ ! -s /usr/bin/rpicam-vid ] && rm -- /usr/bin/rpicam-vid
+echo "eyes $(systemctl is-active pai-eyes), attention $(systemctl is-active pai-attention), thought $(systemctl is-active pai-thought); film left over: $(systemctl show -p DropInPaths --value pai-eyes | grep -c film.conf)"; journalctl -u pai-eyes -n 40 --no-pager -o cat | grep -iE "camera|open" | tail -2 | cut -c1-160
