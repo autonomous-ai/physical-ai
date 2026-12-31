@@ -1102,6 +1102,10 @@ impl ActRequest {
     /// A talk's arg, and on an ask of the voice: a warning, as somebody may be hurt. It is said at once, into any talk and
     /// into the lamp's own words, and isn't over when somebody talks into it (contract 0.476). No model says it.
     pub const WARNS: &str = "warns";
+    /// On the mind's ask of the voice, a remark's: it has judged that this one may be said beside people who talk to each other, a soft hello to
+    /// whoever has just come. The voice waits for no line that is known to be said to others; for a call, and for one that may be for
+    /// the lamp, it waits as ever (contract 0.581). No model says it.
+    pub const BESIDE_TALK: &str = "beside_talk";
     /// A talk's arg: the names of what it is asked for to tell: a timer's delivery, a job's word, a look-up
     /// (`due-…`, `work-…`, `found-…`). Whoever owes the thing says it, no model. `pai-act` alone reads it, to see
     /// one thing told by two (`docs/one-telling.md`).
