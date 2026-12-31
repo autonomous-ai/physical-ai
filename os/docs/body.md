@@ -1718,9 +1718,9 @@ ROW on lamp-52e6 is to come (#7301).
 ### How lively it moves: the energy level (#6893)
 
 Body, Expression, Skills and Voice all follow it (lamp-52e6, row-6893h, 15 Nov, level 5 PASS, #6893). The body reads the character's
-energy level, 1 to 5, from `character/energy` (`{"level": 1..5, "chosen": bool}`) at most once a second
-(`energy_in.rs`). A level outside 1 to 5 or a message that does not read is not taken; a publisher gone
-keeps the last level, not 1. A new level is taken once the lamp is settled: no gesture playing or
+energy level, 1 to 5, from `world/state`'s part `me` (`pai_ipc::world_parts`, `energy_in.rs`), on a thread its loop doesn't
+wait for. While `pai-world` is gone or late the last level goes on, and one set meanwhile is taken with the world's next
+word. A body that begins before the world has said a level runs at level 1, the calmest, until it has. A new level is taken once the lamp is settled: no gesture playing or
 waiting, the head still (every joint under 1 count a second, so a turn keeps the pace it began with) or,
 after `LEVEL_PATIENCE` 2 s of waiting, no head joint faster than the new level lets it go (a glance or
 talk moving the head slower then no longer holds it), the stand not rising or folding. A shift at rest found playing does not keep it waiting: it is
@@ -1728,9 +1728,9 @@ eased to rest as a hand's yield eases a gesture (`easing_out`), but no joint fas
 pace or than it was moving, the ease stretched past 0.7 s as needed (`settle`'s 54-count sag about
 2.5 s, `look_up` about 1.3 s), so it only slows. A shift or an idle-priority gesture waiting (Expression's
 `lively`) is dropped, and no shift begins while a level waits, so the level is taken within 5 s of the
-send, energy_in's 1 s read included. A gesture asked of it (a skill, a
+send. A gesture asked of it (a skill, a
 nod while talking, a turn to a voice) is never cut for a level; the level waits for its end (#7749).
-Off, the body never reads it and runs at level 1. Level 1 is today exactly:
+Level 1 is today exactly:
 the limits and the stand pace the unit gives (`Limits::at(1)` returns them unchanged, a test pins it
 against `deploy/product/pai-body.service`). Levels 2 to 5 (`energy.rs` `TABLE`) only go livelier, never
 under what the unit gives:
@@ -1800,7 +1800,7 @@ leans are not yet measured on a lamp.
   its line (on the host, a stand at the line keeps the arm where level 1 has it).
 
 How often clips start of themselves per level is `energy.rs` `GESTURE`, read under the same switch by
-Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; the voice no longer, since ruling 1 of 23 Dec):
+Expression and pai-skills (each with `energy_in::EnergyIn`, from `character/energy`; the voice no longer, since ruling 1 of 23 Dec):
 
 | level | fill (answers with no cue) | fill gap, s | pause nod gap, s | `lively` cooldown | rearm |
 |---|---|---|---|---|---|
