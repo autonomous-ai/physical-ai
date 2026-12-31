@@ -244,6 +244,17 @@ and the recognized line on `hearing/line`. A typed line can also come from `pai-
 
 pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over, whether it had words and whether it was `faced`, for `faced_line`. What was said goes to `happened` alone.
 
+## What it knows in parts (`world/part/<name>`)
+
+Besides the moment, what the lamp knows is said in parts, each on a topic of its own when it changes and only then (contract
+[0.600](contract/0.600.md)). `world/state` goes out behind them and names the number of each in `parts`, so that a reader knows which
+are of one moment (`pai_msgs::PartsHeld`); whoever began later or missed one asks for it (`world/ask`, answered on a thread of its own).
+The parts stay on the lamp, and no skill reads them.
+
+- **`me`, who the lamp is and where it lives** (contract [0.593](contract/0.593.md)): its `character`, `energy`, `language`, `voice`, `zone` and
+  `place`, each whole as the setting's own topic says it. A field that isn't there isn't known, and one with nothing in it was set to
+  nothing: a reader keeps what it had at the first, and takes the second. Test `who_the_lamp_is_is_a_part_said_only_as_a_setting_changes`.
+
 ## Running it
 
 The product unit `deploy/product/pai-world.service` runs

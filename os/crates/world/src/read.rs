@@ -7,14 +7,15 @@ use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     AccountState, ActHolds, ActNow, ActProgress, ActRequest, ActTurn, AirState, Bodies,
     BodyGesture, BodyLease, BodyMotors, BodyNow, CallOpen, CallVerdict, ConsentState,
-    ControlGesture, ControlsState, ExpressionState, EyesLight, Faces, FacesAged, GateMaySay,
-    GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
+    ControlGesture, ControlsState, Energy, ExpressionState, EyesLight, Faces, FacesAged,
+    GateMaySay, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
     HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, JointState, Light,
     LightShow, LightSign, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard, Online,
     Pause, RelayNear, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
-    SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp, StopHeard, SuddenSound,
-    TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState,
-    VoiceCare, VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
+    SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone, SoundClasses,
+    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceCare, VoiceMute, VoiceNow, VoiceSaying,
+    VoiceState, body_command,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -131,6 +132,13 @@ pub enum Input {
     HowTheySit,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
+    /// `setup/character`, `character/energy`, `setup/language`, `setup/voice` and `setup/place`: who the lamp is and where
+    /// it lives, for `world/me` alone.
+    Character,
+    Energy,
+    Language,
+    Voice,
+    Place,
     /// `setup/meeting`: what a new lamp has met.
     Meeting,
     /// Progress through microphone input, with no audio or words.
@@ -182,7 +190,7 @@ const TASKS_HOLD: &str = "act/holds/tasks";
 const TURNS_THE_HEAD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-attention.service", "pai")];
 
 impl Input {
-    pub const ALL: [Input; 80] = [
+    pub const ALL: [Input; 85] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -246,6 +254,11 @@ impl Input {
         Input::DoingMore,
         Input::HowTheySit,
         Input::Zone,
+        Input::Character,
+        Input::Energy,
+        Input::Language,
+        Input::Voice,
+        Input::Place,
         Input::Meeting,
         Input::HearingHeard,
         Input::UpdateStatus,
@@ -344,6 +357,11 @@ impl Input {
             Input::DoingMore => (HumanDoingMore::TOPIC, HumanDoingMore::TYPE),
             Input::HowTheySit => (HumanPosture::TOPIC, HumanPosture::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
+            Input::Character => (SetupCharacter::TOPIC, SetupCharacter::TYPE),
+            Input::Energy => (Energy::TOPIC, Energy::TYPE),
+            Input::Language => (SetupLanguage::TOPIC, SetupLanguage::TYPE),
+            Input::Voice => (SetupVoice::TOPIC, SetupVoice::TYPE),
+            Input::Place => (SetupPlace::TOPIC, SetupPlace::TYPE),
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::HearingHeard => (pai_msgs::HearingHeard::TOPIC, pai_msgs::HearingHeard::TYPE),
             Input::UpdateStatus => (pai_msgs::UpdateStatus::TOPIC, pai_msgs::UpdateStatus::TYPE),
@@ -685,9 +703,25 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
+                world.me.said(|me| me.zone = Some(v.clone()));
                 world.zone(v);
             }
         }),
+        Input::Character => message
+            .parse::<SetupCharacter>()
+            .map(|v| world.me.said(|me| me.character = Some(v))),
+        Input::Energy => message
+            .parse::<Energy>()
+            .map(|v| world.me.said(|me| me.energy = Some(v))),
+        Input::Language => message
+            .parse::<SetupLanguage>()
+            .map(|v| world.me.said(|me| me.language = Some(v))),
+        Input::Voice => message
+            .parse::<SetupVoice>()
+            .map(|v| world.me.said(|me| me.voice = Some(v))),
+        Input::Place => message
+            .parse::<SetupPlace>()
+            .map(|v| world.me.said(|me| me.place = Some(v))),
         Input::HearingHeard => {
             if message.publisher_restarted || message.expired {
                 world.hearing_stopped();
