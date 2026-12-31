@@ -12051,3 +12051,154 @@ fn what_a_look_found_somebody_doing_goes_with_the_yes_to_see_it() {
     assert_eq!(list.taken_back, [2]);
     assert!(list.entries.iter().all(|told| told.n != 2) && list.entries.len() == 2);
 }
+
+/// A line taken for the lamp says so in its entry before anybody has settled it, whichever of the two is there first (contract 0.587), and which kind it
+/// was, its name confirmed and its end stand beside the judgment, also once that gives way to the line (0.588).
+#[test]
+fn a_call_stands_in_its_entry_at_once_and_what_it_was_beside_the_judgment() {
+    use pai_msgs::CallKind;
+    let line = |at: u64| over("l-1", Some("Stop"), at);
+    let early = |kind: &str| {
+        let open = kind == "start";
+        let mut said = verdict("l-1", open, false, T0 + S);
+        said["kind"] = json!(kind);
+        said
+    };
+    for (kind, want) in [
+        ("start", CallKind::Start),
+        ("stop", CallKind::Stop),
+        ("pause", CallKind::Pause),
+    ] {
+        for first in [false, true] {
+            let mut run = Replay::new();
+            run.world.view(T0, false);
+            if first {
+                run.feed(Input::Verdict, "call", T0 + S, early(kind));
+            }
+            run.feed(Input::HearingLine, "voice", T0 + S, line(T0 + S));
+            if !first {
+                assert_eq!(
+                    run.world.happened().entries[0]
+                        .heard
+                        .as_ref()
+                        .unwrap()
+                        .early,
+                    None
+                );
+                run.feed(Input::Verdict, "call", T0 + S, early(kind));
+            }
+            let list = run.world.happened();
+            list.check().unwrap();
+            assert_eq!(
+                (list.n, list.entries[0].heard.as_ref().unwrap().early),
+                (1, Some(want))
+            );
+            assert_eq!(
+                list.to_the_lamp(&list.entries[0]),
+                None,
+                "nobody has settled it"
+            );
+            let mut settled = verdict("l-1", kind == "start", true, T0 + 2 * S);
+            settled["kind"] = json!(kind);
+            settled["ended_us"] = json!(T0 + S);
+            settled["name_confirmed"] = json!(kind == "start");
+            if kind == "start" {
+                settled["called"]["why"] = json!("name");
+            }
+            run.feed(Input::Verdict, "call", T0 + 2 * S, settled);
+            let list = run.world.happened();
+            list.check().unwrap();
+            let judged = list.entries.iter().find(|told| told.judged.is_some());
+            let call = judged.unwrap().call.unwrap();
+            assert_eq!(
+                (call.kind, call.name_confirmed, call.ended_us),
+                (Some(want), kind == "start", Some(T0 + S))
+            );
+            assert_eq!(list.to_the_lamp(&list.entries[0]), Some(true));
+            // The judgment gives way, and the line says it itself.
+            for n in 0..200u64 {
+                let at = T0 + (n + 10) * S;
+                let list = &mut run.world.grown.happened;
+                list.room(
+                    WorldEventKind::Facing,
+                    at,
+                    Some("f1".into()),
+                    at,
+                    (None, None),
+                );
+                list.told();
+            }
+            let list = run.world.happened();
+            let line = list
+                .entries
+                .iter()
+                .find(|told| told.heard.is_some())
+                .unwrap();
+            assert!(
+                list.entries.iter().all(|told| told.judged.is_none()) && line.call == Some(call)
+            );
+        }
+    }
+    // One that only seems to be for it is no call, and what comes behind the settled word changes nothing.
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let mut seems = verdict("l-1", false, false, T0 + S);
+    seems["seems_for_it"] = json!(true);
+    run.feed(Input::Verdict, "call", T0 + S, seems);
+    run.feed(Input::HearingLine, "voice", T0 + S, line(T0 + S));
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 2 * S,
+        verdict("l-1", false, true, T0 + 2 * S),
+    );
+    run.feed(Input::Verdict, "call", T0 + 3 * S, early("start"));
+    let list = run.world.happened();
+    assert_eq!(list.entries[0].heard.as_ref().unwrap().early, None);
+    assert_eq!(list.to_the_lamp(&list.entries[0]), Some(false));
+}
+
+/// The rest that the hearing says of a line that is over stands in its entry (contract 0.589): that it cut the answer, that its words are of harm, and
+/// what the first reader had where the better one found no word.
+#[test]
+fn what_the_hearing_says_of_a_line_stands_in_its_entry() {
+    let heard = |run: &mut Replay| {
+        let list = run.world.happened();
+        list.check().unwrap();
+        list.entries
+            .iter()
+            .find_map(|told| told.heard.clone())
+            .unwrap()
+    };
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let mut sound = over("l-1", None, T0 + S);
+    sound["cut_answer"] = json!(true);
+    run.feed(Input::HearingLine, "voice", T0 + S, sound);
+    assert!(heard(&mut run).cut_answer);
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let mut harm = over("l-1", Some("no more"), T0 + S);
+    (harm["harm"], harm["care"]) = (json!(true), json!(true));
+    run.feed(Input::HearingLine, "voice", T0 + S, harm);
+    assert!(heard(&mut run).harm);
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0 + S,
+        reread("l-1", Some("fifty words"), "coming"),
+    );
+    assert_eq!(heard(&mut run).first_words, None);
+    let mut none = reread("l-1", None, "none");
+    none["first_words"] = json!("fifty words");
+    run.feed(Input::HearingLine, "hear", T0 + 2 * S, none);
+    let line = heard(&mut run);
+    assert_eq!(
+        (line.words, line.first_words.as_deref()),
+        (None, Some("fifty words"))
+    );
+    run.feed(Input::Forgot, "memory", T0 + 3 * S, json!({}));
+    assert!(run.world.happened().entries.is_empty());
+}

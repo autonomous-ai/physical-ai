@@ -4,10 +4,10 @@
 use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
-    CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HappenedSign, HearingLine, LightSign, LookFound, MindDecision, OwnLine,
-    PutRightWhat, PutsRight, ReadAgain, RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat,
-    Went, WorldEventKind, WorldHappened, WorldPerson, WorldPicture,
+    CallKind, CallVerdict, Called, Happened, HappenedAct, HappenedCall, HappenedCut, HappenedFace,
+    HappenedLine, HappenedSaid, HappenedSign, HearingLine, LightSign, LookFound, MindDecision,
+    OwnLine, PutRightWhat, PutsRight, ReadAgain, RobotOutcome, SaidLine, SeenTurned, SignLooks,
+    SignWhat, Went, WorldEventKind, WorldHappened, WorldPerson, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -33,6 +33,9 @@ struct Line {
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
     to_the_lamp: Option<bool>,
+    call: Option<HappenedCall>,
+    /// As [`HappenedLine::early`].
+    early: Option<CallKind>,
 }
 
 /// Who said a line as its entry has it, to hold against what is known of it later: the face's id alone, as whose it is comes
@@ -102,6 +105,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         heard: None,
         said_to: None,
         to_the_lamp: None,
+        call: None,
         judged: None,
         said: None,
         went: None,
@@ -344,6 +348,8 @@ impl List {
                         }
                         heard.words.clone_from(&line.words);
                         heard.words_unknown = line.words_unknown;
+                        heard.first_words.clone_from(&line.first_words);
+                        heard.harm |= line.harm;
                         heard.sound = line.sound.or(heard.sound);
                         // It is read again, and whose voice it is may be known better since the first time (`voices`).
                         if let Some(sound) = &mut heard.sound {
@@ -368,7 +374,7 @@ impl List {
         known.voice = line.sound.and_then(|sound| sound.voice);
         known.sure = line.sound.and_then(|sound| sound.sure);
         known.care = line.care;
-        let (said_to, to_the_lamp) = (known.said_to, known.to_the_lamp);
+        let (said_to, to_the_lamp, call) = (known.said_to, known.to_the_lamp, known.call);
         let heard = HappenedLine {
             words: line.words.clone(),
             who: line.who,
@@ -383,12 +389,17 @@ impl List {
             sound: line.sound,
             care: line.care,
             words_unknown: line.words_unknown,
+            early: known.early,
+            harm: line.harm,
+            cut_answer: line.cut_answer,
+            first_words: line.first_words.clone(),
         };
         self.new.push(Happened {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),
             heard: Some(heard),
             said_to,
             to_the_lamp,
+            call,
             ..entry(
                 WorldEventKind::Heard,
                 at_us,
@@ -481,9 +492,11 @@ impl List {
     /// `pai-call`'s last word on a line: in the line's own entry while that isn't told yet.
     pub(crate) fn judged(&mut self, verdict: &CallVerdict) {
         if !verdict.settled {
+            self.taken_early(verdict);
             return;
         }
         let known = self.line(&verdict.line);
+        known.call = HappenedCall::of(verdict);
         let told = known.called.replace(verdict.called).is_some();
         known.said_to = verdict.said_to;
         known.to_the_lamp = verdict.to_the_lamp();
@@ -500,12 +513,14 @@ impl List {
             }
             heard.said_to = verdict.said_to;
             heard.to_the_lamp = verdict.to_the_lamp();
+            heard.call = HappenedCall::of(verdict);
             return;
         }
         self.new.push(Happened {
             judged: Some(verdict.called),
             said_to: verdict.said_to,
             to_the_lamp: verdict.to_the_lamp(),
+            call: HappenedCall::of(verdict),
             ..entry(
                 WorldEventKind::Judged,
                 verdict.at_us,
@@ -513,6 +528,28 @@ impl List {
                 Some(verdict.line.clone()),
             )
         });
+    }
+
+    /// A line is taken for the lamp before that is settled: the first word of it stays. In its entry at once, also in one that was told:
+    /// whoever waits for the lamp waits from now on.
+    fn taken_early(&mut self, verdict: &CallVerdict) {
+        let halts = (verdict.kind).filter(|kind| matches!(kind, CallKind::Stop | CallKind::Pause));
+        let early = halts.or(verdict.called.open.then_some(CallKind::Start));
+        if verdict.line.is_empty() || early.is_none() {
+            return;
+        }
+        let known = self.line(&verdict.line);
+        if known.called.is_some() || known.early.is_some() {
+            return;
+        }
+        known.early = early;
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            if told.r#ref.as_ref() == Some(&verdict.line)
+                && let Some(heard) = &mut told.heard
+            {
+                heard.early = early;
+            }
+        }
     }
 
     /// The last word on a line, once more by its better words: whether it says something else than the one told, which stands from
@@ -854,6 +891,7 @@ impl List {
         {
             heard.called = Some(called);
             (line.said_to, line.to_the_lamp) = (gone.said_to, gone.to_the_lamp);
+            line.call = gone.call;
         }
     }
 

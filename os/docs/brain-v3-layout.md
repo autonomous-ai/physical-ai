@@ -196,6 +196,9 @@ Given by then, and not in the branch yet:
 | 0.584 | `found` in `happened`: what a look of the lamp's own found | Stage |
 | 0.585 | that a line's words were read better, in `happened` | Stage |
 | 0.586 | `taken_back` in `happened`: the entries that aren't so any more | Stage |
+| 0.587 | `early` on a line in `happened`: taken for the lamp before that is settled | Stage |
+| 0.588 | `call` in `happened`: which kind of call a line was, its name confirmed, when it ended | Stage |
+| 0.589 | `harm`, `cut_answer` and `first_words` on a line in `happened` | Stage |
 
 ## The action list
 

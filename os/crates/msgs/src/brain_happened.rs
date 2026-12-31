@@ -102,6 +102,9 @@ pub struct Happened {
     /// A reader asks [`WorldHappened::to_the_lamp`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_the_lamp: Option<bool>,
+    /// Beside the same two, from the same verdict: what else it said of the line (contract 0.588). Absent when it said none of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<HappenedCall>,
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
@@ -193,6 +196,31 @@ impl LookFound {
             return invalid("at_us is 0 or before since_us".into());
         }
         self.find.check()
+    }
+}
+
+/// What the settled verdict on a line says beside whether it opened a talk, as `call/verdict` has it (contract 0.588).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedCall {
+    /// A stop and a "wait" are for the lamp and open nothing: by this one tells them apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<crate::CallKind>,
+    /// The judge confirmed the lamp's name in its words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_confirmed: bool,
+    /// When the line ended: the time of a stop asked in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_us: Option<u64>,
+}
+
+impl HappenedCall {
+    pub fn of(verdict: &crate::CallVerdict) -> Option<Self> {
+        let said = Self {
+            kind: verdict.kind,
+            name_confirmed: verdict.name_confirmed,
+            ended_us: verdict.ended_us,
+        };
+        (said != Self::default()).then_some(said)
     }
 }
 
@@ -351,6 +379,17 @@ pub struct HappenedLine {
     /// What was said is not known (contract 0.165).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// Before anybody had settled whom it was for, it was taken as a call, a stop or a "wait" (contract 0.587): who waits for the lamp waits from
+    /// then on. The settled word may be another, and counts from when it is there. It may come after the entry was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub early: Option<crate::CallKind>,
+    /// As [`HearingLine::harm`], [`HearingLine::cut_answer`] and [`HearingLine::first_words`] (contract 0.589).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harm: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut_answer: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_words: Option<String>,
 }
 
 /// What the lamp said, as `voice/line` said it.
@@ -580,7 +619,12 @@ impl Happened {
     /// The bytes of words in it.
     pub fn words(&self) -> usize {
         let heard = self.heard.as_ref().and_then(|line| line.words.as_ref());
+        let first = self
+            .heard
+            .as_ref()
+            .and_then(|line| line.first_words.as_ref());
         heard.map_or(0, String::len)
+            + first.map_or(0, String::len)
             + self.said.as_ref().map_or(0, |said| said.text.len())
             + self.found.as_ref().map_or(0, |found| found.what.len())
     }
@@ -666,9 +710,12 @@ impl Happened {
             if !line.not_by.is_empty() && line.said_by() != SaidBy::NobodyInView {
                 return invalid("heard.not_by is a line's that no face in view said".into());
             }
-            if line.words.as_ref().is_some_and(|words| {
-                words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST
-            }) {
+            let words = [&line.words, &line.first_words];
+            if words
+                .into_iter()
+                .flatten()
+                .any(|words| words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST)
+            {
                 return invalid("words: some, and no more than a line's".into());
             }
         }
@@ -690,6 +737,13 @@ impl Happened {
         }
         if let Some(called) = &self.judged {
             called.check()?;
+        }
+        if self.call.is_some()
+            && (self.judged)
+                .or_else(|| self.heard.as_ref()?.called)
+                .is_none()
+        {
+            return invalid("call goes with a judgment".into());
         }
         if let Some(said) = &self.said {
             if said.ended.is_some() && !said.cut {
