@@ -2008,6 +2008,7 @@ impl World {
     /// has ended was for. One still being said the new one judges.
     pub fn mind_gone(&mut self) {
         self.open_lines.mind_gone();
+        self.signals.mind_gone();
     }
 
     /// `hearing/turn`: a pause begun is news. The hearing says a line's end again once its words are

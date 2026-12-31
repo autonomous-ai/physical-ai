@@ -380,6 +380,9 @@ impl LightRequest {
     /// The source of the light that shows what the lamp feels, as `pai-act` passes it on. It says that it is one, and
     /// never which.
     pub const FEELING: &str = "expression-feeling";
+    /// The source of the sign that the lamp hears somebody ([`crate::ActRequest::HEARS`]). It has no light of its own: the
+    /// ring moves the foot of the light that stands ([`LightShow::hears`]).
+    pub const HEARS: &str = "expression-hears";
     /// The lamp's lights by whose they are: the ring keeps one for each name, and the rank decides between names. So
     /// what one of them asks never takes the place of another's: the lower waits under the higher, and is told.
     ///
@@ -500,6 +503,10 @@ pub struct LightShow {
     /// before it lets it go (contract 0.510).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_at_ms: Option<u64>,
+    /// While this claim holds the lamp hears somebody and doesn't know yet whom the line is for: the foot of the light
+    /// that stands goes softly with their voice. Never beside the sign that it listens or thinks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hears: Option<Claim>,
 }
 
 impl LightShow {
@@ -531,6 +538,7 @@ impl LightShow {
         }
         self.person.as_ref().map_or(Ok(()), Light::check)?;
         self.chosen.as_ref().map_or(Ok(()), Light::check)?;
+        self.hears.as_ref().map_or(Ok(()), Claim::check)?;
         self.request.as_ref().map_or(Ok(()), LightRequest::check)
     }
 }
@@ -580,6 +588,8 @@ pub struct LightSign {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignWhat {
+    /// It hears somebody, and doesn't know yet whom the line is for ([`crate::ActRequest::HEARS`]).
+    Hears,
     /// Somebody called the lamp ([`crate::ActRequest::CALLED`]), and so on for each `cause` of a sign's request.
     Called,
     Touched,
@@ -612,6 +622,7 @@ impl SignWhat {
     /// The sign a light is for that was asked for with `cause`, if it is one.
     pub fn asked(cause: &str) -> Option<Self> {
         Some(match cause {
+            crate::ActRequest::HEARS => Self::Hears,
             crate::ActRequest::CALLED => Self::Called,
             crate::ActRequest::TOUCHED => Self::Touched,
             crate::ActRequest::NOTICED => Self::Notice,

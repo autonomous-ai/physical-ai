@@ -45,11 +45,11 @@
 //! Nothing here can stop the ring. A bus that cannot be used leaves the
 //! lamp with the light it has, and a request that is not a light there is
 //! (a colour that does not exist, a level outside 1 to 5) is passed over.
-use crate::ring_face::Lit;
+use crate::{ring_face::Lit, ring_sign::Sign};
 use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_msgs::{
-    Light, LightPattern, LightReached, LightRequest, LightShow, PatternKind, Priority, SignWhat,
-    VoiceLevel,
+    Claim, Light, LightPattern, LightReached, LightRequest, LightShow, PatternKind, Priority,
+    SignMoves, SignWhat, VoiceLevel,
 };
 use std::{io, path::Path, time::Duration};
 
@@ -297,6 +297,9 @@ pub struct RingLight {
     heard: (u8, u64),
     /// Whether the sign held now has gone with a voice already ([`RingLight::voice`]).
     went: bool,
+    /// What `pai-light` last said of its hearing somebody ([`LightShow::hears`]), and whether the light that stands shows it now.
+    hears: Option<Claim>,
+    hearing: bool,
 }
 
 /// A shown request's pattern, and its asker and light, so that only a new
@@ -421,6 +424,8 @@ impl RingLight {
                 voice,
                 heard: (0, 0),
                 went: false,
+                hears: None,
+                hearing: false,
                 keep: keep.map(|path| Keep {
                     path: path.to_owned(),
                     written,
@@ -430,6 +435,12 @@ impl RingLight {
             },
             begins,
         ))
+    }
+
+    /// With `voice/level` read from `voice`: for a test, as `show` is in [`RingLight::reading`].
+    pub fn hearing(mut self, voice: Subscriber) -> Self {
+        self.voice = Some(voice);
+        self
     }
 
     /// Write the person's light where it is kept, when it is not what was
@@ -549,6 +560,7 @@ impl RingLight {
                 reaching.renewed = true;
             }
             self.chosen = show.chosen;
+            self.hears = show.hears;
             self.asking = asking;
         }
         changed
@@ -570,7 +582,16 @@ impl RingLight {
                 self.heard = (said.level, now_us + lasts_us);
             }
         }
-        self.went = self.listens() && (self.went || now_us < self.heard.1);
+        // They spoke before it was known that the line is the lamp's, too: that ends in no whole ring either.
+        self.went = (self.listens() || self.hearing) && (self.went || now_us < self.heard.1);
+    }
+
+    /// How loud they are who say a line of which it isn't known yet whom it is for, while the light held now shows that it
+    /// hears them. Nobody saying how loud means silent.
+    pub fn hears(&self, now_us: u64) -> Option<u8> {
+        let (level, until_us) = self.heard;
+        let its = self.sign().is_some_and(|sign| sign.what == SignWhat::Hears);
+        its.then_some(if now_us < until_us { level } else { 0 })
     }
 
     /// Whether the light held now is the sign that the lamp listens to somebody: it was called, or a touch opened its ear.
@@ -733,6 +754,12 @@ impl RingLight {
                 });
             }
         }
+        // Over a light that is out, or that somebody draws pixel by pixel, nothing of it would be seen.
+        self.hearing = (self.requests.as_ref().zip(self.hears.as_ref()))
+            .is_some_and(|(clock_id, claim)| settled && claim.holds_at(clock_id, now_us))
+            && self.testing.is_none()
+            && self.pixels.is_none()
+            && self.face().on;
         // A request taken, lapsed or overruled changes the face as well, and
         // what changed is always given as the face shows it.
         if changed.is_some() || requested_changed {
@@ -859,10 +886,22 @@ impl RingLight {
         mind && self.requested.is_some() && self.pixels().is_some()
     }
 
-    /// The sign the light held now is, if it was asked for as one.
-    pub fn sign(&self) -> Option<crate::ring_sign::Sign> {
-        let (ask, _) = self.asking.as_ref().filter(|_| self.testing.is_none())?;
-        crate::ring_sign::Sign::asked(ask, self.requested.as_ref()?, &self.now)
+    /// The sign the light held now is, if it was asked for as one, or that it hears somebody, which goes with any light
+    /// but the signs that it listens or thinks.
+    pub fn sign(&self) -> Option<Sign> {
+        let ask = self.asking.as_ref().filter(|_| self.testing.is_none());
+        let asked = (ask.zip(self.requested.as_ref()))
+            .and_then(|((ask, _), light)| Sign::asked(ask, light, &self.now));
+        let answers = asked.as_ref().is_some_and(|sign| {
+            matches!(
+                sign.what,
+                SignWhat::Called | SignWhat::Touched | SignWhat::Thinks
+            )
+        });
+        if self.hearing && !answers {
+            return Some(Sign::of(SignWhat::Hears, None, SignMoves::WithVoice));
+        }
+        asked
     }
 
     /// The light given to the face now: a test's, a request's that holds,
@@ -978,10 +1017,9 @@ pub(crate) mod rig {
     pub fn ring(root: &Path, keep: Option<&Path>) -> io::Result<(RingLight, Lit)> {
         let bus = Bus::new(root)?;
         let show = bus.subscribe_typed(LightShow::TOPIC, SOURCE, LightShow::TYPE)?;
-        let (mut ring, begins) = RingLight::reading(root, keep, Some(show))?;
+        let (ring, begins) = RingLight::reading(root, keep, Some(show))?;
         let voice = bus.subscribe_typed(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE)?;
-        ring.voice = Some(voice);
-        Ok((ring, begins))
+        Ok((ring.hearing(voice), begins))
     }
 
     impl Deref for Rig {
@@ -2377,6 +2415,7 @@ mod tests {
                 taken_at_us: None,
                 chosen: None,
                 more_at_ms: None,
+                hears: None,
             };
             show.publish_json(1, &show_now).unwrap();
         };
@@ -2416,6 +2455,7 @@ mod tests {
             taken_at_us: request.as_ref().map(|_| 1),
             chosen: None,
             more_at_ms: None,
+            hears: None,
             request,
         }
     }
@@ -2567,6 +2607,7 @@ mod tests {
                     taken_at_us: None,
                     chosen: None,
                     more_at_ms: None,
+                    hears: None,
                 },
             )
             .unwrap();
@@ -2601,6 +2642,7 @@ mod tests {
                 taken_at_us: Some(1),
                 chosen,
                 more_at_ms: None,
+                hears: None,
             };
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);

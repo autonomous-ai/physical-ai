@@ -244,6 +244,9 @@ const EASE_US: f32 = 70_000.0;
 /// The voice level rises at once and falls slowly, as a mouth would.
 const LEVEL_RISE_US: f32 = 20_000.0;
 const LEVEL_FALL_US: f32 = 170_000.0;
+/// The foot of the ring goes with the phrases of a line, not with its syllables: people talk to each other beside the lamp for hours.
+const FOOT_OPENS_US: f32 = 80_000.0;
+const FOOT_CLOSES_US: f32 = 600_000.0;
 /// How long the face takes to close and open again after a turn it let go.
 const LET_GO_US: u64 = 900_000;
 
@@ -391,6 +394,10 @@ pub struct Face {
     chosen: Option<u8>,
     /// How loud somebody is whom it listens to ([`Face::voice`]).
     voice: Option<u8>,
+    /// How loud somebody is of whose line it isn't known yet whom it is for ([`Face::overhears`]), and how far the foot has opened
+    /// for that, from 0 to 1.
+    overhears: Option<u8>,
+    foot: f32,
     warmth: f32,
     shape: Shape,
     /// The moving light shown now, as it came.
@@ -476,6 +483,8 @@ impl Face {
             feeling: false,
             chosen: None,
             voice: None,
+            overhears: None,
+            foot: 0.0,
             warmth: 0.0,
             shape: Shape::BREATH,
             came: None,
@@ -744,6 +753,12 @@ impl Face {
         self.voice = level;
     }
 
+    /// How loud somebody is whom the lamp hears, while it isn't known whom the line is for
+    /// ([`crate::ring_light::RingLight::hears`]): the foot of the light that stands goes softly with their voice.
+    pub fn overhears(&mut self, level: Option<u8>) {
+        self.overhears = level;
+    }
+
     /// How slowly the face rests into the lamp's own light, from `now_us`
     /// (#1677, [`crate::ring_light::RingLight::fade`]): over `fade_ms` while
     /// the light shown asks it, as something falling asleep, and its own
@@ -799,6 +814,19 @@ impl Face {
             LEVEL_FALL_US
         };
         self.level += (wanted_level - self.level) * follow(step_us, pace);
+        // Another sign has the ring at once: the foot of the light is where the one that it listens stands.
+        let thinks = (self.pattern).is_some_and(|(pattern, _)| pattern.kind == PatternKind::Circle);
+        if mood != Mood::Resting || heard.is_some() || thinks {
+            self.foot = 0.0;
+        } else {
+            let wanted = f32::from(self.overhears.unwrap_or(0)) / 255.0;
+            let pace = if wanted > self.foot {
+                FOOT_OPENS_US
+            } else {
+                FOOT_CLOSES_US
+            };
+            self.foot += (wanted - self.foot) * follow(step_us, pace);
+        }
         // At rest after a tap on the head (#711): the listening face for the
         // window, then a slow settle back to rest.
         let since_tap_window = self
@@ -1055,7 +1083,8 @@ impl Face {
                 ),
             };
             let wanted = opening.map_or(wanted, |gesture| gesture.over(angle, wanted));
-            let voice = heard.map_or(1.0, |_| listens(angle, self.level));
+            let voice =
+                heard.map_or_else(|| hears(angle, self.foot), |_| listens(angle, self.level));
             let wanted = wanted.map(|channel| channel * voice);
             let wanted: [f32; 3] = std::array::from_fn(|channel| {
                 let left = before.map_or(0.0, |drawn| {
@@ -1475,6 +1504,16 @@ fn listens(angle: f32, level: f32) -> f32 {
     (edge / 0.12 + 0.5).clamp(0.0, 1.0)
 }
 
+/// How much of its light the pixel at `angle` from the top gives while the lamp hears somebody and doesn't know yet whom
+/// their line is for: at the very foot of the ring one pixel goes out as they speak, and one on each side goes down with it, and
+/// out as they are louder. Somebody may read by this light, so the whole ring gives nearly what it gave, and no pixel ever gives more. In
+/// silence it is the light as it stands: the sign comes and goes by itself. The foot goes out and is not only dimmed for
+/// the reason [`listens`] gives.
+fn hears(angle: f32, foot: f32) -> f32 {
+    let from_bottom = (angle - PI).abs() / TAU * PIXEL_COUNT as f32;
+    1.0 - ((1.8 * foot - from_bottom) / 0.6).clamp(0.0, 1.0)
+}
+
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
 /// `look_to`: the eye's look, as the angle around the ring toward the
 /// person and how much the far side dims, from 0 to 1. `breath`: where the
@@ -1851,6 +1890,132 @@ mod tests {
                 ring[PIXEL_COUNT / 2] > 0 && ring[0] == 0,
                 "{level}: {ring:?}"
             );
+        }
+    }
+
+    /// How loud people are who talk on, as on a television: about four syllables a second, in phrases with a breath between.
+    fn talk(at_us: u64) -> u8 {
+        let seconds = at_us as f32 / 1e6;
+        if seconds % 3.0 > 2.4 {
+            return 0;
+        }
+        (30.0 + 170.0 * (TAU * 2.0 * seconds).sin().abs()) as u8
+    }
+
+    /// Somebody talks and nobody knows to whom: only the foot of the ring goes with it, no pixel gives more than the light
+    /// that stands, and the ring as a whole gives more than nine tenths of it, also at their loudest: somebody may read by
+    /// it. It is seen within 300 ms, never flashes, and is back at the light when they are done. While nobody says how loud
+    /// they are, as with the microphone muted or the ears shut, the ring is quite still.
+    #[test]
+    fn only_the_foot_of_the_ring_goes_softly_with_a_voice_it_hears() {
+        const FRAME: u64 = 25_000;
+        let of = |p: &Rgb| i32::from(p.red) + i32::from(p.green) + i32::from(p.blue);
+        for (colour, level) in
+            (1..=5).flat_map(|level| [("warm", level), ("white", level), ("blue", level)])
+        {
+            for loudest in [false, true] {
+                let lit = Lit::of(true, colour, level).unwrap();
+                let [mut stands, mut hears] = [Face::new(), Face::new()];
+                stands.light(lit);
+                hears.light(lit);
+                let mut moved = [false; PIXEL_COUNT];
+                let (mut half_us, mut out_us, mut least, mut whole) = (None, None, 1.0f32, 0.0f32);
+                let mut feet: Vec<f32> = Vec::new();
+                for at_us in (0..70_000_000).step_by(FRAME as usize) {
+                    // A second in which nobody says how loud, a minute of talk, and nine seconds after it.
+                    let said = (1_000_000..61_000_000).contains(&at_us);
+                    let loud = if loudest { 255 } else { talk(at_us) };
+                    hears.overhears(Some(if said { loud } else { 0 }));
+                    let now = 4_000_000_000 + at_us;
+                    let [was, is] = [&mut stands, &mut hears]
+                        .map(|face| face.render(Mood::Resting, 0, now, 30));
+                    for pixel in 0..PIXEL_COUNT {
+                        assert!(
+                            of(&is[pixel]) <= of(&was[pixel]),
+                            "{colour} {level}: {pixel} is brighter"
+                        );
+                        moved[pixel] |= is[pixel] != was[pixel];
+                    }
+                    let share = is.iter().map(of).sum::<i32>() as f32
+                        / was.iter().map(of).sum::<i32>() as f32;
+                    least = least.min(share);
+                    whole += if said { share / 2_400.0 } else { 0.0 };
+                    let foot = of(&is[PIXEL_COUNT / 2]) as f32 / of(&was[PIXEL_COUNT / 2]) as f32;
+                    feet.push(foot);
+                    let since = at_us.saturating_sub(1_000_000);
+                    if foot <= 0.5 {
+                        half_us.get_or_insert(since);
+                    }
+                    if foot <= 0.1 {
+                        out_us.get_or_insert(since);
+                    }
+                    let still = !(1_000_000..69_500_000).contains(&at_us);
+                    assert!(
+                        !still || was == is,
+                        "{colour} {level}, {at_us}: nobody speaks"
+                    );
+                }
+                let many = moved.iter().filter(|moved| **moved).count();
+                let fastest = (feet.windows(5).map(|w| (w[4] - w[0]).abs())).fold(0.0, f32::max);
+                // How often the foot turns back by half of its light, in the minute.
+                let (mut turns, mut extreme, mut falls) = (0, 1.0f32, true);
+                for foot in &feet {
+                    if (falls && foot - extreme >= 0.5) || (!falls && extreme - foot >= 0.5) {
+                        (turns, falls, extreme) = (turns + 1, !falls, *foot);
+                    } else {
+                        extreme = if falls {
+                            extreme.min(*foot)
+                        } else {
+                            extreme.max(*foot)
+                        };
+                    }
+                }
+                println!(
+                    "{colour} {level}, loudest {loudest}: {many} of 32 pixels; the ring gives {least:.3} at least, \
+                     {whole:.3} on average; the foot at half after {half_us:?} us, out after {out_us:?}; at most \
+                     {fastest:.2} of a pixel in 0.1 s; {turns} turns in a minute"
+                );
+                assert!(moved[PIXEL_COUNT / 2] && !moved[0] && many <= 5, "{many}");
+                assert!(least > 0.9, "{colour} {level}: {least}");
+                assert!(half_us.is_some_and(|us| us <= 200_000), "{half_us:?}");
+                assert_eq!(hears.swings.len(), stands.swings.len(), "no flash");
+            }
+        }
+    }
+
+    /// The line turns out to be the lamp's: from the foot that goes with a voice to the sign that it listens and on to the
+    /// point that goes round, something is lit in every frame, the ring is never whole, and each frame is a step of the ease.
+    #[test]
+    fn hearing_turns_into_listening_without_a_jump() {
+        for level in 1..=5 {
+            for turns_at in (1_000_000..1_500_000).step_by(50_000) {
+                let own = pai_msgs::Light::new(true, "warm", level).unwrap();
+                let sign = own.answering_call(false);
+                let mut face = Face::new();
+                let mut last: Option<[Rgb; PIXEL_COUNT]> = None;
+                for at_us in (0..3_000_000).step_by(25_000) {
+                    let listens = at_us >= turns_at;
+                    let light = if listens { &sign } else { &own };
+                    let loud = talk(at_us);
+                    face.light(Lit::of(true, &light.colour, light.level).unwrap());
+                    face.voice(listens.then_some(loud));
+                    face.overhears((!listens).then_some(loud));
+                    let is = face.render(Mood::Resting, 0, 4_000_000_000 + at_us, 30);
+                    let lit = is.iter().filter(|p| p.red > 0).count();
+                    assert!(lit > 0, "level {level}, {at_us}: dark");
+                    if let Some(last) = last.filter(|_| at_us > 200_000) {
+                        let most = (is.iter().zip(&last))
+                            .map(|(is, was)| is.red.abs_diff(was.red))
+                            .max();
+                        // A frame goes at most as far as the ease of any change of face: 0.3 of the way.
+                        assert!(
+                            most.unwrap() <= 30 * 3 / 10 + 2,
+                            "level {level}, {at_us}: {most:?}"
+                        );
+                    }
+                    last = Some(is);
+                }
+            }
         }
     }
 

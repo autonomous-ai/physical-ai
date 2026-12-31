@@ -120,10 +120,28 @@ While somebody speaks, that sign goes with their voice: the light stands at
 the bottom of the ring and goes up both sides, to the whole ring at their
 loudest (`voice/level`, from `pai-hear`). One level up alone can't be seen
 over a light that is already bright; how much of the ring is lit can, with
-the rest of it out: a tenth of a light looks lit on the real ring. It is so only in the sign of a call or of a touch, so a line that may
-be for somebody else moves nothing. Once it has gone with a voice, the ring
+the rest of it out: a tenth of a light looks lit on the real ring. Once it has gone with a voice, the ring
 stays at its lowest as they fall silent, until the sign ends: it would else
 light up whole just as nobody speaks any more.
+
+**While it isn't known whom a line is for**, the lamp shows that it hears somebody (`hears`), and no more: one pixel at the
+very foot of the light that stands goes out softly as they speak, and one on each side of it goes down with it, and out as they are louder. It comes back
+as they fall silent. No pixel gives more than that light, whoever's it is, and the ring as a whole gives more than nine
+tenths of it, as somebody may read by it; and it goes with their phrases and not with each syllable, since most
+lines beside a lamp are for somebody else. `pai-expression` asks for it (cause `hears`) from the line's beginning, whoever says it, until `call/verdict` settles it.
+It is no light and no act: `light/show` has its claim in a field of its own, `hears`, beside the light that stands, and its end is told
+to nobody. Not over a light that is out, one drawn pixel by pixel, a paired computer's, the app's preview or a safety light, nor under the sign that
+the lamp listens or thinks. After a stop it waits for the hold's end, as any light of the lamp's own.
+
+**The states of a talk are on `light/sign`**, in `what`, one at a time and by what the ring took:
+
+| `what` | The lamp | The ring |
+|---|---|---|
+| absent | nobody speaks | the light |
+| `hears` | hears somebody, and doesn't know yet whom it is for | the light, its foot going softly with the voice |
+| `called`, `touched` | listens: the line is its own, or a hand opened its ear | lit from the foot up both sides with the voice, the rest out; in a talk also after the line, until it is judged |
+| `thinks` | thinks of its answer | a point goes round |
+| `speaks` | talks | the speaking face, with its own voice |
 
 The sign carries its own ID on `light/show`. The ring confirms the
 colour and level it drew on `light/reached`. Neither the sign nor the
@@ -175,7 +193,7 @@ that once), and where it is out or moves by itself. A light marked in an answer'
 knows of it whether the person asked. The ring dims the lamp's words by the level that was chosen.
 
 **What the ring shows over the light** is on `light/sign` ([contract](contract/0.487.md)), from the thread that draws and after the ring
-took the frame: `what` (a call, the thinking point, its voice, no internet, the slide, asleep, an update, a hand, a held button),
+took the frame: `what` (that it hears somebody, a call, the thinking point, its voice, no internet, the slide, asleep, an update, a hand, a held button),
 `since_us`, `looks` and the ask it came `of`. The reason comes from the place that chose the frame (`ring_worker.rs`'s
 `held_sign` and `face_sign`, `ring_sign.rs`, `RingLight::sign`, `ring.rs`'s `slide_sign` and `dim_sign`), never from a colour.
 

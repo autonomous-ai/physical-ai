@@ -1,4 +1,6 @@
 ring-loop/ring_face.rs BEATS	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how a lively feeling beats, about once a second and at most twice, under the three flashes a second of the epilepsy guideline
+ring-loop/ring_face.rs FOOT_CLOSES_US	signal	how slowly the foot of the ring comes back as a voice falls silent: smoothing of a level, as LEVEL_FALL_US is, slow enough to go with phrases and not syllables
+ring-loop/ring_face.rs FOOT_OPENS_US	signal	how fast the foot of the ring goes with a voice: smoothing of a level, as LEVEL_RISE_US is; when it shows is told by light/show
 ring-loop/ring_face.rs GLOW_THERE	plumbing	when an ease, which never quite ends, counts as there: a touch shorter than that is still shown whole
 ring-loop/ring_face.rs OLD_IN_THE_WAY	reflex	how far one colour goes down before another comes that would make it pale: a look, as its easing is; no light is chosen or left out by it
 ring-loop/ring_face.rs QUICKER	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): from which energy on a feeling beats quicker
