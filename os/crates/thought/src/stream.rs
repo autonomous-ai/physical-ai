@@ -2618,6 +2618,8 @@ pub struct Stream {
     /// Most people seen together at a thought or a face arrival during this stay. Tracks and visits can change when a head turns.
     /// And when as many were last in view ([`TOGETHER_US`]).
     most_together: (usize, u64),
+    /// Whose faces were in view last, and those before them whom they may have followed ([`Self::another_has_come`]).
+    faces: (Who, Who),
     /// Since when more are on the list of who had turned to it than were seen together ([`Self::still_together`]).
     told_too_many_us: Option<u64>,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
@@ -3013,6 +3015,7 @@ impl Stream {
             came: Vec::new(),
             stay: std::collections::BTreeMap::new(),
             most_together: (0, 0),
+            faces: (Who::default(), Who::default()),
             told_too_many_us: None,
             across: Vec::new(),
             slight: Vec::new(),
@@ -3482,6 +3485,7 @@ impl Stream {
         self.came_since.clear();
         self.turned_told.clear();
         self.most_together = (0, 0);
+        self.faces = (Who::default(), Who::default());
         self.views.forget();
         self.last_aware = None;
         self.last_people = None;
@@ -5823,6 +5827,31 @@ impl Stream {
         more && before > 0
     }
 
+    /// Whether somebody has come in the place of somebody who has gone, by the eyes' own word that it is plainly another face. It is once so for each. For a minute and more behind whoever left the
+    /// world still has somebody here, so whoever comes then has not `arrived`; nor are there more of them than before: of 22 who came so on film none began a thought (Radio on #13270,
+    /// 31 December). A face lost and found is no such thing, and one of whom the eyes can't say it isn't taken for one.
+    fn another_has_come(&mut self, view: &View) -> bool {
+        if view.nobody_here {
+            // Whoever comes now arrives.
+            self.faces = (Who::default(), Who::default());
+            return false;
+        }
+        let now = Who::of(&view.world);
+        let (last, before) = &mut self.faces;
+        if now == Who::default() {
+            return false;
+        }
+        if last.gave_way_to(&now) {
+            before.clone_from(last);
+        }
+        last.clone_from(&now);
+        let another = before.gave_way_plainly_to(&now, &view.world);
+        if another {
+            *before = Who::default();
+        }
+        another
+    }
+
     /// As many as before are in view still, or it has been fewer for so long that the others have left.
     fn still_together(&mut self, view: &View, now_us: u64) {
         let (together, (most, seen_us)) = (in_view(view), self.most_together);
@@ -7254,6 +7283,17 @@ impl Stream {
                 }
                 false => fresh.came.retain(|on| *on != On::Another),
             }
+        }
+        if self.another_has_come(view) {
+            self.event_waits = true;
+            self.begun_by.push("another".into());
+            fresh.came.push(On::Another);
+            // They haven't turned to it yet, whoever did before them.
+            let people = view.world["people"].as_array().into_iter().flatten();
+            let there: Vec<_> = people
+                .filter_map(|one| one["visit"]["id"].as_str())
+                .collect();
+            (self.turned_told).retain(|(visit, _)| there.contains(&visit.as_str()));
         }
         self.begun_by.append(&mut fresh.begun_by);
         keep_newest(&mut self.begun_by, MOST_KEPT);
