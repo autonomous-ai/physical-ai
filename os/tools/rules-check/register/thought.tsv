@@ -78,3 +78,4 @@ thought/waits.rs HOURS_MOST	plumbing	how many of its own hours are kept, the fir
 thought/waits.rs NAMES	signal	the names of what a sense can tell, given to the model in its record: it chooses among them itself what it waits for, and one it writes that isn't there is passed over. They decide nothing by themselves
 thought/waits.rs number::SMALL	plumbing	the numbers as words, to read "again in ten minutes" as what it says: the model writes digits as a rule, and words now and then
 thought/waits.rs number::TENS	plumbing	the same from twenty on: "forty-five"
+thought/weigh.rs DONE	plumbing	The words for what the world tells of somebody at the desk by its newest time alone, so that one that goes is still told; nothing is weighed or begun by them.
