@@ -1768,6 +1768,9 @@ fn run(args: Args) -> Result<(), String> {
                         eprintln!("pai-thought: {other}");
                     }
                 }
+                if let Some(count) = now_beside.count(read_us) {
+                    eprintln!("pai-thought: {count}");
+                }
             }
             view.knows_us = knows_us;
             view.awake &= stepping;
