@@ -8396,7 +8396,13 @@ impl Stream {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             // Asleep nothing that comes begins one by itself, also not what came while one ran: with an answer slower than what happens it had thought twice each time.
             let cause = if !view.asleep && (changed || self.pending || self.stirred && due) {
-                Some((Cause::Change, "event"))
+                // What came by itself, or one that begins past what it waits for: a thought let go is begun anew, and somebody is there again.
+                let word = match (changed || self.event_waits, self.pending) {
+                    (true, _) => "event",
+                    (false, true) => "let go before",
+                    (false, false) => "no longer alone",
+                };
+                Some((Cause::Change, word))
             } else {
                 let clock = due && !self.awaits_a_start(view) && !self.rests(view, now_us);
                 let new = clock.then(|| self.what_is_new(view, now_us)).flatten();
