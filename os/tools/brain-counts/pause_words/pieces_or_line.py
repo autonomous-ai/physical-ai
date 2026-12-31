@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Have they finished? Asked of the words a line has in pieces, and of the words it has in one piece (`pai-hear`, `Told::InOne`).
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B pieces_or_line.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B pieces_or_line.py
 
 A line that the better reader hears has two connections. The one asked at every pause settles the words piece by piece, and
 those were judged; the other's are the line's, and came only once it was over. On the lamp (28 Dec) a whole request stood for
@@ -79,8 +79,8 @@ def ask(words):
     body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": MOST_OUT,
             "messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": user}]}
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
-        {"Content-Type": "application/json", "User-Agent": "pause-words-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        {"Content-Type": "application/json", "User-Agent": "pause-words-count", "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     signal.signal(signal.SIGALRM, too_long)
     signal.alarm(FIRST_S if USED["calls"] == 0 else WITHIN_S)
     USED["calls"] += 1

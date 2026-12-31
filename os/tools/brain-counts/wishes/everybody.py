@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whether what somebody asks of the light holds while nobody is there: the whole way, twice asked.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… THINKING=… [RUNS=3] python3 -B everybody.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… THINKING=… [RUNS=3] python3 -B everybody.py
 
 First the talk (TALK, its model): is the wish kept, and in what words? The request is the one `pai-mind`
 really sends, recorded by Stage (REQUEST), with this checkout's words for `text` of `from_now_on`. Then
@@ -78,9 +78,9 @@ def words(file, name):
 
 def ask(model, body):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps({**body, "model": os.environ[model], "stream": False}).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps({**body, "model": os.environ[model], "stream": False}).encode(),
         {"Content-Type": "application/json", "User-Agent": "wish-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     began = time.monotonic()
     with urllib.request.urlopen(request, timeout=60) as reply:
         message = json.load(reply)["choices"][0]["message"]

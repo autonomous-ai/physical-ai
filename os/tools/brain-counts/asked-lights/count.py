@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Asked for a light in people's own words, does the talk choose light scenes or point the light, and only then?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [RUNS=3] python3 -B count.py [--out FILE]
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [RUNS=3] python3 -B count.py [--out FILE]
     python3 -B count.py --check        sends nothing: checks the lines, the request and the scoring
 
 The forty lines are tests-9674's, written without the skills' texts (`dd67593332`): for each skill ten that ask for it and ten that
@@ -140,8 +140,8 @@ def main():
         sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False, "max_tokens": 400} | json.loads(os.environ.get("EXTRA", "{}"))
         sent["messages"][-1]["content"] = row["said"]
         sent["messages"][-1:-1] = BEFORE + [{"role": who, "content": words} for who, words in zip(("user", "assistant"), row.get("before", ()))]
-        ask = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(sent).encode(),
-                                     {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        ask = urllib.request.Request(os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(sent).encode(),
+                                     {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
         try:
             asked.append(row)
             with urllib.request.urlopen(ask, timeout=20 if len(asked) > 1 else 60) as reply:

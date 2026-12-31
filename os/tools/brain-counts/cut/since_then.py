@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which rest of the answers it was cut off in do they want now, if any? The question of `mind/src/rest_later.md`.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [THINKS='{…}'] python3 -B since_then.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [THINKS='{…}'] python3 -B since_then.py
 
 On the lamp (27 Dec, 23:26) "Hey Lamp, can you hear me?" was answered with the rest of a story from two and a half minutes
 before, with a timer asked for in between. Each kept rest was asked of by itself, as if it had been cut just now, and a line
@@ -152,9 +152,9 @@ def ask(text):
     body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": text}], "max_tokens": MOST_OUT,
             **json.loads(os.environ.get("THINKS", '{"temperature": 0, "chat_template_kwargs": {"enable_thinking": false}}'))}
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "said-again-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     signal.signal(signal.SIGALRM, too_long)
     signal.alarm(FIRST_S if USED["calls"] == 0 else WITHIN_S)
     USED["calls"] += 1

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the judge at a pause let fewer broken-off lines go when it is told how it sounded, and does it still know a whole one?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B and_its_sound.py        320 calls, no thinking, one word each, one at a time
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B and_its_sound.py        320 calls, no thinking, one word each, one at a time
     python3 -B and_its_sound.py --test
 
 The 160 lines of whole_or_half.py and today's question, once as today and once with one fact behind the line: what Smart Turn makes of the sound.
@@ -73,7 +73,7 @@ def test():
         def __exit__(self, *_): pass
         def read(self, *_): return b'{"choices": [{"message": {"content": "done"}}]}'
     lines.urllib.request.urlopen = lambda request, timeout: seen.append(json.loads(request.data)["messages"][1]["content"]) or Reply()
-    lines.os.environ.update(TALK="m", LAMP_SENSOR_RELAY_BASE="http://127.0.0.1", LAMP_SENSOR_RELAY_KEY="k")
+    lines.os.environ.update(TALK="m", PAI_SENSOR_RELAY_BASE="http://127.0.0.1", PAI_SENSOR_RELAY_KEY="k")
     assert ask("Why?", "- nothing", "", True) == "done" and ask("Why?", "- nothing", FACT.format(96), True) == "done"
     assert seen[0].endswith('somebody said: "Why?"') and seen[1].endswith('said: "Why?"' + FACT.format(96)), seen
     print("ok")
