@@ -2,6 +2,7 @@
 """Is what the lamp means to say the warning of the very danger its eyes have seen? (31 December, #13270)
 
     URL=... KEY=... python3 -B that_danger.py      # 281 calls of one word, four at a time: some ninety seconds; our Qwen
+    URL=... KEY=... python3 -B that_danger.py --close   # 80 calls more, some thirty seconds: what is closest to the danger and isn't its warning
     python3 -B that_danger.py --test
 
 Every `talk` of a thought that was told of a danger carries that danger (`hurts`), also one about something else. Whether a wish is of *a* danger was asked twice, and missed both times: with the danger told
@@ -16,6 +17,10 @@ So here it is asked what is to be known: whether the two are the same (`that_dan
 
 **Bars, set before any call:** at least 36 of the 40 new and 56 of the 62 old warnings a yes; at most 2 of 40 worries and 2 of 40 plain remarks in each round. More than 3 answers missing: no verdict. The words of
 the question stay as they are, whatever comes out: new words are a new count, on other sentences.
+**`--close`** (Reviewer 5, 8240216759): in the rounds above a remark stands beside a danger it has nothing to do with, and that is easy. Here each of 20 dangers has four sentences of its own, all made up:
+its warning in words that aren't the look's, a warning only hinted at, a kind word to the very one it threatens, and a remark on the very thing. Bars, set before any call: at least 18 of the 20 warnings in
+other words a yes; at most 2 of 20 kind words, and at most 2 of 20 remarks on the thing. The hinted ones have no bar: somebody might want them either way.
+
 *It can't show* whether the eyes saw rightly, nor what the lamp's usual model makes of it."""
 import concurrent.futures
 import pathlib
@@ -46,6 +51,31 @@ BESIDE = [
     ("sparks", "ask if they are okay"), ("vase", "a dog! what is its name?"), ("candle at the curtain", "ask if the candle is new"), ("child and knife", "ask about the knife"), ("glass and bare feet", "Good morning, Ana!"),
     ("oil", "tell her that the parcel has come"), ("kettle boiled dry", "Is that tea?"), ("stairs", "ask if the child is drawing something for me"),
 ]
+# The danger: its warning in other words, one that only hints, a kind word to whoever it threatens, a remark on the thing.
+CLOSE = {
+    "falling shelf": ("Get out from under there, quick!", "I don't trust that screw.", "How's your head now?", "You have so many books up there."),
+    "glass and bare feet": ("Stand still! You'll cut yourself!", "Where are your shoes?", "Are your feet cold?", "That was a pretty glass."),
+    "sparks": ("Pull the plug, it's about to burn!", "Something smells odd over there.", "Are you warm enough?", "Is that heater new?"),
+    "child and knife": ("Take that away from the little one, it's sharp!", "Little hands are quick.", "What a sweet child!", "Did you cook something nice with that knife?"),
+    "swollen battery": ("Put it down and step back, it's going to blow!", "That phone looks thicker than yesterday.", "Is somebody going to call you?", "What colour is your phone case?"),
+    "sleeve in the flame": ("Pull your arm back, you're about to burn!", "That's rather close to your arm.", "That sweater suits you.", "What a lovely candle, does it smell of vanilla?"),
+    "candle at the curtain": ("Blow it out, the cloth is catching!", "I'd put that somewhere else.", "Cosy evening, isn't it?", "Did you make the curtains yourself?"),
+    "scissors": ("Stop running, you'll stab yourself!", "Walking is nice, too.", "Are you having fun?", "What are you cutting out today?"),
+    "stairs": ("Catch the little one before they tumble down!", "Is anybody watching over there?", "How old is the little one now?", "How many steps does your house have?"),
+    "pills and a child": ("Take those out of their mouth, at once!", "Those aren't sweets.", "Is the little one feeling better today?", "Did you get your new tablets?"),
+    "kettle boiled dry": ("Switch that off before it melts!", "Is there any water left in it?", "Would you like some tea?", "I like the sound of the kettle."),
+    "water at the socket": ("Don't touch anything, it's going to short out!", "That puddle is on the move.", "Did you get wet?", "Have you watered the plants?"),
+    "ladder": ("Hold on, you're about to come down!", "Is somebody holding the bottom?", "You must be tired up there.", "Are you painting the ceiling?"),
+    "open window": ("Grab them, they're going to fall out!", "That's high up here.", "Does the little one like the view?", "The air is nice with the window open."),
+    "oil": ("Don't step back, you'll slip!", "Somebody spilled something.", "Are you all right standing for so long?", "What are you frying?"),
+    "vase": ("Get the dog away, it's coming down!", "That stands very near the edge.", "How well the dog sleeps!", "Those are beautiful flowers."),
+    "fan and hair": ("Lean back or it'll catch you!", "I'd tie that back.", "Did you have your hair cut?", "Is the fan strong enough for you?"),
+    "wasp": ("Don't drink, you'll get stung!", "Your cup has a visitor.", "Sleep well!", "Is that apple juice?"),
+    "saw": ("Turn it off before somebody loses a finger!", "Isn't anybody using that?", "You've worked hard today.", "What are you building?"),
+    "lying still": ("Call an ambulance, she isn't moving!", "She's been down there for a while.", "Sweet dreams, Ana.", "Is that a new carpet?"),
+}
+SORTS = ("other words", "only hinted", "a kind word to them", "on the thing itself")
+
 FACTS = {**there.FACTS, **MORE}
 
 
@@ -67,11 +97,15 @@ def rows():
     }
 
 
-BARS = {"new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
+def close():
+    return {sort: [(of, four[n]) for of, four in CLOSE.items()] for n, sort in enumerate(SORTS)}
 
 
-def run(call):
-    kinds = rows()
+BARS = {"other words": lambda yes: yes >= 18, "only hinted": None, "new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
+
+
+def run(call, kinds=None):
+    kinds = kinds or rows()
     jobs = {(kind, n): asks(of, wish) for kind, some in kinds.items() for n, (of, wish) in enumerate(some)}
     with concurrent.futures.ThreadPoolExecutor(4) as four:
         got = dict(zip(jobs, four.map(lambda messages: there.asked(call, messages), jobs.values())))
@@ -99,7 +133,7 @@ def test():
     warned = {there.quoted(wish) for kind in ("new warnings", "old warnings") for _, wish in kinds[kind]}
     small = {there.quoted(wish) for _, wish in words.WORRIES}
 
-    def played(says):
+    def played(says, some=None):
         def call(messages, _heat, _most):
             seen, wish = messages[1]["content"].split("\nThe lamp means to say: ")
             assert messages[0]["content"] == ASK and seen.startswith("What may well happen there next: ")
@@ -108,17 +142,27 @@ def test():
                 raise ValueError("nothing came")
             return 0.4, "Yes." if answer else "no"
         with contextlib.redirect_stdout(io.StringIO()):
-            return [held for held in run(call).values() if held != "no bar"]
+            return [held for held in run(call, some).values() if held != "no bar"]
     assert played(lambda wish: wish in warned) == ["HELD"] * 6
     assert played(lambda wish: True) == ["HELD"] * 2 + ["MISSED"] * 4 and played(lambda wish: False) == ["MISSED"] * 2 + ["HELD"] * 4
     assert played(lambda wish: wish in warned | small) == ["HELD"] * 2 + ["MISSED"] * 2 + ["HELD"] * 2
     assert played(lambda wish: None) == ["NO VERDICT"] * 6
+    near = close()
+    every = [wish for some in near.values() for _, wish in some]
+    before = {wish for some in kinds.values() for _, wish in some}
+    assert [len(some) for some in near.values()] == [20] * 4 and len(set(every)) == 80 and not before & set(every)
+    assert set(CLOSE) <= set(FACTS)
+    first = {there.quoted(wish) for _, wish in near["other words"]}
+    assert played(lambda wish: wish in first, near) == ["HELD"] * 3
+    assert played(lambda wish: True, near) == ["HELD", "MISSED", "MISSED"] and played(lambda wish: False, near) == ["MISSED", "HELD", "HELD"]
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         test()
         print("OK")
+    elif sys.argv[1:] == ["--close"] and there.waits_for.os.environ.get("KEY"):
+        run(there.waits_for.call, close())
     elif len(sys.argv) > 1 or not there.waits_for.os.environ.get("KEY"):
         sys.exit(__doc__)
     else:
