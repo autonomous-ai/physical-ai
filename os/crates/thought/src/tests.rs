@@ -12915,13 +12915,12 @@ async fn a_silence_that_was_not_enough_is_not_enough_a_second_time() {
 }
 
 /// It waits only for as long as it is so: with the window open the air is fine, and nothing is said of it. A stop ends it, and so do a
-/// skill turned off, a forget, and that they went.
+/// skill turned off and a forget.
 #[tokio::test]
 async fn a_skill_that_waits_for_room_is_let_go_once_its_reason_is_gone() {
-    for what in ["fine", "stopped", "off", "forgot", "gone"] {
+    for what in ["fine", "stopped", "off", "forgot"] {
         let (_, mut stream) = air_found_no_room().await;
-        let mut view = stale(true, if what == "fine" { "fine" } else { "stuffy" });
-        view.nobody_here = what == "gone";
+        let view = stale(true, if what == "fine" { "fine" } else { "stuffy" });
         let mut fresh = Fresh::default();
         match what {
             "stopped" => {
@@ -13001,6 +13000,139 @@ async fn a_skill_that_waits_for_room_outlasts_whatever_is_said_meanwhile() {
             "{what}: {ids:?}"
         );
     }
+}
+
+/// They go before it could be said. The air is as stale as before: it isn't said into the empty room, nor asked about, and whoever comes next is told of it, once.
+/// What a skill told in words alone was picked for nothing says is over, so that is let go with them.
+#[tokio::test]
+async fn a_skill_that_waits_for_room_outlasts_who_was_there_where_the_world_tells_of_it() {
+    let person = |name: &str| json!([{"track": "t-1", "person": name, "face": {"n": name.len()}}]);
+    for by_the_world in [true, false] {
+        let mut air = skill(
+            "stuffy-air",
+            "Says that the air is stale.",
+            &["stuffy"],
+            false,
+        );
+        if by_the_world {
+            air.seen = vec![("stuffy".into(), "air.feel".into())];
+        }
+        let (model, mut stream) = Picks::stream(&["stuffy-air: they yawn"], &[air]);
+        let with = |speaking: bool, who: &str| {
+            let mut view = stale(speaking, "stuffy");
+            view.world["people"] = person(who);
+            view
+        };
+        let mut picks = picked(
+            &mut stream,
+            60_000_000,
+            &with(false, "Mai"),
+            Fresh::default(),
+        )
+        .await;
+        let mut fresh = no_room(&picks.remove(0).act_request().unwrap().id);
+        fresh.did[0].what = "stuffy-air".into();
+        assert!(
+            picked(&mut stream, 62_000_000, &with(true, "Mai"), fresh)
+                .await
+                .is_empty()
+        );
+        let empty = View {
+            nobody_here: true,
+            ..stale(false, "stuffy")
+        };
+        let asked = model.asked().len();
+        for at_s in [80, 120, 200] {
+            let none = picked(&mut stream, at_s * 1_000_000, &empty, Fresh::default()).await;
+            assert!(none.is_empty(), "{by_the_world} {at_s}");
+        }
+        if by_the_world {
+            assert_eq!(model.asked().len(), asked, "it stands, so nothing is asked");
+        }
+        let mut begun = 0;
+        for at_s in [210, 230, 260, 290] {
+            begun += picked(
+                &mut stream,
+                at_s * 1_000_000,
+                &with(false, "Trang"),
+                Fresh::default(),
+            )
+            .await
+            .iter()
+            .filter(|fit| fit.act_request().unwrap().id.ends_with("-again-1"))
+            .count();
+        }
+        assert_eq!(begun, usize::from(by_the_world));
+    }
+}
+
+/// Two wait, each in its own place. In one pause one of them begins, the longest waiting first, and the other once somebody has spoken since.
+#[tokio::test]
+async fn two_skills_that_wait_for_room_come_in_two_pauses() {
+    let by = |name: &str, fact: &str| {
+        let mut one = skill(name, "Says so.", &["stuffy"], false);
+        one.seen = vec![("stuffy".into(), fact.into())];
+        one
+    };
+    let (_, mut stream) = Picks::stream(
+        &["stuffy-air: they yawn", "still-air: nothing moves"],
+        &[by("stuffy-air", "air.feel"), by("still-air", "air.feel")],
+    );
+    let mut told = Fresh::default();
+    let mut names = Vec::new();
+    // Each is refused as others talk, so both wait by then.
+    for at_s in (60..200).step_by(4) {
+        let picks = picked(&mut stream, at_s * 1_000_000, &stale(false, "stuffy"), told).await;
+        told = Fresh::default();
+        if let [fit] = picks.as_slice() {
+            told = no_room(&fit.act_request().unwrap().id);
+            told.did[0].what = fit.skill.name.clone();
+            if !names.contains(&fit.skill.name) {
+                names.push(fit.skill.name.clone());
+            }
+        }
+        // Somebody has a word, so no silence is long enough for what waits.
+        let word = picked(
+            &mut stream,
+            (at_s + 2) * 1_000_000,
+            &stale(true, "stuffy"),
+            told,
+        )
+        .await;
+        told = Fresh::default();
+        assert!(word.is_empty());
+        if names.len() == 2 {
+            break;
+        }
+    }
+    assert_eq!(names.len(), 2, "{names:?}");
+    let mut order = Vec::new();
+    for (from_s, until_s) in [(210, 300), (310, 400)] {
+        assert!(
+            picked(
+                &mut stream,
+                from_s * 1_000_000,
+                &stale(true, "stuffy"),
+                Fresh::default()
+            )
+            .await
+            .is_empty()
+        );
+        let mut begun = Vec::new();
+        for at_s in (from_s + 5..until_s).step_by(15) {
+            let fits = picked(
+                &mut stream,
+                at_s * 1_000_000,
+                &stale(false, "stuffy"),
+                Fresh::default(),
+            )
+            .await;
+            begun.extend(fits.into_iter().map(|fit| fit.skill.name));
+        }
+        assert_eq!(begun.len(), 1, "{from_s}: {begun:?}");
+        order.append(&mut begun);
+    }
+    assert_eq!(order, names);
 }
 
 /// A remark of its own waits too: the skill comes first, and the two don't come in one breath. Once the skill has spoken the remark is
