@@ -2513,9 +2513,8 @@ mod tests {
             let mut fresh = crate::stream::Fresh::default();
             fresh.saw(&found);
             assert_eq!(
-                (fresh.finds, fresh.looked.len()),
-                // Somebody begins a thought, a thing is told with the next.
-                (borne_out.1, 1),
+                (fresh.finds || fresh.things, fresh.looked.len()),
+                (borne_out.0 || borne_out.1, 1),
                 "{n}"
             );
         }

@@ -1,6 +1,6 @@
 # When does it think?
 
-**Put otherwise, 31 December** (the product owner on #13331: "fewer calls with zero loss"): a thing that moved or a new place wakes it no more, whoever is there, and with nobody there hardly anything does: it is gathered, and stands whole in the next thought. That comes as somebody comes, by its own "again in", or as soon as as much waits as one thought is told
+**Put otherwise, 31 December** (the product owner on #13331: "fewer calls with zero loss"): with nobody there hardly anything wakes it: it is gathered, and stands whole in the next thought. That comes as somebody comes, by what it said it waits for, by its own "again in", or as soon as as much waits as one thought is told
 ([thought.md](thought.md), "is gathered"). What somebody waits for or did wakes it as ever. *Of 1,009 questions in an hour at a desk 603 had been asked while nobody was there.* What stands below about every event waking it alone was so until then.
 
 **Decided on 28 December, B and the cat** (the PM, to whom the product owner had left it): alone it says itself when it looks again, anything that happens wakes it at once, and with somebody there everything stays as it is. It must never cost anybody a greeting. *What follows is the page as it was decided on.*
