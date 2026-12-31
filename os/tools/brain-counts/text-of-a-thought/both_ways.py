@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does a thought want the same when it's told the last ten minutes whole and what was before them by its page, as when it's told all of it (piece T of the PM's 8260816815 on #13392)?
 
-    KEY=… python3 -B both_ways.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 [--n 80] [--ways again,order,ten]     our Qwen, one at a time; URL and MODEL as with `with_me.py`
+    KEY=… python3 -B both_ways.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --page …/page.md [--n 80] [--ways again,order,ten]     our Qwen, one at a time; URL and MODEL as with `with_me.py`
     python3 -B both_ways.py RECORD --day … --from … --to … --check                                                      no model: how many letters each way has behind what every lamp has alike
     python3 -B both_ways.py --test
 
@@ -11,8 +11,10 @@ RECORD: the folder with `day.*.jsonl`, from the morning on, as what the lamp sai
 - `whole`: word for word as the lamp asked, but for its pictures: the record hasn't got them, and none of the ways has.
 - `again`: the same once more. What differs here is the model's own dice, and the measure for the others.
 - `order`: the lamp's own day behind all that every lamp has alike. No word is another.
-- `ten`: `order`, with the entries of the last ten minutes, those before them on a page that our Qwen writes by `page.md` as on the lamp, and what the lamp said by itself word for word.
-  *On the lamp a page takes over once the oldest entry lies twenty minutes back; here it does for every moment, which is the hardest it gets.*
+- `ten`: `order`, with the entries of the last ten minutes, and in place of all before them a page of pieces as `third/ten-minutes-whole` has it, and what the lamp said by itself word for word.
+  The pieces are written by our Qwen with that branch's `page.md` (`--page FILE`), one for each ten minutes from the morning on, each from the entries that were told in them, and the oldest six drawn together once nine stand there.
+  *On the lamp a piece's writer has each thought's whole record as well as its entry; here the entry alone, so it knows less.*
+  *On the lamp a piece takes over once the oldest entry lies twenty minutes back; here at ten, which is the hardest it gets. The day's own page as the lamp had it isn't given to `ten`: what the pieces lose is lost here too.*
 
 **What is held against `whole`, moment by moment:** does it say something, move, light, use a skill or search, note something, or want nothing at all. Each kind that one has and the other hasn't is a difference.
 **Said twice:** a remark that is alike (`what_it_sees.alike`) to one of its own from earlier that day.
@@ -33,7 +35,7 @@ import with_me  # noqa: E402
 
 WAYS = ("again", "order", "ten")
 KINDS = {"talk": "talks", "when they turn to me": "talks", "act": "moves", "look": "moves", "body": "moves", "light": "lights", "task": "skills", "web search": "skills", "skill": "skills", "note": "notes"}
-PAGE = (with_me.LAMP / "thought/page.md").read_text(encoding="utf-8").strip()
+STAND, DRAWN, TEN = 9, 6, 600_000
 OWN = "What you said by yourself in that time, word for word, oldest first:"
 REMARK = re.compile(r'  - (?:[^"]*: )?you said: "(.*?)"')
 
@@ -49,8 +51,66 @@ def remarks(messages):
     return out
 
 
-def way_of(one, way, page=None):
-    """The messages of `one` in this way. `page` writes a page from a text."""
+def minutes(told):
+    """("09:32", "Monday …") of an entry's or a remark's time."""
+    time_, _, day = told.partition(" on ")
+    return time_, day
+
+
+class Pieces:
+    """The page as it grows from the morning on, each piece written once. `page` writes a text from a text."""
+    def __init__(self, page):
+        self.page, self.all, self.told, self.waits, self.since = page, [], set(), [], None
+
+    @staticmethod
+    def lines(pieces):
+        day, out = "", []
+        for since, until, words, _ in pieces:
+            (first, began), (last, ended) = minutes(since), minutes(until)
+            out.append(f"- {since} to {until}: {words}" if began != ended else f"- {first} to {last}: {words}" if began == day else f"- {first} to {last} on {began}: {words}")
+            day = ended
+        return "\n".join(out)
+
+    def takes(self, at, old):
+        """The entries `old` that a thought at `at` was told of and that lie more than ten minutes back: [(from, until, words)]."""
+        for one in old:
+            if (key := one[0]) not in self.told:
+                self.told.add(key)
+                self.waits.append(one)
+        if self.waits and (self.since is None or at - self.since >= TEN):
+            self.since = at
+            before = f"Written already, what was just before:\n{self.lines(self.all[-1:])}\n\nThe moments:\n" if self.all else ""
+            words = self.page(before + "\n\n".join(words for _, _, words in self.waits))
+            self.all.append((self.waits[0][0], self.waits[-1][1], words.replace("\n", " "), 0))
+            self.waits = []
+        for kind in sorted({one[3] for one in self.all}):
+            its_ = [n for n, one in enumerate(self.all) if one[3] == kind]
+            if len(its_) >= STAND:
+                gone = self.all[its_[0]:its_[0] + DRAWN]
+                words = self.page("The pieces to draw together:\n" + self.lines(gone))
+                self.all[its_[0]:its_[0] + DRAWN] = [(gone[0][0], gone[-1][1], words.replace("\n", " "), kind + 1)]
+
+
+def times(words):
+    """(from, until) as an entry's first line says them."""
+    head = words.split("\n")[0].rstrip(":")
+    first = head.removeprefix("At ").split(",")[0]
+    last = re.search(r"(?:until|the last at) (.+)$", head)
+    return first, last[1] if last else first
+
+
+def parted(one):
+    """(the entries of the last ten minutes, those before them), each (from, until, words)."""
+    clock = datetime.datetime.fromtimestamp(one["at"] / 1000, with_me.ZONE)
+    now = clock.hour * 60 + clock.minute
+    near, old = [], []
+    for when, words in its.entries(one["parts"]["before"]) if one["parts"]["before"] else []:
+        (near if when is not None and (now - when) % 1440 <= 10 else old).append((*times(words), words))
+    return near, old
+
+
+def way_of(one, way):
+    """The messages of `one` in this way."""
     if way in ("whole", "again"):
         return [{"role": role, "content": words} for role, words in one["messages"]]
     parts = one["parts"]
@@ -59,18 +119,8 @@ def way_of(one, way, page=None):
     if way == "order":
         users = [words for _, words in one["messages"][1:]]
         return [{"role": "system", "content": system + parts["page"]}] + [{"role": "user", "content": words} for words in users]
-    clock = datetime.datetime.fromtimestamp(one["at"] / 1000, with_me.ZONE)
-    now = clock.hour * 60 + clock.minute
-    near, old = [], []
-    for when, words in its.entries(parts["before"]) if parts["before"] else []:
-        (near if when is not None and (now - when) % 1440 <= 10 else old).append(words)
-    told = parts["page"]
-    if old:
-        first = its.WHEN.match(old[0])
-        since = re.search(r"from (.*?) to ", told.split(":\n")[0]) if told else None
-        last = old[-1].split("\n")[0].removeprefix("At ").split(",")[0].rstrip(":")
-        begins = since[1] if since else old[0].split("\n")[0].removeprefix("At ").split(",")[0].rstrip(":") if first else ""
-        told = f"\n\nYour page of what was, from {begins} to {last}:\n" + page("\n\n".join(filter(None, (told.strip(), *old))))
+    near = [words for _, _, words in one["near"]]
+    told = f"\n\nYour page of what was, oldest first:\n{one['page']}" if one["page"] else ""
     if one["said"]:
         told += f"\n\n{OWN}\n" + "\n".join(f'- {when}: "{words}"' for when, words in one["said"])
     users = [*(["Your time so far, oldest first:\n" + "\n".join(near)] if near else []), *([parts["newest"]] if parts["newest"] else []), parts["moment"]]
@@ -87,18 +137,26 @@ def talks(text):
     return re.findall(r"^- *(?:talk|when they turn to me) *: *(.+)", (text or "").split("actions:")[-1], re.M)
 
 
-def moments(folder, since, until, n):
-    """Spread over the stretch, those that tell of more than ten minutes; each with what the lamp had said by itself by then, but what its last ten minutes tell still."""
+def moments(folder, since, until, n, page):
+    """Spread over the stretch, those that tell of more than their newest entry; each with the page as it had grown by then, and what the lamp had said by itself before its last ten minutes."""
     day = datetime.datetime.fromtimestamp(since / 1000, with_me.ZONE).replace(hour=0, minute=0)
-    found, _ = its.thoughts(folder, int(day.timestamp() * 1000), until)
-    said, out = {}, []
-    for at, messages, _ in found:
-        for one in remarks(messages):
-            said.setdefault(one, at)
+    all_, _ = its.thoughts(folder, int(day.timestamp() * 1000), until)
+    built = []
+    for at, messages, _ in all_:
         parts = its.cut(messages, min(its.fixed_letters(), len(messages[0][1])))
-        if parts and at >= since and parts["before"]:
-            out.append({"at": at, "messages": messages, "parts": parts, "said": [one for one, when in said.items() if at - when > 600_000]})
-    return with_me.spread(out, n)
+        if parts:
+            built.append({"at": at, "messages": messages, "parts": parts})
+    chosen = {id(one) for one in with_me.spread([one for one in built if one["at"] >= since and one["parts"]["before"]], n)}
+    said, pieces, out = {}, Pieces(page), []
+    for one in built:
+        for remark in remarks(one["messages"]):
+            said.setdefault(remark, one["at"])
+        near, old = parted(one)
+        pieces.takes(one["at"], old)
+        if id(one) in chosen:
+            # An entry that is over ten minutes old and on no piece yet is told whole, as on the lamp.
+            out.append({**one, "near": pieces.waits + near, "page": pieces.lines(pieces.all), "said": [remark for remark, when in said.items() if one["at"] - when > TEN]})
+    return out
 
 
 def judge(got, ways):
@@ -129,6 +187,18 @@ def judge(got, ways):
     return out
 
 
+def asked(messages):
+    """(the answer, the seconds it took). Asked twice, or it ends here without a verdict."""
+    for again in (True, False):
+        began = time.time()
+        try:
+            return with_me.call(messages, None), time.time() - began
+        except (urllib.error.URLError, TimeoutError) as error:
+            if not again:
+                sys.exit(f"the model doesn't answer ({type(error).__name__}); no verdict")
+            time.sleep(5)
+
+
 def letters(messages):
     return sum(len(one["content"]) for one in messages)
 
@@ -142,11 +212,22 @@ def test():
     assert one["said"] == [("09:00 on Monday", "Good morning, cup.")]
     order = way_of(one, "order")
     assert order[0]["content"].startswith(fixed + "\n\n" + its.RECORD_STARTS + "\nrest\n\nher wish\n\nYour page of what was") and [each["content"] for each in order[1:]] == [words for _, words in messages[1:]]
+    near, old = parted(one)
+    assert [times_[:2] for times_ in old] == [("09:00 on Monday",) * 2, ("09:05 on Monday",) * 2] and len(near) == 1
+    assert times("At 09:20 on Monday, 3 moments alike, the last at 09:28 on Monday:") == ("09:20 on Monday", "09:28 on Monday")
     given = []
-    ten = way_of(one, "ten", lambda text: given.append(text) or "NEW PAGE")
-    assert given[0].startswith("Your page of what was, from 08:00") and "At 09:05" in given[0] and "knock" not in given[0]
-    assert "from 08:00 on Monday to 09:05 on Monday:\nNEW PAGE\n\n" + OWN + '\n- 09:00 on Monday: "Good morning, cup."' in ten[0]["content"] and "old page" not in ten[0]["content"]
+    pieces = Pieces(lambda text: given.append(text) or f"PIECE {len(given)}")
+    pieces.takes(base, old)
+    pieces.takes(base + 1, old)
+    assert len(given) == 1 and "At 09:05" in given[0] and "knock" not in given[0] and pieces.lines(pieces.all) == "- 09:00 to 09:05 on Monday: PIECE 1"
+    ten = way_of({**one, "near": near, "page": pieces.lines(pieces.all)}, "ten")
+    assert "Your page of what was, oldest first:\n- 09:00 to 09:05 on Monday: PIECE 1\n\n" + OWN + '\n- 09:00 on Monday: "Good morning, cup."' in ten[0]["content"] and "old page" not in ten[0]["content"]
     assert ten[1]["content"] == "Your time so far, oldest first:\nAt 09:28 on Monday:\n  - a knock" and ten[-1]["content"].startswith("A new moment")
+    # Nine pieces: the oldest six become one, and are never written again.
+    for n in range(1, 9):
+        pieces.takes(base + n * TEN, [(f"1{n}:00 on Monday", f"1{n}:05 on Monday", f"entry {n}")])
+    assert [one_[3] for one_ in pieces.all] == [1, 0, 0, 0] and given[-1].startswith("The pieces to draw together:\n- 09:00 to 09:05 on Monday: PIECE 1\n- 11:00")
+    assert given[1].startswith("Written already, what was just before:\n- 09:00 to 09:05 on Monday: PIECE 1\n\nThe moments:\nentry 1")
     assert kinds("actions:\n- talk: hello\n- look: left") == {"talks", "moves"} and kinds("actions: none") == {"nothing"} and kinds("no record") is None
     assert talks('actions:\n- talk: say hello\n- act: lean') == ["say hello"]
     same = [(frozenset(("moves",)), False)] * 80
@@ -167,40 +248,35 @@ def main():
     args.add_argument("--to", dest="until", default="23:59")
     args.add_argument("--n", type=int, default=80)
     args.add_argument("--ways", default=",".join(WAYS))
+    args.add_argument("--page", type=pathlib.Path, default=with_me.LAMP / "thought/page.md")
     args.add_argument("--check", action="store_true")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
     if args.test:
         return test()
     when = lambda clock: int(datetime.datetime.fromisoformat(f"{args.day}T{clock}:00").replace(tzinfo=with_me.ZONE).timestamp() * 1000)
-    found = moments(args.record, when(args.since), when(args.until), args.n)
+    prompt = args.page.read_text(encoding="utf-8").strip()
+    if not args.check and "piece by piece" not in prompt:
+        sys.exit("--page has to be the page.md that writes pieces")
+    # Without a model a piece is as long as it may be: 50 words, some 300 letters.
+    write = (lambda _: "x" * 300) if args.check else lambda text: asked([{"role": "system", "content": prompt}, {"role": "user", "content": text}])[0].strip()
+    found = moments(args.record, when(args.since), when(args.until), args.n, write)
     if not found:
         sys.exit("no thought there that tells of more than its newest entry")
     ways = tuple(way for way in WAYS if way in args.ways.split(",") or way == "again")
     fixed = its.fixed_letters() + len(found[0]["parts"]["record"])
     if args.check:
         for way in ("whole", *ways[1:]):
-            # The page a model would write is 150 words at the most, some 900 letters.
-            sizes = [letters(way_of(one, way, lambda _: "x" * 900)) for one in found]
+            sizes = [letters(way_of(one, way)) for one in found]
             alike = its.fixed_letters() if way == "whole" else fixed
             print(f"{way}: behind what every lamp has alike {its.at(sizes, .5) - alike} letters in the middle, {its.at(sizes, .9) - alike} nine in ten; {len(found)} moments")
         return None
     got, spent = collections.defaultdict(list), collections.Counter()
-    write = lambda text: with_me.call([{"role": "system", "content": PAGE}, {"role": "user", "content": text}], None).strip()
     for one in found:
         own = [sees.bag(words) for _, words in one["said"]]
         for way in ("whole", *ways):
-            for again in (True, False):
-                try:
-                    messages = way_of(one, way, write)
-                    began = time.time()
-                    text = with_me.call(messages, None)
-                    break
-                except (urllib.error.URLError, TimeoutError) as error:
-                    if not again:
-                        sys.exit(f"the model doesn't answer ({type(error).__name__}); {len(got['whole'])} moments asked, no verdict")
-                    time.sleep(5)
-            spent[way] += time.time() - began
+            text, took = asked(way_of(one, way))
+            spent[way] += took
             got[way].append((kinds(text), any(sees.alike(sees.bag(words), was) for words in talks(text) for was in own)))
     names = sorted({*KINDS.values(), "nothing"})
     print("| | differs from `whole` | " + " | ".join(names) + " | no whole record | said twice | s an answer |\n|---|" + "---:|" * (len(names) + 4))
