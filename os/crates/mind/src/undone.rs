@@ -179,8 +179,8 @@ pub fn is_shown(ask: &Ask) -> bool {
 /// An act follows too: "Can you nod for me?" got "There." and no nod, as the look's nod was thrown away here (Nova, 30
 /// Dec, #13107). A look back says no word ([`LOOK`]), so its `say` is never heard ([`crate::search::say_of`] is asked
 /// only of a first answer). An act of its own idea a second behind the words came after 10 of 100 plain lines when it
-/// was left out (Qwen, Bench M2 (b), 27 Dec), before [`counts_on`] was asked first; how often it comes now is not
-/// measured. "Let me look." was said on the lamp and nothing was looked at,
+/// was left out (Qwen, Bench M2 (b), 27 Dec), before [`counts_on`] was asked first: since then
+/// none in 721 looks back of 15 played lists (31 Dec). "Let me look." was said on the lamp and nothing was looked at,
 /// 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24 that had guessed, and in none of 24
 /// that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let me check. It's three twenty-four in
 /// the morning in New York", with no clock asked: it was half past eight in the evening there (the lamp, 27 Dec).

@@ -20,7 +20,8 @@
 //!   the rest are read from `pai-schedule` ([`Owed::also`]). Words said of several are kept for
 //!   each, and when its own turn comes the same question ([`HAD`]) says whether they have had it.
 //!   It is told what else those words were to tell, or one left out would pass for another like it.
-//! - While a person's line is under way it isn't asked: the line may ask of it, and is answered first.
+//! - What rings goes before the answer to a person's line, and an answer begun before it rang is asked
+//!   anew. Only somebody in need is answered first: until then it isn't asked.
 //! - Somebody's next line doesn't make it less due. Words written and not heard at all are said at
 //!   the next ask as they are, however often that is, until what they were to tell is another ([`Draft`]): the model
 //!   isn't asked for them again. Words that come after the turn they were asked for are kept as well.
