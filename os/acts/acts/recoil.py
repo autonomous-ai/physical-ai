@@ -1,33 +1,49 @@
-# Mikhail Nilov, Pexels licence, 3.8–10.2 s, read by eye.
-# https://www.pexels.com/video/shocked-man-looking-at-the-screen-6962693/
-# He pulls away before the head tips, keeps his eyes on the screen, then slowly squares up.
+# Drawn by eye: a cat's nose and a thing that moves. It has its face right over it, whips back as far as the arm goes and
+# keeps its eyes on it; creeps in by halves, starts half as far once more, looks hard, and it was nothing.
 import random
 
-from pai_act.flow import Flow, burst, glow
+from pai_act.flow import Flow, fill, glow
+
+ICE = (0.75, 0.9, 1)
 
 
 async def recoil(robot, size=1.0, speed=1.0):
-    """Flinches straight back in surprise, hangs there watching, then eases forward again."""
+    """Nose close to a thing, whips straight back from it, watches it warily, creeps closer, starts, then breathes out."""
     side = random.choice((-1, 1))
-    back = {"shoulder": -17, "elbow": 16, "nod": -8, "turn": 2 * side}
+    w = random.uniform(-0.06, 0.06)
 
-    # Pull both links back in the first 0.3 seconds. Let the chin tuck last.
+    def shape(elbow, nod, turn, tilt=0):
+        return {"shoulder": 0, "elbow": elbow, "nod": nod, "turn": turn * side, "tilt": tilt * side}
+
+    a = 0.9  # it moves!
+    b = 3.0 + w  # dares
+    c = 5.0 + w  # was that...?
+    d = 6.3 + w  # it was nothing
     await Flow(
         body=[
-            (0.15, {"shoulder": -4, "elbow": 4, "turn": 0.5 * side}),
-            (0.46, {"shoulder": -13, "elbow": 12, "nod": -5, "turn": 1.5 * side}),
-            (0.61, back),
-            (3.5, back),
-            (4.8, {"shoulder": -8, "elbow": 3, "nod": -7, "turn": side}),
-            (6.45, {}),
+            (0.6, shape(-15, -5, 6, 2)), (a, shape(-17, -4, 7, 2)),
+            # The chin first, the whole arm after it; then the eyes come down on the thing from as far back as it gets.
+            (a + 0.3, shape(-10, 7, 3)), (a + 0.87, shape(13, 9, -7, -5)),
+            (a + 1.2, shape(12, -3, -6, -6)), (b, shape(9, -7, -9, -7)),
+            # Closer, a stop, closer still, and stock-still, ready to be off.
+            (b + 0.5, shape(0, -4, 1, -3)), (b + 0.85, shape(-1, -3, 1, -3)), (b + 1.45, shape(-13, 2, 6)), (c, shape(-15, 3, 6)),
+            # Half a start, much smaller; it stays there, looks hard.
+            (c + 0.4, shape(0, 5, -3, -4)), (c + 0.8, shape(-1, -4, 2, -2)), (d, shape(-4, -6, 5, 2)),
+            # Up at you, and the held breath goes out.
+            (d + 0.5, shape(3, 10, 0)), (d + 0.85, shape(2, 9, 0)), (d + 1.45, shape(-9, -4, 0, 3)), (d + 2.4, {}),
         ],
+        # White with the start, small and cold while it watches, growing as it dares; warm fills it with the breath.
         light=[
-            (0, glow("warm", 0.4)),
-            (0.15, burst((0.78, 0.92, 1), 1.6, low=0.55, start=8 * side), 0.2),
-            (0.74, glow((0.45, 0.77, 1), 0.62), 0.8),
-            (3.5, glow("warm", 0.4), 2.9),
+            (0, glow("warm", 0.5)),
+            (a, glow("white", 1), 0.12),
+            (a + 1.1, glow(ICE, 0.4), 0.6),
+            (b + 0.2, glow(ICE, 0.7), 0.9),
+            (c, glow("white", 0.95), 0.15),
+            (c + 0.5, glow(ICE, 0.5), 0.4),
+            (d, fill("warm", 0.6, level=0.95, back=0.3), 0.3),
+            (d + 1.0, glow("warm", 0.45), 0.9),
         ],
-        beat=0.48 / speed,
-        size=size,
-        follow=0.16,
-    ).play(robot, "white")
+        beat=random.uniform(0.98, 1.02) / min(speed, 1.15),
+        size=min(size, 1.04),
+        follow=0.0,
+    ).play(robot, "white", face="open")

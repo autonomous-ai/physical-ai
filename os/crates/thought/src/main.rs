@@ -118,10 +118,10 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     })
 }
 
-/// The opening: the files in order, or the built-in one.
+/// The opening: the files in order, or the built-in one, which begins with who this robot is ([`pai_mind::robot::who`]).
 fn opening(files: &[PathBuf]) -> Result<String, String> {
     if files.is_empty() {
-        return Ok(DEFAULT_OPENING.to_owned());
+        return Ok(begun_by(pai_mind::robot::who()));
     }
     let mut parts = Vec::new();
     for file in files {
@@ -130,6 +130,14 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
         parts.push(text.trim().to_owned());
     }
     Ok(parts.join("\n\n"))
+}
+
+/// The built-in opening with `who` in place of who the lamp is.
+fn begun_by(who: &str) -> String {
+    match DEFAULT_OPENING.strip_prefix(pai_mind::CHARACTER) {
+        Some(rest) => format!("{who}{rest}"),
+        None => DEFAULT_OPENING.to_owned(),
+    }
 }
 
 /// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
@@ -180,8 +188,9 @@ fn with_character(opening: &str, told: Option<&str>) -> String {
     let Some(told) = told else {
         return opening.to_owned();
     };
-    let (who, rest) = match opening.strip_prefix(pai_mind::CHARACTER) {
-        Some(rest) => (pai_mind::CHARACTER, rest),
+    let who = pai_mind::robot::who();
+    let (who, rest) = match opening.strip_prefix(who) {
+        Some(rest) => (who, rest),
         None => ("", opening),
     };
     format!("{who}{told}\n{rest}")
@@ -257,7 +266,10 @@ struct Listed {
 
 impl Listed {
     /// Use the same pages for what the step sees and what it may start.
-    /// A page does not need a "when" to be started by name.
+    /// A page does not need a "when" to be started by name, but one that reaches the owner's account
+    /// (`account`, contract 0.578, [`pai_thought::fits::available`]) is the talk's, started with the person's line (record.md): started
+    /// by the thinking it has no line, so `pai-control` refuses its read and its agent says it couldn't
+    /// tell who asked (calendar and mail on the lamp, 31 Dec).
     fn from_reply(reply: &Value) -> Self {
         let on = pai_thought::fits::skills(reply);
         let Some(rows) = reply["skills"].as_array() else {
@@ -972,6 +984,7 @@ fn door_line(args: &Args) -> Result<(door::Line, String), String> {
 }
 
 fn run(args: Args) -> Result<(), String> {
+    pai_mind::robot::installed("pai-thought");
     let opening = opening(&args.openings)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -2412,6 +2425,10 @@ mod tests {
     #[test]
     fn the_opening_is_its_files_in_order_or_the_built_in_one() {
         assert_eq!(opening(&[]).unwrap(), DEFAULT_OPENING);
+        // Another robot's begins with who that one is, and goes on as the lamp's.
+        let another = begun_by("You are Reachy Mini.\n");
+        assert!(another.starts_with("You are Reachy Mini.\n") && !another.contains("You are Lamp"));
+        assert!(DEFAULT_OPENING.ends_with(&another["You are Reachy Mini.\n".len()..]));
         let dir = tempfile::tempdir().unwrap();
         let (a, b) = (dir.path().join("a.md"), dir.path().join("b.md"));
         std::fs::write(&a, "character\n").unwrap();
@@ -2804,6 +2821,7 @@ mod tests {
             {"skill":"hum","page":true,"does":"Hum.","turned":"off_until_tomorrow"},
             {"skill":"mail","page":true,"does":"Review mail.","turned":"off"},
             {"skill":"scan","page":true,"does":"Scan a page.","camera_waits":true},
+            {"skill":"calendar","page":true,"does":"Read the calendar.","account":true},
             {"skill":"find","page":true,"does":"Find a thing."},
             {"skill":"sort","page":true,"does":"Sort notes.","turned":"on"}
         ]});
@@ -2872,6 +2890,7 @@ mod tests {
              "rest":{"reason":"unnoticed","until_us":100}},
             {"skill":"off","does":"Off.","page":true,"turned":"off"},
             {"skill":"scan","does":"Scan.","page":true,"camera_waits":true},
+            {"skill":"mail","does":"Read mail.","page":true,"account":true},
             {"skill":"pose","does":"Move."}
         ]}));
         let mut send = |name: &str, list: &Listed| {
@@ -2881,7 +2900,7 @@ mod tests {
             .unwrap();
             ask_start(&mut starts, 9, &start, list)
         };
-        for name in ["timer", "agent", "off", "scan", "pose", "paused"] {
+        for name in ["timer", "agent", "off", "scan", "mail", "pose", "paused"] {
             let end = send(name, &listed).unwrap();
             assert!(end.went.contains(&format!("no_skill: {name}")));
         }

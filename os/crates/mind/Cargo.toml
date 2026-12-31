@@ -19,6 +19,8 @@ pai-env = { path = "../pai-env" }
 pai-volume = { path = "../volume" }
 # pai-schedule's catalog of timers and reminders, and the names of its service.
 pai-schedule = { path = "../schedule" }
+# Who a robot is that isn't the lamp, and which parts it has.
+pai-robot-file = { path = "../robot-file" }
 # The check for words of self-harm and the line with a place to turn: the voice's own, one for both.
 pai-care = { path = "../care" }
 # The light's own, the same way.

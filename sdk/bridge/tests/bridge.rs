@@ -11,7 +11,10 @@ use std::{
     net::SocketAddr,
     os::unix::net::{UnixDatagram, UnixListener},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -2393,6 +2396,131 @@ async fn a_programs_lasting_light_is_asked_and_a_no_is_told() {
         ]
     );
     assert!(lamp.bus.latest(Light::TOPICS[0]).unwrap().is_none());
+}
+
+/// A bridge that stops while a program's own move plays ends at once: nothing of it waits for the
+/// move's end.
+#[test]
+fn a_bridge_stops_in_the_middle_of_a_programs_own_move() {
+    use pai_msgs::{ActAskReply, BodyGesture};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let playing = runtime.block_on(async {
+        let mut gesture = None;
+        let lamp = Lamp::start(|bus, _| {
+            let told = BodyGesture::declaration();
+            gesture = bus
+                .publisher_declared(BodyGesture::TOPIC, &told, "body")
+                .ok();
+        })
+        .await;
+        let asks = pai_ipc::private_call::fake_server(
+            &lamp.root.join("bus"),
+            (ActAskReply::SERVICE, ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            |_| Some(json!({"turn": "given", "result": {}})),
+        );
+        let mut client = Client::connect(&lamp).await;
+        client.subscribe(1, BodyGesture::TOPIC).await;
+        let frames = json!([[0, 0, 0, 0, 0], [60, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
+        let own = json!({"move": {"name": "mine", "step_ms": 800, "frames": frames}});
+        client.call("body/mood", own).await.unwrap();
+        asks.join().unwrap();
+        let mut gesture = gesture.unwrap();
+        let began = json!({"name": "mine", "state": "began"});
+        gesture
+            .publish_json(pai_bus::monotonic_us(), &began)
+            .unwrap();
+        assert_eq!(client.data(1).await, began);
+        (lamp, gesture)
+    });
+    let (tell, stopped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(runtime);
+        let _ = tell.send(());
+    });
+    let stopped = stopped.recv_timeout(WAIT);
+    drop(playing);
+    stopped.expect("the bridge stands still in the middle of a move");
+}
+
+/// A bridge that stops while an act plays for a program's gesture ends at once, though `pai-act` still
+/// has the act.
+#[test]
+fn a_bridge_stops_in_the_middle_of_a_programs_gesture() {
+    use pai_msgs::{ActAskReply, ActNow, ActProgress, BodyGesture};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let playing = Arc::new(AtomicBool::new(true));
+    let (lamp, act) = runtime.block_on(async {
+        let mut says = None;
+        let lamp = Lamp::start(|bus, _| {
+            let says_of = |topic: &str, told: &Declaration, by: &str| {
+                bus.publisher_declared(topic, told, by).unwrap()
+            };
+            says = Some((
+                says_of(BodyGesture::TOPIC, &BodyGesture::declaration(), "body"),
+                says_of(ActProgress::TOPIC, &ActProgress::declaration(), "act"),
+                says_of(ActNow::TOPIC, &ActNow::declaration(), "act"),
+            ));
+        })
+        .await;
+        let (_body, mut progress, mut now) = says.unwrap();
+        let (tell, asked) = std::sync::mpsc::channel();
+        let asks = pai_ipc::private_call::fake_server(
+            &lamp.root.join("bus"),
+            (ActAskReply::SERVICE, ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            move |ask| {
+                tell.send(ask["id"].as_str().unwrap().to_owned()).unwrap();
+                Some(json!({"turn": "given", "result": {}}))
+            },
+        );
+        let mut client = Client::connect(&lamp).await;
+        client.subscribe(1, BodyGesture::TOPIC).await;
+        let nod = json!({"gesture": "nod"});
+        client.call("body/mood", nod).await.unwrap();
+        asks.join().unwrap();
+        let id = asked.recv().unwrap();
+        // The act is held for as long as the test looks.
+        let act = std::thread::spawn({
+            let (playing, id) = (playing.clone(), id.clone());
+            move || {
+                let none = json!({"now": null, "waiting": []});
+                let held = json!({"id": id, "from": "computer", "what": "nod", "since_us": 1});
+                let word = json!({"head": {"now": held, "waiting": []}, "voice": none,
+                    "skills": none, "posture": null});
+                while playing.load(Ordering::Acquire) {
+                    now.publish_json(pai_bus::monotonic_us(), &word).unwrap();
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        });
+        let began = json!({"id": "act-1-0", "cause": id, "kind": "move", "status": "started",
+            "what": "act.nod", "at_us": 1, "took_ms": 1});
+        progress
+            .publish_json(pai_bus::monotonic_us(), &began)
+            .unwrap();
+        let told = json!({"name": "nod", "state": "began"});
+        assert_eq!(client.data(1).await, told);
+        (lamp, act)
+    });
+    let (tell, stopped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(runtime);
+        let _ = tell.send(());
+    });
+    let stopped = stopped.recv_timeout(WAIT);
+    playing.store(false, Ordering::Release);
+    act.join().unwrap();
+    drop(lamp);
+    stopped.expect("the bridge stands still in the middle of a gesture");
 }
 
 /// A move of a program's own whose end the body can't tell, as it went away with it or never had it, is

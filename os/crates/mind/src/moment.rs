@@ -246,6 +246,11 @@ words and ask if you should."
     }
 }
 
+/// Told beside a look of its own that nobody asked for, so that one which found only other things is
+/// not told as "found nothing" (#13308).
+pub const NOTHING_OF_ITS_OWN: &str =
+    "Nobody asked for this look: if no page is about what was looked up, write only [quiet].";
+
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
 /// `can`: the lamp has an agent for the work it offers, if any. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
@@ -298,6 +303,10 @@ If it is already in what you are saying, or is better left unsaid now, write onl
         ),
         // Its own remark, thought better of: a person keeps many of theirs.
         None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
+    }
+    // Nobody asked its own look: pages about other things are not worth a "found nothing" (#13308).
+    if found.is_some() && talk.answers.is_none() {
+        text.push_str(&format!("\n{NOTHING_OF_ITS_OWN}"));
     }
     text
 }
