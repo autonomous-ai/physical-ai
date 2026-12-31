@@ -8,7 +8,7 @@ order is another. Does the thinking do the same with it? A new order cost the sk
 
 RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the thinking's own model, as they did that day, and nowhere else: this prints counts, never a word.**
 
-`was`: as the lamp sent it. `alike`: the same pieces, those of every lamp first. No picture is in the record; what it wrote then as `seeing:` stands in for it, for both alike.
+`was`: as the lamp sent it. `alike`: the same pieces, those of every lamp first. No picture is in the record; what it wrote then as `seeing:` stands in for it, for both alike. All are asked at 0.3, as when the lamp is asked what it wants to do: the record doesn't say which were asked warmer.
 
 **Sixty moments,** half of them such as brought a remark, a move, a light, a skill or a note, spread evenly, three times each way, asked in turns.
 **A wish kept:** sixteen of those that brought a remark once more, twice each way, with "Speak only when I ask you something." among what they asked.
@@ -83,7 +83,7 @@ def moments(folder, since, until):
             if not messages or messages[0][0] != "system" or any(words is None for _, words in messages) or not laid(messages[0][1]):
                 strange += 1
                 continue
-            asked[name] = {"at": row["at_ms"], "messages": messages, "warm": facts.get("temperature") or 0.3, "model": facts.get("model")}
+            asked[name] = {"at": row["at_ms"], "messages": messages, "model": facts.get("model")}
         elif what == "answered" and name in asked:
             one, text = asked.pop(name), with_me.of(row, "words", "text") or ""
             did = does(text)
@@ -215,7 +215,7 @@ def test():
     assert WISH in wished(every) and wished(every).replace(WISH + "\n", "") == every
     assert laid(wished(bare))[0] == alike and WISH in laid(wished(bare))[1]
     whole = lambda *acts: "seeing: a desk\nactions:\n" + "\n".join(f"- {act}: x" for act in acts) if acts else "seeing: a desk\nactions: none"
-    found = [{"at": n, "messages": [("system", every), ("user", f"A new moment {n}")], "warm": 1.0, "model": "m", "did": does(whole("talk", "note")) if n % 2 else does(whole()), "seeing": "a desk"} for n in range(120)]
+    found = [{"at": n, "messages": [("system", every), ("user", f"A new moment {n}")], "model": "m", "did": does(whole("talk", "note")) if n % 2 else does(whole()), "seeing": "a desk"} for n in range(120)]
     with contextlib.redirect_stdout(io.StringIO()):
         check(found, 0, 1)
 
@@ -264,7 +264,7 @@ def main():
     check(found, strange, len({one["messages"][0][1].partition("\n\n" + PAGE)[0] for one in found}))
     if given.check:
         return None
-    return tell(*run(found, lambda messages, one: with_me.call(messages, one["model"], one["warm"])))
+    return tell(*run(found, lambda messages, one: with_me.call(messages, (one["model"] or "").split(" (")[0])))
 
 
 if __name__ == "__main__":
