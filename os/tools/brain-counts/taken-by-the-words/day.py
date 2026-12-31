@@ -2,6 +2,7 @@
 """How many lines with no name in them did the lamp take for itself by their words, over a day among people?
 
     day.py {the sorted day of one date} 2026-12-29 08:02-14:53 15:22-17:49      half a minute, one pass; no model
+    day.py {a folder of the bus, a file for each topic} 2026-12-31 13:30-14:30
     day.py --test
 
 Reads `hearing/line`, `call/verdict` and `voice/line` alone. Prints numbers, never a word, a name or a line's id.
@@ -11,13 +12,17 @@ makes some 1,100. **The bar for the days after (Builder 4, #13122, 29 December):
 
 What counts: a line with words, not called by its name (by no verdict on it), whose last word of the lamp was over for 30 s and more as it ended. *Taken* is a verdict "for me" at any pause of it, also one taken back
 later. *On a day with a second lamp in the room* (30 December, hear-m2 on #13165, 8204799019) all of it stands twice, with that lamp's lines and without, told by their words; the bar is for the table without. What it doesn't say: whether a line was meant for the lamp. On 29 December two readers found no bare word of this kind meant, and 5 of 8 longer lines; so for the longer ones somebody has to read."""
+import base64
 import collections
 import datetime
 import gzip
 import json
+import lzma
 import math
+import pathlib
 import re
 import sys
+import tempfile
 
 TOPICS = ('"hearing/line"', '"call/verdict"', '"voice/line"', '"act/progress"')
 ICT = datetime.timezone(datetime.timedelta(hours=7))
@@ -56,6 +61,30 @@ def read(lines):
         elif topic == "act/progress" and of.get("what") == "say" and of.get("status") in ("done", "stopped"):
             over[of["id"]] = at
     return heard, verdicts, sorted(over.get(ask, at) for ask, at in said.items()), answered, {line for line, is_one in its.items() if is_one}
+
+
+def opened(path):
+    packed = {".gz": gzip.open, ".xz": lzma.open}.get(pathlib.Path(path).suffix, open)
+    return packed(path, "rt", encoding="utf-8")
+
+
+def rows_of(path):
+    """The rows as `read` takes them, of a day in one file or of a folder with a file for each topic, `hearing_line.jsonl.gz`."""
+    if not pathlib.Path(path).is_dir():
+        with opened(path) as file:
+            yield from file
+        return
+    rows = []
+    for topic in (topic.strip('"') for topic in TOPICS):
+        found = sorted(pathlib.Path(path).glob(topic.replace("/", "_") + ".jsonl*"))
+        if not found:
+            sys.exit(f"{path}: no {topic}, so no count")
+        with opened(found[0]) as file:
+            for row in map(json.loads, file):
+                head = row["header"]
+                body = row["payload"] if "payload" in row else json.loads(base64.b64decode(row["payload_b64"]))
+                rows.append((head["at_unix_ms"], {"t": topic, "at": head["at_unix_ms"], "at_us": head["at_us"], "b": body}))
+    yield from (json.dumps(row) for _, row in sorted(rows, key=lambda one: one[0]))
 
 
 def table(record, date, begins, ends, without=frozenset()):
@@ -132,6 +161,15 @@ def test():
     assert count[False, LENGTHS[0]] == [1, 1, 0, 0] and count[True, LENGTHS[0]] == [2, 1, 1, 0] and count[True, LENGTHS[1]] == [1, 0, 0, 0], dict(count)
     assert not table(read(rows), "2026-12-30", "11:00", "13:00") and not table(read(rows), "2026-12-29", "12:30", "13:00")
     assert 0.5 < as_few(21, 1151) < 0.6 and as_few(10, 1151) < 0.04 < as_few(12, 1151)
+    with tempfile.TemporaryDirectory() as folder:
+        files = {topic.strip('"').replace("/", "_"): [] for topic in TOPICS}
+        for one in map(json.loads, rows):
+            row = {"header": {"at_unix_ms": one["at"], "at_us": one["at_us"]}, "payload_b64": base64.b64encode(json.dumps(one["b"]).encode()).decode()}
+            files[one["t"].replace("/", "_")].append(json.dumps(row))
+        for (name, lines), pack in zip(files.items(), (gzip.compress, lzma.compress, bytes, gzip.compress)):
+            end = {gzip.compress: ".gz", lzma.compress: ".xz", bytes: ""}[pack]
+            (pathlib.Path(folder) / f"{name}.jsonl{end}").write_bytes(pack("\n".join(lines).encode()))
+        assert table(read(rows_of(folder)), "2026-12-29", "11:00", "13:00") == table(whole, "2026-12-29", "11:00", "13:00")
     print("ok")
 
 
@@ -142,8 +180,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     else:
         path, day, *times = sys.argv[1:]
-        with gzip.open(path, "rt", encoding="utf-8") if path.endswith(".gz") else open(path, encoding="utf-8") as record_file:
-            whole_day = read(record_file)
+        whole_day = read(rows_of(path))
         if whole_day[4]:
             print("== WITH A SECOND LAMP'S LINES, for comparison")
         show(whole_day, day, times)
