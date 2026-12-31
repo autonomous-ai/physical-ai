@@ -52,7 +52,8 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActAskReply, ActNow, ActProgress, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow,
-    GateHold, GateMaySay, LeaseState, Priority, TasksProgress, Went, body_command, memory_note,
+    GateHold, GateMaySay, LeaseState, Missed, Priority, TasksProgress, Went, body_command,
+    memory_note,
 };
 use serde_json::{Value, json};
 use std::{
@@ -369,7 +370,6 @@ pub struct Act {
     may_say: Subscriber,
     hold: Subscriber,
     world: Subscriber,
-    posture: Subscriber,
     /// `light/state`: the person's own light, which `dim` and `lift` go from.
     own_light: Subscriber,
     verdicts: Subscriber,
@@ -404,8 +404,6 @@ pub struct Act {
     world_at: Option<(u64, Vec<String>)>,
     /// The newest `world/state`, for the fold of a lamp nobody can think for.
     world_seen: Option<Value>,
-    /// How the lamp stands, `body/posture`'s own word.
-    stands_at: Option<(u64, pai_msgs::Stand)>,
     folds: fold::Folds,
     /// The lines nobody answered, for while no mind is there, and the topics they are known by.
     alone: alone::Alone,
@@ -459,6 +457,9 @@ pub struct Act {
     /// The day's record, and the two topics read for it alone.
     record: record::Record,
     lines_said: Subscriber,
+    /// What comes by here and the world alone tells the others, each until the world has read it: the ends of all acts, the verdicts, what the mind decided.
+    untaken: pai_msgs::Untaken,
+    missed: pai_bus::Publisher,
     light_shown: Subscriber,
     /// The acts there are, when they were last looked at, and why they can't be.
     library: acts::Library,
@@ -535,11 +536,6 @@ impl Act {
                 TasksProgress::WRITERS,
             )?,
             world: bus.subscribe("world/state", BUS_NAME)?,
-            posture: bus.subscribe_typed(
-                pai_msgs::BodyPosture::TOPIC,
-                BUS_NAME,
-                pai_msgs::BodyPosture::TYPE,
-            )?,
             own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
             verdicts: one_writer(
                 bus,
@@ -586,6 +582,8 @@ impl Act {
             )?,
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
             now: bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), BUS_NAME)?,
+            untaken: pai_msgs::Untaken::default(),
+            missed: bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), BUS_NAME)?,
             said: None,
             left: (bus.latest(ActNow::TOPIC)?).and_then(|last| last.parse().ok()),
             ended: pai_ipc::act_ends::ActEnds::on(bus, BUS_NAME)?,
@@ -608,7 +606,6 @@ impl Act {
             hold_at: None,
             world_at: None,
             world_seen: None,
-            stands_at: None,
             folds: fold::Folds::default(),
             opening_at: None,
             lease_at: None,
@@ -683,10 +680,11 @@ impl Act {
     pub fn stamp_on_scene_clock(&mut self) -> bool {
         let told = self.told.stamp_monotonic_clock();
         let now = self.now.stamp_monotonic_clock();
+        let missed = self.missed.stamp_monotonic_clock();
         let ended = self.ended.stamp_monotonic_clock();
         let decisions = self.decisions.stamp_monotonic_clock();
         let acts = self.acts_told.stamp_monotonic_clock();
-        told && now && ended && decisions && acts
+        told && now && missed && ended && decisions && acts
     }
 
     /// Between two turns of the loop: at most `at_most`, and no longer than until the talker asks
@@ -873,7 +871,6 @@ impl Act {
         let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
         let world = self.world_at.as_ref().filter(|(at, _)| fresh(*at));
         let world = world.and(self.world_seen.as_ref());
-        let stand = self.stands_at.filter(|(at, _)| fresh(*at));
         let act = self.turns.now();
         let Some((world, why)) = world.and_then(|world| Some((world, fold::why(world)?))) else {
             // It thinks again, or no world says who is there: the next time is asked for anew.
@@ -881,6 +878,7 @@ impl Act {
             return;
         };
         let (request, nobody) = (fold::ask(&why, now_us), fold::nobody(world));
+        let stand = fold::stands(world).map(|(stand, _)| stand);
         let others = act
             .head
             .now
@@ -892,9 +890,7 @@ impl Act {
         let held = gate.head_reflex || gate.head_leased || turns::held(&request, gate).is_some();
         if others || held {
             self.folds.over();
-        } else if act.head.now.is_none()
-            && self.folds.due(stand.map(|(_, stand)| stand), nobody, &act)
-        {
+        } else if act.head.now.is_none() && self.folds.due(stand, nobody, &act) {
             self.folds.went(&request.id);
             (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
             let taken = self.weigh(&request, gate, now_us);
@@ -1545,6 +1541,42 @@ impl Act {
         }
     }
 
+    /// The newest `world/state`. Has `pai-world` begun anew, it is told the ends that it can't have heard of.
+    fn world_said(&mut self) -> Option<Value> {
+        let mut newest = None;
+        while let Ok(Some(message)) = self.world.recv(Duration::ZERO) {
+            let Ok(world) = message.json() else {
+                (self.note)(format!("{} not read", self.world.topic()));
+                continue;
+            };
+            let header = &message.header;
+            let forgot_us = || world["happened"]["forgot_us"].as_u64();
+            let missed = (self.untaken).world(&header.boot, header.at_us, forgot_us);
+            self.tell_the_world(missed);
+            newest = Some(world);
+        }
+        newest
+    }
+
+    /// `said` came by on `topic`.
+    fn held_for_the_world(&mut self, topic: &str, said: &pai_bus::Message) {
+        if let Ok(body) = said.json() {
+            self.holds_for_the_world(topic, said.header.at_us, body);
+        }
+    }
+
+    fn holds_for_the_world(&mut self, topic: &str, at_us: u64, body: Value) {
+        let missed = self.untaken.said(topic, at_us, body);
+        self.tell_the_world(missed);
+    }
+
+    fn tell_the_world(&mut self, missed: impl IntoIterator<Item = Missed>) {
+        let now_us = self.bus.now().monotonic_us;
+        if let Err(error) = self.untaken.say(&mut self.missed, now_us, missed) {
+            (self.note)(format!("{} not said: {error}", Missed::TOPIC));
+        }
+    }
+
     /// An act ended so, as its part told it: its turn is free, and what waited for it goes on. The move
     /// that goes next.
     fn ended_so(
@@ -1795,14 +1827,13 @@ impl Act {
             self.mind_was |= minds.is_ok_and(|by| !by.is_empty());
             self.rung.read(due);
         }
-        if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
+        if let Some(world) = self.world_said() {
+            if let Some((stand, since_us)) = fold::stands(&world) {
+                self.turns.stands(stand, since_us);
+            }
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
             self.world_seen = Some(world);
-        }
-        if let Some(said) = newest::<pai_msgs::BodyPosture>(&mut self.posture, &*self.note) {
-            self.turns.stands(said.stand, said.since_us);
-            self.stands_at = Some((now_us, said.stand));
         }
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
             self.turns.person_light(light);
@@ -1854,6 +1885,13 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
+            // One put right by the better words as well, which nothing here goes by.
+            if message
+                .parse()
+                .is_ok_and(|verdict: pai_msgs::CallVerdict| verdict.settled)
+            {
+                self.held_for_the_world(pai_msgs::CallVerdict::TOPIC, &message);
+            }
             if let Some(verdict) = judged(&message) {
                 self.alone.judged(&verdict);
                 self.record.verdict(&verdict, now_us);
@@ -1926,18 +1964,23 @@ impl Act {
                 self.talks.answered(talk, words);
             }
         }
+        let mut decided = Vec::new();
+        while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
+            if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
+                self.held_for_the_world(pai_msgs::MindDecision::TOPIC, &message);
+                decided.push(decision);
+            }
+        }
         let find = |parts: &[&str], ask: &str| act_ends::find(&self.lists, parts, ask);
         if self.talks.is_open() {
             self.talks
                 .look_at_the_talkers(|ask| find(&["mind"], ask) != Where::Nobody);
         }
-        while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
-            if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
-                for line in decision.also.iter().chain([&decision.cause_id]) {
-                    self.alone.over(line);
-                }
-                self.talks.decided(decision);
+        for decision in decided {
+            for line in decision.also.iter().chain([&decision.cause_id]) {
+                self.alone.over(line);
             }
+            self.talks.decided(decision);
         }
         if self.talks.is_open() {
             self.talks
@@ -1968,11 +2011,17 @@ impl Act {
             };
             self.talks.started(&act);
             if let Some(outcome) = act.end() {
+                self.held_for_the_world(ActProgress::TOPIC, &message);
                 next.extend(self.ended_so(&outcome, &gate, now_us));
             }
         }
         // Told already, maybe not heard: how it ended stands on its part's list.
-        for end in missed.iter().filter_map(|end| end.end()) {
+        for told in &missed {
+            let Some(end) = told.end() else { continue };
+            // Nor maybe by the world.
+            if let Ok(body) = serde_json::to_value(told) {
+                self.holds_for_the_world(ActProgress::TOPIC, told.at_us, body);
+            }
             next.extend(self.ended_so(&end, &gate, now_us));
         }
         for asked in nobodys {
@@ -5370,6 +5419,185 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// `pai-world` is gone as an act ends, whichever part's: the next one is told of it, once. One it had time to read is told to nobody.
+    #[test]
+    fn a_world_begun_anew_is_told_which_acts_ended_while_it_was_gone() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-ms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+        let mut body =
+            (bus.publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "body"))
+                .unwrap();
+        let declared = pai_msgs::WorldState::declaration();
+        let begins = || {
+            bus.publisher_declared("world/state", &declared, "lamp_world")
+                .unwrap()
+        };
+        let looks = |act: &mut Act| {
+            act.world_said();
+            while let Ok(Some(message)) = act.outcomes.recv(Duration::from_millis(30)) {
+                act.held_for_the_world(ActProgress::TOPIC, &message);
+            }
+        };
+        let mut ends = |ask: &str| {
+            let end = json!({"id": ask, "kind": "move", "what": "bob", "status": "done", "at_us": 1, "took_ms": 9});
+            body.publish_json(pai_bus::monotonic_us(), &end).unwrap();
+        };
+        let mut told = || -> Vec<String> {
+            let mut told = Vec::new();
+            while let Ok(Some(message)) = missed.recv(Duration::from_millis(60)) {
+                let one: Missed = message.parse().unwrap();
+                assert!(one.check().is_ok() && one.topic == ActProgress::TOPIC);
+                told.push(one.body["id"].as_str().unwrap().to_owned());
+            }
+            told
+        };
+        let state = json!({"happened": {"forgot_us": 5, "entries": []}});
+        let says = |world: &mut pai_bus::Publisher| {
+            world.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+        };
+        let mut world = begins();
+        says(&mut world);
+        looks(&mut act);
+        ends("read");
+        looks(&mut act);
+        for _ in 0..2 {
+            says(&mut world);
+            looks(&mut act);
+        }
+        drop(world);
+        ends("missed");
+        looks(&mut act);
+        // This one is still on its way as the next world has said its first word.
+        ends("late");
+        let mut world = begins();
+        says(&mut world);
+        looks(&mut act);
+        assert_eq!(told(), ["missed", "late"]);
+        for _ in 0..3 {
+            says(&mut world);
+            looks(&mut act);
+        }
+        assert!(told().is_empty(), "once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// On a scene's clock it is told by that one: the computer's runs ahead of it in a scene, and the bus gives nobody a message that is still to come.
+    #[test]
+    fn a_world_begun_anew_is_told_on_the_scenes_clock() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-sc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let scene_us = || pai_bus::monotonic_us() - 25_000_000;
+        let bus = Bus::new(&root).unwrap();
+        let bus = bus
+            .clocks(|| 1_800_000_000_000, scene_us)
+            .boot_id(Some("a-scene"));
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        assert!(act.stamp_on_scene_clock());
+        let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+        let says = |topic: &str, declared, by: &str, body: Value| {
+            let mut says = bus.publisher_declared(topic, &declared, by).unwrap();
+            assert!(says.stamp_monotonic_clock());
+            says.publish_json(scene_us(), &body).unwrap();
+            says
+        };
+        let world = || {
+            let state = json!({"happened": {"forgot_us": 5, "entries": []}});
+            says(
+                "world/state",
+                pai_msgs::WorldState::declaration(),
+                "lamp_world",
+                state,
+            )
+        };
+        let gone = world();
+        act.poll(scene_us());
+        drop(gone);
+        let end = json!({"id": "s-1", "kind": "move", "what": "bob", "status": "done", "at_us": 1, "took_ms": 9});
+        let _body = says(ActProgress::TOPIC, ActProgress::declaration(), "body", end);
+        act.poll(scene_us());
+        let from_us = scene_us();
+        let _world = world();
+        act.poll(scene_us());
+        let told = missed
+            .recv(Duration::from_millis(200))
+            .unwrap()
+            .expect("told");
+        assert!(
+            !told.expired && told.header.at_us >= from_us,
+            "{:?}",
+            told.header
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// What the mind decided and a line's settled verdict come by here as well: a world begun anew
+    /// is told of each. A verdict still open is said again by its own.
+    #[test]
+    fn a_world_begun_anew_is_told_what_was_decided_and_judged() {
+        use pai_msgs::{CallVerdict, MindDecision};
+        let root = std::path::PathBuf::from(format!("/tmp/pact-md-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+        let says = |topic: &str, declared, by: &str, body: Value| {
+            let mut says = bus.publisher_declared(topic, &declared, by).unwrap();
+            says.publish_json(pai_bus::monotonic_us(), &body).unwrap();
+            says
+        };
+        let state = || json!({"happened": {"forgot_us": 5, "entries": []}});
+        let world = || {
+            says(
+                "world/state",
+                pai_msgs::WorldState::declaration(),
+                "lamp_world",
+                state(),
+            )
+        };
+        let gone = world();
+        act.poll(pai_ipc::monotonic_us());
+        drop(gone);
+        let decision = json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "acts": [], "said": true,
+            "says": ["a-1"], "withheld": "sign_in"});
+        let verdict = |line: &str, settled: bool| {
+            json!({"line": line, "called": {"open": true}, "settled": settled,
+                "waited_ms": 40, "at_us": 6})
+        };
+        let judged = CallVerdict::declaration;
+        let _all = [
+            says(
+                MindDecision::TOPIC,
+                MindDecision::declaration(),
+                "mind",
+                decision,
+            ),
+            says(CallVerdict::TOPIC, judged(), "mind", verdict("l-0", false)),
+        ];
+        let _last = says(CallVerdict::TOPIC, judged(), "mind", verdict("l-1", true));
+        act.poll(pai_ipc::monotonic_us());
+        let _world = world();
+        act.poll(pai_ipc::monotonic_us());
+        let mut told = Vec::new();
+        while let Ok(Some(message)) = missed.recv(Duration::from_millis(60)) {
+            let one: Missed = message.parse().unwrap();
+            assert!(one.check().is_ok(), "{one:?}");
+            let of = one.body["id"].as_str().or(one.body["line"].as_str());
+            told.push((one.topic.clone(), of.unwrap_or_default().to_owned()));
+        }
+        told.sort();
+        let wanted = [(CallVerdict::TOPIC, "l-1"), (MindDecision::TOPIC, "d-1")];
+        let mut wanted = wanted.map(|(topic, of)| (topic.to_owned(), of.to_owned()));
+        wanted.sort();
+        assert_eq!(told, wanted);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Who is there is the world's word alone. Somebody it only heard keeps the lamp up; with the world gone
     /// nobody knows, and nothing is asked until it is back and says that nobody is there.
     #[test]
@@ -5381,7 +5609,8 @@ mod tests {
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let world = |here: Value| {
             json!({"here": here, "people_in_view": 0, "signals": {"mind": {"at_us": 2,
-                "thinking": false, "why": "gone", "since_us": 1}}})
+                "thinking": false, "why": "gone", "since_us": 1}},
+                "self": {"posture": {"stand": "standing", "share": 100}}})
         };
         let mut at = |second: u64, said: Option<Value>| {
             let now = second * 1_000_000;
@@ -5389,7 +5618,6 @@ mod tests {
                 act.world_at = Some((now, Vec::new()));
                 act.world_seen = Some(said);
             }
-            act.stands_at = Some((now, pai_msgs::Stand::Standing));
             act.may_say_at = Some((now, all()));
             act.hold_at = Some((now, Vec::new()));
             act.fold_alone(&act.gate(now), now);
@@ -5473,9 +5701,9 @@ mod tests {
         let world = |someone: bool, why: Option<&str>| {
             json!({"here": {"someone": someone}, "people_in_view": 0,
                 "signals": {"mind": {"at_us": 2, "thinking": why.is_none(), "why": why,
-                    "since_us": 1}}})
+                    "since_us": 1}},
+                "self": {"posture": {"stand": "standing", "share": 100}}})
         };
-        act.stands_at = Some((5, pai_msgs::Stand::Standing));
         let head = |act: &Act| act.turns.now().head.now;
         act.world_at = Some((5, Vec::new()));
         act.world_seen = Some(world(true, Some("gone")));
@@ -5524,6 +5752,68 @@ mod tests {
         act.fold_alone(&act.gate(15), 15);
         let cause = head(&act).unwrap().cause;
         assert_eq!(cause.as_deref(), Some("nobody-can-choose-offline"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// How the lamp stands is the world's word. While the world says nothing, who had it stand stays known, and a
+    /// person's act and their stop go on as ever.
+    #[test]
+    fn how_it_stands_is_the_worlds_word_and_no_act_waits_for_it() {
+        const S: u64 = 1_000_000;
+        let root = std::path::PathBuf::from(format!("/tmp/pact-bw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut world = (bus.publisher_declared(
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            pai_msgs::WorldState::SOURCE,
+        ))
+        .unwrap();
+        let stood: pai_msgs::RobotOutcome = serde_json::from_value(json!({"ask": "d-1-a1",
+            "cause": "line-3", "who": "body", "what": "move.stand", "outcome": "did", "at_us": 9,
+            "took_ms": 1}))
+        .unwrap();
+        act.turns.stood(&stood, 10);
+        let mut says = |act: &mut Act, at: u64, stand: &str, since_us: u64| {
+            let said = json!({"self": {"posture":
+                {"stand": stand, "share": 100, "since_us": since_us}}});
+            world.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            act.read(at * S);
+            act.turns.now().posture.is_some()
+        };
+        assert!(says(&mut act, 1, "standing", 8));
+        assert!(says(&mut act, 2, "folded", 9), "its word from before");
+        // It is late, and then gone.
+        act.read(60 * S);
+        assert!(act.turns.now().posture.is_some());
+        let now = 60 * S;
+        act.may_say_at = Some((now, all()));
+        act.hold_at = Some((now, Vec::new()));
+        let fold: ActRequest = serde_json::from_value(json!({"id": "a-1", "at_us": now,
+            "cause": "line-4", "asked_by": "line-4", "from": "talk",
+            "action": {"kind": "body", "what": "fold"}}))
+        .unwrap();
+        let taken = act
+            .turns
+            .request(&fold, &act.gate(now), &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.taken(&fold, taken, now);
+        assert_eq!(
+            act.turns.now().head.now.map(|act| act.id),
+            Some("a-1".into())
+        );
+        let stop = pai_msgs::GateStop {
+            id: "stop-1".to_owned(),
+            by: pai_msgs::StopBy::Said,
+            at_us: now + 1,
+            said_us: None,
+        };
+        act.stop(&stop, now + 1);
+        assert_eq!(act.turns.now().head.now, None);
+        assert!(!says(&mut act, 61, "folded", 20), "it is back");
         let _ = std::fs::remove_dir_all(&root);
     }
 

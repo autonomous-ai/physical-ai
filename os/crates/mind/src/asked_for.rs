@@ -177,7 +177,11 @@ impl Mind {
         (of, id): (Of, u64),
         args: Value,
     ) {
-        let page = self.remembered(of.person.clone()).await;
+        // It may have been written just now, and the world has it a moment later.
+        let page = match self.remembered_by_memory(of.person.clone()).await {
+            Some(page) => page,
+            None => self.remembered(of.person.clone()).await,
+        };
         let wishes = page.takes_back(of.person.as_deref());
         // That very one: another list may have the same words under the same number.
         let back = TakeBack::of(of.person.as_deref(), id);

@@ -3955,7 +3955,9 @@ path it doesn't know, and ignores a field it doesn't know.
   byte for byte its variant's files; `image::for_parts` lays a lamp's
   parts over its variant in that order. So far `hat-v2` carries
   `lamp-amp-auto.service.d/zz-hatv2.conf`, the kit's gpiod stand-in path
-  and the sound cards the amp follows (`Lite,lamp_dac`).
+  and the sound cards the amp follows (`Lite,lamp_dac`), and, for
+  `pai-sound`, the line that mutes it (#13268,
+  [hear-and-speak.md](hear-and-speak.md)).
   `lamp-update manifest --image robots/lamp` appends each part's own files
   after the variants', and a build carrying them asks `min_updater` 20 or
   more (`manifest::PARTS_UPDATER`). `--parts-image robots/lamp` carries

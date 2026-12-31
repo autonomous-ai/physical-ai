@@ -43,6 +43,28 @@ impl Grey {
             .then(|| Self::shrunk(&grey, width, height))
     }
 
+    /// A picture as so many lines of so many points, a byte each: none of what is no JPEG, or is smaller.
+    pub(crate) fn points(jpeg: &[u8], high: usize, wide: usize) -> Option<Vec<u8>> {
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
+        let mut decoder = JpegDecoder::new_with_options(jpeg, options);
+        let grey = decoder.decode().ok()?;
+        let (width, height) = decoder.dimensions()?;
+        if width < wide || height < high || grey.len() != width * height {
+            return None;
+        }
+        let mut sums = vec![(0_u32, 0_u32); high * wide];
+        for (at, light) in grey.iter().enumerate() {
+            let (y, x) = (at / width * high / height, at % width * wide / width);
+            let point = &mut sums[y * wide + x];
+            *point = (point.0 + u32::from(*light), point.1 + 1);
+        }
+        Some(
+            sums.iter()
+                .map(|(sum, n)| (sum / n.max(&1)) as u8)
+                .collect(),
+        )
+    }
+
     fn shrunk(grey: &[u8], width: usize, height: usize) -> Self {
         let mut sums = vec![(0u32, 0u32); WIDE * HIGH];
         for (y, row) in grey.chunks_exact(width).enumerate() {
@@ -59,22 +81,32 @@ impl Grey {
         )
     }
 
-    /// How light it is on the whole: 0 is black, 255 white.
-    pub fn light(&self) -> u8 {
-        let sum: usize = self.0.iter().map(|point| usize::from(*point)).sum();
-        (sum / self.0.len().max(1)) as u8
-    }
-
     /// How many of 100 cells show something else in the two; any at all is 1 at least.
     pub fn differs(&self, other: &Self) -> usize {
+        let cells = |most: usize| (0..most).step_by(CELL).count();
+        (self.others(other).len() * 100).div_ceil(cells(HIGH) * cells(WIDE))
+    }
+
+    /// Which cells those are, each by its row and its column, from the top left.
+    pub(crate) fn others(&self, other: &Self) -> Vec<(usize, usize)> {
         let shift = self.lies_on(other);
         let cells = |most: usize| (0..most).step_by(CELL);
-        let all = cells(HIGH).count() * cells(WIDE).count();
-        let others = cells(HIGH)
+        cells(HIGH)
             .flat_map(|top| cells(WIDE).map(move |left| (top, left)))
             .filter(|(top, left)| self.is_other_in(other, shift, *top, *left))
-            .count();
-        (others * 100).div_ceil(all)
+            .map(|(top, left)| (top / CELL, left / CELL))
+            .collect()
+    }
+
+    /// How the two lie to each other, for the day's record alone: how many points of [`WIDE`] and [`HIGH`] beside, and by how much this one is brighter as a whole.
+    pub(crate) fn beside(&self, other: &Self) -> (isize, isize, i64) {
+        let light = |one: &Self| one.0.iter().map(|point| i64::from(*point)).sum::<i64>();
+        let (right, down) = self.lies_on(other);
+        (
+            right,
+            down,
+            (light(self) - light(other)) / self.0.len() as i64,
+        )
     }
 
     /// Where what lies `at` in the picture `was` is in this one, each a part of the picture. None where the two show something else there or right
@@ -230,6 +262,8 @@ pub struct Pictures {
     newest: Option<(u64, Option<Grey>)>,
     /// The one of a second before, to tell whether anything moves.
     before: Option<(u64, Grey)>,
+    /// And the one before that: which cells of the newest lie still ([`Self::lie_still`]).
+    earlier: Option<Grey>,
     /// When something last moved.
     moved_us: u64,
 }
@@ -255,7 +289,7 @@ impl Pictures {
             if !still {
                 self.moved_us = at_us;
             }
-            self.before = Some((at_us, now.clone()));
+            self.earlier = (self.before.replace((at_us, now.clone()))).map(|(_, was)| was);
         }
         self.newest = Some((at_us, grey));
     }
@@ -281,6 +315,16 @@ impl Pictures {
     pub fn is_still(&self) -> bool {
         (self.newest.as_ref())
             .is_some_and(|(at_us, _)| at_us.saturating_sub(self.moved_us) >= STILL_FOR_US)
+    }
+
+    /// Which of `cells` show in the newest picture what they showed in the one a second before: a thing that lies there, and no hand on its way.
+    pub(crate) fn lie_still(&self, cells: &[(usize, usize)]) -> Vec<(usize, usize)> {
+        let (Some(newest), Some(earlier)) = (self.newest(), &self.earlier) else {
+            return Vec::new();
+        };
+        let moves = newest.others(earlier);
+        let still = cells.iter().filter(|cell| !moves.contains(cell));
+        still.copied().collect()
     }
 
     /// Whether it is time to see one taken at `at_us`: a second after the last one, which is all that telling whether anything moves needs.
@@ -323,6 +367,44 @@ mod tests {
             })
             .collect();
         Grey::shrunk(&grey, SIZE.0, SIZE.1)
+    }
+
+    /// Of the cells that are another, those that stay as they are: the cup, and not the hand that goes on beside it. And how the two lie on each other.
+    #[test]
+    fn a_cup_lies_still_and_a_hand_goes_on() {
+        let had = desk(0, |_, _| None);
+        let at = |hand: usize, down: usize| {
+            desk(down, move |x, y| match (x, y) {
+                (40..=59, 180..=199) => Some(230),
+                (_, 200..=219) if (hand..hand + 20).contains(&x) => Some(30),
+                _ => None,
+            })
+        };
+        let mut pictures = Pictures::default();
+        let mut takes = |second: u64, grey: Grey| {
+            pictures.takes(second * SECOND_US, Some(grey));
+            let others = pictures.newest().unwrap().others(&had);
+            (pictures.lie_still(&others), others)
+        };
+        let (cup, hand) = ((9, 2), (10, 10));
+        // Nothing before it to hold it against.
+        assert_eq!(takes(1, at(120, 0)).0, vec![]);
+        let (still, others) = takes(2, at(200, 0));
+        assert_eq!((still, others), (vec![cup], vec![cup, hand]));
+        // A breath later as well, though it now reaches into the row above.
+        let (still, _) = takes(3, at(240, 4));
+        assert!(
+            still.contains(&cup) && still.iter().all(|(row, _)| *row < hand.0),
+            "{still:?}"
+        );
+        // The hand rests.
+        let (still, others) = takes(4, at(240, 4));
+        assert_eq!(still, others);
+
+        let (right, down, brighter) = desk(6, |_, _| None).beside(&had);
+        assert_eq!((right, down.abs()), (0, 3));
+        assert!(brighter.abs() <= 3, "{brighter}");
+        assert!(desk(0, |_, _| Some(5)).beside(&had).2 < -100);
     }
 
     /// Its own breath and the camera's noise are the same picture. A cup put down is another, and one that is taken away, a light that goes

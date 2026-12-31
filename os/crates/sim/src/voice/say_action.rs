@@ -444,6 +444,7 @@ fn speak_for_an_act(
         return make_a_sound(ms, cancelled, voices);
     }
     let line = SaidLine {
+        withheld: None,
         private_read: false,
         text: untagged(body["text"].as_str().unwrap_or_default()),
         by: pai_msgs::LineBy::Lamp,

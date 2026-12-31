@@ -243,8 +243,8 @@ def product_scan(scan, programs):
     # mind/src/moment.rs uses Holds directly. Readers of progress need not read all the held lists.
     add("pai-mind", "publish", "act/holds/mind")
     add("pai-act", "read", "act/holds/mind")
-    for reader in ("pai-mind", "pai-thought"):
-        add(reader, "read", "act/progress act/holds/tasks")
+    add("pai-mind", "read", "act/progress act/holds/tasks")
+    add("pai-thought", "read", "act/progress")
 
     # Private endpoints bound through service tables / typed clients.
     add("pai-memory", "serve", "memory/person memory/page memory/routines memory/note memory/record memory/night")
