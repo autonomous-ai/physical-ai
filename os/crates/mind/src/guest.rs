@@ -66,6 +66,7 @@ impl Talk {
         self.told(now_us, None)
     }
 
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
     /// The same for whether somebody is to be greeted: with those before it to whom the lamp has said nothing yet, and who said each line as far as it
     /// is known. None with nobody new.
     fn with_newcomers(&self, world: &Value, now_us: u64) -> Option<String> {
@@ -85,6 +86,30 @@ impl Talk {
             let since = Duration::from_micros(now_us.saturating_sub(said.at_us));
             let by = match new {
                 Some(new) if new.iter().any(|one| one.said(said)) => ", by the one who came",
+=======
+    /// The same for whether somebody is to be greeted: with whom it would be for in front, and which lines were theirs as far as it is known. None
+    /// with nobody new.
+    ///
+    /// One of them alone: near before far, whoever has said nothing in this talk before those who have, and who came last. Told of two, the lamp left whoever stood
+    /// silent beside somebody who talks without a word, 24 of 24 (our Qwen, 31 December).
+    fn with_newcomer(&self, world: &Value, now_us: u64) -> Option<String> {
+        let spoke = |one: &Newcomer| self.0.iter().any(|line| one.said(line));
+        let new = (newcomers(world, now_us).into_iter())
+            .min_by_key(|one| (!one.near, spoke(one), one.here_s))?;
+        let who = new.told(self, now_us);
+        Some(format!(
+            "Who is here:\n{who}Said:\n{}",
+            self.told(now_us, Some(&new))
+        ))
+    }
+
+    /// With `new`: also which lines were theirs, as far as it is known.
+    fn told(&self, now_us: u64, new: Option<&Newcomer>) -> String {
+        let line = |said: &Said| {
+            let since = Duration::from_micros(now_us.saturating_sub(said.at_us));
+            let by = match new {
+                Some(new) if new.said(said) => ", by the one who came",
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
                 Some(_) if said.unseen => ", by nobody in view",
                 _ => "",
             };
@@ -99,11 +124,19 @@ impl Talk {
     }
 }
 
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
 /// Somebody in view to whom the lamp has said nothing since they came.
 struct Newcomer {
     here_s: u64,
     near: bool,
     facing: bool,
+=======
+/// Somebody to whom the lamp has said nothing since they came.
+struct Newcomer {
+    here_s: u64,
+    near: bool,
+    place: &'static str,
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
     face: Option<u64>,
 }
 
@@ -112,6 +145,7 @@ impl Newcomer {
         self.face.is_some() && self.face == line.face
     }
 
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
     /// That they are talking themselves stands with them: beside their lines alone, four of twelve were greeted into their own talk (our Qwen, 31
     /// December).
     fn told(&self, talk: &Talk) -> String {
@@ -126,6 +160,21 @@ impl Newcomer {
             .unwrap_or_default();
         format!(
             "- somebody who came {since} ago, {near}{turned}{talks}; the lamp has said nothing to them yet\n"
+=======
+    /// That they spoke themselves, and when last, stands with them: beside their lines alone, half of them were greeted into their own talk (our Qwen, 31
+    /// December).
+    fn told(&self, talk: &Talk, now_us: u64) -> String {
+        let since = crate::now::for_how_long(self.here_s.saturating_mul(1_000_000));
+        let spoke = (talk.0.iter().rev().find(|line| self.said(line)))
+            .map(|line| {
+                let last = Duration::from_micros(now_us.saturating_sub(line.at_us));
+                format!(", who last spoke {}, {}", ago(last), line.whom)
+            })
+            .unwrap_or_default();
+        format!(
+            "- somebody who came {since} ago, {}{spoke}; the lamp has said nothing to them yet\n",
+            self.place
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
         )
     }
 }
@@ -162,6 +211,7 @@ pub(crate) struct Checking {
     talk: Talk,
     goes_on: Answer,
     urgent: Option<Answer>,
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
     /// Whether the wish greets somebody who has just come. None with nobody new, and with no wish yet.
     hello: Option<Answer>,
 }
@@ -180,6 +230,51 @@ fn newcomers(world: &Value) -> Vec<Newcomer> {
             })
         })
         .collect()
+=======
+}
+
+/// Those to whom the lamp has said nothing since they came. A hello has its moment, and in an office, where somebody always talks, all of 13 were
+/// held (three films before a real lamp, 31 December). With nobody in view near it, also whoever the look alone knows at its desk, by an arm
+/// or a hand (contract 0.580). Empty where there is none, and where the world can't say.
+fn newcomers(world: &Value, now_us: u64) -> Vec<Newcomer> {
+    let people = || world["people"].as_array().into_iter().flatten();
+    let mut new: Vec<_> = people()
+        .filter(|one| one["visit"]["id"].is_string() && one["visit"]["spoken"] != true)
+        .filter_map(|one| {
+            let near = one["near"].as_bool()?;
+            Some(Newcomer {
+                here_s: one["here_s"].as_u64()?,
+                near,
+                place: match (near, one["facing"] == true) {
+                    (true, true) => "close to the lamp and turned to it",
+                    (true, false) => "close to the lamp",
+                    (false, true) => "across the room and turned to it",
+                    (false, false) => "across the room",
+                },
+                face: one["face"]["n"].as_u64(),
+            })
+        })
+        .collect();
+    let here = &world["here"];
+    if let (Some(since_us), true) = (here["since_us"].as_u64(), here["looked_us"].is_u64()) {
+        let mut entries = world["happened"]["entries"]
+            .as_array()
+            .into_iter()
+            .flatten();
+        let spoken = entries.any(|one| {
+            one["said"].is_object() && one["at_us"].as_u64().is_some_and(|at| at >= since_us)
+        });
+        if !spoken && !people().any(|one| one["near"] == true) {
+            new.push(Newcomer {
+                here_s: now_us.saturating_sub(since_us) / 1_000_000,
+                near: true,
+                place: "at the desk",
+                face: None,
+            });
+        }
+    }
+    new
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
 }
 
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
@@ -295,10 +390,19 @@ impl Mind {
         self.guest_ask(CANT_WAIT, means)
     }
 
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
     /// Whether it would be strange not to say `wish` now to somebody who has just come. None with nobody new.
     fn hello(&self, talk: &Talk, world: &Value, wish: &str) -> Option<Answer> {
         let beside = talk.with_newcomers(world, clock::now_us())?;
         let means = format!("{beside}\nThe lamp means to say: {}", quoted(wish));
+=======
+    /// Whether it would be strange not to say `words` now to somebody who has just come. None with nobody new. Asked of the finished words and of who
+    /// is there by then, never of the wish: meanwhile they may have got a word, gone further off or begun to talk, and more than a hello may
+    /// have come of it.
+    fn hello(&self, talk: &Talk, world: &Value, words: &str) -> Option<Answer> {
+        let beside = talk.with_newcomer(world, clock::now_us())?;
+        let means = format!("{beside}\nThe lamp means to say: {}", quoted(words));
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
         Some(self.guest_ask(HELLO, means))
     }
 
@@ -315,8 +419,11 @@ impl Mind {
         Some(Checking {
             goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
             urgent: wish.map(|wish| self.urgency(&said, wish, saw)),
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
             hello: wish.and_then(|wish| self.hello(&talk, world, wish)),
             talk,
+=======
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
         })
     }
 
@@ -356,6 +463,7 @@ impl Mind {
         let told = talk.question(clock::now_us());
         // Somebody may have spoken, or the judge settled whom a line was for.
         // Never use an answer about the earlier talk in that case.
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
         let (answer, urgent, hello) = match checking {
             Some(check) if check.talk == talk => (check.goes_on, check.urgent, check.hello),
             _ => (
@@ -369,6 +477,18 @@ impl Mind {
             true => None,
             false => hello.or_else(|| self.hello(&talk, &world, words)),
         };
+        let greets = async {
+            match hello {
+                Some(hello) => Self::guest_word(hello, until).await.as_deref() == Some("yes"),
+                None => false,
+            }
+=======
+        let (answer, urgent) = match checking {
+            Some(check) if check.talk == talk => (check.goes_on, check.urgent),
+            _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
+        };
+        let hello = self.hello(&talk, &world, words);
         let greets = async {
             match hello {
                 Some(hello) => Self::guest_word(hello, until).await.as_deref() == Some("yes"),
@@ -660,6 +780,7 @@ mod tests {
             json!({"near": near, "facing": near, "here_s": here_s,
             "face": {"n": n, "ids": []}, "visit": {"id": format!("v-{n}"), "spoken": spoken}})
         };
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
         let of = |people: Value| {
             let world = json!({"people": people, "happened": {"n": 99, "entries": lines.clone()}});
             let talk = told(&world, |_| Some(To::Person), 0).expect("others talk");
@@ -674,11 +795,31 @@ mod tests {
             "Who is here:\n\
              - somebody who came 3 s ago, close to the lamp and turned to it, talking themselves, to another person; the lamp has said nothing to them yet\n\
              - somebody who came 8 min ago, across the room; the lamp has said nothing to them yet\n\
+=======
+        let of = |people: Value, here: Value| {
+            let world = json!({"people": people, "here": here, "happened": {"n": 99, "entries": lines.clone()}});
+            let talk = told(&world, |_| Some(To::Person), 0).expect("others talk");
+            let with = talk.with_newcomer(&world, 100 * S);
+            // Whether their talk goes on is asked as ever.
+            let ever = "- 10 s ago, to another person: \"Is the window open?\"\n\
+                - 6 s ago, to another person: \"I think so.\"\n\
+                - 2 s ago, to another person: \"Then close it.\"";
+            assert_eq!(talk.question(100 * S), ever);
+            with
+        };
+        let who = |told: Option<String>| told.unwrap().lines().nth(1).unwrap().to_owned();
+        let talks = one(7, 9, true, false);
+        assert_eq!(
+            of(json!([talks]), json!({})).unwrap(),
+            "Who is here:\n\
+             - somebody who came 9 s ago, close to the lamp and turned to it, who last spoke 6 s ago, to another person; the lamp has said nothing to them yet\n\
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
              Said:\n\
              - 10 s ago, to another person, by nobody in view: \"Is the window open?\"\n\
              - 6 s ago, to another person, by the one who came: \"I think so.\"\n\
              - 2 s ago, to another person: \"Then close it.\""
         );
+<<<<<<< f161fd696b9ee89d117a13a539c7f617a199440a
         assert_eq!(
             without, plain,
             "whether their talk goes on is asked as ever"
@@ -690,6 +831,43 @@ mod tests {
             json!([{"near": true, "here_s": 3}]),
         ] {
             assert_eq!(of(nobody_new).0, None);
+=======
+        // Near before far, the one who is silent before the one who talks, and who came last.
+        let silent = "- somebody who came 4 s ago, close to the lamp and turned to it; the lamp has said nothing to them yet";
+        let all = json!([
+            talks,
+            one(8, 480, true, false),
+            one(9, 2, false, false),
+            one(10, 4, true, false)
+        ]);
+        assert_eq!(who(of(all, json!({}))), silent);
+        // Somebody silent at the back of the room is none to greet, and doesn't stand before whoever came to the desk with a word to the others.
+        let spoke = "- somebody who came 9 s ago, close to the lamp and turned to it, who last spoke 6 s ago, to another person; the lamp has said nothing to them yet";
+        assert_eq!(
+            who(of(json!([talks, one(9, 480, false, false)]), json!({}))),
+            spoke
+        );
+        // Whoever the look alone knows, by an arm at the desk: until the lamp has said a word, and only with nobody in view near it.
+        let look = json!({"someone": true, "since_us": 97 * S, "looked_us": 98 * S});
+        let far = one(9, 2, false, false);
+        assert_eq!(
+            who(of(json!([far]), look.clone())),
+            "- somebody who came 3 s ago, at the desk; the lamp has said nothing to them yet"
+        );
+        let greeted = json!([one(7, 3, true, true)]);
+        assert_eq!(of(greeted.clone(), look.clone()), None);
+        let mut spoken = heard(98, "s-1", "", None);
+        spoken["heard"].take();
+        spoken["said"] = json!({"text": "Hi!"});
+        let after = json!({"people": [], "here": look, "happened": {"n": 99, "entries": [spoken]}});
+        assert!(newcomers(&after, 100 * S).is_empty());
+        // Of whom it has spoken to, of nobody, and by a world that can't say, it isn't asked.
+        for nobody_new in [greeted, json!([]), json!([{"near": true, "here_s": 3}])] {
+            assert_eq!(
+                of(nobody_new, json!({"someone": true, "since_us": 97 * S})),
+                None
+            );
+>>>>>>> cb3fa19f8b51ef13b1fe1b2e33811983972b0e99
         }
     }
 
