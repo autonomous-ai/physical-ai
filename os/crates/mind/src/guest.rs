@@ -23,7 +23,7 @@ const CANT_WAIT: &str = include_str!("guest-wait.md");
 /// Beside somebody in need (contract 0.339): whether its words are of a danger in the room, and whether they
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
 /// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
-pub(crate) const IN_DANGER: &str = include_str!("need-danger.md");
+const IN_DANGER: &str = include_str!("need-danger.md");
 /// What the two of [`Mind::is_danger`] are called.
 pub(crate) const A_DANGER: &str = "whether it is a danger";
 const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
@@ -120,8 +120,7 @@ async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>
 /// Words that aren't said, and whether they were clearly called of no danger.
 pub(crate) struct NoDanger(pub bool);
 
-/// What the lamp `wishes` to say, as a door is asked whether it is of a danger. What its eyes said of who will be hurt isn't told
-/// beside it: with that our Qwen took 30 of 40 remarks about something else for the danger (4608 on #13270, 31 Dec).
+/// What the lamp `wishes` to say, as a question by the words alone is asked of it.
 pub(crate) fn means_to_say(wishes: &str) -> String {
     format!("The lamp means to say: {}", quoted(wishes))
 }
@@ -359,20 +358,21 @@ impl Mind {
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
     /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then. Did its eyes see that
-    /// somebody will be hurt (`hurts`), no answer to the first is a yes: only the other one keeps them.
+    /// somebody will be hurt (`hurts`), the first is whether they tell of that ([`crate::that_danger`]), and no answer to it is a yes:
+    /// only the other one keeps them.
     pub(crate) async fn fits_beside_somebody_in_need(
         &self,
         words: &str,
-        hurts: bool,
+        hurts: Option<&str>,
         until: Instant,
     ) -> Result<(), NoDanger> {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
-            Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
+            Self::guest_word(self.ask_of_a_danger(words, hurts), until),
             Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
         let none = NoDanger(danger.as_deref() == Some("no"));
-        let danger = danger.map_or(hurts, |danger| danger == "yes");
+        let danger = danger.map_or(hurts.is_some(), |danger| danger == "yes");
         let fits = danger && somebody.as_deref() == Some("no");
         eprintln!(
             "pai-mind: beside somebody in need its own words are {}",
@@ -384,11 +384,15 @@ impl Mind {
     /// Whether the lamp's own `words` may warn of a danger: in the quiet night its owner set it says nothing else by itself. No
     /// answer is no "no": it is asked once more, and with none again they are said. One remark too many at night costs less than
     /// a fire nobody is told of (the laptop team, 28 Dec).
-    pub(crate) async fn may_be_a_warning(&self, words: &str, until: Instant) -> bool {
-        let means = format!("The lamp means to say: {}", quoted(words));
+    pub(crate) async fn may_be_a_warning(
+        &self,
+        words: &str,
+        hurts: Option<&str>,
+        until: Instant,
+    ) -> bool {
         let halfway = Instant::now() + until.saturating_duration_since(Instant::now()) / 2;
         for until in [halfway, until] {
-            let ask = self.guest_ask(IN_DANGER, means.clone());
+            let ask = self.ask_of_a_danger(words, hurts);
             if let Some(danger) = Self::guest_word(ask, until).await {
                 return danger == "yes";
             }
@@ -397,30 +401,11 @@ impl Mind {
         true
     }
 
-    /// Whether what the lamp `wishes` to say is of a danger, by the wish alone, before anything else keeps it: their call, the answer it
-    /// is saying, or that the talk has their line. None without an answer by `until`.
-    pub(crate) async fn tells_of_a_danger(&self, wishes: &str, until: Instant) -> Option<bool> {
-        let danger = self.guest_ask(IN_DANGER, means_to_say(wishes));
-        let danger = Self::guest_word(danger, until).await;
-        eprintln!(
-            "pai-mind: something keeps its own words, and they are of a danger: {}",
-            danger.as_deref().unwrap_or("not known")
-        );
-        danger.map(|danger| danger == "yes")
-    }
-
-    /// Why `words` of a thought whose eyes saw a danger aren't said, once one question had them clearly of none and `why` kept them. Does
-    /// the other say no as well, whether somebody may be hurt, that is the end of it. Else the thinking still has it open.
-    pub(crate) async fn unless_no_danger(
-        &self,
-        why: &'static str,
-        lately: &str,
-        words: &str,
-        until: Instant,
-    ) -> &'static str {
-        match self.may_be_hurt(lately, words, until).await {
-            Ok(Some(word)) if word == "no" => quiet::NO_DANGER,
-            _ => why,
+    /// Whether its own `words` are of a danger: of the one its eyes saw, where they did (`hurts`), else of any in the room.
+    fn ask_of_a_danger(&self, words: &str, hurts: Option<&str>) -> Answer {
+        match hurts {
+            Some(hurts) => self.ask_that_danger(hurts, words),
+            None => self.guest_ask(IN_DANGER, means_to_say(words)),
         }
     }
 
