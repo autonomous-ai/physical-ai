@@ -1078,8 +1078,8 @@ impl Apply<'_> {
     /// carries a correction cue ([`search::corrects`], "moved to",
     /// "instead"). A kept thing (settle) has no kind: one shared word ties
     /// it, as a kept thing is a person's own words, not the model's label;
-    /// one `similar` found by another record or a short word shares none
-    /// and is an add.
+    /// one `similar` found by another record or a short word shares none,
+    /// so the item is an add and the kept thing stays.
     /// ponytail: a kind is a topic and a cue is everyday speech ("Actually,
     /// we adopted a cat"), so a same-kind slip with a cue, or one sharing two
     /// words, still replaces; and a true correction with one shared word or

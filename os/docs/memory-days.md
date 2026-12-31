@@ -2294,7 +2294,7 @@ word is not enough: "love" or "favourite" is shared by unrelated facts
 is mushroom now." "Favourite colour is blue."). A kept thing (settle) has
 no kind, so one shared word ties it (it is the person's own words, not the
 model's label); one `similar` found through another record or a short word
-shares none and is an add. So a move or a new job, in any words or language,
+shares none, so the item is an add and the kept thing stays. So a move or a new job, in any words or language,
 and a taste change sharing two words or said with a cue still replace the
 old row. Otherwise the id is a slip: the item, checked as an add
 (`restates` included), is added and the old row stays ("just adopted a cat
