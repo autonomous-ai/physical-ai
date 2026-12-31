@@ -2118,7 +2118,9 @@ impl Call {
                     line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
                 });
                 let wanted = over_it || kind == CallKind::Stop && just_after;
-                if wanted && !new_speech {
+                // Its better words are a "wait" as well: that was said, and whose it was is being asked.
+                let said = kind == CallKind::Pause && line.reconsider.is_some();
+                if wanted && !new_speech && !said {
                     self.ask(index, kind, now_us);
                 }
             }
@@ -2131,6 +2133,28 @@ impl Call {
         }
         self.was_another_name(index);
         self.nobody_can_say(index, now_us);
+        self.whose_wait_it_was(index);
+    }
+
+    /// The line at `index` is a "wait" said over nothing but a move of the lamp's, with no talk open. The lamp is still already. But that
+    /// somebody told it to wait is a fact about people as well, which stands until they say go on: "Hold on" of one to another beside a lamp
+    /// that looked about by itself stood so, twice, and the next murmur was taken for the "go on" (an hour among people, 31 December). So whom
+    /// it was for is asked, as of any line: said to another, its settled verdict is no "wait", and `pai-gate` lets go of it.
+    fn whose_wait_it_was(&mut self, index: usize) {
+        let line = &mut self.lines[index];
+        let over_a_move_alone = line.over_a_move && !line.over_words;
+        if self.no_talk
+            && over_a_move_alone
+            && line.asked == Some(CallKind::Pause)
+            && !line.unsure
+            && line.is_a_wait_alone()
+        {
+            line.reconsider = line.asked.take();
+            line.judged = false;
+            line.pause = None;
+            line.answer = None;
+            line.said_to = None;
+        }
     }
 
     /// Whether `heard`, final words of the line at `index`, change nothing in what it is judged by. Better words that are
@@ -2280,8 +2304,14 @@ impl Call {
         }
         // Confirming the earlier action is a settled verdict alone. A failed
         // second question supplies no reason to release the first pause.
+        let stands = match line.answer {
+            Some(Answer::Asks(_) | Answer::NobodyKnows) => true,
+            // "Wait." to the lamp asks for nothing else.
+            Some(Answer::ForTheLamp | Answer::ByName) => line.is_a_wait_alone(),
+            _ => false,
+        };
         if let Some(done) = line.reconsider
-            && matches!(line.answer, Some(Answer::Asks(_) | Answer::NobodyKnows))
+            && stands
         {
             line.asked = Some(done);
             line.judged = true;
@@ -2973,6 +3003,12 @@ impl Line {
             to_ask.push(self.id.clone());
         }
         self.waits = true;
+    }
+
+    /// It is over, and its words are a "wait" and nothing else.
+    fn is_a_wait_alone(&self) -> bool {
+        let words = self.over.as_ref().and_then(|over| over.words.as_deref());
+        words.and_then(asked::stop_or_pause) == Some(CallKind::Pause)
     }
 
     /// Called by the lamp's name, which none of its readings has yet.

@@ -137,6 +137,13 @@ word the lamp's name, written down wrong? Its yes counts only where the line is 
 for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
 28 December, 1.2 s after its words the lamp already knew that it was meant.
 
+**A "wait" beside a lamp that only moves** (`whose_wait_it_was`) halts it at once, whoever it was for: `call/verdict` says `kind: pause`, and nobody is
+asked. But it is also kept that somebody told the lamp to wait, until they say go on. So where it was over none of the lamp's words and no talk is open, the
+line's end is asked about as any other: whom was it for? Said to another, the settled verdict has no `kind`, and `pai-gate` lets go of it; a
+"wait" that was said to the lamp before it stands on. To the lamp, or
+with no answer, it stands. In an hour among people on 31 December two such words of theirs to each other stood as told to the lamp, and the next murmur was
+taken for the "go on". A "stop" is asked about nowhere here.
+
 **What it says settles the line at once.** Until 28 December a line for somebody else waited 3.4 s, and was asked about once more if
 nobody had answered it. In the lists played since the evening of the 27th that won 1 of 11 lines meant for the lamp and spoilt 86 of 265
 others, all of them lines taken for a person's; those taken for a phone, a radio, a pet or each other's it never won (hear-m2, #13038).
