@@ -169,7 +169,7 @@ and each one holds 3 s:
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
 | `more_at_ms` | when somebody last asked for the most light there is: a limit on the light whose window that word fell in lets it go until the window is over (contract 0.510) |
 | `under` | while `request` is a sign (it hears, thinks or notices someone), the request it is shown over, without pixels or a drawing: the lamp's light, also one asked for while the sign is up (#13320). Absent with only the person's light under it. `world/state`'s `self.light` is this one |
-| `hears` | a claim: while it holds, the lamp hears somebody and doesn't know yet whom the line is for, and the foot of the light that stands goes with their voice (contract 0.XXX). Never beside the sign that it listens or thinks |
+| `hears` | a claim: while it holds, the lamp hears somebody and doesn't know yet whom the line is for, and the foot of the light that stands goes with their voice (contract 0.611). Never beside the sign that it listens or thinks |
 
 **Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
 decides between names. So what one asks never takes the place of another's:
