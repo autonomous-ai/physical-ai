@@ -8059,9 +8059,8 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
                 );
             }
         } else {
-            let asked = model.asked();
-            assert_eq!(asked.len(), 1, "whether it is a danger, and no more");
-            assert!(!asked[0].words.contains("call"));
+            // Its eyes saw no danger, so nothing is asked, not even whether it is one.
+            assert!(model.asked().is_empty());
             assert_eq!(
                 kept.all()[0].quiet.as_deref(),
                 Some(moment::quiet::ON_A_CALL)
