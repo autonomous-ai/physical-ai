@@ -2298,18 +2298,18 @@ impl Call {
     /// The model took the line at `index` for the stop or the "wait" its sound was like: said as any
     /// other. Where it gave no answer, what was heard stands, a stop, as where no word came.
     fn asks_by_the_model(&mut self, index: usize, now_us: u64) {
+        // "Hey Lamp, wait.", or one behind a tap: whoever calls the lamp with it means the lamp, and asks for nothing else.
+        let line = &self.lines[index];
+        let calls = line.reconsider.is_some()
+            && line.is_a_wait_alone()
+            && (self.judge(line, now_us)).is_some_and(|(called, _)| called.open);
         let line = &mut self.lines[index];
         if !line.heard || line.judged {
             return;
         }
         // Confirming the earlier action is a settled verdict alone. A failed
         // second question supplies no reason to release the first pause.
-        let stands = match line.answer {
-            Some(Answer::Asks(_) | Answer::NobodyKnows) => true,
-            // "Wait." to the lamp asks for nothing else.
-            Some(Answer::ForTheLamp | Answer::ByName) => line.is_a_wait_alone(),
-            _ => false,
-        };
+        let stands = matches!(line.answer, Some(Answer::Asks(_) | Answer::NobodyKnows)) || calls;
         if let Some(done) = line.reconsider
             && stands
         {
@@ -2685,6 +2685,12 @@ impl Call {
             }),
             over_words: known.is_some_and(|line| line.over_words),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
+            still_by_words: known.is_some_and(|line| {
+                line.reconsider == Some(CallKind::Pause)
+                    && line.over_a_move
+                    && !line.over_words
+                    && line.is_a_wait_alone()
+            }),
         }
     }
 
