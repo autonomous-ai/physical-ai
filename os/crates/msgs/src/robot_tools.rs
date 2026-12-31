@@ -489,8 +489,10 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                     "name": {"type": "string", "enum": ["volume", "language", "voice", crate::SPEECH_SPEED, "usage_reports", "watching_desk",
                                                         crate::QUIET_AT_NIGHT, "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
                     "value": {"type": ["string", "integer"],
-                        "description": "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or \
-                                        unmute. language: what you hear and speak from then on, by its name. voice: \
+                        "description": "volume: louder or quieter for a step, louder when they want to hear you \
+                                        better (\"turn it up\", \"I can barely hear you\"); 0 to 100 when they say a \
+                                        number; unmute; mute and 0 silence you, so only when they ask for silence, \
+                                        never for up. language: what you hear and speak from then on, by its name. voice: \
                                         its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on \
                                         or off; off when they don't want to be looked at or watched, as your camera \
                                         stays on when you only turn your head away. quiet_at_night: two times as \

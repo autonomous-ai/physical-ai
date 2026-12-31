@@ -2,13 +2,18 @@
 import io
 import json
 import shutil
+import socket
+import threading
 import zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pai import cli, env_check, env_new, env_publish, env_submit, environments
 
 SITE = "http://127.0.0.1:8800"
+asks_the_site = env_publish._get                   # the real one: `site` below puts another in its place
 answers = []                                       # what the site says, one after another; the last one stays
 
 
@@ -251,6 +256,128 @@ def test_nothing_lands_that_an_environment_may_not_have(site, name):
     with pytest.raises(env_submit.LampError, match="is not the environment"):
         env_publish.fetch("night-desk", True)
     assert environments.created("night-desk") is None
+
+
+@pytest.fixture
+def relay(site, monkeypatch):
+    """A real server in front of `site`, as a relay in a network is. `says` holds what it does instead, one ask after
+    another: a status, "cut" (half of the answer) or "gone" (the line breaks before any). The clock is a pretend one."""
+    good, now = env_publish._get, SimpleNamespace(at=0.0, each=0.0)
+    state = SimpleNamespace(says=[], asked=[], waits=[], now=now)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            state.asked.append(self.path)
+            now.at += now.each                          # how long each answer takes
+            what = state.says.pop(0) if state.says else 200
+            if what == "gone":
+                return
+            body = good(self.path, 0) if what in (200, "cut") else b"{}"
+            self.send_response(200 if what == "cut" else what)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body[:len(body) // 2] if what == "cut" else body)
+
+        def log_message(self, *args): pass
+
+    def sleep(seconds):
+        state.waits.append(seconds)
+        now.at += seconds
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        monkeypatch.setenv("PAI_SITE_URL", f"http://127.0.0.1:{server.server_port}")
+        monkeypatch.setattr(env_publish, "_get", asks_the_site)
+        monkeypatch.setattr(env_publish, "time", SimpleNamespace(monotonic=lambda: now.at, sleep=sleep))
+        yield state
+        server.shutdown()
+
+
+ROOM, SOURCE = "/api/environments/night-desk", "/api/environments/night-desk/source"
+
+
+@pytest.mark.parametrize("trouble", [502, 503, 504, "gone", "cut"])
+def test_an_interrupted_answer_is_asked_for_again(relay, capsys, trouble):
+    relay.says[:] = [trouble, trouble, 200, trouble]
+    assert env_publish.bring("night-desk", True) and environments.created("night-desk")
+    assert relay.asked == [ROOM] * 3 + [SOURCE] * 2 and relay.waits == [1, 2, 1]
+    assert capsys.readouterr().err.count("Trying again…") == 2         # once for each of the two answers
+
+
+@pytest.mark.parametrize("answer", [404, 401, 403, 429, 500])
+def test_a_no_is_taken_at_once(relay, capsys, answer):
+    relay.says[:] = [answer]
+    if answer == 404:
+        assert not env_publish.bring("night-desk", True)
+    else:
+        with pytest.raises(env_publish.Unreachable):
+            env_publish.bring("night-desk", True)
+    assert relay.asked == [ROOM] and not relay.waits and "Trying again" not in capsys.readouterr().err
+
+
+def test_a_site_that_never_recovers_ends_with_the_same_sentence(relay):
+    relay.says[:] = [502] * 99
+    with pytest.raises(env_publish.Unreachable, match="Could not reach .* Check your connection and try again."):
+        env_publish.bring("night-desk", True)
+    assert len(relay.asked) == 6 and relay.now.at == 30
+    relay.asked.clear()
+    relay.now.at, relay.now.each = 0, 45                # each 502 takes as long as pai waits for an answer
+    with pytest.raises(env_publish.Unreachable):
+        env_publish.bring("night-desk", True)
+    assert len(relay.asked) == 2 and relay.now.at == 91
+
+
+@pytest.mark.parametrize("error", [socket.gaierror(-2, "Name or service not known"), OSError(101, "Network is unreachable"),
+                                   ConnectionRefusedError(), TimeoutError()])
+def test_no_connection_at_all_is_said_at_once(relay, monkeypatch, capsys, error):
+    tried = []
+
+    def connect(self):
+        tried.append(self.host)
+        raise error
+
+    monkeypatch.setattr(env_publish.http.client.HTTPConnection, "connect", connect)
+    with pytest.raises(env_publish.Unreachable, match="Could not reach"):
+        env_publish.bring("night-desk", True)
+    assert len(tried) == 1 and not relay.waits and "Trying again" not in capsys.readouterr().err
+
+
+def test_it_says_that_it_tries_again_before_the_first_pause(relay, monkeypatch, capsys):
+    said = []
+    monkeypatch.setattr(env_publish.time, "sleep", lambda seconds: said.append(capsys.readouterr().err))
+    relay.says[:] = [502, 502]
+    assert env_publish.bring("night-desk", True)
+    assert [line.count("Trying again…") for line in said] == [1, 0]
+
+
+def test_a_copy_that_is_here_does_not_wait_for_the_relay(relay):
+    assert env_publish.bring("night-desk", True)
+    relay.asked.clear()
+    relay.says[:] = [502] * 99
+    assert env_publish.bring("night-desk", False)
+    assert relay.asked == [ROOM] and not relay.waits
+
+
+def test_submit_asks_again_whether_the_site_has_the_room_and_never_sends_twice(relay, tmp_path, monkeypatch, capsys):
+    assert env_publish.bring("night-desk", True)
+    work = tmp_path / "mine"
+    work.mkdir()
+    (work / "main.py").write_text("pass")
+    (work / ".pai-env.json").write_text(json.dumps({"name": "night-desk", "kind": "lamp"}))
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(env_submit, "credential", lambda: "t" * 43)
+    sent = []
+
+    def request(method, path, token, body=None):
+        sent.append(method)
+        raise env_submit.LampError("Could not reach the site. Check your runs on the site before submitting again.")
+
+    monkeypatch.setattr(env_submit, "request", request)
+    relay.asked.clear()
+    relay.says[:] = [502, 502]
+    assert cli.main(["env", "submit"]) != 0
+    assert relay.asked == [ROOM] * 3 and sent == ["POST"]
+    assert "Check your runs" in capsys.readouterr().err
 
 
 def test_the_test_folder_is_a_valid_environment(real):

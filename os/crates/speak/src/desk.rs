@@ -108,8 +108,6 @@ struct Saying {
     /// `pai-act` went before its last words had come: it is over once those that came were said. Whoever ends it
     /// before that ended it.
     act_gone: bool,
-    /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
-    quieted: Option<&'static str>,
     /// Somebody said words while it stood still in the middle of its own.
     spoken_over: bool,
     /// It answers somebody in need (contract 0.566): nothing that rings comes in between.
@@ -315,7 +313,6 @@ impl Desk {
             over_it: Vec::new(),
             ended_by: None,
             act_gone: false,
-            quieted: None,
             spoken_over: false,
             care: false,
         };
@@ -365,10 +362,7 @@ impl Desk {
     pub fn cancel(&mut self, id: &str) -> bool {
         let saying = self.asks.iter_mut().find(|one| one.ask.id == id);
         saying.is_some_and(|saying| {
-            match saying.quieted {
-                Some(why) => saying.end(why, Some(PERSON.to_owned())),
-                None => saying.end("cancelled", saying.ask.source.clone()),
-            }
+            saying.end("cancelled", saying.ask.source.clone());
             true
         })
     }
@@ -644,7 +638,7 @@ impl Desk {
                 self.no_longer_owed(|line| line == verdict.line);
             }
         }
-        self.quieted(verdict, waited);
+        self.quieted(verdict);
         if !verdict.settled {
             return;
         }
@@ -682,9 +676,10 @@ impl Desk {
     }
 
     /// The stop itself comes from the gate ([`Self::stop`]), at the first verdict that says so. The mind hears that one too and
-    /// takes its words back, which may be here first: it was that person all the same. Words that stood still for that
-    /// line's stop (`waited`, [`Desk::may_have_stopped`]) end now: going on until the gate's stop, they would be heard.
-    fn quieted(&mut self, verdict: &CallVerdict, waited: bool) {
+    /// takes its words back, which may be here first: it was that person all the same. The words end now, also those that only
+    /// stood still while the line was said: settled, the line no longer keeps them quiet, and until the gate's stop is read the
+    /// speaker would be handed more of them, heard after the person said stop (Nova 31 Dec, E2 k3#1).
+    fn quieted(&mut self, verdict: &CallVerdict) {
         let by = match verdict.kind {
             Some(CallKind::Stop) => StopBy::Said,
             Some(CallKind::Pause) => StopBy::Wait,
@@ -698,10 +693,7 @@ impl Desk {
             .iter_mut()
             .filter(|one| one.ask.asked_us <= said_us)
         {
-            saying.quieted = Some(why_stopped(by));
-            if waited {
-                saying.end(why_stopped(by), Some(PERSON.to_owned()));
-            }
+            saying.end(why_stopped(by), Some(PERSON.to_owned()));
         }
     }
 

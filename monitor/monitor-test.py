@@ -529,6 +529,22 @@ class TheDaysRecord(unittest.TestCase):
         self.assertEqual((got["parts"], got["before_ms"], got["after_ms"]), ({"aa": "You are a lamp."}, None, H + 5000))
         self.assertEqual(self.ids(at_ms=H + 4000), [("4520", "asked")])            # by time: the nearest thing
 
+    def test_what_it_looked_up_stands_with_the_question(self):
+        self.write([
+            self.row("line-7", "verdict", 100, "act"),
+            self.row("d-1", "asked", 200, cause="line", cause_id="line-7"),
+            self.row("d-2", "asked", 900, cause="moment", cause_id="found-1-ahead", answers="line-7"),             # let go of: its look has no row
+            self.row("found-1", "turn", 1000, "act", cause="found-1"),
+            self.row("d-3", "asked", 1100, cause="moment", cause_id="found-1", answers="line-7"),
+            self.row("12", "asked", 2000, "stream", cause="clock"),
+            self.row("12-0", "turn", 2100, "act", cause="12"),
+            self.row("d-4", "asked", 2200, cause="moment", cause_id="12-0", answers="line-7"),                     # a thought's own words stay its own
+        ])
+        whole = [("line-7", "verdict"), ("d-1", "asked"), ("d-2", "asked"), ("found-1", "turn"), ("d-3", "asked")]
+        for one in ("line-7", "d-2", "d-3", "found-1"):
+            self.assertEqual(self.ids(id=one, at_ms=H + 300), whole, one)
+        self.assertEqual(self.ids(id="d-4", at_ms=H + 300), [("12", "asked"), ("12-0", "turn"), ("d-4", "asked")])
+
     def test_the_exceptions_of_the_tying_rule(self):
         self.write([
             self.row("10", "asked", 0, "stream", cause_id="t7"), self.row("11", "asked", 10, "stream", cause_id="t7"),

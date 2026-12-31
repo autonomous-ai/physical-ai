@@ -447,6 +447,8 @@ impl pai_learn::left::Asks for Lamp {
 }
 
 fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
     if given.first().map(String::as_str) == Some("list") {
         return list(&given[1..]);

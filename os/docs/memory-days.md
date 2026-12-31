@@ -2132,10 +2132,30 @@ after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
 took ~15 s at one commit each), and a failure part way removes none. An
 exchange whose heard line has no word of any subject (each word found as
 the match finds it), found by the lamp's reply alone, loses the reply and
-keeps the line (`line_not_about`; Jade, 30 Dec: the reply to "my husband
+keeps the line (`line_of`; Jade, 30 Dec: the reply to "my husband
 drives a red Fiat" named the blue Volvo, and a forget of "my car" took
 both). A heard line with any word of the subject goes whole, as before ("I
 drive a Volvo." answered "A blue Volvo, nice!", forgotten by [blue, volvo]).
+A subject put together from the two is no answer either way: when the
+heard line has some words of a subject, and neither it nor the reply has
+all of one, the heard line stays, and is told back in
+`unsure: [line]` (the journal `unsure=N`, a count) for the person to be
+asked (`line_of`, `thought_forget::unsure`). Nova, 30 Dec: "my pottery class
+is on Monday evenings", answered "... and yoga on Thursday", went whole
+with a forget of [yoga, class]; "I'm off to yoga tonight." answered "Enjoy
+the class!" is the same words the other way about. The mind holds such a
+line as a `closest` one: their yes forgets it by its own words, a no keeps
+it. The lamp's reply goes at once, so what was forgotten is gone
+everywhere whatever they answer (it always has a word of the subject, the
+one the line lacks). It goes in place: the row keeps its id, its line and
+all that was made from it (the talk's notes, the night's items), and only
+its reply text and its search body change, so a no loses nothing of theirs.
+It is counted in neither `removed` nor `kept_lines`, as they haven't said
+yet, but in `unsure_replies` (the journal `unsure_replies=N`), and the
+learned lists lose what was learned from that line on, as after any forget.
+Each subject is read by itself. The thought stream's history keeps such a
+line too, and drops its reply. A reply that went while a line with no word
+of the subject stayed (`kept_lines`) is done this way instead:
 The line is written again in the same transaction as an entry of its own: a
 new row under the exchange's id, with its time and speaker and no reply. So
 `forget_last` and `exchanges_after`, which go by id, find it where it was,

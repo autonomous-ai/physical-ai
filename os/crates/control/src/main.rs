@@ -39,6 +39,7 @@
 //! "The wire").
 
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use pai_control::{cert, computers_mute::ComputersMute, pairing::Clients, parts, server, session};
 use std::sync::{Arc, Mutex};
@@ -53,16 +54,18 @@ const MICROPHONE_ENVIRONMENT: &str = "PAI_CONTROL_MICROPHONE";
 /// The owner's switch for `speaker.stream`, off unless `on`.
 const SPEAKER_ENVIRONMENT: &str = "PAI_CONTROL_SPEAKER";
 
-fn main() {
+fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let code = match run(&arguments) {
-        Ok(()) => 0,
+    match run(&arguments) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-control: {error}");
-            2
+            // Not `process::exit`: that would lose what the log still holds.
+            ExitCode::from(2)
         }
-    };
-    std::process::exit(code);
+    }
 }
 
 fn option(arguments: &[String], name: &str) -> Option<String> {

@@ -492,6 +492,29 @@ async fn heard_the_name(names: &mut pai_bus::Publisher) {
     tokio::time::sleep(Duration::from_millis(30)).await;
 }
 
+/// The ear says that it may have been the name, and is gone before it has looked closer: the line it was heard in is judged as without it, and
+/// not a minute later. While the ear is there the line waits for its last word (contract 0.570).
+#[tokio::test]
+async fn a_line_waits_for_no_ear_that_is_gone() {
+    let model = Scripted::new(vec![Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("ear-gone", Some(model.clone()));
+    lamp.room();
+    let topic = pai_msgs::NameHeard::TOPIC;
+    let told = pai_msgs::NameHeard::declaration();
+    let mut names = lamp.bus.publisher_declared(topic, &told, "name").unwrap();
+    let now_us = monotonic_us();
+    let rising = json!({"hearing": now_us, "score": 0.5, "ago_ms": 0, "rising": true});
+    names.publish_json(now_us, &rising).unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    lamp.says("h-1", "Play some music.");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(model.asked().is_empty(), "it waits for the ear's last word");
+    drop(names);
+    let settled = lamp.settled("h-1").await;
+    assert!(!settled.called.open, "{settled:?}");
+    assert_eq!(model.asked().len(), 1);
+}
+
 /// Its name is written as somebody else's: whether they meant the lamp is asked, however sure its sound was.
 async fn twenty_calls(room: &str, sounded: bool) {
     let mut answers = Vec::new();

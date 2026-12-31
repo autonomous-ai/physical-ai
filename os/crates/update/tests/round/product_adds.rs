@@ -1731,3 +1731,211 @@ fn image_reopen_after_publication_preserves_identical_replacements() {
         }));
     }
 }
+
+const OLD_VOICE: &str = "pai-voice.service";
+
+/// A product lamp of before the split voice (#13093, Alex on 28786): the old
+/// voice started through its link, enabled into `pai.target`, running.
+fn with_old_voice() -> Lamp {
+    let mut lamp = product_lamp();
+    let hash = sha("voice 1");
+    let folder = lamp.root.join(format!("opt/pai/voice/{hash}"));
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("pai-voice"), "voice 1").unwrap();
+    std::os::unix::fs::symlink(&hash, lamp.root.join("opt/pai/voice/current")).unwrap();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::write(
+        units.join(OLD_VOICE),
+        "[Service]\nExecStart=/opt/pai/voice/current/pai-voice serve\nRestart=on-failure\n[Install]\nWantedBy=pai.target\n",
+    )
+    .unwrap();
+    fs::create_dir_all(units.join("pai.target.wants")).unwrap();
+    // Relative, so the lamp's files can be read whole under the test root.
+    std::os::unix::fs::symlink(
+        format!("../{OLD_VOICE}"),
+        units.join("pai.target.wants").join(OLD_VOICE),
+    )
+    .unwrap();
+    lamp.systemd.start(OLD_VOICE);
+    lamp
+}
+
+/// The product build without the old voice's unit, but still with a
+/// `pai-voice` binary, as build 30033 had (#13093).
+fn publish_without_old_voice(lamp: &mut Lamp, eyes: &str) {
+    let mut binaries = binaries(eyes, "air 1");
+    binaries.push(("pai-voice", "voice 2".into()));
+    let binaries: Vec<(&str, &str)> = binaries
+        .iter()
+        .map(|(name, text)| (*name, text.as_str()))
+        .collect();
+    publish(lamp, manifest::ADDS_UPDATER, &binaries, &all());
+}
+
+/// A round retires the old voice as `install` does (#13093): stopped, its
+/// unit file gone, its new binary never started under the lamp's old unit.
+#[test]
+fn a_round_retires_a_unit_the_product_no_longer_carries_as_install_does() {
+    let mut lamp = with_old_voice();
+    publish_without_old_voice(&mut lamp, "eyes 1");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    assert!(lamp.calls().contains(&format!("stop {OLD_VOICE}")));
+    assert!(
+        !lamp
+            .calls()
+            .iter()
+            .any(|call| call.ends_with(OLD_VOICE) && !call.starts_with("stop ")),
+        "{:?}",
+        lamp.calls()
+    );
+    // Its folder, drop-ins and links go as install takes them: the build
+    // before still had them until this one was kept.
+    assert!(!lamp.exists("/opt/pai/voice"));
+    // Disabled as install's `systemctl disable` leaves it: no enabling link.
+    assert!(
+        fs::symlink_metadata(
+            lamp.root
+                .join("etc/systemd/system/pai.target.wants")
+                .join(OLD_VOICE)
+        )
+        .is_err()
+    );
+    assert_eq!(
+        lamp.read(&format!("/var/lib/lampos-update/aside/{OLD_VOICE}")),
+        "[Service]\nExecStart=/opt/pai/voice/current/pai-voice serve\nRestart=on-failure\n[Install]\nWantedBy=pai.target\n"
+    );
+}
+
+/// A build put back, or a switch cut short, writes the retired unit back
+/// and starts it again: the build before needs it (#13093).
+#[test]
+fn a_build_put_back_or_cut_short_writes_a_retired_unit_back_and_starts_it() {
+    let mut lamp = with_old_voice();
+    let before = lamp.lamp_files();
+    publish_without_old_voice(&mut lamp, "eyes 2 which crashes");
+    assert!(
+        matches!(
+            lamp.round(),
+            Outcome::RolledBack {
+                sequence: 2,
+                after: Ok(()),
+                ..
+            }
+        ),
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(lamp.lamp_files(), before);
+    assert!(lamp.calls().contains(&format!("start {OLD_VOICE}")));
+
+    let mut lamp = with_old_voice();
+    let before = lamp.lamp_files();
+    publish_without_old_voice(&mut lamp, "eyes 1");
+    lamp.systemd.cut_at_reload = true;
+    let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lamp.round()));
+    assert!(cut.is_err());
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::RolledBack { sequence: 2, .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(lamp.lamp_files(), before);
+    assert!(lamp.calls().contains(&format!("start {OLD_VOICE}")));
+}
+
+/// An old voice already stopped (a split voice's `Conflicts=` stopped it, in
+/// a round of the updater before) is written back with a build put back, but
+/// never started: it would stop the units it conflicts with (#13093).
+#[test]
+fn a_retired_unit_that_did_not_run_is_written_back_but_not_started() {
+    let mut lamp = with_old_voice();
+    lamp.systemd.units.remove(OLD_VOICE);
+    let before = lamp.lamp_files();
+    publish_without_old_voice(&mut lamp, "eyes 2 which crashes");
+    assert!(
+        matches!(lamp.round(), Outcome::RolledBack { sequence: 2, .. }),
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(lamp.lamp_files(), before);
+    assert!(!lamp.calls().contains(&format!("start {OLD_VOICE}")));
+}
+
+/// A retired unit that will not stop holds nothing up, as in `install`: it is
+/// left as it is and the build kept (#13093).
+#[test]
+fn a_retired_unit_that_will_not_stop_is_left_and_the_build_kept() {
+    let mut lamp = with_old_voice();
+    lamp.systemd.stop_refused = vec![OLD_VOICE.into()];
+    publish_without_old_voice(&mut lamp, "eyes 1");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    assert!(lamp.exists("/opt/pai/voice/current"));
+    assert!(
+        lamp.said
+            .iter()
+            .any(|line| line.starts_with(&format!("{OLD_VOICE} is not stopped"))),
+        "{:?}",
+        lamp.said
+    );
+}
+
+/// A build that changes nothing else here still retires the unit (#13093):
+/// the eyes as they are, and no old voice.
+#[test]
+fn a_build_that_only_retires_a_unit_switches_for_it() {
+    let mut lamp = with_old_voice();
+    publish(
+        &mut lamp,
+        manifest::ADDS_UPDATER,
+        &[("pai-eyes", "eyes 1")],
+        &[("pai-eyes.service", product_eyes_unit())],
+    );
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    assert!(lamp.calls().contains(&format!("stop {OLD_VOICE}")));
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+}
+
+/// A retired unit whose stop was refused is retired by the next round of the
+/// same build, as its line says (#13093).
+#[test]
+fn a_retired_unit_refused_a_stop_is_retired_by_the_next_round_of_the_same_build() {
+    let mut lamp = with_old_voice();
+    lamp.systemd.stop_refused = vec![OLD_VOICE.into()];
+    publish_without_old_voice(&mut lamp, "eyes 1");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    lamp.systemd.stop_refused.clear();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    assert!(!lamp.exists("/opt/pai/voice"));
+    // Nothing left to retire: up to date.
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+}
+
+/// An old voice in its `Restart=` backoff when it is set aside is wanted, and
+/// started again with a build put back (#13093).
+#[test]
+fn a_retired_unit_in_its_restart_backoff_is_started_again_with_a_build_put_back() {
+    let mut lamp = with_old_voice();
+    lamp.systemd.units.insert(
+        OLD_VOICE.into(),
+        Running {
+            active: "activating".into(),
+            sub: "auto-restart".into(),
+            restarts: 1,
+            ..Running::default()
+        },
+    );
+    publish_without_old_voice(&mut lamp, "eyes 2 which crashes");
+    assert!(
+        matches!(lamp.round(), Outcome::RolledBack { sequence: 2, .. }),
+        "{:?}",
+        lamp.said
+    );
+    assert!(lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    assert!(lamp.calls().contains(&format!("start {OLD_VOICE}")));
+}
