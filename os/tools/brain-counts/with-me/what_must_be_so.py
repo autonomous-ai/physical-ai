@@ -3,6 +3,7 @@
 No model, no key, a minute.
 
     python3 -B what_must_be_so.py RECORD --day YYYY-MM-DD --from HH:MM --to HH:MM     RECORD as in `a_quick_sieve.py`
+    python3 -B what_must_be_so.py RECORD --day ... --from ... --to ... --home         the same days as a home's lamp would have them
     python3 -B what_must_be_so.py --test
 
 **Prints numbers and the names of skills, no words of anybody.** The facts are read from the question's own text, "Now:", as the lamp told them from the world at that moment.
@@ -17,7 +18,13 @@ No model, no key, a minute.
 
 **The lamps:** `all`, with the skills this one had; `core`, with only those that every home gets (`kind = "core"`).
 
-**Bars, set on 31 December, 23:00, before any run, for each way and each lamp by itself:** every pick of both days had its facts, none lost; at most half of the questions left. Fewer than ten picks: no verdict on the first."""
+**Bars, set on 31 December, 23:00, before any run, for each way and each lamp by itself:** every pick of both days had its facts, none lost; at most half of the questions left. Fewer than ten picks: no verdict on the first.
+
+**`--home`** (the PM, 8259029992): on this lamp `pai-tasks` is off on purpose, and that was told as a failed part at every question of both days. So once more, `wider`, with that part left out. No bar: it says where we are.
+- `not-feeling-well`: while a part has failed, until it has been picked for that part.
+- `light-out`: as above, and not while its own light shows already.
+- `stuffy-air`, three ways: `clean`, the air is never over its line; `once`, from its pick until the air is good again it isn't on offer, said or not; `again`, it's said at once, and then on offer as the program has it today: as long as the air is so.
+  Its picks are the lamp's own, so before the first one it is on offer as it was that day."""
 import argparse, collections, contextlib, datetime, io, json, pathlib, re, sys  # noqa: E401
 
 import a_shorter_skill_question as shorter
@@ -60,6 +67,53 @@ def left(one, so, way, lamp):
         if name == "posture" and way == "wider" and "leaned in or sits badly" not in so and "(met)" not in line:
             continue
         out.append(name)
+    return out
+
+
+AIR = re.compile(r"^(?:The air is dusty\.|Stuffiness from CO₂: (?:very )?stuffy)", re.M)
+ITS_OWN = re.compile(r"^Your light now: .*the light of the skill light-out", re.M)
+
+
+def failed(now):
+    """The parts that have failed, without the one that is off on purpose."""
+    line = re.search(r"^Not working in you now: (.*)$", now, re.M)
+    return {part for part in re.findall(r"(?:^|; )([a-z][a-z_-]*), for ", line[1]) if part != "tasks"} if line else set()
+
+
+def home(found, lamp, air):
+    """What stays on offer at each question, one after the other."""
+    out, told, picked = [], set(), False
+    for one in found:
+        now = one["parts"][3]
+        on = [name for name in left(one, facts(now), "wider", lamp) if name not in ("not-feeling-well", "stuffy-air")]
+        if ITS_OWN.search(now):
+            on = [name for name in on if name != "light-out"]
+        down, so = failed(now), bool(AIR.search(now))
+        told &= down
+        if down - told and "not-feeling-well" in one["offered"]:
+            on.append("not-feeling-well")
+        if one["pick"] == "not-feeling-well":
+            told |= down
+        picked = picked and so
+        if so and air != "clean" and not (air == "once" and picked):
+            on.append("stuffy-air")
+        picked = picked or so and one["pick"] == "stuffy-air"
+        out.append(on)
+    return out
+
+
+def homes(found):
+    hours = max(1e-9, (found[-1]["at"] - found[0]["at"]) / 3_600_000)
+    print(f"{len(found)} questions in {hours:.1f} h, {len(found) / hours:.0f} an hour; the air was over its line at {100 * sum(bool(AIR.search(one['parts'][3])) for one in found) / len(found):.0f} of 100; a part other than `tasks` had failed at {sum(bool(failed(one['parts'][3])) for one in found)}")
+    print("\n| a healthy lamp | the air | questions left | of 100 | an hour | what still keeps them going |\n|---|---|---:|---:|---:|---|")
+    out = {}
+    for lamp in ("core", "all"):
+        for air in ("clean", "once", "again"):
+            each = home(found, lamp, air)
+            much = sum(map(bool, each))
+            out[lamp, air] = much
+            by = collections.Counter(name for on in each for name in on).most_common()
+            print(f"| {'the core skills alone' if lamp == 'core' else 'all that this one had'} | `{air}` | {much} | {100 * much / len(found):.0f} | {much / hours:.0f} | {', '.join(f'{name} {n}' for name, n in by) or 'nothing'} |")
     return out
 
 
@@ -136,6 +190,17 @@ def test():
     with contextlib.redirect_stdout(io.StringIO()):
         out = count([down] * 10 + [empty] * 10 + [{**empty, "pick": "light-out"}], 0)
     assert out["least", "all"] == (10, 21, 11, {"light-out": 1}) and out["least", "core"][0] == 10
+    # A home: dusty at 1 to 5 and picked at 2, good at 6, dusty at 7; the eyes fail at 8 and 9 and it's told at 8. `tasks` is off throughout.
+    off = "Not working in you now: tasks, for 3 h: has never reported"
+    seen = "Someone has been here with you for 5 min.\n"
+    core = ("not-feeling-well", "light-out", "posture", "stuffy-air")
+    day = [one(seen + ("The air is dusty.\n" if n in (1, 2, 3, 4, 5, 7) else "Fine dust is not elevated.\n") + off + ("; eyes, for 2 min" if n in (8, 9) else "") + ".\n", core, {2: "stuffy-air", 8: "not-feeling-well"}.get(n)) for n in range(10)]
+    day.append(one("You see no face now. The last one you saw was 3 min ago.\nYour light now: warm at level 1 of 5, the light of the skill light-out, since 1 min ago.\n", core))
+    for n, each in enumerate(day):
+        each["at"] = n * 60_000
+    with contextlib.redirect_stdout(io.StringIO()):
+        left_ = homes(day)
+    assert [left_["core", air] for air in ("clean", "once", "again")] == [1, 4, 7], left_
     print("test: green")
 
 
@@ -145,6 +210,7 @@ def main():
     given.add_argument("--day", default="2026-12-30")
     given.add_argument("--from", dest="begin", default="08:00")
     given.add_argument("--to", default="20:00")
+    given.add_argument("--home", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -153,7 +219,10 @@ def main():
     found, strange = read(given.record, ms(given.begin), ms(given.to))
     if not found:
         sys.exit("NOTHING READ: no such question in that time")
-    count(found, strange)
+    if given.home:
+        homes(found)
+    else:
+        count(found, strange)
     return None
 
 
