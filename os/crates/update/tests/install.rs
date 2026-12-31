@@ -575,6 +575,11 @@ fn the_voice_and_its_slices_keep_its_memory_from_reclaim() {
         let unit = install::PRODUCT.iter().find(|(unit, _)| *unit == name);
         assert!(section(unit.unwrap().1, "Service").contains(&"Slice=pai-voice.slice"));
     }
+    // The three the voice is made of claim theirs first.
+    for voice in ["pai-sound.service", "pai-hear.service", "pai-speak.service"] {
+        let unit = install::PRODUCT.iter().find(|(unit, _)| *unit == voice);
+        assert!(section(unit.unwrap().1, "Service").contains(&"MemoryMin=256M"));
+    }
 }
 
 /// The lines install said about the lamp-update running it (#3733).

@@ -20,6 +20,9 @@ User=pai
 Group=pai
 SupplementaryGroups=audio
 Slice=pai-voice.slice
+# Its own claim on the slice's protected memory, so that what else runs in the slice gets only
+# what is left of it (keeper.md, "Slices and priorities").
+MemoryMin=256M
 # As the old voice's: a block of sound is due every 10 ms, whatever else the lamp does.
 CPUSchedulingPolicy=rr
 CPUSchedulingPriority=20

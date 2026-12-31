@@ -19,6 +19,9 @@ Type=simple
 User=pai
 Group=pai
 Slice=pai-voice.slice
+# Its own claim on the slice's protected memory, so that what else runs in the slice gets only
+# what is left of it (keeper.md, "Slices and priorities").
+MemoryMin=256M
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 # Root's files, handed over by systemd: the setting, the relay's key, and the person's own keys and voices as own_<file>.

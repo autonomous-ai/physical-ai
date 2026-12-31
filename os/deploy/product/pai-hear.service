@@ -17,6 +17,9 @@ Type=simple
 User=pai
 Group=pai
 Slice=pai-voice.slice
+# Its own claim on the slice's protected memory, so that what else runs in the slice gets only
+# what is left of it (keeper.md, "Slices and priorities").
+MemoryMin=256M
 # The voice's own settings and key, as pai-mind reads them.
 LoadCredential=second:/etc/pai/voice/second.json
 LoadCredential=key:/etc/pai/voice/credential

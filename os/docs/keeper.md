@@ -131,7 +131,7 @@ What is known and what is not:
 
 | Slice | Parts | Weight | Why |
 |---|---|---|---|
-| `pai-voice.slice` | `pai-sound`, `pai-hear`, `pai-speak` and `pai-phonon` when running | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | Keeps audio responsive under load |
+| `pai-voice.slice` | `pai-sound`, `pai-hear`, `pai-speak` and `pai-phonon` when running | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | Keeps audio responsive under load. `pai-sound`, `pai-hear` and `pai-speak` each claim `MemoryMin=256M` themselves, so whatever else is in the slice gets only what is left of its 256M |
 | `pai-parts.slice` | every other part | `CPUWeight=100` | Together no more than one ordinary service. Within it: eyes `Nice=10` (looking is never worth a late word); name, Expression, policy, health `Nice=5`; body and memory ordinary; controls `Nice=5` in these units, and in the product unit (`deploy/product/pai-controls.service`) its main loop and strip child round-robin real-time at 30, above the voice, so the switch and hand can be read while speech is busy. Each loop rests for at least its thread CPU work; reset-on-fork stays unset (#2602, [controls.md](controls.md)) |
 
 In Software V3 the [audio slice](../deploy/product/pai-voice.slice) and
