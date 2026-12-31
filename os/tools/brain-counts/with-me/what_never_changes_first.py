@@ -15,7 +15,7 @@ RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the
 - `quick`: `order`, and it answers without thinking first.
 - `short` (`--check` alone): `order` with the day cut to its last two minutes and what was said (`said` of `a_shorter_skill_question.py`). A day that loses its older end is another one each time.
 
-**The moments:** every one that brought a skill, four times each way, and forty-eight others spread evenly, once each, asked in turns.
+**The moments:** those that brought a skill, at most eight of one skill, spread evenly (24 of the 25 in the hour of 9:45 were stuffy air), four times each way, and forty-eight others spread evenly, once each, asked in turns.
 
 **Bars, set on 31 December, 12:05, before any run.** `--check`: `order` has at least 80 of 100 letters the same as the question before (the PM's).
 The picks, for `order` and for `quick`, each held against `whole`:
@@ -31,6 +31,7 @@ from with_me import ZONE, of, rows, told
 
 WAYS = ("whole", "order", "quick")
 ROOM = {"quick": "none"}
+OF_ONE = 8
 PROMPT = (with_me.LAMP / "thought/fits.md").read_text(encoding="utf-8").strip()
 LIST = "\n\nYour skills:\n"
 NEWEST = re.compile(r"^The most recent of these was .*\n?", re.M)
@@ -161,8 +162,16 @@ def add(sums, hits, one, n, way, name, took):
         sums[way, "named"] += bool(name)
 
 
+def few_of_each(found):
+    each = collections.defaultdict(list)
+    for one in found:
+        if one["pick"]:
+            each[one["pick"]].append(one)
+    return [one for skill in sorted(each) for one in shorter.spread(each[skill], OF_ONE)]
+
+
 def count(found):
-    picks = [one for one in found if one["pick"]]
+    picks = few_of_each(found)
     others = shorter.spread([one for one in found if not one["pick"]], shorter.OTHERS)
     jobs = [(n, one) for n, one in enumerate(picks) for _ in range(shorter.TIMES)] + [(-1, one) for one in others]
     # Mixed, so that no kind of moment is asked in one go.
@@ -211,6 +220,8 @@ def test():
     much = check(found)
     assert much["order"] > much["whole"], much
     assert same([{"content": "ab"}, {"content": "cd"}], [{"content": "ab"}, {"content": "ce"}]) == 3 and same([{"content": "ab"}, {"content": "c"}], [{"content": "abc"}, {"content": "c"}]) == 2
+    many = [{"pick": skill, "n": n} for n in range(24) for skill in ("stuffy-air", None)] + [{"pick": "stretch", "n": 0}]
+    assert collections.Counter(one["pick"] for one in few_of_each(many)) == {"stuffy-air": OF_ONE, "stretch": 1}
     sums, hits = collections.Counter(), collections.Counter()
     for way, right, wrong in (("whole", 4, 1), ("order", 4, 1), ("quick", 0, 9)):
         for n in range(5):
