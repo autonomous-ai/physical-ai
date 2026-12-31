@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`pai-world` begins anew: what stood in `world/state` right before, and doesn't stand there after?
 
-    python3 -B -I begun_anew.py [--from HH:MM] [--to HH:MM] [--silent-under S] [--each] FILE...        begun_anew.py --test
+    python3 -B -I begun_anew.py [--from HH:MM] [--to HH:MM] [--silent-under S] [--after 1,10,60] [--every 600] [--each] FILE...        begun_anew.py --test
 
 FILE: a record with `world/state`, plain, gz or xz, a row `{"t", "at", "b"}` or as `pai-bus record` has it; a scene's messages as well. No model. It prints paths, counts and seconds, and no value: no word and no name.
 
@@ -18,12 +18,14 @@ restart is only what goes oftener than there.** Each path stands with both share
 **What else began anew?** The record of one topic can't say. As a build is laid the world is silent for 16 s and more, and every other program begins anew too; what is gone then may be another's to keep. By `systemctl restart` alone it was 1.5 to 3.2 s (30 December). So
 `--silent-under 5` counts only those, and they are what `pai-world` itself is held to.
 
+**A play is short:** `--after 1,5,15 --every 20` looks sooner and takes a control every twenty seconds; give it the plays with nothing gone as well, as the control.
+
 **The bar, for "begins anew without losing one" (the PM, 8250042919): no path is lost.** `other` stands beside it and is for a reader: a `since_us` that begins anew says that somebody has only just come."""
 import argparse, base64, bisect, collections, datetime, gzip, json, lzma, os, re, sys, tempfile
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-AFTER = (1, 10, 60)
-EVERY_S, AWAY_S = 600, 180
+AFTER = [1, 10, 60]
+EVERY_S, AWAY_S = [600], 180
 SEQ = re.compile(rb'"seq":(\d+)')
 # What names an entry of a list, the first of these that it has.
 NAMED = (("face", "n"), ("ref",), ("ask",), ("id",), ("track",), ("person",), ("name",), ("app",), ("skill",), ("line",), ("what",), ("kind",))
@@ -50,9 +52,9 @@ def states(path):
             if "header" in one:
                 if one["header"].get("topic") == "world/state":
                     yield one["header"]["at_unix_ms"], base64.b64decode(one["payload_b64"])
-            elif (one.get("t") or one.get("topic")) == "world/state":
-                body = one.get("b", one.get("payload"))
-                yield one.get("at") or one["at_us"] // 1000, json.dumps(body, separators=(",", ":")).encode()
+            elif one.get("t") == "world/state" and "b" in one:
+                # What else names the topic is the recorder's: its declaration, that some came late.
+                yield one["at"], json.dumps(one["b"], separators=(",", ":")).encode()
 
 
 def number(raw):
@@ -118,12 +120,12 @@ def looked(path, since, until):
             one = {"before": last[1], "at": last[0], "from": at, "gap": (at - last[0]) / 1000, "after": []}
             restarts.append(one)
             waiting = [other for other in waiting if other in restarts] + [one]
-            next_control = at + AWAY_S * 1000
+            next_control = at + min(AWAY_S, EVERY_S[0]) * 1000
         elif last and (next_control is None or at >= next_control):
             one = {"before": last[1], "at": last[0], "from": at, "gap": (at - last[0]) / 1000, "after": []}
             controls.append(one)
             waiting.append(one)
-            next_control = at + EVERY_S * 1000
+            next_control = at + EVERY_S[0] * 1000
         for one in waiting:
             while len(one["after"]) < len(AFTER) and at >= one["from"] + AFTER[len(one["after"])] * 1000:
                 one["after"].append(raw)
@@ -165,7 +167,9 @@ def table(restarts, controls):
         same = not any(each[1] or each[2] for each in (one, ten, minute))
         rows.append((not is_lost, -gone, path, same, f"| {'**' + path + '**' if is_lost else path} | {sum(minute[:3])} | " + " | ".join(f"{100 * share(each, 2):.0f}" for each in (one, ten, minute))
                      + f" | {100 * usual:.0f} | {100 * share(minute, 1):.0f} | {100 * share(control, 1):.0f} | " + (f"{100 * share(minute, 3):.0f}" if path.endswith("[]") else "") + " |"))
-    head = "| field | stood before | gone after 1 s, of 100 | 10 s | 60 s | *the same with no restart* | another value after 60 s | *the same with no restart* | entries after 60 s, of 100 before |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|"
+    one, ten, last = AFTER
+    head = (f"| field | stood before | gone after {one} s, of 100 | {ten} s | {last} s | *the same with no restart* | another value after {last} s | *the same with no restart* | entries after {last} s, of 100 before |\n"
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     changed = [row[4] for row in sorted(rows) if not row[3]]
     return "\n".join([head, *changed]), lost, len(rows) - len(changed)
 
@@ -173,13 +177,15 @@ def table(restarts, controls):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from", dest="since"), parser.add_argument("--to", dest="until"), parser.add_argument("--each", action="store_true"), parser.add_argument("--silent-under", type=float), parser.add_argument("files", nargs="+")
+    parser.add_argument("--after", default="1,10,60"), parser.add_argument("--every", type=int, default=600)
     asked = parser.parse_args()
+    AFTER[:], EVERY_S[:] = [int(one) for one in asked.after.split(",")], [asked.every]
     restarts, controls, many = [], [], 0
     for path in asked.files:
         its, usual, all_ = looked(path, asked.since, asked.until)
         its = [one for one in its if asked.silent_under is None or one["gap"] < asked.silent_under]
         restarts, controls, many = restarts + its, controls + usual, many + all_
-    print(f"it began anew {many} times, {len(restarts)} of them with a whole minute behind{f' and silent for under {asked.silent_under:g} s' if asked.silent_under else ''}; {len(controls)} moments without")
+    print(f"it began anew {many} times, {len(restarts)} of them with {AFTER[-1]} s behind{f' and silent for under {asked.silent_under:g} s' if asked.silent_under else ''}; {len(controls)} moments without")
     if not restarts:
         print("NO VERDICT: no restart to look at")
         return
