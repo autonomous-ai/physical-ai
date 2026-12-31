@@ -1,0 +1,101 @@
+never_begun.py, 150 played lists of 28 to 31 Dec
+
+150 lists, 138 with an answer to a line; answers 2869; first try given up 25
+
+| then | answers | of them called by name | longest silence in the wait under 0.5 s | 0.5 to 1 s | 1 s and more |
+|---|---:|---:|---:|---:|---:|
+| said later | 11 | 9 | 2 | 1 | 8 |
+| by another | 11 | 4 | 1 | 2 | 8 |
+| never | 3 | 2 | 1 | 0 | 2 |
+
+| list | answers | first try given up | never | tries, wait s, longest silence s of each never |
+|---|---:|---:|---:|---|
+| t1228-tv60c | 34 | 1 | 0 |  |
+| t1229f-loud12-tv | 14 | 3 | 0 |  |
+| t1229g-loud12-many | 10 | 1 | 0 |  |
+| t1229g-loud12-tv | 11 | 1 | 0 |  |
+| t1229g-pairs12 | 32 | 1 | 0 |  |
+| t1230d-among-30 | 33 | 1 | 0 |  |
+| t1230d-loud12-many | 12 | 3 | 0 |  |
+| t1230e-hour-again | 3 | 1 | 0 |  |
+| t1230e-time-again | 6 | 3 | 1 | 1·9·1.2·name |
+| t1230m-b23-clock-typed | 87 | 3 | 0 |  |
+| t1230p-loud12-many | 9 | 3 | 0 |  |
+| t1230p-loud5-at70 | 2 | 1 | 1 | 9·72·0.4·name |
+| t1230s-among-30 | 30 | 1 | 0 |  |
+| t1230u-loud12-many | 12 | 1 | 0 |  |
+| t1231d-how-many-typed | 78 | 1 | 1 | 1·8·4.2 |
+
+## the script
+"""An answer that the voice gave up before its first word ("expired"): was the line answered after all, and was there a silence to speak into?
+
+    python3 never_begun.py --test | FOLDER...      played lists, each with bus.jsonl(.gz); three at a time
+
+An answer: a decision of the mind caused by a line. *First try gave up*: its first piece ended `expired`, not begun. Then: *said later* by the same decision, *by another* that
+answers the same line, or *never*. The room's silences are `hearing/turn`'s, from `pausing` or `ended` to the next `resumed`, `speaking` or `goes_on`, inside the wait
+(from the first piece's ask, `took_ms` before its end, to the last piece's end). A line was called by name when `call/verdict` says so. Numbers and case codes alone, no words."""
+import sys,json,gzip,re,os,collections
+from multiprocessing import Pool
+TOP=('"hearing/turn"','"act/progress"','"mind/decision"','"call/verdict"')
+def rows(d):
+    p=d+'/bus.jsonl'
+    f=open(p) if os.path.exists(p) else gzip.open(p+'.gz','rt',errors='replace')
+    try:
+        for l in f:
+            if any(t in l[:120] for t in TOP):
+                try: r=json.loads(l)
+                except ValueError: continue
+                if r['t'][:4]!='call' or r['b'].get('called'): yield r['at'],r['t'],r['b']
+    except (EOFError,OSError): return
+def root(i): return re.sub(r'(-p\d+)?(-s\d+)?$','',i)
+def read(rs):
+    turns=[];tries=collections.defaultdict(list);lines={};name=set()
+    for at,t,b in rs:
+        if t=='hearing/turn': turns.append((at,b.get('state') in('pausing','ended')))
+        elif t=='call/verdict':
+            if (b['called'] or {}).get('why')=='name': name.add(b.get('line'))
+        elif t=='mind/decision':
+            if b.get('cause')=='line': lines.setdefault(b['id'],set()).update([b.get('cause_id'),*(b.get('also') or [])])
+        elif b.get('kind')=='speech' and b.get('what')=='say' and b.get('status') in('stopped','done','failed'):
+            tries[root(b['id'])].append((at,b.get('took_ms') or 0,b.get('heard') or 0,b.get('why'),b.get('began')))
+    quiet=[];since=None
+    for at,q in sorted(turns,key=lambda x:x[0]):
+        if q and since is None: since=at
+        elif not q and since is not None: quiet.append((since,at)); since=None
+    heard={d for d,v in tries.items() if any(x[2]>0 for x in v)}
+    n=0;out=[]
+    for d,v in tries.items():
+        if d not in lines: continue
+        n+=1
+        if v[0][3]!='expired' or v[0][2]>0 or v[0][4]: continue
+        end=next((x[0] for x in v if x[2]>0),v[-1][0]); start=v[0][0]-v[0][1]
+        gap=max((min(e,end)-max(s,start) for s,e in quiet if s<end and e>start),default=0)
+        how='said later' if d in heard else 'by another' if any(o in lines and lines[o]&lines[d]-{None} for o in heard) else 'never'
+        out.append((how,len([x for x in v if x[3]=='expired']),round((end-start)/1000),max(0,gap)/1000,bool(lines[d]&name)))
+    return n,out
+def one(d):
+    try: return os.path.basename(d.rstrip('/')),read(rows(d))
+    except FileNotFoundError: return os.path.basename(d.rstrip('/')),None
+def test():
+    say=lambda at,i,h,w,b=None:(at,'act/progress',{'kind':'speech','what':'say','status':'stopped' if w else 'done','id':i,'heard':h,'why':w,'took_ms':8000,'began':b})
+    dec=lambda i,l,*a:(1,'mind/decision',{'cause':'line','id':i,'cause_id':l,'also':list(a)})
+    turn=lambda at,s:(at,'hearing/turn',{'state':s})
+    nm=(0,'call/verdict',{'line':'l1','called':{'why':'name'}})
+    base=[nm,dec('d-1','l1'),turn(2000,'pausing'),turn(2700,'resumed'),say(9000,'d-1-s1',0,'expired',False)]
+    assert read(base)==(1,[('never',1,8,.7,True)]),read(base)
+    assert read(base+[say(17000,'d-1-p2-s1',5,None)])[1][0][:3]==('said later',1,16)
+    assert read(base+[dec('d-2','l9','l1'),say(20000,'d-2-s1',9,None)])==(2,[('by another',1,8,.7,True)])
+    assert read([dec('d-1','l1'),say(9000,'d-1-s1',4,'user_interrupted',True)])==(1,[])
+    assert read([(1,'mind/decision',{'cause':'moment','id':'d-1','cause_id':'x'}),say(9000,'d-1-s1',0,'expired',False)])==(0,[])
+    print('ok')
+if __name__=='__main__':
+    if sys.argv[1]=='--test': test(); sys.exit()
+    with Pool(3) as p: R=p.map(one,sys.argv[1:],chunksize=1)
+    ok=[(a,b) for a,b in R if b and b[0]]; A=[(a,*o) for a,b in ok for o in b[1]]
+    print(f'{len(R)} lists, {len(ok)} with an answer to a line; answers {sum(b[0] for _,b in ok)}; first try given up {len(A)}')
+    print('\n| then | answers | of them called by name | longest silence in the wait under 0.5 s | 0.5 to 1 s | 1 s and more |\n|---|---:|---:|---:|---:|---:|')
+    for h in('said later','by another','never'):
+        X=[a for a in A if a[1]==h]; print(f'| {h} | {len(X)} | {sum(a[5] for a in X)} | {sum(a[4]<.5 for a in X)} | {sum(.5<=a[4]<1 for a in X)} | {sum(a[4]>=1 for a in X)} |')
+    print('\n| list | answers | first try given up | never | tries, wait s, longest silence s of each never |\n|---|---:|---:|---:|---|')
+    for a,b in ok:
+        if b[1]: print(f'| {a} | {b[0]} | {len(b[1])} | {sum(o[0]=="never" for o in b[1])} |',', '.join(f'{o[1]}·{o[2]}·{o[3]:.1f}'+('·name' if o[4] else '') for o in b[1] if o[0]=='never'),'|')

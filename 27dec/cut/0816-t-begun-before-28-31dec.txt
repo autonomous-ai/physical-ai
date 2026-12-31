@@ -1,0 +1,10 @@
+923a84da43, begun_before.py, played lists
+
+245 lists; read 124 ; cut answers 132
+16 ('ForMe', 'began before', 'to 25')
+49 ('ForMe', 'began into it', 'more')
+23 ('ForMe', 'began into it', 'to 25')
+23 ('Name', 'began into it', 'more')
+6 ('Name', 'began into it', 'to 25')
+13 (None, 'no start', 'more')
+2 (None, 'no start', 'to 25')
