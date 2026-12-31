@@ -20,8 +20,8 @@
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
-//! frame, and never starts a step. On a lamp what nobody waits for is gathered for the next, and with
-//! nobody there nearly all of it ([`Stream::what_it_waited_for`]). None begins while offline or with no world ([`awake`]), and nothing
+//! frame, and never starts a step. With nobody at a lamp nearly all that happens is gathered for the
+//! next ([`Stream::gathers`]). None begins while offline or with no world ([`awake`]), and nothing
 //! is forgotten by that: the first one after is told for how long it was so. A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -746,9 +746,11 @@ pub struct Fresh {
     pub touched: Option<u64>,
     /// What came that a thought may have waited for ([`crate::waits`]).
     pub came: Vec<On>,
-    /// Its second look found a thing or somebody that wasn't there before, or is gone ([`Self::saw`]): that begins one as well. How somebody sits now
+    /// Its second look found that somebody came or left ([`Self::saw`]): that begins one, also with nobody there by any sense. How somebody sits now
     /// is only told with the next.
     pub finds: bool,
+    /// Its second look found a thing that is new, gone or otherwise: that begins one while somebody is there, and is gathered with nobody ([`Stream::gathers`]).
+    pub things: bool,
     /// Which events begin one ([`Self::begins`]), for the record alone: the kind of each, or that one was lost on the way.
     pub begun_by: Vec<String>,
     pub stirred_id: Option<String>,
@@ -877,6 +879,7 @@ impl Fresh {
         self.new |= thing && !who;
         self.passed |= who;
         self.finds |= who;
+        self.things |= thing;
         self.looked.push((new.at_us, new.told()));
     }
 
@@ -1182,7 +1185,8 @@ impl Happening {
 /// Why a thought begins behind a look that one had asked for ([`is_a_look`]).
 const A_LOOK: &str = "a look";
 
-/// How it is told that a thought is shown a place of which its look has no older picture ([`Fresh::meets`]).
+/// Why one begins as a look is asked that has no older picture of its place beside it ([`Fresh::meets`]), and how that is told.
+const A_PLACE: &str = "a place";
 const A_NEW_PLACE: &str = "You see this place for the first time, or for the first time since somebody else was here: you can't say what is new in it, so look at all of it.\n";
 
 /// A look that a step has asked for ([`is_a_look`]), for as long as pictures of it may come.
@@ -2845,6 +2849,8 @@ pub struct Stream {
     begun_by: Vec<String>,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
+    /// The same of a thing ([`Fresh::things`]).
+    thing_waits: bool,
     /// So has something to weigh that comes with no event: what somebody was seen to do ([`crate::weigh::Deeds`]), the room as its eyes open, or the word
     /// on a line that a thought was told before anybody knew whom it was for.
     weigh_waits: bool,
@@ -3209,6 +3215,7 @@ impl Stream {
             talk_over_us: 0,
             begun_by: Vec::new(),
             find_waits: false,
+            thing_waits: false,
             weigh_waits: false,
             own: 0,
             broke: 0,
@@ -6736,7 +6743,7 @@ impl Stream {
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
         self.next_id += 1;
-        if new == A_LOOK {
+        if [A_LOOK, A_PLACE].contains(&new) {
             self.by_a_look.push(step_id(&self.run, id));
             keep_newest(&mut self.by_a_look, MOST_KEPT);
         }
@@ -6777,7 +6784,7 @@ impl Stream {
             broke: self.broke,
             due: view.world["signals"]["due"]["id"].clone(),
         });
-        (self.event_waits, self.find_waits) = (false, false);
+        (self.event_waits, self.find_waits, self.thing_waits) = (false, false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
@@ -6790,7 +6797,7 @@ impl Stream {
             .filter(|_| shown > 0)
             .map(|frame| (frame.at_us, frame.pose))
             .collect();
-        if new != A_LOOK {
+        if ![A_LOOK, A_PLACE].contains(&new) {
             // Something else has happened since, and what it does about that is no going on.
             self.own_moves.retain(|own| own.ended_us.is_none());
         }
@@ -7340,6 +7347,7 @@ impl Stream {
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
+        self.thing_waits |= fresh.things;
         self.has_its_head = view.has_its_head();
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
@@ -8284,8 +8292,12 @@ impl Stream {
         if !gathers && self.look_waits.is_some_and(|ended| newest > Some(ended)) {
             return Some(A_LOOK);
         }
-        // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them.
-        if self.find_waits {
+        // With its eyes shut there is nothing to look at.
+        if !gathers && self.place_waits.is_some() && !view.closed {
+            return Some(A_PLACE);
+        }
+        // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them; or, with somebody there, a thing that is new here or gone.
+        if self.find_waits || self.thing_waits && !gathers {
             return Some("looked");
         }
         // Whoever set it up may have sat there since before it could say a word, and waits to know whether it hears them: its first hello (`first-minute-there`).
@@ -8322,7 +8334,8 @@ impl Stream {
         if self.has_gathered_enough() {
             return Some("gathered");
         }
-        if !gathers && let Some(on) = self.come(view).first() {
+        // What it said it waits for is its own open question, with nobody there as well (the product owner on #13331, 31 December: "a living thing").
+        if let Some(on) = self.come(view).first() {
             return Some(on.name());
         }
         self.waits_for.looks_up(now_us).then_some("looks up")
@@ -8374,7 +8387,7 @@ impl Stream {
         if self.event_waits {
             return Some("event");
         }
-        if self.find_waits {
+        if self.find_waits || self.thing_waits {
             return Some("looked");
         }
         // Not all that is new to weigh: with nobody there that is each sentence of others, and they are waited for ([`Self::a_line_counts`]).
