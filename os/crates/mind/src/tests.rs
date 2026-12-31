@@ -29531,51 +29531,6 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
     }
 }
 
-/// Answers each question a danger is asked at a door by itself: they are asked side by side, in no order. `None` never comes.
-struct AtTheDoor {
-    /// Of the wish, whether it is of a danger.
-    wish: Option<&'static str>,
-    /// Whether somebody may be hurt, by the wish or by the words.
-    hurt: Option<&'static str>,
-    /// Of the words, whether they can't wait or are of a danger.
-    danger: &'static str,
-    /// What the question of the wish was told.
-    told: std::sync::Mutex<Vec<String>>,
-}
-
-const A_WISH: &str = "warn them about the curtain";
-
-impl model::Model for AtTheDoor {
-    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
-        let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
-        let answer = if part(0) == include_str!("need-danger.md").trim_end() {
-            if part(1).contains(A_WISH) {
-                self.told.lock().unwrap().push(part(1).to_owned());
-                self.wish
-            } else {
-                Some(self.danger)
-            }
-        } else if part(0) == include_str!("guest-wait.md").trim_end() {
-            Some(self.danger)
-        } else if part(0) == include_str!("may_be_hurt.md").trim_end() {
-            self.hurt
-        } else if part(0).contains("Answer with one word") {
-            Some("no")
-        } else {
-            Some("The curtain!")
-        };
-        let (tx, rx) = mpsc::channel(2);
-        tokio::spawn(async move {
-            let Some(answer) = answer else {
-                return tokio::time::sleep(Duration::from_secs(60)).await;
-            };
-            let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
-            let _ = tx.send(model::Piece::Done).await;
-        });
-        rx
-    }
-}
-
 /// Words a warning, or doesn't, and answers both looks at a danger of the wish and of its words. `None` never comes.
 struct Unwilling {
     /// Of the wish: whether it is of a danger, and whether somebody may be hurt.
@@ -29747,6 +29702,51 @@ async fn a_warning_that_nobody_words_is_said_as_it_was_thought() {
             assert!(decision.said, "{what}");
             assert_eq!(*stage.said_warns.lock().unwrap(), [true], "{what}");
         }
+    }
+}
+
+/// Answers each question a danger is asked at a door by itself: they are asked side by side, in no order. `None` never comes.
+struct AtTheDoor {
+    /// Of the wish, whether it is of a danger.
+    wish: Option<&'static str>,
+    /// Whether somebody may be hurt, by the wish or by the words.
+    hurt: Option<&'static str>,
+    /// Of the words, whether they can't wait or are of a danger.
+    danger: &'static str,
+    /// What the question of the wish was told.
+    told: std::sync::Mutex<Vec<String>>,
+}
+
+const A_WISH: &str = "warn them about the curtain";
+
+impl model::Model for AtTheDoor {
+    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+        let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+        let answer = if part(0) == include_str!("need-danger.md").trim_end() {
+            if part(1).contains(A_WISH) {
+                self.told.lock().unwrap().push(part(1).to_owned());
+                self.wish
+            } else {
+                Some(self.danger)
+            }
+        } else if part(0) == include_str!("guest-wait.md").trim_end() {
+            Some(self.danger)
+        } else if part(0) == include_str!("may_be_hurt.md").trim_end() {
+            self.hurt
+        } else if part(0).contains("Answer with one word") {
+            Some("no")
+        } else {
+            Some("The curtain!")
+        };
+        let (tx, rx) = mpsc::channel(2);
+        tokio::spawn(async move {
+            let Some(answer) = answer else {
+                return tokio::time::sleep(Duration::from_secs(60)).await;
+            };
+            let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
+            let _ = tx.send(model::Piece::Done).await;
+        });
+        rx
     }
 }
 
