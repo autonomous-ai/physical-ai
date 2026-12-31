@@ -1495,7 +1495,7 @@ fn serve(
             ),
             Err(error) => eprintln!("pai-skills: the skills turned off not read: {error}"),
         }
-        carry_what_was_off(&bus, state);
+        carry_what_was_off(&asks, state);
     }
     // A long held trigger kept across a short restart (an update's), on the
     // bus's `skills/holds` (#10709): tmpfs, so never across a reboot, and
@@ -7983,8 +7983,8 @@ fn owner_asked(bus: &Bus) -> Option<String> {
 
 /// What was turned off and is no skill any more is asked of the lamp from then on ([`pai_skills::was_off`]), beside the
 /// loop: memory may start after this program, and until it is there this waits.
-fn carry_what_was_off(bus: &Bus, state: &Path) {
-    let (bus, state) = (bus.clone(), state.to_owned());
+fn carry_what_was_off(asks: &Bus, state: &Path) {
+    let (bus, state) = (asks.clone(), state.to_owned());
     let keeps = move |ask: &pai_msgs::memory_asked::Keep| {
         let body = serde_json::to_value(ask)?;
         let call = pai_ipc::call_id::call_id("skills-was-off");
@@ -7994,7 +7994,7 @@ fn carry_what_was_off(bus: &Bus, state: &Path) {
             .map(drop)
     };
     let carry = move || {
-        let mut told = false;
+        let mut told = None;
         loop {
             match pai_skills::was_off::carry(&state, unix_ms(), &keeps) {
                 Ok(asked) if asked.is_empty() => return,
@@ -8004,8 +8004,8 @@ fn carry_what_was_off(bus: &Bus, state: &Path) {
                     );
                     return;
                 }
-                Err(error) if !told => {
-                    told = true;
+                Err(error) if told != Some(error.kind()) => {
+                    told = Some(error.kind());
                     eprintln!(
                         "pai-skills: what was off isn't with memory yet, asked again until it is: {}",
                         error.kind()
