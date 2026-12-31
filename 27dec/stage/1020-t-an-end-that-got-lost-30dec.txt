@@ -1,0 +1,11 @@
+22221d96e0, an_end_that_got_lost.py, 30 Dec 8:00 to 19:00
+
+| "they've finished speaking" | |
+|---|---:|
+| said by the hearing | 4429 |
+| got there | 4394 |
+| another came first | 35 |
+| **lost** | 0 |
+| the world said nothing then | 0 |
+| stood in the world after, ms, the middle · 99 in 100 · the latest | 1 · 15 · 101 |
+| later than 400 ms, so nearly lost | 0 |
