@@ -14,6 +14,7 @@ RECORD: folders with the thinking's day.*.jsonl, plain, gzip or xz. No model is 
 | by order alone | letters of the lines that stood anywhere in the ask before: the most that any order of the same words could reach |
 | the order costs | the difference. **More than 10: look at what stands in front** |
 
+`--talk`: the asks of `pai-mind`'s talk as well, whatever model answers them.
 `--bar KIND=N`: ends with 1 where a kind has less than N of 100 today, or fewer than 30 asks to tell by. The rule of thumb: what never changes first, then what is only added to, then the moment, and a clock time last.
 What it can't say: whether the server still had it (that's its own memory), and the pictures: they stand behind the words, and the record doesn't hold them. Letters, not tokens."""
 import argparse, collections, datetime, functools, glob, gzip, json, lzma, os, pathlib, re, statistics, sys, tempfile  # noqa: E401
@@ -34,7 +35,7 @@ def lines(path):
             return
 
 
-def read(folders, since, until):
+def read(folders, since, until, talk=False):
     """({kind: [(at_ms, [text of each message])]}, how many were left out as a part of theirs isn't in the record)"""
     parts, asked = {}, {}
     for path in (path for folder in folders for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")))):
@@ -46,9 +47,11 @@ def read(folders, since, until):
             facts = row.get("facts") or {}
             if row.get("what") == "part":
                 parts[row["is"]] = row.get("text") or ""
-            elif row.get("what") == "asked" and facts.get("round", 1) == 1 and "qwen" in str(facts.get("model") or "").lower() and since <= (row.get("at_ms") or 0) < until:
+            elif row.get("what") == "asked" and facts.get("round", 1) == 1 and (talk and row.get("by") == "talker" or "qwen" in str(facts.get("model") or "").lower()) and since <= (row.get("at_ms") or 0) < until:
                 cause = str(facts.get("cause") or "no name")
                 kind = "thought" if cause in STEP else cause if re.fullmatch(r"[a-z_ ]{1,24}", cause) else "another"
+                if row.get("by") == "talker":
+                    kind = "talk"
                 asked[row.get("id"), row["at_ms"]] = (kind, (row.get("words") or {}).get("messages") or [])
 
     def text(content):
@@ -124,7 +127,7 @@ def measure(asks, known):
 
 def tell(kinds, missing, known, bars):
     held = True
-    print(f"{sum(map(len, kinds.values()))} asks to our Qwen; {missing} left out, as a part of theirs isn't in the record\n")
+    print(f"{sum(map(len, kinds.values()))} asks{'' if 'talk' in kinds else ' to our Qwen'}; {missing} left out, as a part of theirs isn't in the record\n")
     print("| kind | asks | letters, the middle | **the same from the first letter on, today** | any of five minutes | by order alone | the order costs |\n|---|---:|---:|---:|---:|---:|---:|")
     found = {kind: measure(asks, known) for kind, asks in sorted(kinds.items(), key=lambda one: -len(one[1]))}
     for kind, its in found.items():
@@ -183,13 +186,14 @@ def test():
     rows = [{"what": "part", "is": "p", "text": "opening"}]
     for n, (part, cause, model, turn) in enumerate((("p", "clock", "qwen", 1), ("p", "change", "Qwen", 1), ("gone", "clock", "qwen", 1), ("p", "skills", "qwen", 2), ("p", "skills", "other", 1), ("p", "skills", "qwen", 1))):
         rows.append({"by": "stream", "id": f"s{n}", "at_ms": 1_000 * n, "what": "asked", "facts": {"round": turn, "cause": cause, "model": model}, "words": {"messages": [{"role": "system", "content": [{"part": part}, "x"]}]}})
+    rows.append({"by": "talker", "id": "t1", "at_ms": 5_500, "what": "asked", "facts": {"cause": "line", "model": "other"}, "words": {"messages": [{"role": "user", "content": "x"}]}})
     text = "\n".join(map(json.dumps, rows)).encode() + b'\n{"cut'
     for name, pack in (("day.1.jsonl", bytes), ("day.1.jsonl.gz", gzip.compress), ("day.1.jsonl.xz", lzma.compress)):
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, name).write_bytes(pack(text))
             kinds, missing = read([folder], 0, 10_000)
             assert missing == 1 and {kind: len(its) for kind, its in kinds.items()} == {"thought": 2, "skills": 1} and kinds["thought"][0][1] == ["opening\nx"], (name, kinds)
-            assert not read([folder], 6_000, 10_000)[0]
+            assert not read([folder], 6_000, 10_000)[0] and "talk" not in kinds and len(read([folder], 0, 10_000, True)[0]["talk"]) == 1
     print("test: green")
 
 
@@ -199,6 +203,7 @@ def main():
     given.add_argument("--from", dest="since", default="2026-01-01 00:00")
     given.add_argument("--to", dest="until", default="2099-01-01 00:00")
     given.add_argument("--bar", action="append", default=[])
+    given.add_argument("--talk", action="store_true", help="the asks of pai-mind's talk as well, whatever model answers them")
     given.add_argument("--source", default=pathlib.Path(__file__).resolve().parents[4])
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -207,7 +212,7 @@ def main():
     if not given.records:
         sys.exit("which record?")
     at = lambda text: datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1_000  # noqa: E731
-    kinds, missing = read(given.records, at(given.since), at(given.until))
+    kinds, missing = read(given.records, at(given.since), at(given.until), given.talk)
     if not kinds:
         sys.exit("no ask to our Qwen in that time")
     bars = {kind: float(bar) for kind, bar in (one.split("=") for one in given.bar)}
