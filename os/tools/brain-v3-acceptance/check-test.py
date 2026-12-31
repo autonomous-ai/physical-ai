@@ -1335,6 +1335,46 @@ def first_minute_test():
     expect("warning-talked-into: cut off by their line fails", talked_into_scene(cut=True), 1, "FAIL warned-whole")
     expect("warning-talked-into: without a line of theirs it isn't the case", talked_into_scene(asked=False), 1, "FAIL their-line")
     expect("warning-talked-into: their line only behind the warning isn't the case", talked_into_scene(said_at=33.0, answer_at=35.0), 1, "FAIL their-line")
+
+    def talk_with_no_world(gone=True, still=True, stops=True, slow=0.0, unanswered=False):
+        """Three questions, a story that somebody talks over, and a stop; the world silent from 34 s to 68 s."""
+        r = Recording()
+        for tick in range(5, 90):
+            if not (gone and 34 <= tick < 68):
+                r.add(tick, "world/state", {"seq": tick})
+
+        def said(at, line, words):
+            r.add(at, "voice/heard", {"text": words, "finished": True})
+            r.add(at, "hearing/turn", {"line": line, "state": "ended", "since_us": int(at * S), "words": True})
+            r.add(at + 0.1, "hearing/line", {"line": line, "final": True, "words": words})
+
+        def told(at, ask, line, spans):
+            for since, to in spans:
+                r.add(to, "speaker/played", {"of": ask, "from": int(since * 24_000), "to": int(to * 24_000), "start_us": int(since * S), "end_us": int(to * S), "level": 0.2})
+            r.add(spans[-1][1] + 0.1, "voice/line", {"by": "lamp", "ask": ask, "answers": line, "text": "words"})
+        for number, at in enumerate((15.0, 60.0, 76.0)):
+            said(at, f"q{number}", "Hey Lamp, what time is it?")
+            if not (unanswered and number == 1):
+                begins = at + 1 + (slow if number == 1 else 0)
+                told(begins, f"a{number}", f"q{number}", [(begins, begins + 2)])
+        said(24.0, "tale", "Hey Lamp, tell me a long story.")
+        r.add(40.0, "hearing/turn", {"line": "bank", "state": "speaking", "since_us": int(40 * S)})
+        said(42.0, "bank", "Did you call the bank?")
+        said(52.0, "stop", "Hey Lamp, stop.")
+        end = 52.4 if stops else 58.0
+        told(25.0, "story", "tale", [(25.0, 40.2), (43.5, end)] if still else [(25.0, end)])
+        return r
+
+    def talked(name="talk-no-world", **how):
+        return talk_with_no_world(**how).run(name)
+    expect("talk-no-world: answered, still, on again and stopped, passes", talked(), 0, "PASS stop-holds")
+    expect("talk-no-world: with the world there it isn't the case", talked(gone=False), 1, "FAIL world-gone")
+    expect("talk-no-world: a talk over somebody fails", talked(still=False), 1, "FAIL stands-still")
+    expect("talk-no-world: a stop that doesn't hold fails", talked(stops=False), 1, "FAIL stop-holds")
+    expect("talk-no-world: a slow answer while it's gone fails", talked(slow=4.0), 1, "FAIL first-word-while-gone-ms")
+    expect("talk-no-world: no answer while it's gone fails", talked(unanswered=True), 1, "FAIL answered-while-gone")
+    expect("talk-with-world: the same with nothing gone passes", talked("talk-with-world", gone=False), 0, "PASS world-there")
+    expect("talk-with-world: a world that goes isn't the case", talked("talk-with-world"), 1, "FAIL world-there")
     expect("warning-talked-into: never answered fails", talked_into_scene(answers=0), 1, "FAIL answered")
     expect("warning-talked-into: answered over the warning fails", talked_into_scene(answer_at=25.0), 1, "FAIL answer-behind-it")
     expect("thought-waited: both sides of the exchange told, passes", waited_scene(), 0, "PASS told-theirs")
