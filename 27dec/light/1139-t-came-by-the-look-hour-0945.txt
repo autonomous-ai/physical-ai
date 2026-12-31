@@ -1,0 +1,19 @@
+d681d73511, came_by_the_look.py, 31 Dec 9:45 to 10:45, build 9e87092e1f, clock times numbered
+
+154 looks over two pictures, 52 over one alone; **0 with a `who` in a form this doesn't know**
+
+| | |
+|---|---:|
+| "who: came", by one picture | 15 |
+| of them twice | 14 |
+| of them taken back | 1 |
+| of them no second look | 0 |
+| of them while the world had nobody | 4 |
+| the world's word is missing there | 0 |
+| **arrivals: twice, and nobody was there** | **3** |
+
+| the picture was taken | first word after, s | second word after, s |
+|---|---:|---:|
+| 1 | 1.7 | 3.4 |
+| 2 | 1.7 | 7.0 |
+| 3 | 1.6 | 2.9 |

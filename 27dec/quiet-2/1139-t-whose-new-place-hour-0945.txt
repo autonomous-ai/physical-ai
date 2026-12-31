@@ -1,0 +1,22 @@
+db1ce8531a, whose_new_place.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+44 thoughts begun by "a place" in that time; 34 thoughts begun by "a place", each with its look
+
+| the last move before that picture | still going on | up to 10 s behind | 10 to 30 s behind |
+|---|---:|---:|---:|
+| another part: another move | 8 | 9 | 4 |
+| the thinking: another move | 3 | 2 | 2 |
+| no move within 30 s | 6 | | |
+
+The moves: another part move.drawn 18 · the thinking move.fold 7 · another part move.look_at_face 3
+
+| how far from the nearest place it had looked at in ten minutes | |
+|---|---:|
+| under 5 %: its picture had been let go | 4 |
+| 5 to 10 % | 16 |
+| 10 to 20 % | 8 |
+| 20 % and more | 6 |
+| nowhere looked at before | 0 |
+| no joints | 0 |
+
+**7 of 34 behind a move of the thinking's: ITS OWN MOVES AREN'T KNOWN · THE SAME PLACE IS TAKEN FOR A NEW ONE**

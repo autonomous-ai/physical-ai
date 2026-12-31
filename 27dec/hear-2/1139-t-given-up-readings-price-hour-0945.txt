@@ -1,0 +1,20 @@
+c4691531d9, given_up_readings.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+336 whole readings in 40 lines: read 37, given up 299, failed otherwise 0
+
+sound sent, minutes: 198.9, of it in vain 190.8, **96 of 100**
+given up in one line: none 23 · one or two 5 · three and more 12 (**30.0 of 100**) · the most 78
+
+| a line of | read | took, ms: middle · nine in ten | given up | was out by then, ms: middle |
+|---|---:|---:|---:|---:|
+| 0 to 3 s | 15 | 1092 · 1844 | 9 | 177 |
+| 3 to 6 s | 6 | 1434 · 1809 | 22 | 141 |
+| 6 to 12 s | 4 | 1174 · 1305 | 34 | 207 |
+| 12 s and more | 12 | 1321 · 2937 | 234 | 176 |
+
+the 12 runs of three and more, had each been let to its end: begun 171 instead of 301; the first there after 1199 ms in the middle, within 3 s in 12
+from the first one's beginning to the last one's end, as it was: 19.1 s in the middle, 109.3 s at most
+
+the price, one at a time: of 37 that were read 6 would have begun later, by 562 ms in the middle, 724 nine in ten; by over half a second 3, **8.1 of 100: only where others are known to talk**
+
+**one at a time is worth a mend; its words are worth telling**
