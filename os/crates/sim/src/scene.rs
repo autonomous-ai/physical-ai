@@ -88,6 +88,11 @@
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
 //!   life is the host's.
 //! - `camera thing`: from then on something new lies in that picture, low on its right.
+//! - `camera film FOLDER`: from then on the camera shows a film: the folder's pictures, each a JPEG named by its
+//!   millisecond in it (`0.jpg`, `200.jpg`), at the film's own pace. The last one stands. Each says a head that
+//!   stands still, as whatever filmed it did. With `faces.jsonl` beside them
+//!   (`pai-sim film-faces FOLDER`: the eyes' own code over each picture) the people in the film are the ones who are there,
+//!   however many, and not the scene's; they stay where the picture has them, also when the head turns.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
 //!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -97,7 +102,9 @@
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
 //!   then on, its pose with each look. No pose is said before the first.
-//!   A scene with neither word passes on the real `pai-body`'s pose and
+//! - `lamp turns DEGREES`: its base stands so far from there, from then on and at once. The camera's picture is what the scene
+//!   shows: a film whose picture turns along has to be made so.
+//!   A scene with none of these words passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
 //! - `mute`, `unmute`: a person's mute, and its lift, asked of `pai-gate` as
 //!   the button's (`gate/mute`). A `say` while muted is heard by nobody
@@ -144,6 +151,7 @@ use pai_msgs::{
     StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -427,6 +435,8 @@ pub enum Act {
     Camera(bool),
     /// Something new lies in the camera's picture from now on.
     CameraThing,
+    /// A film before the camera, from now on: the folder of its pictures.
+    CameraFilm(PathBuf),
     Stand,
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
@@ -453,6 +463,8 @@ pub enum Act {
     Pass(Duration),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
+    /// Its base turned so far from where it stands, in degrees.
+    LampTurns(i16),
     /// The lamp's privacy slide, moved.
     Slide(Slide),
     /// Muted (true) by a person's hand, or open again.
@@ -622,6 +634,13 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
             ("camera", "thing") => Act::CameraThing,
+            ("camera", film)
+                if film
+                    .strip_prefix("film ")
+                    .is_some_and(|at| !at.trim().is_empty()) =>
+            {
+                Act::CameraFilm(film["film ".len()..].trim().into())
+            }
             ("laugh", until) => match time_of(until) {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
@@ -715,12 +734,22 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             },
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
+            ("lamp", turns) if turns.starts_with("turns ") => {
+                let degrees = turns["turns ".len()..].trim().parse::<i16>().ok();
+                Act::LampTurns(
+                    degrees
+                        .filter(|degrees| (-150..=150).contains(degrees))
+                        .ok_or_else(|| {
+                            bad("lamp turns takes whole degrees, at most 150 to a side")
+                        })?,
+                )
+            }
             ("stand", "") => Act::Stand,
             ("leave", "") => Act::Leave,
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, hang PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, lamp turns DEGREES, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, hang PROGRAM SECONDS, camera film FOLDER, remind AT TEXT and end",
                 ));
             }
         };
@@ -1543,6 +1572,62 @@ struct Camera {
     shelf: pai_eyes::glimpse::Shelf,
     open: std::sync::Arc<std::sync::atomic::AtomicBool>,
     picture: Vec<u8>,
+    film: Option<Film>,
+}
+
+/// A film before the camera, and when it began.
+struct Film {
+    pictures: BTreeMap<u64, Vec<u8>>,
+    /// Who the eyes saw in each, where that was read (`pai-sim film-faces FOLDER`).
+    faces: Option<BTreeMap<u64, Faces>>,
+    began_us: u64,
+}
+
+impl Film {
+    fn from(folder: &Path, now_us: u64) -> io::Result<Self> {
+        use crate::faces::{FILM_FACES, FilmLook, film_pictures};
+        let pictures = (film_pictures(folder)?.into_iter())
+            .map(|(ms, path)| Ok((ms, fs::read(path)?)))
+            .collect::<io::Result<BTreeMap<_, _>>>()?;
+        let faces = match fs::read_to_string(folder.join(FILM_FACES)) {
+            Ok(lines) => Some(
+                (lines.lines())
+                    .map(|line| {
+                        let look: FilmLook = serde_json::from_str(line)?;
+                        Ok((look.ms, look.faces))
+                    })
+                    .collect::<io::Result<BTreeMap<_, _>>>()?,
+            ),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        // Read from other pictures than these, they would be somebody who isn't there.
+        if (faces.as_ref()).is_some_and(|faces| !faces.keys().eq(pictures.keys())) {
+            return Err(io::Error::other(format!(
+                "the film {}: its {FILM_FACES} is of other pictures; read them anew",
+                folder.display()
+            )));
+        }
+        Ok(Self {
+            pictures,
+            faces,
+            began_us: now_us,
+        })
+    }
+
+    /// Who is in the picture it shows now; none where nobody read it.
+    fn who(&self, now_us: u64) -> Option<&Faces> {
+        let ms = now_us.saturating_sub(self.began_us) / 1_000;
+        let (_, faces) = self.faces.as_ref()?.range(..=ms).next_back()?;
+        Some(faces)
+    }
+
+    /// The picture it shows now.
+    fn shows(&self, now_us: u64) -> Option<&[u8]> {
+        let ms = now_us.saturating_sub(self.began_us) / 1_000;
+        let (_, picture) = self.pictures.range(..=ms).next_back()?;
+        Some(picture)
+    }
 }
 
 /// The one hold of the permission a scene's frames are read under.
@@ -1565,6 +1650,7 @@ impl Camera {
             shelf: pai_eyes::glimpse::Shelf::on(now_us),
             open: std::sync::Arc::default(),
             picture: crate::kit_stand_ins::test_card()?,
+            film: None,
         };
         let (shelf, open) = (camera.shelf.clone(), std::sync::Arc::clone(&camera.open));
         let wish = pai_msgs::ConsentFollow::start(host, "scene_glimpse_consent")?;
@@ -1590,10 +1676,26 @@ impl Camera {
         }
     }
 
+    /// Who the eyes see in the film before it, in the place of the scene's own people; nobody while it is shut. None without such a film.
+    fn sees(&self, now_us: u64) -> Option<Faces> {
+        let seen = self.film.as_ref()?.who(now_us)?;
+        let open = self.open.load(std::sync::atomic::Ordering::SeqCst);
+        Some(match open {
+            true => seen.clone(),
+            false => Faces { faces: Vec::new() },
+        })
+    }
+
     /// Each look: a new frame while it is open.
-    fn look(&self) {
+    fn look(&self, now_us: u64) {
         if self.open.load(std::sync::atomic::Ordering::SeqCst) {
-            self.shelf.frame(&self.picture, 0, CAMERA_HOLD);
+            let film = self.film.as_ref().and_then(|film| film.shows(now_us));
+            // What filmed it stands still, whatever the lamp's own head does meanwhile. With no word of how the head stood the stream looks at nothing before its time.
+            if film.is_some() {
+                self.shelf.joints(&pose(true), wall_ms(), false);
+            }
+            let picture = film.unwrap_or(&self.picture);
+            self.shelf.frame(picture, 0, CAMERA_HOLD);
         }
     }
 }
@@ -1776,7 +1878,7 @@ fn play_paced(
     }
     if events
         .iter()
-        .any(|event| matches!(event.act, Act::LampStands(_)))
+        .any(|event| matches!(event.act, Act::LampStands(_) | Act::LampTurns(_)))
     {
         out.body = Some(body_publishers(bus, speed)?);
     }
@@ -1818,6 +1920,7 @@ fn play_paced(
     let mut said: Option<(u64, bool)> = None;
     let mut activity_said: Option<(u64, Activity)> = None;
     let mut stands: Option<bool> = None;
+    let mut turned = 0.0;
     let mut limits_said: Option<u64> = None;
     // Muted or not once a scene says so, and when it was last said: on change and every second, as the voice says it.
     let mut muted: Option<bool> = None;
@@ -2014,6 +2117,11 @@ fn play_paced(
                         })?;
                     }
                 }
+                Act::CameraFilm(folder) => {
+                    if let Some(camera) = &mut out.camera {
+                        camera.film = Some(Film::from(folder, now_us)?);
+                    }
+                }
                 Act::Air(reading) => {
                     air = stimuli::air_of(reading).map(|reading| (reading, now_us));
                 }
@@ -2153,6 +2261,13 @@ fn play_paced(
                     }
                     stands = Some(*up);
                 }
+                Act::LampTurns(to) => {
+                    if out.body.is_none() {
+                        out.body = Some(body_publishers(bus, speed)?);
+                    }
+                    turned = f64::from(*to).to_radians();
+                    stands = stands.or(Some(true));
+                }
                 Act::End => {}
             }
         }
@@ -2288,6 +2403,18 @@ fn play_paced(
                 follows: None,
             });
         }
+        // A film's own people, however many, in the place of the scene's.
+        let in_film = out.camera.as_ref().and_then(|camera| camera.sees(now_us));
+        let by_film = (in_film.as_ref()).is_some_and(|seen| !seen.faces.is_empty());
+        if let Some(seen) = in_film {
+            faces = seen.faces;
+            if by_film {
+                person.last_us = Some(now_us);
+                let tall = faces.iter().map(|face| face.ymax - face.ymin);
+                let size = tall.fold(0.0, f32::max);
+                out.near.publish_json(now_us, &EyesNear { size })?;
+            }
+        }
         // Once it was read twice, as the eyes do.
         let mut unlike = std::collections::BTreeMap::new();
         if let Some(since) = person.other.as_mut().filter(|_| person.in_view) {
@@ -2390,12 +2517,15 @@ fn play_paced(
             }
         }
         if let Some(camera) = &mut out.camera {
-            camera.look();
+            camera.look(now_us);
         }
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
         if let (Some(up), Some((joints, limits_out))) = (stands, out.body.as_mut()) {
-            joints.publish_json(now_us, &pose(up))?;
+            let mut said = pose(up);
+            said.position[0] += turned;
+            said.commanded[0] += turned;
+            joints.publish_json(now_us, &said)?;
             played.poses += 1;
             if limits_said
                 .is_none_or(|at| now_us.saturating_sub(at) >= LIMITS_EVERY.as_micros() as u64)
@@ -2414,7 +2544,7 @@ fn play_paced(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view || person.another {
+        let state = if person.in_view || person.another || by_film {
             Activity::AtDesk
         } else {
             Activity::Away
@@ -2618,11 +2748,14 @@ fn mutes(events: &[Event]) -> bool {
     events.iter().any(|event| matches!(event.act, Act::Mute(_)))
 }
 
-/// Whether the scene has a camera (`camera open`, `camera shut`, `camera thing`).
+/// Whether the scene has a camera (`camera open`, `camera shut`, `camera thing`, `camera film`).
 fn uses_the_camera(events: &[Event]) -> bool {
-    events
-        .iter()
-        .any(|event| matches!(event.act, Act::Camera(_) | Act::CameraThing))
+    events.iter().any(|event| {
+        matches!(
+            event.act,
+            Act::Camera(_) | Act::CameraThing | Act::CameraFilm(_)
+        )
+    })
 }
 
 /// How much of the scene until `at` a `pass` let go by unplayed.
@@ -3210,6 +3343,10 @@ mod tests {
         assert_eq!(events[1].act, Act::Talk(Duration::from_secs(20)));
         assert_eq!(events[2].act, Act::LampStands(true));
         assert_eq!(events[3].act, Act::LampStands(false));
+        let turns = parse("1 lamp turns -90").unwrap();
+        assert_eq!(turns[0].act, Act::LampTurns(-90));
+        assert!(parse("1 lamp turns far").is_err());
+        assert!(parse("1 lamp turns 200").is_err());
         assert!(parse("0:10 talk 0:05").unwrap_err().contains("line 1"));
         assert!(parse("0:10 talk").is_err());
         assert!(parse("0:10 lamp dances").is_err());
@@ -3849,6 +3986,83 @@ mod tests {
         assert_eq!(slides, [Slide::NotWired, Slide::Open, Slide::Closed]);
         assert!((Duration::from_millis(900)..Duration::from_millis(1_200)).contains(&said[1].0));
         assert!((Duration::from_millis(2_900)..Duration::from_millis(3_200)).contains(&said[2].0));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A film goes at its own pace and its last picture stands. One with no beginning, or a picture that no time names, is refused.
+    #[test]
+    fn a_film_shows_the_picture_of_its_moment() {
+        assert!(parse("0 camera film\n0:01 end\n").is_err());
+        let events = parse("0 camera open\n0:01 camera film a folder/of it\n0:02 end\n").unwrap();
+        assert_eq!(events[1].act, Act::CameraFilm("a folder/of it".into()));
+        assert!(uses_the_camera(&events));
+        let dir = folder("film");
+        fs::write(dir.join("200.jpg"), b"second").unwrap();
+        assert!(Film::from(&dir, 0).is_err(), "no first picture");
+        fs::write(dir.join("0.jpg"), b"first").unwrap();
+        fs::write(dir.join("about.txt"), b"no picture").unwrap();
+        let film = Film::from(&dir, 5_000_000).unwrap();
+        for (at_us, shown) in [
+            (5_000_000, "first"),
+            (5_199_999, "first"),
+            (5_200_000, "second"),
+            (90_000_000, "second"),
+        ] {
+            assert_eq!(film.shows(at_us), Some(shown.as_bytes()), "{at_us}");
+        }
+        fs::write(dir.join("later.jpg"), b"when?").unwrap();
+        assert!(Film::from(&dir, 0).is_err(), "named by no time");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The people of a film are the ones who are there, as the eyes read them in each picture; nobody while the camera is shut. Read from other pictures, the
+    /// film is refused.
+    #[test]
+    fn the_people_of_a_film_are_there_as_its_pictures_have_them() {
+        use crate::faces::{FILM_FACES, FilmLook};
+        let dir = folder("film-faces");
+        for ms in [0, 200, 400] {
+            fs::write(dir.join(format!("{ms}.jpg")), b"a picture").unwrap();
+        }
+        let one = |id: &str| -> Face {
+            serde_json::from_value(
+                json!({"id": id, "xmin": 0.1, "ymin": 0.2, "xmax": 0.2, "ymax": 0.5,
+                "confidence": 0.9, "yaw": null, "facing": null, "speaking": null}),
+            )
+            .unwrap()
+        };
+        let looks = [vec![], vec![one("1"), one("2"), one("3")], vec![one("2")]];
+        let lines = |step: u64| {
+            let line = |(n, faces): (u64, &Vec<Face>)| {
+                let faces = Faces {
+                    faces: faces.clone(),
+                };
+                let look = FilmLook {
+                    ms: n * step,
+                    faces,
+                };
+                serde_json::to_string(&look).unwrap() + "\n"
+            };
+            (0..).zip(&looks).map(line).collect::<String>()
+        };
+        let who = |film: &Film, at_us| {
+            film.who(at_us)
+                .map(|seen| seen.faces.iter().map(|one| one.id.clone()).collect())
+        };
+        let film = Film::from(&dir, 1_000_000).unwrap();
+        assert_eq!(who(&film, 1_300_000), None::<Vec<_>>, "nobody read it");
+        fs::write(dir.join(FILM_FACES), lines(200)).unwrap();
+        let film = Film::from(&dir, 1_000_000).unwrap();
+        for (at_us, ids) in [
+            (1_000_000, &[][..]),
+            (1_200_000, &["1", "2", "3"]),
+            (1_399_999, &["1", "2", "3"]),
+            (9_000_000, &["2"]),
+        ] {
+            assert_eq!(who(&film, at_us).unwrap(), ids, "{at_us}");
+        }
+        fs::write(dir.join(FILM_FACES), lines(100)).unwrap();
+        assert!(Film::from(&dir, 0).is_err(), "of other pictures");
         let _ = fs::remove_dir_all(&dir);
     }
 
