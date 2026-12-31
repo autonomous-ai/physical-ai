@@ -419,7 +419,11 @@ impl Waits {
         // silent for good (Builder 3 on #13196, 30 December).
         // Where none ever said one it is an hour, the most that a time of its own was meant to be: an empty room is never silent for good (Radio and the PM there).
         self.minutes = said.again.or(self.minutes).or(Some(60));
-        self.again_us = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
+        let next = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
+        // A time that it named stands until it has come, as its hours do: "again in 2" was put off by each thought about something else, a laugh or a hand, which knew nothing of it
+        // (the PM on #13392, 1 January: whoever looks again in two minutes and does it after six isn't alive).
+        let stands = self.again_us.filter(|at| *at > now_us);
+        self.again_us = stands.into_iter().chain(next).min();
     }
 
     /// As it lies on disk over a new start of the program, its times by the wall's clock: none with nothing waited for.
@@ -657,6 +661,18 @@ mod tests {
             waits.on(On::Room) && !waits.an_hour_is_due(9 * MIN) && waits.an_hour_is_due(10 * MIN)
         );
         assert!(!waits.looks_up(6 * MIN) && waits.looks_up(7 * MIN));
+        // Nor is that put off by a longer one, or by one that names none: it looks up when it had said it would, and only then as long after as it says by then.
+        for (line, next) in [("nothing; again in 20", 27), ("nothing", 12)] {
+            let mut later = waits.clone();
+            later.told(&none, read(line), &world, None, 6 * MIN);
+            assert!(
+                !later.looks_up(6 * MIN) && later.looks_up(7 * MIN),
+                "{line}"
+            );
+            later.told(&none, read(line), &world, None, 7 * MIN);
+            let (before, then) = (next * MIN - 1, next * MIN);
+            assert!(!later.looks_up(before) && later.looks_up(then), "{line}");
+        }
         // One that names no time looks up again after as long as the one before.
         let mut silent = waits.clone();
         silent.told(&none, read("again in a while"), &world, None, 7 * MIN);
