@@ -694,7 +694,7 @@ def come_and_go_test():
 
 
 def mind_anew_test():
-    def run(offers=1, runs=(45,), lit=(75,), blue=1):
+    def run(offers=1, runs=(45,), lit=(75,), blue=1, lives=4):
         rows = [(24 + n, "voice/line", {"text": "Shall I look up small sofas for you?", "by": "lamp"}) for n in range(offers)]
         rows += [(44, "voice/heard", {"text": "Hey Lamp, yes please.", "finished": True}), (74, "voice/heard", {"text": "Hey Lamp, make your light blue.", "finished": True})]
         for at in runs:
@@ -704,8 +704,13 @@ def mind_anew_test():
         r = Recording().world(4.0)
         for at, topic, payload in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload)
+        for n in range(lives):
+            r.add(100 + n, "talk/state", {"open": False}, source="mind")
+            r.rows[-1]["header"]["boot"] = f"life-{n}"
         return r.run("seam-mind-anew")
     expect("seam-mind-anew: each once passes", run(), 0, "PASS run-on-the-yes")
+    expect("seam-mind-anew: never gone shows nothing and fails", run(lives=1), 1, "FAIL gone-three-times")
+    expect("seam-mind-anew: gone twice alone fails", run(lives=3), 1, "FAIL gone-three-times")
     expect("seam-mind-anew: offered again fails", run(offers=2), 1, "FAIL offered-once")
     expect("seam-mind-anew: begun without their yes fails", run(runs=(35,)), 1, "FAIL run-on-the-yes")
     expect("seam-mind-anew: begun a second time fails", run(runs=(45, 66)), 1, "FAIL run-on-the-yes")

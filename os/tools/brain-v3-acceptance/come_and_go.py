@@ -10,7 +10,7 @@ FOLDER: a play's, with `rec.jsonl` and `brain/thought.asked.jsonl` (`run-scene.p
 - **a coming or going:** each of `world/events` that is `arrived`, `left`, `face_came`, `face_gone` or `known`.
 - **in the world:** entries of `world/state`'s `happened` of that kind, for that face, at that moment, by their numbers.
 - **told as new:** a row under "Events since the last moment" of a thought's question, by its kind, its face and its second. One that was asked again before its step came counts once.
-  Whoever comes in the second a question is asked stands there as in view "for 0 s", before the world has its entry: that is told, too, and isn't told again.
+  Whoever comes in the second a question is asked stands there as in view "for 0 s", before the world has its entry: where no row tells it later, that counts.
 - **as many there:** `people_in_view` in the question's picture against the world's own, any it said in the second before the question.
 No words are read or printed, and no model is asked. What it can't see: whether the eyes were right."""
 import argparse, collections, json, os, re, sys
@@ -55,7 +55,7 @@ def judge(events, worlds, asked):
         for e in entries:
             if e["kind"] in KINDS:
                 numbers.setdefault((e["kind"], e.get("ref"), e["at_us"]), set()).add(e["n"])
-    told = collections.Counter()
+    told, in_view = collections.Counter(), set()
     for at, _, news, just_there in asked:
         free = list(range(len(events)))
         for kind, face, early, late in news:
@@ -68,7 +68,9 @@ def judge(events, worlds, asked):
                 wrong.append(f"a thought is told {kind} {face or ''}, and the world never said it")
         for i in free:
             if events[i][1] == "face_came" and events[i][2] in just_there and at < events[i][0] <= at + 1_000_000:
-                told[i] += 1
+                in_view.add(i)
+    for i in in_view:
+        told[i] = told[i] or 1
     first = events[0][0] if events else 0
     for i, (at, kind, face) in enumerate(events):
         has, name = len(numbers.get((kind, face, at), ())), f"{kind} {face or ''}".strip()
@@ -120,6 +122,9 @@ def test():
     has = [(50 * s, 1, [entry(1, 0), entry(2, 1), {"n": 5, "kind": "face_came", "ref": "b", "at_us": 50 * s}])] + worlds
     assert run([good[0], seen, good[1]], (12, 51, 103), joins, has) == [], run([good[0], seen, good[1]], (12, 51, 103), joins, has)
     assert any("face_came b" in x for x in run(good, e=joins, w=has))
+    later = say(101, 0, "1 s ago: left", "51 s ago: face_came (b)")
+    assert run([good[0], seen, later], (12, 51, 103), joins, has) == [], "in view as they came, and once as news"
+    assert any("told as new 2" in x for x in run([good[0], seen, later, say(104, 0, "54 s ago: face_came (b)")], (12, 51, 103, 105), joins, has))
     assert any("in the world 0" in x for x in run(good, w=worlds[:1]))
     assert against(events, events) == [] and against(events, events[:2]) == ["no longer there: left "]
     assert against(events, events[:2] + [(103 * s, "left", None)]) == ["left  +3.0 s"]

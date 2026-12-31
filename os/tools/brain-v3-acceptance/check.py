@@ -5987,6 +5987,10 @@ def scene_seam_mind_anew(messages, report, args, requests):
     yes = next((m for m in lines if "yes please" in m.payload["text"].lower()), None)
     if not (need(report, [m for m in (yes,) if m], "the-yes", "their yes") and need(report, [m for m in (blue,) if m], "asked-for-blue", "their other line")):
         return
+    # Not by its decisions: the last of its lives has nothing to decide.
+    begun = max(len(lives(messages, topic)) for topic in ("talk/state", "act/holds/mind"))
+    if not report.check(begun == 4, "gone-three-times", f"`pai-mind` had {begun} lives, of 4: {'each new start is there' if begun == 4 else 'nothing shown'}"):
+        return
     offers = [m for m in lines_of_its_own(messages) if "shall i look up" in m.payload["text"].lower()]
     report.check(len(offers) == 1 and offers[0].at_us < yes.at_us, "offered-once", f"the work offered {len(offers)} time(s)")
     ran = {m.payload["id"]: m for m in reversed(decisions) if ("run", "accepted") in task_acts(m)}
