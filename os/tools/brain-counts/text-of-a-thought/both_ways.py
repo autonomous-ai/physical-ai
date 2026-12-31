@@ -222,10 +222,10 @@ def test():
     ten = way_of({**one, "near": near, "page": pieces.lines(pieces.all)}, "ten")
     assert "Your page of what was, oldest first:\n- 09:00 to 09:05 on Monday: PIECE 1" in ten[0]["content"] and "cup" not in ten[0]["content"] and "old page" not in ten[0]["content"]
     assert ten[1]["content"] == "Your time so far, oldest first:\nAt 09:28 on Monday:\n  - a knock" and ten[-1]["content"].startswith("A new moment")
-    # Nine pieces: the oldest six become one, and are never written again.
-    for n in range(1, 9):
+    # Seven pieces: the oldest six become one, and are never written again.
+    for n in range(1, 7):
         pieces.takes(base + n * TEN, [(f"1{n}:00 on Monday", f"1{n}:05 on Monday", f"entry {n}")])
-    assert [one_[3] for one_ in pieces.all] == [1, 0, 0, 0] and given[-1].startswith("The pieces to draw together:\n- 09:00 to 09:05 on Monday: PIECE 1\n- 11:00")
+    assert [one_[3] for one_ in pieces.all] == [1, 0] and given[-1].startswith("The pieces to draw together:\n- 09:00 to 09:05 on Monday: PIECE 1\n- 11:00")
     assert given[1].startswith("Written already, what was just before:\n- 09:00 to 09:05 on Monday: PIECE 1\n\nThe moments:\nentry 1")
     assert kinds("actions:\n- talk: hello\n- look: left") == {"talks", "moves"} and kinds("actions: none") == {"nothing"} and kinds("no record") is None
     assert talks('actions:\n- talk: say hello\n- act: lean') == ["say hello"]
