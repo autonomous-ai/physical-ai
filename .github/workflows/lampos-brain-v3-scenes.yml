@@ -899,6 +899,18 @@ jobs:
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py known-next-morning --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "somebody sits down at its desk in a busy room, only an arm to be seen, and is greeted once and soon"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sits-down --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a coat on the chair, once taken for somebody, is greeted by nobody"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py coat-on-chair --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "whoever walks past far back in a busy room is left alone"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py walks-by --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "a line with its name in it is answered, once"
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py line --root "$HOME/.p" --no-build
