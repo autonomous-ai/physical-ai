@@ -15,7 +15,7 @@
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Diagnostic, DoingSeen, ExpressionState, Faces, GateSenses, HumanDoing, HumanDoingMore,
-    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp, WorldState,
+    HumanPosture, Level, MemoryForgot, RoomPresence, WorldState,
 };
 use pai_seen::{
     BUS_NAME, HEALTH_NAME,
@@ -31,7 +31,7 @@ use pai_seen::{
     pose::{self, Pose},
     sitting::BREAK_IS_STANDING,
     switched_on,
-    watch::{Beside, Numbers, Readings},
+    watch::{Numbers, Readings},
 };
 use std::{
     io,
@@ -44,7 +44,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(gate/senses, room/presence, humans/faces/tracked, world/state, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-setup-settings.service, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open (the slide open and capture not muted, the opt-in, someone there). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. It says no line about the opt-in\n(--say-socket and --state-folder, which the unit passes for a build that did, are taken and ignored). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
+const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(gate/senses, room/presence, humans/faces/tracked, world/state, expression/state,\nmemory/forgot) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-setup-settings.service, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open (the slide open and capture not muted, the opt-in, someone there). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. It says no line about the opt-in\n(--say-socket and --state-folder, which the unit passes for a build that did, are taken and ignored). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
 
 /// One step of the loop.
 const TICK: Duration = Duration::from_millis(100);
@@ -220,15 +220,10 @@ struct Inputs {
     world: Bus,
     expression: Subscriber,
     forgot: Subscriber,
-    activity: Subscriber,
-    stood_up: Subscriber,
-    /// `room/activity`'s sitting length and when it was read.
-    sitting_s: Option<(u32, u64)>,
-    /// When `room/stood_up` was last said.
-    stood_up_us: Option<u64>,
-    /// The same two by the world, and when it said so ([`Beside`]).
-    world_says: Option<(Option<u64>, Option<u64>, u64)>,
-    beside: Beside,
+    /// Since when they have sat at the desk by the world, and when it said so.
+    sitting: Option<(Option<u64>, u64)>,
+    /// The newest standing up taken from the world, by the eyes' own time; at first when this program began, as an earlier one is over.
+    stood_up_us: u64,
 }
 
 /// What came in one step besides the gate's readings.
@@ -248,51 +243,20 @@ impl Inputs {
             world: bus.clone(),
             expression: typed(ExpressionState::TOPIC, ExpressionState::TYPE)?,
             forgot: typed(MemoryForgot::TOPIC, MemoryForgot::TYPE)?,
-            activity: typed(RoomActivity::TOPIC, RoomActivity::TYPE)?,
-            stood_up: typed(StoodUp::TOPIC, StoodUp::TYPE)?,
-            sitting_s: None,
-            stood_up_us: None,
-            world_says: None,
-            beside: Beside::default(),
+            sitting: None,
+            stood_up_us: monotonic_us(),
         })
     }
 
-    /// When this sitting began, as `room/activity` counts it (a gap under
+    /// When this sitting began, as the world has it from the eyes (a gap under
     /// two minutes forgiven), if it said so lately; else `now_us`.
     fn arrived_us(&self, now_us: u64) -> u64 {
-        let fresh = RoomActivity::LASTS.as_micros() as u64;
-        match self.sitting_s {
-            Some((sitting_s, at)) if now_us.saturating_sub(at) <= fresh => {
-                now_us.saturating_sub(u64::from(sitting_s).saturating_mul(1_000_000))
-            }
-            _ => now_us,
-        }
-    }
-
-    /// What the world says of the desk otherwise than the eyes' own topics, for the journal: the topics still count.
-    fn compares(&mut self, now_us: u64) {
-        let lately = |at_us: u64, last_us: u64| now_us.saturating_sub(at_us) <= last_us;
-        let Some((since_us, stood_us, said_us)) = self.world_says else {
-            return;
-        };
-        let desk_said =
-            (self.sitting_s).filter(|(_, at)| lately(*at, RoomActivity::LASTS.as_micros() as u64));
-        // Of a world that has fallen silent, or eyes that have, nothing is to be compared.
-        let Some((sitting_s, at_us)) =
-            desk_said.filter(|_| lately(said_us, pai_seen::watch::WORLD_LAST_US))
-        else {
-            return;
-        };
-        // Counted back from when the eyes said it: from now, a word of theirs that comes late would seem a difference by itself (30 December, 34 times).
-        let topic_us = match sitting_s {
-            0 => now_us,
-            _ => at_us.saturating_sub(u64::from(sitting_s).saturating_mul(1_000_000)),
-        };
-        let apart = self.beside.sitting(topic_us, since_us.unwrap_or(now_us));
-        let missed = self.beside.stood_up(self.stood_up_us, stood_us, now_us);
-        for told in apart.into_iter().chain(missed) {
-            eprintln!("pai-seen: {told}");
-        }
+        (self.sitting)
+            .filter(|(_, said_us)| {
+                now_us.saturating_sub(*said_us) <= pai_seen::watch::WORLD_LAST_US
+            })
+            .and_then(|(since_us, _)| since_us)
+            .map_or(now_us, |since_us| since_us.min(now_us))
     }
 
     /// Read what came into `readings`.
@@ -307,25 +271,22 @@ impl Inputs {
         if let Some(faces) = newest::<pai_msgs::FacesAged>(&mut self.faces) {
             readings.tracked(&faces, now);
         }
+        let mut stood_up = false;
         if let Some((numbers, said_us)) = kept_numbers(&self.world) {
-            self.world_says = Some((numbers.sitting_since_us(), numbers.stood_up_us(), said_us));
+            self.sitting = Some((numbers.sitting_since_us(), said_us));
+            // The world tells it for some seconds: it happened once.
+            if let Some(at_us) = numbers.stood_up_us().filter(|at| *at > self.stood_up_us) {
+                self.stood_up_us = at_us;
+                stood_up = true;
+            }
             readings.numbers(numbers, said_us);
         }
         if let Some(state) = newest::<ExpressionState>(&mut self.expression) {
             readings.expression(&state, now);
         }
-        if let Some(activity) = newest::<RoomActivity>(&mut self.activity) {
-            self.sitting_s = Some((activity.sitting_s, now));
-        }
-        let stood_up = newest_said::<StoodUp>(&mut self.stood_up);
-        self.stood_up_us = stood_up
-            .as_ref()
-            .map(|(_, at_us)| *at_us)
-            .or(self.stood_up_us);
-        self.compares(now);
         Came {
             forgot: forgot(&mut self.forgot),
-            stood_up: stood_up.is_some(),
+            stood_up,
         }
     }
 }
@@ -970,6 +931,49 @@ mod tests {
             .unwrap();
         memory.publish_json(monotonic_us(), &json!({})).unwrap();
         assert!(lamp.inputs.read(&mut lamp.readings).forgot);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Since when they sit there and that somebody stood up come from the world: told for some seconds it is one standing up, one from before
+    /// this program is none, and of a world that says nothing more nobody has sat there for long.
+    #[test]
+    fn the_desk_is_the_worlds() {
+        let root = std::env::temp_dir().join(format!("seen-desk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let before = monotonic_us();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        world.stamp_monotonic_clock();
+        let mut readings = Readings::default();
+        let mut says = |since: Option<u64>, stood: Option<u64>| {
+            let desk =
+                serde_json::json!({"state": "at_desk", "since_us": 1, "sitting_since_us": since});
+            let stood = stood.map(|at| serde_json::json!({"at_us": at, "sitting_s": 90}));
+            let state = serde_json::json!({"signals": {"desk": desk, "stood_up": stood}});
+            world.publish_json(monotonic_us(), &state).unwrap();
+            inputs.read(&mut readings).stood_up
+        };
+        assert!(!says(Some(7), Some(before)), "from before this program");
+        let first = monotonic_us();
+        assert!(says(Some(7), Some(first)));
+        assert!(!says(Some(7), Some(first)), "the same one");
+        assert!(!says(Some(7), None), "no longer told");
+        assert!(says(Some(7), Some(monotonic_us())), "the next one");
+        let now = monotonic_us();
+        assert_eq!(inputs.arrived_us(now), 7);
+        let later = now + pai_seen::watch::WORLD_LAST_US + 1;
+        assert_eq!(
+            inputs.arrived_us(later),
+            later,
+            "the world says nothing more"
+        );
+        let state = serde_json::json!({"signals": {"desk": {"state": "away", "since_us": 1}}});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        inputs.read(&mut readings);
+        assert_eq!(inputs.arrived_us(now), now, "nobody sits there");
         let _ = std::fs::remove_dir_all(&root);
     }
 

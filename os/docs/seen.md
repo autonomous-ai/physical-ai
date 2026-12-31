@@ -410,17 +410,17 @@ frame reaches it only while the gate is clear. Any gate close aborts a burst und
   what clears 0.3).
 - **The sitting and its timers.** A sitting begins when someone is at the
   desk with a face in view (the gate's presence line, whatever the
-  opt-in, its said-back line, the privacy or sleep say), from `room/activity`'s `sitting_s`
+  opt-in, its said-back line, the privacy or sleep say), from the world's `signals.desk.sitting_since_us`
   when it said one lately, else from now, but never from before the
   chair last emptied (`keep::Seat`, `keep::chair_emptied`): nobody at the
   desk for 120 s (`Why::Expired`), or a held sitting ended on another face
-  (`hold::End::OtherFace`, below). `sitting_s` is the room's, forgives a
+  (`hold::End::OtherFace`, below). That time is the room's, forgives a
   gap under two minutes and knows no face, so the next person's timers
   counted the first one's time (lamp-06c1, run 8: `break_s_ago` 2191 a
   minute after the hold carried over; the first builder's rule on #6543).
   A stand-up, a forget, and the gate opening on a new passing id without
   the hold (most often the same person looking back up) begin from
-  `sitting_s` as before. It ends at once on
+  it as before. It ends at once on
   `room/stood_up` or a forget; a stranger, a second face or a misread ends
   nothing (no stranger check). When the gate's presence line says nobody,
   it is kept, unsaid, for up to 120 s and goes on if the face is back
@@ -506,7 +506,7 @@ frame reaches it only while the gate is clear. Any gate close aborts a burst und
   its bursts (`bursts`, `answered`, `busy`, `failed`, `aborted`),
   `frames_sent`, `frames_wiped`, `wrong_frame` and `last_failure`.
 
-**Since when they sit there and that somebody stood up stand in `world/state` too** (`signals.desk.sitting_since_us`, `signals.stood_up`), and for one build `pai-seen` reads both ways: the eyes' own topics count, and the journal says where the world has it otherwise (`watch::Beside`). What closes the gate it goes on reading at its source: the world holds a stay for a minute longer than `room/presence` does, and longer still while the head is turned away from their place, so as not to say goodbye too soon. A gate for pictures closes on the first word that nobody is there.
+**Since when they sit there and that somebody stood up come from `world/state`** (`signals.desk.sitting_since_us`, `signals.stood_up`), which has both from the eyes' `room/activity` and `room/stood_up`; `pai-seen` no longer reads those two. Where this page says `room/stood_up` it is that standing up, as the world tells it: taken once by the eyes' own time for it, and none from before `pai-seen` began. While the world says nothing a new sitting counts from now, and somebody who stands up while `pai-world` isn't running is missed: what is kept of the sitting then goes on for them within the 120 s, or lapses after them. What closes the gate it goes on reading at its source: the world holds a stay for a minute longer than `room/presence` does, and longer still while the head is turned away from their place, so as not to say goodbye too soon. A gate for pictures closes on the first word that nobody is there.
 
 The crates are the ones the other lampOS clients use, pinned as
 `pai-gemini` and `pai-voice` pin them: `tokio-tungstenite` 0.30.0,
@@ -536,7 +536,7 @@ break is a stand-up:
   that does not say `humans/doing` at once (`Sitting::takes`). Drinking and
   eating are unchanged.
 - **The break counts from their return.** `room/stood_up` already ends the
-  sitting, so its timers begin again when someone is back at the desk. That new sitting counts from `room/activity`'s `sitting_s`, and
+  sitting, so its timers begin again when someone is back at the desk. That new sitting counts from the world's `sitting_since_us`, and
   the eyes keep a sitting through a gap under two minutes, so after a short
   stand-up the arrival can still be the first one. With the switch on, a
   sitting begun after a `room/stood_up` that came at or after its arrival

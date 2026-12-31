@@ -20,9 +20,7 @@ Camera frames cannot pass a closed gate. Without the account connection it drops
 | `gate/senses` | kept | `pai-gate` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `memory/forgot` | – | `pai-memory` |
-| `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
-| `room/stood_up` | – | `pai-eyes` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
