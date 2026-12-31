@@ -527,9 +527,11 @@ mod tests {
             new: Some(New {
                 what: what.into(),
                 thing,
+                first: false,
                 who,
                 anybody: false,
                 others: false,
+                known: false,
                 twice: false,
                 near: false,
                 at_us: 0,
