@@ -4,7 +4,7 @@
 //! that fell into them was in the world never, 8 times of 8 (#13331, 31 December 2026). Whoever says a thing therefore holds it until the world has read it,
 //! which is some milliseconds, and says it to the world once more where that has begun anew before.
 use crate::{Invalid, invalid};
-use pai_bus::{Declaration, Kind, Writer};
+use pai_bus::{Declaration, Kind, Publisher, Writer};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -67,6 +67,10 @@ pub struct Untaken {
     world: Option<String>,
     /// When the first state of a world begun anew was made.
     anew_us: Option<u64>,
+    /// What didn't get through to it, by topic and time: its queue was full, as all that was said in the gap comes at once ([`Self::say`]).
+    owed: Vec<(String, u64)>,
+    /// How many were owed the time before.
+    owed_before: usize,
 }
 
 impl Untaken {
@@ -92,6 +96,43 @@ impl Untaken {
         (self.anew_us)
             .is_some_and(|anew| at_us <= anew)
             .then_some(missed)
+    }
+
+    /// Says `missed` on `world/missed`. What isn't taken there is given back once more with the next `world/state`: by then the world has read all that
+    /// waited for it, so there is room again.
+    pub fn say(
+        &mut self,
+        world: &mut Publisher,
+        now_us: u64,
+        missed: impl IntoIterator<Item = Missed>,
+    ) -> std::io::Result<()> {
+        let mut said = Ok(());
+        for missed in missed {
+            match world.publish_json(now_us, &missed) {
+                Ok(told) if told.dropped > 0 => self.owed.push((missed.topic, missed.at_us)),
+                Ok(_) => {}
+                Err(error) => said = Err(error),
+            }
+        }
+        said
+    }
+
+    /// What is owed and still held, while fewer are owed than before. Did none get through at all, it isn't the world whose queue is full.
+    fn owed(&mut self) -> Vec<Missed> {
+        let owed = std::mem::take(&mut self.owed);
+        if owed.is_empty() || owed.len() >= self.owed_before {
+            return Vec::new();
+        }
+        self.owed_before = owed.len();
+        let is_owed = |missed: &Missed| {
+            (owed.iter()).any(|(topic, at_us)| *topic == missed.topic && *at_us == missed.at_us)
+        };
+        let owed = self.held.iter_mut().filter(|(missed, _)| is_owed(missed));
+        owed.map(|(missed, states)| {
+            *states = 0;
+            missed.clone()
+        })
+        .collect()
     }
 
     /// Somebody shut its senses: nothing of before is held any more.
@@ -124,14 +165,17 @@ impl Untaken {
             for (_, states) in &mut self.held {
                 *states = 0;
             }
+            self.owed.clear();
+            self.owed_before = self.held.len();
             return self.held.iter().map(|(missed, _)| missed.clone()).collect();
         }
+        let owed = self.owed();
         for (missed, states) in &mut self.held {
             *states += u8::from(made_us > missed.at_us);
         }
         self.held
             .retain(|(_, states)| *states < Self::READ_FOR_CERTAIN);
-        Vec::new()
+        owed
     }
 }
 
@@ -206,6 +250,55 @@ mod tests {
         said(&mut held, 10);
         said(&mut held, 20);
         assert_eq!(times(&held.world("b", 30, || Some(10))), [20]);
+    }
+
+    /// More falls into the gap than the world's queue takes at once: what found no room is said again with each state, until all of it is there. A listener
+    /// that never reads has it said once more and no oftener.
+    #[test]
+    fn what_found_no_room_is_said_again_until_it_is_there() {
+        use pai_bus::Bus;
+        use std::time::Duration;
+        let root = std::path::PathBuf::from(format!("/tmp/pms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out =
+            (bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), "test")).unwrap();
+        // Long ones, so that a queue is full before all of them are in it.
+        let gap = |held: &mut Untaken| {
+            for at_us in 10..42 {
+                let line = json!({"text": "la ".repeat(6_000)});
+                assert!(held.said(LINE, at_us, line).is_none());
+            }
+        };
+        for reads in [true, false] {
+            let mut world = bus.subscribe(Missed::TOPIC, "world").unwrap();
+            let mut held = Untaken::default();
+            held.world("a", 5, || None);
+            gap(&mut held);
+            let (mut came, mut rounds) = (std::collections::BTreeSet::new(), 0);
+            for made_us in 100..140 {
+                let missed = held.world("b", made_us, || None);
+                if missed.is_empty() {
+                    break;
+                }
+                rounds += 1;
+                held.say(&mut out, made_us, missed).unwrap();
+                while reads && let Some(one) = world.recv(Duration::ZERO).unwrap() {
+                    came.insert(one.parse::<Missed>().unwrap().at_us);
+                }
+            }
+            assert!(
+                rounds > 1,
+                "the queue took all of it at once: it shows nothing"
+            );
+            if reads {
+                assert_eq!(came.len(), 32, "in {rounds} rounds");
+            } else {
+                assert!(rounds <= 3, "{rounds} rounds for one that never reads");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// With no world at all the newest are held, and of a topic that isn't one of these nothing.
