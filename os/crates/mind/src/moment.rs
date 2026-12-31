@@ -780,6 +780,19 @@ impl Mind {
     /// moment's place, waits for nothing and is no decision on the bus.
     async fn talk_or_write(
         &self,
+        talk: Talk,
+        by: Instant,
+        ahead: bool,
+        answer: impl FnOnce(Taken) + Send,
+    ) -> Decision {
+        let turn = crate::turn_door::Turn::new(self.senses.clone());
+        let told = self.talk_as(&turn, talk, by, ahead, answer);
+        turn.clone().runs(told).await
+    }
+
+    async fn talk_as(
+        &self,
+        turn: &crate::turn_door::Turn,
         mut talk: Talk,
         by: Instant,
         ahead: bool,
@@ -842,14 +855,15 @@ impl Mind {
         let once = talk.asked.is_some();
         // A wish from before a forget may have in it what was forgotten: the thinking lets go of all it still holds then, but not of what waits at
         // `pai-act` or is being worded here (31 December). What somebody asked for is kept in its own place, and a danger was seen and not said.
-        let knew_us = (talk.forgot_us).unwrap_or_else(|| self.senses.forgot_us());
-        let its_own = !due && !once && talk.hurts.is_none() && !talk.asks_sign_in();
-        let forgotten = || its_own && self.senses.forgot_us() > knew_us;
+        // From here on nothing of it goes to a model either once there is a newer one ([`crate::turn_door`]).
+        if !due && !once && talk.hurts.is_none() && !talk.asks_sign_in() {
+            turn.knew((talk.forgot_us).unwrap_or_else(|| self.senses.forgot_us()));
+        }
         let current = || {
             (due && !wake)
                 || self.newest.load(Ordering::SeqCst) == line_turn
                     && (once || self.moments.load(Ordering::SeqCst) == mine)
-                    && !forgotten()
+                    && !turn.is_forgotten()
         };
         let id = new_id("d");
         self.held.words_for(&id, &talk.id);
@@ -901,7 +915,7 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        if forgotten() {
+        if turn.is_forgotten() {
             // Taken: it isn't asked for again. Is there still something to say, the thinking wishes for it anew.
             let kept = Taken {
                 taken: vec![talk.id.clone()],
@@ -1280,6 +1294,15 @@ impl Mind {
         let theirs = crate::lately::has_theirs(&own, &here, world.as_ref(), forgot_us);
         let spoken = spoken_in(theirs, set.as_deref().unwrap_or("en"));
         let ring = matches!(owed, Some(Owed::Plain(_)));
+        // What was asked about it until now took its time. Over in the middle, it would end as if the model had failed.
+        if turn.is_forgotten() {
+            let kept = Taken {
+                taken: vec![talk.id.clone()],
+                ..Taken::default()
+            };
+            let why = crate::quiet::FORGOTTEN;
+            return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+        }
         let wording = Wording {
             world: world.as_ref(),
             id: &id,
