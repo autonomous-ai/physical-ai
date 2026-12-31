@@ -841,6 +841,127 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Whether a sense may be used, whether the lamp sleeps, what is to be forgotten and whether somebody is there to see come
+    /// straight from whoever has the say: a world that says yes to all of it opens nothing, and one that says no shuts nothing.
+    #[test]
+    fn what_it_may_do_never_comes_from_the_world() {
+        use pai_seen::gate::{Closed, may_request};
+        use serde_json::{Value, json};
+        /// What each topic says now, all of it said again before every look: nothing here has run out on a busy machine.
+        struct Lamp {
+            bus: Bus,
+            says: Vec<(&'static str, Publisher, Value)>,
+            inputs: Inputs,
+            readings: Readings,
+        }
+        impl Lamp {
+            fn says(&mut self, topic: &'static str, declared: pai_bus::Declaration, what: Value) {
+                if let Some(one) = self.says.iter_mut().find(|one| one.0 == topic) {
+                    one.2 = what;
+                    return;
+                }
+                let mut out = (self.bus)
+                    .publisher_declared(topic, &declared, "test")
+                    .unwrap();
+                out.stamp_monotonic_clock();
+                self.says.push((topic, out, what));
+            }
+
+            /// The gate comes to be `want`, and is never open before.
+            fn comes_to(&mut self, opted_in: bool, want: Result<(), Closed>) {
+                let began = Instant::now();
+                loop {
+                    for (_, out, what) in &mut self.says {
+                        out.publish_json(monotonic_us(), what).unwrap();
+                    }
+                    self.inputs.read(&mut self.readings);
+                    let gate = may_request(&self.readings.inputs(opted_in, monotonic_us()));
+                    if gate == want {
+                        return;
+                    }
+                    assert!(gate.is_err(), "open, and not {want:?}");
+                    let waited = began.elapsed();
+                    assert!(waited < Duration::from_secs(20), "{gate:?}, not {want:?}");
+                }
+            }
+        }
+        let root = std::env::temp_dir().join(format!("seen-may-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut lamp = Lamp {
+            inputs: Inputs::subscribe(&bus).unwrap(),
+            bus,
+            says: Vec::new(),
+            readings: Readings::default(),
+        };
+        let face = json!({"id": "f1", "xmin": 0.3, "ymin": 0.3, "xmax": 0.5, "ymax": 0.6, "confidence": 0.9});
+        let world = |yes: bool| {
+            let faces = if yes { vec![face.clone()] } else { vec![] };
+            json!({
+                "privacy": if yes { "open" } else { "closed" }, "muted": !yes,
+                "here": {"someone": yes, "since_us": 1},
+                "me": {"asleep": !yes},
+                "signals": {
+                    "camera": yes, "faces": {"at_us": 1, "faces": faces},
+                    "eyes_shut": if yes { Value::Null } else { json!({"why": "desk"}) },
+                },
+            })
+        };
+        let senses = |open: bool| match open {
+            true => json!({"open": true, "name": false}),
+            false => json!({"open": false, "why": "slide", "name": false}),
+        };
+        let expression = |asleep: bool| {
+            let state = ExpressionState {
+                stamp: pai_msgs::ClockStamp {
+                    clock_id: "test-boot".into(),
+                    at_us: 1_000,
+                    sequence: 1,
+                },
+                enabled: true,
+                turn: None,
+                request: None,
+                behaviours: vec![if asleep { "asleep" } else { "breath" }.into()],
+                missing: Vec::new(),
+                warnings: Vec::new(),
+                body: false,
+                light: false,
+                asleep: Some(asleep),
+                mood: None,
+            };
+            serde_json::to_value(state).unwrap()
+        };
+        // The world says yes to everything, and nobody who has the say has said a word.
+        lamp.says(WorldState::TOPIC, WorldState::declaration(), world(true));
+        lamp.comes_to(false, Err(Closed::NoOptIn));
+        lamp.comes_to(true, Err(Closed::PrivacyUnknown));
+        lamp.says(GateSenses::TOPIC, GateSenses::declaration(), senses(false));
+        lamp.comes_to(true, Err(Closed::PrivacyClosed));
+        lamp.says(GateSenses::TOPIC, GateSenses::declaration(), senses(true));
+        lamp.comes_to(true, Err(Closed::PresenceUnknown));
+        let someone = json!({"someone": true, "nobody_s": 0, "by": "face"});
+        lamp.says(RoomPresence::TOPIC, RoomPresence::declaration(), someone);
+        // A face in view still comes from the eyes' own topic.
+        lamp.comes_to(true, Err(Closed::PresenceUnknown));
+        lamp.says(Faces::TOPIC, Faces::declaration(), json!({"faces": [face]}));
+        lamp.comes_to(true, Err(Closed::SleepUnknown));
+        let declared = ExpressionState::declaration;
+        lamp.says(ExpressionState::TOPIC, declared(), expression(true));
+        lamp.comes_to(true, Err(Closed::Asleep));
+        // All who have the say say yes, and the world no.
+        lamp.says(ExpressionState::TOPIC, declared(), expression(false));
+        lamp.says(WorldState::TOPIC, WorldState::declaration(), world(false));
+        lamp.comes_to(true, Ok(()));
+        // Nothing of the world is a forget: that is memory's own word.
+        assert!(!lamp.inputs.read(&mut lamp.readings).forgot);
+        let mut memory = (lamp.bus)
+            .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+            .unwrap();
+        memory.publish_json(monotonic_us(), &json!({})).unwrap();
+        assert!(lamp.inputs.read(&mut lamp.readings).forgot);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Whose `f1` is by a world that says so `age_us` ago, read now and asked `later_us` after.
     fn whose_f1(name: &str, age_us: u64, later_us: u64) -> Option<String> {
         let root = std::env::temp_dir().join(format!("seen-{name}-{}", std::process::id()));

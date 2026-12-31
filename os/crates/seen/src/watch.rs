@@ -84,7 +84,7 @@ impl Numbers {
 }
 
 /// The desk by the world beside the desk by the eyes' own topics, for one build: the topics still count, and what the world says otherwise is told once each time it
-/// begins to, so that it is mended before they go (the PM on #13331, 31 December: "the new way runs beside the old one before the old one goes").
+/// begins to, by the topic's name and never for how long anybody sat, so that it is mended before they go (the PM on #13331, 31 December: "the new way runs beside the old one before the old one goes").
 #[derive(Debug, Default)]
 pub struct Beside {
     /// How many steps in a row the two have been apart.
@@ -106,10 +106,7 @@ impl Beside {
         } else {
             0
         };
-        (self.apart == 2).then(|| {
-            let apart_s = apart_us / 1_000_000;
-            format!("the sitting began {apart_s} s apart by room/activity and by the world")
-        })
+        (self.apart == 2).then(|| "room/activity and the world differ in the sitting".to_owned())
     }
 
     /// When somebody last stood up, by each of the two: both have the eyes' own time for it.
@@ -123,7 +120,7 @@ impl Beside {
         let told = Self::SAME_US..pai_msgs::StoodUp::LASTS.as_micros() as u64;
         let missed = world_us != topic_us && told.contains(&now_us.saturating_sub(at_us));
         (missed && self.missed_us.replace(at_us) != Some(at_us))
-            .then(|| "somebody stood up by room/stood_up, and the world didn't say so".to_owned())
+            .then(|| "room/stood_up came, and the world didn't say so".to_owned())
     }
 }
 
@@ -401,11 +398,10 @@ mod tests {
         assert_eq!(beside.sitting(10 * S, 3_000 * S), None);
         assert_eq!(beside.sitting(3_000 * S, 3_000 * S), None);
         assert_eq!(beside.sitting(10 * S, 40 * S), None);
-        assert!(
-            beside
-                .sitting(10 * S, 40 * S)
-                .unwrap()
-                .contains("30 s apart")
+        // By the topic's name alone: not for how long, nor that anybody was there.
+        assert_eq!(
+            beside.sitting(10 * S, 40 * S).as_deref(),
+            Some("room/activity and the world differ in the sitting")
         );
         assert_eq!(beside.sitting(11 * S, 41 * S), None);
         assert_eq!(beside.sitting(50 * S, 50 * S), None);
