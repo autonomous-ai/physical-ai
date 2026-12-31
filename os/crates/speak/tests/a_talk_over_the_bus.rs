@@ -1277,6 +1277,60 @@ fn one_that_starts_again_says_so_before_its_first_ask() {
     assert_ne!(said.expect("before its first step").header.boot, first);
 }
 
+/// `pai-world` is gone as the lamp speaks, and nothing on the bus is kept for it: what the lamp said and how it ended is told to the next one, with the time it was
+/// so, and once. What the world had time to read is told to nobody again.
+#[test]
+fn a_world_begun_anew_is_told_what_the_lamp_said_while_it_was_gone() {
+    use pai_msgs::{Missed, WorldState};
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+    let begins = || {
+        bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "lamp_world")
+            .unwrap()
+    };
+    let says = |world: &mut pai_bus::Publisher| {
+        let state = json!({"happened": {"forgot_us": 5, "entries": []}});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    let told = |lamp: &mut Lamp, id: &str| {
+        let line = json!({"skill": "x", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
+        lamp.goal(id, line).unwrap();
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    };
+    let mut again = || -> Vec<(String, u64, Value)> {
+        let mut again = Vec::new();
+        while let Some(message) = missed.recv(Duration::from_millis(150)).unwrap() {
+            let one: Missed = message.parse().unwrap();
+            assert!(one.check().is_ok());
+            again.push((one.topic, one.at_us, one.body));
+        }
+        again
+    };
+    let mut world = begins();
+    says(&mut world);
+    told(&mut lamp, "c-1");
+    // It reads that, and says so twice.
+    (0..2).for_each(|_| says(&mut world));
+    drop(world);
+    let gone = monotonic_us();
+    told(&mut lamp, "c-2");
+    let back = monotonic_us();
+    let mut world = begins();
+    says(&mut world);
+    let of: Vec<_> = again();
+    let topics: Vec<_> = of.iter().map(|one| one.0.as_str()).collect();
+    assert_eq!(topics, [SaidLine::TOPIC, pai_msgs::ActProgress::TOPIC]);
+    assert!(of.iter().all(|one| (gone..back).contains(&one.1)), "{of:?}");
+    assert_eq!(
+        (&of[0].2["ask"], &of[1].2["id"]),
+        (&json!("c-2"), &json!("c-2"))
+    );
+    (0..3).for_each(|_| says(&mut world));
+    assert!(again().is_empty(), "once");
+}
+
 /// An answer given up before its first word has no phrase, so no end of one is told either: that would
 /// end what the next answer to that line has marked.
 #[test]
