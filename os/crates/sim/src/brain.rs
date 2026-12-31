@@ -12,11 +12,11 @@
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine, HearingTurn, Level,
-    LineBy, LineSource, MicrophonePrivacy, Missed, OpenLine, OpenedBy, PersonSlot, PhrasesEnd,
-    SaidLine, SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Untaken, Voice, VoicePhrase,
-    VoiceSaying, VoiceState, WordMark, WorldState, WorldView,
+    ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, Diagnostic, FACED_BEFORE_US,
+    FacedLooks, Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine,
+    HearingTurn, Level, LineBy, LineSource, MicrophonePrivacy, Missed, OpenLine, OpenedBy,
+    PersonSlot, PhrasesEnd, SaidLine, SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState,
+    Untaken, Voice, VoicePhrase, VoiceSaying, VoiceState, WordMark, WorldState, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -789,18 +789,28 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// `robot/health` of a lamp whose ear for its name is at work. No other part is told of here.
-fn its_name_is_heard() -> Health {
+/// `robot/health` of a lamp whose ear for its name is at work, with the parts that a scene says have `failed`, the worst first as `pai-health` has them. No other
+/// part is told of here.
+fn its_health(failed: &[Diagnostic]) -> Health {
     let name = HealthItem {
         name: "name".to_owned(),
         level: Level::Ok,
         message: String::new(),
         age_ms: 0,
     };
+    let down = failed.iter().map(|part| HealthItem {
+        name: part.name.clone(),
+        level: part.level,
+        message: part.message.clone(),
+        age_ms: 0,
+    });
+    let worst = failed.first();
     Health {
-        level: Level::Ok,
-        message: String::new(),
-        items: vec![name],
+        level: worst.map_or(Level::Ok, |part| part.level),
+        message: worst.map_or(String::new(), |part| {
+            format!("{}: {}", part.name, part.message)
+        }),
+        items: down.chain([name]).collect(),
         missing: Vec::new(),
         quiet_ms: 0,
     }
@@ -856,6 +866,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut health = bus.publisher_declared(Health::TOPIC, &Health::declaration(), "health")?;
     health.stamp_monotonic_clock();
     let mut health_said: Option<Instant> = None;
+    let mut parts = bus.subscribe_typed(Diagnostic::TOPIC, "sim_hear_lines", Diagnostic::TYPE)?;
+    let mut failed: Vec<Diagnostic> = Vec::new();
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
     let mut controls =
         bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
@@ -953,9 +965,20 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             }),
         };
         listened.publish_json(now_us, &decided)?;
+        while let Some(part) = parts.recv(Duration::ZERO)? {
+            if part.header.source == crate::scene::PARTS_BY
+                && let Ok(part) = part.parse::<Diagnostic>()
+            {
+                failed.retain(|one| one.name != part.name);
+                if part.level != Level::Ok {
+                    failed.push(part);
+                }
+                health_said = None;
+            }
+        }
         if health_said.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
             health_said = Some(Instant::now());
-            health.publish_json(now_us, &its_name_is_heard())?;
+            health.publish_json(now_us, &its_health(&failed))?;
         }
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
