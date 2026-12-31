@@ -11,15 +11,18 @@ RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the
 **The ways**
 - `whole`: word for word as the lamp asked. *The same moment asked again names the same skill perhaps one time in five (36 of 175, 30 December), so nothing is held against the lamp's own answer, only against this way.*
 - `near`: the list of skills with what it says of each ("You last did it 40 min ago"), the job, all of "Now:", and of the day what its last two minutes hold. Without the page memory gives, the summary of the talk and the older day.
-- `near+page`: that, and the page: who they are and what they like. If `near` loses and this one doesn't, it was the page.
+- `said`: that, the page (who they are, what they asked of it), and of the older day what the lamp said and what was said to it (Quiet's way, `without_the_day.py`): "not now" of an hour ago stands nowhere else.
+  If `near` loses and this one doesn't, it was one of those two.
 Of the day a block counts as near by its clock, which has whole minutes: so it is two to three.
 
-**The moments:** every one that brought a skill, five times each way, and eighty others spread evenly over the stretch, once each. Asked in turns, so that a route that gets worse does so to all.
+**The moments:** every one that brought a skill, four times each way, and forty-eight others spread evenly over the stretch, once each. Asked in turns, so that a route that gets worse does so to all.
 
-**Bars, set on 31 December, 10:15, before any run:** a way is worth building if
+Asked as `fits.rs` asks (`route::thinking_first`): it thinks a little first.
+
+**Bars, set on 31 December, 10:30, before any run:** a way is worth building if
 1. it takes at most half the tokens of `whole`, by the server's own count;
 2. where the lamp picked, it names that same skill at least 8 times for each 10 of `whole`;
-3. among the others it names one at most 3 times in 80 oftener than `whole`.
+3. among the others it names one at most 2 times in 48 oftener than `whole`.
 Under 15 hits of `whole` there is no verdict on the second. *And with 20 to 30 it sees a great loss, not a small one: a way that holds is counted again over a longer stretch before it's built.*"""
 import argparse, collections, datetime, json, os, pathlib, re, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
@@ -27,9 +30,10 @@ import with_me
 from a_skill_by_its_own import second
 from with_me import ZONE, of, rows, told
 
-WAYS = ("whole", "near", "near+page")
+WAYS = ("whole", "near", "said")
+MOST = 5_000        # The lamp gives 1,000 for the answer and room for the thought on top (`Ask::of`).
 PARTS = ("the skills and the job", "the page of memory", "the summary and the day", "now")
-NEAR_MIN, TIMES, OTHERS, FEW = 2, 5, 80, 15
+NEAR_MIN, TIMES, OTHERS, FEW = 2, 4, 48, 15
 
 
 def cut(messages):
@@ -43,8 +47,8 @@ def cut(messages):
     return [head + line + examples, page if gap else "", before[1:], "Now:\n" + after]
 
 
-def near(day, at_ms):
-    """The blocks of the day whose clock is of the last [`NEAR_MIN`] minutes; what is before the day, a summary, isn't of it."""
+def near(day, at_ms, said_too=False):
+    """The blocks of the day whose clock is of the last [`NEAR_MIN`] minutes; what is before the day, a summary, isn't of it. With `said_too`, of the others what the lamp said and what was said to it."""
     day = day.partition("Your day so far, oldest first:\n")[2]
     now = datetime.datetime.fromtimestamp(at_ms / 1000, ZONE)
     kept = []
@@ -55,6 +59,8 @@ def near(day, at_ms):
         ago = [(now.hour * 60 + now.minute - (int(hour) % 12 + 12 * ("P" in half) if half else int(hour)) * 60 - int(minute)) % 1440 for hour, minute, half in clocks]
         if ago and min(ago) <= NEAR_MIN:
             kept.append(block)
+        elif said_too and (lines := [line for line in block.split("\n") if re.match(r"\s+- (?:you said|they said to you|said to you, to stop or to wait)\b", line)]):
+            kept.append("\n".join([re.sub(r":[^\d].*$|:$", ":", block.split("\n")[0]), *lines]))
     return kept
 
 
@@ -62,9 +68,9 @@ def ask(one, way):
     system, page, day, now = one["parts"]
     if way == "whole":
         return one["messages"]
-    kept = near(day, one["at"])
+    kept = near(day, one["at"], way == "said")
     moment = ("Your day so far, oldest first:\n" + "\n".join(kept) + "\n\n" if kept else "") + now
-    return [{"role": "system", "content": system + ("\n\n" + page if page and way == "near+page" else "")}, {"role": "user", "content": moment}]
+    return [{"role": "system", "content": system + ("\n\n" + page if page and way == "said" else "")}, {"role": "user", "content": moment}]
 
 
 def named(text, offered):
@@ -122,7 +128,7 @@ def call(messages):
     """The answer, its tokens in, those of them the server had kept from before, and how long it took."""
     line = next(line.split() for line in (with_me.LAMP / "models").read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
     base = (os.environ.get("URL") or line[2]).rstrip("/").removesuffix("/chat/completions")
-    body = {"model": os.environ.get("MODEL") or line[1], "stream": False, "reasoning_effort": "none", "temperature": 0.3, "max_tokens": 200, "messages": messages}
+    body = {"model": os.environ.get("MODEL") or line[1], "stream": False, "reasoning_effort": "low", "temperature": 0.3, "max_tokens": MOST, "messages": messages}
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(), {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     began = time.monotonic()
     with urllib.request.urlopen(request, timeout=60 if call.first else 20) as response:
@@ -149,7 +155,7 @@ def verdict(sums, skills):
     for way in WAYS[1:]:
         less = 2 * each(way, "tokens") <= each("whole", "tokens") if sums["whole", "tokens"] else None
         keeps = None if sums["whole", "hit"] < FEW else 10 * share(way, "hit", "at a pick") >= 8 * share("whole", "hit", "at a pick")
-        calm = share(way, "named", "at none") - share("whole", "named", "at none") <= 3 / 80 + 1e-9
+        calm = share(way, "named", "at none") - share("whole", "named", "at none") <= 2 / OTHERS + 1e-9
         held[way] = (less, keeps, calm)
         say = {True: "HELD", False: "missed", None: "says nothing"}
         print(f"- `{way}`: at most half the tokens {say[less]} · the pick 8 of 10 as often {say[keeps]} · not oftener among the others {say[calm]}")
@@ -200,7 +206,7 @@ def add(sums, skills, one, way, name, tokens, kept, took):
 def test():
     prompt = (with_me.LAMP / "thought/fits.md").read_text(encoding="utf-8").strip().replace("SKILLS", "- stand-up: a break You last did it 40 min ago.\n- sip-of-water: a sip")
     at = int(datetime.datetime(2026, 12, 31, 9, 47, 5, tzinfo=ZONE).timestamp() * 1000)
-    day = "What was said before: Ana's page\n\nYour day so far, oldest first:\nAt 9:40 on Thursday 31 December 2026:\n  - 9:40 old\nAt 9:44 on Thursday 31 December 2026: nothing new, and you did nothing.\nAt 9:45 on Thursday 31 December 2026:\n  - came\n  - laughed\nAt 9:47 on Thursday 31 December 2026:\n  - sat down\n\n"
+    day = "What was said before: Ana's page\n\nYour day so far, oldest first:\nAt 9:40 on Thursday 31 December 2026:\n  - 9:40 old\n  - you said: \"A sip?\"\n  - said to you, to stop or to wait: \"Not now.\"\nAt 9:44 on Thursday 31 December 2026: nothing new, and you did nothing.\nAt 9:45 on Thursday 31 December 2026:\n  - came\n  - laughed\nAt 9:47 on Thursday 31 December 2026:\n  - sat down\n\n"
     now = "Now:\nIt is 9:47 on Thursday 31 December 2026.\nJust now, oldest first:\n  - 2 s ago, arrived\n"
     rows_ = []
     for n, (then, answer) in enumerate([(None, "none"), (None, "**sip-of-water**: they cough"), ("You are about to use one of your skills, stand-up: a break\n\nIt comes in these kinds: stand_up, stretch. You are told your day so far", "stretch"), (None, None)]):
@@ -219,7 +225,8 @@ def test():
     whole, short, page = (ask(one, way) for way in WAYS)
     assert whole == one["messages"] and one["offered"] == {"stand-up", "sip-of-water"}
     assert short[0]["content"] == prompt and short[1]["content"] == "Your day so far, oldest first:\nAt 9:45 on Thursday 31 December 2026:\n  - came\n  - laughed\nAt 9:47 on Thursday 31 December 2026:\n  - sat down\n\n" + now
-    assert page[0]["content"] == whole[0]["content"] and page[1] == short[1]
+    older = 'At 9:40 on Thursday 31 December 2026:\n  - you said: "A sip?"\n  - said to you, to stop or to wait: "Not now."\n'
+    assert page[0]["content"] == whole[0]["content"] and page[1]["content"].replace(older, "") == short[1]["content"] != page[1]["content"], page[1]
     # Midnight, and a clock of twelve hours.
     late = int(datetime.datetime(2026, 12, 31, 0, 1, tzinfo=ZONE).timestamp() * 1000)
     assert len(near("Your day so far, oldest first:\nAt 23:50 on x:\nAt 23:59 on x:\nAt 0:01 on x:", late)) == 2
@@ -231,10 +238,10 @@ def test():
     sums, skills = collections.Counter(), collections.Counter()
     pick, none = {"pick": "stand-up"}, {"pick": None}
     for n in range(80):
-        for way, tokens, hits, wrong in (("whole", 4000, 20, 2), ("near", 1500, 16, 5), ("near+page", 2100, 15, 6)):
+        for way, tokens, hits, wrong in (("whole", 4000, 20, 2), ("near", 1500, 16, 5), ("said", 2100, 15, 7)):
             add(sums, skills, pick, way, "stand-up" if n < hits else None, tokens, 0, 1.0)
             add(sums, skills, none, way, "stand-up" if n < wrong else None, tokens, 0, 1.0)
-    assert verdict(sums, skills) == {"near": (True, True, True), "near+page": (False, False, False)}
+    assert verdict(sums, skills) == {"near": (True, True, True), "said": (False, False, False)}
     sums["whole", "hit"] = FEW - 1
     assert verdict(sums, skills)["near"][1] is None
     print("test: green")
