@@ -57,15 +57,16 @@ struct Hour {
     longest_us: u64,
     views: usize,
     /// Looks of today by what they found ([`FOUND`]): for how many the memory had something as well, for how many it had something soon after, and how many there were.
-    looks: [[u64; 3]; 6],
+    looks: [[u64; 3]; 7],
 }
 
 /// What a look found, by kind. The last has no older picture beside it: the lamp took the place for new.
-const FOUND: [&str; 6] = [
+const FOUND: [&str; 7] = [
     "new",
     "gone",
     "moved or changed",
     "people",
+    "what somebody does",
     "nothing",
     "a place for the first time",
 ];
@@ -267,9 +268,9 @@ fn word(kind: Kind) -> &'static str {
 /// What it found, as its place in [`FOUND`]. None of one that failed.
 fn found(ended: &Ended) -> Option<usize> {
     match ended {
-        Ended::Same { .. } => Some(4),
+        Ended::Same { .. } => Some(5),
         Ended::Failed(_) => None,
-        Ended::Written { new: None, .. } => Some(5),
+        Ended::Written { new: None, .. } => Some(6),
         Ended::Written { new: Some(new), .. } if new.thing => {
             let how = new
                 .what
@@ -452,9 +453,11 @@ mod tests {
         );
         let looks = beside.hour.looks;
         assert_eq!(
-            (looks[0], looks[2], looks[5]),
+            (looks[0], looks[2], looks[6]),
             ([1, 0, 1], [0, 0, 1], [0, 1, 1])
         );
+        // Neither a thing nor who is there: what somebody does has a row of its own.
+        assert_eq!(found(&finds("they stretch", false, false)), Some(4));
         // A picture that shows nothing else is asked of nobody, and is no look.
         let told = beside.compares(&Ended::Same { of_ms: 0, at_ms: 0 }, at_us);
         assert!(told.is_empty() && beside.hour.looks == looks, "{told:?}");
