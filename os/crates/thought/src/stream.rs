@@ -1691,21 +1691,23 @@ impl Began {
         Some(Self { at_us, day_s })
     }
 
-    /// The minute in which something was that a step was told of later, as "09:58", where the step began in another: gathered alone over a night, all of it had else happened
+    /// The minute in which something was that a step was told of later, as "09:58" or "the day before, 23:00", where the step began in another: gathered alone over a night, all of it had else happened
     /// at the minute of the thought that told it (tests-9674 on #13331, 31 December).
     fn minute_of(&self, at_us: u64) -> Option<String> {
         let before_s = self.at_us.checked_sub(at_us)?.div_ceil(1_000_000);
         if before_s <= self.day_s % 60 {
             return None;
         }
-        let days = before_s / Self::DAY_S;
         let day_s = (self.day_s + Self::DAY_S - before_s % Self::DAY_S) % Self::DAY_S;
         let at = format!("{:02}:{:02}", day_s / 3_600, day_s / 60 % 60);
-        Some(match days {
-            0 => at,
-            1 => format!("{at}, over a day before"),
-            days => format!("{at}, over {days} days before"),
-        })
+        // Sunday's 10:00 under Monday's "At 09:00" read as an hour from then (Reviewer 6 there).
+        Some(
+            match before_s.saturating_sub(self.day_s).div_ceil(Self::DAY_S) {
+                0 => at,
+                1 => format!("the day before, {at}"),
+                midnights => format!("{midnights} days before, {at}"),
+            },
+        )
     }
 }
 
@@ -8899,6 +8901,28 @@ mod stream_state {
     use super::*;
     use pai_mind::model::Scripted;
     use serde_json::json;
+
+    /// By a step of 9:00:30: its own minute, the same morning, the day before on either side of midnight, and further back.
+    #[test]
+    fn what_was_before_a_step_says_when() {
+        let began = Began {
+            at_us: 1_000_000 * 1_000_000,
+            day_s: 9 * 3_600 + 30,
+        };
+        let ago = |before_s: u64| began.minute_of((1_000_000 - before_s) * 1_000_000);
+        for (before_s, says) in [
+            (30, None),
+            (31, Some("08:59")),
+            (9 * 3_600 + 30, Some("00:00")),
+            (9 * 3_600 + 31, Some("the day before, 23:59")),
+            (23 * 3_600 + 30, Some("the day before, 10:00")),
+            (33 * 3_600 + 30, Some("the day before, 00:00")),
+            (33 * 3_600 + 31, Some("2 days before, 23:59")),
+            (71 * 3_600 + 30, Some("3 days before, 10:00")),
+        ] {
+            assert_eq!(ago(before_s).as_deref(), says, "{before_s} s");
+        }
+    }
 
     #[test]
     fn a_pending_remark_follows_its_source_even_without_the_same_words() {

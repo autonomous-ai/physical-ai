@@ -2288,7 +2288,7 @@ async fn what_was_gathered_keeps_its_own_minute() {
     let day: String = stream.history().into_iter().map(|(told, _)| told).collect();
     let told = |what: &str| day.lines().find(|line| line.contains(what)).unwrap();
     assert!(
-        told("the grey mouse").starts_with("  - 23:00: you looked"),
+        told("the grey mouse").starts_with("  - the day before, 23:00: you looked"),
         "{day}"
     );
     assert!(told("the red cup").starts_with("  - 05:00: "), "{day}");
