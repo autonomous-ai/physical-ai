@@ -2,7 +2,7 @@
 """A thing that moved, a screen, what somebody at the desk does: nobody waits for the lamp to take that up. Can one look over the pictures of a while take the place of three, and name all that they name? 319 looks an hour (the PM, 31 December,
 #13331, 8248665660).
 
-    URL=… KEY=… python3 -B over_a_while.py        some 740 calls of our Qwen, four at a time; needs ffmpeg and sips, fetches free pictures
+    URL=… KEY=… python3 -B over_a_while.py        some 920 calls of our Qwen, four at a time; needs ffmpeg and sips, fetches free pictures
     python3 -B over_a_while.py --from PRINT
     python3 -B over_a_while.py --test
 
@@ -10,9 +10,10 @@ Four pictures of one place, each with a grain of its own, and what happens betwe
 Forty places with nobody in them, twenty desks and twenty elsewhere (`anywhere.json`), each in two ways, and the six pairs in two.
 - **three:** as the lamp looks today, `describe-again.md`: each picture beside the one last written down
 - **one:** all four at once, `a_while.md`, with a line for each thing and each time
+- **each:** all four at once as well, `a_while_each.md`, but gone through one after the other: the look's three short lines for each picture beside the one before it
 Each is asked twice.
 
-**Bar, set on 31 December, 15:20, before any call: zero loss.** What the three looks name both times and the one neither time is lost, and none may be. And nothing made up: where nothing happens the one finds nothing both times that the three don't. The other way round stands beside it, as a
+**Bar, set on 31 December, 15:20, before any call: zero loss.** What the three looks name both times and a way of one ask neither time is lost for it, and none may be. And nothing made up: where nothing happens it finds nothing both times that the three don't. The other way round stands beside it, as a
 measure of chance; it excuses nothing. Over 1 of 100 answers missing or unread, no verdict."""
 import argparse
 import collections
@@ -32,6 +33,7 @@ import apart
 import in_fields
 
 WIDE, HIGH, AT_ONCE = 800, 450, 4
+WAYS = ("three", "one", "each")
 RIGHT = 590
 AGO = (45, 30, 15, 0)
 ONE = "Four pictures of the same place, the oldest first. The one you last wrote down was taken {} s ago, the next one {} s ago, the next {} s ago, and the one you see now {} s ago."
@@ -48,7 +50,7 @@ KINDS = {
 }
 PEOPLE = {"somebody passes": ("without", "with", "without", "without"), "somebody comes": ("without", "without", "with", "with")}
 BOX, SCREEN = r"\b(red|box|gift|package|parcel|present|cube)\b", r"\b(screen|monitor|display|laptop|television|tv|computer|light|lit)\b"
-LINE = re.compile(r"^(.+?) · (.+?) · (three|one) · ([12]) · (.*?) · ([\d.]+) s$")
+LINE = re.compile(r"^(.+?) · (.+?) · (three|one|each) · ([12]) · (.*?) · ([\d.]+) s$")
 
 
 def happens(kind):
@@ -67,10 +69,10 @@ def happens(kind):
 
 def lines_of(text):
     """[(how, what stands behind it)] of every `thing:` and `who:` line; None where the answer has no `changed`."""
-    changed = re.search(r"^\W*changed\W*?:\W*(yes|no)\b", text, re.I | re.M)
+    changed = [word.lower() for word in re.findall(r"^\W*changed\W*?:\W*(yes|no)\b", text, re.I | re.M)]
     if not changed:
         return None
-    if changed[1].lower() == "no":
+    if "yes" not in changed:
         return []
     out = []
     for rest in re.findall(r"^\W*(?:thing|who)\W*?:[ *\"]*(.*)$", text, re.I | re.M):
@@ -140,7 +142,7 @@ def shown(folder):
 
 def pages():
     again = (hurt.OS / "deploy/robots/lamp/thought/describe-again.md").read_text(encoding="utf-8").strip()
-    return again, (hurt.HERE / "a_while.md").read_text(encoding="utf-8").strip()
+    return {"three": again, **{way: (hurt.HERE / name).read_text(encoding="utf-8").strip() for way, name in (("one", "a_while.md"), ("each", "a_while_each.md"))}}
 
 
 def beside(kind):
@@ -154,8 +156,8 @@ def beside(kind):
 
 
 def run(four, ask):
-    (again, while_), ended, lines = pages(), [], []
-    its = [(it, way, turn) for turn in (1, 2) for n, it in enumerate(four) for way in (("three", "one") if (n + turn) % 2 else ("one", "three"))]
+    page, ended, lines = pages(), [], []
+    its = [(it, way, turn) for turn in (1, 2) for n, it in enumerate(four) for way in WAYS[(n + turn) % 3:] + WAYS[:(n + turn) % 3]]
 
     def call(page, words, pictures):
         for wait in (5, 0):
@@ -175,10 +177,10 @@ def run(four, ask):
     def one(it):
         (place, kind), way, _ = it
         pictures, began = four[place, kind], time.monotonic()
-        if way == "one":
-            texts = [call(while_, ONE.format(*AGO), pictures)]
+        if way != "three":
+            texts = [call(page[way], ONE.format(*AGO), pictures)]
         else:
-            texts = [call(again, hurt.WORDS, (pictures[was], pictures[now])) for was, now in beside(kind)]
+            texts = [call(page[way], hurt.WORDS, (pictures[was], pictures[now])) for was, now in beside(kind)]
         return texts, time.monotonic() - began
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
         for ((place, kind), way, turn), (texts, seconds) in zip(its, many.map(one, its)):
@@ -202,35 +204,38 @@ def verdict(lines):
             kind, place, way, turn, mark, seconds = found.groups()
             got[place, kind, way, turn] = mark
             took[way].append(float(seconds))
-    every, silent, lost, won, made = sequences(), 0, [], [], []
-    table = collections.defaultdict(collections.Counter)
+    every, silent, table = sequences(), 0, collections.defaultdict(collections.Counter)
+    lost, won, made = ({way: [] for way in WAYS[1:]} for _ in range(3))
     for place, kind in every:
         has = {}
-        for way in ("three", "one"):
+        for way in WAYS:
             marks = [got.get((place, kind, way, turn), "?") for turn in ("1", "2")]
             silent += marks.count("?")
             has[way] = [(set(filter(lambda one: one and one[0] not in "+?", mark.split("; "))), "+" in mark) for mark in marks]
         both = {way: two[0][0] & two[1][0] for way, two in has.items()}
         ever = {way: two[0][0] | two[1][0] for way, two in has.items()}
-        lost += [f"{kind}, {place}: {what}" for what in sorted(both["three"] - ever["one"])]
-        won += [f"{kind}, {place}: {what}" for what in sorted(both["one"] - ever["three"])]
+        more = {way: all(one for _, one in two) for way, two in has.items()}
         table[kind]["all"] += len(happens(kind))
         table[kind]["times"] += 1
-        for way in has:
+        for way in WAYS:
             table[kind][way] += len(both[way])
-            table[kind][way + " more"] += all(more for _, more in has[way])
-        if kind == "nothing" and all(more for _, more in has["one"]) and not any(more for _, more in has["three"]):
-            made.append(place)
-    print("\n| what happens | times | to be named | by three looks, both times | by the one | something else besides, both times: three · one |\n|---|---:|---:|---:|---:|---:|")
+            table[kind][way + " more"] += more[way]
+        for way in WAYS[1:]:
+            lost[way] += [f"{kind}, {place}: {what}" for what in sorted(both["three"] - ever[way])]
+            won[way] += [f"{kind}, {place}: {what}" for what in sorted(both[way] - ever["three"])]
+            if kind == "nothing" and more[way] and not any(one for _, one in has["three"]):
+                made[way].append(place)
+    print("\n| what happens | times | to be named | by three looks, both times | one | each | something else besides, both times: three · one · each |\n|---|---:|---:|---:|---:|---:|---:|")
     for kind, row in table.items():
-        print(f"| {kind} | {row['times']} | {row['all']} | {row['three']} | {row['one']} | {row['three more']} · {row['one more']} |")
-    print(f"\nmissing or unread: {silent} of {len(every) * 4} · in the middle: three {statistics.median(took['three'] or [0]):.1f} s, one {statistics.median(took['one'] or [0]):.1f} s")
-    print("lost: " + ("; ".join(lost) or "none") + "\nwon: " + ("; ".join(won) or "none") + "\nmade up where nothing happens: " + (", ".join(made) or "none"))
-    if silent * 100 > len(every) * 4:
+        print(f"| {kind} | {row['times']} | {row['all']} | " + " | ".join(str(row[way]) for way in WAYS) + " | " + " · ".join(str(row[way + " more"]) for way in WAYS) + " |")
+    print(f"\nmissing or unread: {silent} of {len(every) * 6} · seconds in the middle: " + ", ".join(f"{way} {statistics.median(took[way] or [0]):.1f}" for way in WAYS))
+    if silent * 100 > len(every) * 6:
         print("\n**no verdict: too much is missing or unread**")
-        return ["no verdict"]
-    print(f"\n**{'held: nothing lost' if not lost and not made else f'MISSED: {len(lost)} lost, {len(made)} made up'}**")
-    return lost + made
+        return {way: ["no verdict"] for way in WAYS[1:]}
+    for way in WAYS[1:]:
+        print(f"\n`{way}` lost: " + ("; ".join(lost[way]) or "none") + "\nwon: " + ("; ".join(won[way]) or "none") + "\nmade up where nothing happens: " + (", ".join(made[way]) or "none"))
+        print(f"**`{way}`: {'held, nothing lost' if not lost[way] and not made[way] else f'MISSED, {len(lost[way])} lost, {len(made[way])} made up'}**")
+    return {way: lost[way] + made[way] for way in WAYS[1:]}
 
 
 def test():
@@ -241,8 +246,11 @@ def test():
     text = 'changed: yes\nthing: "new, a red gift box, at the left"\n**thing:** gone, the red box\nthing: changed, the monitor is lit\nwho: no\ndoing: no\nseen: a desk'
     assert named("comes, goes, a screen is lit", lines_of(text)) == (["box new", "box gone", "screen changed"], 0) and named("comes", lines_of(text)) == (["box new"], 2) and named("nothing", lines_of("changed: no")) == ([], 0)
     assert lines_of("seen: a desk") is None and named("is moved", [("gone", "the red box"), ("new", "a cup")]) == (["box moved"], 1) and named("somebody passes", [("came", "a man"), ("left", "a man")])[0] == ["somebody came", "somebody left"]
-    again, while_ = pages()
-    assert "two pictures" in again and "four pictures" in while_ and "a line of its own" in while_.lower()
+    page = pages()
+    assert "two pictures" in page["three"] and all("four pictures" in page[way] for way in WAYS[1:]) and "a line of its own" in page["one"].lower() and "Answer in eleven lines" in page["each"]
+    # Gone through one by one: a "no" in front doesn't end it.
+    each = "changed: no\nthing: no\nwho: no\nchanged: yes\nthing: new, a red box\nwho: no\nchanged: yes\nthing: gone, the red box\nwho: no\ndoing: no\nseen: a desk"
+    assert named("comes and goes", lines_of(each)) == (["box new", "box gone"], 0)
 
     def told(way, without=(), more=()):
         out = []
@@ -252,14 +260,15 @@ def test():
                 out.append(f"{kind} · {place} · {way} · {turn} · {'; '.join(mark)} · 2.0 s")
         return out
     place = next(place for place, kind in every if kind == "comes")
-    assert verdict(told("three") + told("one")) == [] and verdict(told("three") + told("one", {(place, "comes", "box new", 1)})) == []
-    assert len(verdict(told("three") + told("one", {(place, "comes", "box new", 0)}))) == 1 and verdict(told("three", {(place, "comes", "box new", 1)}) + told("one", {(place, "comes", "box new", 0)})) == []
+    good, gone = told("three") + told("each"), {(place, "comes", "box new", 0)}
+    assert verdict(good + told("one")) == {"one": [], "each": []} and verdict(good + told("one", {(place, "comes", "box new", 1)}))["one"] == []
+    assert len(verdict(good + told("one", gone))["one"]) == 1 and verdict(told("three", {(place, "comes", "box new", 1)}) + told("each") + told("one", gone))["one"] == []
     calm = next((place, kind) for place, kind in every if kind == "nothing")
-    assert verdict(told("three") + told("one", more={calm})) == [calm[0]] and verdict(told("three", more={calm}) + told("one", more={calm})) == []
-    assert verdict(told("three")) == ["no verdict"]
+    assert verdict(good + told("one", more={calm})) == {"one": [calm[0]], "each": []} and verdict(told("three", more={calm}) + told("each") + told("one", more={calm}))["one"] == []
+    assert verdict(good)["one"] == ["no verdict"]
     seen = []
     lines = run({every[0]: "abcd", ("w1", "somebody passes"): "abcd"}, lambda page, words, pictures: (seen.append((len(pictures), "Four pictures" in words, "four pictures" in page)), "changed: no")[1])
-    assert len(lines) == 8 and all(LINE.match(line) for line in lines) and collections.Counter(seen) == {(4, True, True): 4, (2, False, False): 12}, seen
+    assert len(lines) == 12 and all(LINE.match(line) for line in lines) and collections.Counter(seen) == {(4, True, True): 8, (2, False, False): 12}, seen
     print("\ntest: green")
 
 
@@ -274,7 +283,7 @@ def main():
         return verdict(given.printed.read_text(encoding="utf-8").splitlines())
     with tempfile.TemporaryDirectory() as made:
         four = shown(pathlib.Path(made))
-    print(f"{len(four)} times four pictures, {len(four) * 8} calls, {AT_ONCE} at once", flush=True)
+    print(f"{len(four)} times four pictures, {len(four) * 10} calls, {AT_ONCE} at once", flush=True)
     return verdict(run(four, hurt.asked))
 
 
