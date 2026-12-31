@@ -169,7 +169,7 @@ impl Talk {
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, why it picked the
 /// skill whose line this is (told no reason, the talker made one up), and the moves and the light it had
 /// in mind, written as the marks the talker would use. What isn't one word, or no
-/// mark takes, is left out. So are the moves beside a warning ([`MindTalk::HURTS`](pai_msgs::MindTalk::HURTS)): told in as many words that it didn't wiggle, our Qwen
+/// mark takes, is left out. Of a warning it is told the reason alone ([`MindTalk::HURTS`](pai_msgs::MindTalk::HURTS)): told in as many words that it didn't wiggle, our Qwen
 /// had a happy one in mind at 23 of 211 warnings (prints 4604 and 4607, 31 December). Which of its acts are glad ones nobody has to say.
 pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>) -> String {
     use pai_msgs::MindTalk;
@@ -179,18 +179,19 @@ pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>)
         (!word.is_empty() && word.len() <= 24 && plain).then(|| word.to_owned())
     };
     let mut text = String::new();
-    if let Some(feeling) = args.get(MindTalk::FEELING).and_then(word) {
+    let warns = args.contains_key(MindTalk::HURTS);
+    let kept = |name: &str| args.get(name).filter(|_| !warns);
+    if let Some(feeling) = kept(MindTalk::FEELING).and_then(word) {
         text.push_str(&format!("\nHow you feel saying it: {feeling}."));
     }
     if let Some(why) = args.get(MindTalk::WHY).and_then(Value::as_str) {
         text.push_str(&format!("\nYou do it now because: {}", why.trim()));
     }
-    let warns = args.contains_key(MindTalk::HURTS);
-    let moves = (args.get(MindTalk::MOVES).filter(|_| !warns)).and_then(Value::as_array);
+    let moves = kept(MindTalk::MOVES).and_then(Value::as_array);
     let named: Vec<String> = moves
         .into_iter()
         .flatten()
-        .chain(args.get(MindTalk::LIGHT))
+        .chain(kept(MindTalk::LIGHT))
         .filter_map(Value::as_str)
         .map(|name| format!("[{}]", name.trim()))
         .filter(|mark| matches!(&marks::split(mark, acts), (words, found) if words.is_empty() && found.len() == 1))
