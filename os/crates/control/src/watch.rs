@@ -230,16 +230,23 @@ fn talks(world: &Value) -> Option<bool> {
     Some(doing.is_some_and(|doing| doing.iter().any(|one| one["who"] == "voice")))
 }
 
+/// How loud the lamp is, as a computer is told it. None of what isn't a `speaker/volume`.
+fn loudness(said: &Value) -> Option<Value> {
+    let level = said["volume"].as_u64().filter(|level| *level <= 100)?;
+    Some(json!({"level": level, "muted": said["muted"].as_bool()?}))
+}
+
 /// What a computer is shown that `world/state` has too, by its name in the journal.
-const SHOWN: [&str; 4] = [
+const SHOWN: [&str; 5] = [
     "whether the lamp talks",
     "the person's light",
     "what the ring shows",
     "the air",
+    "how loud it is",
 ];
 
 /// Each of [`SHOWN`] by `world/state`, in the words of its source's reading ([`Watch::take`]). None where the world doesn't know it.
-fn shown(world: &Value) -> [Option<Value>; 4] {
+fn shown(world: &Value) -> [Option<Value>; 5] {
     let now = &world["signals"]["now"];
     let air = &now["air"];
     let light = |field: &str| {
@@ -251,6 +258,7 @@ fn shown(world: &Value) -> [Option<Value>; 4] {
         light("light_kept"),
         light("light_drawn"),
         air.is_object().then(|| air_reading(air)),
+        loudness(&now["volume"]),
     ]
 }
 
@@ -304,8 +312,8 @@ pub struct Watch {
     seen_us: Option<u64>,
     present: bool,
     talking: bool,
-    /// The same by `world/state`, the light a person set, what the ring shows and the air: beside their sources for one build.
-    beside: [Beside; 4],
+    /// The same by `world/state`, the light a person set, what the ring shows, the air and how loud it is: beside their sources for one build.
+    beside: [Beside; 5],
     paused: bool,
     private: bool,
     /// Whether the gate has said, lately ([`MUTE_LAPSE_US`]), that the
@@ -597,13 +605,9 @@ impl Watch {
             // writer: told when it differs from the one before, so the first
             // heard (the one kept on the bus) is state, not news.
             "speaker/volume" => {
-                let (Some(level), Some(muted)) = (
-                    payload["volume"].as_u64().filter(|level| *level <= 100),
-                    payload["muted"].as_bool(),
-                ) else {
+                let Some(now) = loudness(payload) else {
                     return Vec::new();
                 };
-                let now = json!({"level": level, "muted": muted});
                 let before = self.volume.replace(now.clone());
                 match before {
                     Some(before) if before != now => {
@@ -741,6 +745,7 @@ impl Watch {
             self.light.clone(),
             json!(self.shows),
             json!(air),
+            json!(self.volume),
         ];
         for ((beside, source), name) in self.beside.iter_mut().zip(&source).zip(SHOWN) {
             if let Some(agrees) = beside.news(source, now_us) {
@@ -1629,7 +1634,7 @@ mod tests {
             "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"});
         let mut view = pai_world::World::new().view(S, false);
         let nobody = serde_json::to_value(&view).unwrap();
-        assert_eq!(shown(&nobody)[1..], [None, None, None]);
+        assert_eq!(shown(&nobody)[1..], [None, None, None, None]);
         let now = &mut view.signals.as_mut().unwrap().now;
         now.light_kept = Some(pai_msgs::SaidAt {
             at_us: S,
@@ -1641,13 +1646,19 @@ mod tests {
         });
         let it = serde_json::from_value(air.clone()).unwrap();
         now.air = Some(pai_msgs::SaidAt { at_us: S, it });
+        let loud = json!({"volume": 40, "muted": false});
+        now.volume = Some(serde_json::from_value(loud.clone()).unwrap());
         let mut watch = Watch::new();
+        watch.take("speaker/volume", &loud, S);
         watch.take("light/state", &light, S);
         watch.take("light/drawn", &drawn, S);
         watch.take("air/state", &air, S);
-        let [_, by_light, by_ring, by_air] = shown(&serde_json::to_value(&view).unwrap());
+        let [_, by_light, by_ring, by_air, by_volume] =
+            shown(&serde_json::to_value(&view).unwrap());
         assert_eq!(by_light, Some(watch.light.clone()));
         assert_eq!(by_ring, watch.shows.clone());
+        assert_eq!(by_volume, watch.volume.clone());
+        assert_eq!(by_volume.unwrap()["level"], 40);
         assert_eq!(by_air, watch.air.as_ref().map(|(air, _)| air.clone()));
         assert_eq!(by_air.unwrap()["pm10"], 5.0);
         // One of the two is another: told once it has lasted, and the other one agrees.
@@ -1663,6 +1674,7 @@ mod tests {
         assert_eq!(watch.beside[1].told, Some(false));
         assert_eq!(watch.beside[2].told, Some(true));
         assert_eq!(watch.beside[3].told, Some(true));
+        assert_eq!(watch.beside[4].told, Some(true));
     }
 
     /// Told once as they agree and once as they don't, never while the world is on its way or isn't heard.
