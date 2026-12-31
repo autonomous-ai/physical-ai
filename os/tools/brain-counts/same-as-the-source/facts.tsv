@@ -1,6 +1,7 @@
 # A field of a topic, and where `world/state` has it: topic, field, place, and for a number how far off is still the same. `-`: the world lacks it.
 # Only what is passed on as it is. What `pai-world` works out itself (`here`, `room`, who is in view) is its own word and isn't held against anything here.
 # `relay/near` isn't here: where the relay's key goes comes straight from `pai-cloud` (the PM, 8250860832).
+# `call/verdict` line: one told again for a line's second reading stays out of `signals.verdict` on purpose, as another line may have been judged since. It shows as one never said.
 # The first are those of `signals.now` (0.590). `body/gaze_command` and `body/joint_states` aren't here: the world says of them what it works out (`head_sent`, `head`, `arm`).
 # A piece of a private read has no words in the world, on purpose: it shows as one never said.
 act/now	head.now.id	signals.now.acts.head.now.id

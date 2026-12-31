@@ -8,7 +8,7 @@
 REC: `pai-bus record-all`, plain, .gz or .xz, in the order it was recorded. Several files are taken as one record, by when each line was received: a day's parts, or a file for each topic.
 - **As it is:** each line of `facts.tsv` is a field of a topic and where `world/state` has it. How often the source's word changed, how often the world followed before the next change, how late (by both headers' own times), and what it never said. `a[].b` is any entry of a list, a `-` a fact the world lacks.
   A source silent for longer than it declared its word to last: how long the world went on telling it, unless it names the topic in `signals.now.silent`.
-- **`--program`:** the same through that build of `pai-world` (`replay`), asked anew right after each change. That shows whether it has the fact, not how soon it says so: how late is a live record's to say. Ten minutes at a time: it holds every answer in memory.
+- **`--program`:** the same through that build of `pai-world` (`replay --whole`), asked anew right after each change. That shows whether it has the fact, not how soon it says so: how late is a live record's to say.
 - **`pai-world` began anew in the record** (its `boot` turned): which entries of `happened` are missing after it and weren't taken back or forgotten, which stand there twice under two numbers, whether the count went back.
 - **`--find`:** for each field of each topic, where in `world/state` its value stands within 1.5 s, and in how many of its changes. For whoever moves a reader to `world/state`: a field found nowhere is one it lacks. Few different values can agree by chance, so their number stands beside it.
 Names of topics and fields and counts alone are printed: no value, no word, no clock time.
@@ -56,8 +56,6 @@ def lines(paths, window, wanted):
 
 
 def body(one):
-    if "said" in one:
-        return one["said"]
     if "payload_b64" not in one or one["header"].get("enc", "json") != "json":
         return None
     return json.loads(base64.b64decode(one["payload_b64"]))
@@ -98,7 +96,7 @@ class Fact:
     def __init__(self, topic, field, path, off):
         self.topic, self.field, self.path, self.off = topic, field, path, off
         self.now, self.since, self.open, self.heard = None, None, False, None
-        self.changes, self.late, self.never, self.stale, self.known, self.agrees = 0, [], [], 0, False, None
+        self.changes, self.late, self.never, self.stale, self.known, self.agrees, self.yes = 0, [], [], 0, False, None, 0
 
     def said(self, value, when):
         self.heard = when
@@ -106,6 +104,7 @@ class Fact:
             return False
         if self.open:
             self.never.append(when - self.since)
+            self.yes += self.now is True
         # The first word stood before the record began, perhaps: it is no change.
         self.open, self.changes = self.known, self.changes + self.known
         self.known, self.now, self.since = True, value, when
@@ -171,12 +170,13 @@ def follow(rows, known):
         # The world has spoken since, and not of this.
         if fact.open and fact.path != "-" and newest > fact.since:
             fact.never.append(newest - fact.since)
+            fact.yes += fact.now is True
     return moments, starts
 
 
 def asked_anew(rows, known, program, folder):
     """The record through a build of `pai-world`, asked right after each change and once a second."""
-    recording, out = pathlib.Path(folder) / "rec.jsonl", pathlib.Path(folder) / "said"
+    recording, out = pathlib.Path(folder) / "rec.jsonl", pathlib.Path(folder) / "told"
     watch = {topic: {"fields": [fact.field for fact in known if fact.topic == topic], "values": None, "asked": 0} for topic in {fact.topic for fact in known if fact.path != "-"}}
     kept, told, seq, quiet, begun = [], 0, 0, False, False
 
@@ -213,16 +213,13 @@ def asked_anew(rows, known, program, folder):
             if turned or late:
                 made.write(json.dumps(ask(head, one["n"])) + "\n")
                 told = now
-    with open(out, "w") as said:
-        run = subprocess.run([program, "replay", str(recording)], stdout=said, stderr=subprocess.PIPE, text=True)
-    if run.returncode:
-        sys.exit("pai-world: " + run.stderr[-300:])
+    run = subprocess.Popen([program, "replay", str(recording), "--whole"], stdout=subprocess.PIPE, stderr=open(out, "w"), text=True)
 
     def answers():
-        with open(out) as said:
-            for one in map(json.loads, said):
-                yield {"header": {"topic": WORLD, "source": SAID_BY, "boot": "0" * 16, "at_us": one["at_us"]}, "said": one["replayed"]}
-    print(run.stderr.strip().split("; ", 1)[-1], "\n")
+        yield from map(json.loads, run.stdout)
+        if run.wait():
+            sys.exit("pai-world: " + out.read_text()[-300:] + "\n(It takes a build with `replay FILE --whole`, a6d9039664 or later.)")
+        print(out.read_text().strip().split("replay: ", 1)[-1], "\n")
 
     # A change and the moment asked after it stand in the order of their times.
     when = lambda one: one["header"]["at_us"] if "header" in one else 0  # noqa: E731
@@ -244,7 +241,7 @@ def show(known, moments, starts, live):
         stood = not fact.changes and fact.agrees is not None
         missed += bool(fact.never) or stood and not fact.agrees
         out.append(f"| {name} | `{fact.path}` | {fact.changes if fact.known else 'not in the record'} | {('stood, and the same' if fact.agrees else '**stood, and another**') if stood else len(late)} | {f'{ms(late[len(late) // 2])} · {ms(late[-1])}' if late and live else '–'} "
-                   f"| {f'**{len(fact.never)}**, {ms(max(fact.never))}' if fact.never else 0} | {ms(fact.stale) if fact.stale else 0} |")
+                   f"| {f'**{len(fact.never)}**, {ms(max(fact.never))}{f', a yes in {fact.yes}' if isinstance(fact.now, bool) else ''}' if fact.never else 0} | {ms(fact.stale) if fact.stale else 0} |")
     still = sum(not fact.changes and fact.agrees is None for fact in known if fact.path != "-")
     out += ["", f"**{lacks} facts aren't in the world, {missed} were passed over at least once or said otherwise, {still} had nothing in this record to go by, of {len(known)}**"]
     for n, (missing, twice, back, forgot) in enumerate(starts, 1):
@@ -379,6 +376,10 @@ def test(program=None):
     stands = [Fact("body/lease", "state", place, 0) for place in ("lease", "air.co2_ppm")]
     follow([rows[2], message(WORLD, SAID_BY, 20 * ms, talk(None, lease="held"))], stands)
     assert [fact.agrees for fact in stands] == [True, False] and "1 were passed over at least once or said otherwise, 0 had" in show(stands, 1, [], True)
+    # Of a yes or no it says which was passed over.
+    yes = Fact("voice/now", "answers", "signals.talk.line", 0)
+    follow([message("voice/now", "speak", n, {"answers": n == 2}) for n in (1, 2, 3)] + [message(WORLD, SAID_BY, 4, talk(False))], [yes])
+    assert (yes.changes, len(yes.never), yes.yes) == (2, 1, 1) and "**1**, 0, a yes in 1" in show([yes], 1, [], True)
     # A file for each topic is one record.
     with tempfile.TemporaryDirectory(prefix="same-as-the-source-") as folder:
         paths = [pathlib.Path(folder) / name for name in ("voice", "others")]
@@ -436,8 +437,6 @@ def main():
     if not args.program:
         return print(show(known, *follow(lines(args.record, window, topics.__contains__), known), True))
     with tempfile.TemporaryDirectory(prefix="same-as-the-source-") as folder:
-        # What the list says isn't in a replay.
-        known = [fact for fact in known if not fact.path.startswith("happened")]
         rows = asked_anew(lines(args.record, window, lambda topic: topic == WORLD or not topic.startswith(LARGE)), known, args.program, folder)
         print(show(known, *follow(rows, known), False))
 
