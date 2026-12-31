@@ -98,9 +98,43 @@ pub struct Deeds {
     music: bool,
     /// Music has played in this stay, by now.
     had_music: bool,
+    /// When they were last seen to do each of [`DONE`], as the world says now, and up to when each was given away by [`Self::passes`].
+    stands_us: [Option<u64>; DONE.len()],
+    given_us: [Option<u64>; DONE.len()],
 }
 
+/// What the world tells of somebody at the desk by its newest time alone.
+const DONE: [&str; 5] = ["yawned", "stretched", "celebrated", "drank", "ate"];
+
 impl Deeds {
+    /// What the world has just ceased to tell, each with when it was: the yawn before this one, and the last of each as they get up. While each began a thought of
+    /// its own none of it was missed; gathered, of two yawns a thought was told of one.
+    pub fn passes(&mut self, now: &Now) -> Vec<(u64, &'static str)> {
+        let seen = now.desk.and_then(|desk| desk.last_seen).unwrap_or_default();
+        let more = now.desk.and_then(|desk| desk.seen_more).unwrap_or_default();
+        let is = [
+            more.yawned_us,
+            more.stretched_us,
+            more.celebrated_us,
+            seen.drank_us,
+            seen.ate_us,
+        ];
+        let mut passed = Vec::new();
+        for (n, is) in is.into_iter().enumerate() {
+            let was = std::mem::replace(&mut self.stands_us[n], is);
+            // A fact that is gone for a moment and there again is of the same time: it is given away once.
+            if was != is
+                && was > self.given_us[n]
+                && let Some(at_us) = was
+            {
+                self.given_us[n] = was;
+                passed.push((at_us, DONE[n]));
+            }
+        }
+        passed.sort_unstable();
+        passed
+    }
+
     /// What anybody was seen to do since `before`, in one word, or none. Of a meal and of music the first of a stay alone (the PM there): the next sip is told with the next thought.
     /// It is told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
     /// 30 December; the product owner: "less, but don't lose anything"). A hand that let go has a word of its own (`touch`).

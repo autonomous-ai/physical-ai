@@ -7084,6 +7084,14 @@ impl Stream {
         let nobody = (self.alone || view.nobody_here) && !busy;
         let before = self.deeds;
         let deed = self.deeds.came(&view.now, &view.world);
+        // What no whole thought was told of yet as a fact is told as something that happened, at its own minute, and begins none.
+        let told_us = self.conversation.until_us().max(Some(view.forgot_us()));
+        let passed = self.deeds.passes(&view.now).into_iter();
+        (self.events).extend(
+            passed
+                .filter(|(at_us, _)| Some(*at_us) > told_us)
+                .map(|(at_us, what)| (at_us, format!("somebody at the desk {what}"))),
+        );
         self.deed_waits = (self.deed_waits).or_else(|| self.deeds.done_since(&before));
         // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
         let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");
