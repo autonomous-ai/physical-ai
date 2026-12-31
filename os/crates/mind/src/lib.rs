@@ -1516,6 +1516,8 @@ const NOT_TOLD: [&str; 41] = [
     "/signals",
     // The numbers by which a program knows that a part has changed.
     "/parts",
+    // Which of its fields only stand in, by their names (contract 0.607).
+    "/unknown",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
     "/news",
