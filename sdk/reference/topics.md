@@ -7245,7 +7245,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`: its last ask of the model failed and none has been answered since) and `since_us` (0.119). `attends` (`ThoughtAttends`, 0.143) is what the lamp attends to when nothing asks for its head: `to` (`person`, `thing` or `nothing`), `step` (the `thought/step` that named it), `since_us` (when that step began), `said_at_us` (when the newest step that said it again began, absent until one has), `seen_at_us` (when the newest picture it was shown was taken, absent when shown none) and `at` (where a thing is in that picture, 0.134). Kept until a step names another; absent before one does, and while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `signals.mind`. `aware`, `saw`, `felt` and `withheld` are what it noticed (contract 0.162), and `chose` (`MindReason`, 0.436) is why its newest steps that asked for an act did, by the step's id. **Carries words**, so it stays on the lamp; which thing it attends to is on `thought/step` `near` (`{at_us, somebody}`, 0.580): whether somebody is at the lamp's own desk by the newest look that could tell, if only an arm, and when that picture was taken; absent before anybody was seen there, asleep and while the eyes are shut.
+What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`: its last ask of the model failed and none has been answered since) and `since_us` (0.119). `attends` (`ThoughtAttends`, 0.143) is what the lamp attends to when nothing asks for its head: `to` (`person`, `thing` or `nothing`), `step` (the `thought/step` that named it), `since_us` (when that step began), `said_at_us` (when the newest step that said it again began, absent until one has), `seen_at_us` (when the newest picture it was shown was taken, absent when shown none) and `at` (where a thing is in that picture, 0.134). Kept until a step names another; absent before one does, and while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `signals.mind`. `aware`, `saw`, `felt` and `withheld` are what it noticed (contract 0.162), and `chose` (`MindReason`, 0.436) is why its newest steps that asked for an act did, by the step's id. **Carries words**, so it stays on the lamp; which thing it attends to is on `thought/step` `near` (`{at_us, asked_us, somebody}`, 0.580): whether somebody is at the lamp's own desk by the newest look that could tell, if only an arm, when that picture was taken, and when the last one that the model was asked of; absent before anybody was seen there, asleep and while the eyes are shut.
 
 Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 
@@ -7311,6 +7311,7 @@ Example values (made up from the type, not from a lamp):
   },
   "near": {
     "at_us": 1,
+    "asked_us": 1,
     "somebody": true
   }
 }
@@ -8656,6 +8657,7 @@ Whether somebody is at the lamp's own desk by what a look saw there, if only an 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `at_us` | integer | µs | When the picture was taken that shows it so, on the host's monotonic clock. |
+| `asked_us` | integer | µs | When the last one was that the model said it of: since then the place has shown nothing else, and it was asked of none. |
 | `somebody` | boolean | — | — |
 
 <a id="type-openline"></a>

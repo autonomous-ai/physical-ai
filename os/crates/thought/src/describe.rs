@@ -443,6 +443,8 @@ struct Place {
     /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
     sight: Option<Sight>,
     near: Near,
+    /// When the picture was taken by which the model said so last.
+    near_us: u64,
     /// Whether anything moved as its picture was taken: then a hand may have been before what lies there.
     moving: bool,
     /// The one written down before in which nothing moved, and who was in it, if something did in this one. Not just any such picture: what the model hasn't
@@ -881,6 +883,7 @@ impl Describer {
             if place.near == Near::Somebody {
                 self.near = Some(pai_msgs::NearBy {
                     at_us: frame.at_us,
+                    asked_us: place.near_us,
                     somebody: true,
                 });
             }
@@ -1002,9 +1005,9 @@ impl Describer {
             None => answer,
         };
         let pose = self.running.as_ref()?.frame.pose;
-        let was_near = (self.places.iter().rev())
+        let (was_near, was_near_us) = (self.places.iter().rev())
             .find(|place| same_place(place.frame.pose, pose))
-            .map_or(Near::Unknown, |place| place.near);
+            .map_or((Near::Unknown, 0), |place| (place.near, place.near_us));
         // Whether the other picture has somebody at its own desk, and when that was taken.
         let mut again_near = None;
         let (answer, twice) = match (self.running.as_mut()?.coming.take(), answer) {
@@ -1048,12 +1051,14 @@ impl Describer {
         let near = (first.into_iter().chain(again_near))
             .fold(was_near, |near, (_, says)| near.then(says, sure));
         let newest = again_near.or(first);
+        let near_us = newest.map_or(was_near_us, |(at_us, _)| at_us);
         let had = matches!(was_near, Near::Maybe { .. } | Near::Somebody);
         if let Some((at_us, _)) = newest {
             match near {
                 Near::Somebody => {
                     self.near = Some(pai_msgs::NearBy {
                         at_us,
+                        asked_us: at_us,
                         somebody: true,
                     });
                 }
@@ -1061,6 +1066,7 @@ impl Describer {
                 Near::Nobody if had => {
                     self.near = Some(pai_msgs::NearBy {
                         at_us,
+                        asked_us: at_us,
                         somebody: false,
                     });
                 }
@@ -1091,6 +1097,7 @@ impl Describer {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
                     place.near = near;
+                    place.near_us = near_us;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1168,6 +1175,7 @@ impl Describer {
                     to_nobody,
                     sight,
                     near,
+                    near_us,
                 });
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
@@ -2170,7 +2178,15 @@ mod tests {
                 ended(&mut describer).await;
             }
             describer.taken();
-            let near = describer.near().map(|near| (near.at_us / S, near.somebody));
+            let now = describer.near();
+            // The model said so of an older one.
+            assert!(
+                now.is_none_or(
+                    |near| near.asked_us <= near.at_us && [12, 40].contains(&(near.asked_us / S))
+                ),
+                "{now:?}"
+            );
+            let near = now.map(|near| (near.at_us / S, near.somebody));
             if told.last() != Some(&near) {
                 told.push(near);
             }
