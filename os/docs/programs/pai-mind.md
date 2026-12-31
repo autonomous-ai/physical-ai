@@ -57,15 +57,11 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
-| `memory/people/<person>` | – | `pai-memory` |
-| `memory/today` | kept | `pai-memory` |
-| `memory/week` | kept | `pai-memory` |
 | `name/heard` | – | `pai-name` |
 | `relay/near` | kept | `pai-cloud` |
 | `robot/online` | – | `pai-health` |
 | `robot/pause` | – | `pai-keeper` |
 | `schedule/due` | – | `pai-schedule` |
-| `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `speaker/played` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |

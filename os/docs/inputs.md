@@ -176,9 +176,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 
 | What it is | Program | Topics |
 |---|---|---|
-| what the lamp can do: the list stays with whoever keeps it | `pai-mind` | `act/library` `apps/called` `apps/help` `apps/took` `apps/tools` `apps/triggers` `control/skills_waiting` `skills/changed` `skills/events` |
+| what the lamp can do: the list stays with whoever keeps it | `pai-mind` | `act/library` `apps/called` `apps/help` `apps/took` `apps/tools` `apps/triggers` `control/skills_waiting` `skills/events` |
 |  | `pai-thought` | `act/library` |
-| what the lamp remembers: the pages stay with `pai-memory` | `pai-mind` | `memory/ahead` `memory/people/<person>` `memory/today` `memory/week` |
+| what the lamp remembers: the pages stay with `pai-memory` | `pai-mind` | `memory/ahead` |
 |  | `pai-thought` | `memory/people/<person>` |
 | what the lamp can do, for `can`: its owner has still to say | `pai-mind` | `output/caps` `tasks/engines` |
 | a permission: where something secret is sent to comes from `pai-cloud` itself (the PM) | `pai-mind` | `relay/near` |

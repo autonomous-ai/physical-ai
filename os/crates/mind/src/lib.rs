@@ -51,7 +51,7 @@ pub mod outcomes;
 pub mod owed;
 pub mod own;
 pub mod pages;
-pub mod pages_beside;
+pub mod parts_had;
 pub mod photo;
 mod record;
 pub mod remembered;

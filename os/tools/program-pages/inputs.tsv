@@ -161,9 +161,6 @@ pai-mind	memory/ahead	beside	what the lamp remembers: the pages stay with `pai-m
 pai-mind	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-mind	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-mind	memory/pages	open	memory's own mark of the newest forget: the world has it as `happened.forgot_mark`, and the pages themselves come as parts with a later train
-pai-mind	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
-pai-mind	memory/today	beside	what the lamp remembers: the pages stay with `pai-memory`
-pai-mind	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
 pai-mind	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
 pai-mind	output/caps	beside	what the lamp can do, for `can`: its owner has still to say
 pai-mind	relay/near	beside	a permission: where something secret is sent to comes from `pai-cloud` itself (the PM)
@@ -175,7 +172,6 @@ pai-mind	setup/character	open	who the lamp is, out of `me`
 pai-mind	setup/language	open	who the lamp is, out of `me`
 pai-mind	setup/place	open	who the lamp is, out of `me`
 pai-mind	setup/voice	open	who the lamp is, out of `me`
-pai-mind	skills/changed	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	skills/events	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	speaker/played	kept	which of its own words sounded in just this stretch of sound: worked out by the samples played (Builder 3)
 pai-mind	speaker/volume	open	a fact: to be taken from `world/state`
