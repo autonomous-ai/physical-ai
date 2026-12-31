@@ -2816,7 +2816,13 @@ mod tests {
             assert!(at("\nseen: ") < at("\nnext: ") && at("\nnext: ") < at("\nhurt: "));
             assert!(page.contains("badly, a little or not at all"));
         }
-        assert!(AGAIN.contains("still say near, next and hurt"));
+        assert!(AGAIN.contains("still say next and hurt"));
+        // Asked in the same answer it cost ten dangers of nineteen (the PM on #13331, 31 December).
+        assert!(
+            [PROMPT, AGAIN]
+                .iter()
+                .all(|page| !page.contains("\nnear: "))
+        );
         let said = read(
             "seen: A sofa on fire.\nnext: The flames spread to the cushions.\nhurt: Badly, whoever is nearby, by the smoke",
         );
