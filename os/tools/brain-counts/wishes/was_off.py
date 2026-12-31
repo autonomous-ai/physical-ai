@@ -140,7 +140,7 @@ def ask(body, model):
     body = copy.deepcopy(body) | {"model": model, "stream": False}
     body.pop("stream_options", None)
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
-    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=60) as answer:
+    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=100) as answer:
         said = json.load(answer)["choices"][0]["message"]
     calls = "".join(f"\n[{one['function']['name']} {one['function']['arguments']}]" for one in said.get("tool_calls") or [])
     return (said.get("content") or "") + calls
