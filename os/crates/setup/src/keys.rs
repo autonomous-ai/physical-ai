@@ -926,7 +926,7 @@ fn goes_to(service: Service, host: &str) -> String {
         | Service::OpenRouter
         | Service::Gemini
         | Service::Anthropic => format!(
-            "the lamp's answers now come from {host} with your key: it gets your words, what the lamp remembers that's sent with them, what the lamp has noticed around it, told in words, such as who is there, and what it sees when asked to look. When it doesn't answer, the lamp's own model does. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it"
+            "the lamp's answers now come from {host} with your key: it gets what is said to the lamp, what else it has heard said in the room lately, what the lamp remembers that's sent with it, what the lamp has noticed around it, told in words, such as who is there, and what it sees when asked to look. When it doesn't answer, the lamp's own model does. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it"
         ),
         Service::Deepgram => {
             "your speech now goes to Deepgram under your account and its retention terms".into()
