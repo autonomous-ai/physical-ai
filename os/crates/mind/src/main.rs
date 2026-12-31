@@ -406,6 +406,19 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("tasks/progress thread: {error}"))?;
     }
+    // For one release: what the talk is about to take from the world, held against where it takes it now. It decides nothing.
+    {
+        let bus = bus.clone();
+        std::thread::Builder::new()
+            .name("mind-beside".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::from_world::beside(&bus, &stop) {
+                    eprintln!("pai-mind: the world isn't held against its sources: {error}");
+                }
+            })
+            .map_err(|error| format!("world/state thread: {error}"))?;
+    }
     {
         let bus = bus.clone();
         let senses: Arc<dyn pai_mind::Senses> =

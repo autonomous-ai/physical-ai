@@ -39,7 +39,7 @@ The `tasks/` service list includes operations available only with app support or
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/tasks` | – | `pai-act`, `pai-mind`, `pai-thought` |
+| `act/holds/tasks` | – | `pai-act`, `pai-mind`, `pai-thought`, `pai-world` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `agent/step` | – | `pai-bridge`, `pai-control` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
@@ -99,7 +99,7 @@ The `tasks/` service list includes operations available only with app support or
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - From `os/` run `cargo test --locked -p pai-tasks --lib bus_tasks::`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `news-on-the-phone`, `skill-light-out`, `story-talked-into`, `task-long`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-skill-twice`
+- **Scenes that check a topic it writes:** `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `news-on-the-phone`, `skill-light-out`, `story-talked-into`, `task-long`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-skill-twice`, `warning-talked-into`
 
 <!-- /facts -->
 

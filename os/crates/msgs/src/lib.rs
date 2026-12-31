@@ -113,12 +113,16 @@ mod brain_v3;
 pub use brain_v3::*;
 mod brain_happened;
 mod brain_lamps;
+mod brain_now;
 mod brain_signals;
 mod brain_world;
 pub use brain_happened::*;
+mod happened_source;
 pub use brain_lamps::*;
+pub use brain_now::*;
 pub use brain_signals::*;
 pub use brain_world::*;
+pub use happened_source::*;
 mod faced;
 pub use faced::*;
 mod brain_asks;
@@ -131,6 +135,8 @@ mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
 pub use robot_tools::*;
+mod room;
+pub use room::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
@@ -197,6 +203,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupPlace::TOPIC,
     SetupCharacter::TOPIC,
     MindState::TOPIC,
+    LookFound::TOPIC,
+    LookAt::TOPIC,
     TalkState::TOPIC,
     SkillsWaiting::TOPIC,
 ];
@@ -231,6 +239,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
+    (WorldView::TOPIC, WorldView::TASKS_FROM),
     (WorldView::TOPIC, WorldView::SIGN_IN),
     (WorldView::TOPIC, WorldView::UNWELL),
     (WorldView::TOPIC, WorldView::SIGN),
@@ -4210,6 +4219,8 @@ mod tests {
                 super::SetupPlace::TOPIC,
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
+                super::LookFound::TOPIC,
+                super::LookAt::TOPIC,
                 super::TalkState::TOPIC,
                 super::SkillsWaiting::TOPIC,
             ]
@@ -4272,6 +4283,7 @@ mod tests {
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
+                ("world/state", "self.tasks_from"),
                 ("world/state", "self.sign_in"),
                 ("world/state", "self.unwell"),
                 ("world/state", "self.sign"),

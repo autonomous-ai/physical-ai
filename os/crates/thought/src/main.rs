@@ -9,11 +9,12 @@ use pai_mind::{door, route};
 use pai_msgs::JointState;
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
-    MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter,
-    SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind,
-    WorldState,
+    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, LookAt,
+    LookFound, MemoryPages, MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine,
+    SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent,
+    WorldEventKind, WorldState,
 };
+use pai_thought::beside::Told as FromList;
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::face::Faces;
 use pai_thought::moment::{self, Moments};
@@ -525,6 +526,8 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        // As a bare code it read as a voice that had failed, and was said again. Why it was held stays with who held it.
+        quiet::HELD => Some("not said: it had to wait just now"),
         quiet::NOBODY => Some("not said: nobody is here it is for"),
         "their_turn" => {
             Some("not said: you had asked them something, and it was still theirs to answer")
@@ -941,6 +944,12 @@ fn view(bus: &Bus, known: &mut Known) -> View {
     view
 }
 
+/// What the thinking before this one had been told of the world's list, by the last that it said.
+fn told_before(bus: &Bus) -> Option<u64> {
+    let last = bus.latest(pai_msgs::MindState::TOPIC).ok().flatten()?;
+    last.parse::<pai_msgs::MindState>().ok()?.told
+}
+
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
 /// milliseconds, so ids don't repeat across restarts even before the clock is set.
 fn run_mark(boot: &str, wall_ms: u64) -> String {
@@ -1224,7 +1233,17 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", pai_msgs::MindState::TOPIC))?;
+    // What its looks find, for the world's list (contract 0.584).
+    let mut finds = bus
+        .publisher_declared(LookFound::TOPIC, &LookFound::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", LookFound::TOPIC))?;
+    // Where each of them looked, for the room (contract 0.601).
+    let mut looks_at = bus
+        .publisher_declared(LookAt::TOPIC, &LookAt::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", LookAt::TOPIC))?;
     if args.clock.is_some() {
+        finds.stamp_monotonic_clock();
+        looks_at.stamp_monotonic_clock();
         out.stamp_monotonic_clock();
         back.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
@@ -1263,7 +1282,8 @@ fn run(args: Args) -> Result<(), String> {
             .marked(&run)
             .showing(args.pictures)
             .fetching_larger()
-            .only_for_what_it_waits_for();
+            .only_for_what_it_waits_for()
+            .goes_on_from(told_before(&bus));
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -1315,6 +1335,7 @@ fn run(args: Args) -> Result<(), String> {
         // The skills a step asked for that reached nobody: told as any other ask that never began.
         let mut not_sent: Vec<stream::Did> = Vec::new();
         let mut skill_ends = SkillEnds::default();
+        let mut beside = pai_thought::beside::Beside::default();
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
             well.turn();
@@ -1347,6 +1368,11 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard starts no step itself (#12464 c7972389981): whether it is worth a thought hangs on whom it was for (`Stream::a_line_counts`). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
             let heard = take(&mut lines);
+            for line in heard.iter().filter_map(|line| line.parse::<HearingLine>().ok()) {
+                if line.check().is_ok() && line.r#final {
+                    beside.says(&FromList::Line(line), false, now);
+                }
+            }
             let world = (!heard.is_empty())
                 .then(|| fresh_latest(&asks, WorldState::TOPIC))
                 .flatten();
@@ -1387,6 +1413,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(verdict) = message.parse::<CallVerdict>()
                     && verdict.check().is_ok()
                 {
+                    if verdict.settled || verdict.called.open {
+                        beside.says(&FromList::Judged(verdict.clone()), false, now);
+                    }
                     fresh.judged(verdict);
                 }
             }
@@ -1396,6 +1425,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(decision) = message.parse::<MindDecision>()
                     && decision.check().is_ok()
                 {
+                    for told in FromList::became(&decision) {
+                        beside.says(&told, false, now);
+                    }
                     if let Some(again) = remarks.decided(&decision) {
                         eprintln!("pai-thought: {again}");
                     }
@@ -1439,6 +1471,7 @@ fn run(args: Args) -> Result<(), String> {
                     continue;
                 };
                 if let Some(outcome) = act.end() {
+                    beside.says(&FromList::Ended(outcome.clone()), false, now);
                     let heard = outcome.heard_when_cut();
                     fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
                     outcome_told(&outcome, &run, now, &mut fresh);
@@ -1451,10 +1484,12 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
                 fresh.found.push(found);
             }
+            let read_at = now;
             for message in take(&mut sign_ins) {
                 if let Ok(now) = message.parse::<TaskSignIn>()
                     && now.check().is_ok()
                 {
+                    beside.says(&FromList::SignIn(now.clone()), false, read_at);
                     let told = sign_in_told(&sign_in, &now);
                     fresh.stirred |= told.is_some();
                     fresh.own.extend(told);
@@ -1466,6 +1501,7 @@ fn run(args: Args) -> Result<(), String> {
                     && !line.text.trim().is_empty()
                     && !(line.answers.as_ref()).is_some_and(|of| lines_heard.forgotten.contains(of))
                 {
+                    beside.says(&FromList::Said(line.clone()), false, now);
                     let mut line = line;
                     if is_secret(&line, &secrets) {
                         line.text = pai_mind::sign_in::UNTOLD.to_owned();
@@ -1558,6 +1594,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
                 lines_heard.forget();
+                beside.forget();
                 while !take(&mut said).is_empty() {}
                 // The old pages go at once, and the new ones are read beside the loop. Memory is still
                 // busy forgetting: asked here, it held this loop up to 1.6 s, and whatever somebody
@@ -1793,7 +1830,8 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         if let Some((ask, pictures, turned)) = describer.newly_asked() {
                             looks += 1;
-                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
+                            let differed = describer.differed();
+                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &differed, &view, now));
                         }
                     }
                     // Its answer is kept nowhere but in the day's record, so it needs no day of its own.
@@ -1818,15 +1856,38 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(new) = faces.taken() {
                 fresh.noticed(&new);
             }
-            if let Some(lies) = describer.lies() {
-                eprintln!("pai-thought: {lies}");
+            fresh.look_answered |= faces.model_answered();
+            for told in beside.takes(&view.world) {
+                beside.says(&told, true, now);
+            }
+            for differs in beside.differs(now) {
+                eprintln!("pai-thought: {differs}");
+            }
+            // What a thinking before this one found and told no thought of. Its own finds are taken as they are made.
+            for told in stream.takes_from_the_list(&view.world) {
+                if let Some(new) = pai_thought::describe::New::listed(&told) {
+                    fresh.saw(&new);
+                }
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
-                let kept = match describer.taken() {
+                let ended = describer.taken();
+                if let Some(look) = describer.looked_at()
+                    && let Err(error) = looks_at.publish_json(now, &look)
+                {
+                    eprintln!("pai-thought: {} not said: {error}", LookAt::TOPIC);
+                }
+                let kept = match ended {
                     Some(Ended::Written { at_ms, text, new }) => {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
                         if let Some(new) = new {
+                            // Taken at once, as today: whatever becomes of the way round, the world's or this one's, no thought misses it.
                             fresh.saw(&new);
+                            if let Some(found) = new.found() {
+                                stream.has_found(new.at_us);
+                                if let Err(error) = finds.publish_json(now, &found) {
+                                    eprintln!("pai-thought: {} not said: {error}", LookFound::TOPIC);
+                                }
+                            }
                         }
                         if let Some((at_us, pose)) = describer.met_a_place() {
                             fresh.met(at_us, pose, &describer.saw_there(at_us, &text));
@@ -1840,9 +1901,13 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                if let Some(at_us) = describer.sits_down() {
+                    fresh.sits_down(at_us);
+                }
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
+                fresh.look_answered |= describer.model_answered();
             }
             while let Ok((id, came)) = came.try_recv() {
                 let id: String = id;
@@ -1935,8 +2000,12 @@ fn run(args: Args) -> Result<(), String> {
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
+                    let noticed = pai_thought::back::Noticed {
+                        near: describer.near(),
+                        ..stream.noticed()
+                    };
                     if let Some(state) =
-                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        told_back.say(thinking.why(known), stream.attends(), noticed, now)
                         && let Err(error) = back.publish_json(now, &state)
                     {
                         eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
@@ -2902,6 +2971,12 @@ mod tests {
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
+        // Held back while somebody is in need: told in words, and not why.
+        let mut held = Fresh::default();
+        let talk = ended("run-5-7", "voice", "talk", "dropped", Some("held"));
+        outcome_told(&talk, "run", 9, &mut held);
+        let told = held.did.pop().unwrap().went;
+        assert_eq!(told, "not said: it had to wait just now");
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
         for (ask, how, why, told) in [
             (

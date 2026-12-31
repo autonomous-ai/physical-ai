@@ -46,6 +46,8 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::PutRight
         | Kind::Turned
         | Kind::Anew
+        // Still told by the look itself (`Fresh::saw`).
+        | Kind::Found
         | Kind::TaskBegan
         | Kind::FaceCame
         | Kind::FaceGone

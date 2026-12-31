@@ -22,7 +22,7 @@
 //! never saw: it is said, and not compared.
 use crate::read::{self, Clock, Counts, Input};
 use crate::{PUBLISHER, World};
-use pai_bus::{Header, Message};
+use pai_bus::{Header, Message, Notice};
 use pai_msgs::WorldState;
 use serde_json::Value;
 use std::io::{self, BufRead};
@@ -136,8 +136,17 @@ fn comparable(mut state: Value) -> Value {
             lamp.remove("ready_us");
         }
         if let Some(Value::Object(signals)) = fields.get_mut("signals") {
+            // Who was silent before the recording's first line, and since when, no line of it says.
+            if let Some(Value::Object(now)) = signals.get_mut("now") {
+                now.remove("silent");
+            }
+            if signals.get("now") == Some(&serde_json::json!({})) {
+                signals.remove("now");
+            }
             // By a change that has held a moment, as `news`.
             signals.remove("stirred_us");
+            // Numbered on from the clock, by when pai-world began.
+            signals.remove("steps");
             for gone in signals
                 .get_mut("gone")
                 .and_then(Value::as_array_mut)
@@ -229,9 +238,17 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
                 notices.recv_us = recv_us;
             }
             if let Some(input) = line["topic"].as_str().and_then(input_of) {
-                match notice {
-                    "source_gone" => notices.said.push((input, true)),
-                    "source_back" => notices.said.push((input, false)),
+                let said = match notice {
+                    "source_gone" => Notice::SourceGone,
+                    "source_back" => Notice::SourceBack,
+                    "late" => Notice::Late,
+                    "on_time" => Notice::OnTime,
+                    _ => continue,
+                };
+                (world.now_said).the_bus_says(input.topic_and_type().0, &[said]);
+                match said {
+                    Notice::SourceGone => notices.said.push((input, true)),
+                    Notice::SourceBack => notices.said.push((input, false)),
                     _ => {}
                 }
             }
