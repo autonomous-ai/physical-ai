@@ -1165,7 +1165,7 @@ pub trait Senses: Send + Sync + 'static {
     fn asked_beside(&self, _line: &str) -> bool {
         false
     }
-    /// `verdict` is the judge's, handed on inside this program before it is said: passed over by default.
+    /// `verdict` is the judge's, handed on inside this program as it is said: passed over by default.
     fn judges(&self, _verdict: &pai_msgs::CallVerdict) {}
     /// The last pause or stop the judge told of ([`Senses::judges`]): none by default.
     fn judged(&self) -> Option<held::Judged> {
