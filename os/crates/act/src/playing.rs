@@ -695,6 +695,8 @@ mod tests {
         moves: Arc<Mutex<Vec<Value>>>,
         ended: Vec<RobotOutcome>,
         lit: Vec<Value>,
+        /// Its `pai-world` is there.
+        world: bool,
     }
 
     impl Lamp {
@@ -779,6 +781,7 @@ mod tests {
                 moves,
                 ended: Vec::new(),
                 lit: Vec::new(),
+                world: true,
             }
         }
 
@@ -790,7 +793,7 @@ mod tests {
             let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
             self.act.may_say_at = Some((now, all));
             self.act.hold_at = Some((now, Vec::new()));
-            self.act.world_at = Some((now, Vec::new()));
+            self.act.world_at = self.world.then(|| (now, Vec::new()));
             self.act.world_seen = Some(json!({}));
             self.act.poll(now);
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
@@ -1845,6 +1848,60 @@ mod tests {
         lamp.moved(0);
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
         assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+    }
+
+    /// "Dance for me", "[sway] Here I go!": with `pai-world` gone nobody knows whether somebody is in need, and
+    /// the dance goes all the same, its light too, as its answer does. Its next move waits for the body's look to
+    /// whoever calls meanwhile. A dance of the lamp's own doesn't begin.
+    #[test]
+    fn a_dance_marked_in_an_answer_needs_no_world() {
+        let dances = r#"
+            echo '{"id": "light", "action": {"kind": "light", "what": "red"}, "with": "one"}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
+            read end; while :; do case "$end" in *one*did*) break;; esac; read end; done
+            echo '{"id": "two", "action": {"kind": "body", "what": "look_down"}}'
+            read end; while :; do case "$end" in *two*did*) break;; esac; read end; done
+            echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("nw", dances);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.world = false;
+        let now = pai_ipc::monotonic_us();
+        let own = json!({"id": "o1", "at_us": now, "cause": "o1", "from": "thought",
+            "action": {"kind": "act", "what": "sway"}});
+        lamp.requests.publish_json(now, &own).unwrap();
+        lamp.until("its end", |lamp| !lamp.end_of("o1").is_empty());
+        assert_eq!(lamp.end_of("o1"), [(Went::Dropped, Some("held".into()))]);
+
+        let marked = json!({"id": "a1", "at_us": now, "cause": "l1", "from": "talk",
+            "action": {"kind": "act", "what": "sway"}, "when": {"of": "l1", "mark": "m1"}});
+        lamp.requests.publish_json(now, &marked).unwrap();
+        lamp.turn();
+        let now = pai_ipc::monotonic_us();
+        lamp.act.phrases.begins("l1", "m1", now);
+        lamp.until("its first move", |lamp| lamp.moves() == 1);
+        // Somebody calls, and the body looks to them as the first move ends.
+        let looks = |lamp: &mut Lamp, looks| {
+            let now = pai_ipc::monotonic_us();
+            lamp.act.reflex_at = Some((now, looks));
+            lamp.turn_at(now);
+        };
+        looks(&mut lamp, true);
+        lamp.moved(0);
+        let from = Instant::now();
+        while (lamp.act.playing.as_ref()).is_some_and(|playing| playing.waits.is_empty()) {
+            assert!(from.elapsed() < Duration::from_secs(15), "never waits");
+            looks(&mut lamp, true);
+        }
+        assert_eq!((lamp.end_of("a1"), lamp.moves()), (Vec::new(), 1));
+        looks(&mut lamp, false);
+        lamp.until("its second move", |lamp| lamp.moves() == 2);
+        lamp.moved(1);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+        let red = |light: &&Value| light["light"]["colour"] == "red";
+        assert!(lamp.lit.iter().any(|light| red(&light)), "{:?}", lamp.lit);
+        let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+        assert_eq!(end.undone, []);
     }
 
     /// A move marked in the lamp's words waits behind an app's that plays, and goes if that ends within the
