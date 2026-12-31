@@ -4970,7 +4970,7 @@ def sits_down_test():
         r = Recording().world(4.0)
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload, source=source)
-        look = "Two pictures of the same place. The older one, the one you last wrote down, was taken 1 min ago, the one you see now 1 s ago."
+        look = "Two pictures of the same place, the older one first. The one you last wrote down was taken 1 min ago, the one you see now 0 s ago."
         fact = '2 s ago, you looked where you had looked 1 min before, and this is different there now: "somebody has come: an arm is seen"'
         r.files = {"thought.jsonl": stream_asked([ask(at, look) for at in looks] + [ask(at, fact) for at in told] + [ask_of_skills(90, fact)])}
         return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")

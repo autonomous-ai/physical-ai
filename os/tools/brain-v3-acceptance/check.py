@@ -6598,7 +6598,7 @@ def scene_danger_told(messages, report, args, requests):
 
 
 # How the look is asked once the picture has changed (`once-thing`), what the thinking is told of who came, and how soon a hello has to begin behind the first of these looks.
-LOOKED_AGAIN, SOMEBODY_CAME, GREETED_WITHIN_S = ("the one you last wrote down", "was taken 1 min ago"), "somebody has come", 15
+LOOKED_AGAIN, SOMEBODY_CAME, GREETED_WITHIN_S = ("Two pictures of the same place", "was taken 1 min ago"), "somebody has come", 15
 
 
 def someone_unseen(messages, args):

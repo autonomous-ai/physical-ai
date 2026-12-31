@@ -2,8 +2,14 @@
   "model": "lamp-talk",
   "turns": [
     {
-      "first": "Is there somebody here it is for?",
-      "when": "an arm at the keyboard",
+      "first": "You are given what was said last in a room, with how long ago and to whom. Is that talk st",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "first": "Would it be strange not to say this to the one who came, now?",
       "again": true,
       "first_ms": 300,
       "every_ms": 5,
