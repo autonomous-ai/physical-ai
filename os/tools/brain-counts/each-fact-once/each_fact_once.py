@@ -63,15 +63,15 @@ WORLD = {
         "talk": {"line": LINE + "3", "since_us": Ago(4), "said": "Some made-up words."},
     },
     "happened": {"n": 20, "forgot_us": Fixed(20_000), "entries": [
-        {"n": 11, "kind": "heard", "at_us": Ago(100), "since_us": Ago(102), "ref": LINE + "3", "face": FACE, "heard": {"words": "made-up words of the third line", "faced": True, "face": "face-1", "opened": "person", "called": {"open": False}}, "to_the_lamp": False},
-        {"n": 12, "kind": "said", "at_us": Ago(95), "since_us": Ago(97), "ref": "say-1", "said": {"text": "A made-up answer.", "answers": LINE + "2", "by": "lamp"}},
-        {"n": 13, "kind": "outcome", "at_us": Ago(60), "since_us": Ago(62), "ref": "act-1", "went": {"who": "body", "what": "move.nod", "outcome": "cut", "cause": LINE + "2", "why": "user_interrupted", "by": "person"}},
-        {"n": 14, "kind": "touch", "at_us": Ago(50), "since_us": Ago(52), "touched": {"source": "head", "gesture": "stroke", "patted": True}}]},
+        {"n": 11, "kind": "heard", "at_us": Fixed(100), "since_us": Fixed(102), "ref": LINE + "3", "face": FACE, "heard": {"words": "made-up words of the third line", "faced": True, "face": "face-1", "opened": "person", "called": {"open": False}}, "to_the_lamp": False},
+        {"n": 12, "kind": "said", "at_us": Fixed(95), "since_us": Fixed(97), "ref": "say-1", "said": {"text": "A made-up answer.", "answers": LINE + "2", "by": "lamp"}},
+        {"n": 13, "kind": "outcome", "at_us": Fixed(60), "since_us": Fixed(62), "ref": "act-1", "went": {"who": "body", "what": "move.nod", "outcome": "cut", "cause": LINE + "2", "why": "user_interrupted", "by": "person"}},
+        {"n": 14, "kind": "touch", "at_us": Fixed(50), "since_us": Fixed(52), "touched": {"source": "head", "gesture": "stroke", "patted": True}}]},
 }
 # Another value a named one can have, where the field takes none but its own.
 # Somebody who has left the desk, and what shuts the day's record while it is so and for a while behind it: each at the very end, as its own turn.
 LAST = [(("signals", "desk"), {"state": "away", "since_us": Ago(200), "sat_until_us": Ago(200), "left_by": "left"}),
-        (("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500)), (("happened", "forgot_us"), Ago(1))]
+        (("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500)), (("happened", "forgot_us"), Fixed(1))]
 # The kinds of line that stood in a real question and in no play (tests-9674, 8252556131 on #13331), by how they begin or what is in them.
 WANTED = ["Somebody was about to", "Notes you asked to", "You keep this until", "Your eyes: on", "On N December", "The lamp is still", "The lamp asked about", "you looked at who", "nobody could tell whom", "The most recent of", "It comes in these", "What you did of"]
 OTHER = {"stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
@@ -142,7 +142,7 @@ def turns():
         name = ".".join(map(str, path))
         for how, drop in (("changed", False), ("left out", True)):
             world = turned(WORLD, path, drop)
-            if world is not None and world != WORLD and not path[-1] == "forgot_us":
+            if world is not None and world != WORLD and path[0] != "happened":  # what has happened stays so: a list that lost an entry and has it again tells it anew
                 out += [(f"{name} {how}", world), ("nothing", WORLD)]
     for (part, name), value in LAST:
         world = copy.deepcopy(WORLD)
@@ -181,7 +181,7 @@ def record(ended=()):
                 comes({**event, "since_us": now_us, **({"face": {"n": 7}} if event.get("ref") == "face-1" else {})})
                 if n % 3 == 0:
                     line = f"{RUN}-line-{100 + n}"
-                    said = {"words": f"made-up words number {n}", "called": {"open": False}, "opened": "person"}
+                    said = {"words": f"made-up words number {n}", "faced": True, "called": {"open": False}, "opened": "person"}
                     lines.append({"t": "hearing/line", "at": wall + 20, "b": {"line": line, "final": True, "start_us": now_us - 1_500_000, **said}})
                     called, whom = ({"open": True, "why": "name"}, None) if n % 2 == 0 else ({"open": False}, WHOM[n // 6 % len(WHOM)])
                     lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": called, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True, **({"said_to": whom} if whom else {})}})
