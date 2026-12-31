@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""A face is to be asked about only while it is turned to the lamp (`moves/face-at-a-turn`). Of the questions of a real hour that this leaves out: how many answers held a smile, a laugh or a look? The measure is the PM's (8247088539 on #13331): 0, and one is too many.
+"""Whoever is seen turned away is to be asked about no more (`moves/face-not-away`). Of the questions of a real hour that this leaves out: how many answers held a smile, a laugh or a look? The measure is the PM's (8247088539 on #13331): 0, and one is too many.
 
     python3 -B faces_left_out.py --day 2026-12-31 --from 13:30 --to 14:30 FOLDER --bus FILE...     FOLDER: the thinking's day.*.jsonl; bus: world/state
     python3 -B faces_left_out.py --test
 
-Each question asked in that hour is laid beside `world/state`'s `people[]` as it stood then, by the new rule word for word: somebody near is turned `to` it, and that stands while the eyes can't tell, until all are `away`. One at a turn is always kept.
+Each question asked in that hour is laid beside `world/state`'s `people[]` as it stood then, by the new rule word for word: somebody near is there whose `turned` isn't `away`; where the eyes can't tell, it is asked. One at a turn is always kept.
+- The last table: how much of the time with somebody near the eyes say what.
 - **Lost:** an answer that says "smiles" or "laughs" where the answer before it, asked or left out, had neither. Whether it is meant for the lamp the answer says only by "at you", so all count, and those stand beside.
 - **Only later:** the next question that is kept says it as well, within a minute. That is written beside it, and it still counts as lost.
 - "Looks at you" in an answer that is left out never counted: the program wants the eyes to have seen the turn, then as now.
@@ -21,28 +22,32 @@ import them  # noqa: E402
 GLAD, STALE_MS, LATER_MS = {"smiles", "laughs"}, 5_000, 60_000
 
 
-def turned(worlds):
-    """[(when, whether the rule has somebody turned to it)], one for each `world/state`."""
-    out, so = [], False
-    for at, view in sorted(worlds, key=lambda one: one[0]):
-        people = view.get("people") or []
-        so = so or any(one.get("near") is True and one.get("turned") == "to" for one in people)
-        if all(one.get("turned") == "away" for one in people):
-            so = False
-        out.append((at, so))
+def seen(view):
+    """What the eyes say of those near: "to" where anybody is, else "not told" where they can't tell of somebody, else "away"; None with nobody near."""
+    near = [one.get("turned") for one in view.get("people") or [] if one.get("near") is True]
+    return None if not near else "to" if "to" in near else "away" if all(one == "away" for one in near) else "not told"
+
+
+def shares(worlds, since, until):
+    """{what the eyes say: seconds} between the two"""
+    out = {"to": 0.0, "not told": 0.0, "away": 0.0}
+    worlds = sorted(worlds, key=lambda one: one[0])
+    for (at, view), (then, _) in zip(worlds, worlds[1:]):
+        if since <= at < until and then - at <= STALE_MS and seen(view):
+            out[seen(view)] += (then - at) / 1_000
     return out
 
 
 def count(rows, worlds):
     """[{at, kept: True, False or None where nobody can say, has: the kinds or None}] of each question, oldest first."""
-    stood = turned(worlds)
+    stood = [(at, seen(view)) for at, view in sorted(worlds, key=lambda one: one[0])]
     times = [at for at, _ in stood]
     asked, out = {}, []
     for row in rows:
         if row.get("what") == "asked":
             n = bisect.bisect_right(times, row["at_ms"]) - 1
-            kept = True if (row.get("facts") or {}).get("new") == "turned" else stood[n][1] if n >= 0 and row["at_ms"] - times[n] <= STALE_MS else None
-            out.append({"at": row["at_ms"], "kept": kept, "has": None, "you": False})
+            kept = True if (row.get("facts") or {}).get("new") == "turned" else stood[n][1] != "away" if n >= 0 and row["at_ms"] - times[n] <= STALE_MS else None
+            out.append({"at": row["at_ms"], "kept": kept, "has": None, "you": False, "turn": (row.get("facts") or {}).get("new") == "turned"})
             asked[row["id"]] = out[-1]
         elif row.get("what") == "answered" and row["id"] in asked:
             text = (row.get("words") or {}).get("text") or ""
@@ -65,11 +70,13 @@ def lost(its):
     return out
 
 
-def show(its):
+def show(its, by=None):
     left, unknown, gone = [one for one in its if one["kept"] is False], sum(one["kept"] is None for one in its), lost(its)
-    print(f"| | |\n|---|---:|\n| asked | {len(its)} |\n| **left out by the rule** | **{len(left)}** |\n| still asked | {sum(one['kept'] is True for one in its)} |\n| nobody can say | {unknown} |\n| an answer that can't be read, or none, of those left out | {sum(one['has'] is None for one in left)} |\n| **a smile or a laugh that would be lost** | **{len(gone)}** |\n| of these \"at you\" | {sum(you for _, you, _ in gone)} |")
+    print(f"| | |\n|---|---:|\n| asked | {len(its)} |\n| **left out by the rule** | **{len(left)}** |\n| still asked | {sum(one['kept'] is True for one in its)} |\n| of these at a turn | {sum(one['turn'] for one in its)} |\n| nobody can say | {unknown} |\n| an answer that can't be read, or none, of those left out | {sum(one['has'] is None for one in left)} |\n| **a smile or a laugh that would be lost** | **{len(gone)}** |\n| of these \"at you\" | {sum(you for _, you, _ in gone)} |")
     for at, you, later in gone:
         print(f"- {datetime.datetime.fromtimestamp(at / 1_000, faces.ZONE):%H:%M:%S}{' · at you' if you else ''} · {'never' if later is None else f'{later:.0f} s later'}")
+    if by:
+        print("\n| the eyes say of those near | seconds |\n|---|---:|\n" + "\n".join(f"| {what} | {n:.0f} |" for what, n in by.items()))
     said = "no verdict: nothing asked" if not its else "0 LOST" if not gone and not unknown else f"{len(gone)} LOST" if gone else "no verdict: the world is missing"
     print(f"\n**{said}**")
     return said
@@ -85,14 +92,18 @@ def test():
         return rows, worlds
     its = count(*play([(10, "to", "turned", "looks at you"), (20, None, "another", "smiles at you"), (30, "away", "another", "smiles (left)"), (40, "away", "another", "no"), (50, None, "another", "laughs"), (60, "to", "turned", "them: smiles at you"),
                        (70, "away", "another", None), (80, "nobody", "another", "no")]))
-    assert [one["kept"] for one in its] == [True, True, False, False, False, True, False, False]
-    # The smile of the 20th second goes on in the 30th, that is none lost; the laugh of the 50th is, and is seen ten seconds later.
-    assert lost(its) == [(50_000, False, 10.0)] and show(its) == "1 LOST"
+    assert [one["kept"] for one in its] == [True, True, False, False, True, True, False, True]
+    assert lost(its) == [] and show(its) == "0 LOST"
+    # A laugh while they are seen turned away is lost, and seen ten seconds later.
+    its = count(*play([(10, None, "another", "no"), (20, "away", "another", "laughs"), (30, "to", "turned", "smiles at you")]))
+    assert lost(its) == [(20_000, False, 10.0)] and show(its) == "1 LOST"
     assert show(count(*play([(10, "to", "turned", "smiles"), (20, "away", "another", "no")]))) == "0 LOST"
     rows, worlds = play([(10, "to", "another", "no"), (20, "to", "another", "no")])
     assert show(count(rows, worlds[:1])).startswith("no verdict") and show([]).startswith("no verdict")
-    # Two there: one looks at it, the other has turned away.
-    assert turned([(1, {"people": [{"near": True, "turned": "to"}, {"near": True, "turned": "away"}]}), (2, {"people": [{"near": True, "turned": "away"}, {"near": True}]}), (3, {"people": [{"near": True, "turned": "away"}] * 2})]) == [(1, True), (2, True), (3, False)]
+    # Whoever is far back doesn't count, and one of two near is enough.
+    near = lambda *turns: {"people": [{"near": True, "turned": one} for one in turns] + [{"near": False}]}
+    assert [seen(near(*turns)) for turns in ((), ("away",), ("away", None), ("away", "to"), ("away", "away"))] == [None, "away", "not told", "to", "away"]
+    assert shares([(0, near("away")), (1_000, near("to")), (3_000, near()), (4_000, near("to")), (90_000, near("to"))], 0, 10**6) == {"to": 2.0, "not told": 0.0, "away": 1.0}
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder) / "bus.jsonl"
         name.write_text("".join(json.dumps({"t": "world/state", "at": at, "b": body}) + "\n" for at, body in worlds), encoding="utf-8")
@@ -121,7 +132,7 @@ def main():
     worlds = read(given.bus)
     if not worlds:
         sys.exit("no world/state in " + " ".join(map(os.path.basename, given.bus)))
-    show(count(faces.rows(given.folder, since, until), worlds))
+    show(count(faces.rows(given.folder, since, until), worlds), shares(worlds, since, until))
 
 
 if __name__ == "__main__":
