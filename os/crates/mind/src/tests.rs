@@ -25348,6 +25348,48 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     }
 }
 
+/// The judge hands the talk each finished line that the world is late with, or hasn't got as `pai-world` is away. Told by both, a line
+/// is there once; its better words come by either.
+#[test]
+fn a_line_beside_the_world_is_there_once() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world = crate::from_world::InTheWorld::on(&bus);
+    let mut hears = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+        .unwrap();
+    let now = crate::clock::now_us();
+    let line = |id: &str, words: &str, again: Option<&str>| -> HearingLine {
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": now,
+            "words": words, "again": again});
+        serde_json::from_value(line).unwrap()
+    };
+    let words = || -> Vec<String> {
+        let all = senses.heard_since(0).into_iter();
+        all.filter_map(|heard| heard.words).collect()
+    };
+    let first = line("l-1", "Can it fry?", Some("coming"));
+    senses.heard_beside_the_world(now, &first);
+    assert_eq!(words(), ["Can it fry?"], "nobody has said the world yet");
+    hears.publish_json(now, &first).unwrap();
+    world.tells();
+    assert_eq!(words(), ["Can it fry?"]);
+    // The better words by the world, and the same once more beside it.
+    let better = line("l-1", "Can it fly?", Some("better"));
+    hears.publish_json(now + 1, &better).unwrap();
+    world.tells();
+    senses.heard_beside_the_world(now + 1, &better);
+    assert_eq!(words(), ["Can it fly?"]);
+    // With no second reading on its way, by the world first.
+    let plain = line("l-2", "How high?", None);
+    hears.publish_json(now + 2, &plain).unwrap();
+    world.tells();
+    senses.heard_beside_the_world(now + 2, &plain);
+    assert_eq!(words(), ["Can it fly?", "How high?"]);
+}
+
 /// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer
 /// to that very line too, though the voice tells it after the forget.
 /// A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
