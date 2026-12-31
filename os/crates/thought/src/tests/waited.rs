@@ -2164,6 +2164,25 @@ async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
         let began = thoughts_in(&mut stream, &model, at, &view, false, Fresh::default()).await;
         assert_eq!(began, begins, "by turns: {what}");
     }
+    // A full office, one behind another: the world says of the newest sixteen who isn't whom, and each is somebody new all the same.
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    let mut began = 0;
+    for n in 1..=24_u64 {
+        let known: Vec<_> = (n.saturating_sub(14).max(1)..=n)
+            .flat_map(|one| (one.saturating_sub(15).max(1)..one).map(move |other| (one, other)))
+            .collect();
+        let view = there(&[n], &known);
+        began += thoughts_in(
+            &mut stream,
+            &model,
+            (100 + 20 * n, 2),
+            &view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+    }
+    assert_eq!(began, 23);
 }
 
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
