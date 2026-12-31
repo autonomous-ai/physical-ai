@@ -587,6 +587,23 @@ pub struct MindWish {
     pub people: Vec<String>,
 }
 
+impl MindWish {
+    /// Whether it may be said at `at_us`.
+    pub fn check(&self, at_us: u64) -> Result<(), Invalid> {
+        crate::check_skill(&self.skill)?;
+        if let Some(kind) = &self.kind {
+            check_id("waits.kind", kind)?;
+        }
+        for person in &self.people {
+            check_id("waits.people", person)?;
+        }
+        if self.since_us == 0 || self.since_us > at_us {
+            return invalid("a wish waits since 0 or after at_us".into());
+        }
+        Ok(())
+    }
+}
+
 impl MindState {
     pub const TYPE: &str = "pai_msgs/MindState";
     pub const VERSION: u32 = 1;
@@ -658,16 +675,7 @@ impl MindState {
             check_id("chose.step", &reason.step)?;
         }
         for (at, wish) in self.waits.iter().enumerate() {
-            crate::check_skill(&wish.skill)?;
-            if let Some(kind) = &wish.kind {
-                check_id("waits.kind", kind)?;
-            }
-            for person in &wish.people {
-                check_id("waits.people", person)?;
-            }
-            if wish.since_us == 0 || wish.since_us > self.at_us {
-                return invalid("a wish waits since 0 or after at_us".into());
-            }
+            wish.check(self.at_us)?;
             if self.waits[..at].iter().any(|one| one.skill == wish.skill) {
                 return invalid("a skill waits once".into());
             }
