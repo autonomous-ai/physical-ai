@@ -8373,6 +8373,22 @@ fn how_long_a_head_was_down_is_known_once_it_is_up() {
     assert_eq!(down(3_400, "at_desk", 0, 0), None);
 }
 
+/// "At the desk" of a sitting the eyes don't know well enough yet doesn't say that nobody has their head down.
+#[test]
+fn whether_the_eyes_know_a_sitting_is_told_with_it() {
+    let mut run = Replay::new();
+    for (n, baseline) in (0..).zip([false, true]) {
+        let at = T0 + n * 10 * S;
+        let sat = 5 + n * 10;
+        let seen =
+            json!({"state": "at_desk", "for_s": sat, "sitting_s": sat, "baseline": baseline});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        assert_eq!(desk.unwrap().baseline, baseline);
+    }
+}
+
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the
 /// eyes count in whole seconds; a count begun again is another sitting, and an empty chair has none.
 #[test]

@@ -441,6 +441,10 @@ pub struct HeadFelt {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AtDesk {
     pub state: Activity,
+    /// The eyes know this sitting well enough to say "leaning in" and "head down" ([`crate::RoomActivity::baseline`]). False says that they can't
+    /// yet, and not that nobody does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub baseline: bool,
     /// Since when, to the second the eyes give it in.
     pub since_us: u64,
     /// Since when they have sat there, to the second too, a short look away forgiven
