@@ -1,0 +1,52 @@
+# For the count `os/tools/brain-counts/same-as-the-source` alone (#13392): its made-up record through the newest train's `pai-world`. Nobody's words
+# are in it. Runs on this branch only and is never merged.
+name: same-as-the-source, a made-up record through pai-world
+on:
+  push:
+    branches: [bench-m2-b/same-as-the-source]
+permissions:
+  contents: read
+env:
+  BEFORE: b54fce1a33fb8190a0ec7fc3475b8a3674f72fb1
+  NEWEST: 00bd471a105c3ce6a4e8275cfaea7be0081c8d65
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [BEFORE, NEWEST]
+    steps:
+      - name: whose program
+        id: head
+        env:
+          WHICH: ${{ matrix.which }}
+        run: echo "is=${!WHICH}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: had
+        with:
+          path: program
+          key: same-as-the-source-pai-world-${{ steps.head.outputs.is }}
+      - uses: actions/checkout@v4
+        if: steps.had.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ steps.head.outputs.is }}
+          path: src
+          persist-credentials: false
+      - name: build
+        if: steps.had.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          sudo timeout -k 10 180 apt-get update || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          export PATH="$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+          (cd src/os && cargo build --locked -p pai-world --target-dir "$RUNNER_TEMP/target")
+          mkdir -p program && cp "$RUNNER_TEMP/target/debug/pai-world" program/pai-world
+      - uses: actions/checkout@v4
+        with:
+          path: count
+          persist-credentials: false
+      - name: the count
+        run: python3 -B -I count/os/tools/brain-counts/same-as-the-source/same_as_the_source.py --test --program "$PWD/program/pai-world"
