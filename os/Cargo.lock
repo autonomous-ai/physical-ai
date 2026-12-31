@@ -4084,6 +4084,7 @@ dependencies = [
  "pai-model-standin",
  "pai-msgs",
  "pai-world",
+ "pai-world-text",
  "serde",
  "serde_json",
  "signal-hook",
@@ -4202,6 +4203,7 @@ version = "0.1.0"
 dependencies = [
  "pai-local-time",
  "pai-msgs",
+ "serde",
  "serde_json",
 ]
 
