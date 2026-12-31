@@ -194,6 +194,7 @@ Given by then, and not in the branch yet:
 | 0.578 | `hurts` in a `talk`'s `args`: what a look said of a danger that the thought was told of | Brain Loop, Builder 3 |
 | 0.579 | `seeing` in a `talk`'s `args`: what the thought behind it saw | Brain Loop, Builder 4 |
 | 0.580 | `near` in `mind/state`: whether somebody is at the lamp's own desk, if only by an arm | Brain Loop, Stage |
+| 0.581 | `beside_talk` on the mind's ask of the voice: a remark that may be said beside people who talk to each other | Sounds, Builder 4 |
 
 ## The action list
 
