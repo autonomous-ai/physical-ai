@@ -2192,6 +2192,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             withheld: None,
             over: None,
             about: None,
+            tells: Vec::new(),
         }
     );
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
@@ -5001,6 +5002,49 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
     }
 }
 
+/// What the lamp wished to tell them and found no room for stands before the talk with its mark, and the decision names it once
+/// those words were heard: not when they were cut or the model broke off, not a mark with no words behind it, and not one that
+/// nobody told the talk of (contract 0.612).
+#[tokio::test]
+async fn a_wish_it_has_told_them_of_is_named_and_one_that_was_cut_waits_on() {
+    let whole = "It's half past ten. [told stuffy-air] And it's dusty in here.";
+    let behind = "It's half past ten. [told stuffy-air]";
+    for (waits, words, end, went, tells) in [
+        (true, whole, End::Done, Went::Did, vec!["stuffy-air"]),
+        (true, whole, End::Done, Went::Cut, vec![]),
+        (true, behind, End::Done, Went::Did, vec![]),
+        (true, behind, End::Failed, Went::Did, vec![]),
+        (true, "[told stuffy-air]", End::Failed, Went::Did, vec![]),
+        (true, "[told stuffy-air]", End::Done, Went::Did, vec![]),
+        (false, whole, End::Done, Went::Did, vec![]),
+    ] {
+        let mut world = standing();
+        if waits {
+            let now = clock::now_us().max(2);
+            world["signals"]["mind"] = json!({"at_us": now, "thinking": true, "since_us": 1,
+                "waits": [{"skill": "stuffy-air", "kind": "dusty", "since_us": 1}]});
+        }
+        let room = Room {
+            world: Mutex::new(Some(world)),
+            ..Room::default()
+        };
+        let case = format!("{waits} {words:?} {end:?} {went:?}");
+        // Twice, as one that failed before its first word may be asked again.
+        let turn = Turn::says(&[words]).ending(end);
+        let turns = vec![turn.clone(), turn];
+        let (mind, model, _, stage, kept) = in_a_room(room, Some(went), turns);
+        mind.hear_aloud(said_ago("h-1.2-3", "what time is it?", 1))
+            .await;
+        let system = &model.asked()[0].system;
+        assert_eq!(system.contains("[told stuffy-air]"), waits, "{system}");
+        let said = format!("{:?}", stage.said.lock().unwrap());
+        assert!(!said.contains("told stuffy"), "{case}: {said}");
+        // `Kept` holds each decision against the contract as well.
+        let last = kept.all().pop().expect(&case);
+        assert_eq!(last.tells, tells, "{case}");
+    }
+}
+
 /// A line broken off just as its last word ended was heard whole: it isn't cut, whatever the voice calls it
 /// (Reviewer 6 on #12964: a yes said right then was taken as one to the line before).
 #[test]
@@ -6892,6 +6936,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         withheld: None,
         over: None,
         about: None,
+        tells: Vec::new(),
     };
     let said = bus_door::contract(&decision).unwrap();
     said.check().unwrap();
@@ -7324,6 +7369,8 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         work_privacy: Default::default(),
         wish_changes: Default::default(),
         wishes: Vec::new(),
+        waits_told: Vec::new(),
+        tells: Vec::new(),
         let_off: None,
         rest: None,
         work_read: None,

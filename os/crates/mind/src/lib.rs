@@ -38,6 +38,7 @@ mod guest;
 pub mod held;
 pub mod http;
 mod is_for;
+mod its_wish;
 pub mod last_seen;
 pub mod lately;
 mod let_off;
@@ -743,6 +744,9 @@ pub struct Decision {
     /// Of its own remark: the earlier one it is about (contract 0.456).
     #[serde(skip)]
     pub about: Option<asked_before::About>,
+    /// The skills whose wish its words told them of (contract 0.612).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tells: Vec<String>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -1517,7 +1521,7 @@ fn whereabouts(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 42] = [
+const NOT_TOLD: [&str; 43] = [
     "/signals",
     // The numbers by which a program knows that a part has changed.
     "/parts",
@@ -1540,6 +1544,8 @@ const NOT_TOLD: [&str; 42] = [
     // Told in words ([`now::air`]).
     "/air/since_us",
     "/air/stuffy_since_us",
+    // For who picks a skill by it: the talk tells the dust itself.
+    "/air/dusty_since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
     "/self/first_start",
@@ -2452,6 +2458,8 @@ impl Mind {
             face_n,
             kept: Vec::new(),
             wishes: Vec::new(),
+            waits_told: Vec::new(),
+            tells: Vec::new(),
             let_off: None,
             before: Vec::new(),
             context_forgot_us: forgot_us,
@@ -2682,6 +2690,15 @@ impl Mind {
             let model = self.model.clone();
             tokio::spawn((self.waits_for.clone()).answered(model, from, they, lamp));
         }
+        // Broken off by the model, cut, or refused by the voice, they may not have heard it: it waits on.
+        let heard = match to_be_said {
+            true => played == Some(aloud::Said::Whole),
+            false => true,
+        };
+        let tells = match heard && answer.said && ended == ended::WHOLE {
+            true => answer.told_of(),
+            false => Vec::new(),
+        };
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -2695,6 +2712,7 @@ impl Mind {
             withheld: answer.telling.withheld(),
             over: over.filter(|_| answer.said),
             about: None,
+            tells,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
@@ -2711,7 +2729,10 @@ impl Mind {
         if again {
             self.published(None).await;
         // Said once its first words went: again, whole, as its last ones are over or if it acted after them.
-        } else if decision.over.is_some() || answer.told_acts != Some(decision.acts.len()) || unsaid
+        } else if decision.over.is_some()
+            || !decision.tells.is_empty()
+            || answer.told_acts != Some(decision.acts.len())
+            || unsaid
         {
             self.publish(decision.clone()).await;
         } else {
@@ -2791,6 +2812,7 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
+        answer.waits_told = first.waits_told;
         // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
         let doubt = self.wishes_in_doubt(answer.person.as_ref().map(|(id, _)| id.as_str()));
         let asked_of = (answer.wishes.as_slice(), doubt.as_slice());
@@ -3573,6 +3595,7 @@ impl Mind {
                     }
                 }
                 marks::Bit::Mark(marks::Marked::Quiet) => answer.chose_quiet = true,
+                marks::Bit::Mark(marks::Marked::Told(skill)) => answer.tells_of(skill),
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
                 marks::Bit::Call(call) => answer.written.push(call),
             }
@@ -6343,6 +6366,10 @@ struct Answer {
     kept: Vec<(u64, String)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
+    /// What it was told the lamp would like to tell them, by its skill's name ([`its_wish`]), and which of it its words tell of.
+    waits_told: Vec<String>,
+    /// With how much of its words stood before that.
+    tells: Vec<(String, usize)>,
     /// Which of them, and of those still in doubt, its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, let_off::AskedOf)>,
     before: Vec<pai_msgs::TaskExchange>,
@@ -6690,6 +6717,21 @@ impl Answer {
         yes.asks(ask)
     }
 
+    /// Here its words begin to tell of the wish of `skill`, if that was one it was told.
+    fn tells_of(&mut self, skill: String) {
+        let known = |(told, _): &(String, usize)| *told == skill;
+        if self.waits_told.contains(&skill) && !self.tells.iter().any(known) {
+            self.tells.push((skill, self.text.trim_end().len()));
+        }
+    }
+
+    /// The wishes it has told them of: those with words behind their mark.
+    fn told_of(&self) -> Vec<String> {
+        let end = self.text.trim_end().len();
+        let told = self.tells.iter().filter(|(_, at)| *at < end);
+        told.map(|(skill, _)| skill.clone()).collect()
+    }
+
     /// Its decision as its first words go: what it has done so far.
     fn begun(&self) -> Decision {
         Decision {
@@ -6705,6 +6747,7 @@ impl Answer {
             withheld: self.telling.withheld(),
             over: None,
             about: None,
+            tells: Vec::new(),
         }
     }
 

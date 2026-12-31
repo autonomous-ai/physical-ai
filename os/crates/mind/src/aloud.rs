@@ -1146,6 +1146,7 @@ impl Mind {
             withheld: None,
             over: None,
             about: None,
+            tells: Vec::new(),
         });
     }
 
@@ -2131,6 +2132,7 @@ impl Mind {
             withheld: None,
             over: said.then_some(AnswerOver::Whole),
             about: None,
+            tells: Vec::new(),
         })
         .await;
     }
@@ -2317,6 +2319,7 @@ impl Talk<'_> {
             withheld: None,
             over: None,
             about: None,
+            tells: Vec::new(),
         }
     }
 }

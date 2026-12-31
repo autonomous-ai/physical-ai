@@ -1165,6 +1165,41 @@ def first_minute_test():
         said = 'You keep this until there is room for it, and your voice says it then by itself: "x".' if told else "Nothing new."
         r.files = {"thought.jsonl": stream_asked([ask(24.0, said)])}
         return r.run("thought-no-room", "--thought-asked", "{dir}/thought.jsonl")
+    def wish_scene(name="thought-wish-stands", anew=False, behind=False, heard=(645.0,), waits=True, back=640.0, tells=True, end=True):
+        r = Recording()
+        for at in (16.0, 200.0, 608.0):
+            r.add(at, "voice/heard", {"text": "so did you see the new budget", "finished": True})
+        run = lambda at, ident: r.add(at, "act/request", {"id": ident, "from": "thought", "action": {"kind": "skill", "what": "stuffy-air"}})
+        run(34.0, "run-3-fits-0")
+        r.add(35.0, "act/progress", {"id": "run-3-fits-0", "status": "stopped", "kind": "work", "what": "run", "why": "others_are_talking"})
+        state = lambda at, **more: r.add(at, "mind/state", {"at_us": int(at * S), "thinking": True, "since_us": 1, **more})
+        if waits:
+            state(36.0, waits=[{"skill": "stuffy-air", "kind": "dusty", "since_us": int(34 * S)}])
+        if anew:
+            run(90.0, "run-9-fits-0")
+        r.add(203.0, "voice/line", {"text": "It's three past ten.", "by": "lamp"})
+        if back:
+            r.add(back, "world/events", {"kind": "arrived", "at_us": int(back * S)})
+        run(644.0, "run-3-fits-0-again-1")
+        for at in heard:
+            r.add(at, "voice/line", {"text": "It's got rather dusty in here.", "by": "lamp"})
+        if tells:
+            r.add(646.0, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "acts": [], "said": True, "tells": ["stuffy-air"]})
+        state(650.0, **({"said": [{"skill": "stuffy-air", "kind": "dusty", "at_us": int(646 * S)}]} if end else {"waits": [{"skill": "stuffy-air", "since_us": 1}]}))
+        asks = [ask(33.0, "- stuffy-air: says how the air is")] + ([ask(300.0, "- stuffy-air: says how the air is")] if behind else [])
+        r.files = {"thought.jsonl": stream_asked(asks)}
+        return r.run(name, "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-wish-stands: kept for ten minutes and said once somebody is back, passes", wish_scene(), 0, "PASS to-somebody")
+    expect("thought-wish-stands: picked anew fails", wish_scene(anew=True), 1, "FAIL picked-once")
+    expect("thought-wish-stands: asked about again fails", wish_scene(behind=True), 1, "FAIL asked-for-once")
+    expect("thought-wish-stands: said twice fails", wish_scene(heard=(645.0, 700.0)), 1, "FAIL said-once")
+    expect("thought-wish-stands: never said fails", wish_scene(heard=()), 1, "FAIL said-once")
+    expect("thought-wish-stands: said into the empty room fails", wish_scene(heard=(620.0,)), 1, "FAIL to-somebody")
+    expect("thought-wish-stands: not in the world fails", wish_scene(waits=False), 1, "FAIL stands-in-the-world")
+    expect("thought-wish-stands: still waiting at the end fails", wish_scene(end=False), 1, "FAIL told-until-it-clears")
+    expect("thought-wish-told: named by the talk and said once, passes", wish_scene("thought-wish-told"), 0, "PASS the-talk-names-it")
+    expect("thought-wish-told: named by nobody fails", wish_scene("thought-wish-told", tells=False), 1, "FAIL the-talk-names-it")
+    expect("thought-wish-told: said by itself as well fails", wish_scene("thought-wish-told", heard=(645.0, 700.0)), 1, "FAIL said-once")
     expect("thought-no-room: kept, told so and said once they are through, passes", no_room_scene(), 0, "PASS after-them-s")
     expect("thought-no-room: let go for something else doesn't make the case", no_room_scene(room=True), 1, "FAIL no-room")
     expect("thought-no-room: wished for anew fails", no_room_scene(anew=True), 1, "FAIL wished-once")

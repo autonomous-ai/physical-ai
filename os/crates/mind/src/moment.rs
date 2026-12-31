@@ -885,6 +885,7 @@ impl Mind {
             withheld: secret.get().copied(),
             over: None,
             about: None,
+            tells: Vec::new(),
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -1451,6 +1452,7 @@ impl Mind {
         let decide = move |said: bool, quiet: Option<&str>| Decision {
             models: models.models(),
             about: judged.get().cloned(),
+            tells: Vec::new(),
             ..decide(said, quiet)
         };
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
