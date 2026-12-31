@@ -2,7 +2,7 @@
 //! somebody around, it is awake; nobody for fifteen minutes, it sleeps; somebody comes, calls or touches it, it wakes. No clock is in it.
 //!
 //! That is another sleep than the one a person sends it to, which is `pai-gate`'s: its eyes and ears stay open, or it couldn't see who comes.
-//! Asleep it begins no thought and asks its model nothing. `mind/state` says so (`asleep`), and `pai-world` passes it on.
+//! Asleep it begins no thought and no question. Only its small look goes on, or it would miss whoever shows no face ([`crate::describe`]). `mind/state` says so (`asleep`), and `pai-world` passes it on.
 //! Whoever wants it otherwise asks for it as for anything from then on (contract 0.263): what they asked is read by the model, once for each
 //! list, and by no program.
 use crate::stream::View;
@@ -66,8 +66,8 @@ pub(crate) struct Sleep {
     pub since_us: Option<u64>,
     /// The list it was last answered for, and whether that lets it sleep.
     pub known: Option<(String, bool)>,
-    /// The list and the last sign of somebody for which no answer came: it stays awake until either is another.
-    pub failed: Option<(String, u64)>,
+    /// The list for which no answer came: it stays awake until that is another, or somebody has been around.
+    pub failed: Option<String>,
     pub asking: Option<Asking>,
     /// How often it was asked.
     pub n: u64,
@@ -75,7 +75,6 @@ pub(crate) struct Sleep {
 
 pub(crate) struct Asking {
     pub asked: String,
-    pub sign_us: u64,
     pub call: crate::stream::Call,
     pub about: Option<pai_ipc::day_record::About>,
     pub began: std::time::Instant,

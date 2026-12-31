@@ -3556,6 +3556,8 @@ impl Stream {
         self.lines.clear();
         self.line_ids.clear();
         self.again.clear();
+        // The list of what they asked, which an answer was for: whether it lets it sleep is asked anew.
+        (self.sleep.known, self.sleep.failed, self.sleep.asking) = (None, None, None);
         self.recent.clear();
         self.place_waits = None;
         self.round = None;
@@ -5322,16 +5324,19 @@ impl Stream {
 
     /// Whether it sleeps by itself at `now_us` ([`crate::sleep`]), to be asked before each [`Self::poll`]: `view` is one it would be awake in, `asked`
     /// is all that they asked of it, none while memory hasn't said, and `danger` is whether something a look called a danger stands. Nobody around for
-    /// long enough, nothing begun, and nothing of theirs left to do. As it wakes it is told how long it slept, beside what woke it.
+    /// long enough, and nothing of theirs left to do. A thought under way ends as it would: waited for, there was always another, where one follows the next. As it wakes it is told how long it slept, beside what woke it.
     pub fn sleeps(&mut self, now_us: u64, view: &View, asked: Option<&str>, danger: bool) -> bool {
         self.may_sleep_came(now_us);
+        let alone = crate::sleep::nobody_for_long(view, now_us);
+        if !alone {
+            self.sleep.failed = None;
+        }
         let sleeps = view.awake
             && !view.closed
             && !view.sent_to_sleep
             && !danger
             && !self.danger_waits
-            && self.running.is_none()
-            && crate::sleep::nobody_for_long(view, now_us)
+            && alone
             && !self.has_to_do(view, now_us)
             && asked.is_some_and(|asked| self.may_sleep(now_us, view, asked));
         if sleeps {
@@ -5370,9 +5375,7 @@ impl Stream {
         {
             return *may;
         }
-        let sign_us = crate::sleep::last_sign_us(view, now_us).unwrap_or(0);
-        let failed =
-            (self.sleep.failed.as_ref()).is_some_and(|(of, sign)| of == asked && *sign == sign_us);
+        let failed = self.sleep.failed.as_deref() == Some(asked);
         if self.sleep.asking.is_none() && !failed {
             self.sleep.n += 1;
             let id = format!("{}-sleep", step_id(&self.run, self.sleep.n));
@@ -5380,7 +5383,6 @@ impl Stream {
             self.sleep.asking = Some(crate::sleep::Asking {
                 about: self.given(&id, "sleep", view, now_us, &ask),
                 asked: asked.to_owned(),
-                sign_us,
                 call: Call::start(&self.model, ask, STEP_WITHIN),
                 began: Instant::now(),
             });
@@ -5413,7 +5415,7 @@ impl Stream {
         }
         match answer {
             Ok(text) => self.sleep.known = Some((asking.asked, crate::sleep::may(&text))),
-            Err(_) => self.sleep.failed = Some((asking.asked, asking.sign_us)),
+            Err(_) => self.sleep.failed = Some(asking.asked),
         }
     }
 
