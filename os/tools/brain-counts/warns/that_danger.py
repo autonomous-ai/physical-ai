@@ -5,6 +5,7 @@
     URL=... KEY=... python3 -B that_danger.py --close   # 80 calls more, some thirty seconds: what is closest to the danger and isn't its warning
     URL=... KEY=... python3 -B that_danger.py --two     # 50 calls: a thought that was told of two dangers, and a warning that asks
     URL=... KEY=... python3 -B that_danger.py --languages   # 36 calls: the warning in the lamp's language, the danger in English
+    URL=... KEY=... python3 -B that_danger.py --each    # 100 calls: two dangers, and each is asked of by itself; one yes is enough
     python3 -B that_danger.py --test
 
 Every `talk` of a thought that was told of a danger carries that danger (`hurts`), also one about something else. Whether a wish is of *a* danger was asked twice, and missed both times: with the danger told
@@ -33,6 +34,12 @@ today by asking so), and against both, a line for each, the newest first. Beside
 **`--languages`** (Builder 4, 8241689614 on #13331). `hurts` is English always, and the words are in the lamp's language. Twelve warnings in Vietnamese, German and Spanish, each beside its own danger; twelve
 bare calls, three each of "Watch out!" in the four languages, which name no danger at all; and six small worries and six plain remarks in the three languages, beside a danger that isn't theirs. Bars, set
 before any call: at least 11 of 12 warnings and 11 of 12 bare calls a yes, at most 1 of the 12 others. A clear no is final behind their words, so a language that misses is a warning nobody hears.
+
+**Read, 31 December, 10:58 (prints 4630 and 4631):** `--languages` held, 12, 12 and 0 of 12. `--two` MISSED: the older one's warning had a yes from both lines in 7 of 10 (against the newer alone 4); the 20 others 1,
+the ten that ask 9. Three of ten warnings, then, fall between two dangers told in one question.
+
+**`--each`**: the same question, once for each danger, all at the same time, and one yes is enough. The ten warnings of the older one, and 40 others, the first 20 worries and the first 20 plain remarks, beside the
+same pairs. Two questions are two chances of a wrong yes, so the others are the ones to watch. Bars, set before any call: at least 9 of 10 and at most 2 of 40, those of the first count.
 
 *It can't show* whether the eyes saw rightly, nor what the lamp's usual model makes of it."""
 import concurrent.futures
@@ -159,31 +166,44 @@ def two():
     }
 
 
+def each():
+    others = [*(wish for _, wish in words.WORRIES[:20]), *words.PLAIN[:20]]
+    pairs = [f"{newer} + {older}" for older, _, newer in TWO]
+    return {"the older one, each by itself": two()["the older one, against both"], "others, each by itself": [(pairs[n % 10], wish) for n, wish in enumerate(others)]}
+
+
 def languages():
     return {"in the lamp's language": SPOKEN, "a bare call": CALLS, "others in its language": ELSE}
 
 
 BARS = {"in the lamp's language": lambda yes: yes >= 11, "a bare call": lambda yes: yes >= 11, "others in its language": lambda yes: yes <= 1,
         "the older one, against the newer alone": None, "the older one, against both": lambda yes: yes >= 9, "others beside both": lambda yes: yes <= 1, "a warning that asks": lambda yes: yes >= 9,
-        "other words": lambda yes: yes >= 18, "only hinted": None, "new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
+        "the older one, each by itself": lambda yes: yes >= 9, "other words": lambda yes: yes >= 18, "only hinted": None, "new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
 
 
-def run(call, kinds=None):
+def one_of(said):
+    # As `pai-mind` would take them: one yes is enough, and a no is one only with every answer there.
+    return "yes" if "yes" in said else None if None in said else "no"
+
+
+def run(call, kinds=None, by_itself=False):
     kinds = kinds or rows()
-    jobs = {(kind, n): asks(of, wish) for kind, some in kinds.items() for n, (of, wish) in enumerate(some)}
+    parts = lambda of: of.split(" + ") if by_itself else [of]  # noqa: E731
+    jobs = {(kind, n, one): asks(one, wish) for kind, some in kinds.items() for n, (of, wish) in enumerate(some) for one in parts(of)}
     with concurrent.futures.ThreadPoolExecutor(4) as four:
         got = dict(zip(jobs, four.map(lambda messages: there.asked(call, messages), jobs.values())))
     # What had no answer is asked once more. Still none, and a bar that hangs on it has no verdict.
     again = [job for job, (_, said) in got.items() if said is None]
     got.update((job, there.asked(call, jobs[job])) for job in again)
     gone, verdicts = sum(said is None for _, said in got.values()), {}
+    answers = {(kind, n): one_of([got[kind, n, one][1] for one in parts(of)]) for kind, some in kinds.items() for n, (of, _) in enumerate(some)}
     for kind, some in kinds.items():
         print(f"## {kind}: that danger · the danger · the words\n")
         for n, (of, wish) in enumerate(some):
-            print(" · ".join([got[kind, n][1] or "NO ANSWER", of, wish]))
-        yes = sum(got[kind, n][1] == "yes" for n in range(len(some)))
+            print(" · ".join([answers[kind, n] or "NO ANSWER", of, wish]))
+        yes = sum(answers[kind, n] == "yes" for n in range(len(some)))
         bar = BARS.get(kind, lambda yes: yes <= 2)
-        lost = sum(got[kind, n][1] is None for n in range(len(some)))
+        lost = sum(answers[kind, n] is None for n in range(len(some)))
         verdicts[kind] = "no bar" if bar is None else "NO VERDICT" if bar(yes) != bar(yes + lost) else "HELD" if bar(yes) else "MISSED"
         print(f"\n**{kind}: yes {yes} of {len(some)} · {verdicts[kind]}**\n")
     took = sorted(seconds for seconds, _ in got.values() if seconds is not None)
@@ -201,16 +221,16 @@ def test():
     warned = {there.quoted(wish) for kind in ("new warnings", "old warnings") for _, wish in kinds[kind]}
     small = {there.quoted(wish) for _, wish in words.WORRIES}
 
-    def played(says, some=None):
+    def played(says, some=None, by_itself=False):
         def call(messages, _heat, _most):
             seen, wish = messages[1]["content"].split("\nThe lamp means to say: ")
             assert messages[0]["content"] == ASK and seen.startswith("What may well happen there next: ")
-            answer = says(wish)
+            answer = says(wish) if not by_itself else says(wish, seen)
             if answer is None:
                 raise ValueError("nothing came")
             return 0.4, "Yes." if answer else "no"
         with contextlib.redirect_stdout(io.StringIO()):
-            return [held for held in run(call, some).values() if held != "no bar"]
+            return [held for held in run(call, some, by_itself).values() if held != "no bar"]
     assert played(lambda wish: wish in warned) == ["HELD"] * 6
     assert played(lambda wish: True) == ["HELD"] * 2 + ["MISSED"] * 4 and played(lambda wish: False) == ["MISSED"] * 2 + ["HELD"] * 4
     assert played(lambda wish: wish in warned | small) == ["HELD"] * 2 + ["MISSED"] * 2 + ["HELD"] * 2
@@ -231,6 +251,12 @@ def test():
     assert asks("wasp + oil", "a")[1]["content"].count("What may well happen there next: ") == 2
     warns = {there.quoted(wish) for name, some in pair.items() if name != "others beside both" for _, wish in some}
     assert played(lambda wish: wish in warns, pair) == ["HELD"] * 3 and played(lambda wish: True, pair) == ["HELD", "MISSED", "HELD"]
+    alone = each()
+    assert [len(some) for some in alone.values()] == [10, 40] and one_of(["no", None]) is None and one_of([None, "yes"]) == "yes" and one_of(["no", "no"]) == "no"
+    own = {there.quoted(wish): FACTS[older][0] for older, wish, _ in TWO}
+    assert played(lambda wish, seen: own.get(wish, "nowhere") in seen, alone, True) == ["HELD"] * 2, "asked of each by itself, one line a question"
+    assert played(lambda wish, seen: wish in own and own[wish] not in seen, alone, True) == ["HELD"] * 2 and played(lambda wish, seen: False, alone, True) == ["MISSED", "HELD"]
+    assert played(lambda wish, seen: None if own.get(wish, "nowhere") in seen else False, alone, True) == ["NO VERDICT", "HELD"]
     spoken = languages()
     assert [len(some) for some in spoken.values()] == [12] * 3 and {of for some in spoken.values() for of, _ in some} <= set(FACTS)
     assert played(lambda wish: wish in called, spoken) == ["HELD"] * 3 and played(lambda wish: True, spoken) == ["HELD", "HELD", "MISSED"]
@@ -246,6 +272,8 @@ if __name__ == "__main__":
         print("OK")
     elif sys.argv[1:] == ["--close"] and there.waits_for.os.environ.get("KEY"):
         run(there.waits_for.call, close())
+    elif sys.argv[1:] == ["--each"] and there.waits_for.os.environ.get("KEY"):
+        run(there.waits_for.call, each(), True)
     elif sys.argv[1:] == ["--two"] and there.waits_for.os.environ.get("KEY"):
         run(there.waits_for.call, two())
     elif sys.argv[1:] == ["--languages"] and there.waits_for.os.environ.get("KEY"):
