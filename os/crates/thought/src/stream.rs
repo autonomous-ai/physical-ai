@@ -5813,7 +5813,7 @@ impl Stream {
         cause: &'static str,
         view: &View,
         now_us: u64,
-        (ask, fixed, from): (&Ask, &[(&'static str, String)], &[Source]),
+        (ask, from): (&Ask, &[Source]),
     ) -> Option<About> {
         self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(id);
@@ -5829,7 +5829,7 @@ impl Stream {
                 pictures: Vec::new(),
                 model,
                 world: &view.world,
-                from: (fixed, from),
+                from,
             };
             crate::day_rows::given(&about, now_us, &given, ask);
             about
@@ -5908,7 +5908,7 @@ impl Stream {
         let from_us = (self.once_asked_us.replace(now_us)).or(self.conversation.until_us());
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
-            about: self.given(&self.once_id(n), "once", view, now_us, (&ask, &[], &[])),
+            about: self.given(&self.once_id(n), "once", view, now_us, (&ask, &[])),
             call: Call::start(&self.model, ask, STEP_WITHIN),
             n,
             began: Instant::now(),
@@ -6101,7 +6101,7 @@ impl Stream {
                 day.join("\n")
             ));
         }
-        let the_day = text.len();
+        let the_day = std::mem::replace(&mut text, Text::new(OWN));
         text.now_from(OWN).push_str("Now:\n");
         if !view.time.is_empty() {
             text.now_from("the clock")
@@ -6176,18 +6176,8 @@ impl Stream {
             ));
         }
         let public = seen.occasion(&facts);
-        let mut ask = crate::fits::asked(&told, &text);
-        // The day so far stands in the newest thought's text.
-        let behind = self.conversation.asked.as_ref().and_then(|thought| {
-            let question = format!("{told}\n\n{}", &text[the_day..]);
-            thought.then(&day, &question, &there(view), now_us)
-        });
-        if let Some(messages) = behind {
-            ask.messages = messages;
-        }
         let n = self.fitted.1;
         let asked_about = kinds_of(&offered);
-        let (words, from) = text.into_parts();
         let mut fixed = self.fixed();
         fixed.extend(
             offered
@@ -6195,6 +6185,24 @@ impl Stream {
                 .map(|skill| ("skills/brief", skill.when.clone())),
         );
         fixed.push(("memory/page", page.clone()));
+        // The day so far stands in the newest thought's text.
+        let behind = self.conversation.asked.as_ref().and_then(|thought| {
+            let mut from = crate::day_rows::of_a_page(&format!("{told}\n\n"), &fixed);
+            from.extend(text.clone().into_parts().1);
+            let question = format!("{told}\n\n{}", &*text);
+            thought.then(&day, (&question, from), &there(view), now_us)
+        });
+        let mut whole = the_day;
+        whole.append(&text);
+        let (words, from) = whole.into_parts();
+        let mut ask = crate::fits::asked(&told, &words);
+        let from = match behind {
+            Some((messages, from)) => {
+                ask.messages = messages;
+                from
+            }
+            None => crate::day_rows::from(&ask, &fixed, &from),
+        };
         let (fitting, ask) = crate::fits::Fitting::ask(
             &self.picks,
             ask,
@@ -6205,13 +6213,7 @@ impl Stream {
             offered.into_iter().map(|skill| skill.name).collect(),
         );
         let forgot_us = view.forgot_us();
-        let about = self.given(
-            &self.fit_id(n),
-            "skills",
-            view,
-            now_us,
-            (&ask, &fixed, &from),
-        );
+        let about = self.given(&self.fit_id(n), "skills", view, now_us, (&ask, &from));
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
         let events = events
             .map(|past| past.at_us)
@@ -6540,9 +6542,10 @@ impl Stream {
         let mut ask = self.conversation.ask_seeing(&history, &moment, &images);
         ask.what = "a thought";
         let (_, from) = moment.into_parts();
+        let from = crate::day_rows::from(&ask, &self.fixed(), &from);
         let asked_with = self.skills_behind.then(|| {
             let told = history.into_iter().map(|(line, _)| line).collect();
-            AskedWith::new(&ask.messages, told, there(view), now_us)
+            AskedWith::new((&ask.messages, &from), told, there(view), now_us)
         });
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
@@ -6581,7 +6584,7 @@ impl Stream {
                     .collect(),
                 model,
                 world: &view.world,
-                from: (&self.fixed(), &from),
+                from: &from,
             };
             crate::day_rows::given(&about, now_us, &given, &ask);
             about
@@ -7931,7 +7934,7 @@ impl Stream {
             pictures,
             model,
             world: &Value::Null,
-            from: (&[], &[]),
+            from: &[],
         };
         crate::day_rows::given(&about, now_us, &given, ask);
         Some(about)
@@ -7957,7 +7960,7 @@ impl Stream {
             pictures: vec![at_us],
             model,
             world: &Value::Null,
-            from: (&[], &[]),
+            from: &[],
         };
         crate::day_rows::given(&about, now_us, &given, ask);
         Some(about)
