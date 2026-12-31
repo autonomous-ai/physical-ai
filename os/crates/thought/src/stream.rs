@@ -3602,7 +3602,12 @@ impl Stream {
 
     /// What has come into the world's list since it last looked, of what is taken from there.
     pub fn takes_from_the_list(&mut self, world: &Value) -> Vec<pai_msgs::Happened> {
-        self.list.takes(world)
+        let news = self.list.takes(world);
+        // What was found stands in no moment and in no line of the past any more.
+        self.past.retain(|past| {
+            !matches!(past.what, What::Looked(_)) || !news.taken_back.contains(&past.at_us)
+        });
+        news.new
     }
 
     /// What it attends to (`mind/state`'s `attends`): the last one a step named.
