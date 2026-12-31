@@ -68,7 +68,11 @@ impl Library {
     }
 
     /// The list now: empty before one has come.
+    /// None for a robot without a body: nobody there could do one.
     pub fn now(&self) -> Arc<ActLibrary> {
+        if !crate::robot::has(pai_robot_file::Part::Body) {
+            return Arc::default();
+        }
         self.0.lock().map(|kept| kept.clone()).unwrap_or_default()
     }
 }
