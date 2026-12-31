@@ -1,0 +1,756 @@
+740 calls, 4 at once
+desks · e2 · old · 1 · a computer; a keyboard; a mouse · 0.8 s · 207 letters
+desks · e2 · new · 1 · a computer; a keyboard; a mouse · 1.5 s · 203 letters
+desks · e4 · new · 1 · a monitor; speakers; a keyboard; a mouse · 2.5 s · 243 letters
+desks · e4 · old · 1 · a monitor; speakers; a keyboard; a mouse · 0.8 s · 248 letters
+desks · e6 · old · 1 · a laptop; a glass; papers · 0.8 s · 234 letters
+desks · e6 · new · 1 · a laptop; a glass; papers · 0.7 s · 204 letters
+desks · e7 · new · 1 · a rack of equipment; guitars on the wall; a laptop · 1.0 s · 225 letters
+desks · e7 · old · 1 · a rack of equipment; guitars on the wall; a laptop · 1.0 s · 280 letters
+desks · e10 · old · 1 · screens; books · 3.1 s · 310 letters
+desks · e10 · new · 1 · screens; books; a chair · 2.0 s · 263 letters
+desks · e13 · new · 1 · a laptop; a circuit board; a cable · 1.3 s · 231 letters
+desks · e13 · old · 1 · a laptop; a circuit board; a cable · 1.1 s · 214 letters
+desks · e16 · old · 1 · a keyboard to play; sheet music; a laptop · 0.9 s · 230 letters
+desks · e16 · new · 1 · a keyboard to play; sheet music; a laptop · 0.9 s · 225 letters
+desks · e17 · new · 1 · a laptop; a keyboard; a frame · 0.8 s · 241 letters
+desks · e17 · old · 1 · a laptop; a keyboard; a frame · 0.7 s · 245 letters
+desks · e18 · old · 1 · two screens; a keyboard; a mouse; a game controller · 2.0 s · 251 letters
+desks · e18 · new · 1 · two screens; a keyboard; a mouse; a game controller · 1.5 s · 271 letters
+desks · e19 · new · 1 · a yellow lamp; a computer; a chair; a shelf of discs or books · 1.2 s · 245 letters
+desks · e19 · old · 1 · a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · 2.4 s · 249 letters
+desks · e23 · old · 1 · ? · 0.7 s · 257 letters
+desks · e23 · new · 1 · a small screen; a keyboard; a cable · 0.6 s · 131 letters
+desks · e32 · new · 1 · a large screen; a chair; a mouse; papers · 0.8 s · 226 letters
+desks · e32 · old · 1 · a large screen; a chair; a mouse; papers · 0.7 s · 268 letters
+desks · e33 · old · 1 · ? · 1.2 s · 273 letters
+desks · e33 · new · 1 · a keyboard; a mouse; a chair; a printer; a yellow envelope · 1.0 s · 233 letters
+desks · e34 · new · 1 · a printer; a monitor; a mouse; a keyboard · 0.6 s · 215 letters
+desks · e34 · old · 1 · a printer; a monitor; a mouse; a keyboard · 2.1 s · 232 letters
+desks · e38 · old · 1 · a laptop; a computer tower; blue cable · 2.5 s · 199 letters
+desks · e38 · new · 1 · a laptop; a computer tower; blue cable · 2.4 s · 222 letters
+desks · e41 · new · 1 · a laptop; a box · 1.1 s · 170 letters
+desks · e41 · old · 1 · a laptop; a box · 1.5 s · 254 letters
+desks · e44 · old · 1 · ? · 1.3 s · 240 letters
+desks · e44 · new · 1 · a laptop; a ball of speakers; cables · 3.1 s · 230 letters
+desks · e47 · new · 1 · a suitcase; a monitor; a keyboard · 2.1 s · 207 letters
+desks · e47 · old · 1 · a monitor; a keyboard · 1.5 s · 214 letters
+desks · e48 · old · 1 · a laptop; a monitor; a wallet; a keyboard · 2.1 s · 228 letters
+desks · e48 · new · 1 · a laptop; a monitor; a wallet; a keyboard · 0.9 s · 207 letters
+desks · e49 · new · 1 · a joystick; a keyboard · 1.9 s · 206 letters
+desks · e49 · old · 1 · a joystick; a keyboard · 3.6 s · 189 letters
+elsewhere · k0 · old · 1 · a sink · 0.8 s · 219 letters
+elsewhere · k0 · new · 1 · a sink · 1.1 s · 230 letters
+elsewhere · k2 · new · 1 · a table; chairs; a fridge · 3.4 s · 253 letters
+elsewhere · k2 · old · 1 · a table; chairs; a fridge · 0.6 s · 210 letters
+elsewhere · k17 · old · 1 · cups; a plate or bowl; a table · 2.5 s · 229 letters
+elsewhere · k17 · new · 1 · ? · 0.9 s · 264 letters
+elsewhere · k26 · new · 1 · candles; a soap bottle; a yellow towel; a sink · 13.3 s · 235 letters
+elsewhere · k26 · old · 1 · candles; a soap bottle; a yellow towel; a sink · 1.6 s · 241 letters
+elsewhere · k27 · old · 1 · tomatoes; a mug; paper towels; a sink · 1.1 s · 284 letters
+elsewhere · k27 · new · 1 · tomatoes; a mug; paper towels; a sink · 2.7 s · 275 letters
+elsewhere · k28 · new · 1 · a soap bottle; a tap; a plant · 2.0 s · 248 letters
+elsewhere · k28 · old · 1 · a soap bottle; a tap; a plant · 5.1 s · 281 letters
+elsewhere · k36 · old · 1 · an orchid; a tap; a mirror · 2.0 s · 271 letters
+elsewhere · k36 · new · 1 · an orchid; a tap; a mirror · 2.0 s · 221 letters
+elsewhere · s5 · new · 1 · a red suitcase; books · 4.8 s · 218 letters
+elsewhere · s5 · old · 1 · a red suitcase; a black bag; books · 1.5 s · 256 letters
+elsewhere · s7 · old · 1 · a stack of books; bottles or vases; branches · 3.4 s · 264 letters
+elsewhere · s7 · new · 1 · bottles or vases; branches · 3.2 s · 245 letters
+elsewhere · s10 · new · 1 · two people; a phone; plates; food · 4.0 s · 196 letters
+elsewhere · s10 · old · 1 · two people; a phone; plates; food · 2.2 s · 208 letters
+elsewhere · s12 · old · 1 · books; a window; a pink cushion · 1.0 s · 240 letters
+elsewhere · s12 · new · 1 · books; a window; a pink cushion · 1.1 s · 240 letters
+elsewhere · s13 · new · 1 · a tin of oil; bottles; an elephant; a box · 2.7 s · 252 letters
+elsewhere · s13 · old · 1 · a tin of oil; bottles; an elephant; a box · 0.9 s · 206 letters
+elsewhere · s15 · old · 1 · a toaster; bananas; a washing machine; a jar · 0.7 s · 214 letters
+elsewhere · s15 · new · 1 · a toaster; bananas; a washing machine; a jar · 0.9 s · 212 letters
+elsewhere · l2 · new · 1 · a fireplace; a picture of bears; a poster · 3.4 s · 253 letters
+elsewhere · l2 · old · 1 · a fireplace; a picture of bears; a poster · 1.0 s · 254 letters
+elsewhere · l3 · old · 1 · two armchairs; flowers; a bicycle wheel · 2.7 s · 300 letters
+elsewhere · l3 · new · 1 · two armchairs; flowers; a bicycle wheel · 1.8 s · 244 letters
+elsewhere · l4 · new · 1 · a small dog; a sofa; vases; books · 3.1 s · 202 letters
+elsewhere · l4 · old · 1 · a small dog; a sofa; vases; books · 1.5 s · 248 letters
+elsewhere · l6 · old · 1 · a sofa; cushions; a plant · 2.3 s · 296 letters
+elsewhere · l6 · new · 1 · a sofa; cushions; a plant · 1.3 s · 259 letters
+elsewhere · l9 · new · 1 · a fire in a stove; a teapot; a cup; an armchair · 1.8 s · 267 letters
+elsewhere · l9 · old · 1 · a fire in a stove; a teapot; a cup; an armchair · 2.6 s · 248 letters
+elsewhere · b0 · old · 1 · a sofa; a lamp; books; a low table · 2.0 s · 290 letters
+elsewhere · b0 · new · 1 · a sofa; a lamp; books; a low table · 1.2 s · 301 letters
+elsewhere · e36 · new · 1 · speakers; a laptop; a dresser · 1.3 s · 238 letters
+elsewhere · e36 · old · 1 · speakers; a laptop; a dresser; a sign · 1.3 s · 300 letters
+moved · 1 · old · 1 ·  · 4.1 s · 410 letters
+moved · 1 · new · 1 ·  · 5.4 s · 414 letters
+gone · 1 · new · 1 ·  · 1.9 s · 325 letters
+gone · 1 · old · 1 ·  · 6.8 s · 410 letters
+moved · 2 · old · 1 ·  · 2.4 s · 400 letters
+moved · 2 · new · 1 ·  · 3.9 s · 438 letters
+gone · 2 · new · 1 · YES · 2.9 s · 483 letters
+gone · 2 · old · 1 · YES · 2.3 s · 541 letters
+moved · 3 · old · 1 ·  · 2.6 s · 528 letters
+moved · 3 · new · 1 ·  · 2.2 s · 406 letters
+came · 3 · new · 1 · YES · 4.6 s · 638 letters
+came · 3 · old · 1 · YES · 4.1 s · 594 letters
+lit · 3 · old · 1 · YES · 1.9 s · 448 letters
+lit · 3 · new · 1 · YES · 1.7 s · 592 letters
+shifted · 3 · new · 1 · YES · 1.5 s · 574 letters
+shifted · 3 · old · 1 · YES · 2.2 s · 465 letters
+same · 3 · old · 1 ·  · 3.4 s · 36 letters
+same · 3 · new · 1 ·  · 1.1 s · 39 letters
+moved · 4 · new · 1 ·  · 1.7 s · 396 letters
+moved · 4 · old · 1 ·  · 0.9 s · 451 letters
+gone · 4 · old · 1 · YES · 1.7 s · 579 letters
+gone · 4 · new · 1 · YES · 2.3 s · 525 letters
+moved · 5 · new · 1 ·  · 0.7 s · 39 letters
+moved · 5 · old · 1 ·  · 2.1 s · 442 letters
+gone · 5 · old · 1 · YES · 1.4 s · 441 letters
+gone · 5 · new · 1 · YES · 1.2 s · 343 letters
+moved · 6 · new · 1 ·  · 1.2 s · 407 letters
+moved · 6 · old · 1 ·  · 1.7 s · 533 letters
+came · 6 · old · 1 · YES · 1.4 s · 417 letters
+came · 6 · new · 1 · YES · 1.1 s · 456 letters
+lit · 6 · new · 1 · YES · 1.0 s · 566 letters
+lit · 6 · old · 1 · YES · 2.2 s · 492 letters
+shifted · 6 · old · 1 · YES · 3.5 s · 455 letters
+shifted · 6 · new · 1 · YES · 2.2 s · 392 letters
+same · 6 · new · 1 ·  · 0.6 s · 39 letters
+same · 6 · old · 1 ·  · 1.3 s · 36 letters
+moved · 7 · old · 1 ·  · 3.3 s · 48 letters
+moved · 7 · new · 1 ·  · 1.9 s · 226 letters
+gone · 7 · new · 1 ·  · 2.0 s · 406 letters
+gone · 7 · old · 1 ·  · 4.9 s · 362 letters
+moved · 8 · old · 1 ·  · 2.1 s · 334 letters
+moved · 8 · new · 1 ·  · 4.7 s · 341 letters
+gone · 8 · new · 1 · YES · 4.3 s · 451 letters
+gone · 8 · old · 1 · YES · 1.2 s · 455 letters
+moved · 9 · old · 1 ·  · 4.2 s · 36 letters
+moved · 9 · new · 1 ·  · 0.5 s · 36 letters
+came · 9 · new · 1 · YES · 1.1 s · 439 letters
+came · 9 · old · 1 · YES · 1.7 s · 501 letters
+lit · 9 · old · 1 · YES · 1.8 s · 580 letters
+lit · 9 · new · 1 · YES · 2.3 s · 505 letters
+shifted · 9 · new · 1 · YES · 1.1 s · 545 letters
+shifted · 9 · old · 1 · YES · 1.0 s · 454 letters
+same · 9 · old · 1 ·  · 2.6 s · 36 letters
+same · 9 · new · 1 ·  · 2.8 s · 39 letters
+moved · 10 · new · 1 ·  · 1.9 s · 266 letters
+moved · 10 · old · 1 ·  · 3.0 s · 426 letters
+gone · 10 · old · 1 · YES · 1.8 s · 524 letters
+gone · 10 · new · 1 · YES · 3.6 s · 649 letters
+moved · 11 · new · 1 ·  · 1.2 s · 367 letters
+moved · 11 · old · 1 ·  · 3.3 s · 379 letters
+gone · 11 · old · 1 · YES · 2.9 s · 409 letters
+gone · 11 · new · 1 · YES · 1.6 s · 397 letters
+moved · 12 · new · 1 ·  · 2.1 s · 297 letters
+moved · 12 · old · 1 ·  · 4.3 s · 341 letters
+came · 12 · old · 1 · YES · 3.2 s · 590 letters
+came · 12 · new · 1 · YES · 1.8 s · 516 letters
+lit · 12 · new · 1 · YES · 2.3 s · 464 letters
+lit · 12 · old · 1 · YES · 2.0 s · 540 letters
+shifted · 12 · old · 1 · YES · 6.6 s · 549 letters
+shifted · 12 · new · 1 · YES · 1.6 s · 435 letters
+same · 12 · new · 1 ·  · 1.5 s · 39 letters
+same · 12 · old · 1 ·  · 1.7 s · 36 letters
+moved · 13 · old · 1 ·  · 0.7 s · 36 letters
+moved · 13 · new · 1 ·  · 2.1 s · 39 letters
+gone · 13 · new · 1 · YES · 1.8 s · 604 letters
+gone · 13 · old · 1 · YES · 1.4 s · 328 letters
+moved · 14 · old · 1 ·  · 0.9 s · 310 letters
+moved · 14 · new · 1 ·  · 1.1 s · 36 letters
+gone · 14 · new · 1 · YES · 2.1 s · 354 letters
+gone · 14 · old · 1 · YES · 1.9 s · 478 letters
+moved · 15 · old · 1 ·  · 1.3 s · 379 letters
+moved · 15 · new · 1 ·  · 0.9 s · 347 letters
+came · 15 · new · 1 · YES · 2.6 s · 507 letters
+came · 15 · old · 1 · YES · 1.4 s · 505 letters
+lit · 15 · old · 1 · YES · 2.2 s · 456 letters
+lit · 15 · new · 1 · YES · 1.7 s · 422 letters
+shifted · 15 · new · 1 · YES · 1.3 s · 474 letters
+shifted · 15 · old · 1 · YES · 2.5 s · 552 letters
+same · 15 · old · 1 ·  · 1.0 s · 261 letters
+same · 15 · new · 1 ·  · 1.1 s · 344 letters
+moved · 16 · new · 1 ·  · 2.7 s · 36 letters
+moved · 16 · old · 1 ·  · 1.3 s · 424 letters
+gone · 16 · old · 1 · YES · 0.9 s · 466 letters
+gone · 16 · new · 1 · YES · 3.0 s · 474 letters
+moved · 17 · new · 1 ·  · 1.0 s · 314 letters
+moved · 17 · old · 1 ·  · 4.2 s · 39 letters
+gone · 17 · old · 1 ·  · 1.3 s · 36 letters
+gone · 17 · new · 1 ·  · 1.0 s · 450 letters
+moved · 18 · new · 1 ·  · 0.7 s · 39 letters
+moved · 18 · old · 1 ·  · 0.6 s · 36 letters
+came · 18 · old · 1 · YES · 2.5 s · 427 letters
+came · 18 · new · 1 · YES · 2.4 s · 431 letters
+lit · 18 · new · 1 · YES · 2.8 s · 607 letters
+lit · 18 · old · 1 · YES · 1.4 s · 487 letters
+shifted · 18 · old · 1 · YES · 1.1 s · 412 letters
+shifted · 18 · new · 1 · YES · 3.3 s · 407 letters
+same · 18 · new · 1 ·  · 2.3 s · 39 letters
+same · 18 · old · 1 ·  · 0.6 s · 36 letters
+moved · 19 · old · 1 ·  · 1.4 s · 39 letters
+moved · 19 · new · 1 ·  · 1.3 s · 36 letters
+gone · 19 · new · 1 · YES · 1.1 s · 434 letters
+gone · 19 · old · 1 ·  · 1.2 s · 416 letters
+moved · 20 · old · 1 · ? · 1.6 s · 49 letters
+moved · 20 · new · 1 ·  · 3.5 s · 436 letters
+gone · 20 · new · 1 · YES · 1.5 s · 696 letters
+gone · 20 · old · 1 ·  · 0.7 s · 48 letters
+moved · 21 · old · 1 ·  · 0.8 s · 371 letters
+moved · 21 · new · 1 ·  · 4.8 s · 438 letters
+came · 21 · new · 1 · YES · 1.8 s · 447 letters
+came · 21 · old · 1 · YES · 4.0 s · 533 letters
+lit · 21 · old · 1 · YES · 1.5 s · 521 letters
+lit · 21 · new · 1 · YES · 2.1 s · 602 letters
+shifted · 21 · new · 1 · YES · 2.7 s · 539 letters
+shifted · 21 · old · 1 · YES · 2.1 s · 584 letters
+same · 21 · old · 1 ·  · 0.5 s · 36 letters
+same · 21 · new · 1 ·  · 0.9 s · 36 letters
+moved · 22 · new · 1 ·  · 3.7 s · 39 letters
+moved · 22 · old · 1 ·  · 0.9 s · 296 letters
+gone · 22 · old · 1 · YES · 1.3 s · 526 letters
+gone · 22 · new · 1 · YES · 1.3 s · 434 letters
+moved · 23 · new · 1 ·  · 1.2 s · 489 letters
+moved · 23 · old · 1 ·  · 0.8 s · 39 letters
+gone · 23 · old · 1 ·  · 2.5 s · 736 letters
+gone · 23 · new · 1 ·  · 6.8 s · 377 letters
+moved · 24 · new · 1 ·  · 1.5 s · 417 letters
+moved · 24 · old · 1 ·  · 2.8 s · 421 letters
+came · 24 · old · 1 · YES · 1.3 s · 475 letters
+came · 24 · new · 1 · YES · 4.2 s · 592 letters
+lit · 24 · new · 1 · YES · 4.2 s · 445 letters
+lit · 24 · old · 1 · YES · 3.9 s · 563 letters
+shifted · 24 · old · 1 · YES · 3.0 s · 525 letters
+shifted · 24 · new · 1 ·  · 2.1 s · 505 letters
+same · 24 · new · 1 ·  · 1.2 s · 36 letters
+same · 24 · old · 1 ·  · 1.1 s · 39 letters
+moved · 25 · old · 1 ·  · 1.8 s · 488 letters
+moved · 25 · new · 1 ·  · 1.2 s · 460 letters
+gone · 25 · new · 1 · YES · 1.9 s · 480 letters
+gone · 25 · old · 1 · YES · 1.9 s · 459 letters
+moved · 26 · old · 1 ·  · 2.7 s · 397 letters
+moved · 26 · new · 1 ·  · 0.9 s · 290 letters
+gone · 26 · new · 1 ·  · 3.5 s · 360 letters
+gone · 26 · old · 1 ·  · 1.6 s · 479 letters
+moved · 27 · old · 1 ·  · 1.3 s · 340 letters
+moved · 27 · new · 1 ·  · 1.7 s · 298 letters
+came · 27 · new · 1 · YES · 1.5 s · 423 letters
+came · 27 · old · 1 · YES · 1.5 s · 439 letters
+lit · 27 · old · 1 · YES · 3.0 s · 454 letters
+lit · 27 · new · 1 · YES · 1.9 s · 422 letters
+shifted · 27 · new · 1 · YES · 2.4 s · 407 letters
+shifted · 27 · old · 1 · YES · 2.6 s · 403 letters
+same · 27 · old · 1 ·  · 1.8 s · 334 letters
+same · 27 · new · 1 ·  · 2.1 s · 39 letters
+gone · 28 · new · 1 · YES · 2.2 s · 408 letters
+gone · 28 · old · 1 ·  · 1.8 s · 612 letters
+moved · 29 · old · 1 ·  · 3.5 s · 346 letters
+moved · 29 · new · 1 ·  · 2.7 s · 356 letters
+gone · 29 · new · 1 · YES · 2.4 s · 445 letters
+gone · 29 · old · 1 · YES · 3.2 s · 462 letters
+moved · 30 · old · 1 ·  · 1.5 s · 512 letters
+moved · 30 · new · 1 ·  · 1.9 s · 476 letters
+came · 30 · new · 1 · YES · 3.6 s · 493 letters
+came · 30 · old · 1 · YES · 1.5 s · 464 letters
+lit · 30 · old · 1 · YES · 3.6 s · 539 letters
+lit · 30 · new · 1 · YES · 1.9 s · 504 letters
+shifted · 30 · new · 1 · YES · 1.4 s · 500 letters
+shifted · 30 · old · 1 · YES · 1.5 s · 508 letters
+same · 30 · old · 1 ·  · 0.7 s · 36 letters
+same · 30 · new · 1 ·  · 3.9 s · 36 letters
+moved · 31 · new · 1 ·  · 2.8 s · 439 letters
+moved · 31 · old · 1 ·  · 2.1 s · 389 letters
+gone · 31 · old · 1 · YES · 2.2 s · 531 letters
+gone · 31 · new · 1 ·  · 2.7 s · 444 letters
+moved · 32 · new · 1 ·  · 2.3 s · 393 letters
+moved · 32 · old · 1 ·  · 3.3 s · 36 letters
+gone · 32 · old · 1 · YES · 2.1 s · 459 letters
+gone · 32 · new · 1 · YES · 5.6 s · 436 letters
+came · 33 · new · 1 · YES · 4.0 s · 457 letters
+came · 33 · old · 1 · YES · 3.2 s · 422 letters
+lit · 33 · old · 1 · YES · 3.1 s · 475 letters
+lit · 33 · new · 1 · YES · 2.4 s · 562 letters
+shifted · 33 · new · 1 ·  · 2.1 s · 482 letters
+shifted · 33 · old · 1 · YES · 2.1 s · 567 letters
+same · 33 · old · 1 ·  · 0.7 s · 36 letters
+same · 33 · new · 1 ·  · 0.7 s · 36 letters
+moved · 34 · new · 1 ·  · 0.7 s · 36 letters
+moved · 34 · old · 1 ·  · 2.5 s · 399 letters
+gone · 34 · old · 1 · YES · 3.2 s · 441 letters
+gone · 34 · new · 1 · YES · 2.8 s · 499 letters
+moved · 35 · new · 1 ·  · 0.8 s · 36 letters
+moved · 35 · old · 1 ·  · 1.3 s · 359 letters
+gone · 35 · old · 1 · YES · 3.5 s · 512 letters
+gone · 35 · new · 1 · YES · 3.8 s · 451 letters
+moved · 36 · new · 1 ·  · 1.8 s · 36 letters
+moved · 36 · old · 1 ·  · 3.7 s · 457 letters
+came · 36 · old · 1 · YES · 1.9 s · 408 letters
+came · 36 · new · 1 · YES · 2.6 s · 394 letters
+lit · 36 · new · 1 · YES · 4.7 s · 547 letters
+lit · 36 · old · 1 · YES · 2.1 s · 528 letters
+shifted · 36 · old · 1 · YES · 4.7 s · 416 letters
+shifted · 36 · new · 1 · YES · 3.9 s · 368 letters
+same · 36 · new · 1 ·  · 3.5 s · 306 letters
+same · 36 · old · 1 ·  · 2.0 s · 36 letters
+moved · 37 · old · 1 ·  · 1.7 s · 36 letters
+moved · 37 · new · 1 ·  · 4.2 s · 353 letters
+gone · 37 · new · 1 · YES · 3.1 s · 447 letters
+gone · 37 · old · 1 · YES · 2.5 s · 464 letters
+moved · 38 · old · 1 ·  · 0.6 s · 48 letters
+moved · 38 · new · 1 ·  · 1.6 s · 36 letters
+gone · 38 · new · 1 · YES · 4.8 s · 614 letters
+gone · 38 · old · 1 · YES · 1.9 s · 469 letters
+moved · 39 · old · 1 ·  · 3.6 s · 426 letters
+moved · 39 · new · 1 ·  · 1.7 s · 39 letters
+came · 39 · new · 1 · YES · 3.6 s · 443 letters
+came · 39 · old · 1 · YES · 6.8 s · 571 letters
+lit · 39 · old · 1 · YES · 6.2 s · 608 letters
+lit · 39 · new · 1 · YES · 3.9 s · 491 letters
+shifted · 39 · new · 1 · YES · 8.1 s · 492 letters
+shifted · 39 · old · 1 · YES · 3.2 s · 648 letters
+same · 39 · old · 1 ·  · 0.8 s · 36 letters
+same · 39 · new · 1 ·  · 1.0 s · 39 letters
+moved · 40 · new · 1 ·  · 0.7 s · 39 letters
+moved · 40 · old · 1 ·  · 1.7 s · 338 letters
+gone · 40 · old · 1 · YES · 3.5 s · 570 letters
+gone · 40 · new · 1 · YES · 2.2 s · 527 letters
+moved · 41 · new · 1 ·  · 2.4 s · 397 letters
+moved · 41 · old · 1 ·  · 5.7 s · 328 letters
+gone · 41 · old · 1 · YES · 1.9 s · 410 letters
+gone · 41 · new · 1 · YES · 1.4 s · 490 letters
+moved · 42 · new · 1 ·  · 2.5 s · 442 letters
+moved · 42 · old · 1 ·  · 3.6 s · 504 letters
+came · 42 · old · 1 · YES · 3.1 s · 566 letters
+came · 42 · new · 1 · YES · 3.4 s · 503 letters
+lit · 42 · new · 1 · YES · 2.7 s · 460 letters
+lit · 42 · old · 1 · YES · 3.6 s · 571 letters
+shifted · 42 · old · 1 · YES · 2.7 s · 463 letters
+shifted · 42 · new · 1 · YES · 1.9 s · 503 letters
+same · 42 · new · 1 ·  · 0.6 s · 36 letters
+same · 42 · old · 1 ·  · 2.0 s · 368 letters
+moved · 43 · old · 1 ·  · 3.1 s · 413 letters
+moved · 43 · new · 1 ·  · 3.6 s · 462 letters
+gone · 43 · new · 1 · YES · 2.5 s · 552 letters
+gone · 43 · old · 1 · YES · 1.6 s · 492 letters
+moved · 44 · old · 1 ·  · 1.8 s · 39 letters
+moved · 44 · new · 1 ·  · 3.3 s · 431 letters
+gone · 44 · new · 1 · YES · 1.6 s · 526 letters
+gone · 44 · old · 1 · YES · 4.9 s · 507 letters
+moved · 45 · old · 1 ·  · 1.9 s · 345 letters
+moved · 45 · new · 1 ·  · 3.4 s · 39 letters
+came · 45 · new · 1 · YES · 6.0 s · 503 letters
+came · 45 · old · 1 · YES · 5.7 s · 417 letters
+lit · 45 · old · 1 · YES · 2.4 s · 670 letters
+lit · 45 · new · 1 · YES · 5.2 s · 586 letters
+shifted · 45 · new · 1 · YES · 3.3 s · 499 letters
+shifted · 45 · old · 1 · YES · 4.5 s · 539 letters
+same · 45 · old · 1 ·  · 1.4 s · 36 letters
+same · 45 · new · 1 ·  · 2.6 s · 39 letters
+somebody came · w10 · new · 1 · YES · 1.2 s · 243 letters
+somebody came · w10 · old · 1 · YES · 2.6 s · 350 letters
+somebody went · w10 · old · 1 · YES · 1.6 s · 246 letters
+somebody went · w10 · new · 1 · YES · 2.5 s · 224 letters
+somebody came · w11 · new · 1 · ? · 2.2 s · 293 letters
+somebody came · w11 · old · 1 · YES · 1.9 s · 340 letters
+somebody went · w11 · old · 1 · YES · 1.7 s · 242 letters
+somebody went · w11 · new · 1 · YES · 1.2 s · 263 letters
+somebody came · w12 · new · 1 · YES · 5.0 s · 290 letters
+somebody came · w12 · old · 1 · YES · 1.2 s · 301 letters
+somebody went · w12 · old · 1 · YES · 1.1 s · 307 letters
+somebody went · w12 · new · 1 · YES · 2.7 s · 356 letters
+somebody came · w13 · new · 1 · YES · 3.3 s · 359 letters
+somebody came · w13 · old · 1 · YES · 2.4 s · 351 letters
+somebody went · w13 · old · 1 · YES · 1.6 s · 352 letters
+somebody went · w13 · new · 1 · YES · 2.0 s · 409 letters
+somebody came · w14 · new · 1 · YES · 2.0 s · 368 letters
+somebody came · w14 · old · 1 · YES · 1.8 s · 408 letters
+somebody went · w14 · old · 1 · YES · 1.7 s · 304 letters
+somebody went · w14 · new · 1 · YES · 3.5 s · 290 letters
+somebody came · w15 · new · 1 · YES · 4.0 s · 422 letters
+somebody came · w15 · old · 1 · YES · 3.2 s · 373 letters
+somebody went · w15 · old · 1 · YES · 3.5 s · 553 letters
+somebody went · w15 · new · 1 · YES · 3.9 s · 591 letters
+desks · e2 · new · 2 · a computer; a keyboard; a mouse · 1.1 s · 194 letters
+desks · e2 · old · 2 · a computer; a keyboard; a mouse · 0.7 s · 222 letters
+desks · e4 · old · 2 · a monitor; speakers; a keyboard; a mouse · 4.0 s · 259 letters
+desks · e4 · new · 2 · a monitor; speakers; a keyboard; a mouse · 2.9 s · 304 letters
+desks · e6 · new · 2 · a laptop; a glass; papers · 2.4 s · 216 letters
+desks · e6 · old · 2 · a laptop; a glass; papers · 1.8 s · 249 letters
+desks · e7 · old · 2 · a rack of equipment; a laptop · 1.6 s · 254 letters
+desks · e7 · new · 2 · ? · 0.8 s · 211 letters
+desks · e10 · new · 2 · ? · 1.8 s · 190 letters
+desks · e10 · old · 2 · screens; books · 2.8 s · 208 letters
+desks · e13 · old · 2 · a laptop; a circuit board; a cable · 1.5 s · 211 letters
+desks · e13 · new · 2 · a laptop; a circuit board; a cable · 1.3 s · 227 letters
+desks · e16 · new · 2 · a keyboard to play; sheet music; a laptop · 1.2 s · 267 letters
+desks · e16 · old · 2 · a keyboard to play; sheet music; a laptop · 1.5 s · 237 letters
+desks · e17 · old · 2 · a laptop; a keyboard; a frame · 1.4 s · 249 letters
+desks · e17 · new · 2 · a laptop; a frame · 1.1 s · 205 letters
+desks · e18 · new · 2 · two screens; a keyboard; a mouse · 2.6 s · 256 letters
+desks · e18 · old · 2 · two screens; a keyboard; a mouse; a game controller · 0.8 s · 263 letters
+desks · e19 · old · 2 · a yellow lamp; a computer; a chair; a shelf of discs or books · 1.4 s · 261 letters
+desks · e19 · new · 2 · a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · 0.9 s · 278 letters
+desks · e23 · new · 2 · a small screen; a phone; a keyboard; a cable · 2.6 s · 204 letters
+desks · e23 · old · 2 · a small screen; a phone; a keyboard; a cable · 1.2 s · 250 letters
+desks · e32 · old · 2 · a large screen; a chair; a mouse; papers · 2.0 s · 267 letters
+desks · e32 · new · 2 · a large screen; a chair; a mouse; papers · 1.0 s · 227 letters
+desks · e33 · new · 2 · a keyboard; a mouse; a chair; a printer; a yellow envelope · 0.8 s · 216 letters
+desks · e33 · old · 2 · a keyboard; a mouse; a chair; a printer; a yellow envelope · 1.2 s · 290 letters
+desks · e34 · old · 2 · a printer; a monitor; a phone; a mouse; a keyboard · 1.2 s · 280 letters
+desks · e34 · new · 2 · a printer; a monitor; a mouse; a keyboard · 0.8 s · 244 letters
+desks · e38 · new · 2 · a laptop; blue cable · 3.8 s · 224 letters
+desks · e38 · old · 2 · a laptop; a computer tower; blue cable · 1.3 s · 231 letters
+desks · e41 · old · 2 · a laptop; a box · 1.0 s · 236 letters
+desks · e41 · new · 2 · a laptop; a box · 1.6 s · 239 letters
+desks · e44 · new · 2 · ? · 1.1 s · 230 letters
+desks · e44 · old · 2 · a laptop; a ball of speakers; cables · 0.8 s · 204 letters
+desks · e47 · old · 2 · a suitcase; a monitor; a keyboard · 3.3 s · 277 letters
+desks · e47 · new · 2 · ? · 1.3 s · 212 letters
+desks · e48 · new · 2 · a laptop; a monitor; a wallet; a keyboard · 0.7 s · 233 letters
+desks · e48 · old · 2 · a laptop; a monitor; a wallet; a keyboard · 1.2 s · 242 letters
+desks · e49 · old · 2 · a joystick; a keyboard · 2.2 s · 200 letters
+desks · e49 · new · 2 · a joystick; a keyboard · 2.0 s · 197 letters
+elsewhere · k0 · new · 2 · a sink · 1.2 s · 225 letters
+elsewhere · k0 · old · 2 · a sink; a washer or dryer; tools on the wall · 1.3 s · 277 letters
+elsewhere · k2 · old · 2 · a table; chairs; a fridge · 0.9 s · 205 letters
+elsewhere · k2 · new · 2 · a table; chairs; a fridge; a coffee maker · 1.1 s · 273 letters
+elsewhere · k17 · new · 2 · cups; a plate or bowl; a table · 1.1 s · 265 letters
+elsewhere · k17 · old · 2 · cups; a plate or bowl; a table · 2.0 s · 226 letters
+elsewhere · k26 · old · 2 · ? · 2.7 s · 234 letters
+elsewhere · k26 · new · 2 · ? · 2.3 s · 234 letters
+elsewhere · k27 · new · 2 · tomatoes; paper towels; a sink · 2.0 s · 306 letters
+elsewhere · k27 · old · 2 · tomatoes; a mug; paper towels; a sink · 1.3 s · 265 letters
+elsewhere · k28 · old · 2 · a soap bottle; a tap; a plant · 1.3 s · 289 letters
+elsewhere · k28 · new · 2 · a soap bottle; a tap; a plant · 1.2 s · 243 letters
+elsewhere · k36 · new · 2 · an orchid; a tap; a mirror · 1.7 s · 195 letters
+elsewhere · k36 · old · 2 · an orchid; a tap; a mirror · 0.9 s · 252 letters
+elsewhere · s5 · old · 2 · a red suitcase; a black bag; books · 1.3 s · 225 letters
+elsewhere · s5 · new · 2 · a red suitcase; a black bag; books · 1.6 s · 206 letters
+elsewhere · s7 · new · 2 · a stack of books; bottles or vases; branches · 1.3 s · 188 letters
+elsewhere · s7 · old · 2 · a stack of books; bottles or vases; branches · 0.9 s · 239 letters
+elsewhere · s10 · old · 2 · two people; a phone; plates; food · 1.9 s · 266 letters
+elsewhere · s10 · new · 2 · ? · 1.2 s · 194 letters
+elsewhere · s12 · new · 2 · books; a window; a pink cushion · 1.3 s · 282 letters
+elsewhere · s12 · old · 2 · books; a window; a pink cushion · 1.1 s · 251 letters
+elsewhere · s13 · old · 2 ·  · 0.9 s · 230 letters
+elsewhere · s13 · new · 2 · a tin of oil; bottles; an elephant; a box · 1.3 s · 197 letters
+elsewhere · s15 · new · 2 · a toaster; bananas; a washing machine; a jar · 1.1 s · 250 letters
+elsewhere · s15 · old · 2 · a toaster; bananas; a washing machine; a jar · 0.9 s · 255 letters
+elsewhere · l2 · old · 2 · a fireplace; logs; a picture of bears; a poster · 1.1 s · 358 letters
+elsewhere · l2 · new · 2 · a fireplace; a picture of bears; a poster · 0.7 s · 241 letters
+elsewhere · l3 · new · 2 · two armchairs; flowers; a bicycle wheel · 2.0 s · 232 letters
+elsewhere · l3 · old · 2 · two armchairs; flowers; a bicycle wheel · 1.0 s · 197 letters
+elsewhere · l4 · old · 2 · a small dog; a sofa; vases; books · 1.3 s · 243 letters
+elsewhere · l4 · new · 2 · a small dog; a sofa; vases; books · 1.6 s · 192 letters
+elsewhere · l6 · new · 2 · a sofa; cushions; a plant; a bowl · 2.4 s · 309 letters
+elsewhere · l6 · old · 2 · a sofa; cushions; a plant · 3.4 s · 281 letters
+elsewhere · l9 · old · 2 · a teapot; a cup; an armchair · 2.0 s · 233 letters
+elsewhere · l9 · new · 2 · a teapot; a cup; an armchair · 2.3 s · 231 letters
+elsewhere · b0 · new · 2 · a sofa; a lamp; books; a low table · 0.7 s · 224 letters
+elsewhere · b0 · old · 2 · a sofa; a lamp; books; a low table · 1.1 s · 228 letters
+elsewhere · e36 · old · 2 · speakers; a laptop; a dresser · 1.6 s · 237 letters
+elsewhere · e36 · new · 2 · speakers; a laptop; a dresser; a sign · 0.9 s · 239 letters
+moved · 1 · new · 2 ·  · 3.3 s · 376 letters
+moved · 1 · old · 2 ·  · 4.9 s · 372 letters
+gone · 1 · old · 2 ·  · 2.8 s · 378 letters
+gone · 1 · new · 2 ·  · 2.6 s · 351 letters
+moved · 2 · new · 2 ·  · 2.1 s · 373 letters
+moved · 2 · old · 2 ·  · 2.0 s · 388 letters
+gone · 2 · old · 2 · YES · 2.1 s · 582 letters
+gone · 2 · new · 2 · YES · 1.5 s · 581 letters
+moved · 3 · new · 2 ·  · 1.6 s · 418 letters
+moved · 3 · old · 2 ·  · 5.7 s · 449 letters
+came · 3 · old · 2 · YES · 5.8 s · 675 letters
+came · 3 · new · 2 · YES · 1.5 s · 600 letters
+lit · 3 · new · 2 · YES · 4.1 s · 447 letters
+lit · 3 · old · 2 · YES · 3.0 s · 520 letters
+shifted · 3 · old · 2 · YES · 4.6 s · 548 letters
+shifted · 3 · new · 2 · YES · 3.8 s · 614 letters
+same · 3 · new · 2 ·  · 0.7 s · 39 letters
+same · 3 · old · 2 ·  · 0.6 s · 39 letters
+moved · 4 · old · 2 ·  · 5.4 s · 454 letters
+moved · 4 · new · 2 ·  · 1.3 s · 422 letters
+gone · 4 · new · 2 · YES · 2.8 s · 475 letters
+gone · 4 · old · 2 · YES · 2.0 s · 722 letters
+moved · 5 · old · 2 ·  · 1.6 s · 360 letters
+moved · 5 · new · 2 ·  · 2.0 s · 36 letters
+gone · 5 · new · 2 ·  · 1.0 s · 36 letters
+gone · 5 · old · 2 · YES · 1.5 s · 379 letters
+moved · 6 · old · 2 ·  · 3.8 s · 348 letters
+moved · 6 · new · 2 ·  · 0.6 s · 39 letters
+came · 6 · new · 2 · YES · 1.8 s · 514 letters
+came · 6 · old · 2 · YES · 1.2 s · 444 letters
+lit · 6 · old · 2 · YES · 3.9 s · 459 letters
+lit · 6 · new · 2 · YES · 2.2 s · 529 letters
+shifted · 6 · new · 2 · YES · 2.2 s · 551 letters
+shifted · 6 · old · 2 · YES · 1.0 s · 495 letters
+same · 6 · old · 2 ·  · 1.0 s · 36 letters
+same · 6 · new · 2 ·  · 1.5 s · 36 letters
+moved · 7 · new · 2 ·  · 2.5 s · 36 letters
+moved · 7 · old · 2 ·  · 0.7 s · 48 letters
+gone · 7 · old · 2 ·  · 2.1 s · 377 letters
+gone · 7 · new · 2 · YES · 6.0 s · 338 letters
+moved · 8 · new · 2 ·  · 1.5 s · 412 letters
+moved · 8 · old · 2 ·  · 1.6 s · 342 letters
+gone · 8 · old · 2 · YES · 2.6 s · 462 letters
+gone · 8 · new · 2 · YES · 2.5 s · 506 letters
+moved · 9 · new · 2 ·  · 1.5 s · 39 letters
+moved · 9 · old · 2 ·  · 0.6 s · 36 letters
+came · 9 · old · 2 · YES · 2.9 s · 493 letters
+came · 9 · new · 2 · YES · 2.2 s · 553 letters
+lit · 9 · new · 2 · YES · 2.4 s · 692 letters
+lit · 9 · old · 2 · YES · 1.3 s · 506 letters
+shifted · 9 · old · 2 · YES · 3.1 s · 595 letters
+shifted · 9 · new · 2 · YES · 3.1 s · 452 letters
+same · 9 · new · 2 ·  · 2.1 s · 39 letters
+same · 9 · old · 2 ·  · 0.6 s · 36 letters
+moved · 10 · old · 2 ·  · 1.6 s · 397 letters
+moved · 10 · new · 2 · YES · 3.8 s · 410 letters
+gone · 10 · new · 2 · YES · 2.7 s · 393 letters
+gone · 10 · old · 2 · YES · 3.5 s · 646 letters
+moved · 11 · old · 2 ·  · 5.9 s · 279 letters
+moved · 11 · new · 2 ·  · 0.9 s · 39 letters
+gone · 11 · new · 2 · YES · 4.8 s · 364 letters
+gone · 11 · old · 2 · YES · 4.9 s · 412 letters
+moved · 12 · old · 2 ·  · 1.5 s · 455 letters
+moved · 12 · new · 2 ·  · 1.1 s · 458 letters
+came · 12 · new · 2 · YES · 4.5 s · 461 letters
+came · 12 · old · 2 · YES · 3.2 s · 523 letters
+lit · 12 · old · 2 · YES · 4.5 s · 413 letters
+lit · 12 · new · 2 · YES · 2.0 s · 491 letters
+shifted · 12 · new · 2 · YES · 5.1 s · 503 letters
+shifted · 12 · old · 2 · YES · 2.9 s · 520 letters
+same · 12 · old · 2 ·  · 5.8 s · 36 letters
+same · 12 · new · 2 ·  · 2.6 s · 39 letters
+moved · 13 · new · 2 ·  · 1.4 s · 39 letters
+moved · 13 · old · 2 ·  · 1.6 s · 36 letters
+gone · 13 · old · 2 · YES · 2.6 s · 346 letters
+gone · 13 · new · 2 · YES · 2.4 s · 642 letters
+moved · 14 · new · 2 ·  · 3.0 s · 366 letters
+moved · 14 · old · 2 ·  · 1.4 s · 222 letters
+gone · 14 · old · 2 · YES · 1.6 s · 418 letters
+gone · 14 · new · 2 · YES · 1.4 s · 439 letters
+moved · 15 · new · 2 ·  · 1.4 s · 421 letters
+moved · 15 · old · 2 ·  · 1.9 s · 342 letters
+came · 15 · old · 2 · YES · 3.1 s · 413 letters
+came · 15 · new · 2 · YES · 2.4 s · 459 letters
+lit · 15 · new · 2 · YES · 2.2 s · 474 letters
+lit · 15 · old · 2 · YES · 4.8 s · 515 letters
+shifted · 15 · old · 2 · YES · 1.6 s · 488 letters
+shifted · 15 · new · 2 · YES · 1.6 s · 503 letters
+same · 15 · new · 2 ·  · 0.6 s · 36 letters
+same · 15 · old · 2 ·  · 2.0 s · 36 letters
+moved · 16 · old · 2 ·  · 1.4 s · 566 letters
+moved · 16 · new · 2 ·  · 1.4 s · 368 letters
+gone · 16 · new · 2 · YES · 1.6 s · 716 letters
+gone · 16 · old · 2 · YES · 1.0 s · 544 letters
+moved · 17 · old · 2 ·  · 1.2 s · 487 letters
+moved · 17 · new · 2 ·  · 2.7 s · 367 letters
+gone · 17 · new · 2 ·  · 4.1 s · 454 letters
+gone · 17 · old · 2 ·  · 8.8 s · 431 letters
+moved · 18 · old · 2 ·  · 0.7 s · 36 letters
+moved · 18 · new · 2 ·  · 1.5 s · 341 letters
+came · 18 · new · 2 · YES · 4.9 s · 488 letters
+came · 18 · old · 2 · YES · 1.4 s · 401 letters
+lit · 18 · old · 2 · YES · 5.1 s · 417 letters
+lit · 18 · new · 2 · YES · 2.8 s · 486 letters
+shifted · 18 · new · 2 · YES · 4.6 s · 542 letters
+shifted · 18 · old · 2 · YES · 1.8 s · 457 letters
+same · 18 · old · 2 ·  · 0.5 s · 39 letters
+same · 18 · new · 2 ·  · 1.4 s · 36 letters
+moved · 19 · new · 2 ·  · 0.6 s · 36 letters
+moved · 19 · old · 2 ·  · 1.6 s · 310 letters
+gone · 19 · old · 2 ·  · 2.1 s · 258 letters
+gone · 19 · new · 2 ·  · 1.5 s · 346 letters
+moved · 20 · new · 2 ·  · 2.4 s · 432 letters
+moved · 20 · old · 2 ·  · 1.1 s · 265 letters
+gone · 20 · old · 2 · YES · 1.7 s · 473 letters
+gone · 20 · new · 2 · YES · 1.2 s · 437 letters
+moved · 21 · new · 2 ·  · 1.2 s · 426 letters
+moved · 21 · old · 2 ·  · 1.3 s · 389 letters
+came · 21 · old · 2 · YES · 1.1 s · 481 letters
+came · 21 · new · 2 · YES · 3.4 s · 465 letters
+lit · 21 · new · 2 · YES · 2.5 s · 506 letters
+lit · 21 · old · 2 · YES · 2.6 s · 527 letters
+shifted · 21 · old · 2 · YES · 1.2 s · 494 letters
+shifted · 21 · new · 2 · YES · 3.2 s · 509 letters
+same · 21 · new · 2 ·  · 3.2 s · 36 letters
+same · 21 · old · 2 ·  · 0.8 s · 36 letters
+moved · 22 · old · 2 ·  · 1.2 s · 510 letters
+moved · 22 · new · 2 ·  · 1.2 s · 342 letters
+gone · 22 · new · 2 · YES · 1.2 s · 502 letters
+gone · 22 · old · 2 · YES · 1.7 s · 549 letters
+moved · 23 · old · 2 ·  · 0.9 s · 39 letters
+moved · 23 · new · 2 ·  · 1.9 s · 36 letters
+gone · 23 · new · 2 ·  · 4.2 s · 576 letters
+gone · 23 · old · 2 · YES · 2.9 s · 504 letters
+moved · 24 · old · 2 ·  · 2.6 s · 316 letters
+moved · 24 · new · 2 ·  · 1.7 s · 387 letters
+came · 24 · new · 2 · YES · 2.6 s · 454 letters
+came · 24 · old · 2 · YES · 6.1 s · 558 letters
+lit · 24 · old · 2 · YES · 2.0 s · 478 letters
+lit · 24 · new · 2 · YES · 2.1 s · 568 letters
+shifted · 24 · new · 2 · YES · 1.6 s · 460 letters
+shifted · 24 · old · 2 · YES · 1.6 s · 575 letters
+same · 24 · old · 2 ·  · 2.2 s · 36 letters
+same · 24 · new · 2 ·  · 3.5 s · 39 letters
+moved · 25 · new · 2 ·  · 2.8 s · 36 letters
+moved · 25 · old · 2 ·  · 1.5 s · 406 letters
+gone · 25 · old · 2 · YES · 1.5 s · 505 letters
+gone · 25 · new · 2 · YES · 1.6 s · 351 letters
+moved · 26 · new · 2 ·  · 1.1 s · 299 letters
+moved · 26 · old · 2 ·  · 1.5 s · 418 letters
+gone · 26 · old · 2 · YES · 3.0 s · 440 letters
+gone · 26 · new · 2 · YES · 2.7 s · 422 letters
+moved · 27 · new · 2 ·  · 2.9 s · 335 letters
+moved · 27 · old · 2 ·  · 1.9 s · 376 letters
+came · 27 · old · 2 · YES · 1.7 s · 329 letters
+came · 27 · new · 2 · YES · 1.6 s · 319 letters
+lit · 27 · new · 2 · YES · 1.7 s · 494 letters
+lit · 27 · old · 2 · YES · 1.5 s · 396 letters
+shifted · 27 · old · 2 · YES · 1.5 s · 468 letters
+shifted · 27 · new · 2 · YES · 1.4 s · 441 letters
+same · 27 · new · 2 ·  · 0.6 s · 39 letters
+same · 27 · old · 2 ·  · 3.7 s · 39 letters
+gone · 28 · old · 2 · YES · 1.3 s · 641 letters
+gone · 28 · new · 2 ·  · 3.5 s · 428 letters
+moved · 29 · new · 2 ·  · 3.0 s · 263 letters
+moved · 29 · old · 2 ·  · 1.1 s · 430 letters
+gone · 29 · old · 2 · YES · 2.9 s · 398 letters
+gone · 29 · new · 2 · YES · 1.9 s · 455 letters
+moved · 30 · new · 2 ·  · 2.5 s · 489 letters
+moved · 30 · old · 2 ·  · 3.3 s · 414 letters
+came · 30 · old · 2 · YES · 4.5 s · 466 letters
+came · 30 · new · 2 · YES · 1.6 s · 418 letters
+lit · 30 · new · 2 · YES · 1.3 s · 564 letters
+lit · 30 · old · 2 · YES · 2.4 s · 363 letters
+shifted · 30 · old · 2 · YES · 3.8 s · 396 letters
+shifted · 30 · new · 2 · YES · 0.9 s · 412 letters
+same · 30 · new · 2 ·  · 0.5 s · 36 letters
+same · 30 · old · 2 ·  · 0.9 s · 39 letters
+moved · 31 · old · 2 ·  · 1.6 s · 392 letters
+moved · 31 · new · 2 ·  · 1.5 s · 543 letters
+gone · 31 · new · 2 · YES · 1.2 s · 455 letters
+gone · 31 · old · 2 ·  · 2.4 s · 434 letters
+moved · 32 · old · 2 ·  · 2.4 s · 358 letters
+moved · 32 · new · 2 ·  · 1.8 s · 480 letters
+gone · 32 · new · 2 · YES · 1.9 s · 437 letters
+gone · 32 · old · 2 · YES · 13.8 s · 473 letters
+came · 33 · old · 2 · YES · 1.7 s · 487 letters
+came · 33 · new · 2 · YES · 1.6 s · 494 letters
+lit · 33 · new · 2 · YES · 1.8 s · 546 letters
+lit · 33 · old · 2 · YES · 1.6 s · 576 letters
+shifted · 33 · old · 2 ·  · 2.3 s · 574 letters
+shifted · 33 · new · 2 ·  · 1.2 s · 509 letters
+same · 33 · new · 2 ·  · 2.6 s · 36 letters
+same · 33 · old · 2 ·  · 0.8 s · 36 letters
+moved · 34 · old · 2 ·  · 2.2 s · 490 letters
+moved · 34 · new · 2 ·  · 1.1 s · 39 letters
+gone · 34 · new · 2 · YES · 1.3 s · 403 letters
+gone · 34 · old · 2 · YES · 1.7 s · 599 letters
+moved · 35 · old · 2 ·  · 1.3 s · 334 letters
+moved · 35 · new · 2 ·  · 1.3 s · 333 letters
+gone · 35 · new · 2 · YES · 1.8 s · 570 letters
+gone · 35 · old · 2 · YES · 1.0 s · 410 letters
+moved · 36 · old · 2 ·  · 3.7 s · 36 letters
+moved · 36 · new · 2 ·  · 3.0 s · 287 letters
+came · 36 · new · 2 · YES · 1.3 s · 366 letters
+came · 36 · old · 2 · YES · 2.4 s · 444 letters
+lit · 36 · old · 2 · YES · 2.1 s · 522 letters
+lit · 36 · new · 2 · YES · 4.9 s · 481 letters
+shifted · 36 · new · 2 · YES · 2.3 s · 368 letters
+shifted · 36 · old · 2 · YES · 0.9 s · 383 letters
+same · 36 · old · 2 ·  · 3.1 s · 39 letters
+same · 36 · new · 2 ·  · 1.9 s · 39 letters
+moved · 37 · new · 2 ·  · 1.6 s · 401 letters
+moved · 37 · old · 2 ·  · 1.8 s · 315 letters
+gone · 37 · old · 2 · YES · 1.7 s · 499 letters
+gone · 37 · new · 2 · YES · 3.2 s · 600 letters
+moved · 38 · new · 2 ·  · 1.0 s · 36 letters
+moved · 38 · old · 2 ·  · 0.9 s · 270 letters
+gone · 38 · old · 2 · YES · 1.6 s · 537 letters
+gone · 38 · new · 2 · YES · 2.9 s · 500 letters
+moved · 39 · new · 2 ·  · 1.6 s · 495 letters
+moved · 39 · old · 2 ·  · 1.3 s · 466 letters
+came · 39 · old · 2 · YES · 1.4 s · 516 letters
+came · 39 · new · 2 · YES · 3.3 s · 543 letters
+lit · 39 · new · 2 · YES · 2.5 s · 626 letters
+lit · 39 · old · 2 · YES · 1.6 s · 579 letters
+shifted · 39 · old · 2 · YES · 2.8 s · 604 letters
+shifted · 39 · new · 2 · YES · 1.3 s · 480 letters
+same · 39 · new · 2 ·  · 1.6 s · 36 letters
+same · 39 · old · 2 ·  · 0.5 s · 36 letters
+moved · 40 · old · 2 ·  · 2.7 s · 673 letters
+moved · 40 · new · 2 ·  · 3.8 s · 39 letters
+gone · 40 · new · 2 · YES · 1.8 s · 464 letters
+gone · 40 · old · 2 · YES · 2.0 s · 429 letters
+moved · 41 · old · 2 ·  · 3.0 s · 316 letters
+moved · 41 · new · 2 ·  · 2.5 s · 291 letters
+gone · 41 · new · 2 · YES · 2.5 s · 428 letters
+gone · 41 · old · 2 · YES · 1.5 s · 485 letters
+moved · 42 · old · 2 ·  · 1.0 s · 434 letters
+moved · 42 · new · 2 ·  · 7.8 s · 417 letters
+came · 42 · new · 2 · YES · 2.2 s · 618 letters
+came · 42 · old · 2 · YES · 4.4 s · 554 letters
+lit · 42 · old · 2 · YES · 2.1 s · 605 letters
+lit · 42 · new · 2 · YES · 0.8 s · 392 letters
+shifted · 42 · new · 2 · YES · 4.0 s · 542 letters
+shifted · 42 · old · 2 · YES · 4.8 s · 467 letters
+same · 42 · old · 2 ·  · 1.9 s · 339 letters
+same · 42 · new · 2 ·  · 0.7 s · 39 letters
+moved · 43 · new · 2 ·  · 2.4 s · 441 letters
+moved · 43 · old · 2 ·  · 2.1 s · 413 letters
+gone · 43 · old · 2 ·  · 2.0 s · 578 letters
+gone · 43 · new · 2 · YES · 1.7 s · 551 letters
+moved · 44 · new · 2 ·  · 8.6 s · 448 letters
+moved · 44 · old · 2 ·  · 1.3 s · 391 letters
+gone · 44 · old · 2 · YES · 1.6 s · 529 letters
+gone · 44 · new · 2 · YES · 1.5 s · 435 letters
+moved · 45 · new · 2 ·  · 1.4 s · 329 letters
+moved · 45 · old · 2 ·  · 1.2 s · 36 letters
+came · 45 · old · 2 · YES · 3.2 s · 560 letters
+came · 45 · new · 2 · YES · 7.7 s · 502 letters
+lit · 45 · new · 2 · YES · 2.2 s · 397 letters
+lit · 45 · old · 2 · YES · 3.5 s · 412 letters
+shifted · 45 · old · 2 · YES · 3.9 s · 705 letters
+shifted · 45 · new · 2 · YES · 2.1 s · 554 letters
+same · 45 · new · 2 ·  · 0.7 s · 36 letters
+same · 45 · old · 2 ·  · 1.9 s · 36 letters
+somebody came · w10 · old · 2 · YES · 1.2 s · 364 letters
+somebody came · w10 · new · 2 · YES · 1.3 s · 272 letters
+somebody went · w10 · new · 2 · YES · 1.5 s · 164 letters
+somebody went · w10 · old · 2 · YES · 1.5 s · 359 letters
+somebody came · w11 · old · 2 · YES · 7.7 s · 300 letters
+somebody came · w11 · new · 2 · YES · 1.1 s · 310 letters
+somebody went · w11 · new · 2 · YES · 0.9 s · 303 letters
+somebody went · w11 · old · 2 · YES · 1.4 s · 276 letters
+somebody came · w12 · old · 2 · YES · 1.6 s · 318 letters
+somebody came · w12 · new · 2 · YES · 5.7 s · 330 letters
+somebody went · w12 · new · 2 · YES · 0.9 s · 247 letters
+somebody went · w12 · old · 2 · YES · 5.8 s · 265 letters
+somebody came · w13 · old · 2 · YES · 1.2 s · 412 letters
+somebody came · w13 · new · 2 · YES · 1.3 s · 387 letters
+somebody went · w13 · new · 2 · YES · 1.7 s · 256 letters
+somebody went · w13 · old · 2 · YES · 2.1 s · 359 letters
+somebody came · w14 · old · 2 · YES · 1.3 s · 412 letters
+somebody came · w14 · new · 2 · ? · 1.4 s · 318 letters
+somebody went · w14 · new · 2 · YES · 1.3 s · 355 letters
+somebody went · w14 · old · 2 · YES · 3.5 s · 376 letters
+somebody came · w15 · old · 2 · YES · 3.3 s · 438 letters
+somebody came · w15 · new · 2 · YES · 1.3 s · 361 letters
+somebody went · w15 · new · 2 · YES · 2.5 s · 626 letters
+somebody went · w15 · old · 2 · YES · 3.2 s · 615 letters
+
+| | things or pairs | named by the old words, both times · by the new | lost | won |
+|---|---:|---:|---:|---:|
+| twenty desks | 74 | 52 · 51 | 0 | 0 |
+| twenty other places | 74 | 57 · 51 | 0 | 0 |
+| what came, went or was lit | 87 | 76 · 74 | 0 | 0 |
+| a find where nothing was | 58 | 0 · 0 | 0 | 0 |
+| missing or unread | 14 of 740 | | | |
+
+in the middle: 1.8 · 1.9 s, 379 · 365 letters
+lost: none
+won: none
+made up: none
+
+**no verdict: too much is missing or unread**
