@@ -12,6 +12,7 @@ hear/reading.rs Empties::KEPT	plumbing	how many times of one reading a line of t
 hear/reading.rs LAST_WORDS	plumbing	the live service's timeout for a line's last words, as pai-voice's; after it the kept sound is read whole, so no word is lost by it
 hear/speech.rs GOES_ON	signal	what keeps an open line open: under it Silero hears no speech, by its makers (their neg_threshold); chosen by nobody here
 hear/speech.rs OLDER	signal	from this on it is speech, by the echo canceller's own detector: the bar the ear has had in turn.rs, moved
+hear/speech.rs SURE	signal	speech the detector is sure of, as pai-voice's start threshold; over the lamp's voice it takes the mark faint from a line, and begins or ends none (#13224)
 hear/stream.rs CONNECT	plumbing	a connection's timeout
 hear/stream.rs KEEP_ALIVE	plumbing	the service closes a socket that is quiet for 10 s
 hear/stream.rs MAX_MESSAGE	plumbing	the largest message taken from the service
