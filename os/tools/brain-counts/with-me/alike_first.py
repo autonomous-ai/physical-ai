@@ -10,7 +10,8 @@ RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the
 
 `was`: as the lamp sent it. `alike`: the same pieces, those of every lamp first. `once`: that, and what stood twice stands once: what they asked of it is told in the moment alone, where each line of it stands today as well, and the sentence
 on how to hand on a named task, which was at every moment's end, stands in the part that all lamps share.
-`air` (`--ways was,air`): `once`, and what is so of the air in every picture is said in the shared part; the picture has what was read. No picture is in the record; what it wrote then as `seeing:` stands in for it, for all alike. All are asked at 0.3, as when the lamp is asked what it wants to do: the record doesn't say which were asked warmer.
+`air` (`--ways was,air`): `once`, and what is so of the air in every picture is said in the shared part; the picture has what was read.
+`acts` (`--ways was,acts`): as the lamp sent it, but those of its own acts that stand right behind each other in the time so far and all came to the same are one line, as `Line::acts_in_a_row` in `stream.rs` has it. No picture is in the record; what it wrote then as `seeing:` stands in for it, for all alike. All are asked at 0.3, as when the lamp is asked what it wants to do: the record doesn't say which were asked warmer.
 
 **Sixty moments,** half of them such as brought a remark, a move, a light, a skill or a note, spread evenly, three times each way, asked in turns.
 **A wish kept:** sixteen of those that brought a remark once more, twice each way, with "Speak only when I ask you something." among what they asked.
@@ -29,7 +30,8 @@ import with_me
 KINDS = {"talk": "a remark", "when they turn to me": "a remark", "act": "a move", "look": "a move", "body": "a move", "light": "a light", "task": "a skill", "web search": "a skill", "skill": "a skill", "note": "a note"}
 WHAT = ("a remark", "a move", "a light", "a skill", "a note")
 WAYS, NEW, ROUNDS, MOMENTS, WISHED = ("was", "alike", "once"), ("alike", "once"), 3, 60, 16
-EVERY = ("was", "alike", "once", "air")
+EVERY = ("was", "alike", "once", "air", "acts")
+ACT = re.compile(r"^  - your act: (.*?) \((did(?:, (?!\d+ times)[^;()]*?)?)(?:, (\d+) times in a row)?\)$")
 RECORD_STARTS = "At every step, answer with exactly this record"
 ACTS, PAGE = "Your acts, by name, and what each shows:\n", "Your page of what was"
 SKILLS = ("The skills available for a named task.", "No skill is available for a named task.")
@@ -130,7 +132,10 @@ def asks(one, way, wish=False):
         told = moment.replace(" " + GO_BY_IT, f"\n{line} {GO_BY_IT}") if GO_BY_IT in moment else None
         task = TASK.search(moment)
         messages[-1]["content"] = told or (moment[:task.start()] + f"\n{line} {GO_BY_IT}\n" + moment[task.start():] if task else f"{moment}\n{line} {GO_BY_IT}\n")
-    if way != "was":
+    if way == "acts":
+        for message in messages[1:-1]:
+            message["content"] = in_a_row(message["content"])[0]
+    elif way != "was":
         alike, own = laid(messages[0]["content"])
         if way in ("once", "air"):
             task, own = TASK.search(messages[-1]["content"]), re.sub(re.escape("\n\n" + ASKED) + r"[^\n]*(?:\n- [^\n]*)*", "", own)
@@ -148,6 +153,31 @@ def chosen(found):
     lively, quiet = [one for one in found if one["did"]], [one for one in found if not one["did"]]
     picked = with_me.spread(lively, MOMENTS // 2) + with_me.spread(quiet, MOMENTS - MOMENTS // 2)
     return picked, with_me.spread([one for one in lively if "a remark" in one["did"]], WISHED)
+
+
+def in_a_row(words):
+    """The time so far with its acts as `history` in `stream.rs` tells them: (the text, how many lines are one with another now)."""
+    out, run, spared = [], [], 0
+
+    def ends():
+        nonlocal spared
+        if len(run) > 1:
+            each = "; ".join(what + (f", {times} times in a row" if times else "") for what, _, times, _ in run)
+            out.append(f"  - your acts, in this order: {each} (each {run[0][1]})")
+            spared += len(run) - 1
+        else:
+            out.extend(line for *_, line in run)
+        run.clear()
+    for line in words.split("\n"):
+        act = ACT.match(line)
+        if run and (not act or act[2] != run[0][1]):
+            ends()
+        if act:
+            run.append((act[1], act[2], act[3], line))
+        else:
+            out.append(line)
+    ends()
+    return "\n".join(out), spared
 
 
 def turned(n):
@@ -247,6 +277,9 @@ def check(found, strange, every):
         before.append((len(alike), len(own), min((at for name in (CHARACTER, ASKED, "Your most recent earlier page") if (at := then.find(name)) >= 0), default=len(alike))))
     middle = lambda n: sorted(one[n] for one in before)[len(before) // 2] if before else 0
     print(f"{len(found)} thoughts, {strange} not built as we know. Letters before the first word of this home's own, in the middle: today {middle(2)}, then {middle(0)}; {middle(1)} of its own behind them.")
+    rows = [[in_a_row(words) + (len(words),) for _, words in one["messages"][1:-1]] for one in found]
+    spared = sorted((sum(was - len(now) for now, _, was in each), sum(lines for _, lines, _ in each)) for each in rows)
+    print(f"Its acts on one line: {sum(letters for letters, _ in spared) / max(1, len(spared)):.0f} letters and {sum(lines for _, lines in spared) / max(1, len(spared)):.0f} lines fewer a thought on the average.")
     did = collections.Counter(what for one in found for what in one["did"])
     print("What the lamp did in them: " + ", ".join(f"{what} {did[what]}" for what in WHAT) + f". Openings of their own: {every}")
 
@@ -275,9 +308,16 @@ def test():
     air = asks(pictured, "air")
     assert '\nThe picture: {"room":"quiet","air":{"co2_ppm":700},"inside_warm_lamp_base":{"temperature_celsius":37.0}}\nIt goes on.' in air[-1]["content"], air[-1]
     assert air[0]["content"].count(about_the_air()) == 1 and "above 35 \u00b5g/m\u00b3" in about_the_air() and '"air"' in about_the_air(), about_the_air()
+    entry = "At 10:00:\n  - your act: move.called (did)\n  - your act: bow (did, 2 times in a row)\n  - your act: move.lean (cut)\n  - your act: move.nod (did)\n  - arrived\n  - your act: light.warm (did)\n  - your act: look the mug (did, your ask)"
+    want = "At 10:00:\n  - your acts, in this order: move.called; bow, 2 times in a row (each did)\n  - your act: move.lean (cut)\n  - your act: move.nod (did)\n  - arrived\n  - your act: light.warm (did)\n  - your act: look the mug (did, your ask)"
+    assert in_a_row(entry) == (want, 1), in_a_row(entry)
+    assert in_a_row(want) == (want, 0) and in_a_row("  - your act: a (did; cut)\n  - your act: b (did)")[1] == 0
+    timed = {**one, "messages": [("system", every), ("user", entry), ("user", "A new moment.\n  - your act: x (did)\n  - your act: y (did)")]}
+    told = asks(timed, "acts")
+    assert told[1]["content"] == want and told[0]["content"] == every and told[-1]["content"].startswith(timed["messages"][-1][1]), told
     for way in EVERY:
         told = asks(one, way, True)
-        assert told[-1]["content"].count("Speak only when I ask") == 1 and (WISH in told[0]["content"]) == (way in ("was", "alike")), (way, told)
+        assert told[-1]["content"].count("Speak only when I ask") == 1 and (WISH in told[0]["content"]) == (way in ("was", "alike", "acts")), (way, told)
     assert laid(wished(bare))[0] == alike and WISH in laid(wished(bare))[1]
     whole = lambda *acts: "seeing: a desk\nactions:\n" + "\n".join(f"- {act}: x" for act in acts) if acts else "seeing: a desk\nactions: none"
     found = [{"at": n, "messages": [("system", every), ("user", f"A new moment {n}")], "model": "m", "did": does(whole("talk", "note")) if n % 2 else does(whole()), "seeing": "a desk"} for n in range(120)]
