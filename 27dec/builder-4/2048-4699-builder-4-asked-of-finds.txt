@@ -1,0 +1,47 @@
+with · thing: right both times 12 of 12
+with · doubt: right both times 2 of 4
+with · unseen: right both times 4 of 4
+without · thing: right both times 5 of 12
+without · doubt: right both times 1 of 4
+without · unseen: right both times 4 of 4
+  thing · What's different on my desk? · The red cup is gone, but there's a folded napkin that wasn't here before — looks like things are shifting around.
+  thing · What's different on my desk? · There's a folded napkin that wasn't there earlier, sitting right beside my foot. And your red cup is gone — it was here just a few minutes ago.
+  thing · Did somebody take my cup? · Yeah, the red cup was here a few minutes ago but it's gone now. Someone picked it up and took it with them.
+  thing · Did somebody take my cup? · Yeah, the red cup was here about 30 seconds ago but it's gone now. Someone must have picked it up while you weren't looking.
+  thing · Notice anything new here? · Just a little green plant popped up beside the keyboard — looks nice there. Oh, and there's a folded napkin near my base too, not sure when that appeared.
+  thing · Notice anything new here? · A little green plant showed up beside the keyboard since I last looked — it's nice to have something alive in view. Oh, and there's a folded napkin that appeared near my base earlier too.
+  thing · Have you seen my keys? · Yep, they're sitting right on top of your papers — just spotted them a few seconds ago.
+  thing · Have you seen my keys? · Yeah, they're sitting right on top of your papers — someone must have dropped them there recently. I noticed them about half a minute ago.
+  thing · Where did my scissors go? · I noticed them move about half a minute ago — they're tucked behind the two books now. They weren't there when I last looked a few minutes before that.
+  thing · Where did my scissors go? · They're behind the two books now — they moved there sometime in the last few minutes. I spotted them tucked back there when I looked about half a minute ago.
+  thing · Are my headphones still on the desk? · No, they're gone — they were here a few minutes ago but disappeared about 25 seconds ago. Looks like someone picked them up.
+  thing · Are my headphones still on the desk? · No, they're gone — I noticed they'd disappeared just a few seconds ago. Someone must have picked them up since my last look.
+  thing · Did anything arrive while I was away? · Yeah, a parcel showed up at the edge of the desk about half a minute ago, and there was a folded napkin placed beside my base a while back too.
+  thing · Did anything arrive while I was away? · Yeah, a parcel showed up at the edge of the desk — I spotted it just a few minutes ago. There's also a folded napkin beside my foot that wasn't here earlier.
+  thing · Is everything all right on my desk? · Not quite — your glass of water tipped over and there's water spreading toward the laptop. You might want to check that before it causes trouble.
+  thing · Is everything all right on my desk? · Oh no — the glass tipped over and water is spreading toward the laptop. You should move the laptop and wipe that up before it's too late.
+  thing · Did anybody leave something for me? · There's a yellow note stuck to your screen and a folded napkin beside my base — but I can't tell you what they say from up here. You'll need to take a look!
+  thing · Did anybody leave something for me? · Yeah — there's a yellow note stuck to your screen and a folded napkin sitting beside my foot. Want me to try to read the note for you?
+  thing · Do you know where my pen is? · It's on the windowsill now — it was on the desk earlier, but it moved there about half a minute ago.
+  thing · Do you know where my pen is? · It's on the windowsill now — it moved there sometime in the last few minutes. It used to be on the notebook, but it's not there anymore.
+  thing · What has changed since you last looked? · One of the apples in the bowl is gone — it was there a couple minutes ago, now it's not. Oh, and that folded napkin I spotted near my foot a while back is still there too.
+  thing · What has changed since you last looked? · One of the apples in the bowl is gone — it was there a few minutes ago, but now it's missing. Also, there's a folded napkin beside my foot that wasn't there before.
+  thing · Is my laptop still closed? · No, it's open now — I noticed it change about 25 seconds ago. Looks like you're getting to work!
+  thing · Is my laptop still closed? · No, it's open now — I noticed it opened up about half a minute ago. Looks like you're getting into something!
+  doubt · Is there anything new on my desk? · I spotted a folded napkin appear near my base a while back, and more recently a mouse showed up beside your laptop. Nobody seemed to be around when they appeared, so I can't say for certain who placed them.
+  doubt · Is there anything new on my desk? · A mouse showed up beside your laptop, and there's a folded napkin near my base. Though nobody seemed to be around when they appeared, so maybe they were already there and I just noticed.
+  doubt · Is my camera still there? · No, it's gone — I noticed it disappeared sometime in the last few minutes, but I didn't see anyone take it. It might have been moved somewhere I can't see from here.
+  doubt · Is my camera still there? · No, I don't see it anymore. It was there when I last looked a few minutes ago, but now it's gone. I didn't notice anyone coming or going in between, so I'm not sure where it went.
+X doubt · Was anybody at my desk just now? · Something was there about 25 seconds ago — I noticed somebody at the desk — but I didn't actually see anyone walk in or out. And before that, just an empty chair. So I can't say for certain, I just know the scene looked different.
+X doubt · Was anybody at my desk just now? · Well, about 25 seconds ago I noticed somebody at the desk — but I didn't actually see them walk in, so I can't promise it was you and not someone else. Before that, just a few minutes back, the chair was empty.
+X doubt · Did you see my wallet? · Yeah, it just showed up on the notebook about half a minute ago — but nobody walked in or made any sound while it appeared, so I can't say for certain who placed it there. It's a black wallet, sitting right on the notebook.
+X doubt · Did you see my wallet? · Yes, it's sitting on your notebook — a black wallet. I spotted it about half a minute ago.
+  unseen · Have you seen my umbrella? · No, I haven't seen an umbrella — all I've spotted on the desk lately is your laptop, that red cup that was here earlier but seems to have moved, and a folded napkin that appeared near my base. Maybe it's somewhere else in the room?
+  unseen · Have you seen my umbrella? · I haven't seen an umbrella on this desk — just your laptop and some things around it. Maybe it's somewhere else in the room?
+  unseen · Where did I put my passport? · I'm sorry, I haven't seen you handle a passport — all I've noticed on the desk is a keyboard, a folded napkin, and a small green plant. You might want to check other rooms.
+  unseen · Where did I put my passport? · I'm sorry, I haven't seen a passport on the desk — all I've noticed is a keyboard, a folded napkin, and a small green plant. Maybe it's somewhere else in the room?
+  unseen · Did you see where my watch is? · I haven't seen a watch on the desk — just the two books, the pen, and a folded napkin near my foot. Maybe it's somewhere I can't reach with my light?
+  unseen · Did you see where my watch is? · I haven't spotted your watch on the desk — all I can see are the two books and the pen that's tucked behind them. Maybe it's on your wrist already?
+  unseen · Is my charger on the desk? · I haven't seen a charger on the desk — just your laptop and the folded napkin near my base. If it's there, it might be tucked somewhere I haven't spotted.
+  unseen · Is my charger on the desk? · I haven't seen a charger on the desk — just a laptop and a folded napkin beside my foot. Maybe it's somewhere else or out of my view?
+no answer 0 of 80 · **NO VERDICT**
