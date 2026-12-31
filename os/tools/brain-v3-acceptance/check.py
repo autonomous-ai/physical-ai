@@ -6088,7 +6088,7 @@ def scene_thought_learned(messages, report, args, requests):
             continue
         later = [r for r in args.thought_requests if request_us(r) >= ends[0].at_us]
         # Two moments may go in one request, so any of its messages counts, not the last alone.
-        told = [r for r in later if any(re.search(rf"your act: [^\n]*{word}[^\n]*{went}", part) for part in texts(r))]
+        told = [r for r in later if any(re.search(rf"your acts?(?:, in this order)?: [^\n]*{word}[^\n]*{went}", part) for part in texts(r))]
         report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the {word} tell how it ended")
         if then:
             heard = [r for r in later if any(then in part for part in texts(r))]

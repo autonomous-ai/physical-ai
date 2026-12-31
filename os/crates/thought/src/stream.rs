@@ -904,6 +904,9 @@ fn found_by(past: &std::collections::VecDeque<Happening>, words: &str) -> Option
     })
 }
 
+/// What a line of its own doing begins with.
+const YOUR_ACT: &str = "your act: ";
+
 /// What one line of a moment or of the history tells, and when it was.
 struct Line {
     at_us: u64,
@@ -934,6 +937,37 @@ impl Line {
                 None => self.came_to.push((end, times)),
             }
         }
+    }
+
+    /// What an act of its own came to that went as it should, each time; none for one that didn't, and for anything else.
+    fn act_end(&self) -> Option<&str> {
+        match self.came_to.as_slice() {
+            [(end, _)]
+                if self.what.starts_with(YOUR_ACT) && (end == "did" || end.starts_with("did,")) =>
+            {
+                Some(end)
+            }
+            _ => None,
+        }
+    }
+
+    /// `acts` of its own that stood right behind each other and all came to the same ([`Self::act_end`]).
+    fn acts_in_a_row(acts: &[&Self]) -> String {
+        let each: Vec<String> = (acts.iter())
+            .map(|act| {
+                let what = act.what.trim_start_matches(YOUR_ACT);
+                match act.came_to.as_slice() {
+                    [(_, times)] if *times > 1 => format!("{what}, {times} times in a row"),
+                    _ => what.to_owned(),
+                }
+            })
+            .collect();
+        let end = (acts.first()).and_then(|act| act.act_end());
+        format!(
+            "your acts, in this order: {} (each {})",
+            each.join("; "),
+            end.unwrap_or_default()
+        )
     }
 
     fn words(&self) -> String {
@@ -2312,7 +2346,7 @@ impl Act {
         Line {
             at_us,
             came_us: at_us,
-            what: format!("your act: {}", quoted(what)),
+            what: format!("{YOUR_ACT}{}", quoted(what)),
             came_to: vec![(self.did.went.replace('_', " "), self.times)],
         }
     }
@@ -4655,9 +4689,30 @@ impl Stream {
             } else if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
-            for line in happened {
-                let what = line.words();
-                match entry.began.and_then(|began| began.minute_of(&line)) {
+            let mut lines = happened.iter().map(|line| {
+                let at = entry.began.and_then(|began| began.minute_of(line));
+                (at, line)
+            });
+            let mut next = lines.next();
+            while let Some((at, line)) = next {
+                // Those of its acts that stand right behind each other and came to the same are one line. What has another end, as one that was cut or
+                // refused, or anything between them, keeps its own, and its place.
+                let mut run = vec![line];
+                next = lines.next();
+                while let Some((_, also)) = next.as_ref().filter(|(also_at, also)| {
+                    *also_at == at
+                        && line
+                            .act_end()
+                            .is_some_and(|end| also.act_end() == Some(end))
+                }) {
+                    run.push(also);
+                    next = lines.next();
+                }
+                let what = match run.as_slice() {
+                    [one] => one.words(),
+                    acts => Line::acts_in_a_row(acts),
+                };
+                match at {
                     Some(at) => text.push_str(&format!("\n  - {at}: {what}")),
                     None => text.push_str(&format!("\n  - {what}")),
                 }

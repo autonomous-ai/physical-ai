@@ -494,6 +494,9 @@ At 16:57, 31 moments alike, the last at 16:58:
   lamp's own (`Said::told`); words another skill or a computer had it say are news.
 - **An act is told once, with all it came to,** as are words it said again, when nothing else happened between:
   `your act: talk ask about the recipe (did, your ask; dropped, busy, your ask, 3 times in a row)`.
+  In an entry of the history those that stand right behind each other and all came to the same are one line, in their order: `your acts, in this order: move.called; bow; move.look_at_face, 2 times in a
+  row (each did)`. One that was cut, refused or failed has its own, as has any with something else in between (`Line::act_end`): that's what a thought has to notice. A thought read some 34 such lines
+  (1 January 2027, #13392).
 - **Another act, or anything new, begins an entry.** What the lamp did is in the entry it ended in.
 - **Why:** kept one a step, the history was forty copies of one moment, and the model copied them: on a lamp
   488 of 624 steps heard, noticed and thought word for word what the step before had, and after "I need to

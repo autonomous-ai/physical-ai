@@ -338,3 +338,46 @@ fn both_orders_say_the_same_letters_as_the_text_written_by_hand() {
         );
     }
 }
+
+/// Acts that stand right behind each other and went as they should are one line of an entry, each named and in their order. One that didn't, or that
+/// anything else stands behind, keeps its own line and its place.
+#[test]
+fn acts_in_a_row_are_one_line_and_what_went_wrong_keeps_its_own() {
+    let mut stream = thinking();
+    let act = |n: u64, what: &str, went: &str, times: usize| {
+        let did = Did {
+            ask: String::new(),
+            at_us: n * S,
+            what: what.into(),
+            went: went.into(),
+        };
+        What::Act(Act {
+            did,
+            asked: None,
+            times,
+        })
+    };
+    for (n, what) in [
+        (1, act(1, "move.called", "did", 1)),
+        (2, act(2, "act.bow", "did", 1)),
+        (3, act(3, "move.look_at_face", "did", 2)),
+        (4, act(4, "move.lean", "cut", 1)),
+        (5, act(5, "move.nod", "did", 1)),
+        (6, What::World("arrived".into())),
+        (7, act(7, "light.warm", "did", 1)),
+        (8, act(8, "move.look_up", "did, your_ask", 1)),
+    ] {
+        stream.happens(n * S, n * S, what);
+    }
+    let entry = Entry::new(9 * S, "09:32", "seeing: a desk\nactions: none".into());
+    stream.conversation.keep(entry, true);
+    let told: Vec<String> = stream.history().into_iter().map(|(text, _)| text).collect();
+    assert_eq!(
+        told,
+        [
+            "At 09:32:\n  - your acts, in this order: move.called; bow; move.look_at_face, 2 times in a row (each did)\n  \
+             - your act: move.lean (cut)\n  - your act: move.nod (did)\n  - arrived\n  - your act: light.warm (did)\n  \
+             - your act: move.look_up (did, your ask)"
+        ]
+    );
+}
