@@ -36,7 +36,6 @@ impl Missed {
         Writer::new("pai-hear.service", "pai"),
         Writer::new("pai-speak.service", "pai"),
         Writer::new("pai-act.service", "pai"),
-        Writer::new("pai-mind.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
@@ -62,6 +61,8 @@ pub struct Untaken {
     held: VecDeque<(Missed, u8)>,
     /// Which world the last state was of: a publisher's `boot`.
     world: Option<String>,
+    /// When the first state of a world begun anew was made.
+    anew_us: Option<u64>,
 }
 
 impl Untaken {
@@ -69,18 +70,24 @@ impl Untaken {
     pub const MOST: usize = 32;
     const READ_FOR_CERTAIN: u8 = 2;
 
-    /// `body` was said on `topic` at `at_us`.
-    pub fn said(&mut self, topic: &str, at_us: u64, body: serde_json::Value) {
+    /// `body` was said on `topic` at `at_us`. It is given back where it is to be said to the world at once: one of the time in which it was gone, that is heard of only
+    /// behind the first word of the next.
+    #[must_use]
+    pub fn said(&mut self, topic: &str, at_us: u64, body: serde_json::Value) -> Option<Missed> {
         let missed = Missed {
             topic: topic.to_owned(),
             at_us,
             body,
         };
-        if missed.check().is_ok() {
-            self.held.push_back((missed, 0));
-            let old = self.held.len().saturating_sub(Self::MOST);
-            self.held.drain(..old);
+        if missed.check().is_err() {
+            return None;
         }
+        self.held.push_back((missed.clone(), 0));
+        let old = self.held.len().saturating_sub(Self::MOST);
+        self.held.drain(..old);
+        (self.anew_us)
+            .is_some_and(|anew| at_us <= anew)
+            .then_some(missed)
     }
 
     /// `world/state` came: of the world `boot`, made at `made_us`. `forgot_us` tells which forget it knows of, and is asked only where something is held: a state is
@@ -94,6 +101,7 @@ impl Untaken {
         let anew = self.world.as_deref().is_some_and(|known| known != boot);
         if self.world.as_deref() != Some(boot) {
             self.world = Some(boot.to_owned());
+            self.anew_us = anew.then_some(made_us);
         }
         if self.held.is_empty() {
             return Vec::new();
@@ -126,7 +134,8 @@ mod tests {
     const LINE: &str = crate::SaidLine::TOPIC;
 
     fn said(held: &mut Untaken, at_us: u64) {
-        held.said(LINE, at_us, json!({"text": format!("{at_us}")}));
+        let late = held.said(LINE, at_us, json!({"text": format!("{at_us}")}));
+        assert!(late.is_none());
     }
 
     fn times(missed: &[Missed]) -> Vec<u64> {
@@ -169,6 +178,18 @@ mod tests {
         assert_eq!(times(&held.world("c", 30, || None)), [10]);
     }
 
+    /// One of the gap that is read only behind the new world's first state goes to it at once; one said since the world hears itself.
+    #[test]
+    fn what_is_heard_of_late_is_said_to_it_at_once() {
+        let mut held = Untaken::default();
+        held.world("a", 5, || None);
+        held.world("b", 20, || None);
+        let late = held.said(LINE, 15, json!({"text": "late"}));
+        assert_eq!(late.map(|late| late.at_us), Some(15));
+        said(&mut held, 21);
+        assert_eq!(held.held.len(), 2, "and held as any other");
+    }
+
     #[test]
     fn what_was_forgotten_meanwhile_is_not_said_again() {
         let mut held = Untaken::default();
@@ -186,7 +207,8 @@ mod tests {
         for at_us in 1..=100 {
             said(&mut held, at_us * 10);
         }
-        held.said("world/state", 2_000, json!({}));
+        assert!(held.said("world/state", 2_000, json!({})).is_none());
+        assert_eq!(held.held.len(), Untaken::MOST);
         let again = held.world("b", 2_000, || None);
         assert_eq!((again.len(), again[0].at_us), (Untaken::MOST, 690));
     }

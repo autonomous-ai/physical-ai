@@ -52,7 +52,8 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActAskReply, ActNow, ActProgress, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow,
-    GateHold, GateMaySay, LeaseState, Priority, TasksProgress, Went, body_command, memory_note,
+    GateHold, GateMaySay, LeaseState, Missed, Priority, TasksProgress, Went, body_command,
+    memory_note,
 };
 use serde_json::{Value, json};
 use std::{
@@ -459,6 +460,9 @@ pub struct Act {
     /// The day's record, and the two topics read for it alone.
     record: record::Record,
     lines_said: Subscriber,
+    /// The ends of all acts, each until the world has read it: every part's come by here.
+    untaken: pai_msgs::Untaken,
+    missed: pai_bus::Publisher,
     light_shown: Subscriber,
     /// The acts there are, when they were last looked at, and why they can't be.
     library: acts::Library,
@@ -586,6 +590,8 @@ impl Act {
             )?,
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
             now: bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), BUS_NAME)?,
+            untaken: pai_msgs::Untaken::default(),
+            missed: bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), BUS_NAME)?,
             said: None,
             left: (bus.latest(ActNow::TOPIC)?).and_then(|last| last.parse().ok()),
             ended: pai_ipc::act_ends::ActEnds::on(bus, BUS_NAME)?,
@@ -683,6 +689,7 @@ impl Act {
     pub fn stamp_on_scene_clock(&mut self) -> bool {
         let told = self.told.stamp_monotonic_clock();
         let now = self.now.stamp_monotonic_clock();
+        self.missed.stamp_monotonic_clock();
         let ended = self.ended.stamp_monotonic_clock();
         let decisions = self.decisions.stamp_monotonic_clock();
         let acts = self.acts_told.stamp_monotonic_clock();
@@ -1545,6 +1552,39 @@ impl Act {
         }
     }
 
+    /// The newest `world/state`. Has `pai-world` begun anew, it is told the ends that it can't have heard of.
+    fn world_said(&mut self) -> Option<Value> {
+        let mut newest = None;
+        while let Ok(Some(message)) = self.world.recv(Duration::ZERO) {
+            let Ok(world) = message.json() else {
+                (self.note)(format!("{} not read", self.world.topic()));
+                continue;
+            };
+            let header = &message.header;
+            let forgot_us = || world["happened"]["forgot_us"].as_u64();
+            for missed in (self.untaken).world(&header.boot, header.at_us, forgot_us) {
+                self.tell_the_world(&missed);
+            }
+            newest = Some(world);
+        }
+        newest
+    }
+
+    /// An act of any part's is over, as `act/progress` told it.
+    fn ended_for_the_world(&mut self, end: &pai_bus::Message) {
+        let Ok(body) = end.json() else { return };
+        if let Some(missed) = (self.untaken).said(ActProgress::TOPIC, end.header.at_us, body) {
+            self.tell_the_world(&missed);
+        }
+    }
+
+    fn tell_the_world(&mut self, missed: &Missed) {
+        let now_us = pai_bus::monotonic_us();
+        if let Err(error) = self.missed.publish_json(now_us, missed) {
+            (self.note)(format!("{} not said: {error}", Missed::TOPIC));
+        }
+    }
+
     /// An act ended so, as its part told it: its turn is free, and what waited for it goes on. The move
     /// that goes next.
     fn ended_so(
@@ -1795,7 +1835,7 @@ impl Act {
             self.mind_was |= minds.is_ok_and(|by| !by.is_empty());
             self.rung.read(due);
         }
-        if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
+        if let Some(world) = self.world_said() {
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
             self.world_seen = Some(world);
@@ -1968,6 +2008,7 @@ impl Act {
             };
             self.talks.started(&act);
             if let Some(outcome) = act.end() {
+                self.ended_for_the_world(&message);
                 next.extend(self.ended_so(&outcome, &gate, now_us));
             }
         }
@@ -5367,6 +5408,72 @@ mod tests {
             ("m1", Went::Dropped, Some("withdrawn"))
         );
         assert!(heard.recv(Duration::ZERO).unwrap().is_none(), "once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `pai-world` is gone as an act ends, whichever part's: the next one is told of it, once. One it had time to read is told to nobody.
+    #[test]
+    fn a_world_begun_anew_is_told_which_acts_ended_while_it_was_gone() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-ms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+        let mut body =
+            (bus.publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "body"))
+                .unwrap();
+        let declared = pai_msgs::WorldState::declaration();
+        let begins = || {
+            bus.publisher_declared("world/state", &declared, "lamp_world")
+                .unwrap()
+        };
+        let looks = |act: &mut Act| {
+            act.world_said();
+            while let Ok(Some(message)) = act.outcomes.recv(Duration::from_millis(30)) {
+                act.ended_for_the_world(&message);
+            }
+        };
+        let mut ends = |ask: &str| {
+            let end = json!({"id": ask, "kind": "move", "what": "bob", "status": "done", "at_us": 1, "took_ms": 9});
+            body.publish_json(pai_bus::monotonic_us(), &end).unwrap();
+        };
+        let mut told = || -> Vec<String> {
+            let mut told = Vec::new();
+            while let Ok(Some(message)) = missed.recv(Duration::from_millis(60)) {
+                let one: Missed = message.parse().unwrap();
+                assert!(one.check().is_ok() && one.topic == ActProgress::TOPIC);
+                told.push(one.body["id"].as_str().unwrap().to_owned());
+            }
+            told
+        };
+        let state = json!({"happened": {"forgot_us": 5, "entries": []}});
+        let says = |world: &mut pai_bus::Publisher| {
+            world.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+        };
+        let mut world = begins();
+        says(&mut world);
+        looks(&mut act);
+        ends("read");
+        looks(&mut act);
+        for _ in 0..2 {
+            says(&mut world);
+            looks(&mut act);
+        }
+        drop(world);
+        ends("missed");
+        looks(&mut act);
+        // This one is still on its way as the next world has said its first word.
+        ends("late");
+        let mut world = begins();
+        says(&mut world);
+        looks(&mut act);
+        assert_eq!(told(), ["missed", "late"]);
+        for _ in 0..3 {
+            says(&mut world);
+            looks(&mut act);
+        }
+        assert!(told().is_empty(), "once");
         let _ = std::fs::remove_dir_all(&root);
     }
 
