@@ -1106,13 +1106,17 @@ impl Mind {
         if let Ok(mut waiting) = self.waiting.lock() {
             waiting.retain(|one| match over(one) {
                 Some(why) => {
-                    gone.push((one.line.line.clone(), why, one.decided));
+                    gone.push((one.line.clone(), why, one.decided));
                     false
                 }
                 None => true,
             });
         }
-        for (line, why, decided) in gone {
+        for (one, why, decided) in gone {
+            // What `answering` answered is kept, or not, as that answer ends: it waits no more.
+            let keep = why != quiet::FORGOTTEN && !answering.contains(&one.line);
+            self.kept_as_let_go(&one, keep);
+            let line = one.line;
             self.nothing_to_say(&line).await;
             if !decided && !answering.contains(&line) {
                 self.decides_nothing(&line, why);
