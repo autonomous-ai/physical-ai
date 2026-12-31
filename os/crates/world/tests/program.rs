@@ -861,6 +861,59 @@ fn who_the_lamp_is_is_a_part_said_only_as_a_setting_changes() {
     wants(&mut held, &mut heard, &mut states, &whole);
 }
 
+/// On a scene's clock, which runs behind the computer's, it is ended twice within a moment: each start takes up the list of the one before. Its numbers went on
+/// from the computer's clock, so the next start took them for some of a time to come and began with nothing (#13331, 31 December 2026).
+#[test]
+fn ended_twice_on_a_scenes_clock_it_still_goes_on_with_its_list() {
+    use pai_msgs::{WorldEventKind, WorldView};
+    let root = root("wbt");
+    let clock = root.path().join("scene-clock");
+    let behind_us = pai_bus::monotonic_us() / 2;
+    let scene_us = move || pai_bus::monotonic_us() - behind_us;
+    // Renamed into place: a running program never reads it empty.
+    let next = root.path().join("scene-clock.next");
+    let set = || {
+        std::fs::write(&next, format!("{} 1800000000000\n", scene_us())).unwrap();
+        std::fs::rename(&next, &clock).unwrap();
+    };
+    set();
+    let desk = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(|| 1_800_000_000_000, scene_us)
+        .boot_id(Some("pai-sim-scene"));
+    let mut states = (desk.subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)).unwrap();
+    for earlier in 0..3 {
+        let mut world = Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path().join("bus"))
+                .arg("--clock-file")
+                .arg(&clock)
+                .args(["--boot-id", "pai-sim-scene"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(20);
+        // The bus sends a message before it keeps it: with the third one the second is kept.
+        let mut said = 0;
+        while said < 3 {
+            assert!(Instant::now() < deadline, "silent: {}", world.stderr());
+            set();
+            let Some(state) = states.recv(Duration::from_millis(50)).unwrap() else {
+                continue;
+            };
+            let list = state.parse::<WorldView>().unwrap().happened.unwrap();
+            let starts = (list.entries.iter()).filter(|one| one.kind == WorldEventKind::Anew);
+            assert_eq!(starts.count(), earlier, "the starts before this one");
+            said += 1;
+        }
+    }
+}
+
 /// Ended hard in the middle and begun anew, with nothing forgotten in between: what had happened is there with its words, each under its number. Where memory
 /// has forgotten something meanwhile it's without them (contract 0.608). Off Linux alone: there the kernel names who may say memory's mark.
 #[cfg(not(target_os = "linux"))]
@@ -976,4 +1029,70 @@ fn it_says_that_its_loop_turns() {
         let long = systemd.recv(&mut said).unwrap();
         assert_eq!(&said[..long], b"WATCHDOG=1");
     }
+}
+
+/// Whom memory knows is a part of its own, from the program itself; forgotten while the program was gone, the part that the bus still keeps is emptied by the
+/// next one. Not on Linux: there it takes memory's topics from memory's own unit alone, which a test isn't.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn whom_it_knows_is_a_part_and_somebody_forgotten_meanwhile_has_none() {
+    use pai_msgs::{MemoryOfPerson, MemoryPages, PageCounts, WorldKnown, WorldPart};
+    const ANA: &str = "p-0123456789abcdef";
+    let root = root("wbk");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut pages = bus
+        .publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
+        .unwrap();
+    let topic = pai_msgs::person_topic(ANA).unwrap();
+    let mut person = bus
+        .publisher_declared(&topic, &MemoryOfPerson::declaration(), "memory")
+        .unwrap();
+    let mut knows = |about: &str, mark: &str| {
+        let page = MemoryOfPerson {
+            about: about.into(),
+            forgot: mark.into(),
+            ..MemoryOfPerson::default()
+        };
+        person.publish_json(pai_bus::monotonic_us(), &page).unwrap();
+    };
+    let part = WorldPart::topic(&WorldKnown::part(ANA)).unwrap();
+    // Each second memory says its mark, until the part is as it should be.
+    let mut until = |mark: &str, so: &dyn Fn(&WorldPart) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let said = MemoryPages {
+                run: "a1".into(),
+                pages: PageCounts::default(),
+                forgot: mark.into(),
+                at_us: 1,
+            };
+            pages.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+            let kept = bus.latest(&part).unwrap();
+            if kept.is_some_and(|kept| so(&kept.parse().unwrap())) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "never under {mark}");
+            thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let begin = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    knows("likes tea", "17f");
+    let first = begin();
+    until("17f", &|part| part.body["about"] == "likes tea");
+    drop(first);
+    knows("", "180");
+    let _next = begin();
+    until("180", &|part| part.body.is_null());
 }

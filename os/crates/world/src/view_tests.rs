@@ -12,6 +12,10 @@ use pai_msgs::{
 };
 use serde_json::{Value, json};
 
+/// `world/state`'s `unknown`.
+#[path = "unknown_tests.rs"]
+mod unknown;
+
 const S: u64 = 1_000_000;
 const MS: u64 = 1_000;
 /// The lamp's monotonic clock at the start of every sequence.
@@ -3566,6 +3570,28 @@ fn a_look_at_nobody_after_another_comes_with_the_next_word() {
         run.feed(Input::Faces, "eyes", at, json!({"faces": []}));
         assert!(cadence.take(run.world.view(at, false), at, false).is_some());
     }
+    // A thing the thinking attends to, by its place: the head stays there by each look's aim. Once it attends to nothing, the next look waits again.
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut told = |at: u64, thing: bool| {
+        let attends = json!({"step": "s-1", "to": "thing", "since_us": T0, "at": {"x": 0.25, "y": 0.5}, "seen_at_us": T0});
+        let attends = if thing { attends } else { Value::Null };
+        let mind = json!({"at_us": at, "thinking": true, "since_us": T0, "attends": attends});
+        run.feed(Input::Mind, "thought", at, mind);
+        run.feed(Input::Faces, "eyes", at, json!({"faces": []}));
+        cadence.take(run.world.view(at, false), at, false).is_some()
+    };
+    let ways = [
+        (0, true),
+        (200, true),
+        (400, true),
+        (600, false),
+        (800, false),
+    ];
+    assert_eq!(
+        ways.map(|(ms, thing)| told(T0 + ms * MS, thing)),
+        [true, true, true, true, false]
+    );
 }
 
 /// How far up it is moves with each gesture, and nobody waits for it: it comes with the next word. That it folds comes at once.
@@ -5787,12 +5813,13 @@ fn act(ask: &str, what: &str, outcome: &str, at: u64) -> Value {
 
 /// The view without what happened, as it is sent.
 fn beside_the_list(mut view: WorldView) -> String {
-    // The words of a line stand there too, for a moment.
+    // `unknown` has names of fields only, such as `focus`: no words. The words of a line stand in the steps too, for a moment.
     if let Some(signals) = &mut view.signals {
         signals.steps = pai_msgs::WorldSteps::default();
     }
     serde_json::to_string(&WorldView {
         happened: None,
+        unknown: Vec::new(),
         ..view
     })
     .unwrap()
@@ -8400,6 +8427,22 @@ fn how_long_a_head_was_down_is_known_once_it_is_up() {
     assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
     // Somebody else sits down.
     assert_eq!(down(3_400, "at_desk", 0, 0), None);
+}
+
+/// "At the desk" of a sitting the eyes don't know well enough yet doesn't say that nobody has their head down.
+#[test]
+fn whether_the_eyes_know_a_sitting_is_told_with_it() {
+    let mut run = Replay::new();
+    for (n, baseline) in (0..).zip([false, true]) {
+        let at = T0 + n * 10 * S;
+        let sat = 5 + n * 10;
+        let seen =
+            json!({"state": "at_desk", "for_s": sat, "sitting_s": sat, "baseline": baseline});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        assert_eq!(desk.unwrap().baseline, baseline);
+    }
 }
 
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the

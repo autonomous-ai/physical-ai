@@ -1736,8 +1736,9 @@ pub fn serve(
         tells,
         told,
         turns,
+        // What is missed goes on as this one's: whoever judges a line goes by who said it.
+        untaken: Untaken::of(says.boot()),
         says,
-        untaken: Untaken::default(),
         missed: bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), NAME)?,
         turn_said: Instant::now(),
         heard_us: 0,

@@ -1372,6 +1372,7 @@ fn state() -> Value {
 fn view() -> Value {
     let mut value = state();
     let more = json!({
+        "unknown": [],
         "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
                     "facing": true, "speaking": false, "here_s": 600}],
         "here": {"someone": true, "since_us": 2},
@@ -1420,7 +1421,9 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     // as it was.
     let bare: WorldView = serde_json::from_value(state()).unwrap();
     assert_eq!(bare, WorldView::from_state(today));
-    assert_eq!(serde_json::to_value(&bare).unwrap(), state());
+    let mut said = state();
+    said["unknown"] = json!([]);
+    assert_eq!(serde_json::to_value(&bare).unwrap(), said);
     let with = |change: &dyn Fn(&mut WorldView)| {
         let mut view = read.clone();
         change(&mut view);

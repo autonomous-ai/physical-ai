@@ -51,6 +51,7 @@ pub mod outcomes;
 pub mod owed;
 pub mod own;
 pub mod pages;
+pub mod pages_beside;
 pub mod photo;
 mod record;
 pub mod remembered;
@@ -1090,6 +1091,10 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
+    /// `line` is over, told at `at_us`, or was read again, and `world/state` hasn't told it in time, or tells nothing: the judge has it
+    /// from `hearing/line` itself, and gives it before its verdict. The world may tell it all the same later. Passed over by
+    /// default.
+    fn heard_beside_the_world(&self, _at_us: u64, _line: &pai_msgs::HearingLine) {}
     /// The settled `verdict` came and its line's words aren't here. True when they are still on the way, as they come
     /// from outside and nobody promises which is first: `then` is run once they are here, or once a newer word on
     /// theirs shows that they were lost. False, and `then` is let go, when they were here and forgotten, or said before

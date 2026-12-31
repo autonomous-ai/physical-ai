@@ -174,8 +174,12 @@ impl Signals {
         (self.now.open, self.open_at) = (said.open, at_us);
     }
 
+    /// The newest one stays: one of the time this program was gone may come behind it (`world/missed`).
     pub fn verdict(&mut self, verdict: &CallVerdict) {
-        self.now.verdict = Some(verdict.clone());
+        let newest = self.now.verdict.as_ref();
+        if newest.is_none_or(|newest| newest.at_us <= verdict.at_us) {
+            self.now.verdict = Some(verdict.clone());
+        }
     }
 
     /// Whether nothing else was judged since `line`.
@@ -405,6 +409,7 @@ impl Signals {
         let this_sitting = |since: u64| sitting_since_us.is_some_and(|sat| since >= sat);
         self.now.desk = Some(AtDesk {
             state: seen.state,
+            baseline: seen.baseline,
             since_us,
             sitting_since_us,
             sat_until_us: match sits {

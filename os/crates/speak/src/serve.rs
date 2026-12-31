@@ -644,11 +644,10 @@ impl Serve {
             world["happened"]["forgot_us"].as_u64()
         };
         let header = &world.header;
-        for missed in self.untaken.world(&header.boot, header.at_us, forgot_us) {
-            let told = self
-                .missed
-                .publish_json(self.bus.now().monotonic_us, &missed);
-            told_or_not(Missed::TOPIC, told);
+        let missed = (self.untaken).world(&header.boot, header.at_us, forgot_us);
+        let now_us = self.bus.now().monotonic_us;
+        if let Err(error) = self.untaken.say(&mut self.missed, now_us, missed) {
+            eprintln!("pai-speak: {} not said: {error}", Missed::TOPIC);
         }
     }
 

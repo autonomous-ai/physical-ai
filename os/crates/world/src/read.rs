@@ -13,9 +13,9 @@ use pai_msgs::{
     LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MemoryPages, MindState,
     Missed, NameHeard, Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
     ScheduleNext, SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone,
-    SoundClasses, SpeakerPlayed, SpeakerVolume, StoodUp, StopHeard, SuddenSound, TalkState,
-    TaskSignIn, TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceCare,
-    VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
+    SkillsChanged, SoundClasses, SpeakerPlayed, SpeakerVolume, StoodUp, StopHeard, SuddenSound,
+    TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState,
+    VoiceCare, VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -101,6 +101,8 @@ pub enum Input {
     /// What a look of the lamp's own found.
     Found,
     Volume,
+    /// Whether the skills are there to say how they stand: `remembered` asks them.
+    Skills,
     /// What was said while this program was gone.
     Missed,
     /// The twelve of `signals.now` (contract 0.590).
@@ -196,7 +198,7 @@ const TASKS_HOLD: &str = "act/holds/tasks";
 const TURNS_THE_HEAD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-attention.service", "pai")];
 
 impl Input {
-    pub const ALL: [Input; 88] = [
+    pub const ALL: [Input; 89] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -240,6 +242,7 @@ impl Input {
         // Behind the forgets: one that it doesn't know of is let go.
         Input::Found,
         Input::Volume,
+        Input::Skills,
         Input::Missed,
         Input::Online,
         Input::Paused,
@@ -310,6 +313,7 @@ impl Input {
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::ForgetMark if cfg!(target_os = "linux") => Some(MemoryPages::WRITERS),
+            Input::Skills if cfg!(target_os = "linux") => Some(SkillsChanged::WRITERS),
             Input::Found if cfg!(target_os = "linux") => Some(LookFound::WRITERS),
             Input::Missed if cfg!(target_os = "linux") => Some(Missed::WRITERS),
             Input::ActNow if cfg!(target_os = "linux") => Some(ActNow::WRITERS),
@@ -344,6 +348,7 @@ impl Input {
             Input::ForgetMark => (MemoryPages::TOPIC, MemoryPages::TYPE),
             Input::Found => (LookFound::TOPIC, LookFound::TYPE),
             Input::Volume => (SpeakerVolume::TOPIC, SpeakerVolume::TYPE),
+            Input::Skills => (SkillsChanged::TOPIC, SkillsChanged::TYPE),
             Input::Missed => (Missed::TOPIC, Missed::TYPE),
             Input::Online => (Online::TOPIC, Online::TYPE),
             Input::Paused => (Pause::TOPIC, Pause::TYPE),
@@ -829,6 +834,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             }
         },
         Input::Volume => (message.parse()).map(|v| world.now_said.volume(v)),
+        Input::Skills => message.parse::<SkillsChanged>().map(|_| ()),
         Input::Online => (message.parse()).map(|v| world.now_said.online(v, at)),
         Input::Paused => (message.parse()).map(|v| world.now_said.paused(v)),
         Input::ActNow => (message.parse()).map(|v| world.now_said.acts(v, at)),
@@ -857,7 +863,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         Input::Missed => message.parse::<Missed>().and_then(|missed| {
             if missed.check().is_ok() {
-                self::missed(world, missed)?;
+                self::missed(world, missed, at)?;
             }
             Ok(())
         }),
@@ -874,14 +880,17 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
     };
     match read {
-        Ok(()) => counts.received += 1,
+        Ok(()) => {
+            world.said_on(input.topic_and_type().0, at);
+            counts.received += 1;
+        }
         Err(_) => counts.unreadable += 1,
     }
 }
 
 /// What was said while this program was gone, taken as if it had come then. What stands in the list already is passed over: it may have been read by the
 /// one before this, and taken over from it.
-fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
+fn missed(world: &mut World, missed: Missed, told_us: u64) -> std::io::Result<()> {
     let (at, body) = (missed.at_us, missed.body);
     let named = |field: &str| body[field].as_str().map(str::to_owned);
     match missed.topic.as_str() {
@@ -890,6 +899,10 @@ fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
             let mut line: HearingLine = serde_json::from_value(body)?;
             // Its better words come under the same name: only what says nothing else is known.
             if line.check().is_ok() && !world.tells_line(&line) {
+                // Whoever goes by the steps takes it from there: a question that ended in the gap is judged and answered.
+                if let Some(boot) = &missed.boot {
+                    world.steps.line_missed(&line, at, boot, told_us);
+                }
                 world.seen_said(&mut line, at);
                 seen.faced = line.faced;
                 world.hearing_line(&seen, at);

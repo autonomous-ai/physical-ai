@@ -3133,12 +3133,12 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             _ => does.clone(),
         });
         // One trigger, one run: there is nothing to choose.
-        let on = match skill.triggers.len() {
+        let names = |of: Vec<&str>| match skill.triggers.len() {
             1 => Vec::new(),
-            _ => (engine.kinds_on(skill, now_us).into_iter())
-                .map(str::to_owned)
-                .collect(),
+            _ => of.into_iter().map(str::to_owned).collect(),
         };
+        let on = names(engine.kinds_on(skill, now_us));
+        let steps = names(engine.kinds(skill));
         let kinds = (skill.was.iter())
             .filter(|(_, old)| !engine.taken(skill, old))
             .map(|(on, old)| {
@@ -3173,6 +3173,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
+            steps,
             on,
             kinds,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
@@ -3226,6 +3227,7 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
         pai_bus::Writer::new("pai-schedule.service", "pai"),
         pai_bus::Writer::new("pai-mind.service", "pai"),
         pai_bus::Writer::new("pai-thought.service", "root"),
+        pai_bus::Writer::new("pai-world.service", "pai"),
     ])
 }
 
@@ -15426,6 +15428,35 @@ mod tests {
         assert_eq!(on.turned, Some(SkillTurn::On));
         assert!(on.rest.is_none());
         assert!(json!(on).get("rest").is_none());
+    }
+
+    /// Somebody turns off what "stand up" was as a skill of its own. What the skill can do stays as it is, with its steps in its author's order, since whoever
+    /// picks it starts from the first; how it stands says which of them is off, and the two together are the steps that may come now.
+    #[test]
+    fn what_a_skill_can_do_keeps_its_authors_order_with_a_part_of_it_off() {
+        use pai_msgs::{SkillNow, SkillTurn, SkillsTurnRequest, WorldCan};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let of = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let mut engine = Engine::new(vec![of("stand-up"), of("pose")]);
+        let can = WorldCan::of(&listed(&engine));
+        let steps = |name: &str| {
+            let one = can.skills.iter().find(|one| one.skill == name);
+            one.unwrap().steps.clone()
+        };
+        assert_eq!(steps("stand-up"), ["stand_up", "stretch", "pause"]);
+        assert_eq!(steps("pose"), [""; 0]);
+        let ask = SkillsTurnRequest {
+            skills: vec!["stretch-break".into()],
+            to: Some(SkillTurn::Off),
+        };
+        engine.turn(&ask, clock::now_us()).unwrap();
+        let list = listed(&engine);
+        assert_eq!(WorldCan::of(&list), can);
+        let off = &SkillNow::of(&list)["stand-up"].kinds;
+        let mut on = steps("stand-up");
+        on.retain(|step| !off.contains_key(step));
+        let row = list.iter().find(|one| one.skill == "stand-up").unwrap();
+        assert_eq!((&on, on.len()), (&row.on, 2));
     }
 
     /// The stream's list says what a skill takes in `args`, and each thing it says is taken: a

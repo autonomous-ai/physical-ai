@@ -9214,14 +9214,18 @@ impl Engine {
         }
     }
 
-    /// The kinds of `skill` that may come now, by its steps' names: none that somebody turned off.
-    pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
-        let off = |on: &str| {
-            (skill.was.get(on))
-                .is_some_and(|old| self.switched_off(old, now_us) || self.taken(skill, old))
-        };
+    /// The kinds of `skill`, by its steps' names in its author's order, also those that are off: none that another skill has.
+    pub fn kinds<'a>(&self, skill: &'a Skill) -> Vec<&'a str> {
         let mut kinds = skill.step_names();
-        kinds.retain(|on| !off(on));
+        kinds.retain(|on| !(skill.was.get(*on)).is_some_and(|old| self.taken(skill, old)));
+        kinds
+    }
+
+    /// Those of them that may come now: none that somebody turned off.
+    pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
+        let off = |old: &String| self.switched_off(old, now_us);
+        let mut kinds = self.kinds(skill);
+        kinds.retain(|on| !skill.was.get(*on).is_some_and(off));
         kinds
     }
 

@@ -1423,6 +1423,7 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
     for again in [false, true] {
         for (topic, at_us, body) in &said {
             let missed = Missed {
+                boot: Some("ear-1".to_owned()),
                 topic: (*topic).to_owned(),
                 at_us: *at_us,
                 body: body.as_ref().unwrap().clone(),
@@ -1456,6 +1457,12 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
         assert_eq!(heard, wanted, "told again: {again}");
         let words = list.entries[1].heard.as_ref().unwrap().words.as_deref();
         assert_eq!(words, Some("what time is it now"), "the better ones");
+        // Both readings are steps of the hearing's too, held from when they were told of.
+        let steps = world.steps.at(clock.now_us).lines;
+        let of_it: Vec<_> = (steps.iter())
+            .map(|step| (step.at_us, &*step.boot))
+            .collect();
+        assert_eq!(of_it, [(T0 + S, "ear-1"), (T0 + S + 1, "ear-1")], "{again}");
     }
 }
 
@@ -1487,6 +1494,7 @@ fn what_is_missed_stays_withheld() {
         let mut world = World::new();
         for (topic, at_us, body) in &told {
             let missed = Missed {
+                boot: Some("ear-1".to_owned()),
                 topic: (*topic).to_owned(),
                 at_us: *at_us,
                 body: body.clone(),
@@ -1545,4 +1553,37 @@ fn how_a_second_reading_ended_is_not_missed() {
         .collect();
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].again, Some(ReadAgain::NotRead));
+}
+
+/// Two calls, and the first one's verdict is told only behind the second's, as it fell into the gap: the second stays the newest, and both lines are judged.
+#[test]
+fn a_verdict_told_late_does_not_take_the_newest_ones_place() {
+    use pai_msgs::Missed;
+    let verdict = |line: &str, at_us: u64| {
+        serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "settled": true,
+            "waited_ms": 40, "at_us": at_us, "kind": "start"})
+    };
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    let mut world = World::new();
+    let mut hears = |input, topic, kind, at_us, body| {
+        let message = message(topic, kind, at_us, body);
+        feed(&mut world, input, &message, clock, &mut Counts::default());
+        let view = world.view(clock.now_us, false);
+        let newest = view.signals.unwrap().verdict.unwrap();
+        (newest.line, view.heard.unwrap().called_ms_ago)
+    };
+    let live = verdict("l-2", T0 + 5 * S);
+    hears(
+        Input::Verdict,
+        CallVerdict::TOPIC,
+        CallVerdict::TYPE,
+        T0 + 5 * S,
+        live,
+    );
+    let late = serde_json::json!({"topic": CallVerdict::TOPIC, "at_us": T0 + 2 * S, "body": verdict("l-1", T0 + 2 * S)});
+    let newest = hears(Input::Missed, Missed::TOPIC, Missed::TYPE, T0 + 6 * S, late);
+    assert_eq!(newest, ("l-2".to_owned(), Some(4_000)));
 }

@@ -169,9 +169,63 @@ def stood_still_test():
     expect("stood still: aims that have stopped for good aren't excused by it", held(250_000, aims=2, count=12), 1, "FAIL aim-each-look: 10 of 12")
     expect("stood still: nor aims that never came", held(250_000, aims=0, count=12), 1, "FAIL aim-each-look: 12 of 12")
 
-    def jumps(look=3, stops=False, hours=2):
-        """Hours pass at once right after `look`, which has no aim. A message by the computer's clock stands five minutes into them."""
+    def nobody(since, body=False, count=12, aims_every=4, thing=False):
+        """Nobody in view from look `since` on, and from then on only each `aims_every`th look has an aim: the world says a
+        look at nobody after another only with its next word, a second later at most. `body`: a back is in view all the while.
+        `thing`: the thinking attends to a thing in the picture."""
+        r = aimed_scene(count=count)
+        looks = [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"]
+        aims = [row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"]
+        for k, (look, aim) in enumerate(zip(looks, aims)):
+            if k >= since:
+                look["payload_b64"] = base64.b64encode(json.dumps({"faces": []}).encode()).decode()
+                aim["payload_b64"] = base64.b64encode(b'{"face": null}').decode()
+                if (k - since) % aims_every:
+                    r.rows.remove(aim)
+        if body or thing:
+            also = {"body": {"at_us": 1, "it": {}}} if body else {"mind": {"attends": {"to": "thing", "at": {"x": 0.2, "y": 0.5}}}}
+            for row in r.rows:
+                if row.get("header", {}).get("topic") == "world/state":
+                    told = json.loads(base64.b64decode(row["payload_b64"]))
+                    told["signals"] = {**(told.get("signals") or {}), **also}
+                    row["payload_b64"] = base64.b64encode(json.dumps(told).encode()).decode()
+        return r.run("line")
+    expect("nobody again: its aim comes with the world's next word", nobody(4), 0, "at nobody again, up to a second later")
+    expect("nobody again: a second and more without an aim fails", nobody(4, aims_every=8), 1, "FAIL aim-each-look")
+    expect("nobody again: with a back in view each look has its aim", nobody(4, body=True), 1, "FAIL aim-each-look")
+
+    expect("nobody again: while it attends to a thing each look has its aim", nobody(4, thing=True), 1, "FAIL aim-each-look")
+
+    def left(count=8):
+        """Somebody leaves, and the first look without them has no aim."""
+        r = aimed_scene(every=False, count=count)
+        look = [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"][3]
+        look["payload_b64"] = base64.b64encode(json.dumps({"faces": []}).encode()).decode()
+        return r.run("line")
+    def at_a_thing(aims_every, count=12, looking=True):
+        """Nobody in view, and the head at a thing: an aim with it each `aims_every`th look of a quarter of a second."""
+        r = line_scene()
+        for k in range(count):
+            t = 0.6 + k * 0.25
+            if looking:
+                r.add(t, "humans/faces/tracked", {"faces": []}, source="eyes")
+            if k % aims_every == 0:
+                r.add(t + 0.01, "body/gaze_command", {"face": None, "thing": {"x": 0.1, "y": 0.0, "age_ms": 900, "look": 1}}, source="attention")
+        return r.run("line")
+    expect("a thing: an aim a second holds the head there", at_a_thing(4), 0, "PASS stays-at-the-thing: 2 aims with a thing, the longest gap behind one 1000 ms of 1500")
+    expect("a thing: none for longer than the body waits fails", at_a_thing(7), 1, "FAIL stays-at-the-thing: 1 of 1")
+    expect("a thing: with the eyes shut nobody is to aim", at_a_thing(7, looking=False), 0, "PASS stays-at-the-thing")
+    expect("nobody: the first look without them has its aim at once", left(), 1, "FAIL aim-each-look: 1 of 8")
+
+    def jumps(look=3, stops=False, hours=2, unaimed=(), faces=True):
+        """Hours pass at once right after `look`, which has no aim. A message by the computer's clock stands five minutes into them.
+        `unaimed`: these looks have no aim either. Without `faces` nobody is in view from the second look on."""
         r = aimed_scene(every=False)
+        for row in [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"][1:] if not faces else []:
+            row["payload_b64"] = base64.b64encode(json.dumps({"faces": []}).encode()).decode()
+        seen = [row["header"]["at_us"] for row in r.rows[1:] if row["header"]["topic"] == "humans/faces/tracked"]
+        for k in unaimed:
+            r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "body/gaze_command" or not seen[k] <= row["header"]["at_us"] < seen[k + 1]]
         before = [row["header"]["at_us"] for row in r.rows[1:] if row["header"]["topic"] == "humans/faces/tracked"][look]
         for row in r.rows[1:]:
             if row["header"]["at_us"] > before:
@@ -184,6 +238,9 @@ def stood_still_test():
         return int("FAIL aim-each-look" in printed), printed
     expect("jump: a look said just before hours pass at once isn't judged", jumps(), 0, "INFO aim-each-look: 1 looks said just before the clock jumped on")
     expect("jump: the one before it is", jumps(look=4), 1, "FAIL aim-each-look: 1 of 8")
+    expect("jump: a look at nobody again had the world's second left, and isn't judged", jumps(look=5, unaimed=(4, 5), faces=False), 0,
+           "INFO aim-each-look: 3 looks said just before the clock jumped on")
+    expect("jump: with somebody in view those before the last are", jumps(look=5, unaimed=(4, 5)), 1, "FAIL aim-each-look: 2 of 8")
     expect("jump: nor is one excused when no aim comes after it", jumps(stops=True), 1, "FAIL aim-each-look: 4 of 8")
 
 
@@ -1335,6 +1392,47 @@ def first_minute_test():
     expect("warning-talked-into: cut off by their line fails", talked_into_scene(cut=True), 1, "FAIL warned-whole")
     expect("warning-talked-into: without a line of theirs it isn't the case", talked_into_scene(asked=False), 1, "FAIL their-line")
     expect("warning-talked-into: their line only behind the warning isn't the case", talked_into_scene(said_at=33.0, answer_at=35.0), 1, "FAIL their-line")
+
+    def talk_with_no_world(gone=True, still=True, stops=True, slow=0.0, unanswered=False, over=None):
+        """Three questions, a story that somebody talks over, and a stop; the world silent from 34 s to 68 s."""
+        r = Recording()
+        for tick in range(5, 90):
+            if not (gone and 34 <= tick < 68):
+                r.add(tick, "world/state", {"seq": tick})
+
+        def said(at, line, words):
+            r.add(at, "voice/heard", {"text": words, "finished": True})
+            r.add(at, "hearing/turn", {"line": line, "state": "ended", "since_us": int(at * S), "words": True})
+            r.add(at + 0.1, "hearing/line", {"line": line, "final": True, "words": words})
+
+        def told(at, ask, line, spans):
+            for since, to in spans:
+                r.add(to, "speaker/played", {"of": ask, "from": int(since * 24_000), "to": int(to * 24_000), "start_us": int(since * S), "end_us": int(to * S), "level": 0.2})
+            r.add(spans[-1][1] + 0.1, "voice/line", {"by": "lamp", "ask": ask, "answers": line, "text": "words"})
+        for number, at in enumerate((15.0, 60.0, 76.0)):
+            said(at, f"q{number}", "Hey Lamp, what time is it?")
+            if not (unanswered and number == 1):
+                begins = at + 1 + (slow if number == 1 else 0)
+                told(begins, f"a{number}", f"q{number}", [(begins, begins + 2)])
+        said(24.0, "tale", "Hey Lamp, tell me a long story.")
+        r.add(40.0, "hearing/turn", {"line": "bank", "state": "speaking", "since_us": int(40 * S)})
+        said(42.0, "bank", "Did you call the bank?")
+        said(52.0, "stop", "Hey Lamp, stop.")
+        end = over or (52.4 if stops else 58.0)
+        told(25.0, "story", "tale", [(25.0, 40.2), (43.5, end)] if still else [(25.0, end)])
+        return r
+
+    def talked(name="talk-no-world", **how):
+        return talk_with_no_world(**how).run(name)
+    expect("talk-no-world: answered, still, on again and stopped, passes", talked(), 0, "PASS stop-holds")
+    expect("talk-no-world: with the world there it isn't the case", talked(gone=False), 1, "FAIL world-gone")
+    expect("talk-no-world: a talk over somebody fails", talked(still=False), 1, "FAIL stands-still")
+    expect("talk-no-world: a stop that doesn't hold fails", talked(stops=False), 1, "FAIL stop-holds")
+    expect("talk-no-world: a story that was over before the stop shows nothing, fails", talked(over=47.0), 1, "FAIL stop-holds: the story was over 5000 ms before the stop")
+    expect("talk-no-world: a slow answer while it's gone fails", talked(slow=4.0), 1, "FAIL first-word-while-gone-ms")
+    expect("talk-no-world: no answer while it's gone fails", talked(unanswered=True), 1, "FAIL answered-while-gone")
+    expect("talk-with-world: the same with nothing gone passes", talked("talk-with-world", gone=False), 0, "PASS world-there")
+    expect("talk-with-world: a world that goes isn't the case", talked("talk-with-world"), 1, "FAIL world-there")
     expect("warning-talked-into: never answered fails", talked_into_scene(answers=0), 1, "FAIL answered")
     expect("warning-talked-into: answered over the warning fails", talked_into_scene(answer_at=25.0), 1, "FAIL answer-behind-it")
     expect("thought-waited: both sides of the exchange told, passes", waited_scene(), 0, "PASS told-theirs")
@@ -5292,6 +5390,24 @@ def signals_test():
     expect("signals-as-said: the bus still gave it, 30 ms past its time, and the world left it out, fails", run(unread=(500, (0.53, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: one that never runs out can't be too old, fails", run(unread=(None, (0.6, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
+    def gone(on_the_list, told=True):
+        """A verdict given while `pai-world` is gone, from 11 to 14 s; the next one is told of it, or not, and has it on its list as `on_the_list`."""
+        r = Recording()
+        verdict = {"line": "l1", "settled": True, "called": {"open": True}, "kind": "start"}
+        nothing = {"signals": {"turn": {"line": "l0", "state": "ended"}}, "happened": {"n": 0, "entries": []}}
+        for at in (10.0, 11.0):
+            r.add(at, "world/state", nothing, source="lamp_world")
+        r.add(12.0, "call/verdict", verdict)
+        if told:
+            r.add(14.1, "world/missed", {"topic": "call/verdict", "at_us": int(12.0 * S), "body": verdict}, source="act")
+        entry = {"n": 1, "kind": "heard", "at_us": int(11.5 * S), "ref": "l1", "heard": {"words": "hello", "called": {"open": on_the_list}}, "call": {"kind": "start"}}
+        for at in (14.0, 14.2, 20.0):
+            r.add(at, "world/state", {**nothing, "happened": {"n": 1, "entries": [entry]} if at > 14.1 else nothing["happened"]}, source="lamp_world")
+        printed = r.run("thought-step")[1]
+        return int("FAIL signals-" in printed), printed
+    expect("signals-as-said: a verdict given while the world was gone is on its list, passes", gone(True), 0, "1 verdict(s) given while `pai-world` was gone are on its list")
+    expect("signals-as-said: it is there otherwise than it was given, fails", gone(False), 1, "1 of `call/verdict` never came")
+    expect("signals-as-said: the next world was never told of it, fails", gone(True, told=False), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
     expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")

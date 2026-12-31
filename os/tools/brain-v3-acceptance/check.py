@@ -72,6 +72,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
+SCENES += ("talk-no-world", "talk-with-world")
 SCENES += ("thought-no-room",)
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
@@ -127,6 +128,10 @@ OWED_WAITS_AT_MOST_US = 120_000_000
 # aim took a face this near (its height a share of the picture's); a skill's look is the topic's other writer; and an
 # aim's sight is the focused face's box to this.
 AIM_WITHIN_US = 200_000
+# How often `world/state` is said at the least. A look at nobody after a look at nobody is no word of its own there, so
+# pai-attention, which looks by it alone, aims at nobody again only with the next word.
+WORLD_SAID_US = 1_000_000
+THING_FRESH_US = 1_500_000   # `pai-body`'s `FRESH_US`: how long the head stays at a thing with no other aim
 NEAR = 0.15
 AIM_WRITERS = ("attention", "skills")
 AIM_CLOSE = 0.01
@@ -824,6 +829,20 @@ def clock_jumps(messages):
     return [(at, then) for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
 
 
+def told_once_more(messages):
+    """The verdicts given while `pai-world` was gone that a new one was told of (`world/missed`, contract 0.606) and has on its list, as (line, when). `signals` holds
+    the newest of now, so one of then stands on the list alone: with its line, called or not and what for as it was said."""
+    views = [m for m in on(messages, "world/state") if m.payload.get("happened")]
+    entries = views[-1].payload["happened"].get("entries") or [] if views else []
+    judged = {}
+    for e in entries:
+        called = e.get("judged") or (e.get("heard") or {}).get("called")
+        if called is not None:
+            judged[e.get("ref")] = (called.get("open"), (e.get("call") or {}).get("kind"))
+    again = [(m.payload.get("body") or {}, m.payload.get("at_us")) for m in on(messages, "world/missed") if m.payload.get("topic") == "call/verdict"]
+    return {(b.get("line"), at) for b, at in again if judged.get(b.get("line")) == ((b.get("called") or {}).get("open"), b.get("kind"))}
+
+
 EXPIRY_GRACE_MS = 50   # `pai_bus::EXPIRY_GRACE_MS`: for so long past its time the bus still gives a message to whoever comes to read it
 
 
@@ -840,6 +859,7 @@ def signals_as_said(messages, report, speed=1):
     # A scene may let hours pass at once: where the whole recording's clock jumps, what was said just before it has no time left to come in.
     jumps = [at for at, _ in clock_jumps(messages)]
     lost, took, soon, jumped, ran_out = [], [], 0, 0, []
+    once_more, late = told_once_more(messages), 0
     forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
@@ -875,11 +895,14 @@ def signals_as_said(messages, report, speed=1):
                 # Said once, good for a moment, and `pai-world` told nothing at all in that moment: the bus no longer gave it (3 of 40 in repeat-long,
                 # 31 Dec: an ended turn's 500 ms, a computer too full). On a real lamp 0 of 6,273 ends were lost so (8242942775 on #13331).
                 ran_out.append(topic)
+            elif name == "verdict" and (m.payload.get("line"), m.at_us) in once_more:
+                late += 1
             else:
                 lost.append(topic)
     report.check(not lost, "signals-as-said", f"{len(took)} message(s) of the senses are in the world as they were said"
                  + (f"; {soon} had a newer one of their kind at once" if soon else "")
-                 + (f"; {jumped} said just before the clock jumped on" if jumped else "") if not lost
+                 + (f"; {jumped} said just before the clock jumped on" if jumped else "")
+                 + (f"; {late} verdict(s) given while `pai-world` was gone are on its list" if late else "") if not lost
                  else "; ".join(f"{lost.count(t)} of `{t}` never came into the world as said" for t in sorted(set(lost))))
     if ran_out:
         report.say("WARN", "signals-ran-out", "; ".join(f"{ran_out.count(t)} of `{t}` ran out before `pai-world` looked again" for t in sorted(set(ran_out))))
@@ -1022,6 +1045,28 @@ def common(messages, report, speed=1.0, away=None):
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
     aims_the_focus(messages, report, speed)
+    stays_at_the_thing(messages, report, speed)
+
+
+def stays_at_the_thing(messages, report, speed=1.0):
+    """The body stays at a thing only while an aim with it comes at least every `THING_FRESH_US` (`FRESH_US` in `pai-body`'s `gaze.rs`): while the eyes
+    look, no two aims are further apart than that, also with nobody in view, where the world says a look a second at the least. What it has to
+    spare over that second is the lamp's own time, so it's `speed` times longer on the scene's clock."""
+    aims = sorted((m for m in on(messages, "body/gaze_command") if m.source == "attention"), key=lambda m: (m.at_us, m.n or 0))
+    pairs = [(a, b) for a, b in zip(aims, aims[1:]) if a.payload.get("thing")]
+    if not pairs:
+        return
+    most_us = WORLD_SAID_US + int((THING_FRESH_US - WORLD_SAID_US) * speed)
+    looks, jumps = [m.at_us for m in on(messages, "humans/faces/tracked")], clock_jumps(messages)
+
+    def judged(a, b):
+        """The recorder passed over none between them, the eyes looked, and no hours were let pass."""
+        numbered = isinstance(a.seq, int) and isinstance(b.seq, int)
+        return (not numbered or a.boot == b.boot and b.seq - a.seq == 1) and any(a.at_us < at < b.at_us for at in looks) and not any(a.at_us <= at < b.at_us for at, _ in jumps)
+    far = [a for a, b in pairs if b.at_us - a.at_us > most_us and judged(a, b)]
+    longest = max(b.at_us - a.at_us for a, b in pairs) / 1000
+    report.check(not far, "stays-at-the-thing", f"{len(far)} of {len(pairs)} aims with a thing had no other within {most_us // 1000} ms ({ns(far)})" if far
+                 else f"{len(pairs)} aims with a thing, the longest gap behind one {longest:.0f} ms of {most_us // 1000}")
 
 
 def near(face):
@@ -1080,9 +1125,24 @@ def aims_the_focus(messages, report, speed=1.0):
     by_time = sorted(aims, key=lambda a: (a.at_us, a.n or 0))
     aim_times = [a.at_us for a in by_time]
 
+    # A look at nobody after a look at nobody, nobody's body in view either and no thing the thinking attends to: its aim
+    # says what the last one said, and comes with the world's next word. The first look at nobody and each with somebody have the bound above.
+    words = on(messages, "world/state")
+    told_at = [m.at_us for m in words]
+
+    def nobodys(look):
+        i = bisect.bisect_right(told_at, look.at_us) - 1
+        signals = (words[i].payload.get("signals") or {}) if i >= 0 else {}
+        thing = ((signals.get("mind") or {}).get("attends") or {}).get("at")
+        return not look.payload.get("faces") and not signals.get("body") and not thing
+    again = {id(look) for before, look in zip(looks, looks[1:]) if nobodys(before) and nobodys(look)}
+
+    def bound_us(look):
+        return within_us + (WORLD_SAID_US if id(look) in again else 0)
+
     def aimed(look):
         i = bisect.bisect_left(aim_times, look.at_us)
-        return i < len(aim_times) and aim_times[i] <= look.at_us + within_us
+        return i < len(aim_times) and aim_times[i] <= look.at_us + bound_us(look)
 
     # An aim said and not recorded: the recorder's subscriber passes over a message read more than 50 ms after its
     # `expires_ms` (an aim's 250 ms is 25 ms of real time at ten times), so a recorder a moment behind loses aims that
@@ -1099,7 +1159,7 @@ def aims_the_focus(messages, report, speed=1.0):
     # stopped aiming. At ten times the bound is ten looks of the scene's clock, and pai-attention aims about two looks
     # in three, so one lost aim may stand for several looks.
     missing = sum(max(skipped(i), 0) for i in range(1, len(by_time)))
-    late = sorted((look for look in looks if look.at_us + within_us <= end and not aimed(look)),
+    late = sorted((look for look in looks if look.at_us + bound_us(look) <= end and not aimed(look)),
                   key=lambda m: (m.at_us, m.n or 0))
     unaimed, unknown, excused, covers = [], [], {}, {}
     for look in late:
@@ -1108,7 +1168,7 @@ def aims_the_focus(messages, report, speed=1.0):
             unknown.append(look)
         elif 0 < i < len(by_time) and excused.get(i, 0) < max(skipped(i), 0):
             excused[i] = excused.get(i, 0) + 1
-            covers[i] = look.at_us + within_us
+            covers[i] = look.at_us + bound_us(look)
             unknown.append(look)
         else:
             unaimed.append(look)
@@ -1118,23 +1178,24 @@ def aims_the_focus(messages, report, speed=1.0):
     for look in unaimed:
         aim = next((a for a in by_time if a.at_us > look.at_us), None)
         still_us = stood_still_us(messages, look, aim) if aim else 0
-        if still_us and aim.at_us - look.at_us - still_us * speed <= within_us:
+        if still_us and aim.at_us - look.at_us - still_us * speed <= bound_us(look):
             held[id(look)] = still_us
     stalled, unaimed = [m for m in unaimed if id(m) in held], [m for m in unaimed if id(m) not in held]
     # A look said just as a scene let hours pass had no time left either: its aim is the first after them.
     jumps = clock_jumps(messages)
-    over = [m for m in unaimed if any(m.at_us <= at < m.at_us + within_us and any(then <= a.at_us <= then + within_us for a in aims) for at, then in jumps)]
+    over = [m for m in unaimed if any(m.at_us <= at < m.at_us + bound_us(m) and any(then <= a.at_us <= then + bound_us(m) for a in aims) for at, then in jumps)]
     unaimed = [m for m in unaimed if m not in over]
     judged = len(looks) - len(unknown) - len(stalled) - len(over)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
+    late_at_nobody = f"; {len(again)} at nobody again, up to a second later" if again else ""
     if unaimed:
         said = f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)}){whose_delay(messages, unaimed, aims)}"
     elif looks and not judged:
         said = f"none of {len(looks)} looks could be judged: nothing shown"
     else:
-        said = f"each of {judged} looks had pai-attention's aim within {bound}{lost}"
+        said = f"each of {judged} looks had pai-attention's aim within {bound}{lost}{late_at_nobody}"
     report.check(not unaimed and (judged or not looks), "aim-each-look", said)
     if stalled:
         longest = max(held[id(m)] for m in stalled) / 1000
@@ -4674,6 +4735,66 @@ def scene_warning_talked_into(messages, report, args, requests):
     behind = played(answers[0])
     report.check(bool(behind) and behind[0]["start_us"] >= over, "answer-behind-it",
                  f"{(behind[0]['start_us'] - over) / 1e6:.1f} s behind it" if behind else "it never sounded")
+
+
+# The world counts as gone from 3 s behind its last word (`WorldState`'s life on the bus).
+WORLD_LASTS_US = 3_000_000
+FIRST_WORD_WITHIN_US = 2_500_000        # the product owner's: an answer without a wait
+
+
+def scene_talk_no_world(messages, report, args, requests):
+    """With `pai-world` gone the lamp answers as soon, stands still for whoever talks over it and goes on, and a "stop" holds."""
+    talk_over(messages, report, gone=True)
+
+
+def scene_talk_with_world(messages, report, args, requests):
+    """The same talk with nothing gone, to hold the times against."""
+    talk_over(messages, report, gone=False)
+
+
+def talk_over(messages, report, gone):
+    asks = [m for m in heard_lines(messages) if "what time is it" in m.payload["text"].lower()]
+    stops = [m for m in heard_lines(messages) if "stop" in m.payload["text"].lower()]
+    if not report.check(len(asks) == 3 and len(stops) == 1, "all-said", f"{len(asks)} of 3 questions and {len(stops)} of 1 stop were heard"):
+        return
+    worlds = [m.recv_us for m in on(messages, "world/state")]
+    first, last = asks[1].recv_us, stops[0].recv_us
+    silent = max(((b - a, a, b) for a, b in zip(worlds, worlds[1:])), default=(0, 0, 0))
+    if gone:
+        report.check(silent[1] + WORLD_LASTS_US < last and first < silent[2], "world-gone",
+                     f"the world said nothing for {silent[0] / 1e6:.0f} s, over the stop and the second question" if silent[0] else "the world never went")
+    else:
+        report.check(silent[0] < WORLD_LASTS_US, "world-there", f"never silent for longer than {silent[0] / 1e6:.1f} s")
+    parts = [m.payload for m in on(messages, "speaker/played") if m.payload.get("of") and m.payload.get("to", 0) > m.payload.get("from", 0) and m.payload.get("level", 1) > 0]
+    answers = {m.payload.get("answers"): m.payload.get("ask") for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("answers")}
+    over = {m.payload["line"]: m.payload["since_us"] for m in on(messages, "hearing/turn") if m.payload.get("state") == "ended"}
+    ids = {m.recv_us: m.payload["line"] for m in on(messages, "hearing/line") if m.payload.get("final") and m.payload.get("words")}
+    for name, ask in zip(("before", "while-gone" if gone else "in-the-middle", "after"), asks):
+        # Its line's own id: the one with words nearest to when it was heard.
+        line = ids[min(ids, key=lambda at: abs(at - ask.recv_us))] if ids else None
+        sounds = [p["start_us"] for p in parts if p["of"] == answers.get(line)]
+        if not report.check(bool(sounds), f"answered-{name}", "the question was answered aloud" if sounds else "nobody heard an answer to it"):
+            continue
+        took = min(sounds) - over.get(line, ask.at_us)
+        report.check(took <= FIRST_WORD_WITHIN_US, f"first-word-{name}-ms", f"{took / 1000:.0f} ms behind their last word, at most {FIRST_WORD_WITHIN_US / 1000:.0f}")
+    # The story: the longest thing it says. Over it somebody talks, and it goes on; then it is stopped.
+    long_ = {}
+    for p in parts:
+        long_.setdefault(p["of"], []).append(p)
+    story = max(long_.values(), key=lambda its: its[-1]["end_us"] - its[0]["start_us"], default=[])
+    talked = [m.payload for m in on(messages, "hearing/turn") if m.payload.get("words") and m.payload["line"] not in ids.values()] or \
+             [m.payload for m in on(messages, "hearing/turn") if m.payload["line"] in {i for at, i in ids.items() if not any(abs(at - a.recv_us) < 500_000 for a in (*asks, *stops))}]
+    begun = min((t["since_us"] for t in talked if story and story[0]["start_us"] < t["since_us"] < story[-1]["end_us"]), default=None)
+    if report.check(begun is not None, "talked-over", "somebody talked over the story" if begun else "nobody talked over the story: nothing is shown"):
+        behind = next((p for p in story if p["start_us"] > begun + 200_000), None)
+        still = next(((a["end_us"], b["start_us"]) for a, b in zip(story, story[1:]) if b["start_us"] - a["end_us"] > 300_000 and b["start_us"] > begun), None)
+        report.check(still is not None and still[0] - begun <= 500_000, "stands-still",
+                     f"silent {(still[0] - begun) / 1000:.0f} ms behind their first sound, for {(still[1] - still[0]) / 1e6:.1f} s" if still else "it talked on over them")
+        report.check(behind is not None and still is not None, "goes-on", "and the story went on behind it" if behind and still else "the story never went on")
+    end = story[-1]["end_us"] if story else 0
+    late = end - stops[0].at_us
+    report.check(bool(story) and 0 < late <= STOP_WITHIN_US, "stop-holds", "there was no story to stop" if not story else
+                 f"quiet {late / 1000:.0f} ms behind the stop" if late > 0 else f"the story was over {-late / 1000:.0f} ms before the stop: nothing is shown")
 
 
 NO_ROOM = "green umbrella"   # the remark of thought-no-room

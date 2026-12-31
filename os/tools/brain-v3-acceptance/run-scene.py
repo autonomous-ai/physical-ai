@@ -215,6 +215,8 @@ SEAM_WAITS_MIND = os.path.join(SCENE_FILES, "seam-answer-waits.model.json")
 SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
 SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
 SEAM_NOBODY_THOUGHT = os.path.join(SCENE_FILES, "seam-nobody-told.thought.json")
+TALK_NO_WORLD = (*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "talk-no-world.model.json"),
+                 "--asked-script", os.path.join(SCENE_FILES, "seam-tap-stop.asked.json"), "--thought-script", SEAM_NOBODY_THOUGHT)
 SEAM_NOBODY_MIND = os.path.join(SCENE_FILES, "seam-nobody-told.model.json")
 SEAM_FOCUS_THOUGHT = os.path.join(SCENE_FILES, "seam-need-focus.thought.json")
 SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
@@ -634,6 +636,8 @@ SCENES = {
     "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
                        run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
                             "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
+    "talk-no-world": dict(file="talk-no-world.scene", at="10:00", speed=1, run=TALK_NO_WORLD),
+    "talk-with-world": dict(file="talk-with-world.scene", at="10:00", speed=1, run=TALK_NO_WORLD),
     "warning-talked-into": dict(file="warning-talked-into.scene", at="10:00", speed=1, run=WARNING_TALKED_INTO),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),

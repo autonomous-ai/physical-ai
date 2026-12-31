@@ -4,7 +4,7 @@
 //! that fell into them was in the world never, 8 times of 8 (#13331, 31 December 2026). Whoever says a thing therefore holds it until the world has read it,
 //! which is some milliseconds, and says it to the world once more where that has begun anew before.
 use crate::{Invalid, invalid};
-use pai_bus::{Declaration, Kind, Writer};
+use pai_bus::{Declaration, Kind, Publisher, Writer};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -19,6 +19,9 @@ pub struct Missed {
     pub at_us: u64,
     /// What was said there, whole.
     pub body: serde_json::Value,
+    /// Which start of its writer said it there, for whoever takes it as that writer's next step ([`crate::Step::boot`]). Absent where nobody goes by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<String>,
 }
 
 impl Missed {
@@ -67,12 +70,27 @@ pub struct Untaken {
     world: Option<String>,
     /// When the first state of a world begun anew was made.
     anew_us: Option<u64>,
+    /// [`Missed::boot`] of all that is held.
+    boot: Option<String>,
+    /// What didn't get through to it, by topic and time: its queue was full, as all that was said in the gap comes at once ([`Self::say`]).
+    owed: Vec<(String, u64)>,
+    /// How many were owed the time before, and how often in a row it wasn't fewer.
+    owed_before: usize,
+    none_taken: u8,
 }
 
 impl Untaken {
     /// While the world is gone for good: so many of the newest are held.
     pub const MOST: usize = 32;
     const READ_FOR_CERTAIN: u8 = 2;
+
+    /// For who says it with a publisher whose `boot` this is, and whose lines are steps.
+    pub fn of(boot: &str) -> Self {
+        Self {
+            boot: Some(boot.to_owned()),
+            ..Self::default()
+        }
+    }
 
     /// `body` was said on `topic` at `at_us`. It is given back where it is to be said to the world at once: one of the time in which it was gone, that is heard of only
     /// behind the first word of the next.
@@ -82,6 +100,7 @@ impl Untaken {
             topic: topic.to_owned(),
             at_us,
             body,
+            boot: self.boot.clone(),
         };
         if missed.check().is_err() {
             return None;
@@ -92,6 +111,46 @@ impl Untaken {
         (self.anew_us)
             .is_some_and(|anew| at_us <= anew)
             .then_some(missed)
+    }
+
+    /// Says `missed` on `world/missed`. What isn't taken there is given back once more with the next `world/state`: by then the world has read all that
+    /// waited for it, so there is room again.
+    pub fn say(
+        &mut self,
+        world: &mut Publisher,
+        now_us: u64,
+        missed: impl IntoIterator<Item = Missed>,
+    ) -> std::io::Result<()> {
+        let mut said = Ok(());
+        for missed in missed {
+            match world.publish_json(now_us, &missed) {
+                Ok(told) if told.dropped > 0 => self.owed.push((missed.topic, missed.at_us)),
+                Ok(_) => {}
+                Err(error) => said = Err(error),
+            }
+        }
+        said
+    }
+
+    /// What is owed and still held. Another sender may have filled the queue before this one, so none getting through once says little. Does none for as long
+    /// as it takes the world to read for certain, it isn't the world whose queue is full.
+    fn owed(&mut self) -> Vec<Missed> {
+        let owed = std::mem::take(&mut self.owed);
+        let none_taken = !owed.is_empty() && owed.len() >= self.owed_before;
+        self.none_taken = if none_taken { self.none_taken + 1 } else { 0 };
+        if owed.is_empty() || self.none_taken > Self::READ_FOR_CERTAIN {
+            return Vec::new();
+        }
+        self.owed_before = owed.len();
+        let is_owed = |missed: &Missed| {
+            (owed.iter()).any(|(topic, at_us)| *topic == missed.topic && *at_us == missed.at_us)
+        };
+        let owed = self.held.iter_mut().filter(|(missed, _)| is_owed(missed));
+        owed.map(|(missed, states)| {
+            *states = 0;
+            missed.clone()
+        })
+        .collect()
     }
 
     /// Somebody shut its senses: nothing of before is held any more.
@@ -124,14 +183,17 @@ impl Untaken {
             for (_, states) in &mut self.held {
                 *states = 0;
             }
+            self.owed.clear();
+            (self.owed_before, self.none_taken) = (self.held.len(), 0);
             return self.held.iter().map(|(missed, _)| missed.clone()).collect();
         }
+        let owed = self.owed();
         for (missed, states) in &mut self.held {
             *states += u8::from(made_us > missed.at_us);
         }
         self.held
             .retain(|(_, states)| *states < Self::READ_FOR_CERTAIN);
-        Vec::new()
+        owed
     }
 }
 
@@ -206,6 +268,73 @@ mod tests {
         said(&mut held, 10);
         said(&mut held, 20);
         assert_eq!(times(&held.world("b", 30, || Some(10))), [20]);
+    }
+
+    /// More falls into the gap than the world's queue takes at once: what found no room is said again with each state, until all of it is there. A listener
+    /// that never reads has it said some times more and then no oftener.
+    #[test]
+    fn what_found_no_room_is_said_again_until_it_is_there() {
+        use pai_bus::Bus;
+        use std::time::Duration;
+        let root = std::path::PathBuf::from(format!("/tmp/pms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out =
+            (bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), "test")).unwrap();
+        // Long ones, so that a queue is full before all of them are in it.
+        let gap = |held: &mut Untaken| {
+            for at_us in 10..42 {
+                let line = json!({"text": "la ".repeat(6_000)});
+                assert!(held.said(LINE, at_us, line).is_none());
+            }
+        };
+        for reads in [true, false] {
+            let mut world = bus.subscribe(Missed::TOPIC, "world").unwrap();
+            let mut held = Untaken::default();
+            held.world("a", 5, || None);
+            gap(&mut held);
+            let (mut came, mut rounds) = (std::collections::BTreeSet::new(), 0);
+            for made_us in 100..140 {
+                let missed = held.world("b", made_us, || None);
+                if missed.is_empty() {
+                    break;
+                }
+                rounds += 1;
+                held.say(&mut out, made_us, missed).unwrap();
+                while reads && let Some(one) = world.recv(Duration::ZERO).unwrap() {
+                    came.insert(one.parse::<Missed>().unwrap().at_us);
+                }
+            }
+            assert!(
+                rounds > 1,
+                "the queue took all of it at once: it shows nothing"
+            );
+            if reads {
+                assert_eq!(came.len(), 32, "in {rounds} rounds");
+            } else {
+                assert!(rounds <= 5, "{rounds} rounds for one that never reads");
+            }
+        }
+        // One line alone, behind another's burst that has filled the queue: there once the world has read that.
+        let mut world = bus.subscribe(Missed::TOPIC, "world").unwrap();
+        for words in [6_000, 100, 1] {
+            let full = json!({"topic": LINE, "at_us": 1, "body": {"text": "la ".repeat(words)}});
+            while out.publish_json(100, &full).unwrap().dropped == 0 {}
+        }
+        let mut held = Untaken::default();
+        held.world("a", 5, || None);
+        said(&mut held, 50);
+        let mut came = false;
+        for made_us in 100..104 {
+            let missed = held.world("b", made_us, || None);
+            held.say(&mut out, made_us, missed).unwrap();
+            while let Some(one) = world.recv(Duration::ZERO).unwrap() {
+                came |= one.parse::<Missed>().unwrap().at_us == 50;
+            }
+        }
+        assert!(came);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// With no world at all the newest are held, and of a topic that isn't one of these nothing.

@@ -4,6 +4,7 @@ world/here.rs HELD_US	plumbing	`RoomPresence::SOMEONE_WITHIN_S` in microseconds:
 world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
 world/now_said.rs joints::SECOND_US	plumbing	Over how long the arm's joints are compared to say that it moves: the same second and the same six degrees by which the thinking has said it until now (thought/turning.rs), said in one place
 world/parts.rs LOOKS_EVERY	plumbing	How long the thread that answers for the parts waits before it looks again: a question wakes it at once
+world/remembered.rs WAIT	plumbing	how long memory and the skills have for an answer, on a thread of its own; past it they are asked again at their next word
 world/replay.rs base64::ALPHABET	plumbing	The standard alphabet, as pai-bus writes a recording
 world/room.rs KEEPS_MS	plumbing	How long what no look has spoken of since is kept: a day, as the thinking keeps its own descriptions (seen::KEEPS_MS). It says what is kept, and never what the lamp does
 world/room.rs MOST_BYTES	plumbing	A bound on the part's size, in bytes of words: it goes over the bus in one piece
@@ -20,6 +21,7 @@ world/talk.rs BUSY_RUN	signal	moved from pai-voice's room_told.rs with its value
 world/talk.rs MINUTE_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how close together those are, and how long busy outlasts them
 world/talk.rs QUIET_AFTER_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how long without talk makes a room quiet
 world/talk.rs QUIET_ENDS_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many such lines end a quiet known
+world/unknown.rs TOUCH_US	plumbing	How long after the last word of the hands on the lamp (said ten times a second) they are taken as not being said. It says what is unknown, and never what the lamp does.
 world/view.rs ACCOUNT_US	plumbing	`AccountState::LASTS` in microseconds: past it nobody says that the account is signed out
 world/view.rs AIR_HELD_US	signal	pai-air's hold over a breath (STEP_PPM, CALM_READINGS) with room to spare: a breath on Kai held ~100 s (29 Dec); known readings either side of unknown ones this long apart are one stretch of air, so the time it has felt so is kept
 world/view.rs CO2_OFF_PPM	signal	how far the SEN63C's carbon dioxide may be off, ±100 ppm by Sensirion's page: a reading less than that under a mark is no better air; on 30 Dec 32 changes an hour became 8 by it, 14 by the tremble of two readings in a row (15)

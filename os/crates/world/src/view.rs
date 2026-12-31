@@ -577,7 +577,7 @@ impl Grown {
             self.calls.pop_front();
         }
         self.calls.push_back((line.to_owned(), at_us));
-        self.called_at = Some(at_us);
+        self.called_at = self.called_at.max(Some(at_us));
         self.looked_elsewhere_us = 0;
         self.event(WorldEventKind::Called, at_us, None);
     }
@@ -2577,6 +2577,14 @@ impl World {
         self.grown.happened.picture(at_us);
     }
 
+    /// How the skills stand, as they last gave their list.
+    pub fn skills_stand(
+        &mut self,
+        stand: Option<&std::collections::BTreeMap<String, pai_msgs::SkillNow>>,
+    ) {
+        self.now_said.skills(stand);
+    }
+
     /// Whether the list has an entry of `kind` about `of`.
     pub(crate) fn tells(&self, kind: WorldEventKind, of: &str) -> bool {
         self.grown.happened.tells(kind, of)
@@ -2587,7 +2595,7 @@ impl World {
         self.grown.happened.tells_find(found)
     }
 
-    /// Whether `line` stands in the list just as it is told.
+    /// Whether the line `of` stands in the list with just these words.
     pub(crate) fn tells_line(&self, line: &pai_msgs::HearingLine) -> bool {
         self.grown.happened.tells_line(line)
     }
@@ -3078,6 +3086,7 @@ impl World {
             // Said by the program, once each part is out (contract 0.600).
             parts: None,
             happened: None,
+            unknown: Vec::new(),
         };
         let called = self
             .called_at
@@ -3133,6 +3142,7 @@ impl World {
                         call: pai_msgs::camera_glimpse::SERVICE.to_owned(),
                     });
         }
+        view.unknown = self.unknown(&view, now_us);
         view
     }
 
@@ -3240,6 +3250,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.turn == b.turn
         && lamp_same(a.lamp.as_ref(), b.lamp.as_ref())
         && a.hold == b.hold
+        && a.unknown == b.unknown
         && people_same(&a.people, &b.people)
         && a.air == b.air
         && a.air_unavailable == b.air_unavailable
@@ -3281,10 +3292,15 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
                 voice.at_us = 0;
             }
             // The eyes looked again, and again at nobody: 19 of 100 words in the night of 30 Dec. The first such look comes at once.
-            // Somebody with their back to the lamp has a body and no face, and the head is aimed at them by it at each look.
+            // Somebody with their back to the lamp has a body and no face, and the head is aimed at them by it at each look. So it is at a thing the
+            // thinking attends to: the body lets go of one that no aim came for in 1.5 s.
+            let at_a_thing = (signals.mind.as_ref()).is_some_and(|mind| {
+                (mind.attends.as_ref()).is_some_and(|attends| attends.at.is_some())
+            });
             if let Some(look) = &mut signals.faces
                 && look.it.faces.faces.is_empty()
                 && signals.body.is_none()
+                && !at_a_thing
             {
                 (look.at_us, look.it.age_ms) = (0, None);
             }

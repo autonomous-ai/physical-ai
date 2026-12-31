@@ -3634,7 +3634,10 @@ fn a_line_the_hearing_tells_has_the_face_the_world_saw_saying_it() {
     let now = pai_bus::monotonic_us();
     let told = json!({"line": "l-5", "final": true, "called": {"open": false}, "start_us": now,
         "opened": "person", "words": "what did I plan for today"});
+    let mut lamp = crate::from_world::InTheWorld::on(&bus);
     hears.publish_json(now, &told).unwrap();
+    lamp.tells();
+    drop(lamp);
     let until = std::time::Instant::now() + Duration::from_secs(5);
     while senses.heard_line("l-5").is_none() {
         assert!(std::time::Instant::now() < until);
@@ -5007,6 +5010,7 @@ fn a_line_heard_to_its_last_letter_is_not_cut() {
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
         let senses = bus_door::BusSenses::new(bus.clone());
+        let mut world = crate::from_world::InTheWorld::on(&bus);
         assert_eq!(senses.own_lines(), []);
         let mut voice = bus
             .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
@@ -5015,6 +5019,7 @@ fn a_line_heard_to_its_last_letter_is_not_cut() {
         let line = json!({"text": "One day. Then a whale came.", "by": "lamp", "source": "reply",
             "cut": true, "ask": "d-1-s1"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        world.tells();
         let end = json!({"ask": "d-1-s1", "cause": "d-1", "who": "voice", "what": "say",
             "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
             "heard": heard});
@@ -5032,7 +5037,9 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     use pai_msgs::{MemoryForgot, RobotOutcome, SaidLine};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let senses = bus_door::BusSenses::new(bus.clone());
+    let senses = bus_door::BusSenses::new(bus.clone()).having_heard_all();
+    let world = std::cell::RefCell::new(crate::from_world::InTheWorld::on(&bus));
+    let tells = || world.borrow_mut().tells();
     assert_eq!(senses.own_lines(), []);
     assert_eq!(lately::note(&[], &lately::Told::default()), "");
     let mut voice = bus
@@ -5043,6 +5050,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         let line = json!({"text": text, "by": "lamp", "source": "reply", "cut": cut});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
         voice.publish_json(at_us, &line).unwrap();
+        tells();
     };
     say("What \"kind\"?", false, 10);
     say("Oh, a long one", true, 0);
@@ -5058,6 +5066,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         let line = json!({"text": "One day. Then a whale came.", "by": "lamp", "source": "reply",
             "cut": true, "ask": ask});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        tells();
     };
     let mut end = |ask: &str| {
         let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
@@ -5083,6 +5092,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let whole =
         json!({"text": "Shall I remember you?", "by": "skill", "source": "exact", "ask": "d-2-s1"});
     voice.publish_json(crate::clock::now_us(), &whole).unwrap();
+    tells();
     assert!(!senses.own_lines()[4].cut);
     let end = json!({"ask": "d-2-s1", "cause": "d-2", "who": "voice", "what": "say", "outcome": "cut",
         "why": "user_interrupted", "by": "person", "at_us": 1, "took_ms": 557});
@@ -5093,6 +5103,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     // Broken off as its last word was over, it was heard whole.
     let whole = json!({"text": "Really?", "by": "lamp", "source": "reply", "ask": "d-3-s1"});
     voice.publish_json(crate::clock::now_us(), &whole).unwrap();
+    tells();
     end.ask = "d-3-s1".into();
     end.heard = Some(7);
     ends.tell(crate::clock::now_us(), &end).unwrap();
@@ -5101,6 +5112,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     for n in 0..20 {
         let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        tells();
     }
     // What was heard before it spoke, right after its last remark, and long after that.
     let heard = pai_msgs::HearingLine::declaration();
@@ -5110,12 +5122,14 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
             "called": {"open": false}, "words": format!("heard {n}")});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
         hear.publish_json(at_us, &line).unwrap();
+        tells();
     }
     let answer =
         json!({"text": "Ten past three.", "by": "lamp", "source": "reply", "answers": "l-1"});
     let rings = json!({"text": "Tea!", "by": "skill", "source": "exact", "app": "reminders"});
     for line in [answer, rings] {
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        tells();
     }
     let kept = senses.own_lines();
     assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "Tea!"));
@@ -5158,6 +5172,7 @@ fn a_question_broken_off_as_its_last_word_ends_was_heard_last() {
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
         let senses = bus_door::BusSenses::new(bus.clone());
+        let mut world = crate::from_world::InTheWorld::on(&bus);
         assert_eq!(senses.own_lines(), []);
         let mut voice = bus
             .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
@@ -5167,6 +5182,7 @@ fn a_question_broken_off_as_its_last_word_ends_was_heard_last() {
             let line =
                 json!({"text": text, "by": "lamp", "source": "reply", "cut": true, "ask": ask});
             voice.publish_json(crate::clock::now_us(), &line).unwrap();
+            world.tells();
             let Some(heard) = heard else { continue };
             let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
                 "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
@@ -5195,6 +5211,7 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world = crate::from_world::InTheWorld::on(&bus);
     assert_eq!(senses.own_lines(), []);
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
@@ -5216,6 +5233,7 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
         let line =
             json!({"text": all, "by": "skill", "source": "exact", "app": "mind", "ask": ask});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        world.tells();
         let cut = went == "cut";
         let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say", "outcome": went,
             "why": cut.then_some("user_interrupted"), "by": cut.then_some("person"), "at_us": 1,
@@ -11980,6 +11998,7 @@ impl Senses for Offered {
     }
     fn remembered(&self, _: Option<&str>) -> crate::remembered::Remembered {
         let wish = |id, text: &str, secret| pai_msgs::memory_asked::Asked {
+            at_unix_ms: None,
             id,
             text: text.into(),
             secret,
@@ -18878,6 +18897,124 @@ fn the_linked_accounts_are_asked_of_the_program_that_keeps_them() {
     assert_eq!(serving.join().unwrap(), ["l-1", "l-2"]);
 }
 
+/// Who the lamp is comes by the world. Until that has said it, as after a start, each setting's own topic is read.
+#[test]
+fn who_the_lamp_is_comes_by_the_world_and_before_its_word_by_the_topic() {
+    use pai_ipc::world_parts::Me;
+    use pai_msgs::{SetupLanguage, WorldPart, WorldState};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut part = bus
+        .publisher_declared(
+            &WorldPart::topic("me").unwrap(),
+            &WorldPart::declaration(),
+            "world",
+        )
+        .unwrap();
+    let mut set = bus
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let me = Me::beside(&bus, "mind_me", "mind", &[], |_| {}).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_me(Some(me));
+    set.publish_json(clock::now_us(), &json!({"language": "vi"}))
+        .unwrap();
+    assert_eq!(senses.place().1, "vi", "the world hasn't said it yet");
+    // Another one than the topic's, so that it shows whose word is taken.
+    let body = json!({"language": {"language": "fr"}, "place": {"name": "Hue"}});
+    let said = json!({"name": "me", "run_us": 1, "n": 1, "body": body});
+    part.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while senses.place().1 != "fr" {
+        assert!(std::time::Instant::now() < by, "{:?}", senses.place());
+        let names = json!({"parts": {"run_us": 1, "n": {"me": 1}}});
+        world.publish_json(pai_bus::monotonic_us(), &names).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(senses.area().as_deref(), Some("Hue"));
+}
+
+/// How loud the lamp is set and how its agents were last found come by the world, and by their own topics where it hasn't said them.
+#[test]
+fn how_loud_it_is_and_how_its_agents_stand_come_by_the_world() {
+    use pai_msgs::{SpeakerVolume, TaskStatus, WorldState};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    let mut sound = (bus.publisher_declared(
+        SpeakerVolume::TOPIC,
+        &SpeakerVolume::declaration(),
+        SpeakerVolume::SOURCE,
+    ))
+    .unwrap();
+    let mut work =
+        (bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")).unwrap();
+    // As `pai-tasks` names its store.
+    let (by_topic, by_world) = ("a".repeat(32), "b".repeat(32));
+    let loud = |volume: u8| json!({"volume": volume, "muted": false});
+    let agents = |store: &str| json!({"store_id": store, "run": 7, "tasks": []});
+    let told = |senses: &bus_door::BusSenses| {
+        let store = senses.work_looks().map(|looks| looks.store_id);
+        (senses.speech_settings(), store)
+    };
+    let expected = |volume: u8, store: &str| {
+        let text = format!("Your speaking volume now: {volume} of 100.");
+        (text, Some(store.to_owned()))
+    };
+    sound.publish_json(clock::now_us(), &loud(40)).unwrap();
+    work.publish_json(clock::now_us(), &agents(&by_topic))
+        .unwrap();
+    assert_eq!(told(&senses), expected(40, &by_topic));
+    // A world that hasn't heard them yet takes nothing away.
+    let empty = json!({"signals": {"now": {}}});
+    world.publish_json(clock::now_us(), &empty).unwrap();
+    assert_eq!(told(&senses), expected(40, &by_topic));
+    let now = json!({"signals": {"now": {"volume": loud(60), "agents": agents(&by_world)}}});
+    world.publish_json(clock::now_us(), &now).unwrap();
+    assert_eq!(told(&senses), expected(60, &by_world));
+}
+
+/// Whether the internet is there, and whether what another asked for is with the voice, are the world's word once it has said them; which of its own asks
+/// are there is `pai-act`'s alone, as the world may not have one just sent.
+#[test]
+fn the_internet_and_what_another_asked_for_come_by_the_world() {
+    use pai_msgs::{ActNow, Online, WorldState};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    let mut net = (bus.publisher_declared(Online::TOPIC, &Online::declaration(), "net")).unwrap();
+    let mut act = (bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")).unwrap();
+    let reaches = |online: bool| json!({"online": online, "from": "reach"});
+    let has = |id: &str| {
+        let empty = json!({"now": null, "waiting": []});
+        let ask = json!({"id": id, "from": "talk", "asked_by": id, "since_us": 1});
+        json!({"head": empty, "voice": {"now": ask, "waiting": []}, "skills": empty})
+    };
+    let told = |senses: &bus_door::BusSenses| {
+        (
+            senses.online(),
+            senses.asked_beside("h-1.2-3"),
+            senses.voice_asks(),
+        )
+    };
+    let its_own = vec!["h-1.2-3".to_owned()];
+    net.publish_json(clock::now_us(), &reaches(true)).unwrap();
+    act.publish_json(clock::now_us(), &has("h-1.2-3")).unwrap();
+    assert_eq!(told(&senses), (Some(true), false, its_own.clone()));
+    let (mut online, mut acts) = (reaches(false), has("due-0a1b2c3d-4-1-9"));
+    online["at_us"] = json!(1);
+    acts["at_us"] = json!(1);
+    let now = json!({"signals": {"now": {"online": online, "acts": acts}}});
+    world.publish_json(clock::now_us(), &now).unwrap();
+    assert_eq!(told(&senses), (Some(false), true, its_own));
+}
+
 /// The area a person set, until they clear it.
 #[test]
 fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
@@ -20140,6 +20277,7 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world = crate::from_world::InTheWorld::on(&bus);
     let mut act = bus
         .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
         .unwrap();
@@ -20171,6 +20309,7 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
             heard: None,
         };
         voice.publish_json(at_us, &said).unwrap();
+        world.tells();
         let voice = ActQueue {
             now: Some(now.clone()),
             waiting: waiting.iter().map(|&held| held.clone()).collect(),
@@ -20206,6 +20345,7 @@ fn an_answer_that_is_owed_isnt_with_the_voice() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world = crate::from_world::InTheWorld::on(&bus);
     assert!(!senses.voice_has("h-1.2-3"));
     let mut voice = bus
         .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")
@@ -20226,6 +20366,7 @@ fn an_answer_that_is_owed_isnt_with_the_voice() {
             heard,
         };
         voice.publish_json(at_us, &now).unwrap();
+        world.tells();
         assert_eq!(
             senses.silent(),
             silent.then(|| ("h-1.2-3".to_owned(), heard))
@@ -23782,6 +23923,7 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
             let handle = tokio::runtime::Handle::current();
             std::thread::spawn(move || aloud::serve(mind, handle, &stop))
         };
+        let mut world = crate::from_world::InTheWorld::on(&bus);
         let mut voice = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
@@ -23792,6 +23934,7 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
             let line = json!({"line": id, "final": true, "called": {"open": false},
             "start_us": n + 1, "words": words});
             voice.publish_json(crate::clock::now_us(), &line).unwrap();
+            world.tells();
         }
         let settled = |id: &str, why: &str| {
             let called = match why {
@@ -23828,6 +23971,7 @@ struct OnABus {
     decided: Arc<Kept>,
     stage: Arc<Stage>,
     voice: pai_bus::Publisher,
+    world: crate::from_world::InTheWorld,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -23867,6 +24011,7 @@ impl OnABus {
         let voice = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
+        let world = crate::from_world::InTheWorld::on(&bus);
         // The readers have begun once each topic has its own.
         tokio::time::sleep(Duration::from_millis(300)).await;
         Self {
@@ -23877,6 +24022,7 @@ impl OnABus {
             decided,
             stage,
             voice,
+            world,
             stop,
         }
     }
@@ -23893,6 +24039,7 @@ impl OnABus {
         let more = more.as_object().unwrap().clone();
         line.as_object_mut().unwrap().extend(more);
         self.voice.publish_json(now, &line).unwrap();
+        self.world.tells();
     }
 
     fn settled(&mut self, id: &str, why: Option<&str>) {
@@ -25113,11 +25260,13 @@ async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
 #[tokio::test]
 async fn a_line_taken_by_words_nobody_said_is_no_line() {
     let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["Half past four."])]).await;
-    for (n, sure, settled_first) in [
-        (1, Some(90), true),
-        (2, Some(90), false),
-        (3, Some(5), true),
-        (4, None, true),
+    for (n, sure, settled_first, over_before) in [
+        (1, Some(90), true, false),
+        (2, Some(90), false, false),
+        (3, Some(5), true, false),
+        (4, None, true, false),
+        // Called only by its words, once it was over: told first with no second reading in sight.
+        (6, Some(90), true, true),
     ] {
         let id = format!("h-1.2-{n}");
         let mut first =
@@ -25127,6 +25276,11 @@ async fn a_line_taken_by_words_nobody_said_is_no_line() {
         }
         let read = json!({"line": id, "words": "", "again": true, "none_heard": true});
         let mut again = first.clone();
+        if over_before {
+            lamp.heard(&id, first.clone());
+            // Taken in by the talk, as it is at once on a lamp.
+            assert!(lamp.mind.senses.heard_words(&id).is_some());
+        }
         first["again"] = json!("coming");
         (again["again"], again["words"]) = (json!("none"), json!(null));
         lamp.heard(&id, first);
@@ -25140,6 +25294,8 @@ async fn a_line_taken_by_words_nobody_said_is_no_line() {
             lamp.settled(&id, Some("for_me"));
         }
         assert_eq!(lamp.asks_after_a_while().await, 0, "{n}");
+        // Nor does the talk have it later as something somebody said.
+        assert_eq!(lamp.mind.senses.heard_words(&id), None, "{n}");
     }
     lamp.heard("h-1.2-5", json!({"words": "Hey Lamp, what time is it?"}));
     lamp.settled("h-1.2-5", Some("name"));
@@ -25338,6 +25494,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let mut world = crate::from_world::InTheWorld::on(&bus);
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
@@ -25347,6 +25504,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             "start_us": 1, "words": words.unwrap_or("so far")});
         let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
         voice.publish_json(at_us, &line).unwrap();
+        world.tells();
     };
     heard("h-1.2-3", None, 0);
     heard("h-1.2-3", Some("guess what"), 0);
@@ -25383,6 +25541,48 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     }
 }
 
+/// The judge hands the talk each finished line that the world is late with, or hasn't got as `pai-world` is away. Told by both, a line
+/// is there once; its better words come by either.
+#[test]
+fn a_line_beside_the_world_is_there_once() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world = crate::from_world::InTheWorld::on(&bus);
+    let mut hears = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+        .unwrap();
+    let now = crate::clock::now_us();
+    let line = |id: &str, words: &str, again: Option<&str>| -> HearingLine {
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": now,
+            "words": words, "again": again});
+        serde_json::from_value(line).unwrap()
+    };
+    let words = || -> Vec<String> {
+        let all = senses.heard_since(0).into_iter();
+        all.filter_map(|heard| heard.words).collect()
+    };
+    let first = line("l-1", "Can it fry?", Some("coming"));
+    senses.heard_beside_the_world(now, &first);
+    assert_eq!(words(), ["Can it fry?"], "nobody has said the world yet");
+    hears.publish_json(now, &first).unwrap();
+    world.tells();
+    assert_eq!(words(), ["Can it fry?"]);
+    // The better words by the world, and the same once more beside it.
+    let better = line("l-1", "Can it fly?", Some("better"));
+    hears.publish_json(now + 1, &better).unwrap();
+    world.tells();
+    senses.heard_beside_the_world(now + 1, &better);
+    assert_eq!(words(), ["Can it fly?"]);
+    // With no second reading on its way, by the world first.
+    let plain = line("l-2", "How high?", None);
+    hears.publish_json(now + 2, &plain).unwrap();
+    world.tells();
+    senses.heard_beside_the_world(now + 2, &plain);
+    assert_eq!(words(), ["Can it fly?", "How high?"]);
+}
+
 /// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer
 /// to that very line too, though the voice tells it after the forget.
 /// A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
@@ -25393,6 +25593,8 @@ fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
+    let world = std::cell::RefCell::new(crate::from_world::InTheWorld::on(&bus));
+    let tells = || world.borrow_mut().tells();
     let said_line = SaidLine::declaration();
     let mut said = bus
         .publisher_declared(SaidLine::TOPIC, &said_line, "voice")
@@ -25401,12 +25603,15 @@ fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut hears = |id: &str| {
-        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1,
+        let now = crate::clock::now_us();
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": now,
             "words": "the party is on Friday"});
-        heard.publish_json(crate::clock::now_us(), &line).unwrap();
+        heard.publish_json(now, &line).unwrap();
+        tells();
     };
     let line = json!({"text": "Sounds fun!", "by": "lamp", "source": "reply", "cut": false});
     said.publish_json(crate::clock::now_us(), &line).unwrap();
+    tells();
     hears("h-1.2-3");
     assert!(senses.heard_words("h-1.2-3").is_some());
     let one = MemoryForgotOne::declaration();
@@ -25428,6 +25633,7 @@ fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
     ] {
         let line = json!({"text": text, "by": "lamp", "source": "reply", "answers": answers});
         said.publish_json(crate::clock::now_us(), &line).unwrap();
+        tells();
     }
     let told: Vec<String> = senses.own_lines().into_iter().map(|own| own.text).collect();
     assert_eq!(told, ["Friday it is."]);
@@ -32722,6 +32928,7 @@ impl Senses for Remembers {
         // Memory counts each one's from 1, so both have the same number.
         let asked = |text: &str| {
             vec![pai_msgs::memory_asked::Asked {
+                at_unix_ms: None,
                 id: 1,
                 text: text.into(),
                 until_unix_ms: None,
@@ -33874,6 +34081,7 @@ async fn two_wishes_of_one_answer_are_two() {
             };
             let page = pai_msgs::memory_told::MemoryOfPerson {
                 asked: vec![pai_msgs::memory_asked::Asked {
+                    at_unix_ms: None,
                     id: 1,
                     text: text.into(),
                     until_unix_ms: None,
@@ -35092,6 +35300,7 @@ impl Senses for AskedOnce {
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         let asked = pai_msgs::memory_asked::Asked {
+            at_unix_ms: None,
             id: 7,
             text: "When I'm back: call the bank".into(),
             until_unix_ms: None,
@@ -39470,10 +39679,12 @@ async fn whose_line_it_was_stands_at_the_line() {
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
+    let mut world = crate::from_world::InTheWorld::on(&bus);
     let held = held::Held::default();
     for (app, skill) in [("tea", Some("tea")), (acts::SAY_SKILL, None)] {
         let line = json!({"text": "Tea?", "by": "skill", "app": app, "source": "exact", "ask": "skill.1-s1"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
+        world.tells();
         let own = senses.own_lines().pop().unwrap();
         assert_eq!(held.skill_of(&own.of).as_deref(), skill, "{own:?}");
     }

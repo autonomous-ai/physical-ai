@@ -4189,6 +4189,7 @@ Example values (made up from the type, not from a lamp):
     {
       "id": 1,
       "text": "example",
+      "at_unix_ms": 1,
       "until_unix_ms": 1,
       "secret": true,
       "no_start": true,
@@ -4215,6 +4216,7 @@ Fields of `MemoryWeek` (`crates/msgs/src/memory_told.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `days` | list of object, see [`WeekDay`](#type-weekday) | — | — |
+| `earlier` | object, see [`WeekDay`](#type-weekday) (may be absent) | — | With none of those days: the newest page from before them, however long ago (contract 0.609), as behind a holiday. |
 | `forgot` | string | — | The newest forget's mark, as `crate::MemoryPages` has it: this was said after that forget and is without what went. |
 
 Example values (made up from the type, not from a lamp):
@@ -4227,6 +4229,10 @@ Example values (made up from the type, not from a lamp):
       "text": "example"
     }
   ],
+  "earlier": {
+    "day": "example",
+    "text": "example"
+  },
   "forgot": "example"
 }
 ```
@@ -4517,6 +4523,9 @@ Example values (made up from the type, not from a lamp):
         "until_us": 1,
         "reason": "snoozed"
       },
+      "steps": [
+        "example"
+      ],
       "on": [
         "example"
       ],
@@ -5217,7 +5226,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Missed` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What was said on one of `Missed::OF` (`hearing/line`, `call/verdict`, `mind/decision`, `voice/line`, `act/progress`) while `pai-world` was gone, said to it once more (contract 0.606): `topic`, `at_us`, `body`. From whoever said it (`Missed::WRITERS`), for `pai-world` alone
+What was said on one of `Missed::OF` (`hearing/line`, `call/verdict`, `mind/decision`, `voice/line`, `act/progress`) while `pai-world` was gone, said to it once more (contract 0.606): `topic`, `at_us`, `body`, and `boot`, which start of its writer said it there (0.609, optional). From whoever said it (`Missed::WRITERS`), for `pai-world` alone
 
 Fields of `Missed` (`crates/msgs/src/missed.rs`):
 
@@ -5226,6 +5235,7 @@ Fields of `Missed` (`crates/msgs/src/missed.rs`):
 | `topic` | string | — | Where it was said: one of `Self::OF`. |
 | `at_us` | integer | µs | When, on the lamp's clock. |
 | `body` | any JSON | — | What was said there, whole. |
+| `boot` | string (may be absent) | — | Which start of its writer said it there, for whoever takes it as that writer's next step (`crate::Step::boot`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5233,7 +5243,8 @@ Example values (made up from the type, not from a lamp):
 {
   "topic": "example",
   "at_us": 1,
-  "body": {}
+  "body": {},
+  "boot": "example"
 }
 ```
 
@@ -8128,6 +8139,7 @@ One thing asked of the lamp, as it is on the list.
 |---|---|---|---|
 | `id` | integer | — | Memory's own number for it, for `TakeBack`. |
 | `text` | string | — | — |
+| `at_unix_ms` | integer (may be absent) | ms since 1970 | When they asked it (contract 0.609). |
 | `until_unix_ms` | integer (may be absent) | ms since 1970 | When it ends, where they said for how long. |
 | `secret` | boolean (may be absent) | — | Whether it is about something of theirs that stays between the two of them: so is the one that takes its place. |
 | `no_start` | boolean (may be absent) | — | Whether it is that the lamp isn't to start at a sudden noise (`crate::Rules::no_start`). |
@@ -9027,6 +9039,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
+| `steps` | list of string (may be absent) | — | Every name `skills/run` could take in `args.on`, in its author's order, also those that are off now (contract 0.609): the first is the one that whoever picks it starts from. |
 | `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |
 | `kinds` | list of object, see [`SkillKindListed`](#type-skillkindlisted) (may be absent) | — | Its kinds with a switch of their own (contract 0.520), also those that are off. |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |

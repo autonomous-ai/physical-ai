@@ -1,23 +1,22 @@
 //! What the talk takes from `world/state`, as the very messages its own topics gave it: a line heard, a line of the lamp's, how
-//! the work stands, what is due, what the voice is at. So all that reads them stays as it is, and only where they come from
-//! changes.
-//!
-//! For one release both ways run ([`beside`]): the old ones decide, and each message that comes by one way alone, or with another
-//! field, is a line in the journal, by its topic and its field, without a word of anybody's. Then the old ones go, and
-//! [`Beside`] with them.
+//! the work stands, what is due, what the voice is at. What reads them knows nothing of the world.
 use pai_msgs::{
-    Happened, HearingLine, SaidLine, ScheduleDue, ScheduleNotice, ScheduleStands, ScheduleTold,
-    TaskWork, TasksFrom, TasksProgress, VoiceNow, WorldHappened,
+    Happened, HearingLine, ScheduleDue, ScheduleNotice, ScheduleStands, ScheduleTold, TaskWork,
+    TasksFrom, TasksProgress, VoiceNow, WorldHappened,
 };
 use serde::Deserialize;
-use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
 
-/// What of `world/state` is taken here. The rest of it is passed over.
+/// The world's list of what happened, by far the longest of all it says: read by the one who goes through it alone.
 #[derive(Default, Deserialize)]
-pub(crate) struct Part {
+pub(crate) struct WhatHappened {
     #[serde(default)]
-    happened: Option<WorldHappened>,
+    pub(crate) happened: Option<WorldHappened>,
+}
+
+/// What of `world/state` stands. The rest of it is passed over, as three threads read this ten times a second.
+#[derive(Default, Deserialize)]
+pub(crate) struct WhatStands {
     #[serde(default)]
     signals: Option<Signals>,
     #[serde(default, rename = "self")]
@@ -51,8 +50,8 @@ pub(crate) enum Told {
     Said(u64, Spoken),
 }
 
-/// A line of the lamp's as the talk keeps it: of [`SaidLine`] what it reads.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+/// A line of the lamp's as the talk keeps it: of `voice/line` what it reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Spoken {
     /// All that was written for it, heard or not.
     pub text: String,
@@ -61,19 +60,8 @@ pub(crate) struct Spoken {
     pub own: Option<pai_msgs::OwnLine>,
     pub answers: Option<String>,
     pub ask: Option<String>,
-}
-
-impl From<&SaidLine> for Spoken {
-    fn from(line: &SaidLine) -> Self {
-        Self {
-            text: line.text.trim().to_owned(),
-            by: line.by,
-            app: line.app.clone(),
-            own: line.own,
-            answers: line.answers.clone(),
-            ask: line.ask.clone(),
-        }
-    }
+    /// It was cut by the time it was told.
+    pub cut: bool,
 }
 
 /// Which entries of the list were taken, so that each comes once however often the world is said.
@@ -108,7 +96,8 @@ impl Taken {
                 news.push(Told::Heard(entry.at_us, line));
             }
             if new && let Some(said) = spoken(entry, &happened.unheard) {
-                news.push(Told::Said(entry.at_us, said));
+                // Cut since, `at_us` is when it was cut.
+                news.push(Told::Said(entry.since_us, said));
             }
         }
         // Forgotten, or gave way: its second reading comes to nobody.
@@ -147,14 +136,11 @@ fn spoken(entry: &Happened, unheard: &[Happened]) -> Option<Spoken> {
         own: said.own,
         answers: said.answers.clone(),
         ask: entry.r#ref.clone(),
+        cut: said.cut,
     })
 }
 
-impl Part {
-    pub(crate) fn happened(&self) -> Option<&WorldHappened> {
-        self.happened.as_ref()
-    }
-
+impl WhatStands {
     pub(crate) fn voice(&self) -> Option<&VoiceNow> {
         self.signals.as_ref()?.voice.as_ref()
     }
@@ -170,377 +156,220 @@ impl Part {
         })
     }
 
-    /// `schedule/due`, while the schedule says anything, as [`due_facts`] has it.
-    pub(crate) fn due(&self) -> Option<Value> {
+    /// `schedule/due` itself, while the schedule says anything. Its clock is the world's, and how late a notice is by now stands
+    /// nowhere in it: whoever tells one asks the schedule for it.
+    pub(crate) fn schedule_due(&self, at_us: u64) -> Option<ScheduleDue> {
         let signals = self.signals.as_ref()?;
-        let mut due = serde_json::to_value(signals.schedule.as_ref()?).ok()?;
-        if let Some(oldest) = &signals.due {
-            due["oldest"] = serde_json::to_value(oldest).ok()?;
-        }
-        if !signals.told.is_empty() {
-            due["told"] = serde_json::to_value(&signals.told).ok()?;
-        }
-        Some(due)
-    }
-}
-
-/// `due` without its clock and how late each notice is by now: what of it stands still while nothing changes.
-fn due_facts(due: &ScheduleDue) -> Option<Value> {
-    let mut facts = serde_json::to_value(ScheduleStands::of(due)).ok()?;
-    if due.enabled && due.ready {
-        if let Some(oldest) = &due.oldest {
-            let oldest = ScheduleNotice {
-                late_by_ms: None,
-                ..oldest.clone()
-            };
-            facts["oldest"] = serde_json::to_value(oldest).ok()?;
-        }
-        if !due.told.is_empty() {
-            facts["told"] = serde_json::to_value(&due.told).ok()?;
-        }
-    }
-    Some(facts)
-}
-
-/// How long one way may be behind the other before it counts as not said.
-const APART_US: u64 = 3_000_000;
-/// How long a wait for any of the topics lasts before what is overdue is looked at.
-const READ_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
-/// How often the count so far goes into the journal: that nothing differs is known only beside how much there was.
-const COUNT_EVERY_US: u64 = 600_000_000;
-
-/// The old way and the new one, held against each other.
-#[derive(Default)]
-pub(crate) struct Beside {
-    taken: Taken,
-    /// What came by one way and not yet by the other: its topic, its key, when, and its fields.
-    old: Vec<Waits>,
-    new: Vec<Waits>,
-    /// What stands, by the old way.
-    stands: BTreeMap<&'static str, Stands>,
-    /// What was last said to differ, so that a standing difference is said once.
-    apart: BTreeMap<&'static str, Value>,
-    counts: BTreeMap<&'static str, Count>,
-    began_us: u64,
-    counted_us: u64,
-}
-
-struct Stands {
-    since_us: u64,
-    fields: Value,
-    /// The world has had it since.
-    met: bool,
-}
-
-struct Waits {
-    topic: &'static str,
-    key: String,
-    at_us: u64,
-    fields: Value,
-}
-
-#[derive(Default)]
-struct Count {
-    both: u32,
-    differ: u32,
-    latest_ms: u64,
-}
-
-const HEARD: &str = HearingLine::TOPIC;
-const SAID: &str = SaidLine::TOPIC;
-
-/// A line's fields but those the world knows better, as [`HearingLine::as_seen_in`] has them.
-fn line_facts(line: &HearingLine) -> (String, Value) {
-    let mut fields = serde_json::to_value(line).unwrap_or_default();
-    for its_own in ["who", "face", "seen_by", "not_by", "faced"] {
-        fields[its_own] = Value::Null;
-    }
-    if fields["sound"].is_object() {
-        fields["sound"]["voice"] = Value::Null;
-        fields["sound"]["sure"] = Value::Null;
-    }
-    // Each reading of it is a message of its own.
-    let which = fields["again"].as_str().unwrap_or("once");
-    (format!("{} {which}", line.line), fields)
-}
-
-fn said_facts(said: &Spoken) -> (String, Value) {
-    let key = [&said.ask, &said.answers].map(|id| id.as_deref().unwrap_or("-"));
-    (
-        key.join(" "),
-        serde_json::to_value(said).unwrap_or_default(),
-    )
-}
-
-/// The names of the fields in which the two differ, never what is in them.
-fn differing(one: &Value, other: &Value) -> Vec<String> {
-    let names = |of: &Value| -> Vec<String> {
-        of.as_object()
-            .map(|all| all.keys().cloned().collect())
-            .unwrap_or_default()
-    };
-    let mut all = names(one);
-    all.extend(names(other));
-    all.sort();
-    all.dedup();
-    all.retain(|name| one[name.as_str()] != other[name.as_str()]);
-    all
-}
-
-impl Beside {
-    pub(crate) fn new(now_us: u64) -> Self {
-        Self {
-            began_us: now_us,
-            counted_us: now_us,
-            ..Self::default()
-        }
-    }
-
-    pub(crate) fn heard(&mut self, line: &HearingLine, at_us: u64) -> Vec<String> {
-        if !line.r#final || line.check().is_err() {
-            return Vec::new();
-        }
-        let (key, fields) = line_facts(line);
-        self.meet(true, HEARD, key, at_us, fields)
-    }
-
-    pub(crate) fn said(&mut self, line: &SaidLine, at_us: u64) -> Vec<String> {
-        // The world says that these were said. Their words the voice keeps to itself, on both ways.
-        if line.private_read || line.text.trim().is_empty() {
-            return Vec::new();
-        }
-        let (key, fields) = said_facts(&line.into());
-        self.meet(true, SAID, key, at_us, fields)
-    }
-
-    pub(crate) fn works(&mut self, works: &TasksProgress, at_us: u64) {
-        self.stood(
-            TasksProgress::TOPIC,
-            serde_json::to_value(works).ok(),
-            at_us,
-        );
-    }
-
-    pub(crate) fn due(&mut self, due: &ScheduleDue, at_us: u64) {
-        self.stood(ScheduleDue::TOPIC, due_facts(due), at_us);
-    }
-
-    pub(crate) fn voice(&mut self, now: &VoiceNow, at_us: u64) {
-        self.stood(VoiceNow::TOPIC, Some(voice_facts(now)), at_us);
-    }
-
-    fn stood(&mut self, topic: &'static str, fields: Option<Value>, at_us: u64) {
-        let Some(fields) = fields else { return };
-        let same = (self.stands.get(topic)).is_some_and(|stands| stands.fields == fields);
-        if !same {
-            let stands = Stands {
-                since_us: at_us,
-                fields,
-                met: false,
-            };
-            self.stands.insert(topic, stands);
-        }
-    }
-
-    /// What `world/state` said at `at_us`.
-    pub(crate) fn world(&mut self, part: &Part, at_us: u64) -> Vec<String> {
-        let mut told = Vec::new();
-        let news = part.happened().map(|list| self.taken.news(list));
-        for one in news.into_iter().flatten() {
-            let (topic, (key, fields), of_us) = match &one {
-                Told::Heard(of_us, line) => (HEARD, line_facts(line), *of_us),
-                Told::Said(of_us, said) => (SAID, said_facts(said), *of_us),
-            };
-            if !fields["text"].is_null() && fields["text"] == "" {
-                continue;
-            }
-            // From before this program listened: it can't have it by the old way.
-            if of_us >= self.began_us {
-                told.extend(self.meet(false, topic, key, at_us, fields));
-            }
-        }
-        let works = part
-            .works()
-            .and_then(|works| serde_json::to_value(works).ok());
-        self.held_against(TasksProgress::TOPIC, works, at_us, &mut told);
-        self.held_against(ScheduleDue::TOPIC, part.due(), at_us, &mut told);
-        let voice = part.voice().map(voice_facts);
-        self.held_against(VoiceNow::TOPIC, voice, at_us, &mut told);
-        told
-    }
-
-    /// Something that stands: the world may be behind, so what has stood for [`APART_US`] is held against it.
-    fn held_against(
-        &mut self,
-        topic: &'static str,
-        world: Option<Value>,
-        at_us: u64,
-        told: &mut Vec<String>,
-    ) {
-        let Some(stands) = self.stands.get_mut(topic) else {
-            return;
-        };
-        let world = world.unwrap_or_default();
-        let count = self.counts.entry(topic).or_default();
-        let behind_us = at_us.saturating_sub(stands.since_us);
-        if world == stands.fields {
-            if self.apart.remove(topic).is_some() {
-                told.push(format!("{topic} is the same again"));
-            }
-            if !std::mem::replace(&mut stands.met, true) {
-                count.both += 1;
-                count.latest_ms = count.latest_ms.max(behind_us / 1_000);
-            }
-        } else if behind_us > APART_US && self.apart.get(topic) != Some(&stands.fields) {
-            count.differ += 1;
-            let how = match &world {
-                Value::Null => "the world hasn't got it".to_owned(),
-                world => format!("differs in {}", differing(&stands.fields, world).join(", ")),
-            };
-            told.push(format!("{topic}: {how}"));
-            self.apart.insert(topic, stands.fields.clone());
-        }
-    }
-
-    /// A message by one of the two ways: with that of the other they are held against each other.
-    fn meet(
-        &mut self,
-        old: bool,
-        topic: &'static str,
-        key: String,
-        at_us: u64,
-        fields: Value,
-    ) -> Vec<String> {
-        let (mine, theirs) = if old {
-            (&mut self.old, &mut self.new)
-        } else {
-            (&mut self.new, &mut self.old)
-        };
-        let of_it = |one: &Waits| one.topic == topic && one.key == key;
-        let Some(at) = theirs.iter().position(of_it) else {
-            mine.push(Waits {
-                topic,
-                key,
+        let ScheduleStands {
+            store_id,
+            revision,
+            enabled,
+            ready,
+            pending,
+            waiting_for_clock,
+            skill,
+            yours,
+            missed_skill,
+        } = signals.schedule.clone()?;
+        let due = ScheduleDue {
+            stamp: pai_msgs::ClockStamp {
+                clock_id: "world".to_owned(),
                 at_us,
-                fields,
-            });
-            return Vec::new();
+                sequence: 0,
+            },
+            store_id,
+            revision,
+            enabled,
+            ready,
+            pending,
+            waiting_for_clock,
+            oldest: signals.due.clone(),
+            told: signals.told.clone(),
+            skill,
+            yours,
+            missed_skill,
         };
-        let other = theirs.remove(at);
-        let count = self.counts.entry(topic).or_default();
-        count.both += 1;
-        count.latest_ms = (count.latest_ms).max(other.at_us.abs_diff(at_us) / 1_000);
-        let differ = differing(&fields, &other.fields);
-        if differ.is_empty() {
-            return Vec::new();
-        }
-        count.differ += 1;
-        vec![format!("{topic} {key}: differs in {}", differ.join(", "))]
+        due.check().is_ok().then_some(due)
     }
 
-    /// What has waited too long for the other way, and now and then the count.
-    pub(crate) fn overdue(&mut self, now_us: u64) -> Vec<String> {
-        let mut told = Vec::new();
-        for (waits, how) in [
-            (&mut self.old, "the world hasn't got it"),
-            (&mut self.new, "the world alone has it"),
-        ] {
-            for one in waits.extract_if(.., |one| now_us.saturating_sub(one.at_us) > APART_US) {
-                self.counts.entry(one.topic).or_default().differ += 1;
-                told.push(format!("{} {}: {how}", one.topic, one.key));
-            }
-        }
-        if now_us.saturating_sub(self.counted_us) >= COUNT_EVERY_US {
-            self.counted_us = now_us;
-            let counts = self.counts.iter().map(|(topic, count)| {
-                let Count {
-                    both,
-                    differ,
-                    latest_ms,
-                } = count;
-                format!("{topic} {both} by both, {differ} differ, {latest_ms} ms apart at most")
-            });
-            told.push(format!("so far: {}", counts.collect::<Vec<_>>().join("; ")));
-        }
-        told
+    /// Which run of the tasks part said [`Self::works`].
+    pub(crate) fn works_by(&self) -> Option<&str> {
+        self.lamp.as_ref()?.tasks_from.as_ref()?.boot.as_deref()
     }
 }
 
-/// `voice/now` without its clock: it is said each second.
-fn voice_facts(now: &VoiceNow) -> Value {
-    let mut fields = serde_json::to_value(now).unwrap_or_default();
-    fields["at_us"] = Value::Null;
-    fields
+/// `world/state` for the thread `name`: on a lamp from `pai-world` alone, checked by the kernel, as what it is told there can set
+/// the lamp to work.
+#[cfg(all(target_os = "linux", not(test)))]
+pub(crate) fn subscribe(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    const WORLD: &[pai_bus::service::Writer] =
+        &[pai_bus::service::Writer::new("pai-world.service", "pai")];
+    bus.subscribe_from(crate::WORLD_TOPIC, name, "pai_msgs/WorldState", WORLD)
 }
 
-/// Holds the old ways against the world until `stop`, and says in the journal where they differ. It decides nothing: whatever goes
-/// wrong here, the talk goes on by its own topics.
-pub fn beside(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
-    use std::sync::atomic::Ordering;
-    const NAME: &str = "mind_beside";
-    let on = |topic: &str, kind: &str| bus.subscribe_typed(topic, NAME, kind);
-    let mut lines = on(HearingLine::TOPIC, HearingLine::TYPE)?;
-    let mut said = on(SaidLine::TOPIC, SaidLine::TYPE)?;
-    let mut works = on(TasksProgress::TOPIC, TasksProgress::TYPE)?;
-    let mut dues = on(ScheduleDue::TOPIC, ScheduleDue::TYPE)?;
-    let mut voice = on(VoiceNow::TOPIC, VoiceNow::TYPE)?;
-    let mut world = bus.subscribe(crate::WORLD_TOPIC, NAME)?;
-    let mut two = Beside::new(crate::clock::now_us());
-    while !stop.load(Ordering::SeqCst) {
-        let _ = pai_bus::wait([&lines, &said, &works, &dues, &voice, &world], READ_EVERY);
-        let mut told = Vec::new();
-        while let Ok(Some(message)) = lines.recv(std::time::Duration::ZERO) {
-            if let Ok(line) = message.parse() {
-                told.extend(two.heard(&line, message.header.at_us));
-            }
-        }
-        while let Ok(Some(message)) = said.recv(std::time::Duration::ZERO) {
-            if let Ok(line) = message.parse() {
-                told.extend(two.said(&line, message.header.at_us));
-            }
-        }
-        while let Ok(Some(message)) = works.recv(std::time::Duration::ZERO) {
-            if let Ok(now) = message.parse() {
-                two.works(&now, message.header.at_us);
-            }
-        }
-        while let Ok(Some(message)) = dues.recv(std::time::Duration::ZERO) {
-            if let Ok(due) = message.parse() {
-                two.due(&due, message.header.at_us);
-            }
-        }
-        while let Ok(Some(message)) = voice.recv(std::time::Duration::ZERO) {
-            if let Ok(now) = message.parse() {
-                two.voice(&now, message.header.at_us);
-            }
-        }
-        while let Ok(Some(message)) = world.recv(std::time::Duration::ZERO) {
-            if let Ok(part) = message.parse::<Part>() {
-                told.extend(two.world(&part, message.header.at_us));
-            }
-        }
-        told.extend(two.overdue(crate::clock::now_us()));
-        for one in told {
-            eprintln!("pai-mind: beside the world: {one}");
+#[cfg(not(all(target_os = "linux", not(test))))]
+pub(crate) fn subscribe(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe(crate::WORLD_TOPIC, name)
+}
+
+/// One thing that stands in the world, for a reader that is to have it as it changes and again each second: the world itself is
+/// said ten times a second, and most of that is of other things.
+pub(crate) struct Standing<T> {
+    last: Option<T>,
+    given: std::time::Instant,
+}
+
+impl<T: Clone + PartialEq> Standing<T> {
+    const AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
+
+    pub(crate) fn new() -> Self {
+        Self {
+            last: None,
+            given: std::time::Instant::now(),
         }
     }
-    Ok(())
+
+    /// `now`, if it is news or its second is over. While nobody says it nothing is given, and it is news when it is back.
+    pub(crate) fn news(&mut self, now: Option<T>) -> Option<T> {
+        let now = now?;
+        if self.last.as_ref() == Some(&now) && self.given.elapsed() < Self::AGAIN {
+            return None;
+        }
+        (self.last, self.given) = (Some(now.clone()), std::time::Instant::now());
+        Some(now)
+    }
+}
+
+/// One thing that stands, as the world tells it, and by its own topic for as long as the world tells nothing of it: what falls
+/// due while `pai-world` is away is told all the same.
+pub(crate) struct Reads<T> {
+    world: pai_bus::Subscriber,
+    itself: pai_bus::Subscriber,
+    of_world: fn(&WhatStands) -> Option<T>,
+    of_itself: fn(&pai_bus::Message) -> Option<T>,
+    stands: Standing<T>,
+    /// When the world last told it, or this began.
+    told: std::time::Instant,
+    /// The newest that its own topic said and nobody was given. How the work stands is said only as it changes: let go of in the moment
+    /// before the world counts as silent, an agent that is done would be told of never.
+    held: Option<T>,
+}
+
+impl<T: Clone + PartialEq> Reads<T> {
+    pub(crate) fn on(
+        world: pai_bus::Subscriber,
+        of_world: fn(&WhatStands) -> Option<T>,
+        itself: pai_bus::Subscriber,
+        of_itself: fn(&pai_bus::Message) -> Option<T>,
+    ) -> Self {
+        Self {
+            world,
+            itself,
+            of_world,
+            of_itself,
+            stands: Standing::new(),
+            told: std::time::Instant::now(),
+            held: None,
+        }
+    }
+
+    /// What there is to take in now, if anything.
+    pub(crate) fn next(&mut self) -> std::io::Result<Option<T>> {
+        let at_once = std::time::Duration::ZERO;
+        let mut failed = None;
+        loop {
+            match self.world.recv(at_once) {
+                Ok(Some(message)) => {
+                    let part = message.parse::<WhatStands>().ok();
+                    let now = part.and_then(|part| (self.of_world)(&part));
+                    if now.is_some() {
+                        self.told = std::time::Instant::now();
+                    }
+                    if let Some(news) = self.stands.news(now) {
+                        return Ok(Some(news));
+                    }
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    failed = Some(error);
+                    break;
+                }
+            }
+        }
+        // Read all the while, so that nothing old stands there once it is asked.
+        while let Some(message) = self.itself.recv(at_once)? {
+            self.held = (self.of_itself)(&message).filter(|_| !message.expired);
+        }
+        let silent = self.told.elapsed() > pai_msgs::WorldState::LASTS;
+        let itself = silent.then(|| self.held.take()).flatten();
+        match (itself, failed) {
+            (None, Some(error)) => Err(error),
+            (itself, _) => Ok(itself),
+        }
+    }
+
+    /// Whose messages wake whoever waits for the next.
+    pub(crate) fn both(&self) -> [&pai_bus::Subscriber; 2] {
+        [&self.world, &self.itself]
+    }
+}
+
+/// `pai-world` itself on a test's bus, between what the programs say and the talk that takes it from the world.
+#[cfg(test)]
+pub(crate) struct InTheWorld {
+    world: pai_world::World,
+    ears: Vec<(pai_world::read::Input, pai_bus::Subscriber)>,
+    out: pai_bus::Publisher,
+}
+
+#[cfg(test)]
+impl InTheWorld {
+    pub(crate) fn on(bus: &pai_bus::Bus) -> Self {
+        use pai_world::read::Input;
+        // Nobody says here how much of a line was heard: the talk hears that from the voice itself.
+        let ears = [
+            Input::HearingLine,
+            Input::Line,
+            Input::Answers,
+            Input::Due,
+            Input::Work,
+        ];
+        let ear = |input: Input| {
+            (
+                input,
+                bus.subscribe(input.topic_and_type().0, "world").unwrap(),
+            )
+        };
+        let world = pai_bus::Declaration::new("pai_msgs/WorldState", 1, pai_bus::Kind::Latest);
+        Self {
+            world: pai_world::World::new(),
+            ears: ears.map(ear).into(),
+            out: (bus.publisher_declared(crate::WORLD_TOPIC, &world, "world")).unwrap(),
+        }
+    }
+
+    /// Takes in what was said on the bus, and says how the world is with it.
+    pub(crate) fn tells(&mut self) {
+        pai_world::read::look(&mut self.world, &mut self.ears, &mut Default::default());
+        let now = crate::clock::now_us();
+        let view = self.world.view(now, false);
+        self.out.publish_json(now, &view).unwrap();
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     const S: u64 = 1_000_000;
 
-    fn part(world: Value) -> Part {
+    fn part(world: Value) -> WhatStands {
         serde_json::from_value(world).unwrap()
     }
 
     fn list(n: u64, entries: Value) -> WorldHappened {
-        let happened = json!({"n": n, "entries": entries});
-        part(json!({"happened": happened})).happened.unwrap()
+        serde_json::from_value(json!({"n": n, "entries": entries})).unwrap()
     }
 
     fn heard(n: u64, again: Option<&str>, words: &str) -> Value {
@@ -563,6 +392,58 @@ mod tests {
     fn said(n: u64, ask: &str, text: &str, cut: bool) -> Value {
         json!({"n": n, "kind": "said", "at_us": 9 * S, "since_us": 9 * S, "ref": ask,
             "said": {"text": text, "by": "lamp", "answers": "l-1", "cut": cut}})
+    }
+
+    /// Played without `pai-world` on 31 Dec: none of seven timers was told.
+    #[test]
+    fn what_stands_comes_by_its_own_topic_while_the_world_is_silent() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
+        let mut reads = Reads::on(
+            subscribe(&bus, "works").unwrap(),
+            WhatStands::works,
+            crate::outcomes::subscribe_works(&bus, "works").unwrap(),
+            |message| message.parse().ok(),
+        );
+        let latest = |kind| pai_bus::Declaration::new(kind, 1, pai_bus::Kind::Latest);
+        let mut world =
+            (bus.publisher_declared(crate::WORLD_TOPIC, &latest("pai_msgs/WorldState"), "world"))
+                .unwrap();
+        let mut itself =
+            (bus.publisher_declared(TasksProgress::TOPIC, &TasksProgress::declaration(), "tasks"))
+                .unwrap();
+        let works = |store: &str| TasksProgress {
+            store_id: store.into(),
+            since_us: None,
+            tasks: Vec::new(),
+        };
+        let told = json!({"self": {"tasks": [], "tasks_from": {"store_id": "by the world"}}});
+        world.publish_json(pai_bus::monotonic_us(), &told).unwrap();
+        let mut says = |store| {
+            itself
+                .publish_json(pai_bus::monotonic_us(), &works(store))
+                .unwrap();
+        };
+        says("itself");
+        // The world tells it, and so it's the world's word alone.
+        assert_eq!(reads.next().unwrap(), Some(works("by the world")));
+        assert_eq!(reads.next().unwrap(), None);
+        // Said once, as the world has just gone: it waits until the world counts as silent.
+        says("changed");
+        assert_eq!(reads.next().unwrap(), None);
+        reads.told -= pai_msgs::WorldState::LASTS * 2;
+        assert_eq!(reads.next().unwrap(), Some(works("changed")));
+        // Silent for longer than its word is good for.
+        reads.told -= pai_msgs::WorldState::LASTS * 2;
+        says("itself");
+        assert_eq!(reads.next().unwrap(), Some(works("itself")));
+        assert_eq!(reads.next().unwrap(), None);
+        // Back again.
+        let told = json!({"self": {"tasks": [], "tasks_from": {"store_id": "back"}}});
+        world.publish_json(pai_bus::monotonic_us(), &told).unwrap();
+        says("itself");
+        assert_eq!(reads.next().unwrap(), Some(works("back")));
+        assert_eq!(reads.next().unwrap(), None);
     }
 
     /// However often the world is said, each line comes once, and once more as its second reading ends: also where that brought
@@ -628,80 +509,12 @@ mod tests {
         let mut taken = Taken::default();
         let happened = json!({"n": 1, "entries": [said(1, "a-1", "It is six.", true)],
             "unheard": [written("a-1"), written("a-2")]});
-        let world = part(json!({"happened": happened}));
-        let news = texts(taken.news(world.happened().unwrap()));
+        let world: WhatHappened = serde_json::from_value(json!({"happened": happened})).unwrap();
+        let happened = world.happened.unwrap();
+        let news = texts(taken.news(&happened));
         let all = ["a-1", "a-2"].map(|ask| (Some(ask.to_owned()), whole.to_owned()));
         assert_eq!(news, all);
-        assert_eq!(texts(taken.news(world.happened().unwrap())), []);
-    }
-
-    /// The same by both ways is nothing to say, whichever comes first. A field that differs is named, and no word is told.
-    #[test]
-    fn the_two_ways_are_held_against_each_other_by_their_fields() {
-        for old_first in [true, false] {
-            for (words, differs) in [("Add six", false), ("Add sex", true)] {
-                let mut two = Beside::new(S);
-                let world = part(json!({"happened": {"n": 1, "entries": [heard(1, None, words)]}}));
-                let mut told = Vec::new();
-                if old_first {
-                    told.extend(two.heard(&line("l-1", None, "Add six"), 9 * S));
-                }
-                told.extend(two.world(&world, 9 * S + 4_000));
-                if !old_first {
-                    told.extend(two.heard(&line("l-1", None, "Add six"), 9 * S + 5_000));
-                }
-                let want: &[&str] = if differs {
-                    &["hearing/line l-1 once: differs in words"]
-                } else {
-                    &[]
-                };
-                assert_eq!(told, want);
-                assert_eq!(two.overdue(20 * S), [""; 0]);
-            }
-        }
-    }
-
-    #[test]
-    fn what_comes_by_one_way_alone_is_told_once_it_is_overdue() {
-        let mut two = Beside::new(S);
-        two.heard(&line("l-1", None, "Add six"), 9 * S);
-        let world = part(json!({"happened": {"n": 2, "entries": [said(2, "a-1", "Six.", false)]}}));
-        two.world(&world, 9 * S);
-        assert_eq!(two.overdue(10 * S), [""; 0]);
-        let told = two.overdue(13 * S);
-        assert_eq!(
-            told,
-            [
-                "hearing/line l-1 once: the world hasn't got it",
-                "voice/line a-1 l-1: the world alone has it"
-            ]
-        );
-        // From before this program listened: no difference.
-        let mut late = Beside::new(30 * S);
-        late.world(&world, 31 * S);
-        assert_eq!(late.overdue(40 * S), [""; 0]);
-    }
-
-    /// What stands may be a moment behind. Once it is not, it is told by its fields, once, and that it is over.
-    #[test]
-    fn what_stands_is_given_its_time_and_told_once() {
-        let mut two = Beside::new(S);
-        let now = |owed: bool| -> VoiceNow {
-            let now = json!({"answers": "l-1", "at_us": 2 * S, "owed": owed});
-            serde_json::from_value(now).unwrap()
-        };
-        let world = |owed: bool| part(json!({"signals": {"voice": now(owed)}}));
-        two.voice(&now(true), 2 * S);
-        assert_eq!(two.world(&world(false), 3 * S), [""; 0]);
-        let told = two.world(&world(false), 6 * S);
-        assert_eq!(told, ["voice/now: differs in owed"]);
-        assert_eq!(two.world(&world(false), 7 * S), [""; 0]);
-        assert_eq!(
-            two.world(&world(true), 8 * S),
-            ["voice/now is the same again"]
-        );
-        let none = two.world(&part(json!({})), 9 * S);
-        assert_eq!(none, ["voice/now: the world hasn't got it"]);
+        assert_eq!(texts(taken.news(&happened)), []);
     }
 
     /// The work and the schedule put together from the world are the messages they came from.
@@ -722,13 +535,26 @@ mod tests {
         };
         let world = part(json!({
             "self": {"tasks": works.tasks, "tasks_from": {"store_id": works.store_id, "since_us": works.since_us}},
-            "signals": {"schedule": ScheduleStands::of(&due), "due": oldest}}));
+            "signals": {"schedule": ScheduleStands::of(&due), "due": oldest.clone()}}));
         assert_eq!(world.works().unwrap(), works);
-        assert_eq!(world.due(), due_facts(&due));
-        let mut two = Beside::new(S);
-        two.works(&works, 2 * S);
-        two.due(&due, 2 * S);
-        assert_eq!(two.world(&world, 9 * S), [""; 0]);
-        assert_eq!(two.counts.values().map(|count| count.both).sum::<u32>(), 2);
+        // But for its clock and how late it is by now, which is no news.
+        let same = ScheduleDue {
+            stamp: world.schedule_due(5).unwrap().stamp,
+            oldest: Some(oldest),
+            ..due
+        };
+        assert_eq!(world.schedule_due(5), Some(same));
+    }
+
+    /// The world is said ten times a second: what stands in it is given as it changes, and else once a second.
+    #[test]
+    fn what_stands_is_given_as_it_changes() {
+        let mut stands = Standing::new();
+        assert_eq!(stands.news(None), None);
+        assert_eq!(stands.news(Some(1)), Some(1));
+        assert_eq!(stands.news(Some(1)), None);
+        assert_eq!(stands.news(Some(2)), Some(2));
+        stands.given = std::time::Instant::now() - Standing::<i32>::AGAIN;
+        assert_eq!(stands.news(Some(2)), Some(2));
     }
 }
