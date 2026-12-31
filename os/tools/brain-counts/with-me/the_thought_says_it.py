@@ -32,11 +32,13 @@ import with_me
 from with_me import ZONE, of, rows, told
 
 BEFORE_MS, AGAIN_MS, OTHERS, PICKS, FEW = 120_000, 600_000, 48, 40, 20
-RECORD = "At every step, answer with exactly this record and nothing else: twelve short lines, then your actions."
+RECORD = re.compile(r"^At every step, answer with exactly this record and nothing else: (?:eleven|twelve) short lines, then your actions(\.)$", re.M)
 SKILLS = "Your skills, each with what it is for:\n{}\n\n"
 LINE = "a skill: ... (the name of the one whose moment may just have come, by what its sentence says; you are asked right after whether it really has. Else none)"
 LAST = ", and last one line on your skills."
-ENDS = ("\n- act: ... (or another of the kinds below)", "\n- note: today: (what they showed you, in your own words)", "\n- note: today: (what happened, in your own words)", "\nactions: none")
+# Where the record's own form ends, and each example of a whole one: behind its actions.
+FORM = re.compile(r"(?<=\nactions:)\n- act: \.\.\.[^\n]*")
+EXAMPLE = re.compile(r"\nExample of a whole record[^\n]*(?:\n(?!Example of|actions:)[^\n]*)*\nactions:(?: none|(?:\n- [^\n]*)+)")
 SAID = re.compile(r"^\W*a skill\W*:\W*([a-z][a-z0-9_-]*)", re.I | re.M)
 
 
@@ -97,13 +99,12 @@ def ask(one, way, skills):
         return one["today"]
     messages = [dict(message) for message in one["messages"]]
     first = messages[0]["content"]
-    if any(first.count(words) != 1 for words in (RECORD, *ENDS)):
+    if not (len(RECORD.findall(first)) == len(FORM.findall(first)) == 1 and EXAMPLE.search(first)):
         return None
     if way == "line":
-        first = first.replace(RECORD, SKILLS.format(skills) + RECORD[:-1] + LAST)
+        first = RECORD.sub(lambda hit: SKILLS.format(skills) + hit[0][:-1] + LAST, first)
         # Its examples have the line too, else it leaves it out as they do.
-        for n, words in enumerate(ENDS):
-            first = first.replace(words, words + "\n" + (LINE if n == 0 else "a skill: none"))
+        first = EXAMPLE.sub(lambda hit: hit[0] + "\na skill: none", FORM.sub(lambda hit: hit[0] + "\n" + LINE, first))
     messages[0]["content"] = first
     messages[-1]["content"] += one.get("since", "") + f"\nThe picture can't be sent with this one. What you see in it now, in your own words: \"{one['seeing']}\"."
     return messages
@@ -214,13 +215,15 @@ def count(jobs, skills, part, call=None):
 
 def test():
     opening = (with_me.LAMP / "thought/record.md").read_text(encoding="utf-8").strip()
-    assert opening.startswith(RECORD), "the record's first line has changed"
+    assert RECORD.match(opening), "the record's first line has changed"
     one = {"messages": [{"role": "system", "content": "You are a lamp.\n" + opening}, {"role": "user", "content": "Now: quiet."}], "seeing": "a mug", "model": "m", "pick": None}
     was, line = ask(one, "was", "- a: b"), ask(one, "line", "- a: b")
     assert was[0] == one["messages"][0] and was[1]["content"].endswith('"a mug".') and was[1] == line[1]
     words = line[0]["content"]
     assert words.index("- a: b") < words.index("twelve short lines, then your actions, and last one line on your skills.\n") < words.index(LINE) and words.count("\na skill: none") == 3 and "\nactions: none\na skill: none" in words
     assert ask({**one, "messages": [{"role": "system", "content": "Else."}]}, "was", "") is None
+    # The page as it was on 29 and 30 December.
+    assert "eleven short lines, then your actions, and last" in ask({**one, "messages": [{"role": "system", "content": opening.replace("twelve short", "eleven short")}, one["messages"][1]]}, "line", "- a: b")[0]["content"]
     N, P = again.NONE, again.PICK
     quiet, whole = [{"content": "Now:\n"}], [{"asked": at - 500, "came": at, "name": at} for at in (1_000, 9_000, 30_000)]
     picks, others, alone = moments(whole, [(1_100, None, N, None), (9_500, None, P, "sip"), (30_100, None, again.LET_GO, None), (30_200, None, P, "sip"), (190_000, None, P, "stand-up")], {then: quiet for then in (1_100, 9_500, 30_200, 190_000)})
@@ -292,6 +295,8 @@ def main():
     every = thoughts(given.record, since, until)
     whole = [one for one in every if ask(one, "was", skills)]
     picks, others, alone = moments(whole, own.asked(given.record, since, until), {one["at"]: one["messages"] for one in questions})
+    if not whole:
+        sys.exit(f"NOTHING READ: none of {len(every)} whole thoughts has an opening this knows")
     print(f"{len(whole)} of {len(every)} whole thoughts have an opening this knows; behind {len(picks)} of them a skill was picked, behind {len(others)} none.")
     print("Picked with none in the two minutes before: " + (" · ".join(f"{name} {n}" for name, n in alone.most_common()) or "none"))
     picks, others = with_me.spread(picks, PICKS), with_me.spread(others, OTHERS)
