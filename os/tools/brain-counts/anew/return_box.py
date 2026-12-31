@@ -76,7 +76,7 @@ class Boxes(gap_before.Gaps):
         for visit, key in now.items():
             self.last_box[visit] = index, key
 
-    def cases(self):
+    def windows(self):
         for visit, _, lost in self.born:
             if self.came_of(visit, lost) != "joined":
                 continue
@@ -85,10 +85,10 @@ class Boxes(gap_before.Gaps):
             when = min(time for time, _ in swaps.values())
             back = [old for old, (t, _) in swaps.items() if t == when]
             if sum(key in swaps[v][1] for v in back) == 1:
-                yield "carried", None, []
+                yield "carried", None, None
                 continue
             if len(back) != 1:
-                yield "multiple", None, []
+                yield "multiple", None, None
                 continue
             old = back[0]
             before, first = self.gone[visit][old]
@@ -103,14 +103,22 @@ class Boxes(gap_before.Gaps):
             else:
                 label = "different id"
             if not first or not new or first == new or not before < start < stop:
-                yield label, None, []
+                yield label, None, None
                 continue
             # The previous and incoming boxes can both be visible. Count
             # this explicitly instead of inferring a disappearance.
             together = any(first in f and new in f for f in self.frames[before:stop + 1])
+            indices = [i for i in range(start, stop) if new in self.frames[i]]
+            yield label, together, (before, first, indices, new)
+
+    def cases(self):
+        for label, together, window in self.windows():
+            if window is None:
+                yield label, together, []
+                continue
+            before, first, indices, new = window
             prior = self.frames[before][first]
-            overlaps = [iou(prior, f[new]) for f in self.frames[start:stop] if new in f]
-            yield label, together, overlaps
+            yield label, together, [iou(prior, self.frames[i][new]) for i in indices]
 
 
 def report(count):
