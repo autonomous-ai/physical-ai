@@ -1,0 +1,40 @@
+"""check.py NAME : read the stand-in as pai-eyes reads it (64 KB at a time, a picture is what lies between SOI and EOI), and look at each as `mjpeg_size` does."""
+import subprocess,sys,os,time,struct
+name=sys.argv[1]; mark=os.path.abspath(name+'.mark')
+if os.path.exists(mark): os.remove(mark)
+def size(j):
+    if j[:2]!=b'\xff\xd8': return None
+    r=j[2:]; comp=None; scanned=False; wh=None
+    while True:
+        if r[:1]!=b'\xff': return None
+        r=r.lstrip(b'\xff') if r[1:2]==b'\xff' else r[1:]
+        m=r[0]; tail=r[1:]
+        if m==0xd9: return wh if scanned and not tail else None
+        if m in (0,1) or 0xd0<=m<=0xd8: return None
+        l=struct.unpack('>H',tail[:2])[0]; seg=tail[2:l]; r=tail[l:]
+        if 0xc0<=m<=0xcf and m not in(0xc4,0xc8,0xcc):
+            if comp is not None or len(seg)!=6+3*seg[5]: return None
+            comp=seg[5]; wh=(struct.unpack('>H',seg[3:5])[0],struct.unpack('>H',seg[1:3])[0])
+        if m==0xda:
+            if seg[0]==0 or seg[0]>comp or len(seg)!=4+2*seg[0]: return None
+            pay=False
+            while True:
+                a=r.find(b'\xff'); pay|=a!=0; r=r[a:]
+                if r[1]==0: pay=True
+                elif 0xd0<=r[1]<=0xd7: pass
+                else: break
+                r=r[2:]
+            if not pay: return None
+            scanned=True
+for part,secs in (('first',6),('opened again',3)):
+    t=time.time(); p=subprocess.Popen([sys.executable,'-I','rpicam-vid','--test',os.path.abspath(name)],stdout=subprocess.PIPE,env={**os.environ,'PAI_FILM_MARK':mark}); buf=b''; good=bad=0; first=None
+    while time.time()-t<secs:
+        buf+=os.read(p.stdout.fileno(),65536)
+        while True:
+            s=buf.find(b'\xff\xd8'); e=buf.find(b'\xff\xd9',s+2) if s>=0 else -1
+            if e<0: break
+            j=buf[s:e+2]; buf=buf[e+2:]
+            if size(j)==(1280,720): good+=1; first=first or time.time()-t
+            else: bad+=1
+    p.kill(); p.wait(); print(name,part,good,'pictures right,',bad,'not, the first after',round(first or -1,2),'s,',round(good/secs,1),'a second')
+os.remove(mark)
