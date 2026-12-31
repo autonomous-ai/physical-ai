@@ -1108,7 +1108,8 @@ from 8 levels of 255 in the mean of its hundred points.
 - **Nothing from before a forget.** What was before the newest forget the thinking knows of isn't taken from a world that hasn't heard of it yet.
 - **Begun anew** it goes on behind what the thinking before it was told (`told` in `mind/state`). One that knows of none takes nothing old for new.
 - **Straight from whoever has the say** (the PM's ruling, #13331, 31 December): a person's stop (`act/request`), the forgets, the camera's yes (`gate/senses`), and the answers to its own asks: how they began and ended (`act/progress`) and what became of its wishes to speak (`mind/decision`).
-- **While `pai-world` is gone** the thinking hears nothing new, and what is said meanwhile isn't said again by the bus.
+- **While `pai-world` is gone** the thinking hears nothing new. Whoever says a thing says it to the next `pai-world` once more (`world/missed`, [0.606](contract/0.606.md)), so it comes then.
+- **How things stand now** (`now_beside.rs`): whether the lamp is online, what has the head and the voice, where the head was sent, whether head and arm move, and the asks its work has are still read from their own topics, and held against `signals.now` ([0.590](contract/0.590.md)) for one train. What stands otherwise for longer than 2.5 s is in the journal by its name (`now beside:`).
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
