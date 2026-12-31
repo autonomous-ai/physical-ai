@@ -1,0 +1,48 @@
+# A field of a topic, and where `world/state` has it: topic, field, place, and for a number how far off is still the same. `-`: the world lacks it.
+# Only what is passed on as it is. What `pai-world` works out itself (`here`, `room`, who is in view) is its own word and isn't held against anything here, and
+# a line's words aren't either: `signals.line` has them while they are said, `happened` once they are over.
+# The first twenty-two are the twelve topics that go into `now` (#13331, 31 December): each gets its place here in the commit that gives it one.
+act/now	head.now.id	-
+act/now	voice.now.id	-
+act/now	skills.now.id	-
+act/holds/tasks	asks	-
+body/gaze_command	*	-
+body/joint_states	position	-
+body/lease	state	-
+body/lease	why	-
+gate/may_say	may	-
+gate/may_say	ends_before_us	-
+hearing/word	word_us	-
+hearing/word	words	-
+relay/near	read_us	-
+robot/online	online	-
+robot/online	down_for_s	-
+robot/pause	paused	-
+voice/care	line	-
+voice/care	follows	-
+voice/care	said	-
+voice/care	still	-
+voice/saying	of	-
+voice/saying	words	-
+attention/focus	line	focus.line
+attention/focus	why	focus.why
+body/now	sits_since_us	signals.sits_since_us
+body/posture	asked	self.posture.asked
+body/posture	by_hand	self.posture.by_hand
+body/posture	share	self.posture.share
+body/posture	stand	self.posture.stand
+call/verdict	line	signals.verdict.line
+call/verdict	settled	signals.verdict.settled
+expression/state	mood.energy	self.mood.energy
+expression/state	mood.felt.kind	self.mood.felt.kind
+expression/state	mood.warmth	self.mood.warmth
+gate/senses	open	signals.camera
+hearing/line	line	signals.line.line
+hearing/turn	line	signals.turn.line
+hearing/turn	state	signals.turn.state
+mind/state	thinking	signals.mind.thinking
+mind/state	why	signals.mind.why
+name/heard	hearing	signals.name.hearing
+setup/zone	zone	zone
+talk/state	said	signals.talk.said
+voice/now	answers	signals.talk.line
