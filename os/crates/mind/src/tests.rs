@@ -259,8 +259,12 @@ fn whom_the_world_does_not_name_is_asked_of_memory() {
         std::thread::sleep(Duration::from_millis(200));
     }
     assert_eq!(of(None), (Some("by the world".to_owned()), false));
+    // Behind a write of its own the talk asks memory, whatever the world has, and hears nothing older while it is away.
+    let by_memory = || Some(senses.remembered_by_memory(None)?.today?.text);
+    assert_eq!(by_memory().as_deref(), Some("by memory"));
     stop.store(true, Ordering::SeqCst);
     served.join().unwrap();
+    assert_eq!(by_memory(), None);
     // Memory is away: who they are nobody can say, but the day the world has is told.
     says();
     std::thread::sleep(Duration::from_millis(200));
@@ -32913,6 +32917,8 @@ const ANA: &str = "p-0123456789abcdef";
 /// A lamp that remembers: its pages, what it finds, and what it was asked to find.
 #[derive(Default)]
 struct Remembers {
+    /// Their one wish as memory itself has it by now, where the world is behind.
+    changed: Mutex<Option<&'static str>>,
     /// The newest line of the voice's, and what the ears heard.
     newer: Mutex<Option<pai_msgs::HearingTurn>>,
     heard: Mutex<Vec<pai_msgs::HearingLine>>,
@@ -33007,6 +33013,15 @@ impl Senses for Remembers {
             not_told: 0,
             brought: 1,
         }
+    }
+    fn remembered_by_memory(&self, person: Option<&str>) -> Option<crate::remembered::Remembered> {
+        let mut had = self.remembered(person);
+        if let (Some(now), Some(person)) = (*self.changed.lock().unwrap(), &mut had.person) {
+            for one in &mut person.asked {
+                one.text = now.into();
+            }
+        }
+        Some(had)
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         // Memory counts each one's from 1, so both have the same number.
@@ -35993,6 +36008,26 @@ async fn what_changed_since_it_was_told_is_told_and_not_kept_twice() {
         let all = format!("{now} {}", result["next"].as_str().unwrap());
         assert!(all.contains(told), "{name}: {result}");
     }
+}
+
+/// Where memory has just changed the list, the world still has the one from before: the talk is told memory's own.
+#[tokio::test]
+async fn right_behind_a_change_the_list_is_memorys_own() {
+    let changed = Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned());
+    let args = json!({"text": "Call them Captain.", "number": 1});
+    let turns = vec![
+        Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+        Turn::says(&["Hm."]),
+    ];
+    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, changed);
+    let (mind, model, senses, _) = remembering(turns, stage);
+    *senses.changed.lock().unwrap() = Some("Call them Doctor.");
+    hear(&mind, from("7", "no, Captain")).await;
+    let result = model.asked()[1].messages.last().unwrap()["content"].clone();
+    let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+    let now = result["on_your_list_now"].as_str().unwrap();
+    assert!(now.contains("(1) Call them Doctor."), "{result}");
+    assert!(!now.contains("Speak only when asked."), "{result}");
 }
 
 /// A correction kept in nobody's place says so.
