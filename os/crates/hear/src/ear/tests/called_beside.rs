@@ -667,6 +667,24 @@ impl WithRadio {
         paused
     }
 
+    /// The caller's line, over, with their voice known. That is asked at the pause, and no line waits for the answer: here a second of
+    /// quiet passes in a few milliseconds, so a line may be over before it. Then they say it again.
+    fn known_caller(&mut self) -> HearingLine {
+        let since = Instant::now();
+        loop {
+            self.speaks(CALLER, 1_500);
+            let paused = self.others_pause(Finished::Yes);
+            self.room.hears(1_000, false);
+            let line = self.told_quietly(|line| line.r#final && line.line == paused.line);
+            let voice = line.sound.as_ref().unwrap().voice;
+            if voice == Some(u64::from(CALLER)) {
+                return line;
+            }
+            assert_eq!(voice, None, "taken for somebody else");
+            assert!(since.elapsed() < CATCHES_UP, "never known whose voice");
+        }
+    }
+
     /// The next line that is `one`, with nobody speaking.
     fn told_quietly(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
         for _ in 0..500 {
@@ -1164,19 +1182,7 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
         with.room.hears(1_000, false);
         with.told_quietly(|line| line.r#final && line.line == paused.line)
     };
-    // Whose voice it is is asked at the pause, and no line waits for the answer: here a second of quiet passes in a few milliseconds,
-    // so a line may be over before it. Then they say it again.
-    let since = Instant::now();
-    let first = loop {
-        with.speaks(CALLER, 1_500);
-        let line = ends(&mut with);
-        let voice = line.sound.as_ref().unwrap().voice;
-        if voice == Some(u64::from(CALLER)) {
-            break line;
-        }
-        assert_eq!(voice, None, "taken for somebody else");
-        assert!(since.elapsed() < CATCHES_UP, "never known whose voice");
-    };
+    let first = with.known_caller();
 
     // Theirs, and they go on: the answer waits, and the pause is theirs.
     answers(Some(&first.line));
@@ -1445,10 +1451,7 @@ fn one_sentence_of_another_ends_while_the_answer_sounds() {
         .unwrap();
     let declared = SpeakerPlayed::declaration();
     let played = (with.bus).publisher_declared(SpeakerPlayed::TOPIC, &declared, "test");
-    with.speaks(CALLER, 1_500);
-    let paused = with.others_pause(Finished::Yes);
-    with.room.hears(1_000, false);
-    let first = with.told_quietly(|line| line.r#final && line.line == paused.line);
+    let first = with.known_caller();
     // Said again and again, as long as it is so.
     let mut owed = || {
         let answers = VoiceNow {
@@ -1481,9 +1484,11 @@ fn one_sentence_of_another_ends_while_the_answer_sounds() {
         .unwrap();
     thread::sleep(Duration::from_millis(50));
     let mut over = false;
-    for _ in 0..20 {
+    // The lamp sounds for ten seconds of the room's time, and the words of a line may be long in coming: a second before it is
+    // silent there is still time.
+    while !over && with.room.clock.unwrap() < start_us + 9_000_000 {
         owed();
-        with.room.hears(100, false);
+        with.room.hears(20, false);
         thread::sleep(Duration::from_millis(20));
         while let Some(line) = with.room.lines.recv(Duration::ZERO).unwrap() {
             let line: HearingLine = line.parse().unwrap();
