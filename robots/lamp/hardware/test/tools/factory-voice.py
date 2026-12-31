@@ -243,22 +243,22 @@ def lamp_names():
     return dict(line.split("=", 1) for line in said.stdout.splitlines())
 
 
-def voice_active(unit):
-    return subprocess.run([SYSTEMCTL, "is-active", "--quiet", unit]).returncode == 0
+def voice_active(units):
+    return subprocess.run([SYSTEMCTL, "is-active", "--quiet", *units]).returncode == 0     # any of them
 
 
-def brief_step_4(args, voice, unit):
+def brief_step_4(args, voice, units):
     """lamp-voice holds the speaker for the whole of step 4, so the self-test
     is told before it: lamp-voice stopped, the brief said, lamp-voice started
     again and settled, as routine-run.py does for its prompts."""
     key = "factory_selftest_brief_strip" if args.strip else "factory_selftest_brief"
     if args.dry_run:
-        voice.note(f"would stop {unit}, say {key}, start {unit} and wait {args.voice_settle:g} s")
+        voice.note(f"would stop {' '.join(units)}, say {key}, start it again and wait {args.voice_settle:g} s")
         return
-    subprocess.run([SYSTEMCTL, "stop", unit], check=False)
+    subprocess.run([SYSTEMCTL, "stop", *units], check=False)
     voice.say(key)
     voice.drain(30)
-    subprocess.run([SYSTEMCTL, "start", unit], check=False)
+    subprocess.run([SYSTEMCTL, "start", *units], check=False)
     time.sleep(args.voice_settle * TIME_SCALE)
 
 
@@ -286,9 +286,9 @@ def main():
 
     voice = Voice(args)
     if not args.no_voice and runs_step_4(command):
-        unit = lamp_names()["PRE"] + "-voice"
-        if voice_active(unit):
-            brief_step_4(args, voice, unit)
+        units = lamp_names()["VOICE"].split()            # one program, or Brain V3's four
+        if voice_active(units):
+            brief_step_4(args, voice, units)
     pid, fd = pty.fork()
     if pid == 0:
         try:

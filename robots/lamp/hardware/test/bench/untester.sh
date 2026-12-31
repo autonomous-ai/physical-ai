@@ -3,11 +3,11 @@ ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$
 [ -n "${PRE:-}" ] || { echo "lamp-names.sh was not sent in front of this: nothing changed"; exit 1; }
 systemctl disable --now pad-tester 2>/dev/null
 rm -f /etc/systemd/system/pad-tester.service; rm -rf /opt/pad-tester /tmp/padtest
-for u in $PRE-voice $PRE-ears $PRE-controls; do rm -f /etc/systemd/system/$u.service.d/zz-pad-tester-off.conf; rmdir /etc/systemd/system/$u.service.d 2>/dev/null; done
+for u in $VOICE $PRE-ears $PRE-controls; do rm -f /etc/systemd/system/$u.service.d/zz-pad-tester-off.conf; rmdir /etc/systemd/system/$u.service.d 2>/dev/null; done
 systemctl daemon-reload
 systemctl enable lamp-update 2>/dev/null
 systemctl start $DONE_PATH $TARGET lamp-update
 sleep 8
-systemctl is-active pad-tester $PRE-voice $PRE-ears $PRE-controls lamp-update | paste -sd' '
+systemctl is-active pad-tester $VOICE $PRE-ears $PRE-controls lamp-update | paste -sd' '
 ls /etc/systemd/system/*.d/ 2>/dev/null | grep -c pad-tester
 sync

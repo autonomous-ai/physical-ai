@@ -462,7 +462,7 @@ def main():
 
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, leave)
-    stopped = [u for u in (f"{part}-voice", f"{part}-ears", f"{part}-controls")
+    stopped = [u for u in (*names["VOICE"].split(), f"{part}-ears", f"{part}-controls")
                if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
     for u in stopped:
         subprocess.run([SYSTEMCTL, "stop", u], check=False)

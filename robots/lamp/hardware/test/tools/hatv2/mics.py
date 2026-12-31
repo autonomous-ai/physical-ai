@@ -126,8 +126,8 @@ def lamp_names():
 
 
 def main():
-    part = lamp_names()["PRE"]
-    held = [u for u in (f"{part}-voice", f"{part}-ears")
+    names = lamp_names()
+    held = [u for u in (*names["VOICE"].split(), names["PRE"] + "-ears")
             if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
     for u in held:
         subprocess.run([SYSTEMCTL, "stop", u], check=False)

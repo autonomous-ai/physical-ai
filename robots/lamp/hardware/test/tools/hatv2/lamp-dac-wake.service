@@ -2,7 +2,7 @@
 [Unit]
 Description=HAT v2 USB sound board: its one drop after a power-on, before the lamp speaks
 After=systemd-udev-trigger.service alsa-restore.service lamp-amp-auto.service
-Before=lamp-voice.service pai-voice.service
+Before=lamp-voice.service pai-voice.service pai-sound.service
 
 [Service]
 Type=oneshot

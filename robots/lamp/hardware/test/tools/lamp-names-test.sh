@@ -3,7 +3,8 @@
 # Checks which kind each lamp is told to be, by the two targets alone; that sourcing the file, putting it in front of a script
 # and running it say the same; that a hold is never told to be an old one when it is the lamp's own through a link; which
 # unit and which file get HAT v1's speaker level; which way round Controls reads the slide; whether the next release comes; and
-# the old settings folders a renamed lamp has to have.
+# the old settings folders a renamed lamp has to have; and who has the speaker, the voice's microphone and the ring, one program or
+# Brain V3's four, which the factory run stops and starts together.
 #
 #   bash lamp-names-test.sh
 HERE=$(cd "$(dirname "$0")" && pwd); N=$HERE/lamp-names.sh; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
@@ -44,6 +45,32 @@ lamp moved; ok "moved: the speaker" "$(spk)" "lamp-cmedia-speaker.service lamp-c
 holds() { bash -c '. "$1"; lamp_old_holds' _ "$N" | sed "s#$LAMP_ROOT##g" | tr '\n' ' '; }
 mkdir -p "$LAMP_ROOT/etc/pai/kit" "$LAMP_ROOT/etc/lampOS"; : > "$LAMP_ROOT/etc/pai/kit/updates-held"; ok "moved: the old holds" "$(holds)" "/etc/lampOS/kit/updates-held /var/lib/lamp-test/updates-held "
 ln -s ../pai/kit "$LAMP_ROOT/etc/lampOS/kit"; ok "   and when the old folder is a link to the new one" "$(holds)" "/var/lib/lamp-test/updates-held "
+
+who() { echo "$(get SOUND)/$(get LIGHT)/$(get VOICE)"; }
+lamp old; ok "old: the speaker, the ring, all of the voice" "$(who)" "lamp-voice/lamp-voice/lamp-voice"
+: > "$U/pai-sound.service"; ok "   and with a file of Brain V3's lying there" "$(who)" "lamp-voice/lamp-voice/lamp-voice"; rm "$U/pai-sound.service"
+lamp born; : > "$U/pai-voice.service"; ok "born, up to 29751" "$(who)" "pai-voice/pai-voice/pai-voice"
+v3="pai-gate pai-sound pai-hear pai-light"
+for l in born moved; do
+  lamp $l; rm -f "$U/pai-voice.service"; for u in $v3; do : > "$U/$u.service"; done
+  ok "$l, on Brain V3" "$(who)" "pai-sound/pai-light/$v3"
+done
+# The run's own quiet_voice and its start again, on a systemctl that keeps which units are on, each a file: "is-active" of several is
+# yes when one of them is, as systemd's own.
+R=$T/run; mkdir -p "$R/bin" "$R/on"; export ON=$R/on
+printf '%s\n' '#!/bin/bash' 'c=$1; shift; [ "$1" != -q ] || shift' 'case $c in' \
+  'is-active) for u; do [ -e "$ON/$u" ] && exit 0; done; exit 3 ;;' 'stop) for u; do rm -f "$ON/$u"; done ;;' 'start) for u; do : > "$ON/$u"; done ;;' esac > "$R/bin/systemctl"; chmod +x "$R/bin/systemctl"
+quiet() { PATH=$R/bin:$PATH bash -c '. "$1"; voice_on=no; eval "$(grep "^quiet_voice() " "$2")"; quiet_voice; echo "off: $(ls "$ON" | tr "\n" " ")voice_on=$voice_on"
+  [ $voice_on = no ] || systemctl start $VOICE; echo "after: $(ls "$ON" | tr "\n" " ")"' _ "$N" "$HERE/factory-run.sh"; }
+on() { rm -f "${ON:?}"/*; for u; do : > "$ON/$u"; done; }
+on $v3 pai-body pai-ears; ok "Brain V3: the run stops the four and starts them again, nothing else" "$(quiet)" "off: pai-body pai-ears voice_on=yes
+after: pai-body pai-ears pai-gate pai-hear pai-light pai-sound "
+on pai-light pai-body; ok "   also when only one of them is on" "$(quiet | head -1)" "off: pai-body voice_on=yes"
+on pai-body; ok "   and none of them: left as it is" "$(quiet)" "off: pai-body voice_on=no
+after: pai-body "
+lamp old; on lamp-voice lamp-ears; ok "old names: the voice alone" "$(quiet)" "off: lamp-ears voice_on=yes
+after: lamp-ears lamp-voice "
+unset ON; lamp born; for u in $v3; do rm "$U/$u.service"; done; lamp moved; for u in $v3; do rm "$U/$u.service"; done
 
 slide() { bash -c '. "$1"; lamp_slide_v2 && echo v2 || echo v1' _ "$N"; }
 pins() { mkdir -p "$LAMP_ROOT/etc/$1/controls"; echo "$2" > "$LAMP_ROOT/etc/$1/controls/controls-pins.json"; }

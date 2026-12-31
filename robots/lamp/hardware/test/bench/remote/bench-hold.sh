@@ -8,7 +8,7 @@
 # By a condition on one hold file (a runtime mask does not work on lamps). In place before the reload, which can have lampOS start
 # every stopped part of a set-up lamp again. All of it is under /run, which the next boot empties.
 bench_hold() {   # lamp or pai, the lamp's names; 1 when a part does not stop, and HELD_WHY says which
-  local run=${BENCH_RUN:-/run} u units="lamp-update $1-voice $1-controls $1-body"
+  local run=${BENCH_RUN:-/run} u units="lamp-update ${VOICE:-$1-voice} $1-controls $1-body"   # VOICE: lamp-names.sh's, one program or four
   mkdir -p "$run/lamp-test" && : > "$run/lamp-test/hold-body" || { HELD_WHY="no hold file in $run/lamp-test"; return 1; }
   for u in $units; do
     mkdir -p "$run/systemd/system/$u.service.d"

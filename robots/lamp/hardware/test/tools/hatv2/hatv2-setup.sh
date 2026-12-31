@@ -79,9 +79,9 @@ echo "$ov"
 
 # 2. files (nothing restarted yet)
 install -m 644 "$HERE/code/config/udev-90-lamp-hat.rules" /etc/udev/rules.d/90-lamp-hat.rules || fail "udev rule"
-voice_was=no; systemctl is-active -q $PRE-voice && voice_was=yes
+voice_was=no; systemctl is-active -q $VOICE && voice_was=yes
 # The voice before lamp-controls: one that listens on without it keeps its microphones closed, also after a restart (#2818).
-systemctl stop $PRE-voice; systemctl stop $PRE-controls
+systemctl stop $VOICE; systemctl stop $PRE-controls
 systemctl is-active -q $PRE-controls && fail "$PRE-controls did not stop"
 ctl=$(bash "$HERE/hatv2-controls.sh") || fail "$(sed -n 's/^RECORD PRIVACY_PINS=FAIL: //p' <<<"$ctl")"
 echo "$ctl"
@@ -132,8 +132,8 @@ for u in $OWN; do rm -f /run/systemd/system/$u.service.d/zz-factory-hat-v2.conf;
 systemctl daemon-reload; udevadm control --reload-rules
 
 # 3. the parts on the new files; the voice back only if it was running
-systemctl is-active -q $PRE-voice && voice_was=yes   # or a reload brought it back (below)
-systemctl stop $PRE-voice $PRE-controls
+systemctl is-active -q $VOICE && voice_was=yes   # or a reload brought it back (below)
+systemctl stop $VOICE $PRE-controls
 ctl_since=$(date '+%F %T')
 [ $WAY != dev ] || systemctl restart lamp-dev-privacy.service || fail "lamp-dev-privacy did not start"
 systemctl reset-failed $PRE-controls 2>/dev/null; systemctl start $PRE-controls || fail "$PRE-controls did not start"
@@ -150,7 +150,7 @@ systemctl enable -q serial-getty@ttyS7.service || fail "the login on UART7 (seri
 [ ! -e /dev/ttyS7 ] || { systemctl stop uart7-console.service 2>/dev/null; systemctl start serial-getty@ttyS7.service; }
 # Each daemon-reload above has lampos-setup-done.path start what lampos.target wants again, on a
 # lamp set up from the app: lamp-voice was back on the speaker within a second (lamp-fd08, 10 Dec).
-systemctl stop $PRE-voice
+systemctl stop $VOICE
 # The speaker and the voice's microphone open in the formats lamp-voice asks for (24 kHz with
 # 480/960-frame period and buffer: lampOS's pro-respeaker-lite dmix refused it on lamp-9e5f).
 head -c 3840 /dev/zero | aplay -q -D device_speaker -t raw -f S16_LE -c 2 -r 24000 --period-size=480 --buffer-size=960 - 2>/tmp/hatv2-aplay.err \
@@ -200,7 +200,7 @@ amixer -q -c allwinnerhdmi cset name='Speaker Playback Volume' "$LAMP_VOLUME,$LA
   || fail "the lamp volume cannot be set to $LAMP_VOLUME"
 [ $ears_was = yes ] && { systemctl reset-failed $PRE-ears 2>/dev/null; systemctl start $PRE-ears; }   # its start limit, 5 in 10 min
 since=$(date '+%F %T')
-[ $voice_was = yes ] && { systemctl reset-failed $PRE-voice 2>/dev/null; systemctl start $PRE-voice; }
+[ $voice_was = yes ] && { systemctl reset-failed $VOICE 2>/dev/null; systemctl start $VOICE; }
 sleep 30
 
 # 4. checks
@@ -222,8 +222,8 @@ else
 journalctl -u lamp-controls --since "$since" --no-pager -o cat | grep -qi 'reset pressed' && fail "lamp-controls reads reset presses"
 fi
 if [ $voice_was = yes ]; then
-  systemctl is-active -q $PRE-voice || fail "$PRE-voice is not running"
-  [ "$(systemctl show -p NRestarts --value $PRE-voice)" = 0 ] || fail "$PRE-voice restarted: $(journalctl -u $PRE-voice --since "$since" --no-pager -o cat | grep -iE 'ALSA|exited' | tail -1)"
+  systemctl is-active -q $SOUND || fail "$SOUND is not running"
+  [ "$(systemctl show -p NRestarts --value $SOUND)" = 0 ] || fail "$SOUND restarted: $(journalctl -u $SOUND --since "$since" --no-pager -o cat | grep -iE 'ALSA|exited' | tail -1)"
 fi
 if [ $WAY = lampos ] || [ $WAY = pai ]; then
   privacy=$(tail -1 "$BUS/controls/state/latest" 2>/dev/null |

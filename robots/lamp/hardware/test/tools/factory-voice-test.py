@@ -36,7 +36,10 @@ def stub(path, body):
     os.chmod(path, 0o755)
 
 
-def setup(tmp, aplay_fails=False, voice_on=False):
+V3 = "pai-gate pai-sound pai-hear pai-light"      # who has the speaker, the voice's microphone and the ring there (lamp-names.sh)
+
+
+def setup(tmp, aplay_fails=False, voice_on=False, v3=False):
     log = os.path.join(tmp, "said.log")
     state = os.path.join(tmp, "voice.state")
     open(state, "w").write("active" if voice_on else "inactive")
@@ -46,8 +49,8 @@ def setup(tmp, aplay_fails=False, voice_on=False):
     stub(os.path.join(tmp, "systemctl"), f"""
         case "$1" in
           is-active) [ "$(cat {state})" = active ] ;;
-          stop) echo inactive > {state}; echo "voice-stop" >> {log} ;;
-          start) echo active > {state}; echo "voice-start" >> {log} ;;
+          stop) echo inactive > {state}; echo "voice-stop" >> {log}; echo "${{*:2}}" >> {state}.units ;;
+          start) echo active > {state}; echo "voice-start" >> {log}; echo "${{*:2}}" >> {state}.units ;;
         esac
     """)
     # As the lamp's: lamp-voice holds the speaker while it runs.
@@ -88,12 +91,15 @@ def setup(tmp, aplay_fails=False, voice_on=False):
         esac
     """)
     env = dict(os.environ, APLAY=os.path.join(tmp, "aplay"), SYSTEMCTL=os.path.join(tmp, "systemctl"),
-               FACTORY_VOICE_TIME_SCALE="0.05")
+               FACTORY_VOICE_TIME_SCALE="0.05", LAMP_ROOT=os.path.join(tmp, "root"))
+    units = os.path.join(tmp, "root/etc/systemd/system"); os.makedirs(units)
+    for u in ["pai.target"] + [f"{u}.service" for u in V3.split()] if v3 else ["lampos.target", "lamp-voice.service"]:
+        open(os.path.join(units, u), "w").close()
     return log, prompts, env
 
 
-def run(tmp, args, answers, aplay_fails=False, extra=(), voice_on=False):
-    log, prompts, env = setup(tmp, aplay_fails, voice_on)
+def run(tmp, args, answers, aplay_fails=False, extra=(), voice_on=False, v3=False):
+    log, prompts, env = setup(tmp, aplay_fails, voice_on, v3)
     cmd = [sys.executable, RUNNER, "--prompts", prompts, *extra, "--", os.path.join(tmp, "steps.sh"), *args]
     # Answers are fed slowly, each after its question has been printed.
     feeder = "; ".join([f"sleep 1.5; printf '{a}\\n'" for a in answers] + ["sleep 3"])
@@ -145,6 +151,14 @@ def main():
                              all(s.startswith("refused-") for s in said[3:]) and len(said) > 3, " ".join(said)))
         results.append(check("set-up lamp: the refusal is said once", p.stderr.count("the speaker refused") == 1,
                              p.stderr[-300:]))
+        units = open(os.path.join(tmp, "voice.state.units")).read().split("\n")[:2]
+        results.append(check("set-up lamp: it is lamp-voice that is stopped and started", units == ["lamp-voice"] * 2, str(units)))
+    with tempfile.TemporaryDirectory() as tmp:
+        p, said = run(tmp, ["--unit-id", "x", "--write", "--from", "4"], ["y", "y"], voice_on=True, v3=True)
+        units = open(os.path.join(tmp, "voice.state.units")).read().split("\n")[:2]
+        results.append(check("Brain V3: its four programs stopped, brief, started again, before step 4",
+                             p.returncode == 0 and units == [V3] * 2 and said[:3] == ["voice-stop", "factory_selftest_brief", "voice-start"],
+                             f"{units} {said[:3]}"))
     with tempfile.TemporaryDirectory() as tmp:
         p, said = run(tmp, ["--unit-id", "x", "--write", "--to", "3"], ["y", "y"], voice_on=True)
         results.append(check("steps 1-3 never stop lamp-voice", "voice-stop" not in said, " ".join(said)))

@@ -33,12 +33,20 @@ lamp_names() {
     moved|born) PRE=pai; low=pai; OPT=$x/opt/pai; ETC=$x/etc/pai; SELFTEST_DIR=$x/var/lib/pai/selftest ;;
     *) PRE=lamp; low=lampos; OPT=$x/opt/lampOS; ETC=$x/etc/lampOS; SELFTEST_DIR=$x/var/lib/lampOS/selftest ;;
   esac
-  # PRE is each part's: the unit $PRE-voice, the program $OPT/voice/current/$PRE-voice
+  # PRE is each part's: the unit $PRE-body, the program $OPT/body/current/$PRE-body
   TARGET=$low.target; DONE_PATH=$low-setup-done.path; SETUP_DONE=$x/var/lib/$low-setup/done
   BODY_USER=$low; LOCKS=$x/run/$low-locks; BUS=$x/run/$low-bus
   # the factory reset, as the reset plan itself names its unit: a second one cannot start beside it
   SETUP_BIN=$OPT/setup/current/$PRE-setup; RESET_PLAN=$ETC/setup/reset-plan.json; WIPE_UNIT=$PRE-setup-wipe
   PINS=$ETC/controls/controls-pins.json; CONTROLS_JSON=$ETC/controls/controls.json; ENV_FILE=$ETC/body/lamp.env
+  # Who has the speaker and the voice's microphone (SOUND) and the ring (LIGHT). Up to 29751 that is one program, the voice. Brain V3 has one
+  # for each, and its update takes pai-voice off the lamp: the unit files say which, a build's number does not. VOICE is all of it, stopped and
+  # started together wherever the kit wants the speaker, a microphone or the ring for itself. On Brain V3 the gate and the hearing go with
+  # them, as in lampOS's own steps.sh: a gate that runs on while Controls is stopped cannot read the slide and mutes the lamp (#2818).
+  SOUND=$PRE-voice; LIGHT=$PRE-voice; VOICE=$PRE-voice
+  if [ $PRE = pai ] && [ -e "$u/pai-sound.service" ]; then
+    SOUND=pai-sound; LIGHT=pai-light; VOICE="pai-gate pai-sound pai-hear pai-light"
+  fi
   HELD=$ETC/kit/updates-held                 # the bench's hold on the updates: every factory reset empties this folder
   # everywhere such a hold can be: by either names (a lamp held, then moved or put back), and where the first kits kept it
   HELDS="$x/etc/lampOS/kit/updates-held $x/etc/pai/kit/updates-held $x/var/lib/lamp-test/updates-held"
@@ -155,7 +163,7 @@ lamp_old_folders() {
 
 lamp_names_say() {
   local k
-  for k in KIND PRE OPT ETC TARGET DONE_PATH SETUP_DONE SELFTEST_DIR BODY_USER LOCKS BUS SETUP_BIN RESET_PLAN WIPE_UNIT PINS CONTROLS_JSON ENV_FILE HELD HELDS; do
+  for k in KIND PRE OPT ETC TARGET DONE_PATH SETUP_DONE SELFTEST_DIR BODY_USER LOCKS BUS SETUP_BIN RESET_PLAN WIPE_UNIT PINS CONTROLS_JSON ENV_FILE SOUND LIGHT VOICE HELD HELDS; do
     printf '%s=%s\n' "$k" "${!k}"
   done
 }

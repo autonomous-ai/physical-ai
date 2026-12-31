@@ -86,7 +86,8 @@ class Run:
     def __init__(self, args):
         self.args = args
         names = lamp_names()
-        self.part = names["PRE"]                        # lamp-voice, or pai-voice on the renamed lampOS
+        self.part = names["PRE"]                        # lamp-body-measure, or pai-body-measure on the renamed lampOS
+        self.voice_units = names["VOICE"].split()       # lamp-voice or pai-voice, or Brain V3's four
         self.selftest_dirs = (SELFTEST_DIRS or names["SELFTEST_DIR"] + ":/var/lib/lamp-selftest").split(":")
         self.started = utc_now()
         self.out = args.out or os.path.join("/var/lib/lamp-test/runs", self.started.replace(":", ""))
@@ -125,14 +126,14 @@ class Run:
 
     # ── voice and prompts ────────────────────────────────────────────────────
     def voice_active(self):
-        r = subprocess.run([SYSTEMCTL, "is-active", "--quiet", f"{self.part}-voice"])
+        r = subprocess.run([SYSTEMCTL, "is-active", "--quiet", *self.voice_units])     # any of them
         return r.returncode == 0
 
     def voice(self, on):
         if self.args.dry_run:
-            self.say(f"  (would {'start' if on else 'stop'} {self.part}-voice)")
+            self.say(f"  (would {'start' if on else 'stop'} {' '.join(self.voice_units)})")
             return
-        subprocess.run([SYSTEMCTL, "start" if on else "stop", f"{self.part}-voice"], check=False)
+        subprocess.run([SYSTEMCTL, "start" if on else "stop", *self.voice_units], check=False)
         if on:
             time.sleep(self.args.voice_settle)
 

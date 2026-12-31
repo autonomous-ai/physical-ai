@@ -57,7 +57,8 @@
 # lampOS goes by the old names up to 21233 (lamp-*, /etc/lampOS) and by new
 # ones from 23970 on (pai-*, /etc/pai): lamp-names.sh says which this lamp has,
 # and every unit, file and program here is asked for by them. $PRE is each
-# part's first word: $PRE-voice is lamp-voice or pai-voice.
+# part's first word: $PRE-body is lamp-body or pai-body. $VOICE is who has the speaker,
+# the voice's microphone and the ring: lamp-voice, pai-voice, or Brain V3's four.
 #
 # lampOS's own updates are held from the run's first step on, and stay held
 # when it ends (lamp-updates.sh). The bench script that starts the run sends
@@ -346,7 +347,7 @@ V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of 
 # 9 Nov): it is stopped for the run and started again at the end, pass or fail.
 # Called again after the speaker step: restarting lamp-cmedia-speaker brings
 # the voice back within seconds (lamp-9224, 9 Nov).
-quiet_voice() { systemctl is-active -q $PRE-voice && { voice_on=yes; systemctl stop $PRE-voice; }; }
+quiet_voice() { systemctl is-active -q $VOICE && { voice_on=yes; systemctl stop $VOICE; }; }
 # The ring for the kit's own light. lampOS's waking face holds it from power-on until the voice asks for it, so for as long as this run keeps the voice
 # off: the ring stayed dark in 6 of 8 stresses (lamp-4b27, 28 Dec). The next start of the voice brings it back.
 free_ring() { quiet_voice; systemctl stop $PRE-waking 2>/dev/null; }
@@ -453,7 +454,7 @@ v2_wiring() {
   systemctl daemon-reload
   # The voice first, which the reload may just be starting again: one that listens on without lamp-controls keeps its
   # microphones closed, also after a restart (#2818).
-  quiet_voice; systemctl stop $PRE-voice
+  quiet_voice; systemctl stop $VOICE
   if systemctl is-active -q $PRE-controls; then
     systemctl stop $PRE-controls || V2_WHY="$PRE-controls did not stop: it holds line 37 (the amp's mute)"
   fi
@@ -546,7 +547,7 @@ cleanup() {
   fi
   # HAT v2: lamp-controls stays held off (CTL_HOLD) and is NOT started again: it comes back with a boot, on v2's lines,
   # or when a passed run ends with hatv2-setup.sh (below).
-  [[ $voice_on == yes ]] && { systemctl reset-failed $PRE-voice 2>/dev/null; systemctl start $PRE-voice; }   # its start limit
+  [[ $voice_on == yes ]] && { systemctl reset-failed $VOICE 2>/dev/null; systemctl start $VOICE; }   # its start limit
   # Every unset run ends with torque off on all five, a passed one too (the
   # hardware lead, 23 Dec). Last, after the daemon-reloads.
   systemctl stop $PRE-body 2>/dev/null; systemctl reset-failed $PRE-body 2>/dev/null
@@ -591,7 +592,7 @@ fi
 # lampOS's to put that right: its wiring is written before the run ends, and only Controls, and for a moment the voice, stopped.
 grep -q /opt/pai/ "$HOME_DIR/steps.sh" && steps_for=pai || steps_for=lamp
 if [[ $steps_for != "$PRE" && $MODE == unset ]]; then
-  wire_unread_board; [[ $voice_on == yes ]] && systemctl start $PRE-voice
+  wire_unread_board; [[ $voice_on == yes ]] && systemctl start $VOICE
 fi
 [[ $steps_for == "$PRE" ]] || { body_may_start; fail "steps.sh is for lampOS's $([[ $PRE == pai ]] && echo "old names, and this lamp has the renamed lampOS" || echo "new names, and this lamp has the old ones"): start the run again (bench/frun.sh takes the lamp's own; STEPS=<file> another)"; }
 stage=run
@@ -1145,7 +1146,7 @@ own_body=no                                  # yes: this run puts it on
 if [[ $ARM == v1 && $PRE == lamp && -f $OWN_BODY_V2 ]]; then
   # A v1 arm in a lamp that had a v2 one: this body's stand is out of its reach, and the run would only find out after the stress. The reload
   # does not start the lamp's body, which is held off still, but the voice.
-  rm -f "$OWN_BODY_V2"; systemctl daemon-reload; quiet_voice; systemctl stop $PRE-voice
+  rm -f "$OWN_BODY_V2"; systemctl daemon-reload; quiet_voice; systemctl stop $VOICE
   say "a v1 arm: the kit's own body v2, on this lamp from before, is taken off"; rec "BODY_V2_STAND=none: a v1 arm now, and the kit's own body v2 was taken off"
 elif [[ $ARM == v2 && $PRE == lamp ]] && ! body_takes_v2; then
   if own_fits; then
@@ -1391,7 +1392,7 @@ if [[ $own_body == yes ]]; then
   # lampOS's own back when it is not well. Its daemon-reload can start the voice again, which holds the speaker.
   status "RUNNING the kit's own body v2: the lamp stands up"
   out=$(IN_RUN=yes bash "$HOME_DIR/body-v2/install.sh" "$ID" on 2>&1); rc=$?; echo "$out"
-  quiet_voice; systemctl stop $PRE-voice
+  quiet_voice; systemctl stop $VOICE
   v2s=$(sed -n 's/^BODY_V2=on: stand \([0-9,]*\) .*/\1/p' <<<"$out")
   [[ $rc == 0 && -n $v2s && -f $OWN_BODY_V2 ]] || fail "the kit's own body v2 did not go on: $(tail -1 <<<"$out")"
   rec "BODY_V2_STAND=$v2s, held by the kit's own lamp-body (tools/body-v2), as lampOS's cannot on this build"

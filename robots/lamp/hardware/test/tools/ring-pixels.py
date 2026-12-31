@@ -40,8 +40,8 @@
 #
 # Settings: LAMP_BUS_BIN (lamp-bus on PATH, else /usr/local/bin/lamp-bus);
 # --root for the bus root (else lamp-bus's own, /run/lampos-bus).
-# On the renamed lampOS these are pai-bus, pai-voice and pai_msgs/Light
-# (lamp-names.sh beside this file).
+# On the renamed lampOS these are pai-bus, pai-voice (on Brain V3 pai-light)
+# and pai_msgs/Light (lamp-names.sh beside this file).
 # Python 3.11 standard library only.
 import argparse
 import datetime
@@ -265,7 +265,8 @@ def main():
                           "at": utc_now()}), flush=True)
         return code
 
-    part = lamp_names()["PRE"]
+    names = lamp_names()
+    part = names["PRE"]
     binary = os.environ.get("LAMP_BUS_BIN") or shutil.which(f"{part}-bus") or f"/usr/local/bin/{part}-bus"
     if not args.dry_run and not os.access(binary, os.X_OK):
         return finish("not_checked", f"{part}-bus not found ({binary}): not run on a lampOS lamp?", 2)
@@ -275,7 +276,7 @@ def main():
     if not args.dry_run:
         state = bus.latest(STATE_TOPIC)
         if state is None or state[1] is None:
-            return finish("not_checked", f"nothing on light/state: is {part}-voice (the ring's owner) running?", 3)
+            return finish("not_checked", f"nothing on light/state: is {names['LIGHT']} (the ring's owner) running?", 3)
         age = (now_ms() - state[0].get("at_unix_ms", 0)) / 1000
         if age > STATE_FRESH_S:
             return finish("not_checked", f"light/state is {age:.1f} s old: the ring's owner stopped saying what it shows", 3)

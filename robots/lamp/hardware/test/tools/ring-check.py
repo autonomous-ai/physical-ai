@@ -6,7 +6,7 @@
 # 2 to 7 of the colours late. factory-run.sh runs this when the ring is the
 # self-test's only failed part, and its verdict decides the ring.
 #
-# Run on a set-up lamp (lamp-voice owns the ring), as root:
+# Run on a set-up lamp (lampOS's voice owns the ring, on Brain V3 pai-light), as root:
 #
 #   ring-check.py               ten colours, 4 s each at most
 #   ring-check.py --within 2    a stricter bound
@@ -106,9 +106,9 @@ def main():
     args = ap.parse_args()
     names = lamp_names()
     args.root = args.root or names["BUS"]
-    part = names["PRE"]                        # lampOS's parts and messages: lamp-voice, lamp_msgs/Light
+    part = names["PRE"]                        # lampOS's messages: lamp_msgs/Light, pai_msgs/Light
     if not os.path.isdir(os.path.join(args.root, "light")):
-        print(f"ring-check: no light topics under {args.root}: is the lamp set up and {part}-voice running?", file=sys.stderr)
+        print(f"ring-check: no light topics under {args.root}: is the lamp set up and {names['LIGHT']} running?", file=sys.stderr)
         return 2
     bus = Bus(args.root, f"{part}_msgs/Light")
     took, missed = {}, []
@@ -119,7 +119,7 @@ def main():
             start = last_ask = time.monotonic()
             sent = bus.publish("light/test", light)
             if not sent:
-                print(f"ring-check: nobody listens on light/test ({part}-voice down?)", file=sys.stderr)
+                print(f"ring-check: nobody listens on light/test ({names['LIGHT']} down?)", file=sys.stderr)
                 return 2
             while time.monotonic() - start < args.within:
                 seen = bus.latest("light/drawn")

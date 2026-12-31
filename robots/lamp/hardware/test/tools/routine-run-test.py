@@ -17,15 +17,18 @@ def stub(path, body):
     os.chmod(path, 0o755)
 
 
-def setup(tmp):
+V3 = "pai-gate pai-sound pai-hear pai-light"      # who has the speaker, the voice's microphone and the ring there (lamp-names.sh)
+
+
+def setup(tmp, v3=False):
     log = os.path.join(tmp, "events.log")
     state = os.path.join(tmp, "voice.state")
     open(state, "w").write("active")
     stub(os.path.join(tmp, "systemctl"), f"""
         case "$1" in
           is-active) [ "$(cat {state})" = active ] ;;
-          stop) echo inactive > {state}; echo "voice stop" >> {log} ;;
-          start) echo active > {state}; echo "voice start" >> {log} ;;
+          stop) echo inactive > {state}; echo "voice stop" >> {log}; echo "${{*:2}}" >> {state}.units ;;
+          start) echo active > {state}; echo "voice start" >> {log}; echo "${{*:2}}" >> {state}.units ;;
         esac
     """)
     stub(os.path.join(tmp, "aplay"), f"""
@@ -49,18 +52,24 @@ def setup(tmp):
     env = dict(os.environ, SYSTEMCTL=os.path.join(tmp, "systemctl"), APLAY=os.path.join(tmp, "aplay"),
                STEPS_SH=os.path.join(tmp, "steps.sh"), RING_PIXELS=os.path.join(tmp, "ring.py"),
                PRIVACY_SWITCH=os.path.join(tmp, "privacy.py"), SELFTEST_DIRS=st,
-               ROUTINE_RUN_STDIN_OK="1", ROUTINE_RUN_NOT_ROOT_OK="1")
+               ROUTINE_RUN_STDIN_OK="1", ROUTINE_RUN_NOT_ROOT_OK="1", LAMP_ROOT=os.path.join(tmp, "root"))
+    units = os.path.join(tmp, "root/etc/systemd/system"); os.makedirs(units)
+    for u in ["pai.target"] + [f"{u}.service" for u in V3.split()] if v3 else ["lampos.target", "lamp-voice.service"]:
+        open(os.path.join(units, u), "w").close()
     return log, prompts, env
 
 
-def run(answers, extra=()):
+def run(answers, extra=(), v3=False):
+    global touched
     tmp = tempfile.mkdtemp()
-    log, prompts, env = setup(tmp)
+    log, prompts, env = setup(tmp, v3)
     out = os.path.join(tmp, "run")
     p = subprocess.run([sys.executable, RUNNER, "--unit-id", "lamp-test", "--prompts", prompts,
                         "--out", out, "--voice-settle", "0", *extra],
                        input=answers, text=True, capture_output=True, env=env, timeout=60)
     doc = json.load(open(os.path.join(out, "answers.json")))
+    seen = os.path.join(tmp, "voice.state.units")
+    touched = set(open(seen).read().splitlines()) if os.path.exists(seen) else set()      # what each stop and start named
     return p.returncode, open(log).read().splitlines(), doc, out
 
 
@@ -83,6 +92,7 @@ check("never a prompt while lamp-voice holds the speaker", "PROMPT WHILE VOICE O
 check("lamp-voice running for every factory step", "STEP WITHOUT VOICE" not in ev)
 check("self-test report kept", os.path.exists(os.path.join(out, "selftest.json")))
 check("lamp-voice left running", ev[-1] == "voice start")
+check("nothing but lamp-voice stopped or started", touched == {"lamp-voice"})
 
 # 2. Nothing answered: the asked checks are not_checked, the run is incomplete.
 rc, ev, doc, out = run("")
@@ -106,6 +116,12 @@ check("--no-voice: steps ran", any(e.startswith("script ring_pixels") for e in e
 # 5. --only ring: one step.
 rc, ev, doc, out = run("", ["--only", "ring"])
 check("--only ring: just ring_pixels", [s["check"] for s in doc["steps"]] == ["ring_pixels"])
+
+# 6. Brain V3: the voice is four programs, stopped and started together, and all else as above.
+rc, ev, doc, out = run("p\n\np\np\n", v3=True)
+check("Brain V3: exit 0, never a prompt while they hold the speaker, each step with them on",
+      rc == 0 and "PROMPT WHILE VOICE ON" not in ev and "STEP WITHOUT VOICE" not in ev)
+check("Brain V3: the four stopped and started together, and left running", touched == {V3} and ev[-1] == "voice start")
 
 print(f"{fails} failed" if fails else "all passed")
 sys.exit(1 if fails else 0)

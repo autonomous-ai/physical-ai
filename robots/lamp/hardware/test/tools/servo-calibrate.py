@@ -333,7 +333,7 @@ def judge(rows):
 def run(secs):
     # The voice holds the speaker, and a busy speaker makes every prompt
     # silent (lamp-9224, 9 Nov); factory-run.sh starts it again at its end.
-    subprocess.run(["systemctl", "stop", f"{PART}-voice"], check=False)
+    subprocess.run(["systemctl", "stop", *VOICE], check=False)
     held = [u for u in (f"{PART}-ears", f"{PART}-controls")
             if subprocess.run(["systemctl", "is-active", "--quiet", u]).returncode == 0]
     for u in held:
@@ -470,7 +470,8 @@ if cmd == "release":                           # asks for no names: it works wha
     sys.exit(release())
 if cmd in ("check", "run"):
     lampos = lamp_names()
-    PART, ENV_FILE, PINS = lampos["PRE"], ENV_FILE or lampos["ENV_FILE"], PINS or lampos["PINS"]
+    PART, VOICE = lampos["PRE"], lampos["VOICE"].split()
+    ENV_FILE, PINS = ENV_FILE or lampos["ENV_FILE"], PINS or lampos["PINS"]
 if cmd == "check":
     sys.exit(check())
 if cmd == "run":
