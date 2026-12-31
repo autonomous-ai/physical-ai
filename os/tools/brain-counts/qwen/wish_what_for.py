@@ -7,10 +7,13 @@
 
 RECORD is the lamp's own day record. Ten whole thoughts with somebody with it (a talk, a face turned to it, its name or a hand in the last minute: `with_me.where`) and ten in time to itself, spread evenly, are asked again with the text the lamp was given, without its pictures:
 - `today`: just that text
-- `said`: this checkout's record, but its three examples end in "again in (minutes)" as they do today
-- `shown`: this checkout's record whole, its examples end in "again in (minutes), (what for)"
+- `said`: this checkout's record: its three examples end in "again in (minutes)" as they do today
+- `shown`: the same, and its examples end in "again in (minutes), (what for)"
 - `stands`: where `shown` or else `said` named something, the next of the twenty of that kind with the same record and one line more in its moment, as the program tells it: "In 7 min you want to look up: ...". Nothing of that moment is about it, so it is the cup that comes between.
 **It prints no word of a moment and no wish:** numbers, minutes, and in how many words a wish was said.
+
+**Print 4688, 31 December, 20:11:** `said` held, 11 of 20 say what for, none copied; `shown` missed, 19 of 20 and one copied, so the examples stay as they were. `stands` was asked with `shown`'s record wherever that had
+named something, so its 19 of 19 is that record's habit and says nothing of `said`: `wish_stands.py` asks it anew.
 
 **Bars, set before any run, 31 December, 16:02,** for `said` and `shown` alike, of twenty; the smaller change of the two that hold is taken:
 | | |
@@ -160,9 +163,9 @@ def verdict(rows, after):
 
 def test():
     record = RECORD.read_text(encoding="utf-8")
-    assert record.count(NOW) == 1 and record.count(SHOWN) == 3, "this checkout's record isn't the one that is asked about here"
-    was = record.replace(NOW, WAS).replace(SHOWN, EXAMPLE)
-    assert record_as(was, "shown") == record and record_as(was, "today") == was and record_as(record, "said") is None and record_as(was, "said").count(EXAMPLE) == 3
+    assert record.count(NOW) == 1 and record.count(EXAMPLE) == 3, "this checkout's record isn't the one that held"
+    was = record.replace(NOW, WAS)
+    assert record_as(was, "said") == record and record_as(was, "today") == was and record_as(record, "said") is None and record_as(was, "shown").count(SHOWN) == 3
     # The same lines as the program's own test (`its_minutes_say_what_for`), so that both read alike.
     program = (W.with_me.LAMP.parents[2] / "crates" / "thought" / "src" / "waits.rs").read_text(encoding="utf-8")
     table = re.findall(r'\(\s*"([^"]+)",\s*(?:Some\(\s*"([^"]+)",?\s*\)|None),?\s*\)', program[program.index("fn its_minutes_say_what_for"):program.index("fn its_own_wish_stands")])

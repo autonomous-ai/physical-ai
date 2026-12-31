@@ -37,7 +37,7 @@ habits: nothing
 action selection: a kid would ask at once
 learning: (what you see now that you didn't know)
 my notes: (what is new here, what you still want to know, how they seem)
-waits for: (what you would look up for now); again in (minutes), (what for)
+waits for: (what you would look up for now); again in (minutes)
 actions:
 - act: happy_wiggle
 - light: brighter {"seconds": 20}
@@ -55,7 +55,7 @@ habits: nothing
 action selection: a kid would come close; my voice says sorry
 learning: (what they told you)
 my notes: (what hurts, and how they seem now)
-waits for: (what you would look up for now); again in (minutes), (what for)
+waits for: (what you would look up for now); again in (minutes)
 actions:
 - act: lean
 - light: dimmer {"seconds": 60}
@@ -72,5 +72,5 @@ habits: nothing
 action selection: no action, I can wonder from here
 learning: nothing
 my notes: (what you still want to know about it)
-waits for: (what you would look up for now); again in (minutes), (what for)
+waits for: (what you would look up for now); again in (minutes)
 actions: none

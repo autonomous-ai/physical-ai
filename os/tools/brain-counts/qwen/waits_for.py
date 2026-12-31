@@ -50,9 +50,9 @@ LINE = ("waits for: ... (your eyes, ears and skin go on by themselves, and your 
 EDITS = (
     ("exactly this record and nothing else: eleven short lines, then your actions.", "exactly this record and nothing else: twelve short lines, then your actions."),
     ("and what should last longer is written again; else nothing)\nactions:\n", "and what should last longer is written again; else nothing)\n" + LINE + "actions:\n"),
-    ("my notes: (what is new here, what you still want to know, how they seem)\n", "my notes: (what is new here, what you still want to know, how they seem)\nwaits for: (what you would look up for now); again in (minutes), (what for)\n"),
-    ("my notes: (what hurts, and how they seem now)\n", "my notes: (what hurts, and how they seem now)\nwaits for: (what you would look up for now); again in (minutes), (what for)\n"),
-    ("my notes: (what you still want to know about it)\n", "my notes: (what you still want to know about it)\nwaits for: (what you would look up for now); again in (minutes), (what for)\n"),
+    ("my notes: (what is new here, what you still want to know, how they seem)\n", "my notes: (what is new here, what you still want to know, how they seem)\nwaits for: (what you would look up for now); again in (minutes)\n"),
+    ("my notes: (what hurts, and how they seem now)\n", "my notes: (what hurts, and how they seem now)\nwaits for: (what you would look up for now); again in (minutes)\n"),
+    ("my notes: (what you still want to know about it)\n", "my notes: (what you still want to know about it)\nwaits for: (what you would look up for now); again in (minutes)\n"),
 )
 BESIDE = """This time you write no record. From now on you rest. Your eyes, ears and skin go on by themselves and wake you when what you are waiting for comes. What should wake you next, as things stand now?
 Somebody who comes, goes or turns to you, words for you, a hand, a bang, danger, a thing that is new here, and a timer always wake you. Of these you choose: """ + ", ".join(NAMES) + """.
