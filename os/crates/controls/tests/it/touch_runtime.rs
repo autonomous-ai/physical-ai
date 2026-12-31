@@ -1081,16 +1081,24 @@ mod body_hand {
             assert!(output.state.latest.contains(stop));
         }
         say(&mut body, 700_000, false);
-        let cleared = run(&mut rig, 700_000..800_000, false, true);
-        spoiled(&cleared, stop.contact_id);
+        // The push is over and the hand still there: the stop isn't asked again, and the hand counts from here.
+        let cleared = run(&mut rig, 700_000..1_600_000, false, true);
+        assert!(events(&cleared).is_empty());
         for output in &cleared {
             assert!(output.state.latest.contains(stop));
         }
-        spoiled(
-            &run(&mut rig, 800_000..3_700_000, false, true),
-            stop.contact_id,
+        let head = source(cleared.last().unwrap(), TouchSource::Head);
+        assert_eq!(head.contact_id, Some(stop.contact_id));
+        assert_eq!(head.held_us, Some(890_000));
+        let stays = run(&mut rig, 1_600_000..3_600_000, false, true);
+        assert_eq!(
+            events(&stays)
+                .iter()
+                .map(|event| (event.gesture, event.contact_id))
+                .collect::<Vec<_>>(),
+            [(TouchGesture::Stroke, stop.contact_id)]
         );
-        assert!(events(&run(&mut rig, 3_700_000..3_900_000, false, false)).is_empty());
+        assert!(events(&run(&mut rig, 3_600_000..3_800_000, false, false)).is_empty());
     }
 
     #[test]

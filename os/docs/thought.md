@@ -290,7 +290,7 @@ thought of the clock's. With the same before it, what it chose last still stands
   four people in 19 minutes (29 December, #13122), so nothing says which time is the first. The head looks up at them by itself (`pai-attention`), unless the thinking has it look at a thing just then.
 - **New is** what somebody or something did: who came, left, touched it or spoke to it, a sudden sound, the air, the
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
-  quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), the room as it first sees it standing after its eyes were shut, what it looked up, a routine as it falls due, and a
+  quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, whoever sits down at its own desk, and until the room is `busy` who else came into the picture or went; never how somebody sits now), the room as it first sees it standing after its eyes were shut, what it looked up, a routine as it falls due, and a
   voice where nobody is, once `call/verdict` says that somebody spoke (not `nobody`, not the lamp's `own`), until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.
 - **A line said with a face turned to it is no news by that.** Its verdict says what it was (`call/verdict`): one for the lamp is new by its call, one for
   somebody else is none, and one of which nobody could tell whom it was for is new. Two people at a desk talk past the lamp: of 61 such lines in two
@@ -682,7 +682,8 @@ words them as it words its own finds. So one place says what the web says, by th
 has, or one that found nothing, are left out of the talk, which goes as any other. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
 
 **A warning brings along what the look saw** (contract 0.578): each `talk` of a thought that was told of a danger has the look's two sentences in its `args`, as `hurts`, for whoever may hold it back on its way (`pai-act`, `pai-mind`).
-The program puts them there, and takes out what the model writes by that name. Is there no room for all of it beside the talk's other `args`, it is cut, and never the talk refused for it (`brings_the_danger`).
+The program puts them there, and takes out what the model writes by that name. Is there no room for all of it beside the talk's other `args`, it is cut, and never the talk refused for it (`brings_along`).
+**And each `talk` brings along what its thought saw** (contract 0.579), as `seeing`, in the thought's own words and only where it was shown a picture: "ask if he is okay" doesn't say that he lies on the kitchen floor, and whoever has to tell whether that can wait held it back 12 times of 12, told that not once (31 December, #13331). It gives way to all else, to `hurts` as well.
 Such a talk is no answer to whatever somebody has just said, names no line, and waits for nobody to turn to the lamp (`is_said_for_itself`): as the answer to "what time is it?" it was left to the talk, which knows of no danger. While it waits for room no remark takes its place.
 A warning that comes back unsaid stays open, whatever the word that kept it back (`is_open_still`): it is asked for again behind the lamp's answer, or once nobody speaks, also with nobody there by then and behind a "stop" that was said to something else. It ends when it is said, when a look at that place says that nobody would be hurt badly any more (`Describer::sees_no_more`; an answer without that line says nothing of it), when `pai-mind` has found it clearly none (`no_danger`, and in an empty room `nobody_it_is_for`), when somebody mutes the lamp, or when its eyes are shut: what still burns as they open is new to it.
 
@@ -887,7 +888,7 @@ the day.
 - **Whether somebody is about to be hurt** is asked at each look, behind what it shows: `next`, what will most likely happen, and `hurt`, how that would hurt a person or an animal, "badly, a little or not at all". On 242 free
   pictures, 145 pairs and 29 desks looked at ten times each (31 December, `tools/brain-counts/thing-or-somebody/about_to_hurt.py`) it said "badly" of none of 677 where nothing was a danger, of each of 14 fires, and of 9 of 26 other dangers:
   it sees blood and fire, and misses most who lie on a floor, a small child on the stairs or at the pots, and a cat in a plastic bag. Asked for the worst that may happen it cried wolf at 10 to 21 of 202, and without the picture described first it found fewer.
-- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:`, `next:` and `hurt:` lines alone. On `changed: no` nothing is
+- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:`, `near:`, `next:` and `hurt:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same; a `hurt:` that begins with "badly" counts there too.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
@@ -917,8 +918,8 @@ the day.
   | *the lamp until 30 December* | *682 and 435* | | |
 
   By the replay alone: a look with an older picture counts as one that finds, `unlike` isn't in the first row, and the second still has the old waiting for a still picture in it (the PM on #13270, 8225580705). One way more, not measured yet: the people in the older picture blanked out (#13196, 8224738839).
-- **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
-  thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
+- **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now; `near:` whether somebody is at its own desk, if only by an arm. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
+  thinking what it wants to do (`Fresh::saw`): a thing, always; **whoever has sat down at its own desk, where nobody was, always** (`Describer::sits_down`: somebody sat down beside it in an office and it saw an arm at the keys, and did nothing for 27 s, 31 December): once it is sure, whichever look that is, and whether that look calls them come or not. The second had them down as sitting at the desk, and nobody as having come; else who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
   goes lays something bare; how somebody sits, never. In an
   office on 28 December 53 of 66 differences an hour were about somebody. In 18 an hour they only sat otherwise and nothing else was new, and in 31
   somebody came or went, in a busy room each time (#13080). Of somebody who comes in at the far end of a quiet room, or with their back to it,
@@ -928,6 +929,7 @@ the day.
   overlooks in 3 of 18:** then it isn't told of either.
 - **What it can't tell:** whether a thing is gone or only behind a hand. Asked for it as `covered`, for whether it was sure and for whether it was news (30 December, 175 looks), it called 1 of 15 hidden things covered,
   wasn't sure of 6 of 12 people who came or left, and called what was gone no news in 20 of 27. So none of it is asked.
+- **Whether somebody is at its own desk goes back to the world** (contract 0.580, `near` in `mind/state`, `Describer::near`), as the eyes know nobody by an arm: once a sense bears it out or a second picture has shown it too, and as of each later picture that shows nothing else. What is different on a desk where somebody sits, if only by an arm, didn't move by itself, and is a reason as where a sense has them. Nothing is asked for it: it is one short line in the look there is.
 - **What the stream is told of it:** the words of `thing:`, `who:` and `doing:`, what is different there, once, among what happened since
   the last moment, at the time its picture was taken and with how long before it had last looked there, also where that
   look found nothing new. A step's own older picture is of the same place as its newest too, or there is none. It is the lamp's own look: a thing or somebody that is new or gone
@@ -945,10 +947,6 @@ the day.
   one under way and the pictures held go. A factory reset wipes the folder.
 - **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
-- **How well an older picture would lie on the newest one** (`laying.rs`; numbers for the journal, nothing else yet): where a look has none beside it, though one is kept that the
-  lamp's own move shifted by at most 20 %, the two are laid on each other (`laid.rs`) beside the loop, and one line says how long before the newest it was taken, how far it had moved, how light each of the two is (0 to 255), which part both show, how many of 100 cells
-  differ before and after, whether the eyes had anybody in either, and how long it took. No picture is written or kept longer for it: either of the two let go ends that work, and no line comes. One that isn't 4 by 3, the camera's whole picture, is
-  not laid. The model is asked just as before. In a room with people the cells that differ count the people too. On a lamp drawn pairs took 87 ms in the middle and 268 at the worst (30 December).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, 1 of a place it kept no picture of,
   0 with no word of how it stood, the longest 3100 ms, 0 not asked as nothing else was there`, never their words.

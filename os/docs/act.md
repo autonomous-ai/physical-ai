@@ -254,7 +254,8 @@ before that.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
   thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
-  way may be long, and the gesture would come after its words.
+  way may be long, and the gesture would come after its words. And so, behind a look alone too, does a gesture that is
+  the whole answer ("Hey Lamp, just nod"): it is marked in no words, as there are none.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
@@ -332,6 +333,10 @@ before that.
 - **While somebody is in need** (`signals.in_need_us`, contract 0.339), or no `world/state` of the last 3 s says whether anybody is, nothing goes that nobody asked for (`turns::unasked`): a move of
   its own, a greeting, a skill's words or light, the words and moves of a computer's program. It is refused `held`, and why stays on the lamp. What the thinking has to say goes to `pai-mind`, which lets a danger alone be said. Answers, what a
   person asked for or set for a time, the light that is owed, a program's light and warnings go on.
+- **A danger the look saw** (`turns::tells_of_a_danger`): a talk of the thinking's that carries `hurts` (contract 0.578) has a warning's turn. It is given at once,
+  into an answer, into a remark and before whatever waits, and a stop doesn't keep it back, as that was about what was being said. `pai-mind` words it, and asks
+  first whether it is one. A mute and the closed slide hold it as they do all else. Without `hurts` a remark of the thinking's waits for its turn. A small remark
+  that waited as the danger comes is passed over, as by any newer one.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
   `suspended` while someone talks to the lamp: the computer ranks above
   speaking), every

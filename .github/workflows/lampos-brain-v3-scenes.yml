@@ -200,7 +200,7 @@ jobs:
           retention-days: 7
 
   scenes:
-    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 7)
+    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 8)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
     if: false
@@ -217,7 +217,8 @@ jobs:
         # Under an hour each, by each scene's time in run 52142575487 (27 Dec). With four parts three took more than the 80 minutes they have:
         # they were cut in two runs, which then said "cancelled", with their last scenes unplayed. A new scene goes to the shortest part; when
         # that takes over 65 minutes, add a part.
-        part: [1, 2, 3, 4, 5, 6, 7]
+        # The eighth on 31 December: the sixth was cut at its 80 minutes, in three runs, with the danger's scenes last in it and unplayed.
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -328,11 +329,11 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a pat, a laugh, music and eight more moments, each told and answered (number 1)"
-        if: matrix.part == 6 && (success() || failure())
+        if: matrix.part == 8 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-moments --seed 1 --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a pat, a laugh, music and eight more moments, each told and answered (number 2)"
-        if: matrix.part == 6 && (success() || failure())
+        if: matrix.part == 8 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-moments --seed 2 --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a hello waits until they turn to it, and is let go when they leave first"
@@ -623,7 +624,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-sitting --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "ten quiet minutes with one feeling: another way of standing after it, and it keeps it"
-        if: matrix.part == 3 && (success() || failure())
+        if: matrix.part == 8 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-feeling --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "ten quiet minutes, and the stream asks to sit another way: another stance after it, and it keeps it"
@@ -887,7 +888,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py come-back-told --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a reminder waits through a different visitor and sounds only on the requester's first return"
-        if: matrix.part == 6 && (success() || failure())
+        if: matrix.part == 8 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py once-back --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a reminder for once the music stops is said as it is over, once, and not in a quiet bar"
@@ -895,7 +896,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py once-music --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a reminder that comes due with nobody there is told once they are back, and is on the list until then"
-        if: matrix.part == 6 && (success() || failure())
+        if: matrix.part == 8 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py once-away --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "what they asked to be told once a book is there is said with nobody speaking: it looks while they wait for a thing"
@@ -905,6 +906,14 @@ jobs:
       - name: "a candle under the curtain beside somebody who has not seen it is called out, once and soon"
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-told --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a danger is called out, and the happy wiggle the same thought wished before it is not seen"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-glad --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a danger is called out, and the happy wiggle the same thought wished behind it is not seen"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-glad-behind --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a danger is called out though somebody has just asked the lamp something, and that is answered too"
         if: matrix.part == 6 && (success() || failure())
@@ -1023,7 +1032,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-waits-stopped --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a long result with company there: told once and to its end"
-        if: matrix.part == 7 && (success() || failure())
+        if: matrix.part == 8 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-long-company --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "its head goes to a thing that the thinking names"
