@@ -21,6 +21,7 @@ use pai_msgs::{
     RequestedAudioContext, RequestedAudioOperation, RobotOutcome, RoomPresence, SeenBy, SkillEvent,
     SkillStage, SkillsRunRequest, Speech, Undone, Voice, VoiceState, Went,
 };
+use pai_skills::facts;
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
 use pai_skills::requested_audio::{self, Authority};
@@ -1050,7 +1051,9 @@ const CONSENT_SUBSCRIBER: &str = "skills_consent";
 /// The light shown now, if the ring's owner has said within 3 s (as the
 /// actions part counts it).
 fn light_now(bus: &Bus) -> Option<Light> {
-    said_lately(bus, Light::TOPICS[1])
+    let light = said_lately(bus, Light::TOPICS[1]);
+    let world = facts::world(bus);
+    facts::beside(facts::LIGHT, light, world.as_ref(), facts::light)
 }
 
 /// The newest value of `topic`, if it was said within 3 s: on the host's
@@ -1734,6 +1737,7 @@ fn serve(
         "pai-skills: skills from {}, a skill's moment picked by the stream, run on skills/run, a skill's light asked of pai-act",
         dir.display(),
     );
+    let mut facts_told_us = pai_ipc::monotonic_us();
     loop {
         // Pending Policy answers and queued runs must see loss of clock
         // trust before they can start scheduled output.
@@ -2065,6 +2069,7 @@ fn serve(
         if let Some(changed) = &mut changed {
             changed.say(Instant::now());
         }
+        facts::each_hour(&mut facts_told_us);
         let now_us = clock::now_us();
         // Anchor the wall sample before reading it or checking trust. Slow
         // clock/zone work must not move a routine's window deadline later.
@@ -4896,7 +4901,10 @@ fn tool_call(
         let stands =
             said_within::<pai_msgs::BodyLimits>(&runner.bus, pai_msgs::BodyLimits::TOPIC, 30_000)
                 .map(|limits| limits.stands);
-        if let Some(why) = pai_skills::body_down(health.as_ref(), stands) {
+        let world = facts::world(&runner.bus);
+        let down = pai_skills::body_down(health.as_ref(), None);
+        let down = facts::beside(facts::BODY, down, world.as_ref(), facts::body_down);
+        if let Some(why) = down.or_else(|| pai_skills::body_down(None, stands)) {
             eprintln!("pai-skills: {name} with {args} not run: the body can't move: {why}");
             return refuse(&format!("{} {why}", pai_skills::CANNOT_MOVE));
         }
@@ -7286,8 +7294,17 @@ fn body_stopped(bus: &Bus) -> Option<Stopped> {
 
 /// Whether the voice is listening to someone now: a person speaks.
 fn voice_listening(bus: &Bus) -> bool {
-    said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds())
-        == Some(Voice::Listening)
+    voice_now(bus) == Some(Voice::Listening)
+}
+
+/// What the voice is at, said within 3 s: speaking also while it holds the rest of its line.
+fn voice_now(bus: &Bus) -> Option<Voice> {
+    let said = said_lately::<VoiceState>(bus, VoiceState::TOPIC);
+    let said = said.map(|now| now.with_what_it_holds());
+    let world = facts::world(bus);
+    facts::beside(facts::VOICE, said, world.as_ref(), |world| {
+        facts::voice(world).map(|step| step.it.with_what_it_holds())
+    })
 }
 
 /// Waits for the end of the move `sent`, for the run's next. Why the next is not asked: that one
@@ -7326,8 +7343,7 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
     // Only its words are read here ([`SearchStop::words`]).
     let mut heard = SearchStop::new(bus, Stops::for_run("", said_us));
-    let state =
-        || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds());
+    let state = || voice_now(bus);
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
     loop {
@@ -9236,7 +9252,15 @@ impl pai_skills::service_read::Room for LampRoom {
         // The eyes' list said whole within 3 s: the faces in view.
         let faces = said_lately::<pai_msgs::Faces>(&self.bus, pai_msgs::Faces::TOPIC)
             .filter(|faces| faces.check().is_ok())
-            .map(|faces| faces.faces.len());
+            .map(|faces| faces.faces);
+        let world = facts::world(&self.bus);
+        facts::beside(
+            facts::FACES,
+            faces.as_deref().map(facts::who_is_there),
+            world.as_ref(),
+            |world| facts::faces(world, clock::now_us(), 3_001_000),
+        );
+        let faces = faces.map(|faces| faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
         // The owner's name, asked of memory the first time, only with the
@@ -9281,10 +9305,12 @@ impl pai_skills::service_read::Room for LampRoom {
             || pai_local_time::quiet_window().is_some() || self.quiet.is_some(),
             |local| {
                 let minute = local.minute_of_day(clock::wall_ms());
-                pai_local_time::quiet_hours(minute)
-                    || self.quiet.is_some_and(|(from, to)| {
-                        pai_local_time::QuietWindow { from, to }.contains(minute)
-                    })
+                let quiet = pai_local_time::quiet_hours(minute);
+                facts::beside(facts::QUIET, quiet, world.as_ref(), |world| {
+                    world.state.quiet_hours
+                }) || self.quiet.is_some_and(|(from, to)| {
+                    pai_local_time::QuietWindow { from, to }.contains(minute)
+                })
             },
         );
         let quiet = pai_skills::lines::quiet_holds(quiet, self.quiet_lifted, now_ms);
