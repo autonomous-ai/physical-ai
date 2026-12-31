@@ -1165,7 +1165,7 @@ def first_minute_test():
         said = 'You keep this until there is room for it, and your voice says it then by itself: "x".' if told else "Nothing new."
         r.files = {"thought.jsonl": stream_asked([ask(24.0, said)])}
         return r.run("thought-no-room", "--thought-asked", "{dir}/thought.jsonl")
-    def wish_scene(name="thought-wish-stands", anew=False, behind=False, asked=True, heard=(645.0,), waits=True, back=640.0, tells=True, end=True):
+    def wish_scene(name="thought-wish-stands", anew=False, behind=False, asked=True, heard=(645.0,), waits=True, there=True, tells=True, end=True):
         r = Recording()
         for at in (16.0, 200.0, 608.0):
             r.add(at, "voice/heard", {"text": "so did you see the new budget", "finished": True})
@@ -1178,8 +1178,7 @@ def first_minute_test():
         if anew:
             run(90.0, "run-9-fits-0")
         r.add(203.0, "voice/line", {"text": "It's three past ten.", "by": "lamp"})
-        if back:
-            r.add(back, "world/events", {"kind": "arrived", "at_us": int(back * S)})
+        r.add(618.0, "world/state", {"here": {"someone": there}})
         run(644.0, "run-3-fits-0-again-1")
         for at in heard:
             r.add(at, "voice/line", {"text": "It's got rather dusty in here.", "by": "lamp"})
@@ -1189,13 +1188,14 @@ def first_minute_test():
         asks = [ask(33.0, "- stuffy-air: says how the air is" if asked else "nothing")] + ([ask(300.0, "- stuffy-air: says how the air is")] if behind else [])
         r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run(name, "--thought-asked", "{dir}/thought.jsonl")
-    expect("thought-wish-stands: kept for ten minutes and said once somebody is back, passes", wish_scene(), 0, "PASS to-somebody")
+    expect("thought-wish-stands: kept for ten minutes and said once as they are through, passes", wish_scene(), 0, "PASS to-somebody")
     expect("thought-wish-stands: picked anew fails", wish_scene(anew=True), 1, "FAIL picked-once")
     expect("thought-wish-stands: asked about again fails", wish_scene(behind=True), 1, "FAIL asked-for-once")
     expect("thought-wish-stands: never asked about shows nothing, fails", wish_scene(asked=False), 1, "FAIL asked-for-once")
     expect("thought-wish-stands: said twice fails", wish_scene(heard=(645.0, 700.0)), 1, "FAIL said-once")
     expect("thought-wish-stands: never said fails", wish_scene(heard=()), 1, "FAIL said-once")
-    expect("thought-wish-stands: said into the empty room fails", wish_scene(heard=(620.0,)), 1, "FAIL to-somebody")
+    expect("thought-wish-stands: said into the empty room fails", wish_scene(there=False), 1, "FAIL to-somebody")
+    expect("thought-wish-stands: said into their talk fails", wish_scene(heard=(607.0,)), 1, "FAIL not-into-their-talk")
     expect("thought-wish-stands: not in the world fails", wish_scene(waits=False), 1, "FAIL stands-in-the-world")
     expect("thought-wish-stands: still waiting at the end fails", wish_scene(end=False), 1, "FAIL told-until-it-clears")
     expect("thought-wish-told: named by the talk and said once, passes", wish_scene("thought-wish-told"), 0, "PASS the-talk-names-it")

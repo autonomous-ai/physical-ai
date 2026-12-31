@@ -4847,7 +4847,7 @@ def wish_that_stands(messages, report, args):
 
 
 def scene_thought_wish_stands(messages, report, args, requests):
-    """A wish that found no room for ten minutes, over a question to the lamp and somebody's going, is said once as they are through and somebody is there."""
+    """A wish that found no room for ten minutes, over a question to the lamp and somebody's going, is said once as they are through, and only while the world has somebody there."""
     found = wish_that_stands(messages, report, args)
     if not found:
         return
@@ -4855,9 +4855,10 @@ def scene_thought_wish_stands(messages, report, args, requests):
     answers = [m for m in on(messages, "voice/line") if "three past ten" in (m.payload.get("text") or "").lower()]
     report.check(len(answers) == 1, "answers-them", f"the time was told {len(answers)} time(s)")
     if report.check(len(dust) == 1, "said-once", f"it was heard {len(dust)} time(s)"):
-        back = [m for m in events(messages, "arrived") if m.at_us > theirs[-1].at_us]
-        if need(report, back, "somebody-is-back", "`world/events` arrived behind their talk"):
-            report.check(dust[0].at_us > back[0].at_us, "to-somebody", f"{(dust[0].at_us - back[0].at_us) / 1e6:.1f} s after somebody came back")
+        report.check(dust[0].at_us > theirs[-1].at_us, "not-into-their-talk", f"{(dust[0].at_us - theirs[-1].at_us) / 1e6:.1f} s after their last line")
+        world = [m for m in on(messages, "world/state") if m.at_us <= dust[0].at_us][-1:]
+        there = bool(world) and (world[0].payload.get("here") or {}).get("someone") is True
+        report.check(there, "to-somebody", "somebody was there as it was said" if there else "said into a room in which the world has nobody")
 
 
 def scene_thought_wish_told(messages, report, args, requests):
