@@ -2270,7 +2270,7 @@ type Asked = Option<(String, std::collections::BTreeSet<String>)>;
 /// Behind the moment of a step that somebody waits for: its opening stays the one the service knows, and what it does stands first. Its
 /// actions were there 0.5 s after the ask where the whole record took 1.2, and on a busy morning 2; two readers liked them as well as
 /// those it writes last (29 Dec, #13080; `os/tools/brain-counts/qwen/acts_first.py`, `thought_after.py`).
-const ACTS_FIRST: &str = "They are waiting for you. This once write your actions first, as they stand in the record, and the twelve \
+const ACTS_FIRST: &str = "They are waiting for you. This once write your actions first, as they stand in the record, and the \
 lines behind them.\n";
 
 /// Behind the moment of a thought that begins because something has just happened: what it does about it stands first too, and what it waits for right behind, as that was the line
@@ -2289,7 +2289,7 @@ const HAPPENED: [&str; 10] = [
     "a timer",
 ];
 const HAPPENED_FIRST: &str = "Something has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", \
-and the other eleven lines behind them.\n";
+and the other lines behind them.\n";
 
 /// The temperature a step is asked at that only thinks ([`Stream::thinking_with`]). At the 0.3 of a reply to a person the same scene gave nearly the
 /// same thought: 62 new ones in 100 steps, and 98 at this, every record whole and as much of what is there (our Qwen, 29 Dec,

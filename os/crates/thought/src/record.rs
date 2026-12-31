@@ -768,7 +768,11 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         let Some(answer) = answer(&mut record.answers, &label) else {
             continue;
         };
-        *answer = cut(rest);
+        // A line that says nothing is one that isn't there: kept as its word, it took the place of what the lamp last saw or noticed.
+        *answer = match empty(rest) {
+            true => String::new(),
+            false => cut(rest),
+        };
         any = true;
     }
     if !any {

@@ -100,6 +100,23 @@ fn openings_examples() -> Vec<&'static str> {
     examples
 }
 
+/// A line that says "nothing" and one that isn't there are the same record: the short form keeps nothing back.
+#[test]
+fn a_line_left_out_is_the_same_as_one_with_nothing_in_it() {
+    let short = "listening: not for me: a call\nawareness: they are busy\nattending: person, the one at the desk\nactions: none";
+    let long = "seeing: nothing\nlistening: not for me: a call\nthe people: Nothing.\nthe mood: nothing\nawareness: they are busy\n\
+                thought: none\nattending: person, the one at the desk\nhabits: nothing\naction selection: nothing\nlearning: nothing\n\
+                my notes: nothing\nwaits for: nothing\nactions: none";
+    let (short, long) = (record::parse(short).unwrap(), record::parse(long).unwrap());
+    assert_eq!(short.answers, long.answers);
+    assert_eq!(short.attending, long.attending);
+    assert_eq!(short.waits.unwrap_or_default(), long.waits.unwrap());
+    // A feeling that goes on asks for nothing, in both ways of saying it.
+    for mood in ["", "still"] {
+        assert_eq!(crate::feeling::felt(mood), None, "{mood}");
+    }
+}
+
 #[test]
 fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let opening = crate::stream::DEFAULT_OPENING;
@@ -14997,7 +15014,7 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             asked
                 .iter()
                 .find(about)
-                .is_some_and(|ask| { ask.words.ends_with("and the twelve lines behind them.\n") }),
+                .is_some_and(|ask| { ask.words.ends_with("and the lines behind them.\n") }),
             "{acts}"
         );
         let went: Vec<_> = (outs.iter())

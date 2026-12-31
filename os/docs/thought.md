@@ -734,7 +734,8 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with twelve short lines and the actions:
+The model answers each moment with short lines and the actions. There are twelve, and one with nothing to say is left out; `mood` and `attending` are always there, and
+`listening` when somebody said something:
 
 ```
 seeing: …
@@ -756,7 +757,7 @@ actions:
 
 `record::parse` reads it (`crates/thought/src/record.rs`) into the contract's own types
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
-a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
+a line, `action_selection` or `selection`, a missing answer, which is the same as one that says "nothing", and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
 not on the contract's list (body, light, skill, talk, task, note, intention, timer, search; a `talk` is what
 to say, and the talker words it). The model writes a tool by the name the one list has, `act`, `look` and `web_search`
