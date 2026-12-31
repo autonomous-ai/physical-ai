@@ -18,7 +18,7 @@ pub struct Fact<T> {
 pub const LIGHT: Fact<Light> = Fact {
     name: "the person's light",
     source: |bus| good(bus, Light::TOPICS[1]),
-    world: |world| now(world)?.light_kept.clone(),
+    world: |world| Some(now(world)?.light_kept.as_ref()?.it.clone()),
 };
 
 /// What a new lamp has met, also once that is all of it.
@@ -180,7 +180,10 @@ mod tests {
         let mut view = pai_world::World::new().view(5_000_000, false);
         let signals = view.signals.as_mut().unwrap();
         signals.mute = Some(of(MUTED));
-        signals.now.light_kept = Some(of(LIGHT_SAID));
+        signals.now.light_kept = Some(pai_msgs::SaidAt {
+            at_us: 5_000_000,
+            it: of(LIGHT_SAID),
+        });
         signals.now.meeting = Some(of(MET));
         signals.now.air = Some(pai_msgs::SaidAt {
             at_us: 5_000_000,
@@ -199,7 +202,7 @@ mod tests {
 
         // Another light, a first start left out once all of it is met, one number less, and a mute that is nobody's.
         let signals = view.signals.as_mut().unwrap();
-        signals.now.light_kept.as_mut().unwrap().colour = "red".into();
+        signals.now.light_kept.as_mut().unwrap().it.colour = "red".into();
         signals.now.meeting = None;
         signals.now.air.as_mut().unwrap().it.pm10 = None;
         signals.mute.as_mut().unwrap().muted_by = None;
