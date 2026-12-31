@@ -47,6 +47,79 @@ pub const WORLD_LAST_US: u64 = WorldState::LASTS.as_micros() as u64;
 pub struct Numbers {
     #[serde(default)]
     people: Vec<Numbered>,
+    #[serde(default)]
+    signals: Desk,
+}
+
+/// And of the desk since when somebody has sat there, and when somebody stood up and left: the world has both from the eyes' `room/activity` and `room/stood_up`.
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+struct Desk {
+    #[serde(default)]
+    desk: Option<Sits>,
+    #[serde(default)]
+    stood_up: Option<Stood>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+struct Sits {
+    #[serde(default)]
+    sitting_since_us: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+struct Stood {
+    at_us: u64,
+}
+
+impl Numbers {
+    /// Since when they have sat at the desk, a short look away forgiven; absent while nobody sits.
+    pub fn sitting_since_us(&self) -> Option<u64> {
+        self.signals.desk?.sitting_since_us
+    }
+
+    /// When somebody stood up and left, for as long as the world tells it.
+    pub fn stood_up_us(&self) -> Option<u64> {
+        Some(self.signals.stood_up?.at_us)
+    }
+}
+
+/// The desk by the world beside the desk by the eyes' own topics, for one build: the topics still count, and what the world says otherwise is told once each time it
+/// begins to, so that it is mended before they go (the PM on #13331, 31 December: "the new way runs beside the old one before the old one goes").
+#[derive(Debug, Default)]
+pub struct Beside {
+    apart: bool,
+    /// The standing up that the world hasn't told of, once that is told.
+    missed_us: Option<u64>,
+}
+
+impl Beside {
+    /// The eyes count a sitting in whole seconds and say it once a second, and the world is told of all of it a moment later.
+    const SAME_US: u64 = 2_000_000;
+
+    /// When this sitting began by each of the two; now, where nobody sits. What there is to tell, if anything.
+    pub fn sitting(&mut self, topic_us: u64, world_us: u64) -> Option<String> {
+        let apart_us = topic_us.abs_diff(world_us);
+        let begins = apart_us > Self::SAME_US && !self.apart;
+        self.apart = apart_us > Self::SAME_US;
+        begins.then(|| {
+            let apart_s = apart_us / 1_000_000;
+            format!("the sitting began {apart_s} s apart by room/activity and by the world")
+        })
+    }
+
+    /// When somebody last stood up, by each of the two: both have the eyes' own time for it.
+    pub fn stood_up(
+        &mut self,
+        topic_us: Option<u64>,
+        world_us: Option<u64>,
+        now_us: u64,
+    ) -> Option<String> {
+        let at_us = topic_us?;
+        let told = Self::SAME_US..pai_msgs::StoodUp::LASTS.as_micros() as u64;
+        let missed = world_us != topic_us && told.contains(&now_us.saturating_sub(at_us));
+        (missed && self.missed_us.replace(at_us) != Some(at_us))
+            .then(|| "somebody stood up by room/stood_up, and the world didn't say so".to_owned())
+    }
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -287,6 +360,57 @@ mod tests {
     use pai_msgs::{ClockStamp, Face, SeenBy};
 
     const S: u64 = 1_000_000;
+
+    /// The world's own words for the desk, as `pai-world` writes them, are what this program reads there.
+    #[test]
+    fn the_desk_stands_in_the_world_too() {
+        let desk = pai_msgs::AtDesk {
+            sitting_since_us: Some(7 * S),
+            ..serde_json::from_value(serde_json::json!({"state": "at_desk", "since_us": 7 * S}))
+                .unwrap()
+        };
+        let stood = pai_msgs::StoodUp {
+            sitting_s: 90,
+            side: None,
+        };
+        let stood = pai_msgs::SaidAt {
+            at_us: 9 * S,
+            it: stood,
+        };
+        let world = serde_json::json!({"signals": {"desk": desk, "stood_up": stood}});
+        let says: Numbers = serde_json::from_value(world).unwrap();
+        assert_eq!(
+            (says.sitting_since_us(), says.stood_up_us()),
+            (Some(7 * S), Some(9 * S))
+        );
+        let none: Numbers = serde_json::from_value(serde_json::json!({"signals": {}})).unwrap();
+        assert_eq!((none.sitting_since_us(), none.stood_up_us()), (None, None));
+    }
+
+    /// Where the two say the same nothing is told, and where they don't it is told once.
+    #[test]
+    fn what_the_two_say_otherwise_is_told_once() {
+        let mut beside = Beside::default();
+        assert_eq!(beside.sitting(10 * S, 11 * S), None);
+        assert!(
+            beside
+                .sitting(10 * S, 40 * S)
+                .unwrap()
+                .contains("30 s apart")
+        );
+        assert_eq!(beside.sitting(11 * S, 41 * S), None);
+        assert_eq!(beside.sitting(50 * S, 50 * S), None);
+        assert!(beside.sitting(50 * S, 90 * S).is_some());
+
+        let stood = Some(100 * S);
+        // Not yet, then never; told once.
+        assert_eq!(beside.stood_up(stood, None, 101 * S), None);
+        assert!(beside.stood_up(stood, None, 103 * S).is_some());
+        assert_eq!(beside.stood_up(stood, None, 104 * S), None);
+        assert_eq!(beside.stood_up(stood, stood, 103 * S), None);
+        // The world lets it go after a while, as it should.
+        assert_eq!(beside.stood_up(Some(200 * S), None, 210 * S), None);
+    }
 
     fn senses(open: bool) -> GateSenses {
         GateSenses {
