@@ -32,6 +32,24 @@ pub struct Remembered {
 }
 
 impl Remembered {
+    /// By the parts of the world; none while one that is needed isn't known. Of somebody of whom nothing is known there is no part.
+    pub(crate) fn by_world(parts: &crate::parts_had::Parts, person: Option<&str>) -> Option<Self> {
+        use pai_msgs::{WorldKnown, WorldToday};
+        let person = match person {
+            Some(id) => {
+                let known: Option<WorldKnown> = parts.told(&WorldKnown::part(id))?;
+                Some(known.unwrap_or_default().into())
+            }
+            None => None,
+        };
+        let (today, week) = parts.told::<WorldToday>(WorldToday::PART)??.pages();
+        Some(Self {
+            week: Some(week),
+            person,
+            today: Some(today),
+        })
+    }
+
     /// As the model is told it; empty for a lamp that remembers nothing yet.
     pub fn told(&self) -> String {
         let mut text = String::new();

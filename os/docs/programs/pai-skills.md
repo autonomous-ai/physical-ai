@@ -69,7 +69,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills`, `pai-world` |
 | `expression/rest_request` | – | `pai-expression`, `pai-world` |
 | `messages/out` | – | `pai-cloud`, `pai-world` |
-| `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought`, `pai-world` |
+| `skills/changed` | kept | `pai-schedule`, `pai-thought`, `pai-world` |
 | `skills/events` | – | `pai-mind`, `pai-stop`, `pai-world` |
 | `skills/holds` | – | `pai-skills`, `pai-world` |
 | `skills/tasks` | – | `pai-world` |
