@@ -59,8 +59,8 @@ pub const DESCRIPTION: &str = "Look up on the web what you cannot know yourself:
 /// How the model is to tell what was found. The web always gives its nearest pages, so a made-up
 /// name comes back `ok` with pages about other things: asked an "Entrovia Kalmquist price", the lamp
 /// told a trust's 0.185 as its price (lamp-361f, 31 Dec, #13308).
-pub const TELLING: &str = "Say what you found in a sentence or two. Never give another thing's number, \
-price or hours as the asked thing's own. If the pages are all about other things than what was \
+pub const TELLING: &str = "Say what you found in a sentence or two. Another thing's number, price or \
+hours is not the asked thing's. If the pages are all about other things than what was \
 looked up (not the same thing in other words or another spelling), what was looked up isn't in \
 them: when you tell them, say you found nothing for it; you may say briefly what the pages were \
 about instead, each by its own name. A price you find may be out of \

@@ -19111,7 +19111,7 @@ fn what_a_search_found_is_told_with_a_price_may_be_out_of_date() {
 #[test]
 fn what_a_search_found_about_something_else_is_not_told_as_theirs() {
     assert!(search::TELLING.contains("say you found nothing for it"));
-    assert!(search::TELLING.contains("Never give another thing's number, price or hours"));
+    assert!(search::TELLING.contains("price or hours is not the asked thing's"));
 }
 
 /// One talk, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): asked
