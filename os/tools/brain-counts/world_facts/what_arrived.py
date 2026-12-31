@@ -10,7 +10,7 @@ lamp, by its name or not, *and how many of them were a "stop" or a "wait": those
 whether the lamp was at anything then (`over`); how long the shortest of all these lines sounded; how many touches; and of an arrival with no face, whether the line it stood on was taken back once its better words were there, how many seconds on, *and whether the world knew as it told it that they were on their way* (`again: coming`). And in how many looks of the AFTER seconds behind it a face was there: somebody who comes stays longer than a few looks.
 Reads `world/events`, `humans/faces/tracked`, `humans/bodies/tracked`, `call/verdict`, `controls/touch`, `body/joint_states`. Numbers alone, no words, no clock times: prints are public. Whether anybody was there it can't say.
 """
-import argparse, datetime, functools, glob, gzip, heapq, base64, json, math, re, sys  # noqa: E401
+import argparse, datetime, functools, glob, gzip, lzma, heapq, base64, json, math, re, sys  # noqa: E401
 
 from looked_there import ICT, joints, turn
 
@@ -18,11 +18,13 @@ TOPICS = ("world/events", "humans/faces/tracked", "humans/bodies/tracked", "call
 BEFORE, AFTER, BACK = 3_000, 10_000, 10_000  # ms
 
 
-def lines(path):
-    with (gzip.open if path.endswith(".gz") else open)(path, "rt", errors="replace") as rows:
+def lines(path, topics=TOPICS):
+    """Read plain, .gz or .xz bus records. Callers can select just their topics."""
+    reader = lzma.open if path.endswith(".xz") else gzip.open if path.endswith(".gz") else open
+    with reader(path, "rt", errors="replace") as rows:
         try:
             for row in rows:
-                if not any(f'"{topic}"' in row[:600] or f'"{topic}"' in row[-300:] for topic in TOPICS):
+                if not any(f'"{topic}"' in row[:600] or f'"{topic}"' in row[-300:] for topic in topics):
                     continue
                 try:
                     one = json.loads(row)
@@ -34,10 +36,11 @@ def lines(path):
                     topic, at, body = one["t"], one["at"], one["b"]
                 else:
                     continue
-                if topic in TOPICS:
+                if topic in topics:
                     yield at, topic, body
         except EOFError:
-            pass
+            if reader is lzma.open:
+                raise
 
 
 def count(rows, start, end):
