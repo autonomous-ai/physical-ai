@@ -7164,6 +7164,10 @@ def scene_made_world_anew(messages, report, args, requests):
     begun = len(lives(messages, "world/state"))
     times = case.get("times", 1 if case["gone_s"] else 0)
     report.check(begun == times + 1, "begun-anew", f"the world had {begun} life/lives, {times + 1} wanted")
+    # What it had listed stands there at once: killed twice within seconds it began with nothing, and no other check saw it.
+    listed = [(m.boot, len(m.payload["happened"].get("entries") or [])) for m in worlds if m.payload.get("happened")]
+    empty = [had for (was, had), (boot, has) in zip(listed, listed[1:]) if was != boot and had and not has]
+    report.check(not empty, "list-taken-up", f"{len(empty)} of {begun - 1} new starts began with an empty list; it had {empty or 'none to lose'}")
     if "meanwhile" in case["how"]:
         # `pai-world` back half a second sooner one day, and the play would be green and show nothing (Sounds on #13331).
         its = [m.at_us for topic in ("memory/forgot_one", "memory/forgot") for m in on(messages, topic)] if case["forgotten"] else [m.at_us for m in on(messages, act_ends.ENDS) if m.payload.get("who") in ("light", "voice")] if "an act" in case["how"] else [said[case["lines"][1]["words"]].at_us]

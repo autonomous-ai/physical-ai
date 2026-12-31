@@ -3727,7 +3727,7 @@ def restarts_test():
                    "thought.jsonl": "\n".join([ask(20.0, line), ask(90.0, gap + ("a quiet desk" if forgets else line))]) + "\n",
                    "model.jsonl": ask(100.5, (line + " " if talk_knows else "") + "What did I tell you about Friday?") + "\n"}
         return r.run("made-world-gap", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.jsonl", "--asked", "{dir}/model.jsonl")
-    def world_anew(lost=False, twice=False, left=False, forgotten=False, lives=2, how="behind a forget", forgot_at=43.5, stays=False, act_at=None, act_known=True):
+    def world_anew(lost=False, twice=False, left=False, forgotten=False, lives=2, how="behind a forget", forgot_at=43.5, stays=False, act_at=None, act_known=True, emptied=False):
         r, lines = Recording(), ((26, "did you lock the bicycle"), (42, "have you fed the cat"), (60, "can you pass me the stapler"))
         for at in range(1, 100):
             if not 42 < at < 45 or lives == 1:
@@ -3736,6 +3736,8 @@ def restarts_test():
                     went = {"who": "light", "what": "light.blue", "outcome": "did"}
                     told_us = [{"n": 0, "kind": "outcome", "at_us": int(act_at * S), "ref": "light-1", "went": went}, *told_us]
                 steps = {"steps": {"lines": [{"line": "l", "words": "did you lock the bicycle"}]}} if 26 <= at <= 30 or stays and at > 60 else {}
+                if emptied and at < 44:
+                    told_us = [{"n": 1, "kind": "arrived", "at_us": int(3.0 * S)}]
                 r.add(float(at), "world/state", {"signals": steps, "happened": {"n": len(told_us), "entries": told_us}}, source="lamp_world")
                 r.rows[-1]["header"]["boot"] = "first" if at < 44 or lives == 1 else "second"
         for at, words in (*lines, (84, "Hey Lamp, what did I tell you about Friday?")):
@@ -3764,6 +3766,7 @@ def restarts_test():
     expect("made-world-anew: its silence taken for an empty room fails", world_anew(left=True), 1, "FAIL still-there")
     expect("made-world-anew: what was forgotten comes back fails", world_anew(forgotten=True), 1, "FAIL stays-forgotten")
     expect("made-world-anew: an act that ends in its gap passes", world_anew(how="an act meanwhile", act_at=43.5), 0, "PASS meanwhile")
+    expect("made-world-anew: a new world that begins with an empty list fails", world_anew(emptied=True), 1, "FAIL list-taken-up")
     expect("made-world-anew: an act in its gap that the world lacks fails", world_anew(how="an act meanwhile", act_at=43.5, act_known=False), 1, "FAIL happened-once")
     expect("made-world-anew: an act that ended before it shows nothing, fails", world_anew(how="an act meanwhile", act_at=40.5), 1, "FAIL meanwhile")
     expect("made-world-anew: a forget in its gap passes", world_anew(how="a forget meanwhile"), 0, "PASS meanwhile")
