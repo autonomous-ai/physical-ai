@@ -9331,7 +9331,7 @@ async fn a_gesture_that_holds_still_in_its_middle_is_one_move() {
     }
 }
 
-/// What the world says of its arm, look by look: a move begins when the world says, one that came and went between two looks is one too, and what it had moved before
+/// What the world says of its arm, look by look: a move begins when the world says, standing since another time is none, and what it had moved before
 /// a world begun anew, or as nobody knew, is no move that begins.
 #[test]
 fn a_move_of_its_arm_is_told_once_by_the_worlds_word() {
@@ -9345,7 +9345,7 @@ fn a_move_of_its_arm_is_told_once_by_the_worlds_word() {
         ("a", 300, arm(true, 150), vec![(300, GoesOn)]),
         ("a", 400, arm(false, 350), vec![(350, GoesOn)]),
         ("a", 500, arm(false, 350), vec![(500, Stands)]),
-        ("a", 600, arm(false, 580), vec![(580, Begins)]),
+        ("a", 600, arm(false, 580), vec![(600, Stands)]),
         ("a", 700, None, vec![]),
         ("a", 800, arm(false, 790), vec![(800, Stands)]),
         ("b", 900, arm(false, 890), vec![(900, Stands)]),
