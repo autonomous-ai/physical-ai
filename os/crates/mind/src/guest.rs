@@ -137,6 +137,8 @@ pub(crate) struct Guest {
     pub(crate) quiet: Option<&'static str>,
     /// They can't wait, by the model's clear word.
     pub(crate) cant_wait: bool,
+    /// Others talk on, and they may be said beside that all the same: they greet whoever has just come.
+    pub(crate) greets: bool,
     /// They can wait, by its clear word. Without one nobody knows, and a warning stays one.
     can_wait: bool,
     /// Nobody talks to anybody else, so it was never asked whether they can wait.
@@ -372,6 +374,7 @@ impl Mind {
         Guest {
             quiet: why,
             cant_wait: cant_wait.as_deref() == Some("yes"),
+            greets,
             can_wait,
             said,
             of_wish: asked_of_wish,

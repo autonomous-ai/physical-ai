@@ -3639,6 +3639,7 @@ async fn a_call_whose_words_are_lost_silences_nobody() {
         rings: true,
         ring: None,
         warns: false,
+        beside_talk: false,
         between: false,
         speech: true,
     };

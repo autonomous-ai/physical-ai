@@ -1724,6 +1724,7 @@ impl Mind {
                 }
             }
         };
+        let greets = beside.greets;
         // A thought from before what they said last isn't said behind the answer to that: "are you okay?", chosen while their
         // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
         // and the finished words may name one that the wish left out. What can't wait isn't old yet: "Your train leaves in five
@@ -1748,8 +1749,12 @@ impl Mind {
         } else {
             unfit
         };
-        // So that the voice can tell it from a remark.
-        let to = if danger { SaidFor::Danger } else { to };
+        // So that the voice can tell it from a remark, and a hello that may go beside their talk from one that waits for its end.
+        let to = match to {
+            _ if danger => SaidFor::Danger,
+            SaidFor::Own if greets => SaidFor::Hello,
+            to => to,
+        };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         let seat_over = if let [ask] = ids.as_slice()
             && ask.starts_with(pai_msgs::ArmSeat::NOTICE)
@@ -1946,7 +1951,7 @@ impl Mind {
         }
         let (words, mut marked) = marks::split(&rest.join(" "), &library);
         // Somebody talked into the first half of a remark: its moment is over, and the second would come alone.
-        let first_over = to == SaidFor::Own
+        let first_over = matches!(to, SaidFor::Own | SaidFor::Hello)
             && (self.actors.outcome(&say_id(id, 1), Instant::now()))
                 .is_some_and(|end| end.outcome != pai_msgs::Went::Did);
         let left = !words.is_empty() && current() && !first_over;
@@ -2101,6 +2106,7 @@ impl Mind {
             SaidFor::Due { rings, ring, asks } => Some(SaidFor::Due { rings, ring, asks }),
             SaidFor::Ring(ring) => Some(SaidFor::Ring(ring)),
             SaidFor::Danger => Some(SaidFor::Danger),
+            SaidFor::Hello => Some(SaidFor::Hello),
             SaidFor::SoundOnly => Some(SaidFor::SoundOnly),
             SaidFor::Line(_) | SaidFor::Own => None,
         };
