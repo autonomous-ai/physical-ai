@@ -892,7 +892,7 @@ the day.
 - **Whether somebody is about to be hurt** is asked at each look, behind what it shows: `next`, what will most likely happen, and `hurt`, how that would hurt a person or an animal, "badly, a little or not at all". On 242 free
   pictures, 145 pairs and 29 desks looked at ten times each (31 December, `tools/brain-counts/thing-or-somebody/about_to_hurt.py`) it said "badly" of none of 677 where nothing was a danger, of each of 14 fires, and of 9 of 26 other dangers:
   it sees blood and fire, and misses most who lie on a floor, a small child on the stairs or at the pots, and a cat in a plastic bag. Asked for the worst that may happen it cried wolf at 10 to 21 of 202, and without the picture described first it found fewer.
-- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:`, `near:`, `next:` and `hurt:` lines alone. On `changed: no` nothing is
+- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:`, `next:`, `hurt:` and `near:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same; a `hurt:` that begins with "badly" counts there too.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
@@ -933,7 +933,7 @@ the day.
   overlooks in 3 of 18:** then it isn't told of either.
 - **What it can't tell:** whether a thing is gone or only behind a hand. Asked for it as `covered`, for whether it was sure and for whether it was news (30 December, 175 looks), it called 1 of 15 hidden things covered,
   wasn't sure of 6 of 12 people who came or left, and called what was gone no news in 20 of 27. So none of it is asked.
-- **Whether somebody is at its own desk goes back to the world** (contract 0.580, `near` in `mind/state`, `Describer::near`), as the eyes know nobody by an arm: once a sense bears it out or a second picture has shown it too, and as of each later picture that shows nothing else. What is different on a desk where somebody sits, if only by an arm, didn't move by itself, and is a reason as where a sense has them. Nothing is asked for it: it is one short line in the look there is.
+- **Whether somebody is at its own desk goes back to the world** (contract 0.580, `near` in `mind/state`, `Describer::near`), as the eyes know nobody by an arm: once a sense bears it out or a second picture has shown it too, and as of each later picture that shows nothing else. What is different on a desk where somebody sits, if only by an arm, didn't move by itself, and is a reason as where a sense has them. Nothing is asked for it: it is one short line in the look there is, and the last one: before `next:` and `hurt:` it cost ten of nineteen dangers, "badly, the person who fell" became "they are just lying down" (print 4665, 31 December).
 - **What the stream is told of it:** the words of `thing:`, `who:` and `doing:`, what is different there, once, among what happened since
   the last moment, at the time its picture was taken and with how long before it had last looked there, also where that
   look found nothing new. A step's own older picture is of the same place as its newest too, or there is none. It is the lamp's own look: a thing or somebody that is new or gone

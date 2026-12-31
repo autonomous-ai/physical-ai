@@ -2814,9 +2814,11 @@ mod tests {
         for page in [PROMPT, AGAIN] {
             let at = |label: &str| page.find(label).unwrap();
             assert!(at("\nseen: ") < at("\nnext: ") && at("\nnext: ") < at("\nhurt: "));
+            // Before them that line cost ten of nineteen dangers (print 4665 on #13331, 31 December).
+            assert!(at("\nhurt: ") < at("\nnear: "));
             assert!(page.contains("badly, a little or not at all"));
         }
-        assert!(AGAIN.contains("still say near, next and hurt"));
+        assert!(AGAIN.contains("still say next, hurt and near"));
         let said = read(
             "seen: A sofa on fire.\nnext: The flames spread to the cushions.\nhurt: Badly, whoever is nearby, by the smoke",
         );
