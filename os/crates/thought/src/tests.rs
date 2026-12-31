@@ -13229,6 +13229,52 @@ async fn what_the_talk_has_told_of_is_not_kept_as_its_own_sentence_finds_no_room
     }
 }
 
+/// The air is stale and dusty all hour, and that it is stale was told. Asked about for its dust, the skill has that kind alone: nobody asks which, and "stuffy" isn't picked once more (tests-9674 on #13392: 53 times in an hour).
+#[tokio::test]
+async fn a_kind_that_was_told_is_none_to_pick_while_the_other_is_so_too() {
+    let mut air = skill(
+        "stuffy-air",
+        "Says how the air is.",
+        &["stuffy", "dusty"],
+        false,
+    );
+    air.seen = vec![
+        ("stuffy".into(), "air.feel".into()),
+        ("dusty".into(), "air.dust".into()),
+    ];
+    let answers = [
+        "stuffy-air: they yawn",
+        "stuffy",
+        "stuffy-air: dust in the light",
+        "stuffy",
+        "stuffy-air: again",
+        "stuffy",
+    ];
+    let (model, mut stream) = Picks::stream(&answers, &[air]);
+    let mut both = stale(false, "stuffy");
+    both.world["air"]["dust"] = "dusty".into();
+    let mut told = Vec::new();
+    for n in 0..8 {
+        let at_us = (60 + 300 * n) * 1_000_000;
+        for fit in picked(&mut stream, at_us, &both, Fresh::default()).await {
+            told.extend(fit.step.clone());
+            let said = Fresh {
+                did: vec![crate::stream::Did {
+                    at_us: at_us + 2_000_000,
+                    ask: fit.act_request().unwrap().id,
+                    what: "say".into(),
+                    went: "did, your ask".into(),
+                }],
+                ..Fresh::default()
+            };
+            picked(&mut stream, at_us + 2_000_000, &both, said).await;
+        }
+    }
+    assert_eq!(told, ["stuffy", "dusty"]);
+    // Which of the two the first time, and then nobody is asked which, nor anything once both are told.
+    assert_eq!(model.asked().len(), 3);
+}
+
 /// Said once, it is said until it clears: while the air is stale still, whoever comes by, it isn't asked about. The dust that comes meanwhile is something else, and so is stale
 /// air that has cleared and comes again. A thinking that begins anew knows what was said, and by since when it is so whether that is the same.
 #[tokio::test]
