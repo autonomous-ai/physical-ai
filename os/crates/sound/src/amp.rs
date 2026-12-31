@@ -15,6 +15,9 @@ pub const ENVIRONMENT: &str = "PAI_AMP_MUTE_LINE";
 /// Silence for so long, in samples, and it is off: half a second, and most pauses between two sentences leave it on. With two seconds the hiss was
 /// heard behind each answer (the hardware lead beside a lamp, 31 December 2026, #13268).
 const QUIET: usize = RENDER_RATE as usize / 2;
+/// The first such stretch after a start. After a power-on the USB sound board drops out once, half a second behind the amplifier's first
+/// switch-on, and is back a second later (hw-first, 28 December): off by then, it would drop out under the first words.
+const FIRST_QUIET: usize = 2 * RENDER_RATE as usize;
 /// How long it takes to wake, in samples: 80 ms. The data sheet of the TPA3138D2 says 50 (SLOS993); on a lamp a soft tone stood at nine
 /// tenths 77 ms after the line, 14 times alike (31 December 2026, #13268).
 const WAKES: usize = RENDER_RATE as usize * 2 / 25;
@@ -31,6 +34,8 @@ pub struct Amp {
     wakes: usize,
     /// Samples of silence written since the last sound.
     quiet: usize,
+    /// How many of them switch it off.
+    quiet_for: usize,
 }
 
 impl Amp {
@@ -42,6 +47,7 @@ impl Amp {
             on: false,
             wakes: 0,
             quiet: 0,
+            quiet_for: FIRST_QUIET,
         };
         amp.on();
         amp
@@ -65,7 +71,8 @@ impl Amp {
             return;
         }
         self.quiet = self.quiet.saturating_add(block.len());
-        if self.quiet >= QUIET {
+        if self.quiet >= self.quiet_for {
+            self.quiet_for = QUIET;
             self.off();
         }
     }
@@ -194,7 +201,11 @@ mod tests {
     fn it_begins_on_and_is_off_after_a_quiet_half_second_until_a_sound_which_waits_for_it() {
         let (mut amp, told) = amp(true);
         assert_eq!(*told.lock().unwrap(), [true], "on from the start");
-        (0..500).for_each(|_| _ = block(&mut amp, false));
+        // For two seconds, until the USB sound board has dropped out and is back.
+        (0..FIRST_QUIET / BLOCK - 1).for_each(|_| _ = block(&mut amp, false));
+        assert_eq!(*told.lock().unwrap(), [true], "the first stretch is longer");
+        // Counted from when it is awake.
+        (0..=WAKES.div_ceil(BLOCK) + 1).for_each(|_| _ = block(&mut amp, false));
         assert_eq!(*told.lock().unwrap(), [true, false], "nobody spoke");
         // The first sound waits 80 ms, and nothing of it is written before.
         let waited = (0..100).take_while(|_| block(&mut amp, true)).count();
@@ -216,7 +227,7 @@ mod tests {
     fn one_that_cannot_be_switched_holds_up_no_word() {
         let (mut stuck, told) = amp(false);
         assert!(!block(&mut stuck, true));
-        (0..=QUIET / BLOCK).for_each(|_| assert!(!block(&mut stuck, false)));
+        (0..=FIRST_QUIET / BLOCK).for_each(|_| assert!(!block(&mut stuck, false)));
         assert!(!block(&mut stuck, true));
         assert_eq!(*told.lock().unwrap(), [true, false, true]);
         let mut none = Amp::new(None);
