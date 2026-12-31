@@ -39,5 +39,5 @@ z=zipfile.ZipFile(io.BufferedReader(Far(),1<<20))
 m=[i for i in z.infolist() if i.filename.split("/")[-1]=="pai-name"]
 if not m: raise SystemExit("not in it by itself: "+", ".join(f"{i.filename} {i.file_size}" for i in z.infolist()[:20]))
 d=z.read(m[0]); s=hashlib.sha256(d).hexdigest()
-assert s==WANT,"wrong sum "+s
+if s!=WANT: raise SystemExit("wrong sum "+s+": nothing laid")
 to=os.path.join(HERE,"pai-name"); open(to+".new","wb").write(d); os.chmod(to+".new",0o755); os.replace(to+".new",to); print("pai-name",len(d),"bytes, sum right, fetched",got)
