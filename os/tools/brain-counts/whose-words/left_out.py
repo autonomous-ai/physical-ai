@@ -16,6 +16,8 @@ def rows(path, span=None):
     with (gzip.open(path, "rt") if path.endswith("gz") else open(path)) as lines:
         for line in lines:
             row = json.loads(line)
+            if "header" not in row:
+                continue  # The topic's declaration, first in some records.
             at = row["header"]["at_unix_ms"] / 1000
             if span is None or span[0] <= at < span[1]:
                 yield json.loads(base64.b64decode(row["payload_b64"]))
