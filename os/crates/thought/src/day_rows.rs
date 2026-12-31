@@ -8,6 +8,7 @@
 use pai_ipc::day_record::{About, part, world};
 use pai_mind::model::Ask;
 use pai_msgs::memory_record::Part;
+use pai_world_text::text::Piece;
 use serde_json::{Value, json};
 
 /// What began a step, and the pictures it was shown, by when each was taken: never one itself.
@@ -22,6 +23,8 @@ pub(crate) struct Given<'a> {
     pub model: &'a str,
     /// The `world/state` its moment was worded from, whole; null when there was none.
     pub world: &'a Value,
+    /// Where each piece of the newest message came from; empty where the question doesn't say.
+    pub from: &'a [Piece],
 }
 
 /// The rows for what a step was given at `at_us`: the world behind it, then the text as sent. All
@@ -48,8 +51,43 @@ pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
         "round": 1,
         "model": given.model,
         "pictures": given.pictures,
+        "from": from(ask, given.from),
     });
     about.row("asked", at_us, facts, json!({"messages": messages}), parts);
+}
+
+/// Where each piece of the whole question came from and how many letters it has, in the order it was sent: what stands before the
+/// newest message is the program's own page, and what it kept of the day.
+fn from(ask: &Ask, newest: &[Piece]) -> Vec<Piece> {
+    let letters = |message: &Value| words(message).as_str().map_or(0, |all| all.chars().count());
+    let Some((last, before)) = ask.messages.split_last() else {
+        return Vec::new();
+    };
+    let mut from: Vec<Piece> = (before.iter())
+        .map(|message| Piece {
+            from: match message["role"] == "system" {
+                true => "pai-thought, its page",
+                false => "pai-thought, its own list",
+            },
+            letters: letters(message),
+        })
+        .collect();
+    match newest.is_empty() {
+        true => from.push(Piece {
+            from: "not said",
+            letters: letters(last),
+        }),
+        false => from.extend(newest),
+    }
+    from
+}
+
+/// A message's words: with pictures its content is a list, the words first, then each picture.
+fn words(message: &Value) -> &Value {
+    match &message["content"] {
+        Value::Array(content) => &content[0]["text"],
+        words => words,
+    }
 }
 
 /// The row for a second question under the same id, asked after the first one's answer.
@@ -71,12 +109,7 @@ fn messages(ask: &Ask) -> (Vec<Value>, Vec<Part>) {
             (json!({"role": message["role"], "content": named}), part)
         })
         .unzip();
-    // With pictures its content is a list: the words first, then each picture.
-    let words = match &newest["content"] {
-        Value::Array(content) => &content[0]["text"],
-        words => words,
-    };
-    messages.push(json!({"role": newest["role"], "content": words}));
+    messages.push(json!({"role": newest["role"], "content": words(newest)}));
     (messages, parts)
 }
 
@@ -136,5 +169,30 @@ mod tests {
             json!({"role": "user", "content": "A new moment"})
         );
         assert!(!json!(messages).to_string().contains("base64"));
+        let newest = [
+            Piece {
+                from: "pai-thought",
+                letters: 6,
+            },
+            Piece {
+                from: pai_world_text::text::WORLD,
+                letters: 6,
+            },
+        ];
+        assert_eq!(
+            json!(from(&ask, &newest)),
+            json!([
+                {"from": "pai-thought, its page", "letters": 14},
+                {"from": "pai-thought, its own list", "letters": 16},
+                {"from": "pai-thought, its own list", "letters": 14},
+                {"from": "pai-thought", "letters": 6},
+                {"from": "world/state", "letters": 6}
+            ])
+        );
+        // Of a question that doesn't say it, that's said.
+        assert_eq!(
+            json!(from(&ask, &[]).last()),
+            json!({"from": "not said", "letters": 12})
+        );
     }
 }
