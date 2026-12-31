@@ -35,6 +35,7 @@ The broker connection stays off until enabled. Each requested device action goes
 | `setup/meeting` | – | `pai-setup` |
 | `speaker/played` | – | `pai-sound` |
 | `update/status` | – | `lamp-update` |
+| `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
