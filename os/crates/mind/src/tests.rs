@@ -29934,6 +29934,73 @@ async fn what_its_eyes_saw_is_a_warning_unless_it_is_clearly_none() {
     }
 }
 
+/// Others talk, and it is known already that the words tell of what its eyes saw: whether their talk goes on is asked beside it, and a
+/// warning doesn't wait for that answer (Builder 4 on #13331, 31 Dec).
+#[tokio::test]
+async fn a_known_danger_does_not_wait_to_hear_whether_others_still_talk() {
+    /// Writes the warning, knows it for one, and has no word on their talk.
+    struct SilentOnTheirTalk(std::sync::atomic::AtomicBool);
+    impl model::Model for SilentOnTheirTalk {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let answer = if ask.what == "a moment's words" {
+                Some("The curtain!")
+            } else if told == include_str!("that_danger.md").trim_end()
+                || told == include_str!("may_be_hurt.md").trim_end()
+            {
+                Some("yes")
+            } else {
+                if ask.what == "whether a guest may" {
+                    self.0.store(true, Ordering::SeqCst);
+                }
+                None
+            };
+            let (tx, rx) = mpsc::channel(2);
+            tokio::spawn(async move {
+                let Some(answer) = answer else {
+                    return tokio::time::sleep(Duration::from_secs(60)).await;
+                };
+                let _ = tx.send(model::Piece::Text(answer.into())).await;
+                let _ = tx.send(model::Piece::Done).await;
+            });
+            rx
+        }
+    }
+    let model = Arc::new(SilentOnTheirTalk(false.into()));
+    let room = Arc::new(Room::default());
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        room.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let at = crate::clock::now_us();
+    *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [
+        {"kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+        "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}}]}}));
+    let talk = json!({"id": "s-7-1", "what": A_WISH, "args": {(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."}});
+    let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+    let begun = std::time::Instant::now();
+    let decision = mind
+        .talk_by(talk, begun + Duration::from_secs(6), |_| {})
+        .await;
+    assert_eq!(decision.quiet, None);
+    assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+    assert!(
+        model.0.load(Ordering::SeqCst),
+        "it was asked about their talk"
+    );
+    assert!(
+        begun.elapsed() < Duration::from_secs(3),
+        "said after {:?}",
+        begun.elapsed()
+    );
+}
+
 /// They have said something to the lamp since the thought began that saw the danger. A warning is as true behind that. What clearly tells of something else is over, and
 /// not one that gave way to their words: that the thinking would wish for again each time.
 #[tokio::test]
