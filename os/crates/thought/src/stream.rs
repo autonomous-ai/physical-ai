@@ -1683,6 +1683,10 @@ impl Who {
     }
 }
 
+/// Of how many the world can say that somebody is plainly another, and themselves: it keeps sixteen (`pai_world`, `TRACKS_KEPT`; contract 0.504). With one fewer the first to be dropped was just the
+/// one in doubt, whom no word names, and a colleague who was back was somebody new (Reviewer 5 on #13270, 31 December).
+const FACES_KNOWN: usize = 16;
+
 /// Whose faces were seen since nobody was here, each with every number they had and memory's id: who is known to have been here, whoever may be somebody new, who was in view last, and of
 /// which numbers the eyes have ever said that it is plainly another than one more.
 #[derive(Default)]
@@ -1710,11 +1714,12 @@ impl Faces {
         let others = |entry: &Value| entry["unlike"].as_array().cloned().unwrap_or_default();
         for entry in entries().filter(|entry| !others(entry).is_empty()) {
             for n in others(entry).iter().chain([&entry["face"]["n"]]) {
-                if !self.read.contains(n) {
-                    self.read.push(n.clone());
-                }
+                // The newest last: whom the world no longer knows of nobody can be told from.
+                self.read.retain(|known| known != n);
+                self.read.push(n.clone());
             }
         }
+        keep_newest(&mut self.read, FACES_KNOWN);
         let unlike = |one: &Value, other: &Value| {
             let says = |a: &Value, b: &Value| {
                 entries().any(|entry| entry["face"]["n"] == *a && others(entry).contains(b))
@@ -1758,7 +1763,6 @@ impl Faces {
         }
         keep_newest(&mut self.were, MOST_KEPT);
         keep_newest(&mut self.new, MOST_KEPT);
-        keep_newest(&mut self.read, 4 * MOST_KEPT);
         self.last = now;
         another
     }
