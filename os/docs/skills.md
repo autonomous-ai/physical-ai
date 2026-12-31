@@ -80,8 +80,9 @@ owner's quiet hours. For one build the source still decides beside it. The journ
 asked, each time they come apart and are the same again (`world/state beside the source: the desk, in a rest: not the same, by a world/state
 4 ms old`), and once an hour how often each was asked and was apart, one that was never asked too. The world keeps the eyes' last look for
 5 s, a skill's faces count for 2 or 3, so their own time is held against that; eyes that say nothing are an unknown desk and no empty one.
-**One thing changes on purpose once the source is gone:** a face that shows nobody by the eyes' own bar (contract 0.247) is somebody in
-`humans/faces/tracked`, and nobody in the world. Not from there: a stop, a hand on the body, and what is muted or shut, which must hold also
+**This changes on purpose once the source is gone:** a face that shows nobody by the eyes' own bar (contract 0.247) is somebody in
+`humans/faces/tracked`, and nobody in the world; and the world keeps somebody it knew a look before, though their face gets unsure as they turn
+away. So the desk is apart for a look or two now and then (some 1 look in 340, 31 December, 13:30), and that is no fault. Not from there: a stop, a hand on the body, and what is muted or shut, which must hold also
 while `pai-world` hangs.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
