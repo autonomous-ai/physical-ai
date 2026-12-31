@@ -1392,8 +1392,7 @@ impl Ear {
         let piece = slept.up_to_the_name(surest_us).to_vec();
         let behind = (slept.sound.len() - piece.len()) as u64 * 1_000 / 16;
         (self.services.asleep).reads_its_name(hearing, piece.len(), slept.until_us - behind);
-        // Asleep `reader` is the room's own.
-        let (_, service) = self.reader();
+        let service = self.services.live.clone();
         self.reads_by_itself(format!("name-{hearing}"), service, piece, move |words| {
             use pai_msgs::address::{has_name, needs_judge};
             let calls =
