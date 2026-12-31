@@ -1,0 +1,12 @@
+cd7c06f6b6, who_lost_it.py, the night's journals of 42 programs
+
+20 gaps, 4 of 10 s and more
+
+| from | seconds | who failed, how often | who else wrote meanwhile, lines |
+|---|---:|---|---|
+| 30 Dec 19:10 | 41 | pai-hear 14 | nobody |
+| 30 Dec 22:50 | 55 | pai-hear 25 | nobody |
+| 30 Dec 23:33 | 52 | pai-hear 21 | nobody |
+| 31 Dec 00:26 | 42 | pai-hear 6 | nobody |
+
+**the speech service: two programs and more in 0 of 4**
