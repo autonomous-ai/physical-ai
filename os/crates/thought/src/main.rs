@@ -1973,12 +1973,17 @@ fn run(args: Args) -> Result<(), String> {
                 parts_at_us = now;
                 use pai_thought::parts_beside::{earlier_day, people as each_of};
                 parts.of(&in_view);
+                let all = pai_thought::parts_beside::all_known(&view.world);
+                parts.of(&all);
+                let all: Vec<_> = all.iter().filter_map(|id| parts.told(&pai_msgs::WorldKnown::part(id))).collect();
+                let today = parts.told(pai_msgs::WorldToday::PART);
+                let (wishes, wishes_by_world) = pai_thought::parts_beside::wishes([&newest_day.each, &newest_day.of_all.each], today.as_ref(), &all);
                 let known: Vec<_> = (in_view.iter())
                     .map(|id| (people.of(id), parts.told(&pai_msgs::WorldKnown::part(id))))
                     .collect();
-                let (page, by_world) = earlier_day(newest_day.yesterday.as_ref(), parts.told(pai_msgs::WorldToday::PART).as_ref());
+                let (page, by_world) = earlier_day(newest_day.yesterday.as_ref(), today.as_ref());
                 let skills = pai_thought::parts_beside::skills(&skills_told.rows, parts.told(pai_msgs::WorldCan::PART), &view.world);
-                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world)]).chain(skills) {
+                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world), ("wishes", wishes, wishes_by_world)]).chain(skills) {
                     if let Some(other) = parts_held.holds(now, fact, &topic, &by_world) {
                         eprintln!("pai-thought: parts: {other}");
                     }

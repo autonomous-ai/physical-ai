@@ -2,6 +2,7 @@
 //! (#13331, 31 December). Memory's own answers decide for this one train. What stands otherwise is written by its field, never with a name or a word.
 use pai_bus::Bus;
 use pai_ipc::world_parts::Reader;
+use pai_msgs::memory_page::One;
 use pai_msgs::{
     MemoryOfPerson, SkillListed, SkillNow, WorldCan, WorldKnown, WorldState, WorldToday,
 };
@@ -149,10 +150,65 @@ pub fn skills(
     ]
 }
 
+/// All that anybody asked of the lamp and that stands: by memory's two lists, and by `today` and everybody's `known`. Each with when it was asked and when it ends.
+pub fn wishes(lists: [&[One]; 2], today: Option<&Value>, known: &[Value]) -> (Value, Value) {
+    let own: BTreeSet<String> = (lists.into_iter().flatten())
+        .map(|one| {
+            json!([
+                one.text,
+                one.at_unix_ms,
+                one.until_unix_ms,
+                one.secret,
+                one.when
+            ])
+            .to_string()
+        })
+        .collect();
+    let world: BTreeSet<String> = (today.into_iter().chain(known))
+        .filter_map(|part| part["asked"].as_array())
+        .flatten()
+        .map(|one| {
+            let secret = one["secret"] == true;
+            json!([
+                one["text"],
+                one["at_unix_ms"],
+                one["until_unix_ms"],
+                secret,
+                one["when"]
+            ])
+            .to_string()
+        })
+        .collect();
+    let of = |all: BTreeSet<String>| {
+        if all.is_empty() {
+            Value::Null
+        } else {
+            json!(all)
+        }
+    };
+    (of(own), of(world))
+}
+
+/// Whom the world has a part of now, by memory's id.
+pub fn all_known(world: &Value) -> Vec<String> {
+    let names = world["parts"]["n"].as_object().into_iter().flatten();
+    names
+        .filter_map(|(name, _)| name.strip_prefix(pai_msgs::WorldPart::KNOWN))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Its last earlier day with a page: as memory's page of it has it, and as `today` has it.
 pub fn earlier_day(page: Option<&(String, String)>, today: Option<&Value>) -> (Value, Value) {
     let day = |day: &str, text: &str| json!([day, text.trim()]);
-    let last = (today.and_then(|today| today["days"].as_array()?.last().cloned()))
+    // With none in the week, the newest before it.
+    let newest = |today: &Value| {
+        let days = today["days"]
+            .as_array()
+            .and_then(|days| days.last().cloned());
+        days.or_else(|| Some(today["earlier"].clone()))
+    };
+    let last = (today.and_then(newest))
         .and_then(|last| Some(day(last["day"].as_str()?, last["text"].as_str()?)));
     let page = page.filter(|(_, text)| !text.trim().is_empty());
     (
@@ -184,6 +240,26 @@ mod tests {
                 .collect();
             assert_eq!(parted, differs);
         }
+    }
+
+    /// A wish is the same by both with its words, when it was asked and when it ends, in whatever order they stand.
+    #[test]
+    fn what_was_asked_of_it_is_held_with_when_it_was_asked() {
+        let one = |text: &str, at: u64| -> One {
+            serde_json::from_value(json!({"by": "Ana", "text": text, "at_unix_ms": at})).unwrap()
+        };
+        let (of_her, of_all) = (vec![one("speak softly", 5)], vec![one("no music", 7)]);
+        let known = |at: u64| json!({"asked": [{"id": 1, "text": "no music", "at_unix_ms": at}]});
+        let today = json!({"asked": [{"id": 2, "text": "speak softly", "at_unix_ms": 5}]});
+        for (at, same) in [(7, true), (8, false)] {
+            let (own, world) = wishes([&of_her, &of_all], Some(&today), &[known(at)]);
+            assert_eq!(own == world, same);
+        }
+        assert_eq!(wishes([&[], &[]], None, &[]), (Value::Null, Value::Null));
+        assert_eq!(
+            all_known(&json!({"parts": {"n": {"me": 1, "known/p-1": 2}}})),
+            ["p-1"]
+        );
     }
 
     /// In an empty room, and with somebody neither knows, nothing is held: the count stays at 0.
