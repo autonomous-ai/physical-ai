@@ -529,6 +529,29 @@ pub fn quoted(words: &str) -> String {
     words.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
+/// What is so of the air in every picture, whatever it reads. Said once for all, a picture needs only what was read ([`read_alone`]).
+pub const ABOUT_THE_AIR: &str = "In a picture's \"air\", dust is dusty above 35 \u{b5}g/m\u{b3}, and what temperature and humidity the room has you don't know: \
+\"inside_warm_lamp_base\" is measured in your own base, where your heat raises the temperature and lowers the relative humidity.";
+
+/// `picture` ([`picture`]) without what [`ABOUT_THE_AIR`] says of each of them.
+pub fn read_alone(picture: &str) -> String {
+    let Ok(Value::Object(mut picture)) = serde_json::from_str(picture) else {
+        return picture.to_owned();
+    };
+    for (part, fixed) in [
+        (
+            "air",
+            &["dusty_above_ug_m3", "room_temperature", "room_humidity"][..],
+        ),
+        ("inside_warm_lamp_base", &["heat_from_lamp"]),
+    ] {
+        if let Some(Value::Object(part)) = picture.get_mut(part) {
+            part.retain(|field, _| !fixed.contains(&field.as_str()));
+        }
+    }
+    Value::Object(picture).to_string()
+}
+
 /// The picture of now, compact, from `world/state`'s JSON: the fields that say who is here and
 /// what is going on, the rest left out.
 pub fn picture(world: &Value) -> String {

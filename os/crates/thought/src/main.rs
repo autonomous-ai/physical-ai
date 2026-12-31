@@ -188,6 +188,7 @@ fn standing(
         opening,
         pai_thought::day::HOW_TO_KEEP,
         &pai_thought::handover::how_to_hand_on(),
+        pai_world_text::facts::ABOUT_THE_AIR,
     ]
     .join("\n\n");
     let alike = with_acts(&opening, acts);
@@ -2762,7 +2763,9 @@ mod tests {
         };
         let kept = pai_thought::day::HOW_TO_KEEP;
         let task = pai_thought::handover::how_to_hand_on();
-        let alike = with_acts(&format!("{DEFAULT_OPENING}\n\n{kept}\n\n{task}"), &acts);
+        let air = pai_world_text::facts::ABOUT_THE_AIR;
+        let fixed = [DEFAULT_OPENING, kept, &task, air].join("\n\n");
+        let alike = with_acts(&fixed, &acts);
         assert!(alike.ends_with("nod: Nods.\nbow: Nods."), "{alike}");
         assert!(alike.contains(kept));
         assert_eq!(opening(None, None, None), alike);

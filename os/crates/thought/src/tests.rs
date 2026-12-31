@@ -13210,6 +13210,22 @@ fn air_in_the_picture_keeps_carbon_dioxide_and_base_readings_distinct() {
         told["inside_warm_lamp_base"],
         json!({"relative_humidity_percent":28.0,"heat_from_lamp":"raises_temperature_and_lowers_relative_humidity"})
     );
+    // A thought has what is so of every one of them in its opening, and here what was read. Nothing else is another.
+    let read = |told: &serde_json::Value| -> serde_json::Value {
+        serde_json::from_str(&pai_world_text::facts::read_alone(&told.to_string())).unwrap()
+    };
+    assert_eq!(
+        read(&told),
+        json!({"air": {"stuffiness_from_co2":"stuffy", "co2_ppm":1350}, "inside_warm_lamp_base": {"relative_humidity_percent":28.0}})
+    );
+    let without = json!({"room":"quiet", "air_unavailable":"sensor_not_fitted"});
+    assert_eq!(read(&without), without);
+    assert_eq!(pai_world_text::facts::read_alone("none"), "none");
+    let about = pai_world_text::facts::ABOUT_THE_AIR;
+    assert!(
+        about.contains(&format!("above {} ", pai_msgs::AirDust::DUSTY_ABOVE)),
+        "{about}"
+    );
 }
 
 #[test]

@@ -4702,6 +4702,8 @@ impl Stream {
             ""
         };
         let owes = view.all_it_owes();
+        // What is so of the air in each of them stands in the opening. The skill question has another one, and is told it all.
+        let picture = pai_world_text::facts::read_alone(&view.picture);
         write(
             OWN,
             &[
@@ -4723,7 +4725,10 @@ impl Stream {
                 Say::Is(Fact::WaitsFor),
                 Say::Own(&self.eyes_told(view, now_us)),
             ],
-            &view.as_world(now_us, &owes),
+            &World {
+                picture: &picture,
+                ..view.as_world(now_us, &owes)
+            },
         )
     }
 

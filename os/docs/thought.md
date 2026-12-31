@@ -161,7 +161,7 @@ step's request appends a new moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, focus, touch, air,
   a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke,
   `pai-world`'s one line of what is new, and the country of the time zone a person set, never the
-  zone's name);
+  zone's name); What is so of the air each time, that the lamp's own heat warms its base and that it doesn't know the room's temperature, stands in the opening once (`facts::ABOUT_THE_AIR`); the picture has what was read (`facts::read_alone`).
 - the `world/events` since the last whole step. Not all kinds start a step (below); the rest are
   told too and wait for it, so a
   step's own nod doesn't start the next one, and the `conversation` and its end that
@@ -819,7 +819,7 @@ of a page that didn't have their light yet (prints 3740 and 3760, #13165). Where
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`, and so is `act happy wiggle`, the label written twice. How a person wrote in the app that they would like the lamp to be (`setup/character`,
 [0.375](contract/0.375.md)) stands behind the skills, and a change of it is in the next step. Right behind the record stands the list `pai-act` says on `act/library`, each name with what
-it shows, and a newer one is taken with no restart. **So the opening has first what is the same on every lamp, letter for letter, some 24,300 letters, and then what is this home's own** (`standing` in `main.rs`): its skills, how
+it shows, and a newer one is taken with no restart. **So the opening has first what is the same on every lamp, letter for letter, some 24,600 letters, and then what is this home's own** (`standing` in `main.rs`): its skills, how
 somebody would like it to be, the newest earlier page. A server that answers a hundred lamps has the first part at hand whichever of them asks; until that day one wish of somebody's had it read 13,000 of these anew at each thought. The stream judges no name: `pai-act` refuses one it
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
 `fold`, `shift`, `glance` and `turn away`.

@@ -9,7 +9,8 @@ order is another. Does the thinking do the same with it? A new order cost the sk
 RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the thinking's own model, as they did that day, and nowhere else: this prints counts, never a word.**
 
 `was`: as the lamp sent it. `alike`: the same pieces, those of every lamp first. `once`: that, and what stood twice stands once: what they asked of it is told in the moment alone, where each line of it stands today as well, and the sentence
-on how to hand on a named task, which was at every moment's end, stands in the part that all lamps share. No picture is in the record; what it wrote then as `seeing:` stands in for it, for all alike. All are asked at 0.3, as when the lamp is asked what it wants to do: the record doesn't say which were asked warmer.
+on how to hand on a named task, which was at every moment's end, stands in the part that all lamps share.
+`air` (`--ways was,air`): `once`, and what is so of the air in every picture is said in the shared part; the picture has what was read. No picture is in the record; what it wrote then as `seeing:` stands in for it, for all alike. All are asked at 0.3, as when the lamp is asked what it wants to do: the record doesn't say which were asked warmer.
 
 **Sixty moments,** half of them such as brought a remark, a move, a light, a skill or a note, spread evenly, three times each way, asked in turns.
 **A wish kept:** sixteen of those that brought a remark once more, twice each way, with "Speak only when I ask you something." among what they asked.
@@ -21,13 +22,14 @@ on how to hand on a named task, which was at every moment's end, stands in the p
 4. As lively and no livelier: remarks, moves and notes each between 8 and 12.5 of ten of `was`, where that has 20 at least.
 5. The wish: with it at most one remark more than `was` has with it. *If `was` speaks in more than half of them itself, this says nothing.*
 More than 10 calls without an answer: no verdict."""
-import argparse, collections, concurrent.futures, contextlib, datetime, io, itertools, re, sys, time, urllib.error  # noqa: E401
+import argparse, collections, concurrent.futures, contextlib, datetime, io, itertools, json, re, sys, time, urllib.error  # noqa: E401
 
 import with_me
 
 KINDS = {"talk": "a remark", "when they turn to me": "a remark", "act": "a move", "look": "a move", "body": "a move", "light": "a light", "task": "a skill", "web search": "a skill", "skill": "a skill", "note": "a note"}
 WHAT = ("a remark", "a move", "a light", "a skill", "a note")
 WAYS, NEW, ROUNDS, MOMENTS, WISHED = ("was", "alike", "once"), ("alike", "once"), 3, 60, 16
+EVERY = ("was", "alike", "once", "air")
 RECORD_STARTS = "At every step, answer with exactly this record"
 ACTS, PAGE = "Your acts, by name, and what each shows:\n", "Your page of what was"
 SKILLS = ("The skills available for a named task.", "No skill is available for a named task.")
@@ -41,6 +43,20 @@ GO_BY_IT = "See whether what you are about to say or do, and what you noted, is 
 def told_const(file, name):
     text = (with_me.HERE.parents[2] / file).read_text(encoding="utf-8")
     return re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str = "(.*?)";', text, re.S)[1])
+
+
+def about_the_air():
+    text = told_const("crates/world-text/src/facts.rs", "ABOUT_THE_AIR")
+    return re.sub(r"\\u\{([0-9a-f]+)\}", lambda found: chr(int(found[1], 16)), text).replace('\\"', '"')
+
+
+def read_alone(picture):
+    """As `read_alone` in `facts.rs` has it."""
+    told = json.loads(picture)
+    for part, fixed in (("air", ("dusty_above_ug_m3", "room_temperature", "room_humidity")), ("inside_warm_lamp_base", ("heat_from_lamp",))):
+        for field in fixed if isinstance(told.get(part), dict) else ():
+            told[part].pop(field, None)
+    return json.dumps(told, separators=(",", ":"), ensure_ascii=False)
 
 
 def how_to_keep():
@@ -116,11 +132,13 @@ def asks(one, way, wish=False):
         messages[-1]["content"] = told or (moment[:task.start()] + f"\n{line} {GO_BY_IT}\n" + moment[task.start():] if task else f"{moment}\n{line} {GO_BY_IT}\n")
     if way != "was":
         alike, own = laid(messages[0]["content"])
-        if way == "once":
+        if way in ("once", "air"):
             task, own = TASK.search(messages[-1]["content"]), re.sub(re.escape("\n\n" + ASKED) + r"[^\n]*(?:\n- [^\n]*)*", "", own)
-            fixed = [how_to_keep()] + ([task[0].strip()] if task else [])
+            fixed = [how_to_keep()] + ([task[0].strip()] if task else []) + ([about_the_air()] if way == "air" else [])
             alike = alike.replace("\n\n" + ACTS, "".join("\n\n" + one for one in fixed) + "\n\n" + ACTS)
             messages[-1]["content"] = TASK.sub("", messages[-1]["content"])
+            if way == "air":
+                messages[-1]["content"] = re.sub(r"^The picture: (\{.*\})$", lambda found: "The picture: " + read_alone(found[1]), messages[-1]["content"], count=1, flags=re.M)
         messages[0]["content"] = alike + own
     messages[-1]["content"] += f"\nThe picture can't be sent with this one. What you see in it now, in your own words: \"{one['seeing']}\"."
     return messages
@@ -172,7 +190,7 @@ def run(found, ask):
 
 def tell(said, none):
     each = {new: held({(kind, at, "alike" if way == new else way, n): did for (kind, at, way, n), did in said.items() if way in ("was", new)}, none, new) for new in NEW}
-    return each["alike"] if each["alike"] == each["once"] else each
+    return next(iter(each.values())) if len(set(map(str, each.values()))) == 1 else each
 
 
 def held(said, none, new):
@@ -253,9 +271,13 @@ def test():
     assert task in was_[-1]["content"] and task not in once[-1]["content"] and once[0]["content"].count(task) == 1 and "Never sing" in once[-1]["content"], once
     assert ASKED not in once[0]["content"] and "Never sing" not in once[0]["content"] and once[0]["content"].count(how_to_keep()) == 1 and how_to_keep().endswith("what you can do.")
     assert once[0]["content"].endswith(parts["yesterday"] + parts["page"]) and once[0]["content"].index(task) < once[0]["content"].index(ACTS)
-    for way in WAYS:
+    pictured = {**one, "messages": [("system", every), ("user", 'A new moment.\nThe picture: {"room":"quiet","air":{"co2_ppm":700,"room_humidity":"unknown"},"inside_warm_lamp_base":{"heat_from_lamp":"x","temperature_celsius":37.0}}\nIt goes on.')]}
+    air = asks(pictured, "air")
+    assert '\nThe picture: {"room":"quiet","air":{"co2_ppm":700},"inside_warm_lamp_base":{"temperature_celsius":37.0}}\nIt goes on.' in air[-1]["content"], air[-1]
+    assert air[0]["content"].count(about_the_air()) == 1 and "above 35 \u00b5g/m\u00b3" in about_the_air() and '"air"' in about_the_air(), about_the_air()
+    for way in EVERY:
         told = asks(one, way, True)
-        assert told[-1]["content"].count("Speak only when I ask") == 1 and (WISH in told[0]["content"]) == (way != "once"), (way, told)
+        assert told[-1]["content"].count("Speak only when I ask") == 1 and (WISH in told[0]["content"]) == (way in ("was", "alike")), (way, told)
     assert laid(wished(bare))[0] == alike and WISH in laid(wished(bare))[1]
     whole = lambda *acts: "seeing: a desk\nactions:\n" + "\n".join(f"- {act}: x" for act in acts) if acts else "seeing: a desk\nactions: none"
     found = [{"at": n, "messages": [("system", every), ("user", f"A new moment {n}")], "model": "m", "did": does(whole("talk", "note")) if n % 2 else does(whole()), "seeing": "a desk"} for n in range(120)]
@@ -295,11 +317,17 @@ def main():
     given.add_argument("--day", default="2026-12-31")
     given.add_argument("--from", dest="begin", default="09:45")
     given.add_argument("--to", default="18:00")
+    given.add_argument("--ways", default="was,alike,once")
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
+    global WAYS, NEW
+    WAYS = tuple(given.ways.split(","))
+    NEW = WAYS[1:]
+    if WAYS[0] != "was" or not NEW or set(WAYS) - set(EVERY):
+        sys.exit(f"--ways: was, and of {', '.join(EVERY[1:])} those to hold against it")
     ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1000)
     found, strange = moments(given.record, ms(given.begin), ms(given.to))
     if not found:

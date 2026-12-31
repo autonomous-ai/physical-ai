@@ -15,7 +15,11 @@ fn moment(stream: &Stream, cause: Cause, view: &View, now_us: u64) -> String {
     for routine in &view.due {
         text.push_str(&format!("A routine due now, from their page: {routine}\n"));
     }
-    text.push_str(&format!("The picture: {}\n", view.picture));
+    // What is so of the air each time is in the opening; the skill question below is told it all.
+    text.push_str(&format!(
+        "The picture: {}\n",
+        pai_world_text::facts::read_alone(&view.picture)
+    ));
     for one in &view.who {
         text.push_str(one);
         text.push('\n');
