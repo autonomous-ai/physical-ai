@@ -65,6 +65,10 @@ pub const PLAN_DAYS: u64 = 14;
 /// too), so a slip within these kinds still replaces; a per-slot key in the
 /// model's answer if that is ever seen.
 const ONE_AT_A_TIME: &[&str] = &["place", "work"];
+/// The topic words an item shares with an old row of its own (not a kept
+/// thing) that tie it with no kind or cue: one word ("love", "favourite",
+/// "work") is shared by unrelated facts.
+const SHARED_WORDS: usize = 2;
 /// An end day is at most this many days after its newest source's day.
 pub const WITHIN_DAYS: u32 = 60;
 /// Live nightly items of one person: superseded, closed or expired ones
@@ -1067,16 +1071,19 @@ impl Apply<'_> {
     }
 
     /// Whether the item is about the old row `old`, so its `supersedes`
-    /// holds: they share a topic word ([`search::topic_words`]) between the
-    /// old text and the item's text or its records' words; or they are of
-    /// one kind and either it is one a person has one of at a time
-    /// ([`ONE_AT_A_TIME`]) or a record carries a correction cue
-    /// ([`search::corrects`], "moved to", "instead").
-    /// ponytail: a cue is everyday speech ("Actually, we adopted a cat") and
-    /// one shared everyday word ("work", "love") is enough, so such a slip
-    /// still replaces; and a true correction of another kind with neither is
-    /// an add beside the old row. The model's own evidence line checked
-    /// against the old row's quotes if either is seen.
+    /// holds: they share [`SHARED_WORDS`] topic words
+    /// ([`search::topic_words`]) between the old text and the item's text
+    /// or its records' words; or they are of one kind and either it is one
+    /// a person has one of at a time ([`ONE_AT_A_TIME`]) or a record
+    /// carries a correction cue ([`search::corrects`], "moved to",
+    /// "instead"). A kept thing (settle) has no kind: one shared word ties
+    /// it, as `similar`, the one way it is shown, found it by its words.
+    /// ponytail: a kind is a topic and a cue is everyday speech ("Actually,
+    /// we adopted a cat"), so a same-kind slip with a cue, or one sharing two
+    /// words, still replaces; and a true correction with one shared word or
+    /// none, of a kind not in [`ONE_AT_A_TIME`] and with no cue, is an add
+    /// beside the old row. The model's own evidence line checked against
+    /// the old row's quotes if either is seen.
     fn about_old(&self, tx: &Transaction<'_>, old: u64, item: &Item) -> Result<bool> {
         let (text, kind): (String, Option<String>) = tx.query_row(
             "SELECT e.text,json_extract(n.detail,'$.kind') FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=? AND e.id=?",
@@ -1089,13 +1096,16 @@ impl Apply<'_> {
             search::topic_words(&format!("{} {}", item.text, quotes.join(" ")))
                 .into_iter()
                 .collect();
+        let shared = words.iter().filter(|word| new.contains(*word)).count();
         let cue = quotes.iter().any(|quote| search::corrects(quote));
-        // A kept thing (settle) has no kind: only a shared word ties it, and
-        // `similar`, the one way it is shown, found it by its words.
-        let same_kind = kind.is_some_and(|kind| {
-            item.detail["kind"] == kind.as_str() && (ONE_AT_A_TIME.contains(&kind.as_str()) || cue)
-        });
-        Ok(words.iter().any(|word| new.contains(word)) || same_kind)
+        Ok(match kind {
+            None => shared > 0,
+            Some(kind) => {
+                shared >= SHARED_WORDS
+                    || (item.detail["kind"] == kind.as_str()
+                        && (ONE_AT_A_TIME.contains(&kind.as_str()) || cue))
+            }
+        })
     }
 
     /// Settle's one check on changing an old row (#9682): a health or
@@ -3342,7 +3352,7 @@ mod tests {
                 "My favourite soup is leek.",
                 "taste",
                 "Favourite soup is leek.",
-                "Mushroom is my favourite now.",
+                "Mushroom is my favourite soup now.",
                 "Mushroom is their favourite now.",
                 true,
                 None,
@@ -3408,8 +3418,37 @@ mod tests {
                 "I love jazz.",
                 "taste",
                 "Loves jazz.",
-                "Jazz bores me these days.",
+                "I don't love jazz these days.",
                 "Bored by it these days.",
+                true,
+                None,
+            ),
+            // One shared word ties neither another kind nor its own.
+            (
+                "I love jazz.",
+                "taste",
+                "Loves jazz.",
+                "I love the new cat.",
+                "Loves the new cat.",
+                false,
+                Some("person"),
+            ),
+            (
+                "My favourite colour is blue.",
+                "taste",
+                "Favourite colour is blue.",
+                "Mushroom is my favourite soup now.",
+                "Favourite soup is mushroom now.",
+                false,
+                None,
+            ),
+            // With a cue, one shared word in its own kind replaces.
+            (
+                "My favourite colour is blue.",
+                "taste",
+                "Favourite colour is blue.",
+                "Actually, my favourite is green.",
+                "Favourite is green.",
                 true,
                 None,
             ),

@@ -1608,8 +1608,10 @@ retired, and is updated only from the person's own records of that day
 (not the room's, not a guest's line filed in their record); otherwise the
 item is added and the kept thing stays. An item that falls back is checked
 as an add, so one saying again what is kept is dropped `restates`. An
-update of a kept thing needs a topic word shared with the item or its cited records
-(`memory-days.md`, nightly `supersedes`, with its known limits). A superseded row is hidden from recall, search and the
+update of a kept thing needs a topic word shared with the item or its
+cited records; a fact or profile line needs two, or its own kind with a
+cue or a one-at-a-time kind (`memory-days.md`, nightly `supersedes`, with
+its known limits). A superseded row is hidden from recall, search and the
 note as any replaced one is, and still listed by a `history` search. Only
 the person's own rows, never the room's, a rules scope's or a guest's; a
 health or money row changes only from words the person asked to keep. A

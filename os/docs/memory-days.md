@@ -2283,24 +2283,27 @@ least 2 local days. `ahead`: `plan` or `event`, a line, `until` or none.
 records. Code copies each cited record's words (`heard`, or a kept thing's
 text) into the item's `quotes`; the model writes none. A fact's or profile
 line's `supersedes` holds only when the item is about the old row: they
-share a topic word (`search::topic_words`, between the old text and the
-item's text or its cited records' words), or they are of one kind and
-either it is one a person has one of at a time (`nightly::ONE_AT_A_TIME`:
-the fact labels `place` and `work`, and the profile kind `work`) or a cited
-record carries a correction cue (`search::corrects`: "moved to",
-"instead", "chuyển sang", ...); a kept thing (settle) has no kind, so only
-a shared word ties it (`similar`, the one way it is shown, finds it by its
-words). So a move or a new job, in any words or language, and a taste
-change sharing a word or said with a cue still replace the old row. Otherwise the id is a slip:
-the item, checked as an add (`restates` included), is added and the old
-row stays ("just adopted a cat named Mít" replaced "nephew Teo is learning
-the violin", Jerry M10 31 Dec), and a profile line so added counts as an
-add. Known limits, both ways: a kind is a topic, not a slot, a cue is
-everyday speech, and one shared everyday word ("work", "live", "love") is
-enough, so a slip within `place` or `work`, a same-kind slip said with
-"actually", or one sharing such a word still replaces; and a true
-correction of another kind with no shared word and no cue ("Loves jazz."
-by "I'm into opera.") is added beside the old row, both current.
+share two topic words (`nightly::SHARED_WORDS`; `search::topic_words`,
+between the old text and the item's text or its cited records' words), or
+they are of one kind and either it is one a person has one of at a time
+(`nightly::ONE_AT_A_TIME`: the fact labels `place` and `work`, and the
+profile kind `work`) or a cited record carries a correction cue
+(`search::corrects`: "moved to", "instead", "chuyển sang", ...). One shared
+word is not enough: "love" or "favourite" is shared by unrelated facts
+("Loves the new cat." does not replace "Loves jazz.", nor "Favourite soup
+is mushroom now." "Favourite colour is blue."). A kept thing (settle) has
+no kind, so one shared word ties it (`similar`, the one way it is shown,
+finds it by its words). So a move or a new job, in any words or language,
+and a taste change sharing two words or said with a cue still replace the
+old row. Otherwise the id is a slip: the item, checked as an add
+(`restates` included), is added and the old row stays ("just adopted a cat
+named Mít" replaced "nephew Teo is learning the violin", Jerry M10 31 Dec),
+and a profile line so added counts as an add. Known limits, both ways: a
+kind is a topic, not a slot, and a cue is everyday speech, so a slip within
+`place` or `work`, a same-kind slip said with "actually", or one sharing
+two words still replaces; and a true correction of a kind not in
+`ONE_AT_A_TIME`, with one shared word or none and no cue ("Loves jazz." by
+"I'm into opera."), is added beside the old row, both current.
 
 **Storage.** Each item is an `entries` row, `kind='observation'` with
 `category` its kind, so search, `sources`, `replacements`, `origins`,
