@@ -295,7 +295,13 @@ def meanwhile(told, one, minds):
     return out
 
 
-def tell(name, some):
+def usual_of(said):
+    """What each part takes in the middle where nobody else talked."""
+    alone = [one for one in said if not one["among"]]
+    return {part: slow.middle([one[part] for one in alone]) for part in PARTS} if alone else None
+
+
+def tell(name, some, usual=None):
     if not some:
         return [f"## {name}: no answer", ""]
     whole, slow_ = [one["all"] for one in some], [one for one in some if one["all"] > slow.SLOW_MS]
@@ -303,12 +309,13 @@ def tell(name, some):
     out = [f"## {name}: {len(some)} answers, the middle {s(slow.middle(whole))} s, nine in ten {s(slow.middle(whole, 0.9))} s, over 4 s: {len(slow_)}",
            f"another voice known in the line: {sum(one['other'] for one in some)}; acted before a word: {sum(bool(one['did']) for one in some)}; "
            f"since their first pause: the middle {s(slow.middle([one['most'] for one in some]))} s, nine in ten {s(slow.middle([one['most'] for one in some], 0.9))} s", "",
-           "| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+           "| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s | no slower than alone: middle, s | over 4 s |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     largest = collections.Counter(max(PARTS, key=lambda part: one[part]) for one in some)
     for part in PARTS:
         left = [one["all"] - one[part] for one in some]
         out.append(f"| {part} | {sum(one[part] for one in some) / len(some):.0f} | {100 * sum(one[part] for one in some) / max(sum(whole), 1):.0f}% | {sum(one[part] > 500 for one in some)} | "
-                   f"{largest[part]} | {s(slow.middle(left))} | {s(slow.middle(left, 0.9))} | {sum(ms > slow.SLOW_MS for ms in left)} |")
+                   f"{largest[part]} | {s(slow.middle(left))} | {s(slow.middle(left, 0.9))} | {sum(ms > slow.SLOW_MS for ms in left)} |{as_alone(some, [part], usual)}")
+    out.append(f"| all of them | | | | | | | |{as_alone(some, PARTS, usual)}")
     out += ["", "| gone together | the middle, s | nine in ten | over 4 s |", "|---|---:|---:|---:|"]
     for what, parts in TOGETHER.items():
         left = [one["all"] - sum(one[part] for part in parts) for one in some]
@@ -320,6 +327,14 @@ def tell(name, some):
         out.append(f"| {what} | {slow.middle(left) / 1000:.2f} | {slow.middle(left, 0.9) / 1000:.2f} | {sum(ms > slow.SLOW_MS for ms in left)} |")
     out.append(f"\nthe reading was waited for, 0.05 s or more, in {sum(one['read again'] + one['read again, waited'] >= 50 for one in some)} of {len(some)}; the whole wait to a hundredth: {slow.middle(whole) / 1000:.2f}, {slow.middle(whole, 0.9) / 1000:.2f}")
     return out + [""]
+
+
+def as_alone(some, parts, usual):
+    """The two last cells: the wait if these `parts` took no longer than they do in the middle where nobody else talked. What a part takes at all nobody gets away; what others add to it might be."""
+    if usual is None:
+        return " | |"
+    left = [one["all"] - sum(max(0, one[part] - usual[part]) for part in parts) for one in some]
+    return f" {slow.middle(left) / 1000:.1f} | {sum(ms > slow.SLOW_MS for ms in left)} |"
 
 
 TROUBLE = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
@@ -350,7 +365,7 @@ def without_another_lamp(said, told):
 
 def groups(said):
     """All, and by whether others talked; each once more without those whose yes was taken back, where it has any (Customize on #13122, 29 Dec)."""
-    for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
+    for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("called by its name, or by a hand, and somebody else talked", [one for one in said if one["among"] and one["how"] == "by its name, or a hand"]), ("nobody else talked", [one for one in said if not one["among"]])):
         yield name, some
         left = [one for one in some if not one["back"]]
         if len(left) < len(some):
@@ -401,8 +416,9 @@ def main(argv):
         silent = {"for it": "not counted here", "taken back": "not counted here"}
     print(f"{len(said)} answers said aloud, {sum(one['back'] for one in said)} of them to a line whose yes was taken back later; not answered aloud: {silent['for it']} for the lamp to the end, {silent['taken back']} taken back; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
     print("\n".join(without_another_lamp(said, told)))
+    usual = usual_of(said)
     for name, some in groups(said):
-        print("\n".join(tell(name, some)))
+        print("\n".join(tell(name, some, usual)))
     print("\n".join(by_how(said)))
     minds, off = by_one_clock(said, journal(args.journal, told[-1][0] if told else None))
     if off:
@@ -503,6 +519,12 @@ def test():
               row(23_300, "act/progress", id="o", status="done", kind="speech", what="say", at_us=us(23_300), took_ms=400)]
     text = "\n".join(meanwhile(sorted(beside, key=lambda one: one[0]), said[1], {}))
     assert "+0.1 s  it speaks of its own: started" in text and "+0.4 s  it speaks of its own: done" in text and "this settled for the lamp, None" in text, text
+    # Of the two one waited among others: each of its parts no slower than in the other's answer.
+    usual = usual_of(said)
+    assert usual == {part: said[1][part] for part in PARTS}, usual
+    text = "\n".join(tell("one", said[:1], usual))
+    assert "| talk on | 3000 | 41% | 1 | 1 | 4.4 | 4.4 | 1 | 4.4 | 1 |" in text and "| all of them | | | | | | | | 1.7 | 0 |" in text, text
+    assert usual_of(said[:1]) is None and "| 1 | | |" in "\n".join(tell("one", said[:1]))
     assert parts[1] == dict(zip(PARTS, (0, 800, 0, 100, 0, 0, 0, 700, 0, 400))), parts[1]
     assert all(abs(sum(one[part] for part in PARTS) - one["all"]) < 1 for one in said)
     # Asked whose words they are at 3,900, while the neighbour spoke: whoever asked was done at 3,000 all the same.
@@ -512,7 +534,8 @@ def test():
     no = lambda at, line: row(at, "call/verdict", line=line, settled=True, called={"open": False}, at_us=us(at))
     back, never = lay_out(sorted([*told, no(22_950, "c"), no(30_100, "q")], key=lambda one: one[0]))
     assert [one["back"] for one in back] == [False, True] and dict(never) == {"taken back": 1}, (back, never)
-    assert [(name, len(some)) for name, some in groups(back)] == [("all", 2), ("all, without the 1 whose yes was taken back", 1), ("somebody else talked meanwhile", 1), ("nobody else talked", 1),
+    assert [(name, len(some)) for name, some in groups(back)] == [("all", 2), ("all, without the 1 whose yes was taken back", 1), ("somebody else talked meanwhile", 1),
+                                                                  ("called by its name, or by a hand, and somebody else talked", 0), ("nobody else talked", 1),
                                                                   ("nobody else talked, without the 1 whose yes was taken back", 0)]
     # Its better reading, said again twice until the mind had it: the reader took 200 ms, however often that was told.
     for repeats in (0, 1, 2):
