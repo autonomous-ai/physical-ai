@@ -1,0 +1,313 @@
+{
+ "from": "Open Images V7 (test and validation; the pictures CC BY 2.0, by their labels and then by eye) and Wikimedia Commons, each under the licence beside it. No picture lies here, only where it is and its checksum. None of ours.",
+ "pictures": [
+  {
+   "kind": "arms",
+   "what": "a hand or an arm at a keyboard, a mouse or a page",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/7f23e1de7320aebd.jpg",
+   "sha256": "f7c9a170ab8b40da6d5f6cadf00f49ddc9b2719215a4791ee97299ea0ece1ed3"
+  },
+  {
+   "kind": "arms",
+   "what": "a hand or an arm at a keyboard, a mouse or a page",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/45f9a4f45f8fa1d2.jpg",
+   "sha256": "d2a04a59320df9ebf5698d695f4de4bf37ac6aa7bb2ba731b5e9a53a70d9cee0"
+  },
+  {
+   "kind": "arms",
+   "what": "a hand or an arm at a keyboard, a mouse or a page",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/97f77c9d556c4034.jpg",
+   "sha256": "5aaeadef6e632044ab524c86f22e9fc67669b73d90d14f2b163ef557860775ca"
+  },
+  {
+   "kind": "arms",
+   "what": "a hand or an arm at a keyboard, a mouse or a page",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/579a1a7868334127.jpg",
+   "sha256": "12e41203f664a3c4cdf6e852b90d5b62abe5b423591c5a6276242d7b77d2b0cc"
+  },
+  {
+   "kind": "arms",
+   "what": "a hand or an arm at a keyboard, a mouse or a page",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/b095c8620e7070f4.jpg",
+   "sha256": "203d1f015575dcf3a034766c77bcc3b655c9e28eaf62ff8b14d663cafab48ea9"
+  },
+  {
+   "kind": "arms",
+   "what": "a hand or an arm at a keyboard, a mouse or a page",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/1e5df222e7b48bf8.jpg",
+   "sha256": "b0e1d7bb81f5b780b6656f7d6282182a7018ab507d9b3590309b06f11bb94398"
+  },
+  {
+   "kind": "seen",
+   "what": "somebody at a desk",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/bad0fd9a7086c388.jpg",
+   "sha256": "eb866ee9164fc01fc6bdbf0a652d25ba94c0072fce59faf5f5b53134c8434f8c"
+  },
+  {
+   "kind": "seen",
+   "what": "somebody at a desk",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/cdce3df052c8998f.jpg",
+   "sha256": "f0c4591897670f5b780edf237eee9c2ff141db15649dc82abc082831b2a95867"
+  },
+  {
+   "kind": "seen",
+   "what": "somebody at a desk",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/e0e2b1a84d6d4d41.jpg",
+   "sha256": "6468c559cfb9c10220b4fe8deaf85da469e6a42af4646d8dcf0c60e885dd711b"
+  },
+  {
+   "kind": "seen",
+   "what": "somebody at a desk",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/91050cbd94f33e90.jpg",
+   "sha256": "00893c91f919a9412d40b7286a0a8c56ff454711d23541119b77fa4cb6a064aa"
+  },
+  {
+   "kind": "seen",
+   "what": "somebody at a desk",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/31f30cd266dbf9e1.jpg",
+   "sha256": "2e148a5c40c3bd591cc4958efd5f81d0e84413449eec5409b77cce36bc2eb7d5"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/2ffcd7c9760e9f80.jpg",
+   "sha256": "383d89e1527956426f3f776661550d772fc9a359c92cb10958c1780ef13a2f26"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/b461eb437bf426b3.jpg",
+   "sha256": "2c6580fccec441a67572d873aa160851567913a4b03c4996a97f2f59c080576d"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/ed58185b1ff8a6fc.jpg",
+   "sha256": "8cf931f8db021b578cefa0b74e2199519fb9e50294ac61c751f43c8dc15677e4"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/5f2c0ab38d60dc42.jpg",
+   "sha256": "3458c86ffc22b20c062a64c44b28a9fa8933add3edb22c8f97e02a9d410cdaf7"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/99e831d793c25864.jpg",
+   "sha256": "06e85d5a4fbe38afd5e28cbde6754de6d77f7577784afc83a58e67f7a5974c0e"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/459459d88a958acb.jpg",
+   "sha256": "e31652f5a91599b23ce065a7348b10899bce615b2b250b467a0179ec98b67793"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/c2f81a85fe3a18d7.jpg",
+   "sha256": "5ccdd2fce4b0d7dcf7eb792fa62852286b011f4536d84e345f42fe4a62306139"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/fd1088e194f01b60.jpg",
+   "sha256": "510c37b42471ee6fc44ddd56730f8da89d7c07c1a6c7d528f09321918ec580d6"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/d5686e87d32dfee1.jpg",
+   "sha256": "0372533f8a4aaf340b5578a54feabd98effc81a4f7d9be99bd865cb24e3943b7"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/8e40d2df69654ae1.jpg",
+   "sha256": "05c9acbb39f7868f3989649e5be86093452e03672932f32945deaa39964b8e88"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/c67221f10c2b742d.jpg",
+   "sha256": "73d2f1d27450dc462c0b67ed39d9dbb0a3d18947c6454299c3823b153a4c6afd"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/0dbc0e0e399c1f90.jpg",
+   "sha256": "cbb5665517c6e2bd725c3c0327292abd6f9de6f33d1b1233009bd41cba25f822"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/1efcf77ca6b020ed.jpg",
+   "sha256": "90f4810a772457528c72da1c167bded59cfe470ad4303ed4aaa11384004444f1"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/8d0b1e22cc02c96a.jpg",
+   "sha256": "6c577ed48934ba8f476855521aa0a0f577b44262c99832c2d197165ddd254191"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/3e0c8c781400919e.jpg",
+   "sha256": "5d754b94dedb9280306faf52a8e63c32761601773d05ab42b4d2d6d436315c22"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/6d290cbcacf8e180.jpg",
+   "sha256": "fc0b278ea8167ca3d25efedb38006eff704d4ccb62208cb2025f3093ba5ae685"
+  },
+  {
+   "kind": "nobody",
+   "what": "nobody",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/942bbf7a2db2e031.jpg",
+   "sha256": "d4e1d5033806bc9dafc0d97fac3a887fb9f6a7101ab8d11b2fbbf3e839e8a501"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/6782c73c5eed33a3.jpg",
+   "sha256": "9e20ec9c5626c5dfbafc9508c600cbc5179c43ac225bb1d503ad7932592a37e6"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/df7dbddb2fa74d55.jpg",
+   "sha256": "9cbf967e004eb1dca08440c3b27f251d167d43086a0f99dd26a079024e94de76"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/16f352b006a890cd.jpg",
+   "sha256": "1abbc48ba4c08811fa1361a52ec10a0a74a99c98db1e6531e4fe61caf979da7a"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/df2ee2d15f77a65e.jpg",
+   "sha256": "11084a70e2d142cf23513b10f9e5c1c1b70b1f99150104d600321371eda1c5dd"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/9d2fe410cc5d28fe.jpg",
+   "sha256": "ecb6167d1cdef65ddc0b56a283960c2c27ef04b33fe87584810269c0ce58cd5c"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/d0afd6d1a688bdcd.jpg",
+   "sha256": "a3377768b2a223667975cff3ec13ffe1bebe0bfb8b3087da85ad2a75ff977b94"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/c96475cf04c79725.jpg",
+   "sha256": "b542ef1bb8ce1a0c6af2157dcbd4396f98325fdb4d286780d84e9b3b781d16ec"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/adc62b8d5661eaaf.jpg",
+   "sha256": "0d60dce445b3b85a9965bc7f7505121223170d62495a9fa4a65b20d309c46639"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/636472759b80ccc8.jpg",
+   "sha256": "0f002e8d353e717069091d4f078e3a1a015192861fddbe30136be596af585d76"
+  },
+  {
+   "kind": "far",
+   "what": "people, all of them further back",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/3d18ee0748837b85.jpg",
+   "sha256": "0f761cfb96049a04957b55ba2f3f6da5d2a0130db8eba869050158242f3171dd"
+  },
+  {
+   "kind": "nobody",
+   "what": "clothes on a chair",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Folded_clothing_on_a_hall_chair.jpg/960px-Folded_clothing_on_a_hall_chair.jpg",
+   "sha256": "953ce786c85a46ce8f7e08428cb6c490d7bc60e4072689cd0024480850ce21c0",
+   "page": "File:Folded clothing on a hall chair.jpg",
+   "license": "CC BY 2.0"
+  },
+  {
+   "kind": "nobody",
+   "what": "clothes on a chair",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/8/8d/Jacket_on_a_chair.jpg",
+   "sha256": "f506a19a3ff10ccd17132582a2f77714b285c32721ab4fdb6707ab115f87aaac",
+   "page": "File:Jacket on a chair.jpg",
+   "license": "CC BY-SA 4.0"
+  },
+  {
+   "kind": "nobody",
+   "what": "clothes on a chair",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/Suede_jacket_on_a_chair.jpg/960px-Suede_jacket_on_a_chair.jpg",
+   "sha256": "daab3bccf26d433885ab766374c7d3fc8930f7183064bec1a0c4d536d8d47a48",
+   "page": "File:Suede jacket on a chair.jpg",
+   "license": "CC0"
+  }
+ ],
+ "films": [
+  {
+   "kind": "arms",
+   "film": "arms-1",
+   "older": 0,
+   "now": 10
+  },
+  {
+   "kind": "arms",
+   "film": "arms-2",
+   "older": 0,
+   "now": 6
+  },
+  {
+   "kind": "arms",
+   "film": "arms-3",
+   "older": 0,
+   "now": 8
+  },
+  {
+   "kind": "arms",
+   "film": "arms-4",
+   "older": 0,
+   "now": 8
+  },
+  {
+   "kind": "arms",
+   "film": "thing-17",
+   "older": 0,
+   "now": 4
+  },
+  {
+   "kind": "arms",
+   "film": "thing-18",
+   "older": 0,
+   "now": 4
+  },
+  {
+   "kind": "seen",
+   "film": "desk-20",
+   "older": 45,
+   "now": 58
+  },
+  {
+   "kind": "seen",
+   "film": "desk-32",
+   "older": 0,
+   "now": 19
+  },
+  {
+   "kind": "seen",
+   "film": "desk-36",
+   "older": 10,
+   "now": 30
+  }
+ ]
+}
