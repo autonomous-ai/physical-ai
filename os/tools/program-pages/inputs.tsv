@@ -194,9 +194,7 @@ pai-seen	expression/state	kept	it shuts the way of the pictures at once: whether
 pai-seen	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-seen	humans/faces/tracked	kept	it needs each face with where it is, and `world/state` leaves out those that show nobody (laptop team)
 pai-seen	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
-pai-seen	room/activity	open	a fact: to be taken from `world/state`
 pai-seen	room/presence	kept	it shuts the way of the pictures at once: whether they may be looked at (laptop team, Look-up)
-pai-seen	room/stood_up	open	a fact: to be taken from `world/state`
 pai-selftest	body/hand	kept	it tests or sets up the part itself: through the world it would test the world
 pai-selftest	body/joint_states	kept	it tests or sets up the part itself: through the world it would test the world
 pai-selftest	controls/state	kept	it tests or sets up the part itself: through the world it would test the world

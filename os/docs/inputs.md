@@ -13,7 +13,6 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-light` | 25 | yes | 3 | 0 | 10 |
 | `pai-thought` | 16 | yes | 3 | 0 | 8 |
 | `pai-cloud` | 23 | yes | 2 | 2 | 11 |
-| `pai-seen` | 11 | yes | 2 | 0 | 6 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
@@ -25,6 +24,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-expression` | 18 | yes | 0 | 0 | 7 |
 | `pai-hear` | 13 | yes | 0 | 1 | 6 |
 | `pai-eyes` | 11 | yes | 0 | 0 | 6 |
+| `pai-seen` | 9 | yes | 0 | 0 | 6 |
 | `pai-tasks` | 7 | yes | 0 | 0 | 5 |
 | `pai-ears` | 5 | – | 0 | 0 | 4 |
 | `pai-setup` | 7 | yes | 0 | 0 | 4 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **18** | **23** | **210** |
+| **all** |  |  | **16** | **23** | **210** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -51,7 +51,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |---|---|---|
 | a fact: to be taken from `world/state` | `pai-act` | `light/show` `voice/line` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
-|  | `pai-seen` | `room/activity` `room/stood_up` |
 |  | `pai-skills` | `humans/faces/tracked` `robot/health` |
 | who the lamp is, out of `me`: Peter-actor has still to say | `pai-act` | `setup/language` |
 | a fact, out of `signals.now`: held beside it (Builder 3) | `pai-cloud` | `act/now` |
