@@ -7987,6 +7987,8 @@ impl Stream {
             self.failures = if failed { self.failures + 1 } else { 0 };
             if failed {
                 self.thought_of = None;
+                // What it was told of a danger nobody has weighed yet: it is one still, and no look of the lamp's own comes before it.
+                self.danger_waits |= running.hurts.is_some();
             }
             // Not when the talk's model answered since this step began: the way is open again.
             let open = self.model_answered_us.is_some_and(|at| at > running.at_us);
@@ -8342,12 +8344,13 @@ impl Stream {
         if !self.only_new {
             return Some("clock");
         }
-        let Some(of) = &self.thought_of else {
-            return Some("first");
-        };
+        // Before "first", as the one behind a thought that failed is.
         if self.danger_waits {
             return Some("danger");
         }
+        let Some(of) = &self.thought_of else {
+            return Some("first");
+        };
         if view.in_need_us.is_some() {
             return Some("need");
         }
