@@ -285,7 +285,8 @@ These loads are the body's own, and never a hand:
   degrees of its goal later, and one that pushes less than that may not be felt as a hand at all. A hand on the pads counts once
   their word is here, some 0.2 s.
   **What stays as it was:** a roll more than 30 counts behind its goal for six steps outside a move, at over 100, still gives
-  way whatever the pads say; up to 255 with nobody at them that is a roll stopped short, not a hand. So do the stall rule
+  way whatever the pads say, and only up to its own 150 is that a roll stopped short; over it, it is a hand, also with nobody at the
+  pads. So a roll that sticks that far behind outside a move is still told as one. Unchanged too are the stall rule
   (100 for 1.5 s, which also ends a push at a finger under 255), the
   tracking and heat bounds, the motors' 600, and the bounds at the start, the wake and while the lamp waits (150).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands

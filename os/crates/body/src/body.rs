@@ -14154,13 +14154,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 limits.load[index]
             };
             // With nobody at the pads the roll may push as hard as it does by itself. Not known is as with a hand there.
-            let bound =
+            let strained =
                 if in_a_hand && *joint == Joint::WristRoll && asked_now.touched == Some(false) {
-                    limits.load[index].max(ROLL_LOAD_UNTOUCHED)
+                    rests_under.max(ROLL_LOAD_UNTOUCHED)
                 } else {
-                    limits.load[index]
+                    rests_under
                 };
-            let strained = rests_under.max(bound);
             let astray = if gesture_cooling > 0 {
                 limits.tracking.max(GESTURE_TRACKING)
             } else {
@@ -14514,8 +14513,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         near_goal_at[index].saturating_sub(is.position)
                     };
                     // Judged by its own bound, not the higher one a gesture
-                    // allows: a hand at 400 on a gesture is one.
-                    let alone = left_by_goal && !touched && away <= STALL_SLACK && is.load <= bound;
+                    // allows: a hand at 400 on a gesture is one. Nor by the
+                    // roll's higher one while the pads feel nobody: that it was
+                    // no hand is said only under its own 150.
+                    let alone = left_by_goal
+                        && !touched
+                        && away <= STALL_SLACK
+                        && is.load <= limits.load[index];
                     // Where it is held now, which is where it is but for one a hand has outside its window: brought
                     // back into that by the body itself, it was still said to be in a hand, for good (#12964).
                     gave_at[index] = if pushed && !alone {

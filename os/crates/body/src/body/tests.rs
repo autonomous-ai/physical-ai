@@ -12977,11 +12977,16 @@ fn a_finger_that_stops_the_roll_on_its_way_is_felt_at_once() {
         felt.is_some_and(|at| at >= from && at <= from + ms(200)),
         "from {from:?}: {felt:?}"
     );
-    // With nobody at the pads it may be the roll itself: it still gives way, far enough behind its goal, but not to a hand.
+    // So it is with nobody at the pads, once it is far enough behind its goal to give way: at 170 it isn't said to be the
+    // roll's own stop.
     let (report, seen) = ran(finger, Some(false));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(report.eased[1] > 0, "{report:?}");
-    assert!(seen.iter().all(|g| !g.hand), "{report:?}");
+    let felt = seen.iter().find(|g| g.hand).map(clock_of);
+    assert!(
+        felt.is_some_and(|at| at >= from && at <= from + ms(500)),
+        "from {from:?}: {felt:?}"
+    );
 }
 
 /// The steps before and after the roll first let its goal come back to where it is.
