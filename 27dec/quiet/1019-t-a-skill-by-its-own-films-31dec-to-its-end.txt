@@ -1,0 +1,65 @@
+36d78ed80e, a_skill_by_its_own.py, 31 Dec, the films from 7:12 to 9:33. REPLACES a-skill-by-its-own-films-31dec-mended
+
+607 questions in 141 min, 258 an hour: none 409 · let go 175 · a skill 23
+
+a "none" right behind a "none": 386. What had changed between the two:
+
+| | among others | it alone |
+|---|---:|---:|
+| a line not for it | 112 | 59 |
+| a slight event | 107 | 56 |
+| fact: who is in view | 78 | 5 |
+| fact: sitting at the desk | 68 | 11 |
+| fact: alone in view or not | 67 | 3 |
+| fact: dark or light | 47 | 14 |
+| fact: somebody here | 39 | 0 |
+| nothing told | 38 | 38 |
+| only a time that went on | 27 | 27 |
+| fact: eating or drinking | 22 | 3 |
+| fact: waiting for somebody | 19 | 0 |
+| event arrived | 18 | 0 |
+| event health | 17 | 11 |
+| event left | 16 | 0 |
+| a line for it | 15 | 4 |
+| other skills on offer | 9 | 2 |
+| event room_busy | 5 | 0 |
+| event hand_off | 4 | 0 |
+| event room_quiet | 4 | 1 |
+| fact: told to wait | 4 | 0 |
+| event hand_on | 3 | 0 |
+| fact: a hand on it | 2 | 1 |
+| a line to themselves | 1 | 0 |
+| event laughed | 1 | 0 |
+| a line, for whom isn't told | 1 | 0 |
+
+| let go before it had an answer, why | how often | the next was asked within 5 s of it |
+|---|---:|---:|
+| over_facts_changed | 141 | 139 |
+| over_it_happened | 24 | 22 |
+| over_somebody_spoke | 6 | 4 |
+| failed | 4 | 0 |
+
+| asked only where there is a reason: | an hour | of today's | a "none" behind a "none" spared | picks at once | up to a minute late | later | lost |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as today | 258 | 100 % | 0 | 23 | 0 | 0 | 0 |
+| time alone asks nothing | 235 | 91 % | 23 | 22 | 1 | 0 | 0 |
+| nor does nothing that is told | 201 | 78 % | 53 | 21 | 1 | 0 | 1 |
+| nor does a slight thing | 174 | 67 % | 107 | 19 | 2 | 1 | 1 |
+| only its own: the offer, words, what they did | 94 | 36 % | 160 | 12 | 3 | 5 | 2 |
+
+time alone asks nothing: light-out 16 s
+
+nor does nothing that is told: light-out 16 s · not-feeling-well lost
+
+nor does a slight thing: light-out 16 s · morning-agenda 73 s · not-feeling-well lost · stuffy-air 8 s
+
+only its own: the offer, words, what they did: light-out 16 s · morning-agenda 133 s · not-feeling-well 185 s, lost · stuffy-air 61 s, 69 s, 26 s, 71 s, lost, 22 s
+
+**let to its end when a fact changes:** 199 an hour, 77 % of today's; of 23 picks 0 over a minute late or lost · not-feeling-well 13 s · stuffy-air 17 s · stuffy-air 22 s: HELD
+what read otherwise in the one asked behind it: fact: dark or light 53 · nothing told 30 · fact: who is in view 23 · fact: sitting at the desk 21 · fact: alone in view or not 20 · only a time that went on 9 · fact: eating or drinking 7 · fact: somebody here 5 · fact: waiting for somebody 3 · a slight event 3 · fact: a hand on it 1 · a line not for it 1
+
+23 picks
+- time alone asks nothing: missed (91 % of the questions, 0 of 23 picks lost or over a minute late)
+- nor does nothing that is told: missed (78 % of the questions, 1 of 23 picks lost or over a minute late)
+- nor does a slight thing: missed (67 % of the questions, 2 of 23 picks lost or over a minute late)
+- only its own: the offer, words, what they did: missed (36 % of the questions, 7 of 22 picks lost or over a minute late)
