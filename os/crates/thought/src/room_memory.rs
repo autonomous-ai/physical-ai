@@ -6,12 +6,19 @@
 //! 2. A view counts only where it lies right: more than [`TRUST`] of what both show must be alike. Near things move against far ones as the arm lifts, so each spot may lie up to
 //!    [`OFF`] points aside.
 //! 3. Alike is structure and contrast in windows an eighth of the picture high, never brightness: a lamp turned up is no news.
-//! 4. A spot is known if any view that lies right shows it so. What none shows is new, and so is what lies past them all.
+//! 4. A spot is known if any view that lies right shows it so. What none shows is new, and so is what lies past them all, once that is wider than a window.
 //! 5. New counts only once it has been still for [`REST_S`]: a hand that moves isn't a thing, the cup it leaves behind is.
+//!
+//! What it remembers (Mirror PM's `what_it_loses.py` beside the script):
+//! - A view vouches only for what was known and for the spot that was asked about, whole. A second thing put down a moment later stays new.
+//! - A spot keeps its states, each by the views that show it so: as it was before anything came, with the cup, without. Whenever it is in another than last that is told, however
+//!   often. Which one, the points say in which the two differ: the most of a spot is what lies around the thing.
+//! - A view lies in one place, where it fits best, and shows only what it shows with all that lies around it in the window.
 //!
 //! Before a plain wall the picture is taken to have turned after a thing that moves, and then the thing seems to lie still: a look too many, and nothing lost. Asked to follow only what
 //! most of the picture follows it found 161 of 202 things on film, for 168, with as many looks; so it stays (1 January).
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// So that two empty spots are alike, whatever their grain.
@@ -26,7 +33,7 @@ const REST_S: f32 = 1.0;
 const KEEP: usize = 150;
 const TOP: usize = 6;
 const OFF: isize = 2;
-const TRUST: f32 = 0.5;
+const TRUST: f32 = 0.6;
 /// How alike a spot is to itself in the picture before, to be still.
 const STILL: f32 = 0.6;
 /// How much of this picture a view has to reach, to be held against it.
@@ -39,7 +46,7 @@ const ASIDE: f32 = 0.6;
 pub enum Kind {
     /// None of its views shows it: one look, at this spot.
     New,
-    /// A thing that was new is gone, and the spot is as before: told, and no model is asked.
+    /// The spot is in a state it has been in before: told in the words of then, and no model is asked.
     Back,
 }
 
@@ -61,8 +68,43 @@ struct View {
     mean: Vec<f32>,
     spread: Vec<f32>,
     waves: Vec<Complex<f32>>,
-    /// Where the thing is that this view was remembered for.
-    spot: Option<Vec<bool>>,
+    /// Which points it vouches for: all of them if none are named.
+    shows: Option<Vec<bool>>,
+    /// The spots it shows, in the order they came: which points they are here, and in which of their states.
+    spots: Vec<Shown>,
+}
+
+#[derive(Clone)]
+struct Shown {
+    spot: u32,
+    points: Vec<bool>,
+    state: u32,
+}
+
+/// A part of the room in which something has come or gone.
+struct Changes {
+    /// The state it was in last, of how many.
+    now: u32,
+    many: u32,
+    /// When the first change was seen.
+    since_us: u64,
+    /// For how long it has looked like another of them.
+    other_s: f32,
+}
+
+/// A spot in the newest picture: its points, and for each state the view that shows it most like that.
+struct Here {
+    spot: u32,
+    points: Vec<bool>,
+    like: Vec<(u32, Vec<f32>)>,
+}
+
+/// A view that lies right: which, where, how much of it is alike, and how well it knows each point, below nothing where it doesn't show it.
+struct Lies {
+    which: usize,
+    aside: Aside,
+    right: f32,
+    alike: Vec<f32>,
 }
 
 /// How far a remembered view lies aside: what stands at (row, column) here stands so many rows down and columns to the right there.
@@ -87,9 +129,10 @@ pub struct Room {
     waves: Waves,
     views: Vec<View>,
     before: Option<View>,
-    /// For how long each point has been new and still, in seconds, and the same of what is gone.
+    /// For how long each point has been new and still, in seconds.
     new_s: Vec<f32>,
-    gone_s: Vec<f32>,
+    /// By its number, the first one 1.
+    spots: BTreeMap<u32, Changes>,
 }
 
 impl Room {
@@ -118,7 +161,7 @@ impl Room {
             views: Vec::new(),
             before: None,
             new_s: vec![0.0; high * wide],
-            gone_s: vec![0.0; high * wide],
+            spots: BTreeMap::new(),
         }
     }
 
@@ -129,10 +172,9 @@ impl Room {
 
     /// The picture taken at `at_us`, a byte a point: what is in it that the room hadn't, once that has been still.
     pub fn sees(&mut self, at_us: u64, grey: &[u8]) -> Option<Spot> {
-        let view = self.view(at_us, grey);
+        let mut view = self.view(at_us, grey);
         if self.views.is_empty() {
             self.new_s.fill(0.0);
-            self.gone_s.fill(0.0);
             self.before = Some(view.again());
             self.views.push(view);
             return Some(Spot {
@@ -142,39 +184,220 @@ impl Room {
                 points: vec![true; self.high * self.wide],
             });
         }
-        let (known, gone, lie) = self.holds_against_all(&view);
-        self.counts_what_is_still(&view, &known, &gone);
+        let lies = self.holds_against_all(&view);
+        let mut known = vec![-1.0_f32; self.high * self.wide];
+        for one in &lies {
+            (known.iter_mut().zip(&one.alike)).for_each(|(known, like)| *known = known.max(*like));
+        }
+        let unlike: Vec<bool> = known.iter().map(|known| *known < LIKE).collect();
+        let (still, since_s) = self.counts_what_is_still(&view, &unlike);
         self.before = Some(view.again());
-        for kind in [Kind::New, Kind::Back] {
-            let Some((ripe, share, past)) = self.ripe(kind, &known) else {
-                continue;
-            };
-            if kind == Kind::Back {
-                // Told once.
-                for (which, aside, _) in &lie {
-                    let has = (self.views[*which].spot.as_ref())
-                        .is_some_and(|spot| self.any_of(spot, *aside, &ripe));
-                    if has {
-                        self.views[*which].spot = None;
-                    }
-                }
-            }
-            let is_thing = kind == Kind::New && past < 0.5 * share;
-            let spot = is_thing.then(|| self.grown(&ripe, 2));
-            self.views.push(View { spot, ..view });
-            if self.views.len() > KEEP {
-                self.views.remove(0);
-            }
+        let mut here = self.spots_in(&lies);
+        if let Some((points, share, past)) = self.ripe(&known) {
+            view.shows = Some(self.vouches(&self.beside(&unlike, &still, &points)));
+            let spot = (past < 0.5 * share).then(|| self.changed(&mut here, &lies, &points, at_us));
+            self.remember(view, &here, spot);
             self.new_s.fill(0.0);
-            self.gone_s.fill(0.0);
             return Some(Spot {
-                kind,
+                kind: Kind::New,
                 share,
                 past,
-                points: ripe,
+                points,
             });
         }
+        let back = self.in_another_state(&here, &still, since_s)?;
+        view.shows = Some(self.vouches(&unlike));
+        self.remember(view, &here, Some(here[back].spot));
+        let points = here.swap_remove(back).points;
+        Some(Spot {
+            kind: Kind::Back,
+            share: points.iter().filter(|is| **is).count() as f32 / points.len() as f32,
+            past: 0.0,
+            points,
+        })
+    }
+
+    /// Something new lies at `points`: the spot that is there already is in a state it hasn't been in, or it is a spot from now on, and the views that lie here show it as it was before.
+    fn changed(&mut self, here: &mut Vec<Here>, lies: &[Lies], points: &[bool], at_us: u64) -> u32 {
+        let points = self.grown(points, 2);
+        let count = |points: &[bool]| points.iter().filter(|is| **is).count();
+        let known = here.iter().find(|one| {
+            let both = (one.points.iter().zip(&points)).filter(|(one, other)| **one && **other);
+            both.count() as f32 > 0.3 * count(&one.points).min(count(&points)) as f32
+        });
+        let spot = match known {
+            Some(one) => one.spot,
+            None => {
+                let spot = self.spots.keys().next_back().map_or(1, |last| last + 1);
+                let changes = Changes {
+                    now: 0,
+                    many: 1,
+                    since_us: at_us,
+                    other_s: 0.0,
+                };
+                self.spots.insert(spot, changes);
+                for one in lies {
+                    self.belongs(one, spot, &points);
+                }
+                spot
+            }
+        };
+        if let Some(changes) = self.spots.get_mut(&spot) {
+            (changes.now, changes.many, changes.other_s) = (changes.many, changes.many + 1, 0.0);
+        }
+        let now = Here {
+            spot,
+            points,
+            like: Vec::new(),
+        };
+        match here.iter_mut().find(|one| one.spot == spot) {
+            Some(one) => *one = now,
+            None => here.push(now),
+        }
+        spot
+    }
+
+    /// Which of the spots `here` has been in another of its states for long enough. It is in that one now.
+    fn in_another_state(&mut self, here: &[Here], still: &[bool], since_s: f32) -> Option<usize> {
+        for (at, one) in here.iter().enumerate() {
+            let now = self.spots[&one.spot].now;
+            let rests = share_of(&one.points, |point| still[point]) > 0.6;
+            let other = rests.then(|| other(one, now)).flatten();
+            let changes = self.spots.get_mut(&one.spot)?;
+            changes.other_s = other.map_or(0.0, |_| changes.other_s + since_s);
+            if let Some(other) = other.filter(|_| changes.other_s >= REST_S) {
+                (changes.now, changes.other_s) = (other, 0.0);
+                return Some(at);
+            }
+        }
         None
+    }
+
+    /// Remembers it, with the spots it shows as they are now. All but the one that is `told` may be about to be told: the picture shows how it is, and not how it was told last.
+    fn remember(&mut self, mut view: View, here: &[Here], told: Option<u32>) {
+        for one in here {
+            let now = self.spots[&one.spot].now;
+            let state = match (told == Some(one.spot), other(one, now)) {
+                (true, _) => Some(now),
+                (false, Some(other)) => Some(other),
+                (false, None) => (one.like.iter().find(|(state, _)| *state == now))
+                    .filter(|(_, like)| share_of(&one.points, |point| like[point] >= LIKE) >= 0.9)
+                    .map(|_| now),
+            };
+            if let Some(state) = state {
+                view.spots.push(Shown {
+                    spot: one.spot,
+                    points: one.points.clone(),
+                    state,
+                });
+            }
+        }
+        self.views.push(view);
+        if self.views.len() > KEEP {
+            self.views.remove(0);
+        }
+    }
+
+    /// `points` of the newest picture are the `spot` in that view too, as it was before anything came there.
+    fn belongs(&mut self, one: &Lies, spot: u32, points: &[bool]) {
+        let (down, right) = one.aside;
+        let there = self.moved(points, (-down, -right));
+        let count = |points: &[bool]| points.iter().filter(|is| **is).count() as f32;
+        if count(&there) <= 0.6 * count(points) {
+            return;
+        }
+        let shown = Shown {
+            spot,
+            points: there,
+            state: 0,
+        };
+        let spots = &mut self.views[one.which].spots;
+        match spots.iter_mut().find(|one| one.spot == spot) {
+            Some(one) => *one = shown,
+            None => spots.push(shown),
+        }
+    }
+
+    /// The spots that can be seen whole in the newest picture.
+    fn spots_in(&mut self, lies: &[Lies]) -> Vec<Here> {
+        let mut here: Vec<Here> = Vec::new();
+        // The newest view has the last word on where it is.
+        let mut by_age: Vec<_> = lies.iter().collect();
+        by_age.sort_by_key(|one| one.which);
+        for one in by_age {
+            for shown in &self.views[one.which].spots {
+                let points = self.moved(&shown.points, one.aside);
+                let count = |points: &[bool]| points.iter().filter(|is| **is).count() as f32;
+                if count(&points) <= 0.6 * count(&shown.points) {
+                    continue;
+                }
+                match here.iter_mut().find(|one| one.spot == shown.spot) {
+                    Some(one) => one.points = points,
+                    None => here.push(Here {
+                        spot: shown.spot,
+                        points,
+                        like: Vec::new(),
+                    }),
+                }
+            }
+        }
+        for spot in &mut here {
+            for one in lies {
+                let view = &self.views[one.which];
+                let is_there = |view: &View| view.spots.iter().any(|shown| shown.spot == spot.spot);
+                if !is_there(view) && view.at_us < self.spots[&spot.spot].since_us {
+                    self.belongs(one, spot.spot, &spot.points);
+                }
+                let shown = self.views[one.which].spots.iter();
+                let Some(shown) = shown.into_iter().find(|shown| shown.spot == spot.spot) else {
+                    continue;
+                };
+                if share_of(&spot.points, |point| one.alike[point] >= 0.0) <= 0.6 {
+                    continue;
+                }
+                // One view by itself: of several each point finds one that it is like.
+                let whole = |alike: &[f32]| share_of(&spot.points, |point| alike[point] >= LIKE);
+                match spot
+                    .like
+                    .iter_mut()
+                    .find(|(state, _)| *state == shown.state)
+                {
+                    Some((_, like)) => {
+                        if whole(&one.alike) > whole(like) {
+                            like.clone_from(&one.alike);
+                        }
+                    }
+                    None => spot.like.push((shown.state, one.alike.clone())),
+                }
+            }
+        }
+        here
+    }
+
+    /// What is unlike and wasn't asked about: neither in one piece with those points, as far as that is still, nor right around them.
+    fn beside(&self, unlike: &[bool], still: &[bool], points: &[bool]) -> Vec<bool> {
+        let near = self.grown(points, self.side / 2);
+        let mut piece = vec![false; unlike.len()];
+        let mut next: Vec<usize> = (0..unlike.len())
+            .filter(|at| points[*at] && unlike[*at] && still[*at])
+            .collect();
+        next.iter().for_each(|at| piece[*at] = true);
+        while let Some(at) = next.pop() {
+            for near in self.around(at, 1) {
+                if unlike[near] && still[near] && !piece[near] {
+                    piece[near] = true;
+                    next.push(near);
+                }
+            }
+        }
+        let open = |at: usize| unlike[at] && !piece[at] && !near[at];
+        (0..unlike.len()).map(open).collect()
+    }
+
+    /// All but those, where they are as large as a thing: a rim a few points wide lies along one and is none.
+    fn vouches(&self, open: &[bool]) -> Vec<bool> {
+        let things = self.opened(open, ((self.side / 2) | 1) / 2, 0);
+        self.grown(&things, 1).iter().map(|thing| !thing).collect()
     }
 
     fn view(&self, at_us: u64, grey: &[u8]) -> View {
@@ -199,67 +422,57 @@ impl Room {
             mean,
             spread,
             waves,
-            spot: None,
+            shows: None,
+            spots: Vec::new(),
         }
     }
 
-    /// How well each point is known by the views that lie right, below nothing where none reaches; which points show again what was there before a thing came; and where those
-    /// views lie, each with how much of it is alike.
-    #[allow(clippy::type_complexity)]
-    fn holds_against_all(&self, view: &View) -> (Vec<f32>, Vec<bool>, Vec<(usize, Aside, f32)>) {
+    /// The views that lie right.
+    fn holds_against_all(&self, view: &View) -> Vec<Lies> {
         let many = self.views.len();
         let newest = (many.saturating_sub(2)..many).map(|which| (which, (0, 0)));
         let tries: Vec<_> = self.lies(view).into_iter().chain(newest).collect();
-        let mut held: Vec<(usize, Aside, f32, Vec<f32>)> = Vec::new();
+        let mut lies: Vec<Lies> = Vec::new();
         for (which, aside) in tries {
             let far = |by: isize, size: usize| by.unsigned_abs() as f32 > size as f32 * ASIDE;
             if far(aside.0, self.high) || far(aside.1, self.wide) {
                 continue;
             }
-            let alike = self.best(view, &self.views[which], aside);
+            let other = &self.views[which];
+            let mut alike = self.best(view, other, aside);
             let reached = alike.iter().filter(|like| **like >= 0.0).count();
             let same = alike.iter().filter(|like| **like > LIKE).count();
-            if (reached as f32) < REACHES * alike.len() as f32
-                || (same as f32) < TRUST * reached as f32
-            {
+            let right = same as f32 / reached.max(1) as f32;
+            if (reached as f32) < REACHES * alike.len() as f32 || right < TRUST {
                 continue;
             }
-            let right = same as f32 / reached as f32;
-            match held.iter_mut().find(|one| one.0 == which) {
-                Some(one) => {
-                    if right > one.2 {
-                        (one.1, one.2) = (aside, right);
-                    }
-                    (one.3.iter_mut().zip(&alike)).for_each(|(was, now)| *was = was.max(*now));
-                }
-                None => held.push((which, aside, right, alike)),
-            }
-        }
-        // From old to new: a newer view has the last word on what is gone.
-        held.sort_by_key(|one| one.0);
-        let size = self.high * self.wide;
-        let (mut known, mut gone) = (vec![-1.0_f32; size], vec![false; size]);
-        for (which, aside, _, alike) in &held {
-            if let Some(spot) = &self.views[*which].spot {
-                for at in 0..size {
-                    if self.there(spot, *aside, at) {
-                        gone[at] =
-                            alike[at] < LIKE && (gone[at] || alike[at] >= 0.0 && known[at] >= LIKE);
+            if let Some(shows) = &other.shows {
+                for (at, like) in alike.iter_mut().enumerate() {
+                    if !self.there(shows, aside, at) {
+                        *like = -1.0;
                     }
                 }
             }
-            (known.iter_mut().zip(alike)).for_each(|(known, like)| *known = known.max(*like));
+            let one = Lies {
+                which,
+                aside,
+                right,
+                alike,
+            };
+            // It lies in one place only.
+            match lies.iter_mut().find(|one| one.which == which) {
+                Some(was) if right > was.right => *was = one,
+                Some(_) => {}
+                None => lies.push(one),
+            }
         }
-        let lie = held
-            .into_iter()
-            .map(|(which, aside, right, _)| (which, aside, right));
-        (known, gone, lie.collect())
+        lies
     }
 
-    /// Counts on for how long each point has been new, and gone, while it stays as it was in the picture before.
-    fn counts_what_is_still(&mut self, view: &View, known: &[f32], gone: &[bool]) {
+    /// Counts on for how long each point has been unlike all it knows, while it stays as it was in the picture before. Which points are still, and how long that was ago.
+    fn counts_what_is_still(&mut self, view: &View, unlike: &[bool]) -> (Vec<bool>, f32) {
         let Some(before) = &self.before else {
-            return;
+            return (vec![false; unlike.len()], 0.0);
         };
         let (_, aside) = self.lies_on(view, before);
         let follows = aside.0.abs() < self.most.0 - 3 && aside.1.abs() < self.most.1 - 3;
@@ -268,63 +481,60 @@ impl Room {
             let moved = self.alike(view, before, aside);
             (same.iter_mut().zip(&moved)).for_each(|(same, moved)| *same = same.max(*moved));
         }
+        let still: Vec<bool> = same.iter().map(|same| *same > STILL).collect();
         let since_s = view.at_us.saturating_sub(before.at_us) as f32 / 1e6;
-        let count = |was: &[f32], counts: &dyn Fn(usize) -> bool| -> Vec<f32> {
-            let older = |at| match follows {
-                true => self.from(at, aside).map_or(0.0, |from| was[from]),
-                false => 0.0,
-            };
-            (0..was.len())
-                .map(|at| match counts(at) && same[at] > STILL {
-                    true => older(at) + since_s,
-                    false => 0.0,
-                })
-                .collect()
+        let older = |at| match follows {
+            true => self.from(at, aside).map_or(0.0, |from| self.new_s[from]),
+            false => 0.0,
         };
-        let new_s = count(&self.new_s, &|at| known[at] < LIKE);
-        let gone_s = count(&self.gone_s, &|at| gone[at]);
-        (self.new_s, self.gone_s) = (new_s, gone_s);
+        self.new_s = (0..unlike.len())
+            .map(|at| match unlike[at] && still[at] {
+                true => older(at) + since_s,
+                false => 0.0,
+            })
+            .collect();
+        (still, since_s)
     }
 
-    /// Which points have been so for long enough, how much of the picture that is, and how much of it no view reaches. What is a point or two wide is none. The rim isn't asked.
-    fn ripe(&self, kind: Kind, known: &[f32]) -> Option<(Vec<bool>, f32, f32)> {
-        let ages = match kind {
-            Kind::New => &self.new_s,
-            Kind::Back => &self.gone_s,
-        };
+    /// Which points have been new for long enough, how much of the picture that is, and how much of it no view shows. What is a point or two wide is none, nor a strip past all it
+    /// remembers that is narrower than a window. The rim isn't asked.
+    fn ripe(&self, known: &[f32]) -> Option<(Vec<bool>, f32, f32)> {
         let rim = self.side / 2;
-        let is_inner = |row: usize, column: usize| {
-            (rim..self.high - rim).contains(&row) && (rim..self.wide - rim).contains(&column)
-        };
-        // Each point with those beside it, past the rim as if they were: away with what is thin, and what is left as large as before.
-        let beside = |of: &[bool], outside: bool, all: bool| -> Vec<bool> {
-            (0..of.len())
-                .map(|at| {
-                    let (row, column) = (at / self.wide, at % self.wide);
-                    if !is_inner(row, column) {
-                        return false;
-                    }
-                    let mut near = (row - 1..=row + 1)
-                        .flat_map(|row| (column - 1..=column + 1).map(move |column| (row, column)))
-                        .map(|(row, column)| match is_inner(row, column) {
-                            true => of[row * self.wide + column],
-                            false => outside,
-                        });
-                    if all {
-                        near.all(|is| is)
-                    } else {
-                        near.any(|is| is)
-                    }
-                })
-                .collect()
-        };
-        let old: Vec<bool> = ages.iter().map(|age| *age >= REST_S).collect();
-        let ripe = beside(&beside(&old, true, true), false, false);
+        let old: Vec<bool> = self.new_s.iter().map(|age| *age >= REST_S).collect();
+        let mut points = self.opened(&old, 1, rim);
+        let strip: Vec<bool> = (points.iter().zip(known))
+            .map(|(is, known)| *is && *known < 0.0)
+            .collect();
+        let wide = self.opened(&strip, rim, 0);
+        for at in 0..points.len() {
+            points[at] &= !strip[at] || wide[at];
+        }
         let inner = ((self.high - 2 * rim) * (self.wide - 2 * rim)) as f32;
-        let share = ripe.iter().filter(|is| **is).count() as f32 / inner;
-        let past = (ripe.iter().zip(known)).filter(|(is, known)| **is && **known < 0.0);
+        let share = points.iter().filter(|is| **is).count() as f32 / inner;
+        let past = (points.iter().zip(known)).filter(|(is, known)| **is && **known < 0.0);
         let past = past.count() as f32 / inner;
-        (share >= AREA).then_some((ripe, share, past))
+        (share >= AREA).then_some((points, share, past))
+    }
+
+    /// `points` without what is thinner than `by` points to each side, within so much of the picture's rim; past that they are as if they were.
+    fn opened(&self, points: &[bool], by: usize, rim: usize) -> Vec<bool> {
+        let is_inner = |at: usize| {
+            (rim..self.high - rim).contains(&(at / self.wide))
+                && (rim..self.wide - rim).contains(&(at % self.wide))
+        };
+        let holds =
+            |at: usize| is_inner(at) && self.around(at, by).all(|at| !is_inner(at) || points[at]);
+        let left: Vec<bool> = (0..points.len()).map(holds).collect();
+        let near = |at: usize| is_inner(at) && self.around(at, by).any(|at| left[at]);
+        (0..points.len()).map(near).collect()
+    }
+
+    /// The points up to `by` from that one, itself among them.
+    fn around(&self, at: usize, by: usize) -> impl Iterator<Item = usize> + use<> {
+        let (row, column, wide) = (at / self.wide, at % self.wide, self.wide);
+        let columns = column.saturating_sub(by)..(column + by + 1).min(self.wide);
+        let rows = row.saturating_sub(by)..(row + by + 1).min(self.high);
+        rows.flat_map(move |row| columns.clone().map(move |column| row * wide + column))
     }
 
     /// Where the views lie that this picture may be of, by their waves: the likeliest first.
@@ -391,8 +601,11 @@ impl Room {
         self.from(at, aside).is_some_and(|from| spot[from])
     }
 
-    fn any_of(&self, spot: &[bool], aside: Aside, points: &[bool]) -> bool {
-        (0..points.len()).any(|at| points[at] && self.there(spot, aside, at))
+    /// Those points as they lie here, of a view so far aside.
+    fn moved(&self, points: &[bool], aside: Aside) -> Vec<bool> {
+        (0..points.len())
+            .map(|at| self.there(points, aside, at))
+            .collect()
     }
 
     /// For each point how much of `other`, so far aside, is in `view`: 1 the same, 0 nothing, below nothing where it doesn't reach.
@@ -402,8 +615,19 @@ impl Room {
         let both: Vec<f32> = (from.iter().zip(&view.grey))
             .map(|(from, grey)| from.map_or(0.0, |from| other.grey[from] * grey))
             .collect();
+        // Only what it shows with all that lies around it in the window: past its own edge there is nothing.
+        let half = self.side / 2;
+        let whole = |at: usize, by: isize, size: usize| {
+            let shown = 0.max(-by)..(size as isize).min(size as isize - by);
+            let at = at as isize;
+            (shown.start == 0 || at - half as isize >= shown.start)
+                && (shown.end == size as isize || at + (half as isize) < shown.end)
+        };
+        let is_whole = |at: usize| {
+            whole(at / self.wide, aside.0, self.high) && whole(at % self.wide, aside.1, self.wide)
+        };
         (self.boxed(&both).iter().enumerate())
-            .map(|(at, both)| match from[at] {
+            .map(|(at, both)| match from[at].filter(|_| is_whole(at)) {
                 None => -1.0,
                 Some(from) => {
                     let together = both - view.mean[at] * other.mean[from];
@@ -430,16 +654,8 @@ impl Room {
 
     /// `points` and all within `by` of them.
     fn grown(&self, points: &[bool], by: usize) -> Vec<bool> {
-        (0..points.len())
-            .map(|at| {
-                let (row, column) = (at / self.wide, at % self.wide);
-                let rows = row.saturating_sub(by)..(row + by + 1).min(self.high);
-                rows.into_iter().any(|row| {
-                    (column.saturating_sub(by)..(column + by + 1).min(self.wide))
-                        .any(|column| points[row * self.wide + column])
-                })
-            })
-            .collect()
+        let near = |at: usize| self.around(at, by).any(|at| points[at]);
+        (0..points.len()).map(near).collect()
     }
 
     /// Each point with a quarter of those beside it: the camera's grain.
@@ -511,6 +727,41 @@ impl Room {
     }
 }
 
+/// How much of `points` is so.
+fn share_of(points: &[bool], is_so: impl Fn(usize) -> bool) -> f32 {
+    let all = (0..points.len()).filter(|at| points[*at]);
+    let (so, many) = all.fold((0, 0_usize), |(so, many), at| {
+        (so + usize::from(is_so(at)), many + 1)
+    });
+    so as f32 / many.max(1) as f32
+}
+
+/// In which other state than `now` a spot is, if in one: by the points where the two differ.
+fn other(here: &Here, now: u32) -> Option<u32> {
+    let shows = |like: &[f32], point: usize| like[point] >= LIKE;
+    let share = |like: &[f32]| share_of(&here.points, |point| shows(like, point));
+    let mut best: Option<(&(u32, Vec<f32>), f32)> = None;
+    for one in &here.like {
+        let share = share(&one.1);
+        if best.is_none_or(|(_, most)| share > most) {
+            best = Some((one, share));
+        }
+    }
+    let ((state, best), share) = best.filter(|((state, _), _)| *state != now)?;
+    let is_other = match here.like.iter().find(|(state, _)| *state == now) {
+        None => share >= 0.9,
+        Some((_, was)) => {
+            let only = |one: &[f32], other: &[f32]| {
+                share_of(&here.points, |point| {
+                    shows(one, point) && !shows(other, point)
+                })
+            };
+            only(best, was) >= 0.25 && only(was, best) <= 0.05
+        }
+    };
+    is_other.then_some(*state)
+}
+
 impl View {
     /// The same picture once more, to hold the next one against.
     fn again(&self) -> Self {
@@ -520,7 +771,8 @@ impl View {
             mean: self.mean.clone(),
             spread: self.spread.clone(),
             waves: self.waves.clone(),
-            spot: None,
+            shows: None,
+            spots: Vec::new(),
         }
     }
 }
@@ -605,12 +857,52 @@ mod tests {
         assert!(middle(|at| at % WIDE).abs_diff(157 - 80) <= 4);
         assert_eq!(round(&cup), [], "it is known now");
 
-        let went: Vec<_> = round(&empty).iter().map(|spot| spot.kind).collect();
-        assert!(
-            went.contains(&Kind::Back) && !went.contains(&Kind::New),
-            "{went:?}"
-        );
+        // It goes and comes and goes, and each time that is told, in a state the room has been in before.
+        for room in [&empty, &cup, &empty] {
+            let told: Vec<_> = round(room).iter().map(|spot| spot.kind).collect();
+            assert!(
+                told.contains(&Kind::Back) && !told.contains(&Kind::New),
+                "{told:?}"
+            );
+        }
         assert_eq!(round(&empty), [], "told once");
+    }
+
+    /// Phone and keys: the second is put down as the first is about to be asked of, and is asked of by itself.
+    #[test]
+    fn a_second_thing_a_moment_later_is_told_as_well() {
+        let empty = room();
+        let first = with_a_cup(room());
+        let mut both = first.clone();
+        for line in &mut both[70..88] {
+            line[176..182].fill(20.0);
+            line[182..190].fill(235.0);
+        }
+        let mut lamp = Room::new(HIGH, WIDE);
+        let mut at_us = 0;
+        let mut sees = |room: &[Vec<f32>], times: usize| -> Vec<usize> {
+            let mut said = Vec::new();
+            for _ in 0..times {
+                at_us += 500_000;
+                let spot = lamp.sees(at_us, &view(room, TURNS[0], 1.0));
+                said.extend(spot.map(|spot| {
+                    let columns = (0..HIGH * WIDE)
+                        .filter(|at| spot.points[*at])
+                        .map(|at| at % WIDE);
+                    let many = columns.clone().count();
+                    TURNS[0].1 + columns.sum::<usize>() / many
+                }));
+            }
+            said
+        };
+        sees(&empty, 6);
+        assert!(sees(&first, 1).is_empty());
+        let said = sees(&both, 10);
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(
+            said[0].abs_diff(157) <= 4 && said[1].abs_diff(183) <= 4,
+            "{said:?}"
+        );
     }
 
     #[test]
