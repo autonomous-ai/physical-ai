@@ -26,6 +26,7 @@ pub mod once;
 pub mod parts_beside;
 pub mod people;
 pub mod record;
+pub mod room_memory;
 mod round;
 pub mod seen;
 pub mod stops;

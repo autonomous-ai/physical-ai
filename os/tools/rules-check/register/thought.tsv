@@ -31,6 +31,17 @@ thought/parts_beside.rs FIELDS	plumbing	The fields of what memory has of a perso
 thought/record.rs OWN	plumbing	the body's five words that are no act of the library: how it stands (stand, fold, shift) and its head's two small turns (glance, turn away). They go to the body, every other name to pai-act, which says whether the lamp has it
 thought/record.rs STEPS_OF_LIGHT	plumbing	The `light` tool's four words that go from the light there is, and the two names `pai-act` has for the same without its time: the form of the model's own answer, nothing a person says. A colour, a level, on and off go from nothing. Whether the light is still the one it was told of decides, not the word
 thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk that waits until somebody turns to the lamp, and its short form: the form of the model's own answer, nothing a person says
+thought/room_memory.rs AREA	signal	the least share of the picture that counts as a spot, on films: smaller is the camera's grain
+thought/room_memory.rs ASIDE	plumbing	how far aside a remembered view is still cut to this picture; past it the two have too little in common to be laid on each other
+thought/room_memory.rs FLAT	signal	so that two empty spots are alike whatever their grain: the constant of the structural comparison (SSIM)
+thought/room_memory.rs KEEP	plumbing	the most views it keeps, some 25 MB; the oldest goes first
+thought/room_memory.rs LIKE	signal	from when on two spots are the same, the comparison's working point, set on films and on two hours of the lamp's own pictures (the PM on #13392, 1 January)
+thought/room_memory.rs OFF	signal	how many points a spot may lie aside of where the whole view lies: near things move against far ones as the arm lifts
+thought/room_memory.rs REACHES	signal	how much of a picture a view has to show for the two to be laid on each other at all
+thought/room_memory.rs REST_S	signal	how long a spot has been still before it's looked at: what a hand carries isn't put down yet
+thought/room_memory.rs STILL	signal	from when on a spot is the same as in the picture a second before
+thought/room_memory.rs TOP	plumbing	how many of the views that fit best are compared spot by spot: time on the lamp's processor
+thought/room_memory.rs TRUST	signal	how much of what both show must be alike for a view to lie right
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs Began::DAY_S	plumbing	the seconds of a day, to work out at which minute something was
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
