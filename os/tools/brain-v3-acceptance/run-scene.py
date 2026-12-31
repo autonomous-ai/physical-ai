@@ -151,7 +151,7 @@ THOUGHT_SKILL_ASKED = (*THOUGHT_SKILL, "--mind-script", os.path.join(SCENE_FILES
 THOUGHT_SKILL_TWICE = (*THOUGHT_SKILL[:-1], os.path.join(SCENE_FILES, "thought-skill-twice.thought.json"))
 ANSWER_NOISE = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "answer-noise.model.json"))
 ACT_TWO_MARKS = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-two-marks.model.json"))
-ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod-called.model.json"),
+ACT_NOD_CALLED = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "act-nod-called.model.json"),
                   "--thought-script", os.path.join(SCENE_FILES, "act-nod-called.thought.json"))
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
@@ -477,9 +477,9 @@ SCENES = {
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
     "seam-mind-anew": dict(file="seam-mind-anew.scene", at="10:00", speed=1,
-                           run=("--brain", "--tasks", "--mind-script", SEAM_ANEW_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
+                           run=LOOP + ("--tasks", "--mind-script", SEAM_ANEW_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-offer-yes": dict(file="seam-offer-yes.scene", at="10:00", speed=1,
-                           run=("--brain", "--tasks", "--mind-script", SEAM_OFFER_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
+                           run=LOOP + ("--tasks", "--mind-script", SEAM_OFFER_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
                           run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
@@ -555,7 +555,7 @@ SCENES = {
     "two-both-lost": dict(file="two-both-lost.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "two-first-goes": dict(file="two-first-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "two-second-calls": dict(file="two-second-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
-    "two-talk-one-calls": dict(file="two-talk-one-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-talk-one-calls": dict(file="two-talk-one-calls.scene", at="10:00", speed=1, run=LOOP + ("--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
