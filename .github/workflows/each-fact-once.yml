@@ -1,0 +1,93 @@
+# For the count `os/tools/brain-counts/each-fact-once` alone (#13331): a made-up record through the thinking of two heads, and what stood in the
+# one's questions and doesn't in the other's. No model is asked and nobody's words are in it. Runs on this branch only and is never merged.
+name: each-fact-once, a made-up record through two heads
+on:
+  push:
+    branches: [bench-m2-b/each-fact-once]
+permissions:
+  contents: read
+env:
+  COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
+  TODAY: d3ecfaa614f1a5eb7917deb3dbf507d8637d0f11
+  TRAIN: 67225c6ab7e508822d5eba77f49d9c17d5f47f41
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [TODAY, TRAIN]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: system packages
+        run: |
+          sudo timeout -k 10 180 apt-get update || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: the made-up record
+        run: |
+          cp -r os/tools/brain-counts/each-fact-once "$RUNNER_TEMP/tool"
+          python3 -B -I "$RUNNER_TEMP/tool/each_fact_once.py" --test
+          python3 -B -I "$RUNNER_TEMP/tool/each_fact_once.py" "$RUNNER_TEMP/made"
+      - name: the head's own program
+        env:
+          WHICH: ${{ matrix.which }}
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin "${!WHICH}"
+          git checkout -q --force "${!WHICH}"
+          cd os && cargo build --locked -p pai-thought --target-dir "$RUNNER_TEMP/target"
+      - name: the record through it, twice
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"
+          for n in 1 2; do
+            target/debug/pai-thought replay made/record.jsonl --waits made/waits.txt --answers made/answers.jsonl --skills made/skills.txt --record "out/$n" > "said-$n.txt" 2>&1 &
+          done
+          wait
+          head -c 6000 said-1.txt
+          ls -l out/1 out/2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: record-${{ matrix.which }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 3
+  hold:
+    needs: replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/of
+      - name: one against the other
+        run: |
+          set -uo pipefail
+          tool="$PWD/os/tools/brain-counts/each-fact-once/each_fact_once.py"
+          git fetch -q --depth 1 origin "$COUNT"
+          git worktree add -q "$RUNNER_TEMP/count" "$COUNT"
+          same="$RUNNER_TEMP/count/os/tools/brain-counts/qwen/same_facts.py"
+          cd "$RUNNER_TEMP/of"
+          echo "::group::today's head against itself: the play's own noise"
+          python3 -B -I "$same" record-TODAY/1 record-TODAY/2; echo "exit $?"
+          echo "::endgroup::"
+          echo "::group::today's head against the train"
+          python3 -B -I "$same" record-TODAY/1 record-TRAIN/1 --each "$RUNNER_TEMP/each.txt"; echo "exit $?"
+          echo "::endgroup::"
+          echo "::group::the lines themselves (all made up)"
+          head -c 60000 "$RUNNER_TEMP/each.txt"
+          echo "::endgroup::"
+          for which in TODAY TRAIN; do
+            echo "::group::every kind of line, $which"
+            python3 -B -I "$tool" --told "record-$which/1"
+            echo "::endgroup::"
+          done

@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""A made-up record in which each fact of `world/state` turns once, for the same record through two heads of the thinking. No model, nobody's words.
+
+    python3 -B -I each_fact_once.py FOLDER         writes FOLDER/record.jsonl, answers.jsonl, waits.txt, skills.txt
+    pai-thought replay FOLDER/record.jsonl --waits FOLDER/waits.txt --answers FOLDER/answers.jsonl --skills FOLDER/skills.txt --record OUT      (each head, a new OUT)
+    python3 -B -I ../qwen/same_facts.py OUT_BEFORE OUT_AFTER
+    python3 -B -I each_fact_once.py --told OUT     how each turned fact showed: in how many of the facts' turns the questions read otherwise than just before
+    python3 -B -I each_fact_once.py --test
+
+A recorded hour has what happened in that hour. What it never had, a note somebody asked for, eyes that go from one thing to another, a hand in need, stands in no question of it, and "0 missing" says nothing of these. Here a full world is
+told each second, and in turn each of its facts is changed for `HELD_S` and then left out for as long; an event in each turn begins a thought. The thoughts' own answers are written too, so that its notes, its eyes and its acts come back to it.
+**What it can't say:** whether such a world can be. Some of its turns can't: it is for the text, not for what the lamp does. And what comes from memory's pages (whom it knows, what is due, what it was asked) the replay doesn't take in.
+"""
+import argparse, collections, copy, json, pathlib, re, sys, tempfile  # noqa: E401
+
+WALL, HOST = 1_798_430_400_000, 500_000_000       # 28 December 2026, 11:00 in Vietnam; ms
+HELD_S, RUN = 12, "a1b2c3d4e5f60718"
+LINE = f"{RUN}-line-"
+
+
+class Ago(int):
+    """So many seconds ago, wherever a time stands."""
+
+
+FACE = {"n": 7, "ids": ["face-1"]}
+WORLD = {
+    "people_in_view": 1, "known_in_view": 1, "facing_lamp": 1, "someone_talking": False, "talking_to": "unknown", "voices_recent": 1, "lamp_last_spoke_ms_ago": 95_000, "lamp_last_spoke_kind": "answer", "conversation_open": False,
+    "window_left_ms": 0, "tasks_running": 1, "privacy": "open", "muted": False, "quiet_hours": False, "room": "quiet", "watching_s": 4000, "zone": "Asia/Ho_Chi_Minh",
+    "here": {"someone": True, "since_us": Ago(1500), "heard_us": Ago(100), "felt_us": Ago(400), "last_sign_us": Ago(5), "last_heard_us": Ago(100)},
+    "turn": None,
+    "self": {
+        "doing": [{"who": "actions", "what": "scanning", "since_us": Ago(20), "asked_by": LINE + "3"}],
+        "last": [{"ask": "act-1", "cause": LINE + "2", "act": "move.nod", "outcome": "cut", "why": "user_interrupted", "by": "person"}],
+        "passed": [{"ask": "act-2", "cause": "d-1", "act": "light.warm", "outcome": "dropped", "why": "outranked", "by": "expression"}],
+        "posture": {"stand": "attentive", "share": 85, "since_us": Ago(300), "asked": None, "by_hand": False}, "hand": {"pushed": False, "since_us": Ago(900)},
+        "light": {"on": True, "colour": "warm", "level": 40, "pattern": "solid", "whose": "person", "since_us": Ago(700), "drawn": True},
+        "sign": {"what": "timer", "since_us": Ago(8), "looks": {"colour": "blue", "moves": "breathe"}},
+        "timers": {"items": [{"id": "tm-1", "kind": "timer", "label": "the made-up tea", "due_unix_ms": WALL + 5_400_000, "set_unix_ms": WALL - 600_000}], "more": 0},
+        "tasks": [{"id": "task-1", "status": "running", "line_us": Ago(200), "cause": LINE + "1", "goal": "a made-up list", "note": "half of it is there"}],
+        "mood": {"energy": 0.6, "warmth": 0.4, "felt": {"kind": "happy", "since_us": Ago(30), "until_us": Ago(-60), "strength": "small", "dials": {"energy": 0.5, "warmth": 0.7, "direction": 1.0}}},
+        "health": "ok", "unwell": [{"part": "camera", "level": "warn", "says": "a made-up fault", "since_us": Ago(50)}], "waiting": [{"kind": "answer", "since_us": Ago(3)}], "ready": True, "ready_us": Ago(3000),
+        "sign_in": {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}, "signed_out_since_us": Ago(60),
+    },
+    "people": [{"track": "face-1", "ids": ["face-1"], "face": FACE, "known": True, "familiar": "regular", "near": True, "facing": True, "turned": "to", "speaking": False, "here_s": 1500, "away_s": 0, "visit": {"id": "visit-1", "spoken": True}}],
+    "hold": [{"scope": "body", "why": "a_person"}], "touch": {"kind": "stroke", "source": "head", "patted": True, "ms_ago": 400_000}, "news": "someone laughed 8 s ago",
+    "heard": {"laughed_ms_ago": 8_000, "spoke_ms_ago": 100_000, "called_ms_ago": 300_000, "music_playing_s": 240, "music_style_guess_best_first": ["jazz", "soul"]},
+    "seen": {"raised_hand_ms_ago": 70_000, "face_ms_ago": 0, "light": {"dark": True, "since_us": Ago(120), "before_us": Ago(9000)}},
+    "air": {"feel": "stuffy", "co2_ppm": 1450, "since_us": Ago(800), "stuffy_since_us": Ago(800)}, "focus": {"track": "face-1", "why": "facing"},
+    "signals": {
+        "slide": "open", "camera": True, "mute": {"muted": False}, "sits_since_us": Ago(300), "head": {"hand": False, "since_us": Ago(400)},
+        "desk": {"state": "head_down", "since_us": Ago(90), "sitting_since_us": Ago(1500), "head_down": {"since_us": Ago(90)}},
+        "verdict": {"line": LINE + "3", "called": {"open": False}, "score": 0.1, "waited_ms": 900, "at_us": Ago(100), "kind": "start", "settled": True},
+        "looking": [{"line": LINE + "3", "since_us": Ago(6), "what": ["a made-up question"]}], "in_need_us": Ago(500), "waits_for": {"line": LINE + "3", "what": "the next made-up move", "since_us": Ago(15)},
+        "keeps": [LINE + "2"], "stirred_us": Ago(5), "gone": [{"n": 5, "last_us": Ago(600), "at": 0.2, "wide": 0.1}], "stood_up": {"sat_s": 2400, "side": "left"},
+        "talk": {"line": LINE + "3", "since_us": Ago(4), "said": "Some made-up words."},
+    },
+    "happened": {"n": 20, "forgot_us": Ago(20_000), "entries": [
+        {"n": 11, "kind": "heard", "at_us": Ago(100), "since_us": Ago(102), "ref": LINE + "3", "face": FACE, "heard": {"words": "made-up words of the third line", "faced": True, "face": "face-1", "opened": "person"}, "to_the_lamp": False, "judged": None},
+        {"n": 12, "kind": "said", "at_us": Ago(95), "since_us": Ago(97), "ref": "say-1", "said": {"text": "A made-up answer.", "answers": LINE + "2", "by": "lamp"}},
+        {"n": 13, "kind": "outcome", "at_us": Ago(60), "since_us": Ago(62), "ref": "act-1", "went": {"who": "body", "what": "move.nod", "outcome": "cut", "cause": LINE + "2", "why": "user_interrupted", "by": "person"}},
+        {"n": 14, "kind": "touch", "at_us": Ago(50), "since_us": Ago(52), "touched": {"source": "head", "gesture": "stroke", "patted": True}}]},
+}
+# Another value a named one can have, where the field takes none but its own.
+OTHER = {"stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
+         "person": "lamp", "to": "away", "facing": "called", "ok": "warn:body", "asking": "code", "timer": "alarm", "stroke": "hold", "body": "voice", "actions": "body", "cut": "did", "outcome": "outcome", "left": "right", "warn": "error"}
+EVENTS = ["touch", "laughed", "sudden_sound", "hand_raised", "facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone", "left", "arrived", "room_busy", "room_quiet", "air", "called", "task_began", "task_ended", "muted", "unmuted", "health"]
+ACTS = ["note: the made-up mug belongs to the made-up guest", "note: keep: the first made-up laugh", "move: nod", "light: blue", "talk: some made-up words", "when they turn to me: made-up words for later", "look: left", "web search: a made-up question", "mood: {\"energy\": 0.7, \"warmth\": 0.8}"]
+SEES = ["person, the one at the desk", "thing, the made-up mug", "still", "nothing", "thing, the made-up window"]
+WAITS = ["8 s", "somebody speaks, or 10 s", "a thing that moves: the made-up mug, or 15 s"]
+
+
+def leaves(value, path=()):
+    if isinstance(value, dict):
+        for name, one in value.items():
+            yield from leaves(one, path + (name,))
+        if path:
+            yield path
+    elif isinstance(value, list):
+        for n, one in enumerate(value):
+            yield from leaves(one, path + (n,))
+        if value:
+            yield path
+    else:
+        yield path
+
+
+def turned(world, path, drop):
+    world = copy.deepcopy(world)
+    at = world
+    for name in path[:-1]:
+        at = at[name]
+    was = at[path[-1]]
+    if drop:
+        if isinstance(at, list):
+            del at[path[-1]]
+        else:
+            at[path[-1]] = None if was is not None else was
+            del at[path[-1]]
+    elif isinstance(was, bool):
+        at[path[-1]] = not was
+    elif isinstance(was, Ago):
+        at[path[-1]] = Ago(int(was) * 3 + 7)
+    elif isinstance(was, (int, float)):
+        at[path[-1]] = 0.9 - was if isinstance(was, float) else was * 2 + 1
+    elif isinstance(was, str):
+        at[path[-1]] = OTHER.get(was, was + " otherwise" if " " in was else was)
+    else:
+        return None
+    return world
+
+
+def real(value, now_us):
+    """The same with each `Ago` as a time on the lamp's own clock."""
+    if isinstance(value, dict):
+        return {name: real(one, now_us) for name, one in value.items()}
+    if isinstance(value, list):
+        return [real(one, now_us) for one in value]
+    return max(1, now_us - int(value) * 1_000_000) if isinstance(value, Ago) else value
+
+
+def turns():
+    """[(what turns, the world while it does)], the world as it is before and between."""
+    out = [("nothing", WORLD)]
+    for path in leaves(WORLD):
+        name = ".".join(map(str, path))
+        for how, drop in (("changed", False), ("left out", True)):
+            world = turned(WORLD, path, drop)
+            if world is not None and world != WORLD:
+                out += [(f"{name} {how}", world), ("nothing", WORLD)]
+    return out
+
+
+def record():
+    """The record's lines, and `[(at ms, what turned)]`."""
+    lines, plan, ms, n = [], [], 0, 0
+    for what, world in turns():
+        plan.append((WALL + ms, what))
+        for second in range(HELD_S if what != "nothing" else HELD_S // 2):
+            wall, now_us = WALL + ms, (HOST + ms) * 1000
+            body = real(world, now_us)
+            body["at_ms"], body["seq"] = HOST + ms, ms // 1000 + 1
+            lines.append({"t": "world/state", "at": wall, "b": body})
+            if second == 2:
+                kind = EVENTS[n % len(EVENTS)]
+                lines.append({"t": "world/events", "at": wall + 10, "b": {"kind": kind, "at_us": now_us, **({"ref": "face-1"} if kind in ("facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone") else {"ref": "stuffy"} if kind == "air" else {"ref": "warn:body"} if kind == "health" else {})}})
+                if n % 3 == 0:
+                    line = f"{RUN}-line-{100 + n}"
+                    lines.append({"t": "hearing/line", "at": wall + 20, "b": {"line": line, "words": f"made-up words number {n}", "final": True, "called": {"open": False}, "start_us": now_us - 1_500_000, "until_us": now_us, "opened": "person"}})
+                    lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": {"open": n % 2 == 0, **({"why": "name"} if n % 2 == 0 else {})}, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True}})
+                n += 1
+            ms += 1000
+    return lines, plan
+
+
+def answers(many):
+    out = []
+    for n in range(many):
+        act = ACTS[n % len(ACTS)]
+        out.append("\n".join([f"seeing: a made-up desk, {n}", "listening: made-up music", "the people: one, reading", "the mood: calm", f"awareness: made-up notice {n}", f"thought: made-up thought {n}", f"attending: {SEES[n // 2 % len(SEES)]}", "habits: nothing",
+                              "action selection: one small thing", "learning: nothing", f"my notes: made-up remark {n}", f"waits for: {WAITS[n % len(WAITS)]}", "actions:", f"- {act}"]) + "\n")
+    return out
+
+
+def questions(folder):
+    """[(asked at, its whole text)] of the thoughts."""
+    parts, out = {}, []
+
+    def told(c):
+        return "\n".join(map(told, c)) if isinstance(c, list) else parts.get(c["part"], "") if isinstance(c, dict) and "part" in c else str(c.get("text") or "") if isinstance(c, dict) else c if isinstance(c, str) else ""
+    for path in sorted(pathlib.Path(folder).glob("day.*.jsonl")):
+        for row in map(json.loads, path.read_text().splitlines()):
+            if row.get("what") == "part":
+                parts[row["is"]] = row["text"]
+            elif row.get("what") == "asked" and (row.get("words") or {}).get("messages"):
+                out.append((row["at_ms"], told([m.get("content") for m in row["words"]["messages"]])))
+    return sorted(out)
+
+
+SHAPE = [(re.compile(r'"[^"]*"|“[^”]*”'), '"…"'), (re.compile(r"\d+(\.\d+)?"), "N"), (re.compile(r"made-up [^.,;:]*"), "made-up …")]
+
+
+def shapes(text):
+    out = set()
+    for line in text.split("\n"):
+        for what, put in SHAPE:
+            line = what.sub(put, line)
+        if line.strip():
+            out.add(line.strip())
+    return out
+
+
+def told(folder):
+    _, plan = record()
+    asked = questions(folder)
+    if not asked:
+        sys.exit("no question in the record: NOT COUNTED")
+    at, seen, base, shown, every = 0, {}, set(), collections.defaultdict(set), set()
+    for ms, text in asked:
+        while at + 1 < len(plan) and plan[at + 1][0] <= ms:
+            at += 1
+        has = shapes(text)
+        every |= has
+        if plan[at][1] == "nothing":
+            base |= has
+        else:
+            seen[plan[at][1]] = seen.get(plan[at][1], 0) + 1
+            shown[plan[at][1]] |= has
+    names = [what for _, what in plan if what != "nothing"]
+    print(f"{len(asked)} questions, {len(every)} kinds of line. Of {len(names)} turns {sum(n in seen for n in names)} had a question, and in {sum(bool(shown[n] - base) for n in names)} a line stood that never stands else")
+    for line in sorted(every):
+        print("  ", line[:180])
+
+
+def write(folder):
+    folder = pathlib.Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    lines, plan = record()
+    (folder / "record.jsonl").write_text("".join(json.dumps(one) + "\n" for one in lines))
+    (folder / "answers.jsonl").write_text("".join(json.dumps(one) + "\n" for one in answers(4000)))
+    (folder / "waits.txt").write_text("\n".join(WAITS) + "\n")
+    (folder / "skills.txt").write_text("made-up-skill\nanother-skill\n")
+    print(f"{len(plan)} turns, {len(lines)} lines, {(lines[-1]['at'] - lines[0]['at']) / 60_000:.0f} min")
+
+
+def test():
+    now = 10**12
+    assert real({"a": Ago(3), "b": [Ago(-2)], "c": 3}, now) == {"a": now - 3_000_000, "b": [now + 2_000_000], "c": 3}
+    world = turned(WORLD, ("self", "light", "on"), False)
+    assert world["self"]["light"]["on"] is False and WORLD["self"]["light"]["on"] is True and "on" not in turned(WORLD, ("self", "light", "on"), True)["self"]["light"]
+    names = [what for what, _ in turns()]
+    assert "air.co2_ppm changed" in names and "signals.in_need_us left out" in names and names[2] == "nothing"
+    lines, plan = record()
+    assert lines == record()[0] and [one["at"] for one in lines if one["t"] == "world/state"] == sorted(one["at"] for one in lines if one["t"] == "world/state")
+    assert shapes('  - 12 s ago: "abc"\nIt is N') == {'- N s ago: "…"', "It is N"}
+    with tempfile.TemporaryDirectory(prefix="each-fact-once-") as folder:
+        write(folder)
+    print("ok", len(plan), "turns")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("folder", nargs="?")
+    parser.add_argument("--told", action="store_true")
+    parser.add_argument("--test", action="store_true")
+    args = parser.parse_args()
+    if args.test:
+        return test()
+    if not args.folder:
+        parser.error("FOLDER, please")
+    return told(args.folder) if args.told else write(args.folder)
+
+
+if __name__ == "__main__":
+    main()
