@@ -81,6 +81,7 @@ pub const LIGHT_CALL_TYPE: &str = "pai_msgs/LightCall";
 use pai_ipc::act_ends::{self, Where};
 /// A kept topic not renewed in this long is taken as gone.
 use pai_ipc::start_asks::{STALE_US, Verdicts, world_holds};
+use pai_ipc::world_parts::Me;
 /// A talk is worded and begun within this or not at all.
 pub const TALK_WITHIN_MS: u64 = 3_000;
 /// The talker answers by its deadline; past this more, its answer is lost.
@@ -404,6 +405,8 @@ pub struct Act {
     world_at: Option<(u64, Vec<String>)>,
     /// The newest `world/state`, for the fold of a lamp nobody can think for.
     world_seen: Option<Value>,
+    /// Who the lamp is, by the world: the language it speaks.
+    me: Option<Me>,
     folds: fold::Folds,
     /// The lines nobody answered, for while no mind is there, and the topics they are known by.
     alone: alone::Alone,
@@ -606,6 +609,7 @@ impl Act {
             hold_at: None,
             world_at: None,
             world_seen: None,
+            me: None,
             folds: fold::Folds::default(),
             opening_at: None,
             lease_at: None,
@@ -670,6 +674,11 @@ impl Act {
     /// Hands what becomes of each act to the day's record from now on (contract 0.124).
     pub fn recording(&mut self, hand: pai_ipc::day_record::DayRecord) {
         self.record.keep(hand);
+    }
+
+    /// Who the lamp is, as the world says it, from now on.
+    pub fn known_as(&mut self, me: Me) {
+        self.me = Some(me);
     }
 
     /// On a scene's clock: what it says of its own (`act/turns`,
@@ -953,12 +962,10 @@ impl Act {
         }
     }
 
-    /// The language the lamp speaks, by its code: English while nobody says.
+    /// The language the lamp speaks, by its code, as the world last said it: English until it has.
     fn language(&self) -> String {
-        let said = self.bus.latest(pai_msgs::SetupLanguage::TOPIC);
-        (said.ok().flatten())
-            .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok()?.language)
+        (self.me.as_ref().and_then(Me::now))
+            .and_then(|me| me.language?.language)
             .unwrap_or_else(|| "en".to_owned())
     }
 
@@ -3725,6 +3732,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Who the lamp is, once a world of its own has said that it speaks `code`.
+    fn speaks(bus: &Bus, code: &str) -> Me {
+        use pai_msgs::{WorldPart, WorldState};
+        let me = Me::beside(bus, "act_me", BUS_NAME, &[], |_| {}).unwrap();
+        let topic = WorldPart::topic("me").unwrap();
+        let mut part = bus
+            .publisher_declared(&topic, &WorldPart::declaration(), WorldState::SOURCE)
+            .unwrap();
+        let mut state = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap();
+        let its =
+            json!({"name": "me", "run_us": 1, "n": 1, "body": {"language": {"language": code}}});
+        let names = json!({"parts": {"run_us": 1, "n": {"me": 1}}});
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while me.now().is_none() {
+            assert!(std::time::Instant::now() < until, "never known");
+            let now = pai_bus::monotonic_us();
+            part.publish_json(now, &its).unwrap();
+            state.publish_json(now, &names).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        me
+    }
+
     /// A timer that is due while the mind is gone (tests-9674 on #13006, `made-one-gone`): it is told in plain words,
     /// once, and the schedule lets it go. While a mind is there it is that one's to tell. The lamp sleeps, and speaks
     /// Vietnamese: it is told as what they set to sound then (Reviewers 4 and 5 on #13006).
@@ -3766,14 +3802,9 @@ mod tests {
         let mut dues = bus
             .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
             .unwrap();
-        let declared = pai_msgs::SetupLanguage::declaration();
-        let mut language = bus
-            .publisher_declared(pai_msgs::SetupLanguage::TOPIC, &declared, "setup")
-            .unwrap();
-        let theirs = json!({"language": "vi"});
-        language
-            .publish_json(pai_ipc::monotonic_us(), &theirs)
-            .unwrap();
+        // The world says their language, and is silent from there on: it is still known.
+        act.known_as(speaks(&bus, "vi"));
+        assert_eq!(act.language(), "vi");
         let store = "0123456789abcdef0123456789abcdef";
         let mut turn = |act: &mut Act| {
             let now = pai_ipc::monotonic_us();

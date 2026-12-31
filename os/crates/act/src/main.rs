@@ -12,7 +12,7 @@
 use pai_act::Act;
 use pai_act::acts::{Library, Runner};
 use pai_bus::Bus;
-use pai_ipc::world_parts::{Me, Setting};
+use pai_ipc::world_parts::Me;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -183,13 +183,14 @@ fn recording(mut act: Act, asks: &Bus) -> Act {
     act
 }
 
-/// Who the lamp is, by the world (contract 0.593), beside its language's own topic for one build: that still decides.
-fn who_it_is(bus: &Bus) -> Option<Me> {
-    const BESIDE: &[Setting] = &[Setting::Language];
+/// `act` with who the lamp is, by the world (contract 0.593); without it, it acts as well and speaks English.
+fn known(mut act: Act, bus: &Bus) -> Act {
     let log = |line: &str| eprintln!("pai-act: {line}");
-    Me::beside(bus, "act_me", pai_act::BUS_NAME, BESIDE, log)
-        .map_err(|error| log(&format!("who it is, by the world: {error}")))
-        .ok()
+    match Me::beside(bus, "act_me", pai_act::BUS_NAME, &[], log) {
+        Ok(me) => act.known_as(me),
+        Err(error) => log(&format!("who it is, by the world: {error}")),
+    }
+    act
 }
 
 fn main() -> ExitCode {
@@ -224,19 +225,19 @@ fn main() -> ExitCode {
             Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}"))).and_then(
                 |act| {
                     let well = pai_ipc::well::Well::on(&asks, pai_act::BUS_NAME)?;
-                    Ok((recording(act, &asks), now, well, who_it_is(&bus)))
+                    Ok((known(recording(act, &asks), &bus), now, well))
                 },
             )
         });
-        let (mut act, now, mut well, _me) = match opened {
-            Ok((mut act, now, well, me)) => {
+        let (mut act, now, mut well) = match opened {
+            Ok((mut act, now, well)) => {
                 if args.clock.is_some() {
                     act.stamp_on_scene_clock();
                 }
                 if let Some(library) = library(&args) {
                     act.library(library);
                 }
-                (act, now, well, me)
+                (act, now, well)
             }
             Err(error) => {
                 eprintln!("pai-act: the bus didn't open: {error}; again in 5 s");

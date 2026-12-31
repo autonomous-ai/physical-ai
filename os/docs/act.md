@@ -102,7 +102,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     one writer;
   - `world/state`'s `signals.mind`: whether the mind can think
     ([below](#a-lamp-nobody-can-think-for));
-  - `world/state`, with how the lamp stands (`self.posture`). No act that
+  - `world/state`, with how the lamp stands (`self.posture`) and, in its part `me`, the language it speaks. No act that
     somebody asked for and no stop waits for it: they go on while `pai-world` is gone or late;
   - `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
@@ -482,9 +482,7 @@ before that.
   language and the voice to `pai-setup settings` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. A language or a voice that wasn't changed is answered with what it still
   is, from `setup/language` and `setup/voice` (contract 0.226). That one read stays straight: it is the answer to its own
-  change, asked when setup's reply was lost, and by a world that is gone or late a change that was made would be told as failed. The language
-  it speaks in with no mind there is held beside `me` of the world for one build (`pai_ipc::world_parts`), and the journal says
-  whether the two ways are the same. It
+  change, asked when setup's reply was lost, and by a world that is gone or late a change that was made would be told as failed. It
   takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
@@ -656,6 +654,9 @@ for again with the schedule's next word.
 - **Not** what only a mind can do: what the lamp was to do itself at that time (`yours`), and a skill's news. They wait.
 - **Not** before `pai-act` has seen a mind, as at the lamp's start: nobody is gone then. A mind that never comes up at all
   isn't covered yet, nor one that was gone already as `pai-act` began.
+
+**The lamp's language** for all these words is `world/state`'s part `me` (`pai_ipc::world_parts`). While `pai-world` is gone the
+last it said goes on. A `pai-act` that began with no world to ask says them in English until there is one.
 
 ## A lamp nobody can think for
 
