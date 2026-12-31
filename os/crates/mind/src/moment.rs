@@ -1694,6 +1694,8 @@ impl Mind {
         let mut danger = false;
         // Somebody may be hurt, and it is no danger: a remark, that is said all the same, unless they have spoken since.
         let mut worry = false;
+        // Its eyes saw a danger, and its words clearly tell of something else.
+        let mut of_another = false;
         // What is known of others' talk, for a warning that shows later.
         let mut beside = Guest::default();
         let unfit = if to != SaidFor::Own {
@@ -1755,6 +1757,7 @@ impl Mind {
                         Some(tells) => tells,
                         None => that.await,
                     };
+                    of_another = hurts.is_some() && tells == Some(false);
                     let guest = async {
                         match known {
                             Some(guest) => guest,
@@ -1796,6 +1799,7 @@ impl Mind {
                     let quiet = (guest.quiet.or(repeat)).or(turn.filter(|_| !guest.cant_wait));
                     // What nobody could tell is no reason to keep what its eyes saw, or to let the first word of anybody end it: with no
                     // clear no it is a warning to the voice (Sounds on #13270, 31 Dec).
+                    of_another = hurts.is_some() && tells == Some(Some(false));
                     danger = gives_way(quiet, tells.flatten())
                         || guest.cant_wait
                             && quiet.is_none()
@@ -1828,7 +1832,11 @@ impl Mind {
                     .talks_over(guest, wish, &lately, &own_words, until)
                     .await;
             }
-            (!danger).then_some(quiet::SUPERSEDED)
+            // As a warning that gave way to their words the thinking would wish it again each time, and each time it would be none.
+            (!danger).then_some(match of_another {
+                true => quiet::NO_DANGER,
+                false => quiet::SUPERSEDED,
+            })
         } else {
             unfit
         };

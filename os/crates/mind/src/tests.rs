@@ -29934,6 +29934,59 @@ async fn what_its_eyes_saw_is_a_warning_unless_it_is_clearly_none() {
     }
 }
 
+/// They have said something to the lamp since the thought began that saw the danger. A warning is as true behind that. What clearly tells of something else is over, and
+/// not one that gave way to their words: that the thinking would wish for again each time.
+#[tokio::test]
+async fn behind_their_words_only_what_its_eyes_saw_is_said() {
+    let (yes, no) = (Some("yes"), Some("no"));
+    for (what, saw, words, quiet) in [
+        ("that danger", true, yes, None),
+        ("nobody can tell", true, None, None),
+        ("another matter", true, no, Some(moment::quiet::NO_DANGER)),
+        ("not seen", false, no, Some(moment::quiet::SUPERSEDED)),
+    ] {
+        let model = Arc::new(AtTheDoor {
+            that: [no, words],
+            hurt: no,
+            danger: "no",
+            told: Default::default(),
+        });
+        let room = Arc::new(Room::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(
+            model,
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let now_us = crate::clock::now_us();
+        let ended_us = now_us - 10_000_000;
+        mind.lines.lock().unwrap().push_back(LineKept {
+            id: "l-1".into(),
+            words: "Is it going to rain?".into(),
+            by: Sayer::default(),
+            care: false,
+            ended_us: Some(ended_us),
+            at_us: ended_us,
+        });
+        let mut args = json!({(pai_msgs::MindTalk::CHOSEN_US): now_us - 20_000_000});
+        if saw {
+            args[pai_msgs::MindTalk::HURTS] = json!("Somebody would be hurt by it badly: Ana.");
+        }
+        let talk = json!({"id": "s-7-1", "what": A_WISH, "args": args});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warned, vec![true; usize::from(quiet.is_none())], "{what}");
+    }
+}
+
 /// Beside somebody in need and in their quiet night, words of no danger are kept. Did its eyes see one, those that clearly tell of something
 /// else are over, and those that do tell of it are said, also when nobody can tell.
 #[tokio::test]
