@@ -27,8 +27,8 @@ pub const EVERY: Duration = Duration::from_secs(10);
 /// But at once where so many of 100 cells of a place show something else than when it was last asked of, so long behind the last look at the earliest, and never twice in a row: behind such a look
 /// the next waits its [`EVERY`]. A flame of four seconds, a fall or somebody who walks out fell between two looks: over 82 films it had a picture of 77 of 100 dangers and of 76 of 100 who came or
 /// went, and so it has 90 and 88, for 1.4 times the looks. Each time so much had changed it was 2.6 times (Look-up, `tools/brain-counts/films/when_to_look.py`, 31 December).
-const AT_ONCE: usize = 10;
-const SOONEST: Duration = Duration::from_secs(3);
+const AT_ONCE: usize = 50;
+const SOONEST: Duration = Duration::from_secs(2);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -781,7 +781,6 @@ impl Describer {
         let soon = self.running.is_none()
             && !due
             && !turned
-            && !self.at_once
             && (self.began_us).is_some_and(|began| {
                 now_us.saturating_sub(began) >= self.soonest.as_micros() as u64
             })
@@ -2892,6 +2891,81 @@ mod tests {
         View {
             world: json!({"people": people.collect::<Vec<_>>(), "here": {"someone": true}}),
             ..View::default()
+        }
+    }
+
+    fn lit(gain: f32, add: f32) -> Vec<u8> {
+        let mut points = Vec::new();
+        for y in 0..240_isize {
+            for x in 0..320_isize {
+                let thing = ((x + 40) / 23 * 7 + (y + 40) / 17 * 13) % 11;
+                let light = ((40 + 18 * thing + (x * 5 + y * 3) % 9) as f32 * gain * 0.6 + add)
+                    .min(255.0) as u8;
+                points.extend([light, light, light]);
+            }
+        }
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 90)
+            .encode(&points, 320, 240, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        jpeg
+    }
+    #[tokio::test]
+    async fn trial_its_own_light() {
+        let was = Grey::of(&lit(1.0, 0.0)).unwrap();
+        eprintln!("mean {}", was.light());
+        for gain in [1.0, 1.03, 1.05, 1.08, 1.1, 1.15, 1.2] {
+            eprintln!(
+                "gain {gain}: {} of 100",
+                Grey::of(&lit(gain, 0.0)).unwrap().differs(&was)
+            );
+        }
+        let shades: Vec<Vec<u8>> = (0..=20).map(|n| lit(1.0 + n as f32 * 0.05, 0.0)).collect();
+        let mut says = vec!["seen: A desk."];
+        says.extend(["changed: no"; 99]);
+        for (what, swing) in [
+            ("steady", 0.0_f32),
+            ("20 %", 0.2),
+            ("50 %", 0.5),
+            ("100 %", 1.0),
+        ] {
+            for period in [5.0_f32, 7.0] {
+                for soonest in [EVERY, SOONEST] {
+                    let (_model, mut describer) = describer(&says);
+                    describer.soonest = soonest;
+                    let mut looked = 0;
+                    for at_s in 0..60_u64 {
+                        let by = swing
+                            * (0.5 - 0.5 * (at_s as f32 * std::f32::consts::TAU / period).cos());
+                        let f = Frame {
+                            jpeg: shades[(by * 20.0).round() as usize].clone(),
+                            ..frame(at_s * S, 0)
+                        };
+                        if describer.show(&f, at_s * S, at_s) {
+                            ended(&mut describer).await;
+                            looked += 1;
+                        }
+                    }
+                    eprintln!(
+                        "breathes {what} in {period} s, soonest {soonest:?}: {looked} looks in a minute"
+                    );
+                }
+            }
+        }
+        for by in [2, 4, 6, 10] {
+            let (_model, mut describer) = describer(&says);
+            let mut looked = Vec::new();
+            for at_s in 0..40_u64 {
+                let f = Frame {
+                    jpeg: shades[if at_s < 14 { 0 } else { by }].clone(),
+                    ..frame(at_s * S, 0)
+                };
+                if describer.show(&f, at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            eprintln!("breathes not, on at 14 by {} %: {looked:?}", by * 5);
         }
     }
 
