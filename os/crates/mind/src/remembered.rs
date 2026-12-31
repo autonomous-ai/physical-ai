@@ -134,7 +134,7 @@ impl Remembered {
     }
 
     /// What of it still holds at this moment.
-    fn as_of_now(self) -> Self {
+    fn dated_now(self) -> Self {
         // With no clock that is set nobody can say that a time is past.
         match crate::time::zone_now() {
             Some((zone, now)) => self.on_day(Some(zone.day(now))).by_now(now),
@@ -395,7 +395,7 @@ impl Mind {
     /// What the lamp remembers before a word is said, of `person` too when the lamp knows who it is.
     pub(crate) async fn remembered(&self, person: Option<String>) -> Remembered {
         let senses = self.senses.clone();
-        let read = move || senses.remembered(person.as_deref()).as_of_now();
+        let read = move || senses.remembered(person.as_deref()).dated_now();
         tokio::task::spawn_blocking(read).await.unwrap_or_default()
     }
 
@@ -404,7 +404,7 @@ impl Mind {
         let senses = self.senses.clone();
         let read = move || {
             let remembered = senses.remembered_by_memory(person.as_deref())?;
-            Some(remembered.as_of_now())
+            Some(remembered.dated_now())
         };
         tokio::task::spawn_blocking(read).await.ok()?
     }
