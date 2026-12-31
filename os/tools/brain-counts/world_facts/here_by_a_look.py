@@ -2,6 +2,7 @@
 """Somebody is here by the lamp's own look alone (`here.looked_us`, contract 0.580). How often does that happen, does a face, a voice or a hand bear it out later, and how often did it greet nobody?
 
     here_by_a_look.py --day YYYY-MM-DD --from HH:MM --to HH:MM [--nobody-there] BUS...      `world/state` and `voice/saying` of that stretch, plain, .gz or .xz
+    here_by_a_look.py --empty STRETCHES.json BUS...      only what began in the stretches that `empty_stretches.py` found; nobody was there, so bar 0
     here_by_a_look.py --test
 
 A stay counts here from the first `world/state` with `here.someone` and `here.looked_us` to the end of `someone`. **Borne out:** `looked_us` goes while `someone` stays: a face near, words to the lamp or a hand on it have told of them.
@@ -54,7 +55,7 @@ def show(found, hours, empty):
     return "\n".join(out)
 
 
-def read(paths, start, end):
+def read(paths, start=None, end=None):
     host = {}
 
     def rows():
@@ -75,7 +76,12 @@ def read(paths, start, end):
     if not host:
         sys.exit("NOTHING READ: no header with a time")
     off = host["off"]
-    return sorted((row for row in rows() if start <= row[0] + off <= end), key=lambda row: row[0])
+    return sorted((row for row in rows() if start is None or start <= row[0] + off <= end), key=lambda row: row[0]), off
+
+
+def within(found, stretches, off):
+    """Those that began in one of the stretches, which are by the wall's clock, in ms."""
+    return [one for one in found if any(began <= (one[0] + off) / 1000 <= until for began, until in stretches)]
 
 
 def test():
@@ -91,6 +97,8 @@ def test():
                 "borne out yet** | **1**, of them never borne out 0 |", "s, the middle · the oldest | 2 · 2 |"):
         assert row in told, (row, told)
     assert show(found, 1, True).endswith("MISSED**") and show([], 1, True).endswith("held**")
+    # They began at 10 s and at 100 s.
+    assert [len(within(found, [stretch], off)) for stretch, off in (([5_000, 200_000], 0), ([70_000, 140_000], 0), ([70_000, 140_000], 50 * S), ([0, 9_000], 0))] == [2, 1, 0, 0]
     # A hole in the record: how it ended isn't known, and what comes after it is another.
     assert [one[1] for one in stays([world(1, True, 1), world(20, True, 19), world(21, False)])] == [None, 21 * S]
     print("ok")
@@ -102,16 +110,27 @@ def main():
     for name in ("--day", "--from", "--to"):
         parser.add_argument(name, dest=name.strip("-") + "_")
     parser.add_argument("--nobody-there", action="store_true")
+    parser.add_argument("--empty", metavar="STRETCHES.json")
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
     if args.test:
         return test()
+    if args.empty and args.files:
+        with open(args.empty) as file:
+            stretches = json.load(file)
+        if not stretches:
+            sys.exit("no stretch with nobody there, so nothing to judge")
+        rows, off = read(args.files)
+        heard = sum(any(began <= (at + off) / 1000 <= until for began, until in stretches) for at, topic, _ in rows if topic == "world/state")
+        if not heard:
+            sys.exit("NOTHING READ: no world/state in those stretches")
+        return print(show(within(stays(rows), stretches, off), sum(until - began for began, until in stretches) / 3_600_000, True))
     if not (args.files and args.day_ and args.from_ and args.to_):
         parser.error("FILE, --day, --from and --to, please")
     start, end = (int(datetime.datetime.strptime(f"{args.day_} {text}", "%Y-%m-%d %H:%M").replace(tzinfo=ICT).timestamp() * 1_000_000) for text in (args.from_, args.to_))
     if end <= start:
         end += 86_400_000_000  # past midnight
-    rows = read(args.files, start, end)
+    rows, _ = read(args.files, start, end)
     if not any(topic == "world/state" for _, topic, _ in rows):
         sys.exit("NOTHING READ: no world/state in that stretch")
     print(show(stays(rows), (end - start) / 3_600_000_000, args.nobody_there))
