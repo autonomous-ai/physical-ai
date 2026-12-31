@@ -1062,15 +1062,7 @@ impl Mind {
             // Never give the account of a sign-in to another question. What somebody asked to be told once is theirs: that
             // the lamp said it would remind them is no remark they left open.
             let before = if known && talk.asked.is_none() {
-                let (remarks, together) = self.remarks().await;
-                crate::asked_before::before(
-                    &own,
-                    &remarks,
-                    &here,
-                    &lately,
-                    world.as_ref(),
-                    together,
-                )
+                (self.left_before(&own, &here, &lately, world.as_ref())).await
             } else {
                 None
             };
@@ -1085,22 +1077,7 @@ impl Mind {
             if !known || !waits && self.somebody_in_need() || night {
                 return (own, since, lately, already, None);
             }
-            // The wish and its history are already known. Start checking them beside
-            // "did it?", then carry the very same check on beside the wording.
-            let wish = talk.what.clone();
-            let first = before.is_none().then(|| lately.clone());
-            let judged = async move {
-                let until = by.checked_sub(MARGIN).unwrap_or(by);
-                let verdict = match before {
-                    Some(before) => Ok(Some(self.left_open(before, draft, &wish, until).await)),
-                    None => self
-                        .may_be_hurt(first.as_deref().unwrap_or_default(), &wish, until)
-                        .await
-                        .map(|_| None),
-                };
-                let _ = tell.send(verdict);
-            };
-            (own, since, lately, already, Some((judged, waits)))
+            (own, since, lately, already, Some((before, waits)))
         };
         // The pages it tells of are the thinking's to give; without them its own words are told.
         let found = async {
@@ -1110,7 +1087,7 @@ impl Mind {
         };
         let (
             time,
-            (own, since, lately, already, pending),
+            (mut own, mut since, mut lately, already, mut pending),
             (remembered, recalled),
             learned,
             had,
@@ -1138,17 +1115,50 @@ impl Mind {
                 .quiet(&mut reply, kept, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
-        if let Some(asked) = whom.into_inner().flatten()
-            && let Some(why) =
+        if let Some(asked) = whom.into_inner().flatten() {
+            if let Some(why) =
                 Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
-        {
-            // Taken: the stream is told why, and isn't asked for it again.
-            let kept = Taken {
-                taken: vec![talk.id.clone()],
-                ..Taken::default()
-            };
-            return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+            {
+                // Taken: the stream is told why, and isn't asked for it again.
+                let kept = Taken {
+                    taken: vec![talk.id.clone()],
+                    ..Taken::default()
+                };
+                return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+            }
+            // What was said is read anew too: a line forgotten while it was asked is told to nobody.
+            own = self.last_lines(&answering).await;
+            since = self.said_since(&own, talk.chosen_us, &here, world.as_ref());
+            lately = self.lately(
+                &own,
+                &here,
+                (world.as_ref(), &crate::stays::Names::new()),
+                &[],
+                false,
+            );
+            // And so is what it is held against beside the wording: asked by the older lines, that had a forgotten one in it.
+            if let Some((before, waits)) = &mut pending {
+                *before = (self.left_before(&own, &here, &lately, world.as_ref())).await;
+                *waits = before.is_some() || self.others_talked(world.as_ref());
+            }
         }
+        // The wish and its history are known by now: they are asked about beside the wording.
+        let pending = pending.map(|(before, waits)| {
+            let wish = talk.what.clone();
+            let first = before.is_none().then(|| lately.clone());
+            let judged = async move {
+                let until = by.checked_sub(MARGIN).unwrap_or(by);
+                let verdict = match before {
+                    Some(before) => Ok(Some(self.left_open(before, draft, &wish, until).await)),
+                    None => self
+                        .may_be_hurt(first.as_deref().unwrap_or_default(), &wish, until)
+                        .await
+                        .map(|_| None),
+                };
+                let _ = tell.send(verdict);
+            };
+            (judged, waits)
+        });
         if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
             return self.alert(ids, by, decide(true, None), &mut reply).await;
         }
