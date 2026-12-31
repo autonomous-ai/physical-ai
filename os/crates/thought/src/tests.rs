@@ -2819,6 +2819,9 @@ fn a_listening_answer_says_whether_it_was_for_the_lamp() {
         ("for me:", ForMe(vec![])),
         ("for me", ForMe(vec![])),
         ("for me (2)", ForMe(vec![2])),
+        ("\"for me\"", ForMe(vec![])),
+        ("for me.", ForMe(vec![])),
+        ("\u{201c}for me (1, 3).\u{201d}", ForMe(vec![1, 3])),
         ("for me too", NotForMe),
         ("not for me", NotForMe),
         // In quote marks, as the model wrote it when the opening showed it so.
