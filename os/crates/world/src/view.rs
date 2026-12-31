@@ -154,6 +154,10 @@ struct FaceKept {
     was: Vec<u64>,
     /// Where it was in the last second it was in view, and how wide: the oldest first.
     places: VecDeque<(u64, WorldPlace, f64)>,
+    /// How the base was turned as it was last in view, in radians to the right; none where that wasn't known.
+    turned: Option<f64>,
+    /// Another face was taken for this one, by where it had been ([`Grown::where_they_were`]).
+    went_on: bool,
     /// The numbers of those it is plainly not, by the eyes' prints.
     unlike: Vec<u64>,
     /// The body it was last seen on ([`crate::same_body`]).
@@ -190,6 +194,26 @@ impl FaceKept {
 
     /// Whether it came on the very body `before` had been seen on: one person, whatever a print from the side says. Two who were in
     /// one look are two.
+    /// How far across the picture this face is from where `before` was last seen, if it came after that one was lost and the middle of
+    /// each lies within the width of the other: whoever is far behind them has a smaller face. What the base has turned meanwhile is taken off.
+    fn off_the_place_of(&self, before: &Self) -> Option<f64> {
+        let ((_, is, wide), (_, was, had)) = self.places.back().zip(before.places.back())?;
+        let turned = before.turned.zip(self.turned).map_or(0.0, |(was, now)| {
+            let [moved, _] = pai_msgs::head_settle::picture_moved([was, 0.0], [now, 0.0]);
+            f64::from(moved)
+        });
+        let off = (is.x - was.x - turned).abs();
+        (self.came > before.seen && off <= wide.min(*had) / 2.0).then_some(off)
+    }
+
+    /// The eyes have said that the two are two, by name or by print.
+    fn is_another_than(&self, other: &Self) -> bool {
+        let names = self.person().zip(other.person());
+        names.is_some_and(|(one, another)| one != another)
+            || self.unlike.contains(&other.n)
+            || other.unlike.contains(&self.n)
+    }
+
     fn on_the_body_of(&self, before: &Self) -> bool {
         self.body.is_some() && self.body == before.body && before.seen < self.came
     }
@@ -803,6 +827,43 @@ impl Grown {
             .collect()
     }
 
+    /// Of the faces in view, those that came where one of `theirs` was last seen, for as long as a stay is held after its last sign: the
+    /// eyes lose several at once, and give each another passing id that they tie to nobody. One for each that was lost, the nearest to it.
+    /// Whose words or name are whose doesn't go by this.
+    pub(crate) fn where_they_were(&mut self, theirs: &[String], at_us: u64) -> Vec<String> {
+        let is_theirs = |kept: &FaceKept| theirs.contains(&kept.id) || theirs.contains(&kept.track);
+        let in_view = |kept: &&FaceKept| kept.seen == at_us;
+        let held =
+            |kept: &FaceKept| at_us.saturating_sub(kept.seen) < crate::here::HELD_US + STAY_US;
+        let mut found: Vec<String> = Vec::new();
+        for at in 0..self.tracks.len() {
+            let before = &self.tracks[at];
+            let gone = !self
+                .tracks
+                .iter()
+                .filter(in_view)
+                .any(|kept| kept.track == before.track);
+            if !gone || before.went_on || !is_theirs(before) || !held(before) {
+                continue;
+            }
+            // Known to follow somebody else, it is that one.
+            let new = (self.tracks.iter().filter(in_view)).filter(|kept| {
+                (kept.guessed || kept.track == kept.id)
+                    && !is_theirs(kept)
+                    && !found.contains(&kept.id)
+                    && !kept.is_another_than(before)
+            });
+            let nearest = new
+                .filter_map(|kept| Some((kept.off_the_place_of(before)?, kept)))
+                .min_by(|(one, _), (other, _)| one.total_cmp(other));
+            if let Some((_, kept)) = nearest {
+                found.extend([kept.id.clone(), kept.track.clone()]);
+                self.tracks[at].went_on = true;
+            }
+        }
+        found
+    }
+
     /// Whether a face is still kept by this id or track.
     pub(crate) fn keeps(&self, one: &str) -> bool {
         (self.tracks.iter()).any(|kept| kept.id == one || kept.track == one)
@@ -899,6 +960,7 @@ impl Grown {
         }
         let before = self.faces.as_ref().map(|(at, _)| *at);
         let lost = self.lost(faces, at_us);
+        let turned = self.turned(at_us);
         for face in &faces.faces {
             let Some(id) = to_code(&face.id) else {
                 continue;
@@ -932,6 +994,8 @@ impl Grown {
                     guessed,
                     was: Vec::new(),
                     places: VecDeque::new(),
+                    turned: None,
+                    went_on: false,
                     unlike: Vec::new(),
                     body: None,
                 });
@@ -946,6 +1010,8 @@ impl Grown {
             kept.body = body.of(face).or(kept.body);
             let wide = f64::from((face.xmax - face.xmin).clamp(0.0, 1.0));
             kept.places.push_back((at_us, middle_of(face), wide));
+            kept.turned = turned;
+            kept.went_on = false;
             while (kept.places.front()).is_some_and(|(at, ..)| at_us.saturating_sub(*at) > MOVED_US)
             {
                 kept.places.pop_front();
@@ -1235,11 +1301,12 @@ impl Grown {
     }
 
     /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
-    /// for one of them by its place or by the time alone, it is told as itself, since it came. What was only guessed
-    /// of another id says nothing here. A name beats a print where both have the same one. Alone it says whose this face
+    /// for one of them by its place or by the time alone, it is told as itself, since it came: also where that other id was
+    /// only guessed to be the one before, as the two can't both be them, and the first keeps the guess; but not of whom the eyes know again (`was`) as one who was taken for that one too. A number that was only
+    /// guessed says nothing of whoever has it. A name beats a print where both have the same one. Alone it says whose this face
     /// is, and never that the unnamed one before it was theirs (Rooms 16).
-    pub(crate) fn somebody_else(&mut self, id: &str, others: &[String]) {
-        let not = |kept: &&FaceKept| !kept.guessed && others.contains(&kept.id);
+    pub(crate) fn somebody_else(&mut self, id: &str, others: &[String], was: Option<&str>) {
+        let not = |kept: &&FaceKept| others.contains(&kept.id);
         let of_them: Vec<&FaceKept> = self.tracks.iter().filter(not).collect();
         let Some(now) = self.kept(id) else { return };
         let named_alike =
@@ -1248,8 +1315,14 @@ impl Grown {
             .into_iter()
             .filter(|other| !named_alike(other) && !now.on_the_body_of(other))
             .collect();
-        let mistaken = now.guessed && of_them.iter().any(|other| other.track == now.track);
-        let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
+        let known = was.and_then(|was| self.kept(was));
+        let known = known.is_some_and(|was| was.track == now.track);
+        let mistaken = now.guessed
+            && (of_them.iter()).any(|other| other.track == now.track && !(other.guessed && known));
+        let own = |other: &&&FaceKept| {
+            !other.guessed || (self.tracks.iter()).all(|one| one.id == other.id || one.n != other.n)
+        };
+        let numbers: Vec<u64> = of_them.iter().filter(own).map(|other| other.n).collect();
         let changed = now.unlike != numbers;
         let (had_none, came) = (now.unlike.is_empty(), now.came);
         let put_right = mistaken && self.as_itself(id);
