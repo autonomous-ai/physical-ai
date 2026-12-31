@@ -506,6 +506,8 @@ frame reaches it only while the gate is clear. Any gate close aborts a burst und
   its bursts (`bursts`, `answered`, `busy`, `failed`, `aborted`),
   `frames_sent`, `frames_wiped`, `wrong_frame` and `last_failure`.
 
+**Since when they sit there and that somebody stood up stand in `world/state` too** (`signals.desk.sitting_since_us`, `signals.stood_up`), and for one build `pai-seen` reads both ways: the eyes' own topics count, and the journal says where the world has it otherwise (`watch::Beside`). What closes the gate it goes on reading at its source: the world holds a stay for a minute longer than `room/presence` does, and longer still while the head is turned away from their place, so as not to say goodbye too soon. A gate for pictures closes on the first word that nobody is there.
+
 The crates are the ones the other lampOS clients use, pinned as
 `pai-gemini` and `pai-voice` pin them: `tokio-tungstenite` 0.30.0,
 `rustls` 0.23 with the ring provider and the webpki roots, `reqwest` 0.13

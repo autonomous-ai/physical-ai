@@ -102,7 +102,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     one writer;
   - `world/state`'s `signals.mind`: whether the mind can think
     ([below](#a-lamp-nobody-can-think-for));
-  - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
+  - `world/state`, with how the lamp stands (`self.posture`). No act that
+    somebody asked for and no stop waits for it: they go on while `pai-world` is gone or late;
+  - `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
   - `act/holds/<part>`, what each part has: when a call got no answer, and while a talk is open
     ([0.336](contract/0.336.md)). Held, its part tells the end. Ended already, that is its end. On no list, with no end told since, it ends here.
@@ -254,7 +256,8 @@ before that.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
   thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
-  way may be long, and the gesture would come after its words.
+  way may be long, and the gesture would come after its words. And so, behind a look alone too, does a gesture that is
+  the whole answer ("Hey Lamp, just nod"): it is marked in no words, as there are none.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
@@ -478,7 +481,10 @@ before that.
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-setup settings` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. A language or a voice that wasn't changed is answered with what it still
-  is, from `setup/language` and `setup/voice` (contract 0.226). It
+  is, from `setup/language` and `setup/voice` (contract 0.226). That one read stays straight: it is the answer to its own
+  change, asked when setup's reply was lost, and by a world that is gone or late a change that was made would be told as failed. The language
+  it speaks in with no mind there is held beside `me` of the world for one build (`pai_ipc::world_parts`), and the journal says
+  whether the two ways are the same. It
   takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
@@ -666,8 +672,7 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
   is started again every 2 s for as long as it takes; should it never stay up, the lamp stands until the body
   folds it for a warm arm ([body.md](body.md)). With someone there the lamp stays as it is, so one failed step never folds it
   in front of them.
-- **The lamp stands**, by `body/posture`'s own word, nothing plays or waits on the head, and nothing holds it.
-
+- **The lamp stands**, by `world/state`'s `self.posture`, nothing plays or waits on the head, and nothing holds it.
 - **No person had it stand:** if the last `stand`, still why it stands, has an `asked_by`,
   it stays up until the stream is back or a person asks it down.
 
@@ -679,6 +684,7 @@ that `why`. So its turn and its end on `act/progress` both say what it was for.
 
 `act/now`'s `posture` keeps the last `stand` or `fold` that was done, with the line a person asked
 it in, if one did. One that ends on `act/progress` under an ask that isn't `pai-act`'s is taken as
-asked in the line that is its `cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
-little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
+asked in the line that is its `cause`. It is forgotten once `world/state`'s `self.posture` shows the lamp the other way (so not
+while `pai-world` is gone, but with its next word); an arm that settles a
+little lower, which that says as `folding` and then `standing`, is no other way. It is
 lost when `pai-act` starts again.

@@ -400,6 +400,30 @@ fn a_pushed_head_is_never_a_pet() {
     assert!(seen.pets.is_empty());
 }
 
+/// Told apart as a pet, a contact stays one when a push falls into it: its end is told, and the hand that rests behind it puts nobody to sleep.
+#[test]
+fn a_push_in_the_middle_of_a_pet_leaves_it_a_pet() {
+    let mut rig = Rig::new(Some(HoldSleeps::PetOnly));
+    let (mut gestures, mut pets) = (Vec::new(), Vec::new());
+    for at in (START_US..START_US + 7_000_000).step_by(10_000) {
+        let since = at - START_US;
+        // Two pads in turns for 2 s, 0.1 s of a push, both still for 4 s, and off.
+        rig.engine
+            .set_head_pushed((2_000_000..2_100_000).contains(&since));
+        let mask = match since {
+            0..2_000_000 => 1 << (since / 150_000 % 2),
+            2_000_000..6_100_000 => 0b11,
+            _ => 0,
+        };
+        let (output, _) = rig.gpio(at, mask);
+        gestures.extend(output.events.iter().map(|event| event.gesture));
+        pets.extend(output.pets);
+    }
+    assert!(!gestures.contains(&TouchGesture::Hold), "{gestures:?}");
+    assert!(pets.iter().any(|pet| pet.petted_us == pet.observed_us));
+    assert!(pets.last().unwrap().ended, "{:?}", pets.last());
+}
+
 /// #4133's choice, one constant away: with `Never`, no head hand asks sleep,
 /// a still one keeps its `held_us` (the lean stays), and a pet is still a
 /// pet. The constant itself is `PetOnly` until its owners say yes.

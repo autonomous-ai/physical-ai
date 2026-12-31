@@ -62,24 +62,24 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/skills` | – | `pai-act` |
+| `act/holds/skills` | – | `pai-act`, `pai-world` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
-| `agent/step` | – | `pai-bridge`, `pai-control` |
-| `body/unplug_cancel` | – | `pai-body` |
-| `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
-| `expression/rest_request` | – | `pai-expression` |
-| `messages/out` | – | `pai-cloud` |
-| `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
-| `skills/events` | – | `pai-mind`, `pai-stop` |
-| `skills/holds` | – | `pai-skills` |
-| `skills/tasks` | – | – |
-| `skills/tools` | – | – |
+| `agent/step` | – | `pai-bridge`, `pai-control`, `pai-world` |
+| `body/unplug_cancel` | – | `pai-body`, `pai-world` |
+| `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills`, `pai-world` |
+| `expression/rest_request` | – | `pai-expression`, `pai-world` |
+| `messages/out` | – | `pai-cloud`, `pai-world` |
+| `skills/changed` | kept | `pai-schedule`, `pai-thought`, `pai-world` |
+| `skills/events` | – | `pai-mind`, `pai-stop`, `pai-world` |
+| `skills/holds` | – | `pai-skills`, `pai-world` |
+| `skills/tasks` | – | `pai-world` |
+| `skills/tools` | – | `pai-world` |
 
 ## Services and actions
 
 | It answers | Asked by |
 |---|---|
-| `skills/brief` | `pai-mind`, `pai-schedule`, `pai-thought` |
+| `skills/brief` | `pai-mind`, `pai-schedule`, `pai-thought`, `pai-world` |
 | `skills/call` | – |
 | `skills/catalog` | `pai-cloud` |
 | `skills/open` | `pai-tasks` |
@@ -103,7 +103,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
 - From `os/` run `cargo test --locked -p pai-skills --bin pai-skills`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-welcome`, `unplug-asks`
+- **Scenes that check a topic it writes:** `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-welcome`, `unplug-asks`, `warning-talked-into`
 
 <!-- /facts -->
 
