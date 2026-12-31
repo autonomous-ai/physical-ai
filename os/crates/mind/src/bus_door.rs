@@ -580,8 +580,9 @@ fn keep_line(
             // The first words stay for who judges whether it is a line all the same
             // (`aloud::read_better`): to everybody else nobody said them.
             let first = heard_kept.iter_mut().map(|(_, known)| known);
+            // Called only once it was over, it was told first with no second reading in sight.
             for known in first
-                .filter(|known| known.line == line.line && known.again == Some(ReadAgain::Coming))
+                .filter(|known| known.line == line.line && known.again != Some(ReadAgain::Better))
             {
                 known.again = line.again;
             }
