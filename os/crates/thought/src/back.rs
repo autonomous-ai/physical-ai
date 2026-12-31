@@ -24,6 +24,8 @@ pub struct Noticed {
 #[derive(Debug, Default)]
 pub struct Back {
     said: Option<MindState>,
+    /// The wishes it was made of.
+    wished: Vec<pai_msgs::MindWish>,
 }
 
 impl Back {
@@ -55,7 +57,7 @@ impl Back {
             && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
             && (said.withheld, said.near, said.told)
                 == (noticed.withheld, noticed.near, noticed.told)
-            && said.waits == noticed.waits
+            && self.wished == noticed.waits
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
             return None;
@@ -73,8 +75,13 @@ impl Back {
             withheld: noticed.withheld,
             told: noticed.told,
             near: noticed.near,
-            waits: noticed.waits,
+            waits: (noticed.waits.iter())
+                .filter(|wish| wish.check(now_us).is_ok())
+                .cloned()
+                .collect(),
         };
+        // One wish that nobody may say is left out: refused as a whole, the world would have nothing at all of the thinking (Stage on #13392).
+        self.wished = noticed.waits;
         self.said = Some(state.clone());
         Some(state)
     }
@@ -130,6 +137,29 @@ mod tests {
             said.check().unwrap();
         }
     }
+
+    /// A wish that nobody may say, as of a kind with a name that is none, is left out, and the rest is told; the same again isn't said at every look.
+    #[test]
+    fn a_wish_that_cant_be_said_is_left_out_and_keeps_nothing_back() {
+        let wish = |kind: &str| pai_msgs::MindWish {
+            skill: "stuffy-air".into(),
+            kind: Some(kind.into()),
+            since_us: 5,
+            people: Vec::new(),
+        };
+        let mut back = Back::default();
+        for (kind, told) in [("no name\n", 0), ("dusty", 1)] {
+            let noticed = || Noticed {
+                waits: vec![wish(kind)],
+                ..Noticed::default()
+            };
+            let said = back.say(None, None, noticed(), 10).unwrap();
+            said.check().unwrap();
+            assert_eq!(said.waits.len(), told);
+            assert_eq!(back.say(None, None, noticed(), 20), None);
+        }
+    }
+
     /// Asleep it is aware of nothing, but what it was told may still not be kept.
     #[test]
     fn what_it_noticed_is_said_on_a_change_and_goes_as_it_falls_asleep() {
