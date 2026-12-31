@@ -43,6 +43,8 @@ chỗ liên quan.
 | Mỗi hành động ra sao (kết quả của nó trên `act/progress`) | `pai-body`, `pai-schedule`, `pai-skills`, `pai-tasks`; và lúc lời của chính bộ óc kết thúc: `pai-voice` (một lần nói) và `pai-world` (một câu trả lời giọng nói đã nói cho một câu) | sau các hành động của một vòng, giữ theo yêu cầu (64 cái mới nhất) | có: `state` của từng hành động trong kết quả báo cho mô hình; và, ở câu sau một lần bị chen ngang, một ghi chú rằng người đó đã chen ngang |
 | Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
 
+**Trong một bản phát hành, các nguồn của phần nói chuyện được đối chiếu với thế giới** (`from_world.rs`). Phần này sẽ chỉ lấy những gì đang đúng từ `world/state`: mỗi câu nghe được và nói ra, giọng nói đang ở đâu, công việc và việc đến giờ. `from_world.rs` tạo lại đúng các thông điệp đó, và một luồng riêng (`mind-beside`) đối chiếu chúng với các topic mà phần nói chuyện vẫn đang dùng. Nơi nào một thông điệp chỉ đến bằng một đường, hoặc khác một trường, nhật ký có dòng `beside the world:` với topic, id và trường, không bao giờ có lời nói; mỗi mười phút nó báo bao nhiêu thông điệp đã đến bằng cả hai đường. Nó không quyết định gì. Sau đó các topic cũ được bỏ, cùng với phép đối chiếu này.
+
 Khi đèn gọi `recall`, mỗi lượt trò chuyện trong cùng ngày có thêm giờ và phút
 theo giờ địa phương nếu biết cả thời điểm và giờ hiện tại. Nếu thời điểm đó
 ở tương lai, đèn bỏ phần giờ phút. Những điều được ghi nhớ riêng và kết quả
