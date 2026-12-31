@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE [--tries did|dropped]] [--record FOLDER]\n\
+const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE [--tries did|dropped] [--skill-ms MS]] [--record FOLDER]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
@@ -25,6 +25,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
   --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\". Behind a name `kind=air.feel` for each of its kinds and the fact that tells of it. A line that begins with a clock is a pick of that day, `at name [did|cut|failed|dropped [why]]`: what is asked within 30 s of one that is still to come about is answered with it, where the skill is on offer, and its run ends as it did then\n\
   --tries           how a wish that was kept ends when it is tried again, which no recording says: did (default) or dropped, as others are talking\n\
+  --skill-ms        how long the question whether a skill fits takes (as --whole-after-ms): what comes meanwhile may throw it away or have it asked anew\n\
   --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it";
 
 /// The record each thought comes back with, but for its line `waits for:`.
@@ -42,6 +43,7 @@ struct Given {
     skills: Vec<OnOffer>,
     picks: Vec<Picked>,
     tries: Went,
+    skill_ms: Option<u64>,
     record: Option<PathBuf>,
 }
 
@@ -63,6 +65,8 @@ struct Picked {
 
 /// How far a question may lie from a pick of that day and still be answered with it: the thinking before one took up to 51 s, mostly under 20.
 const ONE_PICK_MS: u64 = 30_000;
+/// What the program calls the question whether a skill fits.
+const A_SKILL: &str = "whether a skill fits";
 /// How long a run takes to say how it ended.
 const A_RUN_MS: u64 = 1_000;
 
@@ -172,6 +176,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         |file: String| std::fs::read_to_string(&file).map_err(|why| format!("{file}: {why}"));
     let (mut file, mut waits, mut looks) = (None, None, Vec::new());
     let (mut skills, mut picks, mut tries) = (Vec::new(), Vec::new(), Went::Did);
+    let mut skill_ms = None;
     let (mut new_every, mut whole_after_ms, mut wall) = (5, 3_000, None);
     let mut found = None::<Vec<(u64, String)>>;
     let mut record = None;
@@ -221,6 +226,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
                 (skills, picks) = skills_of(&read(value)?)?;
             }
             "--tries" => tries = went(&value)?,
+            "--skill-ms" => skill_ms = Some(number()?),
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -238,6 +244,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         skills,
         picks,
         tries,
+        skill_ms,
         record,
     })
 }
@@ -335,6 +342,8 @@ impl Written {
 struct Answers {
     now_us: AtomicU64,
     whole_after_us: u64,
+    /// The same of the question whether a skill fits.
+    skill_us: u64,
     waits: Vec<String>,
     asked: Mutex<Asked>,
     /// The picks of that day that are still to come about, by the replay's own clock.
@@ -367,7 +376,11 @@ impl Model for Answers {
             *asked.others.entry(what.to_owned()).or_default() += 1;
             self.of_a_skill(&ask)
         };
-        let due = self.now_us.load(Ordering::Relaxed) + self.whole_after_us;
+        let takes_us = match ask.what {
+            A_SKILL => self.skill_us,
+            _ => self.whole_after_us,
+        };
+        let due = self.now_us.load(Ordering::Relaxed) + takes_us;
         let what = ask.what.to_owned();
         asked.out.push((due, tx, answer, what));
         rx
@@ -821,6 +834,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let run = its_run(lines);
     let model = Arc::new(Answers {
         whole_after_us: given.whole_after_ms * 1_000,
+        skill_us: given.skill_ms.unwrap_or(given.whole_after_ms) * 1_000,
         waits: given.waits.clone(),
         picks: Mutex::new(
             (given.picks.iter().cloned())
@@ -1424,6 +1438,7 @@ mod tests {
             skills: skills_of("sip-of-water").unwrap().0,
             picks: Vec::new(),
             tries: Went::Did,
+            skill_ms: None,
             record: None,
         };
         replay(&lines(&text.join("\n")).unwrap(), &given)
@@ -1670,6 +1685,7 @@ mod tests {
             skills: Vec::new(),
             picks: Vec::new(),
             tries: Went::Did,
+            skill_ms: None,
             record: None,
         };
         let (tells, found) = tells(&given, 0);
@@ -1709,6 +1725,7 @@ mod tests {
             skills: Vec::new(),
             picks: Vec::new(),
             tries: Went::Did,
+            skill_ms: None,
             record: None,
         };
         let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
@@ -1769,6 +1786,7 @@ mod tests {
                 skills,
                 picks,
                 tries,
+                skill_ms: Some(9_000),
                 record: None,
             };
             let mut lines = lines(&of.join("\n")).unwrap();
@@ -1784,6 +1802,7 @@ mod tests {
             assert!(!new.is_empty(), "{counted:?}");
             assert_eq!(new[0]["kind"], "stuffy");
             assert_eq!(new[0]["why"], "others_are_talking");
+            assert!(counted.others[A_SKILL] >= 1);
             assert_eq!(new.len() + counted.not_picked, 9);
             // The wish stands: it is picked once and not each minute.
             assert_eq!(new.len(), 1, "{:?}", counted.picked);
