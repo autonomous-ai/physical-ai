@@ -2582,7 +2582,7 @@ impl World {
         self.grown.happened.tells(kind, of)
     }
 
-    /// Whether `line` stands in the list just as it is told.
+    /// Whether the line `of` stands in the list with just these words.
     pub(crate) fn tells_line(&self, line: &pai_msgs::HearingLine) -> bool {
         self.grown.happened.tells_line(line)
     }
@@ -3069,6 +3069,7 @@ impl World {
             // Said by the program, once each part is out (contract 0.600).
             parts: None,
             happened: None,
+            unknown: Vec::new(),
         };
         let called = self
             .called_at
@@ -3124,6 +3125,7 @@ impl World {
                         call: pai_msgs::camera_glimpse::SERVICE.to_owned(),
                     });
         }
+        view.unknown = self.unknown(&view, now_us);
         view
     }
 
@@ -3231,6 +3233,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.turn == b.turn
         && a.lamp == b.lamp
         && a.hold == b.hold
+        && a.unknown == b.unknown
         && people_same(&a.people, &b.people)
         && a.air == b.air
         && a.air_unavailable == b.air_unavailable

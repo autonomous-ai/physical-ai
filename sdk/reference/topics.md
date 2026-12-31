@@ -5227,6 +5227,7 @@ Fields of `Missed` (`crates/msgs/src/missed.rs`):
 |---|---|---|---|
 | `topic` | string | — | Where it was said: one of `Self::OF`. |
 | `at_us` | integer | µs | When, on the lamp's clock. |
+| `boot` | string (may be absent) | — | The name its publisher had there, as in its messages' `boot`: whoever waits for a line's better words sees by it whether anybody is there to say them. |
 | `body` | any JSON | — | What was said there, whole. |
 
 Example values (made up from the type, not from a lamp):
@@ -5235,6 +5236,7 @@ Example values (made up from the type, not from a lamp):
 {
   "topic": "example",
   "at_us": 1,
+  "boot": "example",
   "body": {}
 }
 ```
