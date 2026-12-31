@@ -28835,6 +28835,8 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         danger: Option<&'static str>,
         /// The room as it is once it has been asked.
         then: Option<(Arc<Room>, Value)>,
+        /// What was said is forgotten while it is asked.
+        forgets: Option<Arc<Room>>,
         asked: std::sync::Mutex<Vec<model::Ask>>,
     }
     impl model::Model for ByQuestion {
@@ -28847,6 +28849,9 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             let answer = if told.contains("Is there somebody here it is for?") {
                 if let Some((room, then)) = &self.then {
                     *room.world.lock().unwrap() = Some(then.clone());
+                }
+                if let Some(room) = &self.forgets {
+                    room.told.lock().unwrap().clear();
                 }
                 self.is_for
             } else if told.contains("If nobody hears it now") {
@@ -29001,6 +29006,22 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
         (
+            "comes back, and what they said is forgotten",
+            gone.clone(),
+            &chosen,
+            Some("no"),
+            true,
+            None,
+        ),
+        (
+            "a yes, nobody comes, and what they said is forgotten",
+            gone.clone(),
+            &chosen,
+            Some("yes"),
+            true,
+            None,
+        ),
+        (
             "comes back, and no answer",
             nobody.clone(),
             &chosen,
@@ -29082,7 +29103,8 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         });
         let comes = what.starts_with("comes back");
         // The one who comes back had said something before they went.
-        let spoke = matches!(what, "comes back, and a no" | "comes back, and a yes");
+        let forgets = what.ends_with("is forgotten");
+        let spoke = forgets || matches!(what, "comes back, and a no" | "comes back, and a yes");
         if spoke {
             room.told.lock().unwrap().push(Own {
                 ago: Duration::from_secs(12),
@@ -29100,6 +29122,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         }
         let model = Arc::new(ByQuestion {
             then,
+            forgets: forgets.then(|| room.clone()),
             is_for,
             harm: match what {
                 "a danger" => Some("yes"),
@@ -29169,8 +29192,12 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
                 .filter_map(|one| one["content"].as_str())
                 .collect();
             let (told, line) = (told.join("\n"), "said: \"Where is the cat?\"");
-            assert_eq!(told.contains(&format!("they {line}")), spoke, "{told}");
-            assert!(!told.contains(&format!("someone {line}")), "{told}");
+            assert_eq!(
+                told.contains(&format!("they {line}")),
+                spoke && !forgets,
+                "{what}: {told}"
+            );
+            assert_eq!(told.contains(line), spoke && !forgets, "{what}: {told}");
         }
         assert_eq!(
             stage.said.lock().unwrap().is_empty(),

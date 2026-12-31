@@ -1095,7 +1095,7 @@ impl Mind {
         };
         let (
             time,
-            (own, mut since, mut lately, already, pending),
+            (mut own, mut since, mut lately, already, pending),
             (remembered, recalled),
             learned,
             had,
@@ -1132,14 +1132,6 @@ impl Mind {
                 world = now;
                 // Whose each line was is told by who is there: whoever came back had said theirs as "someone".
                 here = Sayer::alone(world.as_ref());
-                since = self.said_since(&own, talk.chosen_us, &here, world.as_ref());
-                lately = self.lately(
-                    &own,
-                    &here,
-                    (world.as_ref(), &crate::stays::Names::new()),
-                    &[],
-                    false,
-                );
             } else if why.is_some() {
                 // Taken: the stream is told why, and isn't asked for it again.
                 let kept = Taken {
@@ -1148,6 +1140,16 @@ impl Mind {
                 };
                 return self.quiet(&mut reply, kept, decide(false, why)).await;
             }
+            // What was said is read anew too: a line forgotten while it was asked is told to nobody.
+            own = self.last_lines(&answering).await;
+            since = self.said_since(&own, talk.chosen_us, &here, world.as_ref());
+            lately = self.lately(
+                &own,
+                &here,
+                (world.as_ref(), &crate::stays::Names::new()),
+                &[],
+                false,
+            );
         }
         if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
             return self.alert(ids, by, decide(true, None), &mut reply).await;
