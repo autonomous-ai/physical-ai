@@ -906,11 +906,12 @@ fn on_a_call(bus: &Bus) -> bool {
     })
 }
 
-/// The act that has the head by the lamp's own idea, and since when. Not one that turns it to somebody, nor what a person asked for: what it sees by those is news.
+/// The act that has the head by the lamp's own idea, and since when. Not one that turns it to somebody, whoever's idea that was, nor what a person asked for: what it sees by those is news.
 fn own_head(act: &pai_msgs::ActNow) -> Option<(String, u64)> {
     use pai_msgs::ActFrom::{Skill, Thought};
     let held = act.head.now.as_ref()?;
-    let own = matches!(held.from, Thought | Skill) && held.asked_by.is_none();
+    let at_somebody = held.what.as_deref().is_some_and(stream::is_at_somebody);
+    let own = matches!(held.from, Thought | Skill) && held.asked_by.is_none() && !at_somebody;
     own.then(|| (held.id.clone(), held.since_us))
 }
 
@@ -2190,18 +2191,18 @@ mod tests {
         assert_eq!(last.as_deref(), Some("23"));
     }
 
-    /// Its head goes by its own idea, a thought's or a skill's; or for somebody, whom it turns to or who asked for it.
+    /// Its head goes by its own idea, a thought's or a skill's; or for somebody, whom it turns to, also by its own wish, or who asked for it.
     #[test]
     fn whose_act_has_the_head() {
         use pai_msgs::ActFrom::{App, Attention, Skill, Talk, Thought};
-        let has = |from, asked_by: Option<&str>| {
+        let plays = |from, asked_by: Option<&str>, what: &str| {
             let held = pai_msgs::ActHeld {
                 id: "act-1".into(),
                 from,
                 kind: None,
                 asked_by: asked_by.map(str::to_owned),
                 cause: None,
-                what: None,
+                what: Some(what.into()),
                 since_us: 7,
                 beat: None,
             };
@@ -2209,9 +2210,22 @@ mod tests {
             act.head.now = Some(held);
             own_head(&act).is_some()
         };
+        let has = |from, asked_by| plays(from, asked_by, "nod");
         assert!(has(Thought, None) && has(Skill, None));
         assert!(!has(Thought, Some("l-1")) && !has(Skill, Some("l-1")));
         assert!(![Attention, Talk, App].iter().any(|from| has(*from, None)));
+        for what in ["aim_user", "look_at_face", "look"] {
+            assert!(
+                !plays(Thought, None, what) && !plays(Skill, None, what),
+                "{what}"
+            );
+        }
+        for what in ["aim_desk", "look_left", "fold", "drawn"] {
+            assert!(
+                plays(Thought, None, what) && plays(Skill, None, what),
+                "{what}"
+            );
+        }
         assert_eq!(own_head(&pai_msgs::ActNow::default()), None);
     }
 
