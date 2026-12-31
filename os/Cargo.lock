@@ -4087,6 +4087,7 @@ dependencies = [
  "pai-msgs",
  "pai-world",
  "pai-world-text",
+ "rustfft",
  "serde",
  "serde_json",
  "signal-hook",
