@@ -1,6 +1,8 @@
 //! `world/state`'s `signals.now` (contract 0.590): what parts of the lamp say of how things stand now that the world had not, each as its part said it, and
 //! which parts have fallen silent. For programs alone: no model is told it and no skill is given it, as nothing of `signals` is.
-use crate::{ActHolds, ActNow, BodyLease, GateMaySay, HearingWord, Invalid, Online, RelayNear};
+use crate::{
+    ActHolds, ActNow, BodyLease, BodyNow, GateMaySay, HearingWord, Invalid, Online, RelayNear,
+};
 use crate::{AirState, Light, SaidAt, SetupMeeting, VoiceCare, VoiceSaying, invalid};
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +28,9 @@ pub struct WorldNow {
     /// Who has the body (`body/lease`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<SaidAt<BodyLease>>,
+    /// What its head and arm play, and whether it stands up or folds (`body/now`, contract 0.604).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<SaidAt<BodyNow>>,
     /// What the lamp may say (`gate/may_say`). Absent is nothing at all, and never everything. Whoever speaks takes it from the gate itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub may_say: Option<GateMaySay>,
@@ -111,6 +116,7 @@ impl WorldNow {
             now.online.as_mut().map(|one| &mut one.at_us),
             now.acts.as_mut().map(|one| &mut one.at_us),
             now.lease.as_mut().map(|one| &mut one.at_us),
+            now.body.as_mut().map(|one| &mut one.at_us),
             now.care.as_mut().map(|one| &mut one.at_us),
             now.air.as_mut().map(|one| &mut one.at_us),
             // The head is sent anew with each look of the eyes, mostly to the same.
@@ -138,6 +144,7 @@ impl WorldNow {
         (self.online.as_ref()).map_or(Ok(()), |one| one.it.check())?;
         (self.acts.as_ref()).map_or(Ok(()), |one| one.it.check())?;
         (self.lease.as_ref()).map_or(Ok(()), |one| one.it.check())?;
+        (self.body.as_ref()).map_or(Ok(()), |one| one.it.check())?;
         (self.may_say.as_ref()).map_or(Ok(()), GateMaySay::check)?;
         (self.care.as_ref()).map_or(Ok(()), VoiceCare::check)?;
         (self.relay.as_ref()).map_or(Ok(()), RelayNear::check)?;
