@@ -2112,9 +2112,9 @@ fn run(args: Args) -> Result<(), String> {
                 let cost = faces.take_cost();
                 if cost.asked + cost.new + cost.failed > 0 {
                     eprintln!(
-                        "pai-thought: faces in the last minute: {} asked, {} as somebody turned to it, {} with something new, {} of them begin a thought, {} failed, \
+                        "pai-thought: faces in the last minute: {} asked, {} as somebody turned to it, {} as a mouth became wider, {} with something new, {} of them begin a thought, {} failed, \
                          the longest {} ms",
-                        cost.asked, cost.turned, cost.new, cost.begun, cost.failed, cost.longest_ms
+                        cost.asked, cost.turned, cost.wider, cost.new, cost.begun, cost.failed, cost.longest_ms
                     );
                 }
                 let cost = describer.take_cost();

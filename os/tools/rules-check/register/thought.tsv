@@ -15,6 +15,9 @@ thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may 
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
 thought/describe.rs TURNED	signal	how long a face looks at the lamp before it is looked at: the eyes tell 100 to 200 turns an hour at a desk, most of them on the way to somewhere else. It asks for a small look and decides nothing, what the look sees does (the PM on #13196, 30 December)
+thought/face.rs LEAST_WIDTHS	signal	looks before a face has a usual width to measure against; until then the clock asks as before
+thought/face.rs MOST_WIDTHS	plumbing	the widths kept of one face, so that the memory is bounded
+thought/face.rs WIDER	signal	from which change of the mouth's measured width a picture is asked of; it says when to look, the model says what shows (#13392: the PM's and Brain Loop's to accept)
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
