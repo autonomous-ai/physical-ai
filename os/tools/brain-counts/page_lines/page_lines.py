@@ -922,12 +922,16 @@ def show(name, mine, bus, shift):
           + (f"; {len(mine) - unrecorded - known} more with nothing else to check." if len(mine) - unrecorded > known else "."))
 
 
-def test():
+def test_packed():
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         for name, packed in (("1.jsonl", b"a\nb\n"), ("2.jsonl.gz", gzip.compress(b"a\nb\n")), ("3.jsonl.xz", lzma.compress(b"a\nb\n"))):
             pathlib.Path(folder, name).write_bytes(packed)
         assert list(rows([pathlib.Path(folder)], "*.jsonl*")) == [b"a\n", b"b\n"] * 3
+
+
+def test():
+    test_packed()
     bus, t = Bus(), 1_798_435_020_000
     send = lambda s, topic, **body: bus.take(json.dumps({"t": topic, "at": t + int(s * 1000), "b": body}).encode())
     face = {"confidence": 0.9, "ymin": 0.2, "ymax": 0.5}
