@@ -172,7 +172,8 @@ pub struct Remembered {
     today: Followed<MemoryToday>,
     week: Followed<MemoryWeek>,
     people: BTreeMap<String, Followed<MemoryOfPerson>>,
-    /// Memory's topics were looked through for whom it knows, and then the page of each of them was here. From then on whoever has no part is nobody it knows.
+    /// Memory's topics were looked through for whom it knows, and then the page of each of them was here. Who has no part then may still be somebody:
+    /// it's memory that knows, and is asked.
     looked_through: bool,
     everybody: bool,
     changed: Option<Subscriber>,
@@ -372,7 +373,7 @@ impl Remembered {
         let Some((mark, _)) = self.mark.as_ref().filter(sure) else {
             return parts;
         };
-        // The day comes with everybody and not before: whoever goes by the parts takes one who isn't named for somebody of whom nothing is known.
+        // The day comes with everybody who has a page, and not before.
         self.everybody |=
             self.looked_through && (self.people.values()).all(|one| one.under(mark).is_some());
         if let (Some(today), Some(week)) = (self.today.under(mark), self.week.under(mark))
