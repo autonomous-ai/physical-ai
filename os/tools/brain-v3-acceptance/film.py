@@ -107,7 +107,8 @@ def script(answers):
     whole = [one for one in looks if not re.search(r"^\W*changed\W*?:", one["text"], re.I | re.M)]
     firsts = [{"first": FIRST, **(due(one) if n else {}), "again": True, "first_ms": took(one), "every_ms": 1, "say": one["text"]} for n, one in reversed(list(enumerate(whole)))]
     # A thought, or a word of whoever's face it is, at the first question behind it, once.
-    others = [{"first": first, **due(one), "whole": True, "first_ms": took(one), "every_ms": 1, "say": one["text"]}
+    # `again`: to every question of its kind from then on.
+    others = [{"first": first, **due(one), **({"again": True} if one.get("again") else {"whole": True}), "first_ms": took(one), "every_ms": 1, "say": one["text"]}
               for by, first in (("them", THEM), ("thought", STEP)) for one in sorted((one for one in answers if one["by"] == by), key=lambda one: one["at"])]
     news.sort(key=lambda turn: "when" not in turn)
     others.sort(key=lambda turn: "when" not in turn)
@@ -186,7 +187,9 @@ def scene(folder):
     events = [(0, "camera film " + os.path.join(folder, "pictures")), (0, "camera open"), *words, (round(FILM_S + film["long_s"] + BEHIND_S, 1), "end")]
     # What it wishes to say is said as the thinking wrote it: how the talk would word it is a count's to say.
     wishes = dict.fromkeys(wish.strip() for one in film["answers"] if one["by"] == "thought" for wish in re.findall(r"^\W*talk\W*?:[ *]*(.+)$", one["text"], re.I | re.M))
-    turns = [{"when": wish[:60], "again": True, "first_ms": 400, "say": wish} for wish in wishes] + [{"again": True, "first_ms": 400, "say": "Okay."}]
+    # What the talk's side asks before it says one: `by` "mind", with words of the question's beginning in `first`.
+    asked = [{"first": one["first"], **({"when": one["when"]} if one.get("when") else {}), "again": True, "first_ms": took(one), "say": one["text"]} for one in film["answers"] if one["by"] == "mind"]
+    turns = asked + [{"when": wish[:60], "again": True, "first_ms": 400, "say": wish} for wish in wishes] + [{"again": True, "first_ms": 400, "say": "Okay."}]
     return events, turns, [{"film": film["film"], "film_from_s": FILM_S, "people": "the eyes' own finder" if by_faces else "the sheet", "not_shown": left_out, "moments": film["moments"]}], None, script(film["answers"])
 
 
@@ -221,6 +224,8 @@ def test():
     turns = script(answers)
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 31.0, 1200), (FIRST, None, 1000), (STEP, 31.0, 1000)], turns[:3]
     assert script([{**answers[1], "asked": True}])[0]["from_s"] == 30.1
+    ever = script([{"by": "thought", "at": 0, "again": True, "text": "actions:\n- talk: Hello!"}])
+    assert ever[0]["again"] and "whole" not in ever[0] and ever[0]["first"] == STEP, ever[:1]
     twice = script([{"by": "look", "at": 5, "text": "changed: yes\nhurt: badly"}, {"by": "look", "at": 6, "when": "The older one was taken", "text": "changed: yes\nhurt: not at all"}])
     assert [turn.get("when") for turn in twice[:2]] == ["The older one was taken", None] and twice[0]["from_s"] == 26, twice[:2]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
