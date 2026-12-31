@@ -1172,8 +1172,15 @@ fn with_its_ears_shut_no_voice_moves_the_ring() {
                     let ring = move || pai_ring::asleep::AsleepRing::new(film);
                     let ceiling = ChannelCeiling::new(30).unwrap();
                     let within = Box::new(|_| 24);
-                    (hears == Hears::Asleep)
-                        .then(|| ring_asleep::Asleep::light_within(ring, ceiling, within, lit))
+                    (hears == Hears::Asleep).then(|| {
+                        ring_asleep::Asleep::light_within(
+                            ring,
+                            ceiling,
+                            within,
+                            lit,
+                            Way::default(),
+                        )
+                    })
                 };
                 dim(&bus, &mut told, hears, &stop, Some(light), face);
             });
