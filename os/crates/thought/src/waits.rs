@@ -4,7 +4,9 @@
 //! a thought says "no more" of it: another that is about something else forgets none.
 //!
 //! Its hours are for what does *not* happen ("at 17:50 whether they are back"), and its minutes for when it looks up though nothing came. The words of an
-//! hour are told back to it and begin nothing: no model's wording ever does.
+//! hour are told back to it and begin nothing: no model's wording ever does. **Its own wish** is the same for minutes: "again in 10, what is in the box" says what
+//! for, stands whatever comes between, and is told when it is time; another stands beside it if it comes sooner. Wiped by the next thought, as it was, it came to one twice in an
+//! hour of 89 thoughts (Light and Mood 2 on #13331, 31 December). Minutes that say nothing more are only the longest it stays without a thought.
 use pai_mind::now::for_how_long;
 use pai_msgs::WorldEventKind;
 use serde_json::{Value, json};
@@ -116,11 +118,15 @@ pub struct Said {
     pub names: Vec<On>,
     /// After how many minutes it looks up by itself.
     pub again: Option<u32>,
+    /// What for, in its own words.
+    pub again_for: Option<String>,
     /// A minute of the day, and what about it.
     pub hours: Vec<(u16, String)>,
     pub over: Vec<On>,
     /// The minutes of the hours it wants no more.
     pub hours_over: Vec<u16>,
+    /// What else it wants no more, in its own words: one of its wishes, if it is one.
+    pub wishes_over: Vec<String>,
 }
 
 /// Reads it. What is none of its parts is passed over: a name nobody gave it is nothing that could come.
@@ -129,6 +135,8 @@ pub fn read(line: &str) -> Said {
     let line = line.trim().trim_matches(['"', '*', '.']);
     // Where the hour just read begins: a comma or an "and" in its words ends none of them.
     let mut hour_from = None;
+    // The same for what the minutes just read are for.
+    let mut wish_from: Option<(usize, bool)> = None;
     for part in line
         .split([';', ','])
         .flat_map(|part| part.split(". "))
@@ -140,15 +148,29 @@ pub fn read(line: &str) -> Said {
         }
         let from = part.as_ptr() as usize - line.as_ptr() as usize;
         let of_an_hour = hour_from.take().filter(|at| !line[*at..from].contains(';'));
+        let of_a_wish = wish_from
+            .take()
+            .filter(|(at, _)| !line[*at..from].contains(';'));
         let small = part.to_lowercase();
         if let Some(rest) = (small.strip_prefix("again in ")).or(small.strip_prefix("again after "))
         {
             said.again = minutes(rest);
+            said.again_for = None;
+            // "Again in 10 whether the box is open", with no comma.
+            let begun = small.find(" whether ").filter(|_| part.is_ascii());
+            if said.again.is_some() {
+                said.again_for = begun.map(|at| part[at + 1..].to_owned());
+                wish_from = Some(begun.map_or((from, false), |at| (from + at + 1, true)));
+            }
         } else if let Some(name) = small.strip_prefix("no more ") {
             said.over.extend(On::named(name));
             let name = name.strip_prefix("at ").unwrap_or(name);
             let over = hour(&format!("at {name}"));
-            said.hours_over.extend(over.map(|(minute, _)| minute));
+            match over {
+                Some((minute, _)) => said.hours_over.push(minute),
+                None if On::named(name).is_none() => said.wishes_over.push(name.to_owned()),
+                None => {}
+            }
         } else if let Some(hour) = hour(part) {
             said.hours.push(hour);
             hour_from = Some(from);
@@ -162,6 +184,10 @@ pub fn read(line: &str) -> Said {
         {
             *last = whole;
             hour_from = Some(at);
+        } else if let Some((at, begun)) = of_a_wish {
+            let at = if begun { at } else { from };
+            said.again_for = Some(line[at..from + part.len()].to_owned());
+            wish_from = Some((at, true));
         }
     }
     said
@@ -297,12 +323,20 @@ struct Hour {
     about: String,
 }
 
+/// Something it wants to look up for by itself, in its own words.
+#[derive(Clone, Debug, PartialEq)]
+struct Wish {
+    due_us: u64,
+    about: String,
+}
+
 /// All of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Waits {
     each: Vec<Wait>,
     hours: Vec<Hour>,
-    /// When it looks up by itself, and after how many minutes it last said it would.
+    wishes: Vec<Wish>,
+    /// When it looks up by itself at the latest, and after how many minutes it last said it would.
     again_us: Option<u64>,
     minutes: Option<u32>,
 }
@@ -355,6 +389,7 @@ impl Waits {
 
     pub fn looks_up(&self, now_us: u64) -> bool {
         self.again_us.is_some_and(|at| at <= now_us)
+            || self.wishes.iter().any(|wish| wish.due_us <= now_us)
     }
 
     /// What a thought that begins now is told of, by [`Self::come`].
@@ -377,6 +412,21 @@ impl Waits {
         self.hours.retain(|hour| hour.due_us > came.now_us);
         let over = &said.hours_over;
         self.hours.retain(|hour| !over.contains(&hour.minute));
+        self.wishes.retain(|wish| wish.due_us > came.now_us);
+        let over = &said.wishes_over;
+        self.wishes
+            .retain(|wish| !over.iter().any(|over| same_words(over, &wish.about)));
+        // One stands if it comes sooner than those that do. Told that its wish stands, it writes it down once more in 26 of 30 thoughts, seven seconds later and in
+        // other words (print 4702): that comes later, and is none. A look tells all that stands, and what it still wonders about it writes again behind it.
+        let wish = said.again_for.zip(said.again);
+        if let Some((about, minutes)) = wish.clone() {
+            let due_us = now_us + u64::from(minutes) * 60_000_000;
+            if self.wishes.iter().all(|wish| due_us < wish.due_us) {
+                self.wishes.retain(|wish| !same_words(&about, &wish.about));
+                self.wishes.insert(0, Wish { due_us, about });
+                self.wishes.truncate(HOURS_MOST);
+            }
+        }
         for on in said.names {
             if !self.on(on) {
                 self.each.push(Wait {
@@ -415,7 +465,9 @@ impl Waits {
         // Where it says none, or none that can be read, it is as long as it had said before: nothing else begins a thought in an empty room, and one badly written word would leave it
         // silent for good (Builder 3 on #13196, 30 December).
         // Where none ever said one it is an hour, the most that a time of its own was meant to be: an empty room is never silent for good (Radio and the PM there).
-        self.minutes = said.again.or(self.minutes).or(Some(60));
+        // The minutes of a wish are that wish's alone: in a silent room it would else go on looking up as often as the kettle had needed.
+        let again = said.again.filter(|_| wish.is_none());
+        self.minutes = again.or(self.minutes).or(Some(60));
         self.again_us = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
     }
 
@@ -430,10 +482,12 @@ impl Waits {
         };
         let each = |wait: &Wait| json!([wait.on.name(), wall(wait.since_us), wait.stood]);
         let hours = |hour: &Hour| json!([wall(hour.due_us), hour.minute, hour.about]);
+        let wishes = |wish: &Wish| json!([wall(wish.due_us), wish.about]);
         Some(json!({
             "at_ms": wall_ms,
             "each": self.each.iter().map(each).collect::<Vec<_>>(),
             "hours": self.hours.iter().map(hours).collect::<Vec<_>>(),
+            "wishes": self.wishes.iter().map(wishes).collect::<Vec<_>>(),
             "again_ms": self.again_us.map(wall),
             "minutes": self.minutes,
         }))
@@ -470,9 +524,16 @@ impl Waits {
                 about: one[2].as_str()?.to_owned(),
             })
         });
+        let wishes = list("wishes").filter_map(|one| {
+            Some(Wish {
+                due_us: us(&one[0])?,
+                about: one[1].as_str()?.to_owned(),
+            })
+        });
         Self {
             each: each.collect(),
             hours: hours.take(HOURS_MOST).collect(),
+            wishes: wishes.take(HOURS_MOST).collect(),
             again_us: us(&kept["again_ms"]),
             minutes: kept["minutes"].as_u64().and_then(|n| u32::try_from(n).ok()),
         }
@@ -505,6 +566,12 @@ impl Waits {
                 about(&hour.about)
             ));
         }
+        for wish in self.wishes.iter().filter(|wish| wish.due_us <= now_us) {
+            text.push_str(&format!(
+                "You had wanted to look up by now: {}.\n",
+                wish.about
+            ));
+        }
         let still = names(&mut self.each.iter().filter(|wait| !came.contains(&wait.on)));
         if !still.is_empty() {
             text.push_str(&format!("You are still waiting for: {still}.\n"));
@@ -516,8 +583,26 @@ impl Waits {
                 about(&hour.about)
             ));
         }
+        for wish in self.wishes.iter().filter(|wish| wish.due_us > now_us) {
+            text.push_str(&format!(
+                "In {} you want to look up: {}.\n",
+                for_how_long(wish.due_us - now_us),
+                wish.about
+            ));
+        }
         text
     }
+}
+
+/// Whether both say the same but for how it is written.
+fn same_words(one: &str, other: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        (text.split(|c: char| !c.is_alphanumeric()))
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    words(one) == words(other)
 }
 
 fn clock(minute: u16) -> String {
@@ -619,6 +704,107 @@ mod tests {
         ] {
             assert_eq!(read(text).again, is, "{text}");
         }
+    }
+
+    #[test]
+    fn its_minutes_say_what_for() {
+        for (line, about) in [
+            ("their call; again in 10", None),
+            (
+                "their call; again in 10, what is in the box",
+                Some("what is in the box"),
+            ),
+            (
+                "again in 10, What's in the box, and who put it there; the air",
+                Some("What's in the box, and who put it there"),
+            ),
+            (
+                "again in ten minutes, whether the bread and the milk are there",
+                Some("whether the bread and the milk are there"),
+            ),
+            (
+                "again in 10 whether they are back, or one is; the air",
+                Some("whether they are back, or one is"),
+            ),
+            // A name is one of those, wherever it stands, and an hour is an hour.
+            ("again in 10, the air", None),
+            ("again in 10, at 17:50 whether they are back", None),
+            ("again in 10, no more music", None),
+            ("again in 10; what is in the box", None),
+            ("again in a while, what is in the box", None),
+        ] {
+            let said = read(line);
+            assert_eq!(said.again_for.as_deref(), about, "{line}");
+        }
+        let said = read("no more what is in the box; no more music; no more 17:50");
+        assert_eq!(said.wishes_over, ["what is in the box"]);
+        assert_eq!(
+            (said.over, said.hours_over),
+            (vec![On::Music], vec![17 * 60 + 50])
+        );
+    }
+
+    /// It wondered what is in the box. Then a cup is moved, somebody laughs and a door goes, each is a thought of its own, and each writes the box down once more, in its own
+    /// words: the box still comes when it is time, once, and is told in the first words it had for it. The kettle that boils sooner comes sooner; whether they are back in
+    /// an hour is asked again behind the box.
+    #[test]
+    fn its_own_wish_stands_until_it_has_come() {
+        let (mut waits, world) = (Waits::default(), json!({}));
+        let thinks = |waits: &mut Waits, at: u64, line: &str| {
+            let came = waits.begins(vec![], at * MIN);
+            waits.told(&came, read(line), &world, None, at * MIN);
+        };
+        thinks(&mut waits, 0, "the air; again in 10, what is in the box");
+        for (at, line) in [
+            (1, "again in 5"),
+            (2, "again in 10, what they put into that box"),
+            (3, "again in 30, What is in the box?"),
+            (4, "nothing; again in 60, whether they are back"),
+            (5, "again in 2, the kettle"),
+            (6, "again in 2, whether the kettle boils"),
+        ] {
+            thinks(&mut waits, at, line);
+        }
+        let both = "In 1 min you want to look up: the kettle.\nIn 4 min you want to look up: what is in the box.\n";
+        assert_eq!(told_of_it(&waits, 6 * MIN), both);
+        assert!(!waits.looks_up(7 * MIN - 1) && waits.looks_up(7 * MIN));
+        thinks(&mut waits, 7, "nothing");
+        assert!(!waits.looks_up(10 * MIN - 1) && waits.looks_up(10 * MIN));
+        let due = "You had wanted to look up by now: what is in the box.\n";
+        assert_eq!(told_of_it(&waits, 10 * MIN), due);
+        // One that had begun before it was time doesn't take it along; the one that was told of it does, and what it still wonders about stands from then on.
+        let mut early = waits.clone();
+        let came = early.begins(vec![], 9 * MIN);
+        early.told(&came, Said::default(), &world, None, 11 * MIN);
+        assert!(early.looks_up(11 * MIN));
+        let line = "again in 50, whether they are back";
+        let came = waits.begins(vec![], 10 * MIN);
+        waits.told(&came, read(line), &world, None, 11 * MIN);
+        let back = "In 49 min you want to look up: whether they are back.\n";
+        assert_eq!(told_of_it(&waits, 12 * MIN), back);
+        // Sooner than it had wanted, it is the same one; and over for it, by its own word, with another beside it.
+        thinks(&mut waits, 12, "again in 9, whether they are back");
+        let sooner = back.replace("49", "8");
+        assert_eq!(told_of_it(&waits, 13 * MIN), sooner);
+        let line = "again in 2, the noise in the hall; no more whether they are back";
+        thinks(&mut waits, 13, line);
+        let hall = "In 1 min you want to look up: the noise in the hall.\n";
+        assert_eq!(told_of_it(&waits, 14 * MIN), hall);
+        // Kept over a new start.
+        let kept = waits.kept(14 * MIN, 1_000_000_000).unwrap();
+        let again = Waits::taken_up(&kept, 114 * MIN, 1_000_000_000);
+        assert!(!again.looks_up(114 * MIN + MIN / 2) && again.looks_up(115 * MIN));
+        assert_eq!(told_of_it(&again, 114 * MIN), hall);
+        waits.forget();
+        assert_eq!(waits.words(&[], 14 * MIN), "");
+    }
+
+    /// The lines of what it is told that are about a wish of its own.
+    fn told_of_it(waits: &Waits, now_us: u64) -> String {
+        let told = waits.words(&[], now_us);
+        (told.split_inclusive('\n'))
+            .filter(|line| line.contains("look up"))
+            .collect()
     }
 
     /// The names the program knows are the ones the record gives, each once and in that order.

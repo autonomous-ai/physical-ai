@@ -679,6 +679,54 @@ async fn it_looks_up_by_itself_when_it_said_so() {
     }
 }
 
+/// It wondered what is in the box. Four minutes in somebody comes, and that thought is about them and wants to look up in an hour: the box still comes at ten minutes, by itself,
+/// in its own words, also where the very thought that was told of it fails, and once. Asleep it doesn't wake for it, and is told with the first thought after.
+#[tokio::test]
+async fn its_own_wish_comes_though_a_thought_came_between() {
+    let nothing = Fresh::default;
+    for asleep in [false, true] {
+        let mut turns = vec![
+            waiting("the air; again in 10, what is in the box"),
+            waiting("nothing; again in 60"),
+            Turn::says(&["what box"]),
+        ];
+        turns.extend(vec![Turn::says(&[RECORD]); 5]);
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_for_what_it_waits_for();
+        let mut view = plain();
+        let comes = Fresh {
+            events: vec!["arrived (t-3)".into()],
+            begins: true,
+            ..Fresh::default()
+        };
+        let mut began = vec![];
+        for (from, fresh) in [
+            ((10, 5), nothing()),
+            ((250, 5), comes),
+            ((560, 20), nothing()),
+        ] {
+            began.push(thoughts_in(&mut stream, &model, from, &view, false, fresh).await);
+        }
+        assert_eq!(began, [1, 1, 0]);
+        let told = model.asked().pop().unwrap().words;
+        assert!(
+            told.contains("you want to look up: what is in the box."),
+            "{told}"
+        );
+        view.sent_to_sleep = asleep;
+        let due = thoughts_in(&mut stream, &model, (612, 30), &view, false, nothing()).await;
+        assert_eq!(due, if asleep { 0 } else { 2 });
+        view.sent_to_sleep = false;
+        let after = thoughts_in(&mut stream, &model, (660, 30), &view, false, nothing()).await;
+        assert_eq!(after, if asleep { 2 } else { 0 });
+        let told = model.asked().pop().unwrap().words;
+        assert!(
+            told.contains("You had wanted to look up by now: what is in the box."),
+            "{told}"
+        );
+    }
+}
+
 /// A thought begins by what it waited for and is let go for words to the lamp: nothing of that was told, so it is told again.
 #[tokio::test]
 async fn what_a_cut_thought_was_told_is_told_again() {
