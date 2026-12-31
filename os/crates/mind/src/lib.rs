@@ -6003,7 +6003,7 @@ impl Mind {
     /// What the thinking is aware of and what its looks have found, in the world view this answer is told from.
     fn aware(&self, world: Option<&Value>) -> Option<String> {
         let (now_us, forgot_us) = (clock::now_us(), self.senses.forgot_us());
-        let found = found::note(world, now_us, forgot_us);
+        let found = found::note(world, now_us, forgot_us, self.senses.private_room());
         awareness(world.and_then(mind_in).as_ref(), &found, now_us, forgot_us)
     }
 

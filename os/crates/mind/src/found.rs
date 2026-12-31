@@ -11,12 +11,19 @@ const FOUND: &str =
     "What your own quick looks found to be different from the look before, the oldest first:";
 
 /// The finds the list has, each with when it was seen and how long it hadn't looked there; empty with none, and nothing from before `forgot_us`,
-/// when memory last forgot: the list lets go of it a moment later.
-pub(crate) fn note(world: Option<&Value>, now_us: u64, forgot_us: u64) -> String {
+/// when memory last forgot: the list lets go of it a moment later. What somebody did there is told in a private room alone, as what they said is
+/// ([`crate::lately`]): the list has it for hours, and who asks "what's new?" by then may be another.
+pub(crate) fn note(
+    world: Option<&Value>,
+    now_us: u64,
+    forgot_us: u64,
+    private_room: bool,
+) -> String {
     let list = world.and_then(|world| WorldHappened::deserialize(world.get("happened")?).ok());
     let mut finds: Vec<_> = (list.iter().flat_map(|list| &list.entries))
         .filter(|entry| entry.at_us > forgot_us)
         .filter_map(|entry| Some((entry, entry.found.as_ref()?)))
+        .filter(|(_, find)| private_room || find.thing || find.who)
         .collect();
     // One it looked at twice comes into the list behind what a newer picture showed.
     finds.sort_by_key(|(entry, _)| entry.at_us);
@@ -87,7 +94,7 @@ mod tests {
                 json!({"what": "came, somebody", "who": true, "unseen": true, "nobody_between": true, "twice": true}),
             ),
         ]);
-        let told = super::note(Some(&world), 160 * S, 0);
+        let told = super::note(Some(&world), 160 * S, 0, false);
         assert_eq!(
             told,
             "What your own quick looks found to be different from the look before, the oldest first:\
@@ -96,9 +103,21 @@ mod tests {
              \n- 40 s ago, where you had looked 30 s before: \"came, somebody\". Your eyes saw nobody come or go, so you may be wrong about who is there\
              \n- 10 s ago, where you had looked 30 s before: \"came, somebody\". Your eyes and ears hadn't noticed anybody, but you looked twice and saw them both times"
         );
-        assert!(!super::note(Some(&world), 160 * S, 40 * S).contains("cup"));
-        assert_eq!(super::note(Some(&world), 160 * S, 150 * S), "");
-        assert_eq!(super::note(Some(&json!({})), 160 * S, 0), "");
-        assert_eq!(super::note(None, 160 * S, 0), "");
+        assert!(!super::note(Some(&world), 160 * S, 40 * S, false).contains("cup"));
+        assert_eq!(super::note(Some(&world), 160 * S, 150 * S, false), "");
+        assert_eq!(super::note(Some(&json!({})), 160 * S, 0, true), "");
+        assert_eq!(super::note(None, 160 * S, 0, true), "");
+    }
+
+    /// What somebody did at the desk isn't told to whoever asks later, but for a private room; that they came is.
+    #[test]
+    fn what_somebody_did_there_is_told_in_a_private_room_alone() {
+        let world = world(&[
+            (40, json!({"what": "came, somebody", "who": true})),
+            (50, json!({"what": "now eating at the desk"})),
+        ]);
+        let told = |private_room: bool| super::note(Some(&world), 60 * S, 0, private_room);
+        assert!(told(true).contains("eating") && told(true).contains("came"));
+        assert!(!told(false).contains("eating") && told(false).contains("came"));
     }
 }
