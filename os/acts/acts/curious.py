@@ -1,5 +1,5 @@
-# Drawn by eye: it looks for something about the table. Down on one side, its light a sliver at the edge it looks from; up for
-# a moment; down on the other side; up tall to see over it; and low once more, its head cocked: where is it?
+# Drawn by eye: it looks for something about the table. Down on one side, its light a sliver at the edge away from where it
+# looks; up for a moment; down on the other side; up tall to see over it; and low once more, its head cocked: where is it?
 # Ten of ten strangers saw it search curiously on a real lamp (30 Dec 2026). It was drawn as a game of hide and seek.
 # The ring's unlit part is off, never dim: a tenth of the light looks lit on the real ring.
 # The face stays level as it goes down, or it bows. The shoulder never moves; the arm rises twice, never fast.
@@ -28,7 +28,7 @@ async def curious(robot, size=1.0, speed=1.0):
     def at(elbow, nod, turn=0.0, tilt=0.0):
         return {"elbow": elbow, "nod": nod, "turn": turn * side, "tilt": tilt * side}
 
-    def edge(to, wide):  # the edge of the ring it looks from, on the side ``to``
+    def edge(to, wide):  # the edge of the ring away from where it looks, when it looks to the side ``to``
         return arc(PIXELS / 2 - 7 * to * side, wide)
 
     a = 1.1  # down on one side
