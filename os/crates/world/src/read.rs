@@ -689,7 +689,8 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<MemoryForgotOne>()
             .map(|_| world.forget(clock.now_us, message.header.at_us)),
         Input::Mood => message.parse::<ExpressionState>().map(|v| {
-            world.now_said.asleep(v.asleep);
+            // As the ring and the ears take it: not with Expression switched off.
+            world.now_said.asleep(v.asleep.map(|_| v.says_asleep()), at);
             if let Some(mood) = v.mood {
                 world.mood(mood, at);
             }
@@ -705,7 +706,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::LightShow => message.parse::<LightShow>().map(|v| {
             if v.check().is_ok() {
                 world.light_show(&v, at, clock.now_us, clock.now_unix_ms);
-                world.now_said.most_light_asked(v.more_at_ms);
+                world.now_said.most_light_asked(v.more_at_ms, at);
             }
         }),
         Input::LightDrawn => message.parse::<Light>().map(|v| {
