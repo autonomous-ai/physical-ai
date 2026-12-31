@@ -238,6 +238,11 @@ const TURNING_COST: f32 = 0.25;
 /// that starts something reads highest before it moves fast, and that was taken for a hand (#12964). The lower of two
 /// nights on lamp-dbda with nobody near, 25 and 26 Dec, over 27,000 reads.
 const STARTING_COST: [f32; 3] = [0.0175, 0.006, 0.0072];
+/// The roll's bound for a hand while the head's pads and the button are known to feel nobody ([`Asked::touched`]), in
+/// place of its own 150 (`Limits::load`). Asked for slowly it sticks and breaks loose all along its way, and pushes
+/// up to 232 for that with nobody there (#13131, 178 times in 70 minutes, 36 of them over 150): the one joint whose bound
+/// lies below what it needs by itself. Its load alone can't tell that from a finger; the pads can.
+const ROLL_LOAD_UNTOUCHED: u16 = 255;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -1185,6 +1190,11 @@ pub struct Asked {
     /// fails where a read with no reply fails, and nothing else changes.
     /// 0 asks nothing; an ask while some are still to miss keeps the larger.
     pub missed_by_test: u8,
+    /// Whether a hand is on the head or the button, by `controls/touch_state`
+    /// (`crate::touch_in`); `None` when not known, which is judged as a hand
+    /// there. Only `Some(false)` raises the roll's bound
+    /// (`ROLL_LOAD_UNTOUCHED`).
+    pub touched: Option<bool>,
     /// Held by `pai-control`'s lease (`pai-body --lease-socket`, #3504):
     /// a standing lamp stays up while it lasts, as with someone in front of
     /// it. It never stands a folded lamp up by itself.
@@ -1350,6 +1360,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        touched: None,
         breath: None,
         held: false,
         aim: None,
@@ -1396,6 +1407,7 @@ impl Asked {
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        touched: None,
         breath: None,
         held: false,
         aim: None,
@@ -6832,6 +6844,7 @@ pub(crate) fn run_looking(
         unplug: false,
         held_by_test: false,
         missed_by_test: 0,
+        touched: None,
         breath: None,
         held: false,
         aim: None,
@@ -14135,11 +14148,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // A move lags, so it may be farther off. What it costs is taken off its load already, so the load is
             // judged as at rest: a bound raised for the move was one no hand could reach (#12964).
-            let strained = if gesture_cooling > 0 && !in_a_hand {
+            let rests_under = if gesture_cooling > 0 && !in_a_hand {
                 limits.load[index].max(GESTURE_LOAD)
             } else {
                 limits.load[index]
             };
+            // With nobody at the pads the roll may push as hard as it does by itself. Not known is as with a hand there.
+            let strained =
+                if in_a_hand && *joint == Joint::WristRoll && asked_now.touched == Some(false) {
+                    rests_under.max(ROLL_LOAD_UNTOUCHED)
+                } else {
+                    rests_under
+                };
             let astray = if gesture_cooling > 0 {
                 limits.tracking.max(GESTURE_TRACKING)
             } else {
@@ -14154,7 +14174,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let stands = reads
                 .iter()
                 .all(|(_, at)| at.abs_diff(is.position) <= STOOD_JITTER);
-            if stands && !held[index] && !felt[index] && is.load <= strained {
+            if stands && !held[index] && !felt[index] && is.load <= rests_under {
                 rest_load[index] = (is.load, is.position);
             }
             over_full[index] = held[index] && (over_full[index] || is.load > strained);
@@ -14170,9 +14190,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let (weighs, there) = rest_load[index];
             let weighs = match there.abs_diff(is.position) <= HAND_MOVED {
                 true => weighs,
-                false => strained,
+                false => rests_under,
             };
-            let pressing = is.load > strained / 2 && is.load > weighs.saturating_add(strained / 4);
+            let pressing =
+                is.load > rests_under / 2 && is.load > weighs.saturating_add(rests_under / 4);
             felt[index] = held[index]
                 && (moved
                     || is.load > strained
@@ -14300,7 +14321,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // looks like, so nothing else is judged meanwhile.
                 over_load[index] = 0;
                 off_track[index] = 0;
-                let pushed = is.load > strained.min(contact_floor[index])
+                let pushed = is.load > rests_under.min(contact_floor[index])
                     || is.position.abs_diff(gave_at[index]) > LIMP_LAG;
                 in_hand[index] = if pushed { in_hand[index] + 1 } else { 0 };
                 if pushed {
@@ -14492,7 +14513,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         near_goal_at[index].saturating_sub(is.position)
                     };
                     // Judged by its own bound, not the higher one a gesture
-                    // allows: a hand at 400 on a gesture is one.
+                    // allows: a hand at 400 on a gesture is one. Nor by the
+                    // roll's higher one while the pads feel nobody: that it was
+                    // no hand is said only under its own 150.
                     let alone = left_by_goal
                         && !touched
                         && away <= STALL_SLACK

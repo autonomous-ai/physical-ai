@@ -123,14 +123,7 @@ impl UnseatIn {
             return None;
         }
         self.looked_us = Some(now_us);
-        let touch = self
-            .bus
-            .latest(TouchState::TOPIC)
-            .ok()
-            .flatten()
-            .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<TouchState>().ok())
-            .and_then(|state| touched(&state));
+        let touch = crate::touch_in::read(&self.bus).as_ref().and_then(touched);
         let checked = self
             .bus
             .latest(SelfTest::TOPIC)
@@ -166,7 +159,7 @@ pub fn touched(state: &TouchState) -> Option<bool> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -197,7 +190,7 @@ mod tests {
 
     /// `controls/touch_state` as pai-controls says it with the product's
     /// pins: the primary button and the head, each known or not.
-    fn state(button: Option<bool>, head: Option<bool>) -> TouchState {
+    pub(crate) fn state(button: Option<bool>, head: Option<bool>) -> TouchState {
         let source = |kind: &str, active: Option<bool>| {
             let names: Vec<&str> = if active == Some(true) && kind == "head" {
                 vec!["head"]

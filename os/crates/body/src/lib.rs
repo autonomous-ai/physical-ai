@@ -76,6 +76,7 @@ pub mod readback;
 pub mod rest;
 pub mod runtime;
 pub mod targets;
+pub mod touch_in;
 pub mod trajectory;
 mod travel;
 pub mod units;

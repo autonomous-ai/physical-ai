@@ -101,6 +101,8 @@ struct Lamp {
     uneven: f32,
     /// A hand against that servo's motion: from, until, the load it adds, and the share of its speed it leaves.
     against: Option<(Duration, Duration, f32, f32)>,
+    /// What that hand adds besides, for each count the goal is ahead: one that a motor pushes against.
+    pushed_back: f32,
     /// One servo lifts (toward fewer counts) no faster than this many
     /// counts a second, as a head rising slowly against its weight.
     climb: Option<(usize, f32)>,
@@ -270,6 +272,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             held_below: None,
             uneven: 0.0,
             against: None,
+            pushed_back: 0.0,
             climb: None,
             creep: None,
             silent_from: None,
@@ -508,7 +511,8 @@ impl Lamp {
                     .filter(|(from, until, ..)| (*from..*until).contains(&now))
                 {
                     moved *= share;
-                    pressed = more;
+                    pressed =
+                        more + self.pushed_back * (f32::from(servo.goal) - servo.position).abs();
                 }
                 if step > 0.0 {
                     let share = (step / TICK.as_secs_f32()).min(1.0);
@@ -5295,6 +5299,7 @@ fn gesture_run_full(
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held,
                 aim: looking.map(|(_, yaw)| [yaw, 0.0]),
@@ -5469,6 +5474,7 @@ fn expression_stream(
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -7071,6 +7077,7 @@ fn speaking_run_with(
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -7924,6 +7931,7 @@ fn rest_glances_watched(
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -8089,6 +8097,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: looking,
                 aim: looking.then(|| [0.0, (steps * 11.4).clamp(0.0, down)]),
@@ -9953,6 +9962,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -10043,6 +10053,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -10151,6 +10162,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: false,
                 aim: None,
@@ -10967,6 +10979,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     unplug: false,
                     held_by_test: false,
                     missed_by_test: 0,
+                    touched: None,
                     breath: None,
                     held: false,
                     aim: None,
@@ -11070,6 +11083,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: false,
                 aim: None,
@@ -11180,6 +11194,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: false,
                 aim: None,
@@ -12787,6 +12802,247 @@ fn a_quick_tilt_of_the_head_is_no_hand_and_one_held_back_is() {
     assert!(seen.iter().any(|g| g.hand), "{report:?}");
 }
 
+/// A slow tilt of the head as an act, 25 counts a second, on a lamp that stands: from 12.5 s on something holds the roll
+/// still for a second, its motor reading `held` (none: nobody is there). `sticks`: as [`Lamp::sticks`]. `touched`: what the
+/// pads say at each time. When a hand was first said, whether the act ended by one, and the roll's highest load.
+fn slow_tilt(
+    held: Option<u16>,
+    sticks: Option<(f32, f32)>,
+    touched: impl Fn(Duration) -> Option<bool> + 'static,
+) -> (Option<Duration>, bool, u16) {
+    static TILTS: Clip = Clip {
+        name: "tilts",
+        step_ms: 4_000,
+        frames: &[[0; 5], [0, 100, 0, 0, 0], [0; 5]],
+    };
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    // Its turning costs nothing here, so its highest load is what it pushed as it stood.
+    lamp.costs = Some((ROLL, 20.0, 0.0));
+    lamp.sticks = sticks;
+    lamp.against = held.map(|load| (ms(12_500), ms(13_500), f32::from(load) - 20.0, 0.0));
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let mut asked = false;
+    let (mut fates, mut felt) = (Vec::new(), None);
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let due = !asked && time.get() >= ms(11_000);
+            asked |= due;
+            let asked = Asked {
+                gesture: due.then_some(&TILTS),
+                touched: touched(time.get()),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            if glimpse.hand {
+                felt.get_or_insert(seen_at.get());
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.gestures, 1, "{fates:?}");
+    let ended = fates.contains(&("tilts", crate::moves::ENDED_BY_HAND));
+    assert_eq!(ended, felt.is_some(), "{fates:?}");
+    (felt, ended, report.peak_load[1])
+}
+
+/// #13131: asked for slowly the roll sticks and breaks loose all along its way, pushing up to 232 for that with
+/// nobody near, and the act broke off as by a hand. While the pads are known to feel nobody it is none; where that isn't known,
+/// it is judged as before.
+#[test]
+fn a_roll_that_sticks_on_its_way_is_no_hand_while_the_pads_feel_nobody() {
+    let sticks = Some((47.0, 4.5));
+    let (felt, _, most) = slow_tilt(None, sticks, |_| Some(false));
+    assert!((225..=240).contains(&most), "not as it sticks: {most}");
+    assert_eq!(felt, None);
+    assert!(slow_tilt(None, sticks, |_| None).1);
+}
+
+/// What stops the roll on its way is a hand over 150 where the pads feel one or aren't known, and over 255 where they are
+/// known to feel nobody: within a fifth of a second each time.
+#[test]
+fn the_rolls_bound_for_a_hand_is_higher_only_while_the_pads_feel_nobody() {
+    let from = Duration::from_millis(12_500);
+    for (touched, load, hand) in [
+        (Some(false), 151, false),
+        (Some(false), 232, false),
+        (Some(false), 255, false),
+        (Some(false), 257, true),
+        (Some(true), 149, false),
+        (Some(true), 152, true),
+        (None, 149, false),
+        (None, 152, true),
+    ] {
+        let (felt, ..) = slow_tilt(Some(load), None, move |_| touched);
+        assert_eq!(felt.is_some(), hand, "{touched:?} {load}: {felt:?}");
+        if let Some(at) = felt {
+            let within = from..=from + Duration::from_millis(200);
+            assert!(within.contains(&at), "{touched:?} {load}: {at:?}");
+        }
+    }
+}
+
+/// The pads' word may come late or go while the roll is held on its way: it is judged by the word of each step.
+#[test]
+fn a_touch_that_comes_or_goes_while_the_roll_moves_counts_from_then_on() {
+    let ms = Duration::from_millis;
+    let (from, turns) = (ms(12_500), ms(13_000));
+    // A hand is felt by the pads half a second late, or they are heard no more.
+    for later in [Some(true), None] {
+        let word = move |now| if now < turns { Some(false) } else { later };
+        let (felt, ..) = slow_tilt(Some(200), None, word);
+        assert!(
+            felt.is_some_and(|at| at >= turns && at <= turns + ms(200)),
+            "{later:?}: {felt:?}"
+        );
+    }
+    // They say nobody only after a while: until then it is judged as with a hand there.
+    let word = move |now| (now >= turns).then_some(false);
+    let (felt, ..) = slow_tilt(Some(200), None, word);
+    assert!(felt.is_some_and(|at| at >= from && at <= from + ms(200)));
+    // Said just before, it is in time.
+    let word = move |now| (now >= from - ms(20)).then_some(false);
+    assert_eq!(slow_tilt(Some(200), None, word).0, None);
+}
+
+/// A finger that stops the roll in the middle of a tilt is felt as soon as before where the pads aren't known to feel nobody
+/// (the laptop team's question on #13131).
+#[test]
+fn a_finger_that_stops_the_roll_on_its_way_is_felt_at_once() {
+    let ms = Duration::from_millis;
+    let ran = |against: Option<(Duration, Duration, f32, f32)>, touched: Option<bool>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        lamp.costs = Some((ROLL, 20.0, 0.25));
+        lamp.against = against;
+        let limits = Limits {
+            give_way: Some(GiveWay::Return),
+            wake: true,
+            ..Limits::folded_with(Tuning {
+                reach: [100, 80, 100, 40],
+                speed: 200,
+                servo_speed: 1_000,
+                servo_acceleration: 150,
+            })
+            .unwrap()
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0], HOME[1] - 75, HOME[2]]),
+            None,
+            None,
+            rest_then_listen(&time),
+            move || Asked {
+                touched,
+                ..Asked::default()
+            },
+            |glimpse| seen.push(*glimpse),
+        );
+        (report, seen)
+    };
+    let (_, free) = ran(None, None);
+    let start = free
+        .iter()
+        .find(|g| clock_of(g) >= ms(6_000))
+        .unwrap()
+        .positions[1];
+    let on_its_way = free
+        .iter()
+        .find(|g| clock_of(g) >= ms(6_000) && g.positions[1].abs_diff(start) >= 20)
+        .unwrap();
+    let from = clock_of(on_its_way);
+    let finger = Some((from, from + ms(2_000), 150.0, 0.0));
+    let (_, seen) = ran(finger, None);
+    let felt = seen.iter().find(|g| g.hand).map(clock_of);
+    assert!(
+        felt.is_some_and(|at| at >= from && at <= from + ms(200)),
+        "from {from:?}: {felt:?}"
+    );
+    // So it is with nobody at the pads, once it is far enough behind its goal to give way: at 170 it isn't said to be the
+    // roll's own stop.
+    let (report, seen) = ran(finger, Some(false));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.eased[1] > 0, "{report:?}");
+    let felt = seen.iter().find(|g| g.hand).map(clock_of);
+    assert!(
+        felt.is_some_and(|at| at >= from && at <= from + ms(500)),
+        "from {from:?}: {felt:?}"
+    );
+}
+
+/// The steps before and after the roll first let its goal come back to where it is.
+fn gave_way(seen: &[Glimpse]) -> Option<(&Glimpse, &Glimpse)> {
+    seen.windows(2)
+        .map(|two| (&two[0], &two[1]))
+        .find(|(was, is)| {
+            was.goals[1].abs_diff(is.goals[1]) > 10
+                && is.goals[1].abs_diff(is.positions[1]) <= STOOD_JITTER
+        })
+}
+
+/// A finger that stops a roll whose goal creeps, at 20 counts a second, is felt at its bound where the pads aren't
+/// known to feel nobody (the laptop team's second point on #13131).
+#[test]
+fn a_finger_that_stops_a_creeping_roll_is_felt_at_its_bound() {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    lamp.costs = Some((ROLL, 20.0, 0.25));
+    // From the middle of the creep, pushed against harder with each count the goal goes on.
+    lamp.against = Some((ms(7_000), ms(14_000), 0.0, 0.0));
+    lamp.pushed_back = 5.0;
+    let limits = Limits {
+        give_way: Some(GiveWay::Return),
+        wake: true,
+        ..Limits::folded_with(Tuning {
+            reach: [100, 80, 100, 40],
+            speed: 20,
+            servo_speed: 1_000,
+            servo_acceleration: 150,
+        })
+        .unwrap()
+    };
+    let bound = limits.load[1];
+    let mut seen = Vec::new();
+    let time = clock.time.clone();
+    run(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some([HOME[0], HOME[1] - 75, HOME[2]]),
+        rest_then_listen(&time),
+        |glimpse| seen.push(*glimpse),
+    );
+    let over = seen
+        .iter()
+        .find(|g| clock_of(g) >= ms(7_000) && g.loads[1] > bound)
+        .map(clock_of)
+        .expect("never over its bound");
+    let felt = gave_way(&seen).map(|(_, to)| clock_of(to));
+    assert!(
+        felt.is_some_and(|at| at >= over && at <= over + ms(200)),
+        "over at {over:?}: {felt:?}"
+    );
+}
+
 /// What a joint's own motion costs it: turning, and getting faster. By the real time, and only toward its goal: a hand's
 /// turn costs the motor nothing.
 #[test]
@@ -14198,6 +14454,7 @@ fn called_run(
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: false,
                 aim: None,
@@ -14319,6 +14576,7 @@ fn called_standing_run(
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: false,
                 aim: None,
@@ -20176,6 +20434,7 @@ fn held_from_test_input_run(
                 gesture: due.then_some(&crate::clips::STRETCHING),
                 held_by_test: held,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: false,
                 aim: None,
@@ -21038,6 +21297,7 @@ fn unplug_never_attests_an_arm_stuck_away_from_its_fold() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -21073,6 +21333,7 @@ fn unplug_attests_a_fold_whose_elbow_rests_a_few_counts_off() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -21116,6 +21377,7 @@ fn unplug_brings_a_base_looking_aside_home_before_it_attests() {
                     unplug: true,
                     held_by_test: false,
                     missed_by_test: 0,
+                    touched: None,
                     breath: None,
                     held: false,
                     aim: None,
@@ -21181,6 +21443,7 @@ fn unplug_ready_stays_ready_through_a_second_turn() {
                 unplug: true,
                 held_by_test: false,
                 missed_by_test: 0,
+                touched: None,
                 breath: None,
                 held: false,
                 aim: None,
@@ -21240,6 +21503,7 @@ fn unplug_ready_survives_a_bad_read() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -21383,6 +21647,7 @@ fn unplug_never_attests_a_shifted_runtime_home_as_the_configured_fold() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            touched: None,
             breath: None,
             held: false,
             aim: None,
@@ -21444,6 +21709,7 @@ fn unplug_released_stands_through_the_ordinary_rise_unless_paused() {
                     unplug: latched,
                     held_by_test: false,
                     missed_by_test: 0,
+                    touched: None,
                     breath: None,
                     held: false,
                     aim: None,
