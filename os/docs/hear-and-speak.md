@@ -294,7 +294,7 @@ what is heard (the [list](programs/pai-sound.md)).
 - **Its own sounds with no words**, "hm?", "mmm?" out of a sleep and the breath it falls asleep with, are acts of the library (0.304):
   `pai-expression` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
   make its sound (`sound`). They are no speech, and any words end them.
-- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone. A clip that a person asked for is as loud as its file; one a skill or a computer plays by itself is turned down to a sound of the lamp's own (`OwnSound::DBFS`), if it is louder. The lamp's recorded words (`--notices`) stay as they are.
+- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone. A clip that a person asked for or set for a time, or a warning's, is as loud as its file; one a skill or a computer plays by itself is turned down to a sound of the lamp's own (`OwnSound::DBFS`), if it is louder. The lamp's recorded words (`--notices`) stay as they are.
   A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
 
 ## What else the old voice does
