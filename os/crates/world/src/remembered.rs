@@ -172,6 +172,9 @@ pub struct Remembered {
     today: Followed<MemoryToday>,
     week: Followed<MemoryWeek>,
     people: BTreeMap<String, Followed<MemoryOfPerson>>,
+    /// Memory's topics were looked through for whom it knows, and then the page of each of them was here. From then on whoever has no part is nobody it knows.
+    looked_through: bool,
+    everybody: bool,
     changed: Option<Subscriber>,
     /// The count of the skills' changes, and the one that `can` is from.
     skills: (Option<Count>, Option<Count>),
@@ -212,6 +215,8 @@ impl Remembered {
             today: Followed::on(bus, MemoryToday::TOPIC, MemoryToday::TYPE),
             week: Followed::on(bus, MemoryWeek::TOPIC, MemoryWeek::TYPE),
             people: BTreeMap::new(),
+            looked_through: false,
+            everybody: false,
             changed: from(bus, changed, SkillsChanged::TYPE, SkillsChanged::WRITERS).ok(),
             skills: (None, None),
             skills_asked: None,
@@ -322,6 +327,7 @@ impl Remembered {
 
     /// Everybody who has a topic of memory's.
     fn whoever_is_new(&mut self) {
+        self.looked_through = true;
         let Ok(names) = std::fs::read_dir(self.bus.root().join(pai_msgs::PEOPLE_TOPICS)) else {
             return;
         };
@@ -366,7 +372,12 @@ impl Remembered {
         let Some((mark, _)) = self.mark.as_ref().filter(sure) else {
             return parts;
         };
-        if let (Some(today), Some(week)) = (self.today.under(mark), self.week.under(mark)) {
+        // The day comes with everybody and not before: whoever goes by the parts takes one who isn't named for somebody of whom nothing is known.
+        self.everybody |=
+            self.looked_through && (self.people.values()).all(|one| one.under(mark).is_some());
+        if let (Some(today), Some(week)) = (self.today.under(mark), self.week.under(mark))
+            && self.everybody
+        {
             let today = WorldToday::of(today.clone(), week.clone());
             parts.push((
                 WorldToday::PART.to_owned(),
@@ -566,6 +577,31 @@ mod tests {
         rig.mark("17f", 41);
         assert!(rig.settled(42, None).is_empty(), "the same is no news");
         assert_eq!(rig.says.lock().unwrap().asked.len(), 2, "one ask for each");
+    }
+
+    /// Begun anew, it has the day at once and her page a moment later: till then nobody is told the day, so that she isn't taken for a stranger.
+    #[test]
+    fn the_day_is_not_told_before_everybody_memory_knows_is_here() {
+        let mut rig = Rig::new();
+        let ana = person_topic(ANA).unwrap();
+        // Her topic is there, and what stands on it is from before the newest mark.
+        rig.says(&ana, MemoryOfPerson::TYPE, 1, json!(of("older", "17e")));
+        rig.day("- they sang", "17f", 10);
+        rig.mark("17f", 11);
+        let none = rig.settled(12, None);
+        assert!(none.is_empty(), "{none:?}");
+        rig.says(
+            &ana,
+            MemoryOfPerson::TYPE,
+            20,
+            json!(of("likes tea", "17f")),
+        );
+        rig.mark("17f", 21);
+        let parts = rig.until("today", 22, None);
+        assert_eq!(
+            parts[&WorldKnown::part(ANA)],
+            Some(json!({"about": "likes tea"}))
+        );
     }
 
     /// Behind a forget nothing is given before it is certain to be from after it, in whichever order memory's words come.
