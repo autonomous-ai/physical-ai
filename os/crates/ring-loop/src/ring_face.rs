@@ -235,32 +235,6 @@ impl Lit {
     }
 }
 
-/// The quietest and the loudest block that move the face, in dBFS.
-const LEVEL_FLOOR_DB: f32 = -48.0;
-const LEVEL_FULL_DB: f32 = -14.0;
-
-/// How loud a block of speech is on the face's scale: 0 at or under
-/// -48 dBFS, 255 at or over -14 dBFS, by its root mean square.
-pub fn level_of(samples: &[i16]) -> u8 {
-    if samples.is_empty() {
-        return 0;
-    }
-    let power = samples
-        .iter()
-        .map(|sample| {
-            let value = f32::from(*sample) / 32_768.0;
-            value * value
-        })
-        .sum::<f32>()
-        / samples.len() as f32;
-    if power <= 0.0 {
-        return 0;
-    }
-    let db = 10.0 * power.log10();
-    let scaled = (db - LEVEL_FLOOR_DB) / (LEVEL_FULL_DB - LEVEL_FLOOR_DB);
-    (scaled.clamp(0.0, 1.0) * 255.0).round() as u8
-}
-
 /// A step longer than this between two frames is treated as this long: the
 /// face eases on from where it was instead of jumping after a pause.
 const LONGEST_STEP_US: u64 = 100_000;
@@ -415,6 +389,8 @@ pub struct Face {
     feeling: bool,
     /// The level the lamp chose for the light that has this feeling in it ([`Face::chosen`]).
     chosen: Option<u8>,
+    /// How loud somebody is whom it listens to ([`Face::voice`]).
+    voice: Option<u8>,
     warmth: f32,
     shape: Shape,
     /// The moving light shown now, as it came.
@@ -499,6 +475,7 @@ impl Face {
             depth: 1.0,
             feeling: false,
             chosen: None,
+            voice: None,
             warmth: 0.0,
             shape: Shape::BREATH,
             came: None,
@@ -618,8 +595,8 @@ impl Face {
     /// red ([`saturated_red`]), whatever its brightness. Resting frames and speech with a feeling
     /// share this bound, so a computer's pixels
     /// alternating with a named light are held too (Thirteen's P2s on #4943).
-    /// The lamp's own light never swings three times a second, so only a
-    /// computer's blink is ever held. It comes out at that pace at most,
+    /// Of the lamp's own light only the sign that goes with a voice swings three
+    /// times a second; that and a computer's blink are held. They come out at that pace at most,
     /// never faster; a change too small to be a swing is drawn at once, and
     /// so is a fade that only goes one way.
     fn flash_safe(
@@ -761,6 +738,12 @@ impl Face {
         self.chosen = level;
     }
 
+    /// How loud somebody is who is being listened to, while the light shown is the sign of that
+    /// ([`crate::ring_light::RingLight::voice`]): the light then goes with their voice.
+    pub fn voice(&mut self, level: Option<u8>) {
+        self.voice = level;
+    }
+
     /// How slowly the face rests into the lamp's own light, from `now_us`
     /// (#1677, [`crate::ring_light::RingLight::fade`]): over `fade_ms` while
     /// the light shown asks it, as something falling asleep, and its own
@@ -778,7 +761,7 @@ impl Face {
     }
 
     /// The frame for `now_us`. `level` is the voice in play on the scale of
-    /// [`level_of`]: the person's while listening, the lamp's own while
+    /// [`pai_msgs::VoiceLevel`]: the person's while listening, the lamp's own while
     /// speaking. No channel of the result exceeds `ceiling`.
     pub fn render(
         &mut self,
@@ -808,7 +791,8 @@ impl Face {
             now_us.saturating_sub(last).min(LONGEST_STEP_US)
         }) as f32;
         self.last_us = Some(now_us);
-        let wanted_level = f32::from(level) / 255.0;
+        let heard = self.voice.filter(|_| mood == Mood::Resting);
+        let wanted_level = f32::from(heard.unwrap_or(level)) / 255.0;
         let pace = if wanted_level > self.level {
             LEVEL_RISE_US
         } else {
@@ -1071,6 +1055,8 @@ impl Face {
                 ),
             };
             let wanted = opening.map_or(wanted, |gesture| gesture.over(angle, wanted));
+            let voice = heard.map_or(1.0, |_| listens(angle, self.level));
+            let wanted = wanted.map(|channel| channel * voice);
             let wanted: [f32; 3] = std::array::from_fn(|channel| {
                 let left = before.map_or(0.0, |drawn| {
                     if turned {
@@ -1479,6 +1465,16 @@ struct Spoken {
     motion: Option<(Shape, f32, f32)>,
 }
 
+/// How much of its light the pixel at `angle` from the top gives for somebody the ring listens to, by how loud they are,
+/// from 0 to 1. The light stands at the bottom and goes up both sides with the voice, to the whole ring at its loudest.
+/// How much of the ring is lit is seen over any light, where more light than a bright one is not.
+/// The rest of the ring is out: on the real ring a tenth of a light looks as lit as the whole of it.
+fn listens(angle: f32, level: f32) -> f32 {
+    let from_bottom = (angle - PI).abs() / PI;
+    let edge = 0.2 + 1.0 * level - from_bottom;
+    (edge / 0.12 + 0.5).clamp(0.0, 1.0)
+}
+
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
 /// `look_to`: the eye's look, as the angle around the ring toward the
 /// person and how much the far side dims, from 0 to 1. `breath`: where the
@@ -1815,6 +1811,95 @@ mod tests {
         assert!((1..30).all(|frame| left(frame) <= left(frame - 1) + 0.01));
     }
 
+    /// Somebody calls the lamp whose own light is `level`, and is as loud as `says`: each pixel's light then.
+    fn heard(level: u8, says: Option<u8>) -> Vec<u32> {
+        let light = pai_msgs::Light::new(true, "warm", level).unwrap();
+        let sign = light.answering_call(false);
+        let mut face = Face::new();
+        face.light(Lit::of(true, &sign.colour, sign.level).unwrap());
+        face.voice(says);
+        let drawn = play(&mut face, Mood::Resting, 0, 4_000_000_000, 50);
+        let last = drawn.last().unwrap();
+        (last.iter())
+            .map(|pixel| u32::from(pixel.red) + u32::from(pixel.green) + u32::from(pixel.blue))
+            .collect()
+    }
+
+    #[test]
+    fn the_sign_of_a_call_goes_up_the_ring_with_the_voice_over_every_light() {
+        for level in 1..=5 {
+            let still = heard(level, None);
+            let lit = |says| {
+                let ring = heard(level, Some(says));
+                (ring.iter().zip(&still))
+                    .filter(|(now, still)| *now * 2 > **still)
+                    .count()
+            };
+            let [quiet, half, loud] = [0, 110, 255].map(lit);
+            assert!(quiet > 0 && quiet * 3 < PIXEL_COUNT, "{level}: {quiet}");
+            assert!(
+                half * 2 > PIXEL_COUNT && half * 4 < PIXEL_COUNT * 3 + 4,
+                "{level}: {half}"
+            );
+            assert_eq!(loud, PIXEL_COUNT, "{level}");
+            // The loudest is the sign as it is with nobody's voice, and no pixel gives more than that.
+            let most = heard(level, Some(255));
+            assert!((most.iter().zip(&still)).all(|(now, still)| now.abs_diff(*still) <= 3));
+            // It stands at the bottom: pixel 0 is at the top.
+            let ring = heard(level, Some(0));
+            assert!(
+                ring[PIXEL_COUNT / 2] > 0 && ring[0] == 0,
+                "{level}: {ring:?}"
+            );
+        }
+    }
+
+    /// Somebody's syllables, from two to eight a second and as loud as can be: the ring goes with them and never flashes
+    /// more than three times in a second, two swings to a flash.
+    #[test]
+    fn a_voice_never_makes_the_sign_of_a_call_flash_faster_than_the_bound() {
+        for (level, a_second) in (1..=5).flat_map(|level| (2..=8).map(move |hz| (level, hz))) {
+            let sign = (pai_msgs::Light::new(true, "warm", level).unwrap()).answering_call(false);
+            let mut face = Face::new();
+            face.light(Lit::of(true, &sign.colour, sign.level).unwrap());
+            let (mut turn, mut extreme) = (None, 0.0f32);
+            let mut swings = Vec::new();
+            for frame in 0..200u64 {
+                face.voice(Some(if frame * a_second / 25 % 2 == 0 {
+                    255
+                } else {
+                    0
+                }));
+                let drawn = face.render(Mood::Resting, 0, 4_000_000_000 + frame * 20_000, 48);
+                let share = brightness_share(&drawn, 48);
+                let from = *turn.get_or_insert(share);
+                let onward = if extreme >= from {
+                    share >= extreme
+                } else {
+                    share <= extreme
+                };
+                if frame == 0 || onward {
+                    extreme = share;
+                } else if (share - extreme).abs() >= SWING_SHARE {
+                    (turn, extreme) = (Some(extreme), share);
+                    swings.push(frame);
+                }
+            }
+            let most = (swings.iter())
+                .map(|at| {
+                    swings
+                        .iter()
+                        .filter(|other| (*at..at + 50).contains(*other))
+                        .count()
+                })
+                .max();
+            assert!(
+                most.unwrap_or(0) <= usize::from(FLASHES_A_SECOND) * 2,
+                "light {level}, {a_second} a second: {most:?}"
+            );
+        }
+    }
+
     /// First on #705, 17 Oct 07:26: the face only with the hum (that a
     /// refused tap sends no hum frame is the coordinator's test,
     /// `only_the_hums_own_ring_frames_are_marked_listening`). A hum keeps
@@ -1834,21 +1919,6 @@ mod tests {
         // The next hum, 30 s on, is a new window.
         hummed.hum_frame(9, at(33.0));
         assert!(!hummed.rests_on_its_light(at(33.0) + TAP_LISTENS_US));
-    }
-
-    #[test]
-    fn a_block_of_speech_is_scored_by_its_loudness() {
-        assert_eq!(level_of(&[]), 0);
-        assert_eq!(level_of(&[0; 240]), 0);
-        // About -60 dBFS: under the floor.
-        assert_eq!(level_of(&[33; 240]), 0);
-        // Full scale: over the top.
-        assert_eq!(level_of(&[i16::MAX; 240]), 255);
-        // About -30 dBFS sits near the middle and louder is higher.
-        let quiet = level_of(&[1_036; 240]);
-        let loud = level_of(&[3_277; 240]);
-        assert!((100..160).contains(&quiet), "{quiet}");
-        assert!(loud > quiet);
     }
 
     #[test]

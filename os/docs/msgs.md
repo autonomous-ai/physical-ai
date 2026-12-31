@@ -209,7 +209,7 @@ at the crate root. Their new topics do not change any existing type:
 | `VoicePlayout` | `voice/playout` | event | 20 / 200 ms | Committed speaker interval and its level, with cancellation identity |
 | `VoiceProgress` | `voice/progress` | latest | 100 / 500 ms | Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hidden`, `tapped` and a gesture's `accent` ([brain-v3-contract.md](brain-v3-contract.md), "What the ring of light shows") |
 | `VoiceSound` | `voice/sound` | event | 20 / 200 ms | Optional committed playout interval belonging to one matching audio generation |
-| `VoiceLevel` | `voice/level` | latest | 20 / 250 ms | How loud the voice in play is, 0 to 255, for the ring of light's face alone (contract 0.23): the person's while listened to, the lamp's own while it speaks. Only while a face shows, and never with the microphone muted. Stays on the lamp, and no skill reads it. Nothing says it yet |
+| `VoiceLevel` | `voice/level` | latest | 20 / 250 ms | How loud the person is who says a line, 0 to 255, for the ring of light alone (contracts 0.23 and [0.582](contract/0.582.md)). From `pai-hear`, while a line is open and never with the microphone muted or over the lamp's own voice. Stays on the lamp, and no skill reads it |
 | `ExpressionBody` | `expression/body` | latest | 20 / 200 ms | Relative radian offsets, hold or a normalized calibrated-owner gaze request |
 | `ExpressionLight` | `expression/light` | latest | 20 / 200 ms | No longer published (Brain v3: no program read it); `pai-expression` still plans it. Face and brightness multiplier preserving the lasting `Light` setting |
 | `ExpressionState` | `expression/state` | latest | 200 / 500 ms | Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` ([mood.md](mood.md)). `mood.felt` never reaches a client: the bridge takes it out of every state it sends (#1671) |
@@ -659,8 +659,8 @@ did and why (#7757), `humans/seems`, how the near face seems (#1671: a
 mood is read on the lamp and never sent out), and `humans/doing_now`, what
 the person at the desk is doing as the lamp's eyes read it (#10529), and
 `world/doing`, the same kind as Brain v3's world passes it to the mind
-(contract 0.5), and `voice/level`, how loud the voice in play is, drawn from
-the person's microphone (contract 0.23), and `thought/step`,
+(contract 0.5), and `voice/level`, how loud the person is who says a line, drawn from
+their microphone (contracts 0.23 and 0.582), and `thought/step`,
 what the lamp thinks (contract 0.33), and `hearing/line`,
 every line heard, with who said it and its words (contract 0.42), and
 `call/verdict`, whether each was said to the lamp
