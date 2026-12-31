@@ -4,6 +4,7 @@
 //! (`docs/thought.md`).
 pub mod another;
 pub mod back;
+pub mod beside;
 mod both;
 pub mod curious;
 pub mod day;
@@ -17,6 +18,7 @@ pub mod forget;
 pub mod glimpse;
 pub mod handover;
 pub mod linked;
+pub mod list;
 pub mod lookup;
 pub mod moment;
 pub mod needed;

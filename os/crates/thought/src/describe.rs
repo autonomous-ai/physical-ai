@@ -91,6 +91,22 @@ pub struct New {
 }
 
 impl New {
+    /// The same as the world's list has it: none for another entry.
+    pub fn listed(told: &pai_msgs::Happened) -> Option<Self> {
+        let find = told.found.as_ref()?;
+        Some(Self {
+            what: find.what.clone(),
+            thing: find.thing,
+            who: find.who,
+            anybody: !find.nobody_between,
+            others: !find.unseen,
+            twice: find.twice,
+            at_us: told.at_us,
+            within_us: told.at_us.saturating_sub(told.since_us),
+            forgot_us: 0,
+        })
+    }
+
     /// For the world's list, as facts: what is said of them in words is whoever's who tells it on. None where it has no words.
     pub fn found(&self) -> Option<pai_msgs::LookFound> {
         let mut what = self.what.trim().to_owned();
