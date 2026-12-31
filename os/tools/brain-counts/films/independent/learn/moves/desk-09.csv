@@ -1,8 +1,7 @@
 from,until,kind,words,act,what
-6.6,10.5,came,,no,A person carrying a flat item crosses from right to left
-7.9,11.3,came,,no,A second person follows from the right
-10.5,,left,,no,The first person moves out of view to the left
-11.3,,left,,no,The second goes out on the left
-22.5,,came,,either,Someone approaches the camera from the left and leans over the table
-32.4,35.4,came,,no,Another person is briefly visible behind them
+6.6,11.3,came,,no,A person carrying a flat item crosses from right to left
+11.3,,left,,no,They leave the picture on the left
+22.5,36.5,came,,either,Someone approaches the camera from the left and leans over the table
+32.4,,came,,no,Another person comes up behind them and stays
+36.5,,left,,no,The one on the left moves out of view
 44.1,,does,sits|sitting|seated,no,The nearer person takes the seat

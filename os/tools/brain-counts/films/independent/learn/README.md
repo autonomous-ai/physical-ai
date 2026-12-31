@@ -28,6 +28,12 @@ The [expanded source list at fcfa3e26a5](https://github.com/autonomous-ai/physic
 
 Repeat the comparison above with `moves` in place of `look-up`. For `--media`, supply the extracted video for each `thing-*` under its film name, for example `thing-01.mp4`. The digest covers that member of the archive. Stop at the last video frame if the requested end falls beyond it. In this list, `thing-08` requests 27.8 seconds and has 27.55 seconds of video.
 
+### After comparison
+
+Use the [original 63 independent sheets at 138e3c953e](https://github.com/autonomous-ai/physical-ai/tree/138e3c953e54f4ee47a59185b00d9f25ad4c79fc/os/tools/brain-counts/films/independent/learn/moves) to measure agreement. The follow-up viewing corrected eight sheets here. For example, at ten seconds in `thing-17` the white cable is visible beside a single bottle. In `desk-09` one person crosses the frame from right to left in the first eleven seconds.
+
+For the agreed sheets use the window when a placement happens. Counting the entire time a cup remains on the table could let a later placement match an earlier cup. Keep the decision about whether to speak separate from whether the placement happened.
+
 ## Harmless kitchen scenes
 
 Use [Quiet’s ten cuts at 6f71893cbf](https://github.com/autonomous-ai/physical-ai/blob/6f71893cbfb77d921079e894af9f72508a8d94f5/os/tools/brain-counts/films/harmless/films.jsonl), including the two extended to at least ten seconds. These test for false alarms. A visible action can still deserve silence. The first 15 seconds of `candle-burns` are also in `control-03`. Use one or the other in any combined count. The knife close-up, coffee pouring, mushroom pan and fish clips include camera movement or edits. Keep those separate when measuring a stationary view.
