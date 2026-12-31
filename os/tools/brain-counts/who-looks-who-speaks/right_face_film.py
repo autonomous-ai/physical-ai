@@ -2,12 +2,13 @@
 """Whose words are these, by film: does the world tell the face that talks, and none when somebody out of view does? A film goes into the lamp's camera and its own sound out of a loudspeaker (#13270, 8237547410, 8237716399).
 From the bus's record; no model, nothing written. It prints clocks, sides and counts: no word, name or number of anybody.
 
-    python3 -B right_face_film.py --day YYYY-MM-DD --play SHEET@HH:MM:SS.mmm [--play ...] FILE...
+    python3 -B right_face_film.py --sheet NAME.csv [--sheet ...] FILE...                  # when each film began is in the record (`test/film`, `film-for-the-eyes/film.py`)
+    python3 -B right_face_film.py --day YYYY-MM-DD --play NAME.csv@HH:MM:SS.mmm [--play ...] FILE...     # for a record without it
     python3 -B right_face_film.py --test
 
 SHEET is one film's truth in the form all of them have (Quiet 2, 8237647665): `NAME.csv`, `from,until,kind,words,act,what`. Of it this reads the kind `talks`, a line for each stretch somebody talks, in seconds of the film to a tenth, with
 `left` or `right` in the picture under `words`, or `away` for somebody who isn't in it: `3.0,7.5,talks,left,no,the one with the cup talks`. Every other kind is passed over.
-The clock behind the `@` is when the film's first picture went out. FILE and topics as in `lost_where.py`; the faces' sides and "right" as in `right_face.py`.
+A film's first picture is looked for under the sheet's own name; one that ran more than once, or not at all, is said and not guessed. The clock behind the `@` is that moment, by hand. FILE and topics as in `lost_where.py`; the faces' sides and "right" as in `right_face.py`.
 **Which lines:** all with words that begin within a film, said to the lamp or not, as nobody in a film calls it. A line counts for whoever the sheet has in eight tenths of it at least; one that two share, or that the sheet doesn't know, is shown as a
 number and counts for nobody.
 **In step:** lips are held against the sound, so a sound that comes beside its picture makes every speaker look silent. Of each film the middle of how far its lines began from the sheet's is shown. Over 0.3 s, or with fewer than three lines to tell it
@@ -17,14 +18,17 @@ And it can't see a sound that is a whole turn late where they take turns like a 
 **Bars, from before any run:** right 9 of 10 of those told, ten told at least. Of the lines of somebody out of view, ten at least, a face told in at most 1 of 10.
 **What it can't show:** where a voice comes from, as all of it comes from one loudspeaker; nor a line said to the lamp. A miss here is one, a pass isn't yet two people in front of it."""
 import argparse
+import base64
 import bisect
 import collections
 import csv
 import datetime
 import io
+import json
 import os
 import statistics
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lost_where
@@ -79,6 +83,28 @@ def apart(plays):
         if n and zero + sheet[0][0] - NEAR_MS < plays[n - 1][0] + plays[n - 1][1][-1][1]:
             raise SystemExit("two films lie over each other: look at their clocks")
     return plays
+
+
+def began(names):
+    """{the film's name: the clock in ms of each time it began} by `test/film`, which says once a second where the film is. A word can only come late to the record, so the earliest reckoning is the right one."""
+    found = collections.defaultdict(dict)
+    for name in names:
+        with day_of.opened(name) as lines:
+            try:
+                for text in lines:
+                    if '"test/film"' not in text:
+                        continue
+                    try:
+                        one = json.loads(text)
+                        at, body = (one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"]))) if "payload_b64" in one else (one["at"], one["b"])
+                        zero, runs = at - body["at_s"] * 1000, found[body["film"]]
+                        if body["state"] == "runs":
+                            runs[body["start_us"]] = min(zero, runs.get(body["start_us"], zero))
+                    except (ValueError, KeyError, TypeError):
+                        continue
+            except EOFError:        # one still being written
+                pass
+    return {film: sorted(runs.values()) for film, runs in found.items() if runs}
 
 
 def off(sheet, begins):
@@ -174,6 +200,15 @@ def test():
     assert [talks(two, *one) for one in ((0, 4000), (3500, 7500), (2000, 6000), (9000, 9500), (7000, 9000), (5, 5))] == [LEFT, RIGHT_SIDE, None, None, None, None]
     assert talks([(0, 4000, LEFT), (0, 4000, AWAY)], 0, 4000) is None, "two at once are nobody's line"
     assert off(two, [100, 4200, 4100]) == 100 and off(two, [100, 4100]) is None and off(two, [2000, 6000, 10000]) is None
+    # When a film began, out of the record: in either packing, late words not counted, a second run apart, and what only waits or has ended is no beginning.
+    says = lambda at, at_s, start, state="runs", film="m-1": {"t": "test/film", "at": at, "b": {"film": film, "at_s": at_s, "start_us": start, "state": state}}
+    pack = lambda one: {"header": {"topic": one["t"], "at_unix_ms": one["at"]}, "payload_b64": base64.b64encode(json.dumps(one["b"]).encode()).decode()}
+    told = [says(4000, -1.0, 5, "waits"), says(5030, 0.0, 5), pack(says(6005, 1.0, 5)), says(7900, 2.0, 5), says(90_000, 85.0, 5, "ended"), says(200_000, 0.5, 9, film="m-2"), says(300_000, 0.5, 11, film="m-2")]
+    with tempfile.TemporaryDirectory() as folder:
+        name = os.path.join(folder, "bus.jsonl")
+        with open(name, "w") as made:
+            made.write("\n".join(map(json.dumps, [*told, {"t": "test/film", "at": 1, "b": {}}])))
+        assert began([name]) == {"m-1": [5005], "m-2": [199_500, 299_500]}, began([name])
     # Mixed, so that neither the last one again nor the other one each time passes.
     order = [LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, RIGHT_SIDE, LEFT, RIGHT_SIDE, LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, LEFT] + [AWAY] * 10
 
@@ -228,13 +263,20 @@ def main():
     ask.add_argument("--test", action="store_true")
     ask.add_argument("--day", default=datetime.datetime.now(day_of.ZONE).strftime("%Y-%m-%d"))
     ask.add_argument("--play", action="append", default=[], metavar="SHEET@HH:MM:SS.mmm")
+    ask.add_argument("--sheet", action="append", default=[], metavar="NAME.csv")
     ask.add_argument("files", nargs="*")
     asked = ask.parse_args()
     if asked.test:
         return test()
-    if not (asked.files and asked.play):
-        ask.error("--play and at least one file")
-    plays = []
+    if not (asked.files and (asked.play or asked.sheet)):
+        ask.error("--sheet or --play, and at least one file")
+    plays, ran = [], began(asked.files) if asked.sheet else {}
+    for name in asked.sheet:
+        film = os.path.splitext(os.path.basename(name))[0]
+        if len(ran.get(film, ())) != 1:
+            raise SystemExit(f"the film {film} began {len(ran.get(film, ()))} times in this record: give it the files of one play, or --play")
+        with open(name, encoding="utf-8-sig", newline="") as sheet:
+            plays.append((ran[film][0], sheet_of(sheet.read())))
     for one in asked.play:
         name, _, clock = one.rpartition("@")
         if not name or "." not in clock:
