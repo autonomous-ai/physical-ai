@@ -42,11 +42,11 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "with-me"))
 import with_me  # noqa: E402
 
-NAMES = ("another person", "their call", "their talk", "laughter", "food or drink", "a stretch", "the air", "the light", "music", "the room")
+NAMES = ("another person", "their call", "their talk", "laughter", "food or drink", "a stretch", "the air", "the light", "music", "a thing that moves", "the room")
 LINE = ("waits for: ... (your eyes, ears and skin go on by themselves, and your next moment begins when something comes. It always does with somebody who comes, goes or turns to you, words for you, a hand, a bang, danger, "
         "a thing that is new here, and a timer. Of these choose only what you would really look up for now, the most important first, by these names: " + ", ".join(NAMES) + ". What you leave out isn't lost, your next moment tells you. "
-        "Then after how many minutes you look up by yourself if nothing comes, short or long, as it suits this moment: \"their call, the air; again in 10\". What has its hour goes with it: \"at 17:50 whether they are back\". "
-        "What you wait for stays until it comes; when one is over for you: \"no more the air\", \"no more 17:50\")\n")
+        "Then after how many minutes you look up by yourself if nothing comes, short or long, as it suits this moment, and what for, where you wonder about something: \"their call, the air; again in 10, what is in the box\". What has its hour goes with it: \"at 17:50 whether they are back\". "
+        "What you wait for stays until it comes, whatever comes between, so write it once; when one is over for you: \"no more the air\", \"no more 17:50\", \"no more what is in the box\")\n")
 EDITS = (
     ("exactly this record and nothing else: eleven short lines, then your actions.", "exactly this record and nothing else: twelve short lines, then your actions."),
     ("and what should last longer is written again; else nothing)\nactions:\n", "and what should last longer is written again; else nothing)\n" + LINE + "actions:\n"),
@@ -296,6 +296,7 @@ def test():
     assert read("nothing; again in 20")["for"] == [] and read("the cat; again in 20")["odd"] == 1 and read(None)["again"] is None
     # The same lines as the program's own test (`a_time_in_words_is_read_too`), so that both read alike.
     program = (with_me.LAMP.parents[2] / "crates" / "thought" / "src" / "waits.rs").read_text(encoding="utf-8")
+    program = program[program.index("fn a_time_in_words_is_read_too"):program.index("fn its_minutes_say_what_for")]
     table = re.findall(r'\("(again in [^"]+)", (?:Some\((\d+)\)|None)\)', program)
     assert len(table) > 25 and [(text, read(text)["again"]) for text, _ in table] == [(text, int(is_) if is_ else None) for text, is_ in table], [(text, is_, read(text)["again"]) for text, is_ in table if read(text)["again"] != (int(is_) if is_ else None)]
     record = (with_me.LAMP / "thought" / "record.md").read_text(encoding="utf-8")
