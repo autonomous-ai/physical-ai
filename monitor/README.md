@@ -33,7 +33,7 @@ what it said seconds later. Below them, three columns:
 |---|---|---|
 | each question of the step, every letter of it, with where each piece comes from and what is new in it | its answers, its feeling, how long the model took, and the whole answer behind one click | each act it asked for, `pai-act`'s word on it (played, queued, passed over, refused, and why), what the part did, and the words it said |
 
-In the middle column what changed since the step before is bright, and what didn't is dim. A name with a number (#321) shows
+In the middle column what changed since the step before is bold, and what didn't is plain. A name with a number (#321) shows
 its whole id when you point at it.
 
 **In: exactly what the model was sent.** Hold a step (space, a click on it, or "Show exactly what was sent") and the page reads

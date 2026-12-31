@@ -19,7 +19,7 @@
     if (!from) return [{ is: "unknown", text: "source not known" }];
     return from.split(" + ").map(one => {
       const also = one[0] === "~", name = also ? one.slice(1) : one;
-      if (/^(ours|our (own )?(words|pages?)|pages?(\/.*)?|.*\.md)$/.test(name)) return { is: "ours", text: name === "ours" ? "our own words" : name };
+      if (/^(ours|our (own )?(words|pages?)|pages?(\/.*)?|.*\.md|pai-\w+, its page|the (lamp's )?clock)$/.test(name)) return { is: "ours", text: name === "ours" ? "our own words" : name };
       if (/^(world\/)?state(\.|$)/.test(name)) return { is: "world", text: name.replace(/^(world\/)?state/, "world/state") };
       return { is: "not", text: name, also };
     });

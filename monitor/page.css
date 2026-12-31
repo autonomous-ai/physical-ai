@@ -1,11 +1,11 @@
 /* Robot Monitor's look, in light and dark. The strip's four hues (spoke, moved, light, failed) are told apart by shape
    too: a refused act is hollow, a failure has a bar above it, nothing is a low stub. */
 :root{color-scheme:light dark;
-  --bg:#f5f5f6;--card:#fff;--line:#e2e2e5;--ink:#191919;--soft:#5f6066;--faint:#8b8c93;--pick:#191919;
+  --bg:#f5f5f6;--card:#fff;--line:#e2e2e5;--ink:#191919;--soft:#191919;--faint:#191919;--pick:#191919;
   --spoke:#257de0;--moved:#00a386;--light:#f2a600;--failed:#d93b3c;--did:#6b6c75;--held:#b06d00;--nothing:#c9cad0;--ok:#0a7a22;--warn:#9a5b00;
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root{
-  --bg:#111113;--card:#1b1b1e;--line:#303035;--ink:#f0f0f2;--soft:#a5a6ae;--faint:#7c7d86;--pick:#fff;
+  --bg:#111113;--card:#1b1b1e;--line:#303035;--ink:#f0f0f2;--soft:#f0f0f2;--faint:#f0f0f2;--pick:#fff;
   --spoke:#338ced;--moved:#00a888;--light:#e0a21a;--failed:#eb6263;--did:#a0a1ab;--held:#e0a21a;--nothing:#4a4b52;--ok:#35c257;--warn:#e0a21a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.42 var(--sans)}
