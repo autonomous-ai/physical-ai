@@ -72,8 +72,8 @@ def forms(word):
 
 
 def says(words, text):
-    """Which places in it are one of them whole, in any of its `forms`: "burning" for "burn", and no "cupboard" for "cup"."""
-    return {found.start() for one in words for found in re.finditer(r"(?<!\w)" + forms(one) + r"(?!\w)", text, re.I)}
+    """Which letters of it are one of them whole, in any of its `forms`: "burning" for "burn", and no "cupboard" for "cup"."""
+    return {at for one in words for found in re.finditer(r"(?<!\w)" + forms(one) + r"(?!\w)", text, re.I) for at in range(*found.span())}
 
 
 def parsed(text):
@@ -357,6 +357,9 @@ def test():
     assert of(look("f", 14, 15, changed="no"), look("f", 19, 20, "new, a plate")) == [(None, False, False), (None, False, False), (4.0, False, False)]
     cups = [{**cup, "from": at, "until": 60.0} for at in (11.0, 13.0)]
     assert [(row["found"], row["open"]) for row in one(cups, look("f", 19, 20, "new, two cups"))[0]] == [(None, True)] * 2
+    # "A coffee cup" is one cup, whichever of the two it was (Results, 8238696248); beside "a cup" it's both.
+    mugs = [{**cups[0], "words": ["coffee cup"]}, cups[1]]
+    assert [(row["found"], row["open"]) for row in one(mugs, look("f", 19, 20, "new, a coffee cup"))[0]] == [(None, True)] * 2
     assert not says(["cup"], "a cupboard") and not says(["cup"], "a teacup") and says(["cup"], "two cups") and says(["tea cup"], "a tea cup.")
     assert all(says([word], text) for word, text in (("sit", "they are sitting"), ("burn", "it burned"), ("smoke", "smoking a lot"), ("dish", "two dishes"), ("fall", "falls"), ("GAS", "a gas can")))
     assert not any(says([word], text) for word, text in (("cut", "a cute dog"), ("car", "take care"), ("pan", "a pane"), ("smok", "smoke"), ("fire", "a firefighter"), ("sit", "the site")))
