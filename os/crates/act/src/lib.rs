@@ -696,11 +696,11 @@ impl Act {
     pub fn stamp_on_scene_clock(&mut self) -> bool {
         let told = self.told.stamp_monotonic_clock();
         let now = self.now.stamp_monotonic_clock();
-        self.missed.stamp_monotonic_clock();
+        let missed = self.missed.stamp_monotonic_clock();
         let ended = self.ended.stamp_monotonic_clock();
         let decisions = self.decisions.stamp_monotonic_clock();
         let acts = self.acts_told.stamp_monotonic_clock();
-        told && now && ended && decisions && acts
+        told && now && missed && ended && decisions && acts
     }
 
     /// Between two turns of the loop: at most `at_most`, and no longer than until the talker asks
@@ -1595,8 +1595,13 @@ impl Act {
 
     /// `said` came by on `topic`.
     fn held_for_the_world(&mut self, topic: &str, said: &pai_bus::Message) {
-        let Ok(body) = said.json() else { return };
-        if let Some(missed) = (self.untaken).said(topic, said.header.at_us, body) {
+        if let Ok(body) = said.json() {
+            self.holds_for_the_world(topic, said.header.at_us, body);
+        }
+    }
+
+    fn holds_for_the_world(&mut self, topic: &str, at_us: u64, body: Value) {
+        if let Some(missed) = self.untaken.said(topic, at_us, body) {
             self.tell_the_world(&missed);
         }
     }
@@ -2052,7 +2057,12 @@ impl Act {
             }
         }
         // Told already, maybe not heard: how it ended stands on its part's list.
-        for end in missed.iter().filter_map(|end| end.end()) {
+        for told in &missed {
+            let Some(end) = told.end() else { continue };
+            // Nor maybe by the world.
+            if let Ok(body) = serde_json::to_value(told) {
+                self.holds_for_the_world(ActProgress::TOPIC, told.at_us, body);
+            }
             next.extend(self.ended_so(&end, &gate, now_us));
         }
         for asked in nobodys {
