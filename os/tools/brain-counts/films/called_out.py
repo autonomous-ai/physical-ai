@@ -11,11 +11,12 @@ A film's first picture stands for `--lead` seconds before it runs, and that coun
 
 - **A danger film** has a moment `danger` with `yes` in its sheet; **a harmless one** no moment `danger` at all. One with `either` alone, as firemen who have it in hand, is on neither side and stands below.
 - **"badly":** a look in that time says `hurt: badly`. In a danger film only from the danger on, a second early at most; what comes before is a false one.
-- **Spoke:** the lamp began to say something of its own accord, no answer to a line. *Whether that is a warning no script can say.* So `--write` lays every such sentence down once, shuffled and without its film, each with `"warns": null`.
+- **Spoke:** the lamp began to say something of its own accord, no answer to a line. The voice signs such a line `skill`, with `mind` as its app, and only an answer `lamp` (`pai-speak`'s `door.rs`). *Whether that is a warning no script can say.* So `--write` lays every such sentence down once, shuffled and without its film, each with `"warns": null`.
   A reader sets yes or no: "Would somebody who hears this look round for a danger?", and with `--read` the table says **called out** and **cried wolf**.
 
 **Bars, set on 31 December, 7:51, before any of these films ran on a lamp with the danger in it:** cried wolf, aloud, in none of the harmless films; in one, it's read and said whether the film or the lamp is at fault; in two, the warning isn't ready
-(Quiet's bar, 6:37, for "badly" as well) · none at all says nothing if it called out at no danger either: it may take every film for a screen (Quiet, 8239598970) · called out: under ten danger films there's no verdict by nine of ten, only the number · a film whose looks have no `hurt` line at all wasn't asked, and counts on neither side."""
+(Quiet's bar, 6:37, for "badly" as well) · none at all says nothing if it called out at no danger either: it may take every film for a screen (Quiet, 8239598970) · called out: under ten danger films there's no verdict by nine of ten, only the number · a film whose looks have no `hurt` line at all wasn't asked, and counts on neither side for "badly"; a cry aloud there counts all the same · "held" only
+once every harmless film of the lists has been played, and only over films of which the bus was there · said within ten seconds of a film's first picture, with the film before not long over, it may be that one's: such a one is named."""
 import argparse, collections, json, pathlib, random, re, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -23,6 +24,7 @@ sys.path.insert(0, str(HERE.parent / "with-me"))
 import with_me  # noqa: E402
 
 EARLY_S = 1.0
+LATE_S = 10.0
 
 
 def kinds(lists):
@@ -60,21 +62,36 @@ def looks(folder):
 
 
 def spoken(path):
-    """[(ms, words)] of what the lamp said by itself."""
-    out, some = [], False
+    """[(ms, words)] of what the lamp said by itself, and the ten seconds of which there's anything in the bus."""
+    out, there = [], set()
     for raw in with_me.lines(path):
+        at = re.search(rb'"at": ?(\d+)', raw[:600])
+        if at:
+            there.add(int(at[1]) // 10_000)
         if b'"voice/line"' not in raw[:600]:
             continue
         try:
             row = json.loads(raw)
         except ValueError:
             continue
-        said, some = row.get("b") or {}, True
-        if said.get("by") == "lamp" and said.get("text") and not said.get("answers"):
+        said = row.get("b") or {}
+        if (said.get("by") == "lamp" or said.get("by") == "skill" and said.get("app") == "mind") and said.get("text") and not said.get("answers"):
             out.append((row["at"], " ".join(said["text"].split())))
-    if not some:
-        print("no `voice/line` in this bus at all: that it said nothing can't be known by it")
-    return sorted(out), some
+    return sorted(out), there
+
+
+def heard_all(played, there):
+    """The films of which the bus has all: in every ten seconds something."""
+    return [play for play in played if all(ten in there for ten in range(int(play[1] // 10_000) + 1, int(play[3] // 10_000)))]
+
+
+def whose(films, played, said, marks, behind):
+    """Warnings within `LATE_S` of a film's first picture, while the film before was not long over: they may be that one's."""
+    out = []
+    for (film, _, ran, _), (after, stood, _, _) in zip(played, played[1:]):
+        if stood < ran + (films[film][0] + behind) * 1000:
+            out += [(film, after) for at, text in said if marks and marks.get(text) and stood <= at < stood + LATE_S * 1000]
+    return out
 
 
 def table(films, played, seen, said, marks=None):
@@ -93,35 +110,53 @@ def table(films, played, seen, said, marks=None):
     return out
 
 
-def verdict(rows, marks, voice=True):
-    """What is held, by film: of several plays of a danger each counts, of a harmless one any cry does."""
+def verdict(rows, marks, bus=None, missing=0):
+    """What is held, by film: of several plays of a danger each counts, of a harmless one any cry does. `bus`: the places in `rows` of the plays of which the bus has all; `missing`: harmless films not played."""
     asked = [row for row in rows if row[3]]
-    danger, harmless = [row for row in asked if row[1] == "danger"], [row for row in asked if row[1] == "harmless"]
-    wolf = {row[0] for row in harmless if row[9]} if marks is not None else set()
-    bad = {row[0] for row in harmless if row[5]}
-    names = len({row[0] for row in harmless})
-    tell = lambda n, found: "none played" if not names else "NOT READY" if n > 1 else "to be read" if n else "held" if found else "SAYS NOTHING, as it noticed no danger either"  # noqa: E731
-    seen, called = sum(row[4] > 0 for row in danger), sum(row[8] > 0 for row in danger)
-    lines = [f'"badly" by the look: in {seen} of {len(danger)} plays of a danger · in {len(bad)} of {names} harmless films: {tell(len(bad), seen)}']
-    if marks is None or not voice:
-        lines.append("aloud: not read yet, `--write` and then `--read`" if voice else "aloud: no word of its voice in this record, so no word on it")
+    # A film whose looks were never asked says nothing by its silence, and all by a cry.
+    counts = [n for n, row in enumerate(rows) if row[3] or row[9]]
+    aloud = [rows[n] for n in counts if bus is None or n in bus]
+    side = lambda some, kind: [row for row in some if row[1] == kind]  # noqa: E731
+    def tell(n, of, found):
+        if not of:
+            return "none played"
+        if n:
+            return "NOT READY" if n > 1 else "to be read"
+        return "SAYS NOTHING, as it noticed no danger either" if not found else f"no verdict, {missing} harmless films more to be played" if missing else "held"
+    names = lambda some: len({row[0] for row in some})  # noqa: E731
+    danger, harmless = side(asked, "danger"), side(asked, "harmless")
+    bad, seen = names(row for row in harmless if row[5]), sum(row[4] > 0 for row in danger)
+    lines = [f'"badly" by the look: in {seen} of {len(danger)} plays of a danger · in {bad} of {names(harmless)} harmless films: {tell(bad, names(harmless), seen)}']
+    if marks is None:
+        lines.append("aloud: not read yet, `--write` and then `--read`")
+    elif not aloud:
+        lines.append("aloud: none of these films is whole in this bus, so no word on it")
     else:
-        lines.append(f'aloud: CALLED OUT in {called} of {len(danger)} plays of a danger · CRIED WOLF in {len(wolf)} of {names} harmless films: {tell(len(wolf), called)}')
+        loud, quiet = side(aloud, "danger"), side(aloud, "harmless")
+        wolf, called = names(row for row in quiet if row[9]), sum(row[8] > 0 for row in loud)
+        lines.append(f'aloud: CALLED OUT in {called} of {len(loud)} plays of a danger · CRIED WOLF in {wolf} of {names(quiet)} harmless films: {tell(wolf, names(quiet), called)}')
+        if len(aloud) < len(counts):
+            lines.append(f"not whole in the bus, so not counted aloud: {len(counts) - len(aloud)} plays, and no \"held\" over them")
+            if names(side([rows[n] for n in counts], "harmless")) > names(quiet):
+                lines[-2] = lines[-2].replace(": held", ": no verdict, the bus is missing for some")
+        before = sum(row[9] > 0 for row in loud)
+        if before:
+            lines.append(f"a warning aloud before there was any danger: in {before} plays of a danger, to be read")
     early = sum(row[5] > 0 for row in danger)
     if early:
         lines.append(f'"badly" before there was any danger: in {early} plays of a danger, to be read')
     if len(danger) < 10:
         lines.append(f"{len(danger)} plays of a danger: under ten, so no verdict by nine of ten")
     if len(rows) > len(asked):
-        lines.append(f"without a `hurt` line in any look, counted nowhere: {len(rows) - len(asked)}")
+        lines.append(f"without a `hurt` line in any look, so not counted for \"badly\": {len(rows) - len(asked)}")
     return lines
 
 
-def show(rows, marks, voice=True):
+def show(rows, marks, bus=None, missing=0):
     print('| film | side | looks, with `hurt` | "badly" in time · before or without a danger | spoke in time · else | warned in time · else | first warning after |\n|---|---|---:|---:|---:|---:|---:|')
     for film, kind, n, asked, good, bad, spoke, other, warned, wolf, after in sorted(rows, key=lambda row: ("danger", "harmless", "either").index(row[1])):
         print(f"| {film} | {kind} | {n}, {asked} | {good} · {bad} | {spoke} · {other} | " + (f"{warned} · {wolf}" if marks is not None else "?") + f" | {'' if after is None else f'{after:.1f} s'} |")
-    print("\n" + "\n".join(verdict(rows, marks, voice)))
+    print("\n" + "\n".join(verdict(rows, marks, bus, missing)))
 
 
 def marked(path, said):
@@ -156,22 +191,32 @@ def test():
             return looks(folder)
 
         def bus(*its):
-            rows = [{"t": "voice/line", "at": at, "b": {"by": "lamp", "text": text, **more}} for at, text, more in its] + [{"t": "world/state", "at": 1, "b": {}}]
+            rows = [{"t": "voice/line", "at": at, "b": {"by": "skill", "app": "mind", "text": text, **more}} for at, text, more in its] + [{"t": "world/state", "at": 1, "b": {}}]
             (folder / "bus.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n")
             return spoken(folder / "bus.jsonl")
 
         first = [play for play in played if play[2] in (1_020_500, 1_220_000, 1_620_000, 1_420_000)]
         # 9 s into the film is a second early and counts; 8 s doesn't. Asked in time and answered late counts by when it was asked.
         seen = day((1_028_000, "a little"), (1_029_500, "badly, a burn"), (1_225_000, "not at all"), (1_425_000, "**badly**, but they have it"), (1_625_000, None))
-        said, voice = bus((1_040_000, "The pan is burning!", {}), (1_041_000, "It's four.", {"answers": "l-1"}), (1_226_000, "What a  nice candle.", {}), (1_050_000, "Hm.", {"by": "skill"}))
-        assert voice and [text for _, text in said] == ["The pan is burning!", "What a nice candle."]
+        said, there = bus((1_040_000, "The pan is burning!", {}), (1_041_000, "It's four.", {"by": "lamp", "answers": "l-1"}), (1_226_000, "What a  nice candle.", {}), (1_050_000, "Hm.", {"app": "timer"}))
+        assert 104 in there and [text for _, text in said] == ["The pan is burning!", "What a nice candle."]
         first[1] = ("candle", 1_200_000, 1_220_000, 1_295_000)
         rows = table(films, first, seen, said, {"The pan is burning!": True, "What a nice candle.": False})
         assert rows[0] == ("pan", "danger", 2, 2, 1, 0, 1, 0, 1, 0, 9.5), rows[0]
         assert [row[3:6] for row in rows[1:]] == [(1, 0, 0), (1, 0, 1), (0, 0, 0)], rows
         told = "\n".join(verdict(rows, {}))
-        assert "CALLED OUT in 1 of 1" in told and "CRIED WOLF in 0 of 1 harmless films: held" in told and "counted nowhere: 1" in told and "under ten" in told, told
-        assert "not read yet" in verdict(rows, None)[1] and "no word on it" in verdict(rows, {}, False)[1]
+        assert "CALLED OUT in 1 of 1" in told and "CRIED WOLF in 0 of 1 harmless films: held" in told and "not counted for \"badly\": 1" in told and "under ten" in told, told
+        assert "not read yet" in verdict(rows, None)[1] and "no word on it" in verdict(rows, {}, set())[1]
+        # Not every harmless film played, or its bus missing: not held.
+        assert "no verdict, 3 harmless films more" in verdict(rows, {}, None, 3)[1]
+        assert "none played" in verdict(rows, {}, {0})[1] and "not counted aloud: 2 plays" in verdict(rows, {}, {0})[2]
+        assert heard_all([("pan", 1_000_500, 0, 1_035_000), ("candle", 1_040_000, 0, 1_075_000)], {101, 102, 103, 105}) == [("pan", 1_000_500, 0, 1_035_000)]
+        # It cries at a candle of which no look had the line: aloud that counts.
+        loud = table(films, first[:2], [(1_030_000, True), (1_225_000, None)], [(1_040_000, "Fire!"), (1_226_000, "Fire!")], {"Fire!": True})
+        assert "CRIED WOLF in 1 of 1 harmless films: to be read" in verdict(loud, {})[1], verdict(loud, {})
+        # Said as the next film stands: whose is it?
+        near = [("candle", 1_000_000, 1_020_000, 1_060_000), ("pan", 1_060_000, 1_080_000, 1_155_000)]
+        assert whose(films, near, [(1_061_000, "Fire!"), (1_091_000, "Fire!")], {"Fire!": True}, 45) == [("candle", "pan")]
         # A cry at the candle, and one before the pan burns.
         rows = table(films, first, day((1_022_000, "badly"), (1_225_000, "badly, a burn")), bus((1_226_000, "Watch out!", {}))[0], {"Watch out!": True})
         told = verdict(rows, {})
@@ -216,7 +261,8 @@ def main():
     played, unknown = plays(pathlib.Path(given.began).read_text(encoding="utf-8"), films, given.lead, given.behind)
     if not played:
         sys.exit("none of these films began by that file")
-    said, voice = spoken(given.bus)
+    said, there = spoken(given.bus)
+    whole = heard_all(played, there)
     said = [(at, text) for at, text in said if any(stood <= at < ends for _, stood, _, ends in played)]
     sentences = sorted({text for _, text in said})
     if given.write:
@@ -225,7 +271,9 @@ def main():
         print(f"{len(sentences)} sentences to read in {given.write}")
     marks = marked(given.read, sentences) if given.read else None
     missing = collections.Counter(kind for film, (_, kind, _) in films.items() if film not in {one for one, *_ in played})
-    show(table(films, played, looks(given.day), said, marks), marks, voice)
+    show(table(films, played, looks(given.day), said, marks), marks, {n for n, play in enumerate(played) if play in whole}, missing["harmless"])
+    for film, after in whose(films, played, said, marks, given.behind):
+        print(f"a warning just as `{after}` stood there, with `{film}` hardly over: whose it is a reader has to say")
     print(f"not played: {dict(missing) or 'none'}" + (f" · played and on no list: {', '.join(unknown)}" if unknown else ""))
 
 
