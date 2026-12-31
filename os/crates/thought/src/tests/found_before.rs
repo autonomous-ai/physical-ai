@@ -319,6 +319,23 @@ async fn a_thing_is_kept_in_sight_without_a_thought() {
     assert_eq!(model.where_is.lock().unwrap().len(), 1);
 }
 
+/// The head has turned a little by itself, and the mug is in the picture still: it is asked for once from there, with no thought, or the head wouldn't find its way back. A hand over it then waits for the next thought.
+#[tokio::test]
+async fn a_thing_is_asked_for_once_from_each_stand_of_the_head() {
+    let (model, mut stream) = finds(&[THERE, THERE, ELSEWHERE], &["the mug"; 1]);
+    thinks(&model, &mut stream, 10, DESK, &awake()).await;
+    let turned = Shows { yaw: 0.2, ..DESK };
+    looks(&mut stream, 11..31, turned).await;
+    let asked = || model.where_is.lock().unwrap().len();
+    assert_eq!((asked(), told(&stream)), (2, (Some(169), 30)));
+    let hand = Shows {
+        hand: true,
+        ..turned
+    };
+    looks(&mut stream, 31..60, hand).await;
+    assert_eq!((asked(), told(&stream)), (2, (Some(169), 30)));
+}
+
 /// Where it is told to be, in thousandths from the left, and by the second of which picture.
 fn told(stream: &Stream) -> (Option<u32>, u64) {
     let on = stream.attends().unwrap();
