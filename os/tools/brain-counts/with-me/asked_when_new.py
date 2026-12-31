@@ -111,7 +111,7 @@ def weighed(found, ask=with_me.call):
         acts += any(act not in ("talk", "when they turn to me", "note", "web_search") for act in wished)
         thought = re.search(r"^thought: *(.*)", text, re.M)
         wonders += bool(thought and re.search(r"\?|\b(wonder|who|what|where|why|whose)\b", thought[1], re.I))
-    print(f"\nnothing new, and told so: {asked} asked · wants to say something {talks} (bar 1 of 40{'' if 40 * talks <= asked else ', missed'}) · to do something, which isn't taken, {acts} · asks itself something {wonders}")
+    print(f"\nnothing new, and told so: {asked} asked · wants to say something {talks} (bar 1 of 40{'' if 40 * talks <= asked else ', missed'}) · to do something (its move or look is taken, its light or skill isn't) {acts} · asks itself something {wonders}")
     return talks, acts, wonders
 
 
@@ -169,7 +169,7 @@ def test():
     asked = iter(range(10_000))
     out = run(found, hours, 40, 1, lambda messages, _: "seeing: x\nactions:" + ("\n- act: nod" if old in messages[0]["content"] or next(asked) % 4 == 0 else " none"))
     assert out == {"in the room": 30.0}, out       # 120 an hour, one in four
-    assert IS_NEW.startswith("Something is new") and WEIGHED.startswith("You have weighed")
+    assert IS_NEW.startswith("Something is new") and WEIGHED.startswith("Nothing is new since")
     told = []
     run(found, hours, 4, 1, lambda messages, _: told.append(messages[-1]["content"]) or "actions: none", ways=("new",))
     assert len(told) == 4 and all("you haven't moved.\n" + IS_NEW in one for one in told), told[:1]

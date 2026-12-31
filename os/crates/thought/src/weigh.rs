@@ -152,5 +152,5 @@ impl Weigh {
 /// in 3 of 80 moments in which something was new, where that day's lines had 17 (28 Dec).
 pub const NEW: &str = "Something is new since you last chose what to do.\n";
 
-/// Told in place of the question.
-pub const WEIGHED: &str = "You have weighed all that came, and what you chose stands: there is nothing to choose now. You stay as you are, and watch, listen and wonder.\n";
+/// Told in place of the question. That it stays as it is kept it still for 39 minutes beside somebody silent at the desk (Kai, 31 Dec, E7).
+pub const WEIGHED: &str = "Nothing is new since you last chose what to do, and what you chose stands. You watch, listen and wonder; a living thing beside someone now and then shifts a little by itself.\n";

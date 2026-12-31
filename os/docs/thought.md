@@ -292,13 +292,17 @@ thought of the clock's. With the same before it, what it chose last still stands
   again is of the same time, and music nobody can make out just now hasn't ended.
 - **It stays new until a step that was asked about it has answered.** One that failed has weighed nothing.
 - **Asked** in its own time, the moment says `Something is new since you last chose what to do.`, and the cat's lines have it lift its head for that.
-- **Not asked,** the moment says `You have weighed all that came, and what you chose stands: …`, and what the step writes to do with its
-  body, light or skills isn't taken, nor kept in its history. A note, a look-up and what it feels are. **So is what it has to say:** its
-  voice weighs that, and a pan that smokes may be seen by nothing but its own picture. Its eyes stay on what they were on.
+- **Not asked,** the moment says `Nothing is new since you last chose what to do, and what you chose stands. …` and that a living
+  thing beside someone now and then shifts a little by itself. What the step writes to do with its light or skills isn't taken, nor
+  kept in its history (`record::thinks_and_moves`). A note, a look-up and what it feels are. **So is what it has to say:** its
+  voice weighs that, and a pan that smokes may be seen by nothing but its own picture. **So is a move or a look of its own:** with
+  those taken out too, and the moment saying it stays as it is, 197 of 208 steps in 39 minutes beside somebody silent at the desk did
+  nothing and none moved (Kai, 31 December, row E7). Its eyes stay on what they were on.
 - **Its own moves are few, and never the same twice running** (`manners.md`, #13318). Two moments show it: beside somebody
-  at work it lifted its head a few minutes before and, with nothing new, takes no action; something new after its own nod is met another
-  way. Watched for five minutes, a living thing moves by itself about once (row E7's bar, 12 an hour). With people at the desk the
-  thinking had moved the head 66 times an hour by itself (29 December, #13122). How often stays the model's: no code holds a move back.
+  long at work, with nothing new, it shifts a little by itself, a small stretch and a glance, and settles again; something new after
+  its own nod is met another way. Watched for five minutes, a living thing moves by itself about once (row E7's bar, 12 an hour). With
+  people at the desk the thinking had moved the head 66 times an hour by itself (29 December, #13122). How often stays the model's: no
+  code holds a move back.
 
 **What it keeps to say until they turn to it** ([0.288](contract/0.288.md), `Stream::kept_until_turned`):
 `- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it
