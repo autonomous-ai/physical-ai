@@ -15,6 +15,12 @@
 //!   often. Which one, the points say in which the two differ: the most of a spot is what lies around the thing.
 //! - A view lies in one place, where it fits best, and shows only what it shows with all that lies around it in the window.
 //!
+//! With people in the picture: what lies in their boxes is watched, as things are put down before somebody, but has to be still for [`BESIDE_S`]; what lay under them is no knowledge of
+//! the room once they have moved. By the side, where a wide lens is bent, and past all it remembers, a spot stays new and is asked once it is [`EDGE`] of the picture, or has stood
+//! there for [`STOOD_S`] where something else was known. Where there is no contrast nothing is there to look at.
+//!
+//! It keeps no colours: a red cup for a blue one of the same shape in the same place it can't tell.
+//!
 //! Before a plain wall the picture is taken to have turned after a thing that moves, and then the thing seems to lie still: a look too many, and nothing lost. Asked to follow only what
 //! most of the picture follows it found 161 of 202 things on film, for 168, with as many looks; so it stays (1 January).
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
@@ -31,6 +37,18 @@ const AREA: f32 = 0.003;
 const REST_S: f32 = 1.0;
 /// The most views it remembers.
 const KEEP: usize = 150;
+/// The same beside somebody, or before them: they move all the time.
+const BESIDE_S: f32 = 2.5;
+/// How much of the picture's side is bent, and things there are cut.
+const RIM: f32 = 0.15;
+/// How large a spot has to be there, or past all it remembers.
+const EDGE: f32 = 0.03;
+/// Or how long it has stood there, in seconds, where something else was known.
+const STOOD_S: f32 = 5.0;
+/// The least contrast in a window in which there is anything.
+const PLAIN: f32 = 40.0;
+/// How much of the room it has to see to say where it looks, if no view lies right: else somebody fills the picture.
+const ROOM_SEEN: f32 = 0.3;
 const TOP: usize = 6;
 const OFF: isize = 2;
 const TRUST: f32 = 0.6;
@@ -48,6 +66,8 @@ pub enum Kind {
     New,
     /// The spot is in a state it has been in before: told in the words of then, and no model is asked.
     Back,
+    /// Something known is gone and nothing is there now, a bare table: told, and no model is asked.
+    Bare,
 }
 
 /// A spot of the newest picture.
@@ -68,6 +88,8 @@ struct View {
     mean: Vec<f32>,
     spread: Vec<f32>,
     waves: Vec<Complex<f32>>,
+    /// Where somebody was.
+    somebody: Vec<bool>,
     /// Which points it vouches for: all of them if none are named.
     shows: Option<Vec<bool>>,
     /// The spots it shows, in the order they came: which points they are here, and in which of their states.
@@ -170,9 +192,11 @@ impl Room {
         self.views.len()
     }
 
-    /// The picture taken at `at_us`, a byte a point: what is in it that the room hadn't, once that has been still.
-    pub fn sees(&mut self, at_us: u64, grey: &[u8]) -> Option<Spot> {
+    /// The picture taken at `at_us`, a byte a point, with somebody in each of those boxes (from the left, from the top, how wide, how high, in shares of the picture): what is in it that the
+    /// room hadn't, once that has been still.
+    pub fn sees(&mut self, at_us: u64, grey: &[u8], people: &[[f32; 4]]) -> Option<Spot> {
         let mut view = self.view(at_us, grey);
+        view.somebody = self.boxes(people);
         if self.views.is_empty() {
             self.new_s.fill(0.0);
             self.before = Some(view.again());
@@ -185,6 +209,12 @@ impl Room {
             });
         }
         let lies = self.holds_against_all(&view);
+        let room = view.somebody.iter().filter(|is| !**is).count();
+        if lies.is_empty() && (room as f32) < ROOM_SEEN * view.somebody.len() as f32 {
+            self.before = Some(view.again());
+            self.new_s.fill(0.0);
+            return None;
+        }
         let mut known = vec![-1.0_f32; self.high * self.wide];
         for one in &lies {
             (known.iter_mut().zip(&one.alike)).for_each(|(known, like)| *known = known.max(*like));
@@ -193,13 +223,28 @@ impl Room {
         let (still, since_s) = self.counts_what_is_still(&view, &unlike);
         self.before = Some(view.again());
         let mut here = self.spots_in(&lies);
-        if let Some((points, share, past)) = self.ripe(&known) {
-            view.shows = Some(self.vouches(&self.beside(&unlike, &still, &points)));
+        // Not one that somebody is before.
+        here.retain(|one| share_of(&one.points, |point| !view.somebody[point]) > 0.6);
+        if let Some((points, share, past)) = self.ripe(&known, &view.somebody) {
+            let piece = self.in_one_piece(&unlike, &still, &points);
+            view.shows = Some(self.vouches(&self.beside(&unlike, &piece, &points)));
+            // All of the thing, also what has been still for a moment less, or the look goes to its edge; and no further than a window, or it is half the table.
+            let near = self.grown(&points, self.side);
+            let points: Vec<bool> = (0..points.len())
+                .map(|at| points[at] || piece[at] && near[at])
+                .collect();
+            let shows = (0..points.len()).filter(|at| points[*at] && view.spread[*at] > PLAIN);
+            let is_bare = (shows.count() as f32) < AREA * points.len() as f32;
             let spot = (past < 0.5 * share).then(|| self.changed(&mut here, &lies, &points, at_us));
             self.remember(view, &here, spot);
             self.new_s.fill(0.0);
+            // Where nothing was known a bare spot is no news.
+            let kind = match is_bare {
+                true => spot.map(|_| Kind::Bare)?,
+                false => Kind::New,
+            };
             return Some(Spot {
-                kind: Kind::New,
+                kind,
                 share,
                 past,
                 points,
@@ -374,9 +419,26 @@ impl Room {
         here
     }
 
-    /// What is unlike and wasn't asked about: neither in one piece with those points, as far as that is still, nor right around them.
-    fn beside(&self, unlike: &[bool], still: &[bool], points: &[bool]) -> Vec<bool> {
-        let near = self.grown(points, self.side / 2);
+    /// Where somebody is: half a window more on each side, as what is compared there has some of them in it.
+    fn boxes(&self, people: &[[f32; 4]]) -> Vec<bool> {
+        let more = (self.side / 2 + 1) as isize;
+        let mut there = vec![false; self.high * self.wide];
+        for [left, top, wide, high] in people {
+            let from = |at: f32, size: usize| ((at * size as f32) as isize - more).max(0) as usize;
+            let until = |at: f32, size: usize| {
+                (((at * size as f32) as isize + more + 1).max(0) as usize).min(size)
+            };
+            for row in from(*top, self.high)..until(top + high, self.high) {
+                for column in from(*left, self.wide)..until(left + wide, self.wide) {
+                    there[row * self.wide + column] = true;
+                }
+            }
+        }
+        there
+    }
+
+    /// All that is unlike and still in one piece with those points.
+    fn in_one_piece(&self, unlike: &[bool], still: &[bool], points: &[bool]) -> Vec<bool> {
         let mut piece = vec![false; unlike.len()];
         let mut next: Vec<usize> = (0..unlike.len())
             .filter(|at| points[*at] && unlike[*at] && still[*at])
@@ -390,6 +452,12 @@ impl Room {
                 }
             }
         }
+        piece
+    }
+
+    /// What is unlike and wasn't asked about: neither in that piece nor right around the points.
+    fn beside(&self, unlike: &[bool], piece: &[bool], points: &[bool]) -> Vec<bool> {
+        let near = self.grown(points, self.side / 2);
         let open = |at: usize| unlike[at] && !piece[at] && !near[at];
         (0..unlike.len()).map(open).collect()
     }
@@ -422,6 +490,7 @@ impl Room {
             mean,
             spread,
             waves,
+            somebody: vec![false; self.high * self.wide],
             shows: None,
             spots: Vec::new(),
         }
@@ -445,6 +514,12 @@ impl Room {
             let right = same as f32 / reached.max(1) as f32;
             if (reached as f32) < REACHES * alike.len() as f32 || right < TRUST {
                 continue;
+            }
+            for (at, like) in alike.iter_mut().enumerate() {
+                // What lay under somebody is no knowledge of the room; under them again it is.
+                if !view.somebody[at] && self.there(&other.somebody, aside, at) {
+                    *like = -1.0;
+                }
             }
             if let Some(shows) = &other.shows {
                 for (at, like) in alike.iter_mut().enumerate() {
@@ -498,9 +573,11 @@ impl Room {
 
     /// Which points have been new for long enough, how much of the picture that is, and how much of it no view shows. What is a point or two wide is none, nor a strip past all it
     /// remembers that is narrower than a window. The rim isn't asked.
-    fn ripe(&self, known: &[f32]) -> Option<(Vec<bool>, f32, f32)> {
+    fn ripe(&self, known: &[f32], somebody: &[bool]) -> Option<(Vec<bool>, f32, f32)> {
         let rim = self.side / 2;
-        let old: Vec<bool> = self.new_s.iter().map(|age| *age >= REST_S).collect();
+        let old: Vec<bool> = (self.new_s.iter().zip(somebody))
+            .map(|(age, somebody)| *age >= if *somebody { BESIDE_S } else { REST_S })
+            .collect();
         let mut points = self.opened(&old, 1, rim);
         let strip: Vec<bool> = (points.iter().zip(known))
             .map(|(is, known)| *is && *known < 0.0)
@@ -513,7 +590,19 @@ impl Room {
         let share = points.iter().filter(|is| **is).count() as f32 / inner;
         let past = (points.iter().zip(known)).filter(|(is, known)| **is && **known < 0.0);
         let past = past.count() as f32 / inner;
-        (share >= AREA).then_some((points, share, past))
+        let side = |size: usize| (size as f32 * RIM) as usize;
+        let (above, beside) = (side(self.high), side(self.wide));
+        let middle = |at: usize| {
+            (above..self.high - above).contains(&(at / self.wide))
+                && (beside..self.wide - beside).contains(&(at % self.wide))
+        };
+        let of_the_known = |is_so: &dyn Fn(usize) -> bool| {
+            let all = (0..points.len()).filter(|at| points[*at] && known[*at] >= 0.0 && is_so(*at));
+            all.count() as f32 / inner
+        };
+        let seen = of_the_known(&middle);
+        let stood = of_the_known(&|at| self.new_s[at] >= STOOD_S);
+        (seen.max(stood) >= AREA || share - seen >= EDGE).then_some((points, share, past))
     }
 
     /// `points` without what is thinner than `by` points to each side, within so much of the picture's rim; past that they are as if they were.
@@ -771,6 +860,7 @@ impl View {
             mean: self.mean.clone(),
             spread: self.spread.clone(),
             waves: self.waves.clone(),
+            somebody: self.somebody.clone(),
             shows: None,
             spots: Vec::new(),
         }
@@ -832,7 +922,7 @@ mod tests {
         for turn in TURNS {
             for _ in 0..5 {
                 *at_us += 500_000;
-                said.extend(lamp.sees(*at_us, &view(room, turn, 1.0)));
+                said.extend(lamp.sees(*at_us, &view(room, turn, 1.0), &[]));
             }
         }
         said
@@ -884,7 +974,7 @@ mod tests {
             let mut said = Vec::new();
             for _ in 0..times {
                 at_us += 500_000;
-                let spot = lamp.sees(at_us, &view(room, TURNS[0], 1.0));
+                let spot = lamp.sees(at_us, &view(room, TURNS[0], 1.0), &[]);
                 said.extend(spot.map(|spot| {
                     let columns = (0..HIGH * WIDE)
                         .filter(|at| spot.points[*at])
@@ -910,10 +1000,13 @@ mod tests {
         let room = room();
         let mut lamp = Room::new(HIGH, WIDE);
         for n in 0..6 {
-            lamp.sees(n * 500_000, &view(&room, TURNS[0], 1.0));
+            lamp.sees(n * 500_000, &view(&room, TURNS[0], 1.0), &[]);
         }
         for n in 6..12 {
-            assert_eq!(lamp.sees(n * 500_000, &view(&room, TURNS[0], 0.6)), None);
+            assert_eq!(
+                lamp.sees(n * 500_000, &view(&room, TURNS[0], 0.6), &[]),
+                None
+            );
         }
     }
 }
