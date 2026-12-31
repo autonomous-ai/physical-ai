@@ -771,6 +771,9 @@ pub struct WorldView {
     /// What just happened, with the words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub happened: Option<crate::WorldHappened>,
+    /// Which of its parts are so now (contract 0.600), once it has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<crate::WorldParts>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -882,6 +885,8 @@ impl WorldView {
     pub const FELT: &str = "self.mood.felt";
     /// The parts that stay on the lamp whole: the words, and what the senses said.
     pub const HAPPENED: &str = "happened";
+    /// Which parts there are: a person's is named by memory's id for them.
+    pub const PARTS: &str = "parts";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
     /// Whose very face each one's is (contract 0.270).
@@ -920,6 +925,7 @@ impl WorldView {
         }
         let private = [
             Self::HAPPENED,
+            Self::PARTS,
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
@@ -960,6 +966,7 @@ impl WorldView {
             zone: None,
             signals: None,
             happened: None,
+            parts: None,
         }
     }
 
@@ -969,6 +976,9 @@ impl WorldView {
 
     pub fn check(&self) -> Result<(), Invalid> {
         self.state.check()?;
+        if let Some(parts) = &self.parts {
+            parts.check()?;
+        }
         if let Some(news) = &self.news
             && (news.is_empty() || news.len() > Self::NEWS_MOST || news.contains('\n'))
         {

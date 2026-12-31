@@ -226,6 +226,7 @@ pub const SERVICES: &[&str] = &[
     "thought/found",
     "voice/set",
     "volume/call",
+    "world/ask",
 ];
 
 /// The lamp's actions, by name, offered as the services are: what the bus tells of each.

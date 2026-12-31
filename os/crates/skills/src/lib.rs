@@ -225,9 +225,11 @@ pub const NEVER_READ: [&str; 30] = [
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
-/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name.
+/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name, or a part of what it knows (contract 0.600).
 pub fn never_read(topic: &str) -> bool {
-    NEVER_READ.contains(&topic) || pai_msgs::of_a_person(topic)
+    NEVER_READ.contains(&topic)
+        || pai_msgs::of_a_person(topic)
+        || pai_msgs::WorldPart::is_topic(topic)
 }
 
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
