@@ -5596,10 +5596,40 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
 }
 
-/// A pat while an older question is still thought about: that one goes, and it is asked anew with the pat, at once and
-/// not when a step has taken it. A skill for a pat waited until the model had thought to its end, up to half a minute.
+/// A pat while a question is out that has no word of it. A "none" stands, and the pat is asked about once, behind the thought that it begins. A skill picked before
+/// it doesn't begin: that is asked anew at once, with the pat, and not a second time behind the thought. Let go for what happened, 28 of 160 questions in an hour
+/// were thrown away and 23 of them put again within five seconds (31 December, #13331).
 #[tokio::test]
-async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
+async fn what_happens_ends_no_question_but_a_pick_is_held_against_it() {
+    const S: u64 = 1_000_000;
+    let water = "sip-of-water: they are dry";
+    for (answers, asks, picks) in [(["none", water], 2, 1), ([water, "none"], 2, 0)] {
+        let (model, may, mut stream) = Slow::stream(&answers);
+        may.add_permits(1);
+        asks_a_skill(&mut stream, 60 * S, &awake()).await;
+        let pat = Fresh {
+            events: vec!["petted (head)".into()],
+            ..Fresh::default()
+        };
+        // Answered before the thought that the pat begins has come.
+        let came = picked(&mut stream, 61 * S, &awake(), pat).await;
+        let before = if answers[0] == "none" { 1 } else { 2 };
+        assert_eq!(
+            (model.asked().len(), came.len()),
+            (before, 0),
+            "{answers:?}"
+        );
+        may.add_permits(1);
+        let came = picked(&mut stream, 63 * S, &awake(), Fresh::default()).await;
+        let asked = model.asked();
+        assert_eq!((asked.len(), came.len()), (asks, picks), "{asked:?}");
+        assert!(!asked[0].contains("petted") && asked[1].contains("petted (head)"));
+    }
+}
+
+/// A skill for a pat that comes while an older question is out is picked behind that, and a second pat asks again.
+#[tokio::test]
+async fn a_pat_while_a_question_is_out_brings_its_skill() {
     let pats = skill("purr", "Purrs, for somebody who pats its head.", &[], false);
     let (model, mut stream) = Picks::stream(&["none", "purr"], &[pats]);
     asks_a_skill(&mut stream, 60_000_000, &awake()).await;
@@ -5895,8 +5925,8 @@ async fn the_record_says_what_ended_a_question() {
             awake(),
             judged(61 * S, "I'm thirsty."),
         ),
-        ("over_it_happened", awake(), pat),
-        // A fact that changed ends none.
+        // What happened ends none, nor does a fact that changed.
+        ("whole", awake(), pat),
         ("whole", somebody, Fresh::default()),
     ] {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
@@ -5996,14 +6026,15 @@ async fn a_skill_that_came_on_offer_meanwhile_is_asked_about_at_once() {
 }
 
 /// Somebody at the desk looks up and down again every few seconds. A question that is out goes on through that and is answered, and the next
-/// one has it. By each turn of a head it began anew, and 50 of 73 were cut off before a word (Sixth on #13165, 30 Dec). A pat still ends it at once.
+/// one has it. By each turn of a head it began anew, and 50 of 73 were cut off before a word (Sixth on #13165, 30 Dec). Nor does a pat end it: that begins a
+/// thought, and the next question stands behind it.
 #[tokio::test]
-async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
+async fn neither_a_head_that_turns_nor_a_pat_ends_a_question() {
     const S: u64 = 1_000_000;
-    for (told, slight, ended) in [
-        ("facing (f)", true, "whole"),
-        ("facing_away (f)", true, "whole"),
-        ("petted (head)", false, "over_it_happened"),
+    for (told, slight) in [
+        ("facing (f)", true),
+        ("facing_away (f)", true),
+        ("petted (head)", false),
     ] {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
         let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
@@ -6025,10 +6056,10 @@ async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
             .filter(|row| row.what == "answered" && row.id == "r1-1-fits")
             .map(|row| row.facts["ended"].clone())
             .collect();
-        assert_eq!(ends, [json!(ended)], "{told}");
-        // Once more, with what happened, and not a third time. The one let go had not reached the model.
+        assert_eq!(ends, [json!("whole")], "{told}");
+        // Once more, with what happened, and not a third time.
         let asked = model.asked();
-        assert_eq!(asked.len(), if slight { 2 } else { 1 }, "{told}: {asked:?}");
+        assert_eq!(asked.len(), 2, "{told}: {asked:?}");
         assert!(asked.last().unwrap().contains(told), "{asked:?}");
     }
 }
