@@ -794,9 +794,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // An explicitly requested diagnostic must have a usable judge and bus
     // before loading models or opening sockets/camera. Off keeps the old order.
     let diagnostic_bus = if arguments.mouth_diagnostics {
-        let mut bus =
-            pai_eyes::bus_out::BusOut::from_environment(arguments.who.is_some(), activity_npu)
-                .ok_or("--mouth-diagnostics needs PAI_BUS=on and a usable bus")?;
+        let mut bus = pai_eyes::bus_out::BusOut::from_environment(
+            arguments.who.is_some(),
+            activity_npu,
+            arguments.mouth_model.is_some(),
+        )
+        .ok_or("--mouth-diagnostics needs PAI_BUS=on and a usable bus")?;
         bus.enable_mouth_diagnostics()?;
         Some(bus)
     } else {
@@ -1538,7 +1541,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut bus_out = if arguments.mouth_diagnostics {
         diagnostic_bus
     } else {
-        pai_eyes::bus_out::BusOut::from_environment(arguments.who.is_some(), activity_npu)
+        pai_eyes::bus_out::BusOut::from_environment(
+            arguments.who.is_some(),
+            activity_npu,
+            arguments.mouth_model.is_some(),
+        )
     };
     // The camera stream for any program on the lamp (`camera/image`, #9416):
     // whenever the bus is on, the camera's own newest
@@ -3170,6 +3177,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .map(|own| own.heard_at_look(taken_us, now_us))
                             .unwrap_or_default();
                         let mut opens = vec![None; faces.len()];
+                        // How wide that face's mouth is, by the same mesh.
+                        let mut wide = None;
                         // Only the largest face gets a mouth mesh.
                         let heights: Vec<f32> = faces.iter().map(|face| face.height).collect();
                         // The frame at its own size the mouths are cut
@@ -3205,6 +3214,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     .transpose()
                                     .map(|landmarks| {
                                         landmarks.and_then(|landmarks| {
+                                            wide = pai_eyes::mesh::mouth_width(&landmarks)
+                                                .map(|width| (index, width));
                                             pai_eyes::mesh::mouth_open(&landmarks)
                                         })
                                     });
@@ -3244,6 +3255,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             bus.set_taken(frame_us);
                             bus.saw(&faces, &opens, picture.filled, now);
+                            bus.mouth(wide, taken_us, now);
                             for told in bus.gone() {
                                 eprintln!("pai-eyes: {told}");
                             }

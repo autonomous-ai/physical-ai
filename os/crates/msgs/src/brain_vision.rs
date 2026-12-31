@@ -469,6 +469,45 @@ impl FacesGaze {
     }
 }
 
+/// One face's mouth, as wide as it is in this look.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceMouth {
+    /// The face's passing id, as `humans/faces/tracked` has it.
+    pub id: String,
+    /// The mouth's width over the distance between the eyes' middles: near or far it stays the same.
+    pub width: f32,
+}
+
+/// How wide a face's mouth is, for one look (`humans/faces/mouth`), from `pai-eyes` to `pai-thought`: a measure that says when to look at
+/// a face, and never how somebody feels. Of the largest face alone; empty where it can't be measured. Stays on the lamp.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FacesMouth {
+    /// When the look's picture was taken.
+    pub at_us: u64,
+    pub faces: Vec<FaceMouth>,
+}
+
+impl FacesMouth {
+    pub const TYPE: &str = "pai_msgs/FacesMouth";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "humans/faces/mouth";
+
+    /// With each look: no period is promised.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_look(self.at_us, self.faces.iter().map(|face| face.id.as_str()))?;
+        for face in &self.faces {
+            if !face.width.is_finite() || face.width < 0.0 {
+                return invalid(format!("face {:?}'s mouth has no width", face.id));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A look's time is set, its faces are at most [`VISION_FACES_MOST`], and
 /// each face's id is an id, once.
 fn check_look<'a>(at_us: u64, ids: impl Iterator<Item = &'a str>) -> Result<(), Invalid> {
@@ -497,5 +536,6 @@ pub fn brain_vision_topics() -> Vec<(&'static str, Declaration)> {
         (FacesMarks::TOPIC, FacesMarks::declaration()),
         (FacesSpeaking::TOPIC, FacesSpeaking::declaration()),
         (FacesGaze::TOPIC, FacesGaze::declaration()),
+        (FacesMouth::TOPIC, FacesMouth::declaration()),
     ]
 }

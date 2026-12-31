@@ -27,8 +27,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Bodies, Diagnostic, Face, Faces, FacesAged, FamiliarLevel, HumanDoingNow, HumanFamiliar, Level,
-    RoomActivity, RoomPresence, StoodUp, WorldState,
+    Bodies, Diagnostic, Face, FaceMouth, Faces, FacesAged, FacesMouth, FamiliarLevel,
+    HumanDoingNow, HumanFamiliar, Level, RoomActivity, RoomPresence, StoodUp, WorldState,
 };
 use serde::Serialize;
 use std::{collections::VecDeque, io, time::Duration};
@@ -839,6 +839,8 @@ pub struct BusOut {
     /// With `PAI_EYES_NPU`'s `,activity`: what the person at the desk is
     /// doing, as the activity read names it (#10529).
     doing_now: Option<Publisher>,
+    /// `humans/faces/mouth`: how wide the largest face's mouth is, with the mesh alone.
+    mouth: Option<Publisher>,
     /// With `PAI_ACTIVITY=on` or `place` (the product's): what the person
     /// at the desk is doing.
     activity: Option<ActivityOut>,
@@ -888,8 +890,9 @@ impl BusOut {
     /// `familiar` (the recogniser), how familiar the remembered person at the
     /// lamp is is declared too (#1670; said only while visits are counted,
     /// `crate::visits`), and with `doing_now` (`PAI_EYES_NPU`'s
-    /// `,activity`), what the person at the desk is doing (#10529).
-    pub fn from_environment(familiar: bool, doing_now: bool) -> Option<Self> {
+    /// `,activity`), what the person at the desk is doing (#10529); with
+    /// `mouth` (`--mouth-model`), how wide the largest face's mouth is.
+    pub fn from_environment(familiar: bool, doing_now: bool, mouth: bool) -> Option<Self> {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -921,6 +924,9 @@ impl BusOut {
         if doing_now && let Err(error) = out.say_doing_now(&bus) {
             eprintln!("pai-eyes: what the person at the desk is doing now is not said: {error}");
         }
+        if mouth && let Err(error) = out.say_mouth(&bus) {
+            eprintln!("pai-eyes: how wide a mouth is is not said: {error}");
+        }
         // What this process says, so a trial can tell a build or a switch
         // that didn't take from a behaviour that didn't come (#1722, 20 Oct
         // 01:11: a pai-eyes without activity said nothing of it).
@@ -946,6 +952,9 @@ impl BusOut {
         }
         if self.doing_now.is_some() {
             topics.push(HumanDoingNow::TOPIC);
+        }
+        if self.mouth.is_some() {
+            topics.push(FacesMouth::TOPIC);
         }
         let mut line = format!("said on the bus: {}", topics.join(", "));
         if !off.is_empty() {
@@ -975,6 +984,7 @@ impl BusOut {
             familiar: None,
             activity: None,
             doing_now: None,
+            mouth: None,
         })
     }
 
@@ -1159,6 +1169,37 @@ impl BusOut {
     pub fn doing_now(&mut self, read: HumanDoingNow, now_us: u64) {
         if let Some(out) = self.doing_now.as_mut() {
             let _ = out.publish_json(now_us, &read);
+        }
+    }
+
+    /// Also say how wide the largest face's mouth is, on `humans/faces/mouth`.
+    pub fn say_mouth(&mut self, bus: &Bus) -> io::Result<()> {
+        let mut out =
+            bus.publisher_declared(FacesMouth::TOPIC, &FacesMouth::declaration(), SOURCE)?;
+        out.expires_after(Some(LASTS));
+        self.mouth = Some(out);
+        Ok(())
+    }
+
+    /// With each look, after [`Self::saw`]: the width of the mouth of the face at this index, if the mesh had one, and when the picture was
+    /// taken. A look without says so with an empty list.
+    pub fn mouth(&mut self, wide: Option<(usize, f32)>, taken_us: u64, now_us: u64) {
+        let Some(out) = self.mouth.as_mut() else {
+            return;
+        };
+        let face = wide.and_then(|(index, width)| {
+            let id = self.ids.id_at(index).filter(|id| self.ids.matched(*id))?;
+            Some(FaceMouth {
+                id: format!("f{id}"),
+                width,
+            })
+        });
+        let said = FacesMouth {
+            at_us: taken_us,
+            faces: face.into_iter().collect(),
+        };
+        if said.check().is_ok() {
+            let _ = out.publish_json(now_us, &said);
         }
     }
 
@@ -3277,6 +3318,44 @@ mod tests {
             said,
             [read(DoingNow::OnACall, 0.6), read(DoingNow::None, 0.4)]
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Of each look, the largest face's mouth under the id that `humans/faces/tracked` gives it, and an empty list where the mesh had
+    /// none or the face is told to nobody yet. Without the mesh nothing is said.
+    #[test]
+    fn how_wide_a_mouth_is_is_said_with_each_look() {
+        let root = std::path::PathBuf::from(format!("/tmp/lmw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut hears = bus
+            .subscribe_typed(FacesMouth::TOPIC, "test", FacesMouth::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let found = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let mut look = |out: &mut BusOut, at_us: u64, wide: Option<f32>| {
+            out.saw(&found, &[None], PICTURE, at_us);
+            out.mouth(wide.map(|wide| (0, wide)), at_us - 50_000, at_us);
+            let said = hears.recv(Duration::ZERO).unwrap();
+            said.map(|said| said.parse::<FacesMouth>().unwrap())
+        };
+        assert_eq!(look(&mut out, 1_000_000, Some(0.8)), None);
+        assert!(!out.said().contains(FacesMouth::TOPIC));
+        out.say_mouth(&bus).unwrap();
+        assert!(out.said().contains(FacesMouth::TOPIC));
+        let said = look(&mut out, 1_250_000, Some(0.9)).unwrap();
+        let faces: Faces = bus.latest(Faces::TOPIC).unwrap().unwrap().parse().unwrap();
+        assert_eq!(said.at_us, 1_200_000);
+        assert_eq!((said.faces.len(), said.faces[0].width), (1, 0.9));
+        assert_eq!(said.faces[0].id, faces.faces[0].id);
+        assert_eq!(look(&mut out, 1_500_000, None).unwrap().faces, []);
+        // Somebody who has just come is told to nobody before the next look.
+        let new = [face(20.0, 60.0, 160.0, 200.0, 0.0)];
+        out.saw(&new, &[None], PICTURE, 4_000_000);
+        out.mouth(Some((0, 0.7)), 3_950_000, 4_000_000);
+        let latest = bus.latest(FacesMouth::TOPIC).unwrap().unwrap();
+        assert_eq!(latest.parse::<FacesMouth>().unwrap().faces, []);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

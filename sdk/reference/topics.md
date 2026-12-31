@@ -28,7 +28,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_ended`](#topic-controls-touch_ended), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard), [`stop/looked`](#topic-stop-looked), [`stop/settled`](#topic-stop-settled)
-- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
+- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/mouth`](#topic-humans-faces-mouth), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/care`](#topic-voice-care), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/state`](#topic-voice-state)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/sign`](#topic-light-sign), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`devices/answer`](#topic-devices-answer), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`skills/turn/reply`](#topic-skills-turn-reply), [`skills/turn/request`](#topic-skills-turn-request), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/missed`](#topic-world-missed), [`world/state`](#topic-world-state)
@@ -1774,6 +1774,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/doing_seen`](#topic-humans-doing_seen) | `pai_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
 | [`humans/faces/gaze`](#topic-humans-faces-gaze) | `pai_msgs/FacesGaze` | latest | as it happens | not seen on the lamp read | Where each face looks, for one look, from `pai-eyes-gaze` to `pai-eyes`, which votes it into `humans/faces/tracked`'s `looking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `angle_deg` (0 t… |
 | [`humans/faces/marks`](#topic-humans-faces-marks) | `pai_msgs/FacesMarks` | latest | as it happens | not seen on the lamp read | The faces' five marks of one look, from `pai-eyes` to speaking, gaze, who, hands, seems and activity: `frame`, `at_us`, at most 16 `faces` (`VISION_FACES_MOST`: the writer keeps the 16 it is surest… |
+| [`humans/faces/mouth`](#topic-humans-faces-mouth) | `pai_msgs/FacesMouth` | latest | as it happens | not seen on the lamp read | How wide the largest face's mouth is, for one look, from `pai-eyes` to `pai-thought`: `at_us` (when the picture was taken) and `faces`, one at most, `id` (as `humans/faces/tracked` has it) and `wid`… |
 | [`humans/faces/speaking`](#topic-humans-faces-speaking) | `pai_msgs/FacesSpeaking` | latest | as it happens | not seen on the lamp read | Whether each face speaks, for one look, from `pai-eyes-speaking` to `pai-eyes`, which folds it into `humans/faces/tracked`'s `speaking`: `frame`, `at_us`, at most 16 `faces`, each `id` and `speakin`… |
 | [`humans/faces/tracked`](#topic-humans-faces-tracked) | `pai_msgs/Faces` | latest | as it happens | 1.8 a second | A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout… |
 | [`humans/familiar`](#topic-humans-familiar) | `pai_msgs/HumanFamiliar` | latest | at least every 2 s; each good for 5 s | 2 in 4 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. |
@@ -2049,6 +2050,35 @@ Example values (made up from the type, not from a lamp):
           0.5
         ]
       ]
+    }
+  ]
+}
+```
+
+<a id="topic-humans-faces-mouth"></a>
+
+### `humans/faces/mouth`
+
+**Type** `pai_msgs/FacesMouth` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
+
+How wide the largest face's mouth is, for one look, from `pai-eyes` to `pai-thought`: `at_us` (when the picture was taken) and `faces`, one at most, `id` (as `humans/faces/tracked` has it) and `width`, over the distance between the eyes' middles; empty where it can't be measured. A look that was passed over says nothing, so go by `at_us`. A measure that says when to look at a face, never how somebody feels. Stays on the lamp
+
+Fields of `FacesMouth` (`crates/msgs/src/brain_vision.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `at_us` | integer | µs | When the look's picture was taken. |
+| `faces` | list of object, see [`FaceMouth`](#type-facemouth) | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "at_us": 1,
+  "faces": [
+    {
+      "id": "example",
+      "width": 0.5
     }
   ]
 }
@@ -8501,6 +8531,17 @@ One face's five marks: each `[x, y]` a fraction of the picture, (0, 0) the top l
 |---|---|---|---|
 | `id` | string | — | The face's passing id, as `humans/faces/tracked` has it. |
 | `marks` | list of 5 list of 2 number | — | — |
+
+<a id="type-facemouth"></a>
+
+### `FaceMouth`
+
+One face's mouth, as wide as it is in this look.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `id` | string | — | The face's passing id, as `humans/faces/tracked` has it. |
+| `width` | number | — | The mouth's width over the distance between the eyes' middles: near or far it stays the same. |
 
 <a id="type-facespeaking"></a>
 

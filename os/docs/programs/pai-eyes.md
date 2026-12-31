@@ -55,6 +55,7 @@ From the hardware: the camera.
 | `eyes/near` | – | `pai-world` |
 | `humans/bodies/tracked` | – | `pai-eyes`, `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
+| `humans/faces/mouth` | kept | `pai-world` |
 | `humans/faces/tracked` | – | `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
