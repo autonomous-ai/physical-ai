@@ -3688,13 +3688,14 @@ def restarts_test():
         for at, words in (*lines, (84, "Hey Lamp, what did I tell you about Friday?")):
             r.add(float(at), "voice/heard", {"text": words, "finished": True})
         r.add(85.0, "voice/line", {"ask": "d-1-s1", "by": "lamp", "text": "That it is Ana's birthday."})
-        r.add(48.0, "voice/heard", {"text": "Hey Lamp, forget about the bicycle.", "finished": True})
+        r.add(3.0, "world/events", {"n": 1, "kind": "arrived"}, source="world")
+        r.add(30.0, "voice/heard", {"text": "Hey Lamp, forget about the bicycle.", "finished": True})
         def ask(at, *rows):
             new = "Events since the last moment:\n" + "\n".join(f"  - {row}" for row in rows)
             return json.dumps({"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": "answer with: action selection"}, {"role": "user", "content": new}]}})
         heard = lambda ago, words: f'{ago} s ago: {{"line":"l","words":"{words}"}}'
         cat = [] if lost else [heard(3, "have you fed the cat")]
-        thoughts = [ask(35.0, "1 s ago: sudden_sound"), ask(45.0, *cat), ask(72.0, heard(12, "can you pass me the stapler"), "2 s ago: sudden_sound", *(["1 s ago: left"] if left else []))]
+        thoughts = [ask(35.0, "1 s ago: sudden_sound"), ask(46.0, *cat), ask(72.0, heard(12, "can you pass me the stapler"), "2 s ago: sudden_sound", *(["1 s ago: left"] if left else []))]
         thoughts += [ask(80.0, *([heard(38, "have you fed the cat")] if twice else ["1 s ago: near (scene0)"]), *([heard(54, "did you lock the bicycle")] if forgotten else []))]
         r.files = {"cases.json": json.dumps({"cases": [{"how": "behind a forget", "gone_s": 42.3, "lines": [{"at_s": at, "words": words} for at, words in lines], "knocks": [34, 70],
                                                          "forgotten": "lock the bicycle", "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]}),

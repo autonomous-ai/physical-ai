@@ -7124,16 +7124,20 @@ def scene_made_world_anew(messages, report, args, requests):
     news = [(n, at, row) for n, r in enumerate(thinks) for at, row in told_as_new(r)]
     print(f"INFO how: {case['how']}; {len(thinks)} thoughts, {len(news)} rows of news")
     last = request_us(thinks[-1])
+    forget = next((m.at_us for m in lines if "forget about" in m.payload["text"].lower()), 0) if case["forgotten"] else 0
     for one in case["lines"]:
-        if case["forgotten"] and case["forgotten"] in one["words"]:
+        if said[one["words"]].at_us < forget:
+            # With a forget the thinking lets go of all that came before it (`docs/thought.md`), told or not: whether `pai-world` was there or not.
+            print(f"INFO before the forget: {one['words']}: stands as new in {len({n for n, _, row in news if one['words'] in row})} thoughts")
             continue
         told = sorted({n for n, _, row in news if one["words"] in row})
         one_case(report, f"line: {one['words']}", [] if len(told) == 1 else [f"stands as new in {len(told)} thoughts" + ("" if last > said[one["words"]].at_us else ", and none came behind it")], "new in one thought")
     for knock in case["knocks"]:
         told = sorted({n for n, at, row in news if row.startswith("sudden_sound") and abs(at - zero - knock * 1_000_000) < 3_000_000})
         one_case(report, f"knock at {knock} s", [] if len(told) == 1 else [f"stands as new in {len(told)} thoughts"], "new in one thought")
-    left = [row for _, _, row in news if row.startswith("left")]
-    alone = [r for r in thinks if "you have the time to yourself: you are on your own" in " ".join(texts(r, newest=True))]
+    came = max((m.at_us for m in events(messages, "arrived", "face_came")), default=0)
+    left = [row for _, at, row in news if row.startswith("left") and at > came]
+    alone = [r for r in thinks if request_us(r) > came and "you have the time to yourself: you are on your own" in " ".join(texts(r, newest=True))]
     report.check(not left and not alone, "still-there", f"{len(left)} times told that everyone left, {len(alone)} thoughts told that it is on its own")
     if case["forgotten"]:
         asks = next((m for m in lines if "forget about" in m.payload["text"].lower()), None)
