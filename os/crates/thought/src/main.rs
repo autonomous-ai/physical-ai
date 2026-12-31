@@ -1802,7 +1802,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let ended = describer.taken();
-                // Nothing goes by it: today's look beside what the room's memory would have said, for the journal.
+                // Today's look beside what the room's memory would have said, for the journal.
                 for line in ended.iter().flat_map(|ended| beside.compares(ended, now)) {
                     eprintln!("pai-thought: {line}");
                 }
@@ -1845,6 +1845,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some(at_us) = describer.sits_down() {
                     fresh.sits_down(at_us);
                 }
+                fresh.saw_it_too |= beside.saw_it_too();
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
